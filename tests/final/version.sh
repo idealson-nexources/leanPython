@@ -14,9 +14,10 @@ build() { [ -d "$WT" ] || git -C "$R" worktree add -q --detach "$WT" "$V" || ret
   local s; s=$(mktemp); cp "$WT/.lake/build/bin/leanPython" "$s"; strip -s "$s"; s=$(sha256sum < "$s" | cut -c1-64); echo "after strip -s: $s"; [ "$HASH" = any ] || [ "${s#"$HASH"}" != "$s" ]; }
 suite() { "$H/measure.sh" limits embed suite || return 1; { cat "$RESULTS/about.txt"; echo; echo "Compared with $(basename "$BEFORE") (tests/final/two.py):"; python3 "$H/two.py" "$BEFORE" "$OUT"; } | tee "$D/suite.txt"
   python3 - "$OUT/our.jsonl" "$BEFORE/our.jsonl" <<'P'
-import json, sys
+import collections, json, sys
 a, b = ({(r := json.loads(l))["name"]: r for l in open(f)} for f in sys.argv[1:])
-bad = lambda r: {(t[0], t[1]) for t in r["bad"]}
+# without the parameters of a subtest, where addresses may stand
+bad = lambda r: collections.Counter((t[0], t[1].split(" ")[0]) for t in r["bad"])
 worse = [k for k, r in a.items() if r["counts"] is None or r.get("broken") or k in b and bad(r) - bad(b[k])] + [k for k in b if k not in a]
 print("worse, or without a result:", worse); sys.exit(bool(worse))
 P
@@ -31,7 +32,7 @@ port() { local d r=0 p; d=$(mktemp -d); gcc -O1 -shared -fPIC -w -I"$FINAL_WORK/
     { echo "$p: $(diff "$d/cpy" "$d/our" | grep '^[<>]' | grep -vc '__\(file\|cached\|loader\|spec\|doc\|name\|package\)__')"; diff "$d/cpy" "$d/our" | grep '^[<>]' | grep -v '__\(file\|cached\|loader\|spec\|doc\|name\|package\)__' | cut -c1-200; } >> "$D/port.txt"; done
   grep '^[a-z]*: ' "$D/port.txt"; [ $r = 0 ] && ! grep -E '^(maths|fold|variadic): ' "$D/port.txt" | grep -qv ': 0$'; }
 # what needs a quiet machine or fails seldom, one by one
-alone() { local t; : > "$D/alone.txt"
+alone() { local t; [ -f "$WT/.lake/build/ir/LeanPythonTest/Crypto.setup.json" ] || (cd "$WT" && lake test) > "$OUT/lake-test.log" 2>&1; : > "$D/alone.txt"
   for n in Crypto Hosted; do t=$([ $n = Crypto ] && echo 100 || echo 20); echo "$n of $t: $(seq $t | N=$n xargs -P4 -I{} bash -c 'cd "$(mktemp -d)"; LEAN_PATH=$WT/.lake/build/lib/lean timeout 60 lean "$WT/LeanPythonTest/$N.lean" --setup "$WT/.lake/build/ir/LeanPythonTest/$N.setup.json" --json > /dev/null 2>&1; echo "status $?"' | sort | uniq -c | xargs)"; done | tee -a "$D/alone.txt"
   ! grep -v 'Crypto of 100: 100 status 0$\|Hosted of 20: 20 status 0$' "$D/alone.txt" | grep -q .; }
 speed() { "$H/measure.sh" speed; keep; }
