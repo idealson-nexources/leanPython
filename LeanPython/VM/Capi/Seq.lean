@@ -84,10 +84,10 @@ def bytesAppend (at_ x : USize) : BaseIO Unit := do
     badCall
   let size ← peek (o + Off.var.ob_size)
   if size == n then return 0
-  if n > 0x400000000000 then
+  try roomFor n catch e =>
     poke at_ 0
     decRef o
-  roomFor n
+    throw e
   let p ← freshBytes n
   memcpy (p + Off.bytes.ob_sval) (o + Off.bytes.ob_sval) (min n size)
   poke at_ p
