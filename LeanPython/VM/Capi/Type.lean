@@ -605,12 +605,7 @@ initialize classSet.set fun v c => do
   incRef new
   poke (p + 8) new
   typeBack old
-initialize nativeNew.set fun c prim => do
-  match ← (newNative c prim).toBaseIO with
-  | .ok r => return r
-  | .error e =>
-    (← unraisableHook.get) e "Exception ignored in the creation of an instance of: " c
-    return none
+initialize nativeNew.set newNative
 initialize nativeItem.set fun v i => do
   let p ← nativeOf v
   if p == 0 then return none

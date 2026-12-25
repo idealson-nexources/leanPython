@@ -628,7 +628,7 @@ def setItem (dst t : Value) (set : Option Acc) (v : Value) (index : Int) (size :
 -- ============================================================
 
 def carg (tag : Char) (ffi : USize) (val : ByteArray) (obj : Value) (copy : ByteArray := .empty) (own : Value := .unbound) : BaseIO Value := do
-  mkInst cargT ({ tag, ffi, val, obj, copy, own } : CArg)
+  mkInst0 cargT ({ tag, ffi, val, obj, copy, own } : CArg)
 def ptrArg (tag : Char) (p : USize) (obj : Value) : M Value := do
   let b ← room 16
   poke64 (← dataPtr b) p

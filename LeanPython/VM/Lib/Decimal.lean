@@ -110,7 +110,7 @@ def addStatus (c : Cell DCtx) (st : UInt32) : M Unit := do
     let l := (e.conds ++ e.signals.extract 1 e.signals.size).filterMap fun (_, f, c) => if bad &&& f != 0 then some c else none
     throw (← call cls #[← mkList l])
 
-def mkDec (x : Num) (cls : Value := decT) : BaseIO Value := mkInst cls x
+def mkDec (x : Num) (cls : Value := decT) : M Value := mkInst cls x
 def done (c : Cell DCtx) (r : Num × UInt32) : M Value := do
   addStatus c r.2
   mkDec r.1

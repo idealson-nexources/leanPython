@@ -44,10 +44,10 @@ initialize genericT : Value ← mkCls "typing" "Generic"
 initialize typeAliasT : Value ← mkCls "typing" "TypeAliasType" (final := true)
 initialize simpleNsT : Value ← mkCls "types" "SimpleNamespace" (dict := true)
 
-def mkAlias (o args : Value) (starred : Bool := false) (c : Value := aliasT) : BaseIO Value := do
+def mkAlias (o args : Value) (starred : Bool := false) (c : Value := aliasT) : M Value := do
   let args := match args.prim with | .tuple a => a | _ => #[args]
   mkInst c ({ origin := o, args, starred } : Alias)
-def mkUnion (args : Array Value) : BaseIO Value := mkInst unionT ({ origin := .none, args } : Alias)
+def mkUnion (args : Array Value) : BaseIO Value := mkInst0 unionT ({ origin := .none, args } : Alias)
 def isAlias (v : Value) : BaseIO Bool := isSubclassRaw (typeOf v) aliasT
 def isUnion (v : Value) : Bool := isCls (typeOf v) unionT
 

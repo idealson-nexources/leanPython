@@ -323,7 +323,7 @@ initialize startNo : Cell Nat ← mkCell 0
 @[noinline] def threadWork (no : Nat) : BaseIO Unit := do
   let some (f, a, kw) := (← starting.get)[no]? | return
   starting.modify (·.erase no)
-  restore { ctx := ← mkInst contextT ({} : Ctx) }
+  restore { ctx := ← mkInst0 contextT ({} : Ctx) }
   let r ← (do discard <| callKw f a kw : M Unit).toBaseIO
   match r with
   | .ok _ => pure ()
@@ -348,7 +348,7 @@ def comeIn : BaseIO UInt8 := do
     resume me
     return 1
   threaded.set true
-  restore { ctx := ← mkInst contextT ({} : Ctx) }
+  restore { ctx := ← mkInst0 contextT ({} : Ctx) }
   return 2
 /-- Before it gives the turn again. -/
 def goOut (how : UInt8) : BaseIO Unit := do

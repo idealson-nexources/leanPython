@@ -177,7 +177,7 @@ def dtAdd (v : Value) (t : TD) (f : Int) : M Value := do dtOf (typeOf v) (← ad
 -- ============================================================
 
 def outOfDay (x : TD) : Bool := (x.d == -1 && x.s == 0 && x.us < 1) || x.d < -1 || x.d ≥ 1
-def mkZone (offset : Value) (name : Option String) : BaseIO Value := do mkInst zoneT ({ offset, name } : Zone)
+def mkZone (offset : Value) (name : Option String) : BaseIO Value := mkInst0 zoneT ({ offset, name } : Zone)
 def newZone (offset : Value) (name : Option String) : M Value := do
   let x ← td offset
   if name.isNone && x == {} then return ← utcC.get
@@ -1081,11 +1081,11 @@ initialize do
   initZones
   initTime
   initDatetime
-  let delta (d s us : Int) : BaseIO Value := mkInst deltaT ({ d, s, us } : TD)
+  let delta (d s us : Int) : BaseIO Value := mkInst0 deltaT ({ d, s, us } : TD)
   regV deltaT "resolution" (← delta 0 0 1)
   regV deltaT "min" (← delta (-999999999) 0 0)
   regV deltaT "max" (← delta 999999999 86399 999999)
-  let day (cls : Value) (x : DT) : BaseIO Value := mkInst cls x
+  let day (cls : Value) (x : DT) : BaseIO Value := mkInst0 cls x
   let top : DT := { y := 9999, mo := 12, d := 31, h := 23, mi := 59, s := 59, us := 999999 }
   regV dateT "min" (← day dateT { y := 1 })
   regV dateT "max" (← day dateT { y := 9999, mo := 12, d := 31 })

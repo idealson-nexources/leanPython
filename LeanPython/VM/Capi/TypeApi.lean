@@ -112,6 +112,26 @@ def winner (m : Value) (bases : Array Value) : M Value := do
   let .tuple bs := (← fromC bases).prim | badCall
   typeC (← winner (← clsC m) bs)
 
+/-- The end of a type of `fromSpec` that could not be made ready, with all that it holds: nobody has seen it. -/
+def dropType (t : USize) : BaseIO Unit := do
+  typeGone
+  readied.modify (·.filter (·.1 != t))
+  let mut out := #[← tyOf t]
+  for o in [ty.tp_dict, ty.tp_mro, ty.tp_bases, ty.tp_base, ht.ht_name, ht.ht_qualname, ht.ht_module] do
+    let q ← peek (t + o)
+    poke (t + o) 0
+    if q != 0 then out := out.push q
+  cfree (← peek (t + ty.tp_doc))
+  cfree (← peek (t + ty.tp_name))
+  let w ← peek (t + ty.tp_cache)
+  if w != 0 then if let .cls r ← getV w then
+    if (← mirrorGet r.raw) == t then discard <| table 0 2 r.raw 0
+    for (_, v) in (← rdDict (← rdCls r).ns).items do if let .bi _ _ u := v then wrapped.modify (·.erase u.addr)
+    modCls r ({ · with mro := #[], bases := #[] })
+  blockFree t
+  if w != 0 then dropWord w
+  for q in out do decRef q
+
 /-- `_PyType_FromMetaclass_impl` -/
 partial def fromSpec (mc module spec basesIn : USize) (allowNew : Bool) : M USize := do
   let nameP ← peek spec
@@ -241,20 +261,31 @@ partial def fromSpec (mc module spec basesIn : USize) (allowNew : Bool) : M USiz
   poke (t + ty.tp_vectorcall_offset) vecOff
   poke (t + ty.tp_weaklistoffset) weakOff
   poke (t + ty.tp_dictoffset) dictOff
-  ready t
-  let after ← peek (t + ty.tp_basicsize)
-  for (n, o) in [("vectorcall offset", vecOff), ("dictionary offset", dictOff), ("weaklist offset", weakOff)] do
-    if toI o > 0 && o + 8 > after then typeError s!"{n} {o} is out of bounds for type '{name}' (tp_basicsize = {after})"
-  let .cls r ← clsOf t | badCall
-  let ns := (← rdCls r).ns
-  if docP != 0 then modDict ns (·.setStr "__doc__" (.str (docBody name (← cstr docP))))
-  if weakOff != 0 then modDict ns (·.eraseStr "__weaklistoffset__")
-  if dictOff != 0 then modDict ns (·.eraseStr "__dictoffset__")
-  if ((← rdDict ns).getStr? "__module__").isNone then
-    if name.contains '.' then modDict ns (·.setStr "__module__" (.str (".".intercalate (name.splitOn ".").dropLast)))
-    else issue "DeprecationWarning" s!"builtin type {name} has no __module__ attribute"
+  try
+    ready t
+    let after ← peek (t + ty.tp_basicsize)
+    for (n, o) in [("vectorcall offset", vecOff), ("dictionary offset", dictOff), ("weaklist offset", weakOff)] do
+      if toI o > 0 && o + 8 > after then typeError s!"{n} {o} is out of bounds for type '{name}' (tp_basicsize = {after})"
+    let .cls r ← clsOf t | badCall
+    let ns := (← rdCls r).ns
+    if docP != 0 then modDict ns (·.setStr "__doc__" (.str (docBody name (← cstr docP))))
+    if weakOff != 0 then modDict ns (·.eraseStr "__weaklistoffset__")
+    if dictOff != 0 then modDict ns (·.eraseStr "__dictoffset__")
+    if ((← rdDict ns).getStr? "__module__").isNone then
+      if name.contains '.' then modDict ns (·.setStr "__module__" (.str (".".intercalate (name.splitOn ".").dropLast)))
+      else issue "DeprecationWarning" s!"builtin type {name} has no __module__ attribute"
+  catch e =>
+    -- one that Python code has seen stays
+    if (← mroOf m).isNone then dropType t
+    throw e
   return t
 where
+  /-- The `mro` that a metaclass has in Python. -/
+  mroOf (m : Value) : M (Option Value) := do
+    if isCls m typeT then return none
+    match ← lookupMro m "mro" with
+    | some (.bi ..) => return none
+    | f => return f
   solid (t : USize) : M USize := do
     let b ← peek (t + ty.tp_base)
     let s ← if b == 0 then typeC objectT else solid b
@@ -384,9 +415,12 @@ def kwOf (p : USize) : M Kw := do
 /-- `_PyObject_GenericGetAttrWithDict`: with a dictionary of its own; without error for a name that is not found if `quiet`. -/
 @[export PyLean_PyObject_GenericGetAttrWithDict] def genericGetAttrWithDict (p name dict quiet : USize) : BaseIO USize := api 0 do
   let (o, n) := (← fromC p, ← fromC name)
-  if dict == 0 then
-    try return ← toC (← objectMethod "__getattribute__" #[o, n])
-    catch e => if quiet.toUInt32 != 0 && (← isExc e "AttributeError") then return 0 else throw e
+  -- the error of a descriptor as well as that of a name which is not found
+  try
+    if dict == 0 then toC (← objectMethod "__getattribute__" #[o, n]) else inDict o n
+  catch e => if quiet.toUInt32 != 0 && (← isExc e "AttributeError") then return 0 else throw e
+where
+ inDict (o n : Value) : M USize := do
   let .str s := n.prim | typeError s!"attribute name must be string, not '{← typeName n}'"
   let c ← typeOfM o
   let f? ← lookupMro c s
@@ -396,7 +430,6 @@ def kwOf (p : USize) : M Kw := do
   let .dict d := (← fromC dict).prim | badCall
   if let some v ← dictGet? (← rdDict d) n then return ← toC v
   if let some f := f? then return ← toC (← bind f o c)
-  if quiet.toUInt32 != 0 then return 0
   noAttr o s
 @[export PyLean_PyObject_GenericSetAttrWithDict] def genericSetAttrWithDict (p name v dict : USize) : BaseIO USize := do
   if dict == 0 then return ← genericSetAttr p name v

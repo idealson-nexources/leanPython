@@ -316,7 +316,7 @@ def arrPack (c : Char) (v : Value) : M ByteArray := do
       if x < 0 then over (match c with | 'B' => "unsigned byte integer is less than minimum" | 'H' => "unsigned short is less than minimum" | _ => "can't convert negative value to unsigned int")
       if x ≥ lim then over (match c with | 'B' => "unsigned byte integer is greater than maximum" | 'H' => "unsigned short is greater than maximum" | 'I' => "unsigned int is greater than maximum" | _ => "Python int too large to convert to C unsigned long")
     return writeNat (twos x n) n
-def mkArr (cls : Value) (tc : Char) (b : ByteArray) : BaseIO Value := do mkInst cls ({ tc, data := ← mkU b } : Arr)
+def mkArr (cls : Value) (tc : Char) (b : ByteArray) : M Value := do mkInst cls ({ tc, data := ← mkU b } : Arr)
 /-- An array whose buffer is in use keeps its size. -/
 def Arr.fixed (a : Arr) : M Unit := noExports a.data "cannot resize an array that is exporting buffers"
 def Arr.grow (a : Arr) (b : ByteArray) : M Unit := do

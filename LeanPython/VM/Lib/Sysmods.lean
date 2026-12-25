@@ -507,7 +507,7 @@ structure Ctx where
   prev : Option Value := none
   entered : Bool := false
 instance : Nonempty Ctx := ⟨{}⟩
-initialize curCtx : Cell Value ← do mkCell (← mkInst contextT ({} : Ctx))
+initialize curCtx : Cell Value ← do mkCell (← mkInst0 contextT ({} : Ctx))
 /-- What the C API last knew of `curCtx`, 0 when it may have changed. -/
 initialize ctxSeen : Cell USize ← mkCell 0
 structure CVar where
