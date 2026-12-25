@@ -188,7 +188,8 @@ inductive P where
 inductive S where
   | expr (e : E)
   | assign (ts : Array T) (e : E)
-  | aug (t : T) (op : BinOp) (e : E)
+  /-- `back` is `lastOf` the position of `t`, of an attribute or an item: where the result is put away. -/
+  | aug (t : T) (op : BinOp) (e : E) (back : Nat)
   | ret (e : E)
   | ite (c : E) (a b : Block)
   | loop (c : E) (body orelse : Block)
@@ -245,12 +246,16 @@ instance : Inhabited Code := ⟨.mk default (.pure default) .none⟩
 -- ============================================================
 
 /-- Source range as one number: line, end line, column, end column. -/
-def packPos (l el c ec : Nat) : Nat := (((l * 1048576 + (el - l) % 1048576) * 65536 + min c 65535) * 65536) + min ec 65535
+def packPos (l el c ec : Nat) : Nat := (((l * 1048576 + min (el - l) 524287) * 65536 + min c 65535) * 65536) + min ec 65535
 @[inline] def posLine (p : Nat) : Nat := p >>> 52
 /-- (line, end line, column, end column) -/
 def unpackPos (p : Nat) : Nat × Nat × Nat × Nat :=
   let l := p >>> 52
-  (l, l + (p >>> 32) % 1048576, (p >>> 16) % 65536, p % 65536)
+  (l, l + (p >>> 32) % 524288, (p >>> 16) % 65536, p % 65536)
+/-- The same range, for the last of its instructions that may run code of the program: `x[k] += 1` reads and stores at one place. -/
+def lastOf (p : Nat) : Nat := p ||| 0x8000000000000
+def isLast (p : Nat) : Bool := p.testBit 51
+def S.backOf (t : T) : Nat := match t with | .attr q .. | .sub q .. => lastOf q | _ => 0
 
 structure FuncData where
   code : Code

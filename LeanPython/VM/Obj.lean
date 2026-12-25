@@ -651,8 +651,9 @@ def isInitializing (d : U) : BaseIO Bool := do
     | some (.str n) => return (← importing.get).contains n
     | _ => return false
 
+/-- The error for an attribute that is not found; `plain`: that of the lookup of `object`, which knows no classes and no modules. -/
 def noAttr {α : Type} (v : Value) (name : String) (plain : Bool := false) : M α := do
-  let m ← if plain then pure s!"'{← typeName v}' object has no attribute '{name}'" else match v with
+  let m ← match if plain then .none else v with
     | .cls r => pure s!"type object '{← tpName v}' has no attribute '{name}'"
     | .module r => match (← rdDict r).getStr? "__name__" with
       | some (.str n) =>
@@ -787,6 +788,22 @@ def objAttr (v : @& Value) (name : Nm) : M (Option Value) := do
     match ca with
     | some a => return some (← bind a v c)
     | none => return none
+
+/-- Has this class its dict elsewhere in CPython, where the lookup of `object` does not see it? So it is for the built-in classes that are static. -/
+def dictAside (r : U) : M Bool := do match ← clsAttr r "__flags__" with | some (.int f) => return f.toNat &&& 2 != 0 | _ => return false
+
+/-- The lookup of `object`: a class is then an object like others, with a dict that gives what it holds as it is. -/
+def plainAttr (v : @& Value) (name : Nm) : M (Option Value) := do
+  let .cls r := v | objAttr v name
+  let mt ← typeOfM v
+  let ma ← lookupMro mt name
+  let bound (m : Value) : M (Option Value) := return some (← bind m v mt)
+  if let some m := ma then if ← isDataDescr m then return ← bound m
+  if !(← dictAside r) then
+    match ← askStr (← rdCls r).ns name with
+    | .unbound => pure ()
+    | x => return some x
+  match ma with | some m => bound m | none => return none
 
 /-- An `AttributeError` raised by the program learns what was looked up. -/
 def tellAttr (v : Value) (name : String) (e : Value) : M Unit := do

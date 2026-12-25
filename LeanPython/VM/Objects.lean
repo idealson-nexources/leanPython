@@ -280,13 +280,6 @@ def initObject : BaseIO Unit := do
   m1 "__format__" 1 fun a => do
     if !(← strArg a[1]! "__format__() argument").isEmpty then typeError s!"unsupported format string passed to {← typeName a[0]!}.__format__"
     return .str (← strV a[0]!)
-  -- a class as any object: what its metaclass and its own dictionary have, not its bases
-  let ofObject (v : Value) (r : U) (n : String) : M (Option Value) := do
-    let c ← typeOfM v
-    let ca ← lookupMro c n
-    if let some a := ca then if ← isDataDescr a then return some (← bind a v c)
-    if let some x := (← rdDict (← rdCls r).ns).getStr? n then return some x
-    ca.mapM (bind · v c)
   let attrName (v : Value) : M String := do
     match v.prim with | .str s => return s | _ => typeError s!"attribute name must be string, not '{← typeName v}'"
   m1 "__setattr__" 2 fun a => do
@@ -301,10 +294,9 @@ def initObject : BaseIO Unit := do
     return .none
   m1 "__getattribute__" 1 fun a => do
     let n ← attrName a[1]!
-    match ← if a[1]! matches .obj .. then attrByKey a[0]! a[1]! n none (plain := true)
-        else if let .cls r := a[0]! then ofObject a[0]! r n else objAttr a[0]! n with
+    match ← if a[1]! matches .obj .. then attrByKey a[0]! a[1]! n none (plain := true) else plainAttr a[0]! n with
     | some v => return v
-    | none => noAttr a[0]! n (plain := a[0]! matches .cls _)
+    | none => noAttr a[0]! n (plain := true)
   m1 "__dir__" 0 fun a => do
     let mut d := Dict.empty
     if let some x ← tryAttr a[0]! "__dict__" then
@@ -1445,12 +1437,13 @@ def setLine (f : Frame) (v : Value) : M Value := do
   jumpTo.set (some new)
   return .none
 
-/-- Code unit at a position of a code object (see `Bytecode/CodeType.lean`, which also has the attributes about bytecode). -/
-initialize codeUnit : Cell (Value → Nat → M Nat) ← mkCell fun _ _ => pure 0
-def posIndex (code : Value) (p : Nat) : M Nat := do (← codeUnit.get) code p
+/-- Code unit at a position of a code object (see `Bytecode/CodeType.lean`, which also has the attributes about bytecode): the first one there if `first`,
+else the one that runs something. -/
+initialize codeUnit : Cell (Value → Nat → Bool → M Nat) ← mkCell fun _ _ _ => pure 0
+def posIndex (code : Value) (p : Nat) (first : Bool := false) : M Nat := do (← codeUnit.get) code p first
 
 def initCode : BaseIO Unit := do
-  Mon.offsetHook.set fun c p => return 2 * (← match Mon.exact? p with | some i => pure (i : Int) | none => posIndex c p)
+  Mon.offsetHook.set fun c p => return 2 * (← match Mon.exact? p with | some i => pure (i : Int) | none => posIndex c p true)
   let get (n : String) (f : CodeInfo → Value) := regGet codeT n (fun v => return f (← codeOf v).info) none true
   get "co_name" fun i => .str i.name
   get "co_qualname" fun i => .str i.qual

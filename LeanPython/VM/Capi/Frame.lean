@@ -210,8 +210,8 @@ def frameNew (code globals : Value) (locals : Value) : M Frame := do
   -- a frame has no function: the variables of enclosing functions are not set
   let caps ← code.info.caps.mapM fun _ => return Value.cell (← mkU Value.unbound)
   let fr : Frame := { locals := ← mkCell (← mkLocals code.info #[] caps), globals := g, ns, nsObj, code, builtins := ← builtinsFor g globals }
-  -- before it runs, its line is the first one
-  markPos fr (packPos c.info.line c.info.line 0 0)
+  -- before it runs, its line is the first one; the code of a whole module starts before line 1
+  markPos fr (if c.info.name == "<module>" && c.info.raw.isNone then packPos 0 1 0 0 else packPos c.info.line c.info.line 0 0)
   return fr
 @[export PyFrame_New] def pyFrameNew (_ts code globals locals : USize) : BaseIO USize := obj do
   frameObj (← frameNew (← fromC code) (← fromC globals) (← if locals == 0 then pure .unbound else fromC locals))

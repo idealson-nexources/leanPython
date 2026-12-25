@@ -142,18 +142,44 @@ def rawOf (v : Value) : M Raw := do
 
 def runsOf (v : Value) : M (Array Run) := return runs (← rawOf v).lines (← codeOf v).info.line
 
-/-- Code unit for a position of the running tree: an instruction with that location, else one of that line. -/
-def unitAt (v : Value) (p : Nat) : M Nat := do
+/-- Instructions that run no code of the program: a frame is not seen there, but when it waits. -/
+def quietOps : List Nat := [Op.CACHE, Op.POP_TOP, Op.PUSH_NULL, Op.END_FOR, Op.END_SEND, Op.NOP, Op.RETURN_VALUE, Op.RETURN_CONST, Op.PUSH_EXC_INFO, Op.POP_EXCEPT,
+  Op.LOAD_CONST, Op.COPY, Op.SWAP, Op.BUILD_TUPLE, Op.BUILD_LIST, Op.LOAD_FAST, Op.STORE_FAST, Op.DELETE_FAST, Op.LOAD_FAST_CHECK, Op.LOAD_FAST_AND_CLEAR,
+  Op.LOAD_DEREF, Op.STORE_DEREF, Op.LOAD_CLOSURE, Op.MAKE_CELL, Op.COPY_FREE_VARS, Op.MAKE_FUNCTION, Op.BUILD_SLICE, Op.BUILD_STRING, Op.KW_NAMES, Op.EXTENDED_ARG,
+  Op.RESUME, Op.JUMP_FORWARD, Op.JUMP_BACKWARD, Op.JUMP_BACKWARD_NO_INTERRUPT, Op.IS_OP, Op.POP_JUMP_IF_NONE, Op.POP_JUMP_IF_NOT_NONE, Op.RETURN_GENERATOR,
+  Op.LOAD_BUILD_CLASS, Op.LOAD_ASSERTION_ERROR, Op.LOAD_LOCALS]
+
+/-- Code unit for a position of the running tree: the instruction with that location that may run other code, else any with it, else one of that line.
+With `first`, whatever comes first there.
+Where several may, the first, but the last one for `lastOf`, and the call itself for arguments given by `*` or `**`. -/
+def unitAt (v : Value) (p : Nat) (first : Bool) : M Nat := do
   let rs ← runsOf v
+  let code := (← rawOf v).code
   let (l, el, c, ec) := unpackPos p
   let want : Loc := { l, el, c, ec }
   let mut at_ := 0
   let mut line : Option Nat := none
+  let mut onLine : Option Nat := none
+  let mut any : Option Nat := none
+  let mut found : Option Nat := none
+  let quiet (op : Nat) (arg : UInt8) : Bool := quietOps.contains op || (op == Op.BUILD_MAP || op == Op.BUILD_SET) && arg == 0
   for r in rs do
-    if r.loc == want then return at_
-    if line.isNone && r.loc.l == l && at_ > 0 then line := some at_
+    if r.loc == want then
+      if first then return at_
+      if any.isNone then any := some at_
+      for i in [at_:at_ + r.units] do
+        let op := code[2 * i]!.toNat
+        -- the start of the code, which is what a trace function sees: the names that a class body stores first have its place
+        if op == Op.RESUME && code[2 * i + 1]! == 0 then return i
+        if quiet op code[2 * i + 1]! then continue
+        if op == Op.CALL_FUNCTION_EX then return i
+        if found.isNone || isLast p then found := some i
+    -- of a line, the first that may run code; the position is not known more closely, as for the test of `1 if x else 2`
+    if r.loc.l == l && at_ > 0 then
+      if line.isNone then line := some at_
+      if onLine.isNone && !first then onLine := (List.range' at_ r.units).find? fun i => !quiet code[2 * i]!.toNat code[2 * i + 1]!
     at_ := at_ + r.units
-  return line.getD 0
+  return (found <|> any <|> onLine <|> line).getD 0
 
 def lnotab (rs : Array Run) (first : Int) : ByteArray := Id.run do
   let mut out := ByteArray.empty

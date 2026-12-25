@@ -578,9 +578,9 @@ partial def expr (e : Expr) : CM E := do
   return .line (pk e.p) 0 x
 
 /-- Elements of a list or set; from three constants on they are stored together. -/
-partial def display (es : List Expr) : CM (Array E) := do
-  if es.length < 3 || !es.all (firstP.isConst ·) then return ← items es
-  let xs ← quiet (items es)
+partial def display (es : List Expr) (whole : Sp) : CM (Array E) := do
+  if es.length < 3 || !es.all (firstP.isConst ·) then return ← items es whole
+  let xs ← quiet (items es whole)
   if xs.all isConstE then discard <| constE (.tuple (xs.map constOf))
   return xs
 
@@ -663,12 +663,12 @@ partial def expr1 (e : Expr) : CM E := do
     let f (x : Option Expr) : CM E := match x with | some x => expr x | none => constE .none
     return .slice (← f a) (← f b) (← f c)
   | .tuple es _ => do
-    let xs ← items es
+    let xs ← items es e.p
     if xs.all isConstE then return ← constE (.tuple (xs.map constOf))
     return .tuple (← backLast e.p xs)
-  | .list_ es p => return .list (← backLast p (← display es))
+  | .list_ es p => return .list (← backLast p (← display es p))
   | .set_ es p =>
-    let xs ← display es
+    let xs ← display es p
     if xs.size > 2 && xs.all isConstE then
       if let .ok s ← (constSet (xs.map constOf)).toBaseIO then
         return .set (pk p) (← backLast p #[.star (pk p) (.const (.fset (← mkU s)))])
@@ -688,11 +688,11 @@ partial def expr1 (e : Expr) : CM E := do
     checkSuspension e
     err "suspension in an unsupported position" p
 
-/-- Elements of a display or call, where `*x` is allowed. -/
-partial def items (es : List Expr) : CM (Array E) := do
+/-- Elements of the display or call `whole`, where `*x` is allowed: that it cannot be unpacked is an error of the whole. -/
+partial def items (es : List Expr) (whole : Sp) : CM (Array E) := do
   let own := !es.all (firstP.isConst ·)
   es.toArray.mapM fun e => do match e with
-    | .starred x p => return .star (pk p) (← back p (← expr x))
+    | .starred x p => return .star (pk whole) (← back p (← expr x))
     | e => let x ← expr e; if own then cst e x else return x
 
 /-- An argument; also constants on a line of their own are told of. -/
@@ -738,7 +738,7 @@ partial def callE (f : Expr) (args : List Expr) (kws : List CallKeyword) (p : Sp
     let f ← expr f
     return .call (pk p) f (← backLast p (← args.toArray.mapM arg))
   let f ← expr f
-  let as_ ← items args
+  let as_ ← items args p
   let ks ← kws.toArray.mapM fun k => return (k.name, ← arg k.value)
   if let some (n, x) := ks.back? then return .callX (pk p) f as_ (ks.set! (ks.size - 1) (n, ← back p x))
   return .callX (pk p) f (← backLast p as_) ks
@@ -1309,13 +1309,14 @@ partial def stmt (s : Stmt) : CM Unit := do
       let ot ← tmpT old
       emit (.assign #[ot] (← expr t))
       let v ← hexpr v
-      emit (.aug ot op v)
+      emit (.aug ot op v 0)
       emit (.assign #[← target t] (← expr (nm old)))
     else
       let q := firstP t
       if q.l != p.l && q.l != 0 then at_ q
       let v ← back p (← arg v)
-      emit (.aug (← target t) op v)
+      let t ← target t
+      emit (.aug t op v (S.backOf t))
   | .annAssign t a v simple p => (match v with | some v => atE v p | none => at_ p); do
     if v.isNone then modUnit ({ · with mixed := true })
     if let some v := v then
@@ -1520,7 +1521,7 @@ partial def classDef (c : ClassDef) : CM Unit := do
   let nd := c.decos.length
   let mk (bases : List Expr) (kws : List Expr) (ts : Option E) : CM E := do
     let s ← kid .cls 0 p
-    let bs ← items bases
+    let bs ← items bases p
     let ks ← (c.keywords.zip kws).toArray.mapM fun (k, v) => return (k.name, ← expr v)
     let qual ← qualOf c.name
     let optimize := (← read).optimize

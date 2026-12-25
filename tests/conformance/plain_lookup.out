@@ -1,0 +1,206 @@
+int real
+   AttributeError 'type' object has no attribute 'real'
+   getset_descriptor 
+int from_bytes
+   AttributeError 'type' object has no attribute 'from_bytes'
+   builtin_function_or_method 
+int __add__
+   AttributeError 'type' object has no attribute '__add__'
+   wrapper_descriptor 
+int __name__
+   str int
+   str int
+int __dict__
+   mappingproxy 
+int __doc__
+   str int([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4
+int mro
+   builtin_function_or_method 
+   builtin_function_or_method 
+int __mro__
+   tuple 
+   tuple 
+int nothing
+   AttributeError 'type' object has no attribute 'nothing'
+   AttributeError type object 'int' has no attribute 'nothing'
+int bit_length
+   AttributeError 'type' object has no attribute 'bit_length'
+   method_descriptor 
+int __module__
+   str builtins
+   str builtins
+int __class__
+   type 
+   type 
+int __new__
+   builtin_function_or_method 
+   builtin_function_or_method 
+int __qualname__
+   str int
+   str int
+int __flags__
+   int 21501186
+   int 21501186
+C x
+   int 1
+   int 1
+C f
+   function 
+   function 
+C p
+   property 
+   property 
+C k
+   classmethod 
+   method 
+C s
+   member_descriptor 
+   member_descriptor 
+C meta
+   int 1
+   int 1
+C prop
+   str prop of C
+   str prop of C
+C __name__
+   str C
+   str C
+C __module__
+   str __main__
+   str __main__
+C __dict__
+   mappingproxy 
+C __doc__
+   NoneType 
+C __slots__
+   tuple 
+   tuple 
+C nothing
+   AttributeError 'M' object has no attribute 'nothing'
+   AttributeError type object 'C' has no attribute 'nothing'
+D x
+   AttributeError 'M' object has no attribute 'x'
+   int 1
+D y
+   int 3
+   int 3
+D meta
+   int 1
+   int 1
+D __module__
+   str __main__
+   str __main__
+D __doc__
+   NoneType 
+E z
+   int 4
+   int 4
+E args
+   AttributeError 'type' object has no attribute 'args'
+   getset_descriptor 
+E __doc__
+   NoneType 
+type mro
+   builtin_function_or_method 
+   method_descriptor 
+type __name__
+   str type
+   str type
+type real
+   AttributeError 'type' object has no attribute 'real'
+   AttributeError type object 'type' has no attribute 'real'
+type __call__
+   method-wrapper 
+   wrapper_descriptor 
+object __eq__
+   method-wrapper 
+   wrapper_descriptor 
+object __doc__
+   str The base class of the class hierarchy.
+
+When called, it accepts no arguments and returns a new featureless
+instance that has no instance attributes and cannot be given any.
+
+object __init__
+   method-wrapper 
+   wrapper_descriptor 
+object __class__
+   type 
+   type 
+M meta
+   int 1
+   int 1
+M prop
+   property 
+   property 
+M mro
+   builtin_function_or_method 
+   method_descriptor 
+date year
+   getset_descriptor 
+   getset_descriptor 
+date today
+   classmethod_descriptor 
+   builtin_function_or_method 
+date min
+   date 
+   date 
+OrderedDict fromkeys
+   AttributeError 'type' object has no attribute 'fromkeys'
+   builtin_function_or_method 
+OrderedDict move_to_end
+   AttributeError 'type' object has no attribute 'move_to_end'
+   method_descriptor 
+partial func
+   member_descriptor 
+   member_descriptor 
+count __next__
+   wrapper_descriptor 
+   wrapper_descriptor 
+list append
+   AttributeError 'type' object has no attribute 'append'
+   method_descriptor 
+dict fromkeys
+   AttributeError 'type' object has no attribute 'fromkeys'
+   builtin_function_or_method 
+str maketrans
+   AttributeError 'type' object has no attribute 'maketrans'
+   builtin_function_or_method 
+str join
+   AttributeError 'type' object has no attribute 'join'
+   method_descriptor 
+BaseException args
+   AttributeError 'type' object has no attribute 'args'
+   getset_descriptor 
+OSError errno
+   AttributeError 'type' object has no attribute 'errno'
+   member_descriptor 
+   TypeError attribute name must be string, not 'int'
+   TypeError can't apply this __setattr__ to M object
+   TypeError can't apply this __delattr__ to M object
+   TypeError can't apply this __setattr__ to type object
+   int 1
+   int 1
+   AttributeError __abstractmethods__
+   AttributeError 'type' object has no attribute 'real'
+   list 
+   AttributeError 'super' object has no attribute 'x'
+   int 1
+   function 
+   property 
+   builtin_function_or_method 
+   AttributeError 'Meta' object has no attribute 'c'
+   str K
