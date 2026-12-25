@@ -1,0 +1,43 @@
+Thread 4 "python" received signal SIGSEGV, Segmentation fault.
+#0  0x0000555557ef3b28 in lp_LeanPython___private_Init_While_0__repeatM_erased___at___00LeanPython_VM_Capi_sweepSleepers_spec__0___redArg ()
+#1  0x0000555557ef402b in lp_LeanPython_LeanPython_VM_Capi_sweepSleepers ()
+#2  0x0000555557f14c0d in PyLean_dealloc ()
+#3  0x0000555557eeca86 in lp_LeanPython_LeanPython_VM_Capi_dealloc ()
+#4  0x0000555557f13773 in lp_LeanPython___private_Init_Data_Range_Basic_0__Std_Legacy_Range_forIn_x27_loop___at___00LeanPython_VM_Capi_mirrorFree_spec
+#5  0x0000555557f14510 in PyLean_dealloc ()
+#6  0x0000555557eeca86 in lp_LeanPython_LeanPython_VM_Capi_dealloc ()
+#7  0x0000555557f18e45 in lp_LeanPython_LeanPython_VM_Capi_dropKept ()
+#8  0x0000555557f19a10 in lp_LeanPython_LeanPython_VM_Capi_callC ()
+#9  0x0000555558168410 in lp_LeanPython___private_LeanPython_VM_Capi_Frame_0__LeanPython_VM_Capi_initFn___lam__3_00___x40_LeanPython_VM_Capi_Frame_171
+#10 0x000055555803dce4 in lp_LeanPython_LeanPython_VM_Capi_vecCall ()
+#11 0x000055555816856b in lp_LeanPython___private_LeanPython_VM_Capi_Frame_0__LeanPython_VM_Capi_initFn___lam__4_00___x40_LeanPython_VM_Capi_Frame_171
+#12 0x0000555558168759 in lp_LeanPython___private_LeanPython_VM_Capi_Frame_0__LeanPython_VM_Capi_initFn___lam__4_00___x40_LeanPython_VM_Capi_Frame_171
+#13 0x00005555583cb59f in lean_apply_2 ()
+#14 0x000055555810538a in lp_LeanPython_LeanPython_VM_Capi_withC___redArg ()
+#15 0x0000555558168c17 in lp_LeanPython___private_LeanPython_VM_Capi_Frame_0__LeanPython_VM_Capi_initFn___lam__5_00___x40_LeanPython_VM_Capi_Frame_171
+#16 0x0000555556e47795 in lp_LeanPython_LeanPython_VM_recurse___redArg ()
+#17 0x0000555557179dfe in lp_LeanPython_LeanPython_VM_callAny ()
+#18 0x00005555571487d2 in lp_LeanPython_LeanPython_VM_execB ()
+#19 0x000055555713ea1e in lp_LeanPython_LeanPython_VM_execFrom ()
+#20 0x0000555557160b6a in lp_LeanPython_LeanPython_VM_bodyValue ()
+#21 0x000055555713955f in lp_LeanPython_LeanPython_VM_runBody ()
+#22 0x0000555557129a33 in lp_LeanPython_LeanPython_VM_callFuncB ()
+#23 0x0000555557129246 in lp_LeanPython_LeanPython_VM_callV ()
+#24 0x0000555557126ec4 in lp_LeanPython_LeanPython_VM_evalB ()
+#25 0x0000555557126a47 in lp_LeanPython_LeanPython_VM_evalB ()
+#26 0x0000555557126c8f in lp_LeanPython_LeanPython_VM_evalB ()
+#27 0x0000555557128e8b in lp_LeanPython_LeanPython_VM_evalArgs ()
+#28 0x0000555557129fbe in lp_LeanPython_LeanPython_VM_callArgs ()
+#29 0x000055555714800a in lp_LeanPython_LeanPython_VM_execB ()
+#30 0x000055555713ea1e in lp_LeanPython_LeanPython_VM_execFrom ()
+#31 0x0000555557160b6a in lp_LeanPython_LeanPython_VM_bodyValue ()
+#32 0x000055555713955f in lp_LeanPython_LeanPython_VM_runBody ()
+#33 0x0000555557129a33 in lp_LeanPython_LeanPython_VM_callFuncB ()
+#34 0x0000555557129246 in lp_LeanPython_LeanPython_VM_callV ()
+#35 0x0000555557126ec4 in lp_LeanPython_LeanPython_VM_evalB ()
+#36 0x0000555557128e8b in lp_LeanPython_LeanPython_VM_evalArgs ()
+#37 0x0000555557135bb3 in lp_LeanPython_LeanPython_VM_evalRare ()
+#38 0x0000555557147c0f in lp_LeanPython_LeanPython_VM_execB ()
+#39 0x000055555713ea1e in lp_LeanPython_LeanPython_VM_execFrom ()
+=> 0x555557ef3b28 <lp_LeanPython___private_Init_While_0__repeatM_erased___at___00LeanPython_VM_Capi_sweepSleepers_spec__0___redArg+408>:	testb  $0x80,
+rax            0xdddddddddddddddd  -2459565876494606883
