@@ -407,7 +407,8 @@ def keepMem (p mem : USize) : BaseIO Unit := do (← extraOf p).modify fun e => 
 --  0, 1  next and previous bytearray
 --  2     the object
 --  3     list: Array last seen, held, so that Lean's changes make another one
---  4, 5, 6  list: copy of `ob_item`, its size, room of the copy; dict or set: 6 is the offset of its size; bytearray: 6 is 1 while `pinSync` looks after its place
+--  4, 5, 6  list: copy of `ob_item`, its size, room of the copy; dict or set: 6 is the offset of its size; bytearray: 5 is the size that C was shown,
+--           6 is 1 while `pinSync` looks after its place
 --  7, 8  cell of the value; kind: 0 list, 1 dict or set of an instance of a subclass, 2 bytearray
 --  9     next node of the same cell
 --  10, 11  next and previous list that was compared since C ran last (`ringSeen`)
@@ -479,15 +480,23 @@ cell is at 16 and its block at 24. The cells of the others are in `sizesDue`. -/
 initialize sizesNode : USize ← calloc 120
 initialize sizesDue : Cell (Array USize) ← mkCell #[]
 /-- First bytearray from `n` on whose bytes others share or have no room for a final zero, or 0. The place of the bytes is written on the way. -/
-@[extern c inline "({ size_t* n_ = (size_t*)#1; for (; n_; n_ = (size_t*)n_[0]) { size_t* p_ = (size_t*)n_[2]; lean_object* v_ = ((lean_ref_object*)n_[7])->m_value; \
+@[extern c inline "({ size_t* n_ = (size_t*)#1; for (; n_; n_ = #2 ? 0 : (size_t*)n_[0]) { size_t* p_ = (size_t*)n_[2]; lean_object* v_ = ((lean_ref_object*)n_[7])->m_value; \
   if (lean_is_scalar(v_)) continue; \
-  if (!n_[6]) { if (!lean_is_exclusive(v_) || lean_to_sarray(v_)->m_capacity <= lean_sarray_size(v_)) break; lean_sarray_cptr(v_)[lean_sarray_size(v_)] = 0; } p_[2] = lean_sarray_size(v_); p_[3] = lean_to_sarray(v_)->m_capacity; p_[4] = p_[5] = (size_t)lean_sarray_cptr(v_); } (size_t)n_; })"]
-private opaque walkOutPrim (n : USize) : BaseIO USize
+  if (!n_[6]) { if (!lean_is_exclusive(v_) || lean_to_sarray(v_)->m_capacity <= lean_sarray_size(v_)) break; lean_sarray_cptr(v_)[lean_sarray_size(v_)] = 0; } p_[2] = n_[5] = lean_sarray_size(v_); p_[3] = lean_to_sarray(v_)->m_capacity; p_[4] = p_[5] = (size_t)lean_sarray_cptr(v_); } (size_t)n_; })"]
+private opaque walkOutPrim (n : USize) (one : Bool) : BaseIO USize
 @[extern c inline "({ size_t n_ = lean_sarray_size(#1); lean_object* b_ = lean_alloc_sarray(1, n_, n_ + n_ / 8 + 8); __builtin_memcpy(lean_sarray_cptr(b_), lean_sarray_cptr(#1), n_); b_; })"]
 private opaque roomyPrim (b : @& ByteArray) : ByteArray
 /-- A copy that nobody shares, with room for the zero that C wants after the bytes. -/
 @[noinline] def roomy (b : ByteArray) : ByteArray := roomyPrim b
-@[noinline] def walkOut (n : USize) : BaseIO USize := walkOutPrim n
+@[noinline] def walkOut (n : USize) : BaseIO USize := walkOutPrim n false
+/-- The same for `n` alone. -/
+@[noinline] def walkOne (n : USize) : BaseIO USize := walkOutPrim n true
+/-- C code may give another size to a bytearray by itself, within the room that `ob_alloc` shows (`Py_SET_SIZE`): from `n` on, those that got one take it. -/
+@[extern c inline "({ for (size_t* n_ = (size_t*)#1; n_; n_ = (size_t*)n_[0]) { size_t* p_ = (size_t*)n_[2]; if (p_[2] == n_[5]) continue; \
+  lean_object* v_ = ((lean_ref_object*)n_[7])->m_value; if (lean_is_scalar(v_) || !lean_is_exclusive(v_) || p_[2] > lean_to_sarray(v_)->m_capacity) continue; \
+  lean_to_sarray(v_)->m_size = n_[5] = p_[2]; } lean_box(0); })"]
+private opaque walkInPrim (n : USize) : BaseIO Unit
+@[noinline] def walkIn (n : USize) : BaseIO Unit := walkInPrim n
 /-- First bytearray. -/
 initialize syncHead : Cell USize ← mkCell 0
 /-- Before C runs: Lean changed this dict, which may have lent what it does not have any more (`Capi/Dict.lean`). -/
@@ -966,6 +975,8 @@ def sweepPlaces : BaseIO Unit := do
       unplace r
       cfree (p - prefixSize)
   reservedMax.set (max 1024 (2 * (← reserved.get).size))
+/-- Behind the type of a class stand the `PyMemberDef` of the `__slots__` that it adds, `Py_SIZE` of them: at the size that its metaclass gives. -/
+def membersSize (d : ClassData) : USize := if d.members.isEmpty then 0 else (d.members.usize + 1) * 40
 def classPlace (r : U) : BaseIO USize := do
   let p ← mirrorGet r.raw
   if p != 0 then return p
@@ -982,7 +993,7 @@ def classPlace (r : U) : BaseIO USize := do
       if let .cls k := k then
         let t ← mirrorGet k.raw
         if t != 0 then size := max size (← peek (t + Off.ty.tp_basicsize))
-    let p ← blockOwn size
+    let p ← blockOwn (size + membersSize d)
     poke p immortal
     poke (p + 8) (← symAddr "PyType_Type")
     pure p
@@ -1105,7 +1116,13 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
     listOut (← addNode p r 0) a
     keepBig p a.size
   | .dict r => followSize p v r Off.dict.ma_used; poke (p + Off.dict.ma_used) (← rdDict r).live.toUSize
-  | .bytearray r => discard <| addNode p r 2
+  | .bytearray r =>
+    -- C may read it at once
+    let n ← addNode p r 2
+    if (← walkOne n) != 0 then
+      let c := r.ref ByteArray
+      c.set (roomy (← c.get))
+      discard <| walkOne n
   | .set r | .fset r =>
     if pay matches .set _ then followSize p v r Off.set.used
     poke (p + Off.set.used) (← rdSet r).used.toUSize
@@ -1229,11 +1246,10 @@ partial def typeC (c : Value) : BaseIO USize := do
   let told := ((← reserved.get)[r.raw]?).getD 0
   -- a metaclass written in C has more fields
   let mt ← typeOfM c
-  let room ← if own != 0 || mt.is typeT then pure htSize else pure (max htSize (← peek ((← typeC mt) + Off.ty.tp_basicsize)))
-  -- it ends with its class, but for those whose metaclass is written in C, which may hold more in it than is known here
-  let ours ← if own != 0 || d.builtin || d.native then pure false else if let .cls m := mt then
-      (← rdCls m).mro.allM fun k => do if let .cls k := k then return !(← rdCls k).native else return true
-    else pure false
+  let mtSize ← if own != 0 || mt.is typeT then pure htSize else pure (max htSize (← peek ((← typeC mt) + Off.ty.tp_basicsize)))
+  let room := mtSize + membersSize d
+  -- it ends with its class
+  let ours := own == 0 && !d.builtin && !d.native
   let p ← if own != 0 then pure own else if told != 0 then if (← roomOf told) ≥ room then pure told else blockOwn room else blockOwn room
   unplace r.raw
   if told != 0 && told != p then cfree (told - prefixSize)
@@ -1247,6 +1263,7 @@ partial def typeC (c : Value) : BaseIO USize := do
   asking.set true
   let mut fl : Nat := (← get "__flags__").toNat
   let basicsize ← get "__basicsize__"
+  let (dictoff, weakoff) := (← get "__dictoffset__", ← get "__weakrefoffset__")
   asking.set old
   poke p (if ours then 1 else immortal)
   mirrorSet r.raw p
@@ -1267,8 +1284,19 @@ partial def typeC (c : Value) : BaseIO USize := do
     poke (p + Off.ty.tp_vectorcall_offset) i.vector.toUSize
   | none =>
     let b ← if base == 0 then pure 16 else peek (base + Off.ty.tp_basicsize)
-    poke (p + Off.ty.tp_basicsize) (max b basicsize.toNat.toUSize)
+    poke (p + Off.ty.tp_basicsize) (if d.inC then b + 8 * d.members.usize else max b basicsize.toNat.toUSize)
+    poke (p + Off.var.ob_size) d.members.usize
+    let mut q := p + mtSize
+    for h : i in [0:d.members.size] do
+      poke q (← cdup d.members[i])
+      -- `Py_T_OBJECT_EX`
+      poke32 (q + 8) 16
+      poke (q + 16) (b + 8 * i.toUSize)
+      q := q + 40
     poke (p + Off.ty.tp_itemsize) (← if base == 0 then pure 0 else peek (base + Off.ty.tp_itemsize))
+    if !d.builtin && !d.inC then
+      if dictoff < 0 then poke (p + Off.ty.tp_dictoffset) (Ffi.usz dictoff)
+      if weakoff < 0 then poke (p + Off.ty.tp_weaklistoffset) (Ffi.usz weakoff)
   -- instances of classes are types, whose value is elsewhere
   let isMeta := (fl.toUSize ||| (← if base == 0 then pure 0 else flagsOf base)) &&& fType != 0
   -- ready, with the version it already has
@@ -1536,6 +1564,11 @@ partial def readOther (p ty fl : USize) : M Value := do
       let d ← fromC (← peek (p + 16))
       let .dict r := d.prim | badCall
       pure (Value.dview ((if isCls c keysT then 0 else if isCls c valuesT then 1 else 2) + if d matches .obj .. then 4 else 0) r)
+    -- `tp_alloc` of a class written in Python
+    else if ← plainCls c then
+      let v ← newObj c .unbound
+      setWord p v
+      return v
     else raise "SystemError" s!"a '{← clsName c}' object without a value"
   let v ← (← readMore.get) c p pay
   let v ← if !sameObj v pay || isCls c (typeOf pay) then pure v else pure (Value.obj c (← newAttrs) pay)
@@ -2028,12 +2061,15 @@ def lookIn (r : USize) : BaseIO Unit := do
         n := next
         continue
     n ← peek (n + 72)
-/-- Look at the lists that lost an item to C, which may end with it. -/
+/-- Look at the views made for C code, which may write into their `Py_buffer` before anybody else has them (`Capi/Buffer.lean`). -/
+initialize viewsHook : Cell (BaseIO Unit) ← mkCell (pure ())
+/-- Look at the lists that lost an item to C, which may end with it. 0 among them stands for `viewsHook`. -/
 def lookNow : BaseIO Unit := do
   if (← lookSoon.get).size > 0 then
     let mut last := 0
     for r in ← lookSoon.modifyGet fun a => (a, #[]) do
-      if r != last then if (← nodesOf r) != 0 then lookIn r
+      if r == 0 then (← viewsHook.get)
+      else if r != last then if (← nodesOf r) != 0 then lookIn r
       last := r
 /-- Blocks of the cells of closures: addresses only, a reference held here would be one that the collector cannot explain. -/
 initialize cellsLent : Cell (Array USize) ← mkCell #[]
@@ -2103,14 +2139,14 @@ def frameNow : BaseIO (Option Frame) := do
   discard <| moved.toBaseIO
   curFrame.get
 /-- Has `syncIn` nothing to do? The state of the thread, where it has its stack, its context and its exceptions; `None`; the beginning of the ring of
-`ringSeen`; `stackNo`, `ctxP`, `handledP`, `lookSoon`. The same questions as those of `moved`, `handledIn`, `lookNow`, without a reference to anything. -/
+`ringSeen`; `stackNo`, `ctxP`, `handledP`, `lookSoon`, `syncHead`. The same questions as those of `moved`, `handledIn`, `lookNow`, without a reference to anything. -/
 @[extern c inline "({ size_t* t_ = (size_t*)#1; uint8_t r_ = 0; \
   if (t_ && t_[#2 / 8] == lean_unbox_usize(((lean_ref_object*)#7)->m_value) && t_[#3 / 8] == lean_unbox_usize(((lean_ref_object*)#8)->m_value) \
-      && ((size_t*)#6)[10] == #6 && lean_array_size(((lean_ref_object*)#10)->m_value) == 0) { \
+      && ((size_t*)#6)[10] == #6 && lean_array_size(((lean_ref_object*)#10)->m_value) == 0 && lean_unbox_usize(((lean_ref_object*)#11)->m_value) == 0) { \
     size_t h_ = 0, *i_ = (size_t*)t_[#4 / 8]; for (int n_ = 0; i_ && n_ < 1000; n_++, i_ = (size_t*)i_[1]) if (i_[0] && i_[0] != #5) { h_ = i_[0]; break; } \
     r_ = h_ == lean_unbox_usize(((lean_ref_object*)#9)->m_value); } \
   r_; })"]
-private opaque calmInPrim (t stack ctx exc none ring : USize) (stackNo ctxP handledP lookSoon : @& U) : BaseIO Bool
+private opaque calmInPrim (t stack ctx exc none ring : USize) (stackNo ctxP handledP lookSoon syncHead : @& U) : BaseIO Bool
 /-- Has `syncOutKeep` nothing to do? The beginning of the ring of `ringDirty`; `pinned`, `curCtx`, `ctxSeen`, `syncHead`, `curExc`, `handledP`,
 `lateRefs`; `cellsSamePrim` is asked after it. An exception that is being handled is left to `handledOut`. -/
 @[extern c inline "({ lean_object* c_ = ((lean_ref_object*)#3)->m_value; \
@@ -2122,11 +2158,13 @@ private opaque calmOutPrim (ring : USize) (pinned curCtx ctxSeen syncHead curExc
 initialize seenRing : USize ← ringOp ringSeen 4 0
 initialize dirtyRing : USize ← ringOp ringDirty 4 0
 @[noinline] def calmIn : BaseIO Bool := do
-  calmInPrim (← tstate.get) Off.ts.datastack_top Off.ts.context Off.ts.exc_info noneC seenRing stackNo.ref ctxP.ref handledP.ref lookSoon.ref
+  calmInPrim (← tstate.get) Off.ts.datastack_top Off.ts.context Off.ts.exc_info noneC seenRing stackNo.ref ctxP.ref handledP.ref lookSoon.ref syncHead.ref
 
 /-- Before Lean runs: C may have written into the lists, which are looked at when they are read. -/
 partial def syncInAll : M Unit := do
   moved
+  let h ← syncHead.get
+  if h != 0 then walkIn h
   again (← ringOp ringSeen 2 0)
   lookNow
   handledIn
@@ -2293,6 +2331,8 @@ def endType (p : USize) : BaseIO Unit := do
   -- else `tp_dealloc` of the metaclass does it
   if (← peek (mt + Off.ty.tp_dealloc)) == (← symAddr "PyLean_dealloc") then out := out.push mt
   cfree (← peek (p + Off.ty.tp_name))
+  let members := p + (← peek (mt + Off.ty.tp_basicsize))
+  for i in [0:(← peek (p + Off.var.ob_size)).toNat] do cfree (← peek (members + 40 * i.toUSize))
   blockFree p
   dropWord w
   for q in out do decRef q

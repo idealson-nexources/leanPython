@@ -215,6 +215,11 @@ def isNode (p : USize) : BaseIO Bool := do
   match ← (do truthy (← call (← getattr (← importModule "gc") "is_tracked") #[← fromC p]) : M Bool).toBaseIO with
   | .ok true => return 1
   | _ => return 0
+initialize nativeTracked.set fun v => do
+  let p ← nativeOf v
+  if p == 0 then return none
+  if ← isNode p then return some (← tracked p)
+  return if ← isGc p then none else some false
 /-- Bit of the work word of an object whose finalizer has run. -/
 def doneBit : USize := (1 : USize) <<< 63
 @[export PyObject_GC_IsFinalized] def gcIsFinalized (p : USize) : BaseIO UInt32 := do

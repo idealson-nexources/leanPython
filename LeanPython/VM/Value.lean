@@ -1132,6 +1132,8 @@ structure ClassData where
   hasWeak : Bool := true
   /-- Number of slot values in an instance. -/
   nslots : Nat := 0
+  /-- Names of those that this class adds, in their order. -/
+  members : Array String := #[]
   /-- Built-in class giving instances their payload, and the last class adding slots. -/
   layout : Value := .unbound
   /-- Can be subclassed; can be modified. -/
@@ -1145,6 +1147,8 @@ structure ClassData where
   mixed : Bool := false
   /-- Some class in the MRO that is not built in defines `__eq__`: `keyText` reads this, the thirteenth `Bool`. -/
   ownEq : Bool := false
+  /-- A class written in Python whose instances are blocks of C: its base is a type of C, or its metaclass. -/
+  inC : Bool := false
   /-- 1 for sequences and 2 for mappings, as seen by `match`. -/
   seqMap : Nat := 0
   /-- Addresses of the direct subclasses, with the key of their guard. -/

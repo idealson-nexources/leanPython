@@ -80,8 +80,53 @@ initialize viewBlocks : Cell (Std.HashSet USize) ← mkCell {}
 def loanOf (v : USize) : BaseIO USize := do
   let l ← peek (v + buf.internal)
   return if l != 0 && (← viewBlocks.get).contains l then l else 0
+/-- What an owner has lent. -/
+structure Lender where
+  /-- The blocks in use. -/
+  blocks : Std.HashSet USize := {}
+  /-- How many buffers were given back without their block. -/
+  lost : Nat := 0
+  pin : Option U := none
+  via : Option U := none
+  deriving Nonempty
+/-- The owners, once a buffer was given back through another `Py_buffer` than the one that `fillView` filled, with `obj` and `buf` alone (msgspec): nothing
+says which block it had, and others may still read their shape in theirs. So the owner is told at once, and the blocks go when as many buffers were given back. -/
+initialize lenders : Cell (Option (Std.HashMap USize Lender)) ← mkCell none
+private def lends (t : Std.HashMap USize Lender) (l : USize) : BaseIO (Std.HashMap USize Lender) := do
+  let owner ← peek l
+  let u ← ((← getU (← peek (l + 8))).ref Loan).get
+  return t.alter owner fun o => let o := o.getD {}; some { o with blocks := o.blocks.insert l, pin := u.pin, via := u.via }
+private def freeBlock (l : USize) : BaseIO Loan := do
+  viewBlocks.modify (·.erase l)
+  let u ← takeU (← peek (l + 8))
+  cfree l
+  (u.ref Loan).get
+/-- An owner that got back all that it lent has no blocks any more. -/
+private def settle (owner : USize) : BaseIO Unit := do
+  let some t ← lenders.get | return
+  let some o := t[owner]? | return
+  if o.blocks.size == o.lost then
+    for l in o.blocks do discard <| freeBlock l
+    lenders.modify (·.map (·.erase owner))
+/-- One buffer less for its owner. -/
+private def giveBack (pin via : Option U) : BaseIO Unit := do
+  if let some r := pin then unpinCell r
+  if let some r := via then (r.ref MView).modify fun m => { m with exports := m.exports - 1 }
+/-- What stands in `internal` if `PyBuffer_FillInfo` made a buffer for an object of ours: there is no block. -/
+def noBlock : USize := 1
+/-- A buffer of `owner` is given back without its block. -/
+def lostLoan (owner : USize) : BaseIO Unit := do
+  if (← lenders.get).isNone then
+    let mut t := {}
+    for l in ← viewBlocks.get do t ← lends t l
+    lenders.set (some t)
+  let some o := (← lenders.get).bind (·[owner]?) | return
+  giveBack o.pin o.via
+  lenders.modify (·.map (·.modify owner fun o => { o with lost := o.lost + 1 }))
+  settle owner
+
 /-- Fill a `Py_buffer` from a view; `owner` is a reference that it takes. -/
-def fillView (v : USize) (m : MView) (owner : USize) (flags : UInt32) (bytesAt : USize := 0) : M Unit := do
+def fillView (v : USize) (m : MView) (owner : USize) (flags : UInt32) (bytesAt : USize := 0) (via : Option U := none) : M Unit := do
   let f := flags.toNat
   let bad (msg : String) : M Unit := do
     decRef owner
@@ -115,7 +160,9 @@ def fillView (v : USize) (m : MView) (owner : USize) (flags : UInt32) (bytesAt :
   let fm := sb + n.toUSize * 8
   viewBlocks.modify (·.insert l)
   poke l owner
-  poke (l + 8) (← ownU (← mkU ({ view := m, pin } : Loan)))
+  poke (l + 8) (← ownU (← mkU ({ view := m, pin, via } : Loan)))
+  if let some r := via then (r.ref MView).modify fun m => { m with exports := m.exports + 1 }
+  if let some t ← lenders.modifyGet fun t => (t, none) then lenders.set (some (← lends t l))
   for i in [0:n] do
     poke (sh + i.toUSize * 8) m.shape[i]!.toUSize
     poke (st + i.toUSize * 8) (Ffi.usz m.strides[i]!)
@@ -136,13 +183,13 @@ def fillView (v : USize) (m : MView) (owner : USize) (flags : UInt32) (bytesAt :
 def dropLoan (v : USize) : BaseIO Unit := do
   let l ← loanOf v
   if l != 0 then
-    viewBlocks.modify (·.erase l)
+    let owner ← peek l
     poke (v + buf.internal) 0
-    let u ← takeU (← peek (l + 8))
-    let l' ← (u.ref Loan).get
-    if let some r := l'.pin then unpinCell r
-    if let some r := l'.via then (r.ref MView).modify fun m => { m with exports := m.exports - 1 }
-    cfree l
+    let u ← freeBlock l
+    giveBack u.pin u.via
+    if (← lenders.get).isSome then
+      lenders.modify (·.map (·.modify owner fun o => { o with blocks := o.blocks.erase l }))
+      settle owner
 
 /-- `bf_getbuffer` of the values of Lean. -/
 def giveBuffer (p v : USize) (flags : UInt32) : M Unit := do
@@ -159,11 +206,8 @@ def giveBuffer (p v : USize) (flags : UInt32) : M Unit := do
     let owner ← if x matches .mview _ then toC x else match m.obj with
       | .obj c .. => if c.is leaseT then toC m.obj else toC x
       | _ => toC x
-    fillView v m owner flags
     -- a view cannot be released as long as its buffers are in use
-    if let .mview r := x then
-      (r.ref MView).modify fun m => { m with exports := m.exports + 1 }
-      ((← getU (← peek ((← loanOf v) + 8))).ref Loan).modify ({ · with via := some r })
+    fillView v m owner flags (via := if let .mview r := x then some r else none)
 @[export PyLean_getbuffer] def leanGetBuffer (p v : USize) (flags : UInt32) : BaseIO USize := int0 (giveBuffer p v flags)
 @[export PyLean_releasebuffer] def leanReleaseBuffer (_p v : USize) : BaseIO Unit := dropLoan v
 
@@ -207,10 +251,11 @@ def getBuffer (p v : USize) (flags : UInt32) : M Unit := do
   let p ← peek (v + buf.obj)
   if p != 0 then
     let f ← bufSlot p 8
-    if f != 0 then discard <| callRaw f p v
     -- a function of C may have copied a view of an object of ours, whose block stays until that one is released
     let l ← loanOf v
-    if l != 0 then if (← peek l) == p then dropLoan v
+    if l != 0 && (← peek l) == p then dropLoan v
+    else if f != 0 then discard <| callRaw f p v
+    else if (← peek (v + buf.internal)) != noBlock then if (← flagsOf (← tyOf p)) &&& fMirror != 0 then lostLoan p
     poke (v + buf.obj) 0
     decRef p
 
@@ -232,7 +277,7 @@ private def byteFormat : BaseIO USize := do
   poke (v + buf.shape) (if flags &&& 8 != 0 then v + buf.len else 0)
   poke (v + buf.strides) (if flags &&& 0x18 == 0x18 then v + buf.itemsize else 0)
   poke (v + buf.suboffsets) 0
-  poke (v + buf.internal) 0
+  poke (v + buf.internal) (← if obj == 0 then pure 0 else do return if (← flagsOf (← tyOf obj)) &&& fMirror != 0 then noBlock else 0)
   return 0
 
 /-- Shape of a buffer: dimensions, steps, second pointers, all known or worked out. -/
@@ -427,41 +472,73 @@ initialize wrapBuffer.set fun v f flags => do
   let own ← if o == 0 then pure .none else fromC o
   viewNew (← viewOfC w own)
 
-@[export PyMemoryView_FromObject] def memoryviewFromObject (p : USize) : BaseIO USize := obj do
+/-- `PyMemoryViewObject.view`, `PyPickleBufferObject.view` -/
+def viewAt : USize := 56
+/-- Blocks of views that C code asked for, each with the address of its bytes, until C returns: it may make them show something else
+(`PyMemoryView_GET_BUFFER`). -/
+initialize viewsNew : Cell (Array (USize × USize)) ← mkCell #[]
+/-- The block of the `bytes` that the next view is made of, or 0: C code may still fill it. -/
+initialize viewFrom : Cell USize ← mkCell 0
+def viewC (m : MView) (own : USize := 0) : M USize := do
+  viewFrom.set own
+  toC (← viewNew m)
+initialize viewsHook.set do
+  for (p, was) in ← viewsNew.modifyGet fun a => (a, #[]) do
+    let v := p + viewAt
+    let .mview r := (← getV (← peek (wordAt p))).prim | continue
+    let m ← (r.ref MView).get
+    if m.released then continue
+    -- bytes that C code fills once it has a view of them
+    let o ← peek (v + buf.obj)
+    if m.obj matches .bytes _ then if ← refilled o (← peek (wordAt o)) then
+      if let .ok x@(.bytes b) ← (fromC o).toBaseIO then (r.ref MView).modify ({ · with obj := x, store := .const b })
+    let m ← (r.ref MView).get
+    let g ← geoOf v
+    if g.at_ == was && g.dims == m.shape && g.steps == m.strides && g.item == m.item && g.ro == m.ro then continue
+    let off := m.off + Ffi.toI (g.at_ - was)
+    let size ← match m.store with
+      | .const b => pure b.size
+      | .cell r => pure (← (r.ref ByteArray).get).size
+      | .mem r => pure r.size
+    -- other memory than that of the object
+    let far := off < 0 || off + g.len > size
+    (r.ref MView).set { m with
+      store := if far then .mem (rawMem g.at_ g.len) else m.store, off := if far then 0 else off
+      format := g.fmt, item := g.item, shape := g.dims, strides := g.steps, subs := g.subs, ro := g.ro }
+
+@[export PyMemoryView_FromObject] def memoryviewFromObject (p : USize) : BaseIO USize := api 0 do
   let x ← fromC p
   match ← bufOf? x with
-  | some m => viewNew m
+  | some m => viewC m (if x matches .bytes _ then p else 0)
   | none => typeError s!"memoryview: a bytes-like object is required, not '{← typeName x}'"
-@[export PyMemoryView_FromMemory] def memoryviewFromMemory (mem size : USize) (flags : UInt32) : BaseIO USize := obj do
-  viewNew { obj := .none, store := .mem (rawMem mem size.toNat), shape := #[size.toNat], strides := #[1], ro := flags &&& 0x200 == 0 }
-@[export PyMemoryView_FromBuffer] def memoryviewFromBuffer (v : USize) : BaseIO USize := obj do
+@[export PyMemoryView_FromMemory] def memoryviewFromMemory (mem size : USize) (flags : UInt32) : BaseIO USize := api 0 do
+  viewC { obj := .none, store := .mem (rawMem mem size.toNat), shape := #[size.toNat], strides := #[1], ro := flags &&& 0x200 == 0 }
+@[export PyMemoryView_FromBuffer] def memoryviewFromBuffer (v : USize) : BaseIO USize := api 0 do
   if (← peek (v + buf.buf)) == 0 then valueError "PyMemoryView_FromBuffer(): info->buf must not be NULL"
   let w ← calloc bufSize
   memcpy w v bufSize
   poke (w + buf.obj) 0
-  viewNew { ← viewOfC w .none with obj := .none }
-@[export PyMemoryView_GetContiguous] def memoryviewContiguous (p : USize) (kind : UInt32) (order : UInt8) : BaseIO USize := obj do
+  viewC { ← viewOfC w .none with obj := .none }
+@[export PyMemoryView_GetContiguous] def memoryviewContiguous (p : USize) (kind : UInt32) (order : UInt8) : BaseIO USize := api 0 do
   let x ← fromC p
   let some m ← bufOf? x | typeError s!"memoryview: a bytes-like object is required, not '{← typeName x}'"
   if kind == 0x200 && m.ro then bufferError "underlying buffer is not writable"
   let f := isF order
-  if (if f then m.fContig else if order == 'A'.toNat.toUInt8 then m.cContig || m.fContig else m.cContig) then return ← viewNew m
+  if (if f then m.fContig else if order == 'A'.toNat.toUInt8 then m.cContig || m.fContig else m.cContig) then return ← viewC m
   if kind == 0x200 then bufferError "writable contiguous buffer requested for a non-contiguous object."
   if !f then
     let b ← m.bytes
-    viewNew { viewConst (.bytes b) b with format := m.format, item := m.item, shape := m.shape, strides := stridesOf m.shape m.item }
+    viewC { viewConst (.bytes b) b with format := m.format, item := m.item, shape := m.shape, strides := stridesOf m.shape m.item }
   else
     let m ← m.compact
     let t : MView := { m with shape := m.shape.reverse, strides := m.strides.reverse }
     let b ← t.bytes
-    viewNew { viewConst (.bytes b) b with format := m.format, item := m.item, shape := m.shape, strides := (stridesOf m.shape.reverse m.item).reverse }
+    viewC { viewConst (.bytes b) b with format := m.format, item := m.item, shape := m.shape, strides := (stridesOf m.shape.reverse m.item).reverse }
 
 -- ============================================================
 -- Blocks of `memoryview`, `PickleBuffer`
 -- ============================================================
 
-/-- `PyMemoryViewObject.view`, `PyPickleBufferObject.view` -/
-def viewAt : USize := 56
 @[export PyPickleBuffer_FromObject] def picklebufferNew (p : USize) : BaseIO USize := obj do
   call (← getattr (← importModule "pickle") "PickleBuffer") #[← fromC p]
 /-- The view of a `PickleBuffer`, lent with the mirror. -/
@@ -510,16 +587,21 @@ initialize
       let m ← (r.ref MView).get
       poke (p + 32) (0 - 1)
       if m.released then poke32 (p + 40) 1; return
-      let owner ← if m.obj matches .none then pure 0 else toC m.obj
+      let own ← viewFrom.modifyGet fun own => (own, 0)
+      let owner ← if own != 0 then do incRef own; pure own else if m.obj matches .none then pure 0 else toC m.obj
       let held ← if owner == 0 then do incRef noneC; pure noneC else pure owner
-      match ← (fillView (p + viewAt) m held 0x11C).toBaseIO with
-      | .ok _ => if owner == 0 then poke (p + viewAt + buf.obj) 0
+      match ← (fillView (p + viewAt) m held 0x11C (if own != 0 then own + Off.bytes.ob_sval else 0)).toBaseIO with
+      | .ok _ =>
+        if owner == 0 then poke (p + viewAt + buf.obj) 0
+        viewsNew.modify (·.push (p, ← peek (p + viewAt + buf.buf)))
+        lookSoon.modify (·.push 0)
       | .error _ => poke32 (p + 40) 1
       poke32 (p + 40) ((if m.cContig then 2 else 0) ||| (if m.fContig then 4 else 0) ||| (if m.shape.isEmpty then 8 else 0))
     | _ => old v pay p
   let old ← moreFree.get
   moreFree.set fun v p => do
     if v.prim matches .mview _ then
+      if (← viewsNew.get).size > 0 then viewsNew.modify (·.filter (·.1 != p))
       dropLoan (p + viewAt)
       decRef? (← peek (p + viewAt + buf.obj))
     else

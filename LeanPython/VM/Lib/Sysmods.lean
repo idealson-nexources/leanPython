@@ -641,6 +641,7 @@ partial def tracked (v : Value) : M Bool := do
   | .tuple xs => xs.anyM inside
   | .dict r => (← rdDict r).items.anyM fun (k, x) => inside k <||> inside x
   | .obj (.cls r) _ p =>
+    if p matches .owned .. then if let some b ← (← nativeTracked.get) v then return b
     if let some b ← (← gcClass.get) r then return b
     if (← rdCls r).builtin then if let some (.int f) ← tryAttr (.cls r) "__flags__" then return f.toNat &&& 0x4000 != 0
     return !(p matches .unbound) || !(Value.cls r).is objectT

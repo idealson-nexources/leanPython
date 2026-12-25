@@ -345,6 +345,30 @@ where
   if r == 0 then return 0
   callRaw (← peek (t + ty.tp_alloc)) t 0
 
+/-- What an instance has in the slots that the class of `t` adds, those that C code can write: `clear_slots`, or `traverse_slots` if `visit` is a function. -/
+def eachSlot (t p visit arg : USize) : BaseIO USize := do
+  let mut d := t + (← peek ((← tyOf t) + ty.tp_basicsize))
+  for _ in [0:(← peek (t + var.ob_size)).toNat] do
+    if (← peek32 (d + 8)) == 16 && (← peek32 (d + 24)) &&& 1 == 0 then  -- read anyway: `d` is a whole definition
+      let q := p + (← peek (d + 16))
+      let x ← peek q
+      if x != 0 then
+        if visit != 0 then
+          let r ← callRaw visit x arg
+          if int32 (toI r) != 0 then return r
+        else
+          poke q 0
+          decRef x
+    d := d + 40
+  return 0
+/-- The same for `b` and its bases as long as they are written in Python, whose instances are no blocks but this one: its metaclass is a type of C. -/
+def slotsAbove (b p visit arg : USize) : BaseIO USize := do
+  let mut b := b
+  while (← if b == 0 then pure false else tyHas b fMirror) do
+    let r ← eachSlot b p visit arg
+    if int32 (toI r) != 0 then return r
+    b ← peek (b + ty.tp_base)
+  return 0
 /-- `tp_dealloc` of the classes with a native base. -/
 @[export PyLean_subtype_dealloc] def subtypeDealloc (p : USize) : BaseIO Unit := do
   let me ← symAddr "PyLean_subtype_dealloc"
@@ -363,6 +387,11 @@ where
   if del != 0 then
     discard <| callRaw del p
     if (← peek p) != 0 then return
+  let mut k := t
+  while k != b do
+    discard <| eachSlot k p 0 0
+    k ← peek (k + ty.tp_base)
+  discard <| slotsAbove b p 0 0
   let off ← get ty.tp_dictoffset
   let bd ← peek (b + ty.tp_dictoffset)
   if off != 0 && bd == 0 && !(← tyHas t fManagedDict) then
@@ -381,7 +410,12 @@ where
   let me ← symAddr "PyLean_subtype_traverse"
   let t ← tyOf p
   let mut b := t
-  while (← if b == 0 then pure false else pure ((← peek (b + ty.tp_traverse)) == me)) do b ← peek (b + ty.tp_base)
+  while (← if b == 0 then pure false else pure ((← peek (b + ty.tp_traverse)) == me)) do
+    let r ← eachSlot b p visit arg
+    if int32 (toI r) != 0 then return r
+    b ← peek (b + ty.tp_base)
+  let r ← slotsAbove b p visit arg
+  if int32 (toI r) != 0 then return r
   let off ← peek (t + ty.tp_dictoffset)
   if off != 0 && !(← tyHas t fManagedDict) then if (← peek (b + ty.tp_dictoffset)) == 0 then
     let d ← peek (p + (← dictAt p t off))
@@ -394,6 +428,16 @@ where
     let r ← callRaw visit t arg
     if int32 (toI r) != 0 then return r
   if f == 0 then return 0 else callRaw f p visit arg
+/-- `tp_clear` of the same; the collector sees to the dictionary. -/
+@[export PyLean_subtype_clear] def subtypeClear (p : USize) : BaseIO USize := do
+  let me ← symAddr "PyLean_subtype_clear"
+  let mut b ← tyOf p
+  while (← if b == 0 then pure false else pure ((← peek (b + ty.tp_clear)) == me)) do
+    discard <| eachSlot b p 0 0
+    b ← peek (b + ty.tp_base)
+  discard <| slotsAbove b p 0 0
+  let f ← if b == 0 then pure 0 else peek (b + ty.tp_clear)
+  if f == 0 then return 0 else callRaw f p
 
 -- ============================================================
 -- Generic access to attributes
@@ -407,6 +451,12 @@ def objectMethod (name : String) (args : Array Value) : M Value := do
   objectMethod "__getattribute__" #[← fromC p, ← fromC name]
 @[export PyObject_GenericSetAttr] def genericSetAttr (p name v : USize) : BaseIO USize := int0 do
   let (o, n) := (← fromC p, ← fromC name)
+  -- `object.__setattr__` refuses a class, not this function, which the `tp_setattro` of a metaclass may call
+  if o matches .cls _ then
+    let some f ← lookupMro typeT (if v == 0 then "__delattr__" else "__setattr__") | badCall
+    let args ← if v == 0 then pure #[o, n] else pure #[o, n, ← fromC v]
+    discard <| callKw f args #[]
+    return
   if v == 0 then discard <| objectMethod "__delattr__" #[o, n] else discard <| objectMethod "__setattr__" #[o, n, ← fromC v]
 def kwOf (p : USize) : M Kw := do
   if p == 0 then return #[]
@@ -458,11 +508,36 @@ where
   typeError s!"'{← typeName (← fromC p)}' object is not iterable"
 @[export PyLean_PyNamespace_New] def namespaceNew (kw : USize) : BaseIO USize := obj do
   callKw simpleNsT #[] (← match kw with | 0 => pure #[] | _ => kwOf kw)
+/-- The slots of an instance whose value Lean has, in its block, at the places that the types tell. They are written when C code asks for the dictionary of
+the instance: that is how code that wants all its attributes begins (msgspec). Not at each crossing: every object behind them would get a block. -/
+def slotsOut (p : USize) (c : Value) (d : U) : M Unit := do
+  let .cls r := c | return
+  if (← rdCls r).nslots == 0 then return
+  let slots := (← rdDict d).slots
+  let e ← extraOf p
+  let mut t ← tyOf p
+  while t != 0 do
+    if let .cls k ← clsOf t then
+      let k ← rdCls k
+      let defs := t + (← peek ((← tyOf t) + ty.tp_basicsize))
+      for i in [0:k.members.size] do
+        let at_ ← peek (defs + 40 * i.toUSize + 16)
+        let q ← match slots[k.nslots - k.members.size + i]? with
+          | none | some .unbound => pure 0
+          | some x => toC x
+        let tag := at_.toUInt64 ||| 0x8000000000000000
+        let old := (← e.get).lent[tag]?
+        poke (p + at_) q
+        e.modify fun e => { e with lent := if q == 0 then e.lent.erase tag else e.lent.insert tag q }
+        decRef? (old.getD 0)
+    t ← peek (t + ty.tp_base)
 /-- The dictionary of an object, as `__dict__` gives it for those whose attributes are in one. -/
 @[export PyObject_GenericGetDict] def genericGetDict (p _ : USize) : BaseIO USize := obj do
   match ← fromC p with
-  | .obj c d _ =>
+  | .obj c d pay =>
     let .cls r := c | badCall
+    -- in the block of a dict, what is lent goes with its items
+    if !(pay matches .dict _) then if !(← isNative (← tyOf p)) then slotsOut p c d
     if !(← rdCls r).hasDict then raise "AttributeError" "This object has no __dict__"
     return .dict ((← rdDict d).fwd.getD d)
   | v => getattr v "__dict__"

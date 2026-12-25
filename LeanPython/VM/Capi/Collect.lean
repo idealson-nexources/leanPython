@@ -19,6 +19,12 @@ open Ffi (peek peek32)
   return 0
 @[extern c inline "({ extern uint32_t PyLean_gc_visit(size_t, size_t); (size_t)PyLean_gc_visit; })"] private opaque visitPrim (u : Unit) : USize
 @[noinline] private def visitProc : USize := visitPrim ()
+@[extern c inline "({ extern size_t PyLean_noTraverse(size_t, size_t, size_t); (size_t)PyLean_noTraverse; })"] private opaque noTraversePrim (u : Unit) : USize
+@[noinline] private def noTraverseP : USize := noTraversePrim ()
+@[extern c inline "({ extern size_t PyLean_noClear(size_t); (size_t)PyLean_noClear; })"] private opaque noClearPrim (u : Unit) : USize
+@[noinline] private def noClearP : USize := noClearPrim ()
+/-- The function `f` of a metaclass, 0 if it is that of `type`, `none`. -/
+private def ownOf (f none : USize) : BaseIO USize := return if f == none then 0 else f
 @[extern c inline "((size_t)lean_get_external_class(#1))"] private opaque classOf (g : @& Guard) : BaseIO USize
 
 private def nodeSize : USize := 56
@@ -150,7 +156,10 @@ private partial def fillNodes (nodes edges i : USize) : BaseIO Unit := do
     let first ← peek edges
     if fl &&& (fMirror ||| fType) != 0 then
       mirrorRefs p fl edges
-      if fl &&& fOurs != 0 then pushWord edges ty
+      -- a class whose metaclass is written in C, or has slots, holds more: the type is among what that function visits
+      let f ← if fl &&& fType == 0 then pure 0 else ownOf (← peek (ty + Off.ty.tp_traverse)) noTraverseP
+      if f != 0 then discard <| callRaw f p visitProc edges
+      else if fl &&& fOurs != 0 then pushWord edges ty
     else
       let f ← peek (ty + Off.ty.tp_traverse)
       if f != 0 then discard <| callRaw f p visitProc edges
@@ -219,14 +228,18 @@ initialize cRefs.set fun v => do
   if c == 0 || c ≥ 0x7FFFFFFF then return if n == 0 && v matches .cls _ then -1 else 0
   -- that of a class written in Python ends with it: one is Lean's, one is that of the block to the class
   if v matches .cls _ then if (← flagsOf p) &&& fOurs != 0 then return (c.toNat : Int) - 2 - (← saidTwice p)
+  -- blocks of closure cells that hold it have a reference to the block and one to the value, for the only one that the cell itself has
+  let mut c : Int := c.toNat
+  let cells ← cellsLent.get
+  if cells.size ≤ 1000 then for q in cells do if (← peek (q + 16)) == p then c := c - 2
   -- one is Lean's; an object of C has a second word that knows its attributes, and its block or its dict may have a third one
-  if n == 0 then return (c.toNat : Int) - 1
+  if n == 0 then return c - 1
   let t ← tyOf p
   let off ← peek (t + Off.ty.tp_dictoffset)
   let kept ← if (← flagsOf t) &&& fAttrs != 0 then peek (extraAt p)
     else if off != 0 then peek (p + (← dictAt p t off))
     else match ← weakAttrs p t with | 0 => pure 0 | q => peek q
-  return (c.toNat : Int) - (if kept != 0 then 3 else 2)
+  return c - (if kept != 0 then 3 else 2)
 /-- How many words the last graph had, for its nodes, its edges and what `noteAwake` found, and how many objects there were for it (`manyNodes`). -/
 initialize lastGraph : Cell (USize × USize × USize × USize) ← mkCell (0, 0, 0, 0)
 /-- How many mirrors do not sleep, and how many objects of C Lean has. -/
@@ -312,10 +325,12 @@ private def unlinkMirror (p : USize) : BaseIO Unit := do
   let fl ← flagsOf (← tyOf p)
   if fl &&& fType != 0 then
     -- as `type_clear`; the class lives if `gc.garbage` got it
-    if !(← typeLives p) then for o in [Off.ty.tp_dict, Off.ty.tp_mro] do
-      let q ← peek (p + o)
-      poke (p + o) 0
-      if q != 0 then decRef q
+    if !(← typeLives p) then
+      if (← ownOf (← peek ((← tyOf p) + Off.ty.tp_clear)) noClearP) != 0 then clearC p
+      for o in [Off.ty.tp_dict, Off.ty.tp_mro] do
+        let q ← peek (p + o)
+        poke (p + o) 0
+        if q != 0 then decRef q
     return
   for o in ← clearable p fl do
     let q ← peek (p + o)
