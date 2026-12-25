@@ -2,6 +2,15 @@
 
 Commit `85c881c` (code of `ed43d48`). To be completed after each step.
 
+## 34b8a42 (code of ba0a921): the same programs again and again
+
+`repeat.py`; results in `34b8a42/`. 21 programs with threads, 30 or 50 times, and `pool-in-threads.py` 50 times: 980 runs, all as CPython. d8b80c6 crashed there: uvloop 4 of 50, asyncio 2 of 50.
+
+- orjson's own suite, three at a time: 9 runs of 10 were killed by the system, memory at its end. One alone passes as CPython. `test_dict_empty` makes 16 million `{}`: CPython 1.6 GB, here more than
+  8.9 GB. **A dict that C makes takes 499 bytes here, 72 with CPython** (`capi-leak/empty.c`, `empty.py`; the same on 7234f46); a dict of Python code takes 38. What they took is not given back once they are dropped
+  (CPython: 20 bytes each left). With 300,000 at once, 48 times (`capi-leak/rounds.py`): 212 to 425 MB, slower and slower, CPython 15; with 1,000 at once, 12,000 times: level at 50 MB.
+- uvloop's suite, first try: each run waited without end in `test_send_signal`. Not a fault of the interpreter: `nohup` has SIGHUP ignored, children too, and CPython fails the same way.
+
 ## d8b80c6 (code of b13c388): only what its corrections touch
 
 Results in `d8b80c6/`. Everything else keeps its figures of 7234f46, below. No regression.
