@@ -251,6 +251,8 @@ def mainArgs (args : List String) (name : Option String := none) : IO UInt32 := 
     | .ok cf => runProgram o.prog cf
 
 def main (args : List String) : IO UInt32 := do
+  -- nobody but the runtime made threads yet
+  countRuntime ((← osThreads ()).toNat - 1)
   let (name, args) ← rawArgs args
   mainArgs args name
 

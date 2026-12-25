@@ -221,15 +221,49 @@ their turn is whole. What they touch at other times must need no lock (`Ffi.sym?
 thread that is gone stays so. That is true of an `IO.Ref` too, where `get` and even `set` wait. -/
 initialize afterForkChild : Cell (BaseIO Unit) ← mkCell (pure ())
 
-/-- Does the process have other threads than this one? -/
-initialize otherThreads : Cell (BaseIO Bool) ← mkCell (pure false)
-def warnFork (name : String) : M Unit := do
-  if ← (← otherThreads.get) then
-    issue "DeprecationWarning" s!"This process (pid={← ci "getpid" #[]}) is multi-threaded, use of {name}() may lead to deadlocks in the child."
+/-- Threads of the process, 0 if nobody says it: 20th field of `/proc/self/stat`, or `task_threads` of macOS. Called before the runtime starts too
+(`LibPython.lean`): no object of Lean. -/
+@[extern c inline "({ size_t r_ = 0;\n%:ifdef __APPLE__\nextern unsigned mach_task_self_; extern int task_threads(unsigned, unsigned**, unsigned*); extern int mach_port_deallocate(unsigned, unsigned); extern int vm_deallocate(unsigned, size_t, size_t); \
+  unsigned* l_; unsigned n_ = 0; if (task_threads(mach_task_self_, &l_, &n_) == 0) { r_ = n_; for (unsigned i_ = 0; i_ < n_; i_++) mach_port_deallocate(mach_task_self_, l_[i_]); vm_deallocate(mach_task_self_, (size_t)l_, n_ * 4); }\n%:else\n \
+  extern int open(const char*, int, ...); extern long read(int, void*, size_t); extern int close(int); char b_[512]; int f_ = open(\"/proc/self/stat\", 0x80000); \
+  long n_ = f_ < 0 ? 0 : read(f_, b_, 511); if (f_ >= 0) close(f_); b_[n_ > 0 ? n_ : 0] = 0; \
+  char* p_ = 0; for (char* q_ = b_; *q_; q_++) if (*q_ == ')') p_ = q_; \
+  int w_ = 2; for (; p_ && *p_ && w_ < 20; p_++) if (*p_ == ' ') w_++; \
+  if (p_ && w_ == 20) for (; *p_ >= '0' && *p_ <= '9'; p_++) r_ = r_ * 10 + (*p_ - '0');\n%:endif\n(void)#1; r_; })"]
+private opaque osThreadsPrim (u : Unit) : BaseIO USize
+@[export lp_os_threads, noinline] def osThreads (u : Unit) : BaseIO USize := osThreadsPrim u
+/-- A process, and how many of its threads belong to Lean's runtime: none in a process copied from it. Set where a program starts; 0 if nobody did. -/
+initialize runtimeThreads : Cell (Int × Nat) ← mkCell (0, 0)
+def myPid : BaseIO Int := do return int32 ((← c? "getpid" #[]).getD 0)
+def countRuntime (n : Nat) : BaseIO Unit := do runtimeThreads.set (← myPid, n)
+/-- Threads that this interpreter told to end and that are still there, where CPython waits for their end. -/
+initialize leavingThreads : Cell (BaseIO Nat) ← mkCell (pure 0)
 
-/-- Fork by `act`, with the hooks of `os.register_at_fork` around it. -/
-def forkWith (name : String) (act : M Int) : M Int := do
+/-- Does the process have other threads than this one, those of the runtime apart? -/
+def otherThreads : M Bool := do
+  let n := (← osThreads ()).toNat
+  let (pid, own) ← runtimeThreads.get
+  if n > 0 && pid != 0 then
+    let own := if pid == (← myPid) then own else 0
+    return n > 1 + own + (← (← leavingThreads.get))
+  let some m := (← rdDict sysModules).getStr? "threading" | return false
+  let known ← pyLen (← getattr m "_active")
+  return known + (← pyLen (← getattr m "_limbo")) > 1
+/-- `warn_about_fork_with_threads`: an exception made of the warning is lost, for the child is there already. -/
+def warnFork (name : String) : M Unit := do
+  try
+    if ← otherThreads then
+      issue "DeprecationWarning" s!"This process (pid={← myPid}) is multi-threaded, use of {name}() may lead to deadlocks in the child."
+  catch _ => pure ()
+
+/-- May this interpreter copy the process? `alone`: only the main one may. -/
+def canFork (alone := false) : M Unit := do
   if ← finalizing.get then raise "RuntimeError" "can't fork at interpreter shutdown"
+  let i ← curInterp.get
+  if alone then if i.id != 0 then raise "RuntimeError" "fork not supported for subinterpreters"
+  if i.flags &&& 0x8000 == 0 then raise "RuntimeError" "fork not supported for isolated subinterpreters"
+/-- Fork by `act`, with the hooks of `os.register_at_fork` around it; `name` is what a warning about other threads says. -/
+def forkWith (name : Option String) (act : M Int) : M Int := do
   let (b, p, ch) ← forkHooks.get
   let run (fs : Array Value) : M Unit := do for f in fs do try discard <| call f #[] catch e => (← unraisableHook.get) e "Exception ignored in: " f
   run b.reverse
@@ -238,13 +272,13 @@ def forkWith (name : String) (act : M Int) : M Int := do
   acquireImport
   let r ← act
   let e ← errno
+  -- in the parent, with the import lock and before the hooks, even if there is no child
+  if r != 0 then if let some n := name then warnFork n
   releaseImport
   if r == 0 then (← afterForkChild.get)
   run (if r == 0 then ch else p)
   if r == -1 then osErrN e
-  if r > 0 then warnFork name
   return r
-def doFork : M Int := forkWith "fork" (ci "fork")
 
 def waitRusage (b : ByteArray) : BaseIO Value := do
   let tv (o : Nat) : Value := .float (Float.ofInt (i64 b o) + ((if isMac then i32 b (o + 8) else i64 b (o + 8)) |> Float.ofInt) * 1e-6)
@@ -664,10 +698,11 @@ def initPosix : BaseIO Unit := do
         if k1.isEmpty && k2.size > 100000 then return .none
         osErr a[0]!,
       ← f "fork" "" fun _ => do
-        if (← curInterp.get).flags &&& 0x8000 == 0 then raise "RuntimeError" "fork not supported for isolated subinterpreters"
+        canFork
         audit "os.fork" #[]
-        return .int (← doFork),
+        return .int (← forkWith "fork" (ci "fork")),
       ← f "forkpty" "" fun _ => do
+        canFork (alone := true)
         audit "os.forkpty" #[]
         let b ← room 8
         let r ← forkWith "forkpty" (ci "forkpty" #[.b b, .null, .null, .null])

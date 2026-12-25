@@ -2313,26 +2313,11 @@ def writeFlags (t : CfgTable) : BaseIO Unit := do
     if let .int n := v then if let some p ← sym? k then poke32 p (Ffi.usz n).toUInt32
 initialize flagsHook.set writeFlags
 
-/-- The same on macOS, where `/proc` is not there. -/
-@[extern c inline "({ size_t r_ = 0;\n%:ifdef __APPLE__\nextern unsigned mach_task_self_; extern int task_threads(unsigned, unsigned**, unsigned*); extern int mach_port_deallocate(unsigned, unsigned); extern int vm_deallocate(unsigned, size_t, size_t); \
-  unsigned* l_; unsigned n_ = 0; if (task_threads(mach_task_self_, &l_, &n_) == 0) { r_ = n_; for (unsigned i_ = 0; i_ < n_; i_++) mach_port_deallocate(mach_task_self_, l_[i_]); vm_deallocate(mach_task_self_, (size_t)l_, n_ * 4); }\n%:endif\n(void)#1; r_; })"]
-private opaque machThreads (u : Unit) : BaseIO USize
-/-- Threads of the process, those of Lean's runtime included. -/
-def osThreads : BaseIO Nat := do
-  if Ffi.isMac then return (← machThreads ()).toNat
-  let .ok s ← (IO.FS.readFile "/proc/self/status").toBaseIO | return 0
-  for l in s.splitOn "\n" do
-    if l.startsWith "Threads:" then return (String.ofList (l.toList.filter Char.isDigit)).toNat?.getD 0
-  return 0
-
 /-- Fill the data symbols, once, before the first extension module is loaded. -/
 def start : M Unit := do
   if ← started.get then return
   if (← sym? "PyLong_Type").isNone then raise "ImportError" "this program does not export the symbols of the C API"
   started.set true
-  -- C code may start threads that are not Python's
-  let own := (← osThreads) - (← threadCount.get)
-  otherThreads.set do return (← threadCount.get) > 0 || (← osThreads) > own
   let cf ← config.get
   -- `debug`, `malloc_debug`, `pymalloc_debug`
   if [2, 4, 6].contains cf.allocator then (← debugAlloc.get)

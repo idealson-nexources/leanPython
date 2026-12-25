@@ -774,12 +774,12 @@ def forkExec (a : Array Value) : M Value := do
   let (p2r, p2w, c2r, c2w, er, ew, errR, errW) := (fd[0]!, fd[1]!, fd[2]!, fd[3]!, fd[4]!, fd[5]!, fd[6]!, fd[7]!)
   io (do (← IO.getStdout).flush)
   let hooks := !(pre matches .none)
-  let pid ← if hooks then doFork else ci "fork"
+  let pid ← if hooks then forkWith none (ci "fork") else ci "fork"
   if pid == -1 then osErr
   if pid != 0 then
     if k1.size + k2.size + xs.size == 1000000000 then return .none
     return .int pid
-  -- in the child, alone: another thread may have held the lock of the turns (`doFork` sees to it by itself)
+  -- in the child, alone: another thread may have held the lock of the turns (`forkWith` sees to it by itself)
   if !hooks then (← afterForkChild.get)
   let fail (m : String) : M Unit := do
     let b := m.toUTF8
