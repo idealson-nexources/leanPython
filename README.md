@@ -342,7 +342,6 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - `id()` of a new object is seldom that of the one that has just ended, because the allocator does not give memory back at once.
 - The cyclic collector waits longer than CPython's before it looks: a process may take twice the memory that it had after the last collection, and 256 MB. A program that only makes cycles of 10 KB goes up to 360 MB, CPython to 16; the memory comes back. A smaller bound will be looked for after the final check.
 - An object that CPython keeps in a cycle with a traceback until its next collection may be finalized earlier here, when it is dropped.
-- A timer of `uvloop` may fire too soon: `test_call_at`, in its own tests, measures 0.037 s where at least 0.045 is due, each time (532 tests; the only one that CPython passes and we do not). Being looked for.
 - `lean_multisig_py` (native XMSS aggregation) is absent: the leanSpec tests that need it fail, as they do under CPython without that package.
 
 ## Performance
