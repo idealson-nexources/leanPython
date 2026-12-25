@@ -983,7 +983,9 @@ initialize do
       ("accept_renegotiate", 26), ("hits", 27), ("misses", 29), ("timeouts", 30), ("cache_full", 31)]
     mkDict (Dict.ofStrs (← ks.mapM fun (k, n) => return (k, Value.int (← c "SSL_CTX_ctrl" #[.p ctx, .i n, .i 0, .null]))))
   regS ctxT "set_default_verify_paths" "" fun v _ => do
-    if int32 (← blocking "SSL_CTX_set_default_verify_paths" #[.p (← get v).ctx]) == 0 then lastError 4363
+    let r ← blocking "SSL_CTX_set_default_verify_paths" #[.p (← get v).ctx]
+    keep v
+    if int32 r == 0 then lastError 4363
     return .none
   regS ctxT "set_ecdh_curve" "name, /" fun v a => do
     let p ← pathOf a[0]! "set_ecdh_curve"
