@@ -1,0 +1,6 @@
+CAPITest 1000 MB: status 139 
+CAPITest 1100 MB: status 139 
+CAPITest 1200 MB: status 139 
+CAPITest 1280 MB: status 139 
+The crash is in MyList_new of _testcapi, which does not check that tp_new gave an object. test_trashcan_python_class2 alone, LIMIT=200, one pass each, the lowest limit that passes:
+5c54401 1150 or less, c9c3b39 1280 (1200: SIGSEGV in addNode), e30da26 1320 (1280: SIGSEGV in MyList_new).
