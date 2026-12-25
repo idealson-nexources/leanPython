@@ -58,13 +58,13 @@ On 25 December 2026, on an M1 Pro with macOS 27.3, against Homebrew's CPython 3.
 
 | Check | Result |
 | --- | --- |
-| `./test_conformance.sh` | 115 programs pass, none fails, 3 are for Linux |
-| `tests/capi/run.sh` | 19 of 19 |
+| `./test_conformance.sh` | 149 programs pass, none fails, 6 are for Linux |
+| `tests/capi/run.sh` | 31 of 31 |
 | `tests/embed.sh` with `libpython3.12.dylib` | same output as CPython |
-| `LIMIT=120 T=900 JOBS=6 ./test_cpython.sh` | 41,922 tests, 126 fail (0.3 %), 1,721 skipped, no crash; `tests/cpython/known.txt` has a reason for each |
+| `LIMIT=120 T=900 JOBS=6 ./test_cpython.sh` | 41,922 tests, 84 fail (0.2 %), 1,723 skipped, no crash; `tests/cpython/known.txt` has a reason for each (85 failed in the whole run; the last one, in `test_format`, was corrected after it, and the files that write numbers were run again) |
 | `lake test`, `./test_leanspec.sh`, `./test_leanspec_imports.sh` | pass (19 of 19; 105 pass, 15 expected failures) |
 | leanSpec's own tests | 2,792 pass, 29 fail: they want the native prover |
-| `tests/packages/pip.sh` | 9 of the 10 native packages work, same output as CPython; `psycopg2` loads, its program wants a PostgreSQL server |
+| `tests/packages/pip.sh` | the 10 native packages work, same output as CPython; `psycopg2` with a PostgreSQL 16 server (`PGDSN`) |
 
 35 of the 438 files give no result: they are for another system, or want a resource or a module that was not there. `long double` has 8 bytes on ARM64, hence
 `tests/packages/cffi.darwin.out` and `numpy.darwin.out`, recorded from CPython. Not run on macOS: `tests/packages.sh` (packages compiled from source).
@@ -79,21 +79,24 @@ the version before it. The 64 programs of the speed measure take 1.0014 times th
   `PyObject_CallFunctionObjArgs` gave back an address of the stack to every extension module. `tests/reads.py` refuses this now. What is written for two systems must be run on both.
 - `math.gamma` and `math.lgamma` follow CPython's own sum since the port: on Linux too, the last bits are now CPython's (they were not, on some of 81,000 values).
 
-## To check on a Mac after the three lots of 25 December
+## The three lots of 25 December, checked on a Mac
 
-Three lots came after the port was merged: the collector and the limits of memory, the cycles that go through C, differences of the language. They were written and checked on
-Linux. Their forms for macOS were only read by a C compiler for `arm64-apple-macos14` (`-fsyntax-only`, no system headers, nothing linked, nothing run). In the order in which a fault would show:
+Three lots came after the port was merged: the collector and the limits of memory, the cycles that go through C, differences of the language. They were written on Linux; everything was
+run again on a Mac from `07244e1`. Memory asked with `mmap`, the threads counted for the warning of `os.fork`, the constants of `errno` and `socket`, memory given back: as they should be.
+`fault_damaged` (the reports of `faulthandler` when memory is damaged) gives the same output as on Linux and is no longer skipped. macOS refuses to lower `RLIMIT_AS`, with CPython
+too: `memory_limit`, `memory_collect` and `memory_calls` say nothing here. Corrected:
 
-| What is new for macOS | Where | What shows it |
-| --- | --- | --- |
-| memory asked from the system: `mmap` with `0x1042` and `0x1002`, `RLIMIT_AS` = 5, `CLOCK_PROCESS_CPUTIME_ID` = 12 | `VM/Gc.lean`, `VM/Value.lean`, `VM/Capi/Core.lean` | the build, then `./test_conformance.sh memory_calls memory_collect memory_heap`; macOS may not enforce `RLIMIT_AS`, as with CPython |
-| the reports of `faulthandler` read another thread's stack while it may change: `struct sigaction`, SIGBUS = 10, flags `0x11` | `VM/Lib/Fault.lean` | `./test_conformance.sh fault_damaged`, `./test_cpython.sh test_faulthandler` |
-| the threads of the process are counted with `task_threads`, for the warning of `os.fork` | `VM/Lib/Posix.lean` | `./test_conformance.sh fork_warnings fork_threads`, `./test_cpython.sh test_os test_threading` |
-| `errno.errorcode` has two names for 35 only; the constants of `socket` come from the table of each system | `VM/Lib/Consts.lean`, `VM/Lib/Socket.lean` | `./test_conformance.sh system_constants`, `./test_cpython.sh test_errno test_socket` |
-| free memory is given back with `malloc_zone_pressure_relief` once much was freed | `VM/Capi/Collect.lean` | `tests/capi/run.sh` (`cycle`, `room`, `borrow` measure memory with `phys_footprint` and `ps`) |
+- **`PyFrame_New`** made the slots of a frame for the function as it was compiled, and ran its bytecode, which may have more: a write outside an array, when somebody looks at specialized
+  instructions or when names have a comparison of their own. Free variables were read outside an array too. Not only on macOS (`tests/capi/newframe.c`).
+- **`%.3g`**: the C library of macOS leaves zeros when a half is rounded to them (`1.50e+03` for 1505). CPython has its own code. `NumFmt.noZeros` takes them off.
+- **Classes of `OSError`**: `linuxErr` let numbers of macOS through that stand for something else on Linux (103, 104, 108, 110, 111, 114, 115), and did not know `ENOTCAPABLE`.
+- **A program given as `/dev/fd/N`**: all that open it share its position on macOS, and the search for an archive had moved it.
+- **`kqueue`**: the child of a fork does not have the queues of its parent; their objects are closed there.
+- **`_thread.interrupt_main`** took the numbers of signals up to 64; there are 31.
 
-New programs of `tests/conformance` have the output of CPython 3.12.16 on Linux: where Homebrew's CPython prints something else, record `NAME.darwin.out` from it. The rest as in the table of
-results above. A fault goes best with the shortest program that shows it, its output, and CPython's on the same Mac.
+The last five were there since the port. The check of the failures against `known.txt` had been made with a script that found nothing, whatever it read:
+`tests/cpython/unexplained.py` does it now, and was seen to find them. **Run the suite in the foreground**: a shell lets what it starts with `&` ignore SIGINT, and
+`test_generators` and `test_pdb` then fail, with CPython too.
 
 ## Differences left
 
