@@ -1872,6 +1872,19 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
     | _, _, _ => setPos p; binop op x y
   | .call p f args => do
     let f ← quick evalB fr f
+    if let .bi _ 0 r := f then
+      -- `len(x)`, `isinstance(x, c)`: without an array for the arguments
+      if h : args.size = 1 then
+        if let some g := (← rdFn r).one then
+          let x ← quick evalB fr args[0]
+          setPos p
+          return ← if (← attending) || (← stackLow) then callV fr f #[x] else g x
+      else if h : args.size = 2 then
+        if let some g := (← rdFn r).two then
+          let x ← quick evalB fr args[0]
+          let y ← quick evalB fr args[1]
+          setPos p
+          return ← if (← attending) || (← stackLow) then callV fr f #[x, y] else g x y
     callArgs fr f (Array.mkEmpty (args.size + 4)) args p
   | .meth p at_ o n args => do
     let o ← quick evalB fr o

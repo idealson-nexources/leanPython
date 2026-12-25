@@ -1313,6 +1313,9 @@ structure NFn where
   /-- Of functions of extension modules: `__text_signature__`, first argument, address of the `PyMethodDef`. -/
   sig : Value := .unbound
   self : Value := .unbound
+  /-- The same for a call with one argument, or two, and nothing else: no array is made. -/
+  one : Option (Value → M Value) := none
+  two : Option (Value → Value → M Value) := none
   cdef : USize := 0
 instance : Inhabited NFn := ⟨{ fn := fun _ _ => pure .none }⟩
 
