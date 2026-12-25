@@ -5,7 +5,7 @@
   tests.py compare A B [group...]       what differs, test by test"""
 import json, os, re, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); HOME = os.path.expanduser("~"); ODOO = os.environ.get("ODOO", HOME + "/odoo"); WORK = os.environ.get("WORK", HOME + "/odoo-work")
-GROUPS = {g.split(":")[0]: (g.split(":")[1] if ":" in g else g).split(",") for g in open(HERE + "/groups.txt").read().split()}
+GROUPS = {g.split(":")[0]: (g.split(":")[1] if ":" in g else g).split(",") for g in open(os.environ.get("GROUPS_FILE", HERE + "/groups.txt")).read().split()}
 # Odoo's unit tests of its JavaScript: 40 minutes in Chrome, which ask Python for a page and nothing else; they fail with CPython too on a loaded machine
 JS = ("web:WebSuite", "web:MobileWebSuite")
 LINE = re.compile(r"^\d+-\d+-\d+ \d+:\d+:\d+,\d+ \d+ (\w+) \S+ ([\w.]+): (.*)$")

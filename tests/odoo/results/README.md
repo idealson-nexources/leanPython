@@ -2,6 +2,8 @@
 
 Measured on 24 December 2026 at `85c881c` (the code of `ed43d48`), sha256 of the program `086b7b287e3d0397d44b56432c6bab7d5c4d6fb36252901249d7b52ff2172a36` (after `strip -s`: `c6e1cc9918fd3b8bf3ab7fa48e622f807a2014e8df7b125f53f6801d62213c9f`), against CPython 3.12.3; 4 processors, 16 GB. Made by `tests/odoo/campaign.sh`; `docs/odoo.md` draws the conclusions.
 
+The 24 groups of tests are done to the end, each with one version of ours. Not done, by choice (25 December 2026), to go on with Odoo Enterprise: the databases, the answers and the browser again with `lp4`; `base`, `web` and `test_mail` again with `lp4` (they are done with `lp`); the tuples of the bus against CPython; speed on the idle machine; a last check of everything with one version.
+
 | File | What |
 | --- | --- |
 | `apps.txt` | creation of the databases: errors and time |
@@ -21,3 +23,6 @@ Measured on 24 December 2026 at `85c881c` (the code of `ed43d48`), sha256 of the
 | `census-lp4ui.txt` | what fills the memory of `lp4` at the end of these tests, after three `gc.collect()` (`tests/speed/census`) |
 | `trace-lp4ui.txt` | from the same image of the memory, by `../trace.cpp`: blocks counted more often than they are referred to, and what holds `AssetsBundle`, `ScssStylesheetAsset`, `TestCursor`, `Environment`. `../cycle_c.py` is the small program for the first cause |
 | `snippet-translation.txt` | the test of `website` that failed with `lp4`, alone, three times with each interpreter: it passes, close to its delay |
+| `website-memory-cpyfree.txt`, `tests/cpyfree/` | "limit lifted": the whole of `website` with CPython and no limit of memory (458 tests, 0 failures, 1 skipped); time, tests started, addresses, resident memory and its peak (MB) |
+| `tests/lp4ui/`, `tests/cpyui/` | `TestSnippets` and `TestUi` of `website` alone, with Odoo's limits: 98 tests, no failure with either |
+| `tests-lp4free.txt`, `tests/lp4free/`, `website-memory-lp4free.txt` | the same with `lp4`, limit lifted: 454 of 456 tests alike; at most 1,667 MB resident. The two that fail are a matter of speed: a step that has 10 s waits for pages that the server renders for the first time. `test_snippet_translation` passes alone, three times out of three |
