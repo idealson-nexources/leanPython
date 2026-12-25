@@ -3,3 +3,25 @@ ends.py with late.so:
 ends2.py with late.so:
      30 0 
 test_multiprocessing_fork.test_manager WithManagerTestCondition:
+    100 0 RESULT test_multiprocessing_fork.test_manager run 7 fail 0 err 0 skip 0
+test_threading_local:
+     20 0 RESULT test_threading_local run 24 fail 0 err 0 skip 0
+test_queue:
+     20 0 RESULT test_queue run 54 fail 0 err 0 skip 0
+test_threading:
+     20 0 RESULT test_threading run 208 fail 0 err 0 skip 2
+test_concurrent_futures:
+     10 0 RESULT test_concurrent_futures run 255 fail 0 err 0 skip 17
+test_multiprocessing_fork.test_manager:
+     10 0 RESULT test_multiprocessing_fork.test_manager run 77 fail 0 err 0 skip 11
+test_multiprocessing_fork.test_misc:
+     10 0 RESULT test_multiprocessing_fork.test_misc run 65 fail 0 err 0 skip 8
+test_multiprocessing_fork.test_processes:
+     10 0 RESULT test_multiprocessing_fork.test_processes run 150 fail 0 err 0 skip 4
+test_multiprocessing_fork.test_threads:
+     10 0 RESULT test_multiprocessing_fork.test_threads run 103 fail 0 err 0 skip 25
+test_multiprocessing_forkserver.test_manager:
+     10 0 RESULT test_multiprocessing_forkserver.test_manager run 77 fail 0 err 0 skip 11
+test_multiprocessing_forkserver.test_misc:
+     10 0 RESULT test_multiprocessing_forkserver.test_misc run 65 fail 0 err 0 skip 7
+test_multiprocessing_forkserver.test_processes:
