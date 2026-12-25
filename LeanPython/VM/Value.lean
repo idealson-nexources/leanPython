@@ -655,6 +655,10 @@ private unsafe def sameEntriesImpl (a b : Array Entry) : { r : Bool // r = true 
 @[implemented_by sameEntriesImpl] private opaque sameEntriesPrim (a b : Array Entry) : { r : Bool // r = true → a = b } := ⟨false, nofun⟩
 /-- Are these the same array in memory? Whoever holds one makes sure that a change of the dict makes another. -/
 def sameEntries (a b : Array Entry) : Bool := (sameEntriesPrim a b).1
+@[extern c inline "({ lean_object* r_ = (lean_object*)#1; lean_object* d_ = ((lean_ref_object*)r_)->m_value; (uint8_t)(!(r_->m_other & 1) && !lean_is_scalar(d_) && lean_ctor_get(d_, 0) == (lean_object*)#2); })"]
+private opaque holdsPrim (d : @& U) (es : @& Array Entry) : BaseIO Bool
+/-- Does the `Dict` of a cell still have these entries, which the caller holds? Read in place; `false` too when C may have changed it (then `Cell.get` says). -/
+@[noinline] def holdsEntries (d : @& U) (es : @& Array Entry) : BaseIO Bool := holdsPrim d es
 
 /-- `idx` is an open-addressing table of entry positions + 1 (0 = free), numbers of 4 bytes; it is empty while
 the dict is small, where a linear scan over hashes is faster. Deleted entries keep their

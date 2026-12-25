@@ -1036,17 +1036,24 @@ private partial def restEntries (s : U) (strict : Bool) (i : Nat) (f : Entry →
   if e.k matches .unbound then return ← restEntries s strict (i + 1) f
   if !(← f e) then return false
   restEntries s strict (← entryAfter s strict e.k i size) f
+/-- The entries `es` that a dict has, from `i` on, as long as it has them: 0 if `f` had them all, 1 if it said `false`, `n + 2` if the dict changed and the walk goes on at `n`
+(apart, for `f` to be no closure here). `es` is held: a change makes another array. -/
+@[specialize] private partial def entriesFrom (s : U) (strict : Bool) (es : Array Entry) (i : Nat) (f : Entry → M Bool) : M Nat := do
+  if h : i < es.size then
+    let e := es[i]
+    if e.k matches .unbound then entriesFrom s strict es (i + 1) f
+    else if !(← f e) then return 1
+    else if ← holdsEntries s es then entriesFrom s strict es (i + 1) f
+    else if sameEntries es (← rdDict s).entries then entriesFrom s strict es (i + 1) f
+    else return (← entryAfter s strict e.k i es.size) + 2
+  else return 0
 /-- Calls `f` with the entries of a dict, until it says `false`, as `_PyDict_Next` gives them: `f` may run code that changes the dict, and then what follows
 is read as it is by then. `strict`: a key that comes meanwhile is an error, as it is for `dict_merge`. -/
-@[specialize] def allEntries (s : U) (strict : Bool) (f : Entry → M Bool) : M Bool := do
-  let es := (← rdDict s).entries
-  for h : i in [0:es.size] do
-    let e := es[i]
-    if !(e.k matches .unbound) then
-      if !(← f e) then return false
-      -- `es` is held here: a change makes another array
-      if !sameEntries es (← rdDict s).entries then return ← restEntries s strict (← entryAfter s strict e.k i es.size) f
-  return true
+@[inline] def allEntries (s : U) (strict : Bool) (f : Entry → M Bool) : M Bool := do
+  match ← entriesFrom s strict (← rdDict s).entries 0 f with
+  | 0 => return true
+  | 1 => return false
+  | n + 2 => restEntries s strict n f
 
 mutual
 
