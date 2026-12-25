@@ -683,8 +683,11 @@ def emptySleeper (p w : USize) : BaseIO Unit := do
     if w &&& held32 != 0 then
       let q ← peek (p + 32)
       lateRefs.modify (·.push q)
+/-- Takes charge of the block of an object that ended if C code is still to be told of that (`Observe.lean`). -/
+initialize lastHolder : Cell (Option (USize → BaseIO Bool)) ← mkCell none
 /-- Free a sleeping block, unless C has a reference to it that it took by itself: what uses that one will raise. -/
 def endSleeper (p : USize) : BaseIO Unit := do
+  if let some holds ← lastHolder.get then if ← holds p then return
   numAsleep.modify (· - 1)
   poke (keyAt p) 0
   if (← peek32 p) == 1 then

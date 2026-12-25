@@ -34,7 +34,7 @@ audited Compile.observing
 
 handed over within one operation, during which the lock is not given
 pendErr nothingGot boundSelf AsyncioMod.wakeup capture notes CtypesMod.pending
-Capi.asking Capi.lookSoon Capi.lateRefs Capi.kept Capi.trash Capi.waiting Capi.frameTexts Capi.dictCell
+Capi.taken Capi.toldOf Capi.asking Capi.lookSoon Capi.lateRefs Capi.kept Capi.trash Capi.waiting Capi.frameTexts Capi.dictCell
 
 a constant that never changes once made, or a cache of such
 Dict.ofClass Dec.ln10 Syn.uniFns Syn.Gram.cache lastChars lastTable lastSubj fmtCache lastTree JsonMod.lastText stdHandlerFns builtinsNew excFns callHook lruClass lruHook
@@ -56,6 +56,7 @@ CtypesMod.copies CtypesMod.objs CtypesMod.objsMax CtypesMod.handed CtypesMod.cLi
 CtypesMod.thunks CtypesMod.nextThunk CtypesMod.leaked SqliteMod.contexts SqliteMod.aggregates SqliteMod.counter SslMod.conns SslMod.pws
 TkinterMod.st TkinterMod.counter TkinterMod.commands TkinterMod.timers TkinterMod.files TkinterMod.jobs
 Capi.proxies Capi.proxiesMax Capi.pins Capi.viewBlocks Capi.told Capi.framePool Capi.goneTags Capi.symbolOf Capi.filled Capi.readied Capi.wrapped Capi.madeDefs Capi.loans Capi.loanAt Capi.freeExtra Capi.owing
+Capi.followed Capi.followedBy Capi.dictsBy
 
 the C API's own memory: blocks, pools, tables of functions, texts
 Capi.fmtB Capi.backOn Capi.numAsleep Capi.sweptAt Capi.sleepLimit Capi.poolLevel Capi.pool Capi.poolSwept Capi.pools Capi.started Capi.crowd Capi.syncHead
