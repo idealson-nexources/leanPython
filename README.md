@@ -123,7 +123,7 @@ Each is checked with the program of its name in `tests/packages/`, whose output 
 | python-ldap | no wheel on PyPI | works | all pass |
 | Pillow | works | works | 5583 pass, 141 skipped, none fails, as with CPython |
 | cffi | works | works | 1958 pass, 103 skipped, none fails |
-| greenlet | works | works | 172 run, 1 fails: the main greenlet of a finished thread is kept when one of its greenlets had not ended |
+| greenlet | works | works | 172 run, 1 or 2 fail: a greenlet left unfinished by a thread that has ended keeps about 600 bytes |
 | gevent | works | works | 2174 run, 1 fails that passes with CPython: it is slower than its limit of 0.2 s (in some passes, two more find a greenlet that an earlier test still holds) |
 | lxml | works | works | all 2036 pass, in one process |
 | cryptography | works | works | 4627 pass, as with CPython |
@@ -136,7 +136,7 @@ The failure of numpy (`test_iter_object_arrays_conversions`) counts the referenc
 
 `multidict`, on which `aiohttp` rests, is checked with its whole suite: 5 tests fail that pass with CPython (measured on `7234f46`). 4 of them want the very object that the caller wrote as the name of a keyword argument, where C code gets another one with the same text. One counts the references of a text, which has no count here.
 
-The whole suite of `pandas` (417 files, without the tests marked slow, network, db or single_cpu) was run on commit `85c881c`: 411 files give CPython's counts, 75,191 tests pass and 8878 are skipped, none crashes. 47 tests fail that pass with CPython. 36 of them, and ordinary programs too, get a false `ChainedAssignmentError`: an assignment to a column or an item of a DataFrame or Series that is not a local variable (`self.df["b"] = 1`, `frames[0]["b"] = 1`, a global inside a function) warns, though it is made, because `sys.getrefcount(self)` is one less in `__setitem__` than with CPython. 7 want two NaNs made apart to differ for `is`, 3 pickle dateutil's `tzlocal`, 1 looks at the text of a message. The others that fail (106, and 116 errors) are as many as with CPython.
+The whole suite of `pandas` (417 files, without the tests marked slow, network, db or single_cpu) was run on commit `7234f46`: 414 files give CPython's counts, 75,231 tests pass, none crashes. 7 tests fail that pass with CPython: they want two NaNs made apart to differ for `is`. The third file skips 4 tests for want of `psycopg2` on that machine. The false `ChainedAssignmentError` of `85c881c`, which ordinary programs got too, is corrected.
 
 The C API is recent: programs that do more than these checks may still find a function that is missing (the import then fails with `undefined symbol`) or wrong.
 
