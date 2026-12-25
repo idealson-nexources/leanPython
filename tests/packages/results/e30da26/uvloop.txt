@@ -1,0 +1,1 @@
+suite-uvloop | 1 of 1 | as most | 107 to 107 s | status 1; Ran 532 tests skipped=38; (errors=2, skipped=38); test_create_datagram_endpoint_ipv6_family (tests.test_udp.Test_AIO_UDP.test_create_datagram_endpoint_ipv6_family); test_create_datagram_endpoint_ipv6_family (tests.test_udp.Test_UV_UDP.test_create_datagram_endpoint_ipv6_family)

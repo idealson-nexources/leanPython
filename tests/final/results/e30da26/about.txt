@@ -1,0 +1,4 @@
+e30da268092b4ba296bc753c9e7a09ae3567a41e 2026-12-25 17:30:02 +0000 Join the three lots of the next version: weak references that keep cycles, msgspec, turn, frames
+ab9e3bb20787672f910462b6eecc6615c4cc5290553337572dd3a18e3fd04171
+Python 3.12.16 (tags/v3.12.16:2c2462a, Dec 24 2026, 20:00:14) [GCC 13.3.0]
+Ubuntu 24.04.5 LTS, 6.18.44-fc-v5705, 4 processors, 15Gi, Intel(R) Xeon(R) Processor @ 2.10GHz

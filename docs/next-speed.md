@@ -2,9 +2,15 @@
 
 For whoever takes up this work: what each subject costs today, the idea, the files, the risk, what was tried. How the parts hold together and what must not be broken: `speed.md`. How to measure: the end of this page.
 
-**Where things stand.** Geometric mean over the 64 programs, on a machine that does nothing else: 2.32 times CPython's instructions and about 3 times its processor time on `5c54401` (25 December 2026). Large programs are worse than the mean: Odoo's server 4 to 9 times, and 2.4 times the memory.
+**Where things stand.** Geometric mean over the 64 programs, on a machine that does nothing else: 2.30 times CPython's instructions and 2.8 times its processor time on `e30da26` (25 December 2026; 2.32 and 2.9 on `5c54401`). Large programs are worse than the mean: Odoo's server 4 to 9 times, and 2.4 times the memory.
 
 "CPython" is 3.12.13 with PGO and LTO. Figures were taken on a loaded machine (4 processors, load 5 to 20): ratios of time move by 20 % and more, shares and instructions do not. Gains are guesses made from profiles unless the text says "measured".
+
+## What the final measure showed, to look at first
+
+- Three programs take more instructions on `e30da26` than on `5c54401`: `bytes` 6.4 %, `exec` 5.6 %, `groupby` 4.8 %. No cause was looked for; compare the versions between them (`c9c3b39`, `be05579`) with `tests/speed/compare.py`.
+- Odoo Enterprise, `test_knowledge_article_commands_tour`: fails each time here and never with CPython, because the answers come in another order. Its cause is probably the time of one request: say which, by the log of both servers.
+- `sign` of Enterprise maps 2,190 MB for a limit of 2,560: the group nearest to it. Take the number of threads and of objects at its peaks.
 
 ## In order
 
@@ -116,6 +122,7 @@ Compiled code: 64 lists of codes, one for each decoded body, of which 45 never f
 4. **Instances with keys that belong to the class**, an array of values instead of a dict: −30 to −35 MB and faster to make and read. Large: attributes, `__dict__`, collector, C API.
 5. **Dicts with keys and values in one array**, no object for each entry: −20 MB, and −13 for the nodes of keys (nearly free after 2).
 6. **Views of sleeping objects given back sooner**: done in `a0f324c`. `sweepSleepers` goes through the table of these views, not through the heap, at each full collection, at another one when a quarter of them are new, and when there are twice as many as were left the last time (20,000 at least); the table gets smaller, and free memory goes back to the system. What it brought to Odoo's server was not measured again.
+7. **Programs that go on after `MemoryError` under a limit of addresses** (`tests/packages/limit.py`, 60 cases): 47 on `c38151e`, 41 on `69fc463`, and no segmentation fault any more, where 11 of the 19 bad ones were. The 13 others end with `INTERNAL PANIC: out of memory`, or `lxml` with an `XMLSyntaxError`: `numpy` 100000/20 and 300000/20, `lxml` 20000/20 and 100000/20, `pillow` 100000/50 and 300000/50, `pandas` 20000/20, 100000/20, 300000/20 and 300000/50, `psycopg2` 300000/20, /50 and /100 (objects alive / MB left). The cases that fail change a little from run to run. Where a stack was read, all that was kept aside (`keepAside`) had been used up by a program that catches the exception and frees nothing: the search of a collection has no room, and the next allocation, whatever it is, ends the process. Tried: raising the exception again at each statement until a part is back, 53 cases in place of 52 on the same binary, not kept. To look at: room for that search kept apart from the rest. Beside it, the addresses that a million objects of C need: `test_capi.test_misc`'s `test_trashcan_python_class2` passes under 1,150 MB on `5c54401`, 1,280 on `c9c3b39`, 1,320 on `e30da26`, and CPython asks for about 500; the same objects without C did not change (549 MB). Below, it ends in `MyList_new` of `_testcapi`, which does not look at what `tp_new` gave (CPython 3.12.16 ends there too, under 300 and 400 MB).
 
 Bytes for one object, CPython and us (`sizes.py`): instance with 5 attributes 112 and 419, dict of 5 193 and 325, of 20 474 and 1,363, slots 5 80 and 184, weak reference 80 and 407, empty class 2,346 and 1,154; tuples, lists, numbers, short texts: the same or less. Compiled code: 80 bytes a line, 365 before functions are called, 914 when all have been. The weak reference is the only small object that is much larger: worth a look for programs that make many.
 

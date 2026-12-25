@@ -370,6 +370,8 @@ The tree and `normalize`: `docs/language.md`, point 2. `bytes` with `-X adaptive
 
 ### 3.8 Texts of errors
 
+`docs/programs/argument_errors.py` asks many constructors and methods with wrong arguments; `.out` is what CPython 3.12.16 prints. 29 lines differ on `e30da26`, most by the order of the checks (the type of an argument before the number of arguments, or the reverse).
+
 ```python
 for f in (lambda: enumerate()), :
     try: f()

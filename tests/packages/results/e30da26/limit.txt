@@ -1,0 +1,64 @@
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3.1
+[notice] To update, run: /home/user/leanPython/.lake/f-e30da26/limit/env/bin/python -m pip install --upgrade pip
+ok  numpy 20000 20 | 99940 turns, 0 MemoryError, 19 MB
+ok  numpy 20000 50 | 101760 turns, 0 MemoryError, 46 MB
+ok  numpy 20000 100 | 105040 turns, 0 MemoryError, 86 MB
+ok  numpy 20000 300 | 106400 turns, 0 MemoryError, 213 MB
+BAD numpy 100000 20 | status -6 |  | INTERNAL PANIC: out of memory
+ok  numpy 100000 50 | 73460 turns, 0 MemoryError, 46 MB
+ok  numpy 100000 100 | 77700 turns, 0 MemoryError, 75 MB
+ok  numpy 100000 300 | 94360 turns, 0 MemoryError, 210 MB
+BAD numpy 300000 20 | status -6 |  | INTERNAL PANIC: out of memory
+ok  numpy 300000 50 | 54500 turns, 0 MemoryError, 49 MB
+ok  numpy 300000 100 | 54500 turns, 0 MemoryError, 84 MB
+ok  numpy 300000 300 | 62860 turns, 0 MemoryError, 163 MB
+BAD lxml 20000 20 | status -6 |  | INTERNAL PANIC: out of memory
+ok  lxml 20000 50 | 46880 turns, 0 MemoryError, 47 MB
+ok  lxml 20000 100 | 41320 turns, 0 MemoryError, 81 MB
+ok  lxml 20000 300 | 46440 turns, 0 MemoryError, 228 MB
+BAD lxml 100000 20 | status -6 |  | INTERNAL PANIC: out of memory
+ok  lxml 100000 50 | 31500 turns, 0 MemoryError, 45 MB
+ok  lxml 100000 100 | 33480 turns, 0 MemoryError, 71 MB
+ok  lxml 100000 300 | 49860 turns, 0 MemoryError, 217 MB
+mem lxml 300000 20 | ended by MemoryError
+ok  lxml 300000 50 | 35440 turns, 0 MemoryError, 40 MB
+ok  lxml 300000 100 | 9720 turns, 0 MemoryError, 57 MB
+ok  lxml 300000 300 | 33200 turns, 0 MemoryError, 218 MB
+BAD pillow 20000 20 | status -6 |  | INTERNAL PANIC: out of memory
+ok  pillow 20000 50 | 43540 turns, 0 MemoryError, 44 MB
+ok  pillow 20000 100 | 17800 turns, 0 MemoryError, 91 MB
+ok  pillow 20000 300 | 53200 turns, 0 MemoryError, 245 MB
+BAD pillow 100000 20 | status -6 |  | libc++abi: terminating due to uncaught exception of type std::bad_alloc: std::bad_alloc
+mem pillow 100000 50 | ended by MemoryError
+ok  pillow 100000 100 | 17701 turns, 107572 MemoryError, 99 MB
+ok  pillow 100000 300 | 47380 turns, 0 MemoryError, 206 MB
+mem pillow 300000 20 | ended by MemoryError
+BAD pillow 300000 50 | status -6 |  | INTERNAL PANIC: out of memory
+BAD pillow 300000 100 | status -6 |  | INTERNAL PANIC: out of memory
+ok  pillow 300000 300 | 17184 turns, 140884 MemoryError, 273 MB
+BAD pandas 20000 20 | status -6 |  | INTERNAL PANIC: out of memory
+ok  pandas 20000 50 | 5151 turns, 2 MemoryError, 31 MB
+ok  pandas 20000 100 | 6200 turns, 0 MemoryError, 85 MB
+ok  pandas 20000 300 | 9980 turns, 0 MemoryError, 252 MB
+ok  pandas 100000 20 | 4085 turns, 1141 MemoryError, 16 MB
+ok  pandas 100000 50 | 2680 turns, 0 MemoryError, 29 MB
+ok  pandas 100000 100 | 8500 turns, 0 MemoryError, 81 MB
+ok  pandas 100000 300 | 8860 turns, 0 MemoryError, 195 MB
+BAD pandas 300000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD pandas 300000 50 | status -6 |  | INTERNAL PANIC: out of memory
+mem pandas 300000 100 | ended by MemoryError
+ok  pandas 300000 300 | 8138 turns, 2110 MemoryError, 285 MB
+ok  psycopg2 20000 20 | 22240 turns, 0 MemoryError, 18 MB
+ok  psycopg2 20000 50 | 27800 turns, 0 MemoryError, 42 MB
+ok  psycopg2 20000 100 | 31200 turns, 0 MemoryError, 54 MB
+ok  psycopg2 20000 300 | 29960 turns, 0 MemoryError, 175 MB
+mem psycopg2 100000 20 | ended by psycopg2.DatabaseError: out of memory for query result
+ok  psycopg2 100000 50 | 13920 turns, 0 MemoryError, 16 MB
+ok  psycopg2 100000 100 | 22600 turns, 0 MemoryError, 69 MB
+ok  psycopg2 100000 300 | 24780 turns, 0 MemoryError, 164 MB
+BAD psycopg2 300000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD psycopg2 300000 50 | status -6 |  | INTERNAL PANIC: out of memory
+BAD psycopg2 300000 100 | status -6 |  | INTERNAL PANIC: out of memory
+ok  psycopg2 300000 300 | 23360 turns, 0 MemoryError, 265 MB
+46 of 60

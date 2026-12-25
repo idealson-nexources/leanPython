@@ -2,6 +2,25 @@
 
 Commit `85c881c` (code of `ed43d48`). To be completed after each step.
 
+
+## e30da26, the last version: each thing once
+
+Hash after `strip -s` 174ebbf9…, results in `e30da26/`, script `final2.sh`. No crash but without memory, no wrong value.
+
+| | e30da26 | before |
+| --- | --- | --- |
+| tests/capi | 38 of 38 | 33 of 33 on e1ccb72 |
+| pip.sh | 10 of 10, `pip check` good | the same |
+| many.txt, warnings compared | 133 of 133 | the same |
+| gevent | 133 files of 135: test__core_timer (fails in CPython's reference only), test__socket (test_sendall_timeout, too slow) | the same |
+| greenlet | 1 failure of 172, the known one | 2 on 18f0acb: the second comes by chance |
+| uvloop | 2 errors of 532, IPv6 only; test_call_at passed in this one pass | 3 |
+| msgspec 0.23.0 | 13 failures of 7,469 (8 `getrefcount` of a text, 5 `id` of equal texts), the 2 errors of CPython too | 17 on 5c6d27e |
+| thread programs | 980 runs of 980 good | the same |
+| collect.py | level at 80 MB; without `gc.collect()` 118 MB | the same |
+| c-dict-tuple | **0 classes stay: corrected** | 100 of 100 |
+| limit.py | 46 of 60 good (5 of them with MemoryError), 14 end with status -6: 13 `INTERNAL PANIC: out of memory`, 1 `std::bad_alloc` | 41 of 60 on 69fc463; CPython 60 |
+
 ## 18f0acb (the code of `main` 07244e1)
 
 Under way; results in `18f0acb/`. 69fc463, the freeze before it, crashed in uvloop's suite at every run (`uvloop-cell.py`, `69fc463/uvloop-stack.txt`: a class emptied by a collection was read by `settleCells`); corrected here.
@@ -20,7 +39,7 @@ Under way; results in `18f0acb/`. 69fc463, the freeze before it, crashed in uvlo
 | orjson's suite, 10 times | 10 as CPython | 8; two runs have one failure each, in `test_memory.py` (`loads_keys`: 0.1 MiB above its limit of 4 MiB, `dumps_exc`: 1.4) |
 | `subprocess.run` alone | 7 bytes a call, 400,000 calls | level from 100,000 to 200,000 calls (20.7 MB) |
 
-**A crash is left**: gevent's `test__hub.py`, 40 of 40 (34b8a42 and 5c54401 pass; 69fc463 and c9c3b39 crash too, 3 of 3). `gevent-hub.sh` does it with two tests in 1.5 s; stack in `18f0acb/gevent-hub-stack.txt`: `sweepSleepers`,
+**A crash, corrected in e1ccb72** (`main` be05579 is the same code; there `test__hub.py` passes 5 of 5): gevent's `test__hub.py`, 40 of 40 (34b8a42 and 5c54401 pass; 69fc463 and c9c3b39 crash too, 3 of 3). `gevent-hub.sh` does it with two tests in 1.5 s; stack in `18f0acb/gevent-hub-stack.txt`: `sweepSleepers`,
 called while the blocks of a list are given back, reads the type of a block that is already free.
 
 **A leak**: a class made by Python that C puts into a dict made by C never ends, even after the dict was given back (`c-dict-tuple/`, 100 of 100; instances and functions end). c9c3b39 and 5c6d27e; with 34b8a42 and
@@ -31,6 +50,11 @@ No decoded value is wrong. 8: `sys.getrefcount` of a text is 4294967295 (as in m
 in 0.23.0 also the leak above, and 2: `bytearray.__sizeof__` says the length, not the room that was reserved. 0.18.6 and 0.19.0: import and a small use only, their sdists hold no tests.
 
 numpy from its sources: the last digit of one matrix product, as with 34b8a42 (built without OpenBLAS).
+
+**e1ccb72**: gevent 133 files of 135 (the known two), uvloop twice without a crash (the known three of 532), collect.py level at 80 to 81 MB, tests/capi 33 of 33, many.txt 133 of 133 without `-W ignore`, stderr compared too.
+
+`leaks.py` on 18f0acb: 222 operations, two alerts, no leak: alone, 40 parts of 30 s on e1ccb72 (`e1ccb72/long/`), both grow in the first quarter only: aiohttp get 127.5 to 130.3 MB, then level (536,000 turns); uvloop sleep
+89.8 to 93.7 MB, then level (4,960,000 turns). CPython grows by 0.2 and 0.1 MB.
 
 orjson's two failures are no loss: `orjson-turns.py` makes the same turn 41 times, the memory is level after the first; each test alone passes 12 times of 12. They need the whole suite, in a process of 290 MB.
 

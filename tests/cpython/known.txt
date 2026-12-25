@@ -61,6 +61,7 @@ test_compileall\.HardlinkDedupTests\w*\.test_import | cpython | `sys.dont_write_
 test_json\.\S*test_highly_nested_objects_encoding | limit | slower: generators nested 20,000 deep take 2 to 6 minutes before the `RecursionError` (CPython: 3 to 11 s)
 test_asdl_parser\. | cpython | macOS: it wants a checkout of CPython, and the suite comes from an installed one (CPython skips it)
 test_regrtest\.\S*test_unicode_guard_env | cpython | the variable that it reads is set by `regrtest` (CPython fails too when the file runs alone)
+test_capi\.\S*test_trashcan_python_class2 | limit | slower: a million objects of C, one in the other, take 16 to 20 s: the delay of a test, on a loaded machine
 test_math\.\S*test_sumprod_stress | limit | slower: 254 s on an M1 Pro, beyond a limit of 120 s for a test
 test_lib2to3\.\S*test_all_project_files | limit | slower: 106 s alone on an M1 Pro, beyond a limit of 120 s when others run
 # Only when CPython's program `Programs/_testembed`, linked with our `libpython3.12`, is there: otherwise these tests are skipped or cannot start. See "Embedding the interpreter in a C program" in README.md.

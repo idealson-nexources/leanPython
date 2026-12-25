@@ -6,21 +6,21 @@ account_reports | c9c3b39 | 468 | 468 | 633 | 2086 | 821 | 1556
 documents | c9c3b39 | 287 | 287 | 291 | 821 | 871 | 1704
 sign | c9c3b39 | 138 | 138 | 333 | 783 | 1214 | 2190
 helpdesk | c9c3b39 | 106 | 106 | 160 | 383 | 762 | 1209
-planning | not yet | | | 424 | |
-sale_subscription | not yet | | | 600 | |
-spreadsheet | not yet | | | 366 | |
-field_service | not yet | | | 119 | |
-hr_payroll | not yet | | | 371 | |
-quality | not yet | | | 140 | |
-mrp_workorder | not yet | | | 340 | |
-stock_barcode | | | | | |
-web_studio | | | | | |
-knowledge | | | | | |
-appointment | | | | | |
-account_asset | | | | | |
-timesheet_grid | | | | | |
-sale_renting | | | | | |
-hr_appraisal | | | | | |
+planning | c9c3b39 | 271 | 271 | 424 | 1234 | 872 | 1590
+sale_subscription | c9c3b39 | 255 | 255 | 600 | 2049 (indicative) | 918 | 1716
+spreadsheet | c9c3b39 | 262 | 262 | 366 | 853 (indicative) | 870 | 1718
+field_service | c9c3b39 | 96 | 96 | 119 | 257 (indicative) | 652 | 1204
+hr_payroll | c9c3b39 | 385 | 385 | 371 | 1104 (indicative) | 956 | 1734
+quality | c9c3b39 | 61 | 61 | 140 | 268 (indicative) | 759 | 1200
+mrp_workorder | c9c3b39 | 113 | 113 | 340 | 743 (indicative) | 700 | 1407
+stock_barcode | c9c3b39 | 263 | 263 | 1406 | 2005 (indicative) | 729 | 1550
+web_studio | c9c3b39 | 285 | 285 | 806 | 1086 (indicative) | 1062 | 1859
+knowledge | c9c3b39 | 160 | 159 | 266 | 463 (indicative) | 710 | 1218
+appointment | c9c3b39 | 156 | 156 | 134 | 333 (indicative) | 710 | 1336
+account_asset | c9c3b39 | 244 | 244 | 289 | 874 (indicative) | 875 | 1455
+timesheet_grid | c9c3b39 | 129 | 129 | 256 | 570 (indicative) | 897 | 1474
+sale_renting | c9c3b39 | 52 | 52 | 130 | 301 (indicative) | 849 | 1327
+hr_appraisal | c9c3b39 | 68 | 68 | 78 | 193 (indicative) | 701 | 1198
 
 Not a success with CPython, or different:
 enterprise_web: web.tests.test_js:MobileWebSuite.test_unit_mobile: CPython FAIL
@@ -53,3 +53,11 @@ mrp_workorder: mrp_workorder.tests.test_basic:TestWorkOrderProcess.test_planning
 mrp_workorder: mrp_workorder.tests.test_basic:TestWorkOrderProcess.test_planning_6: CPython ERROR
 mrp_workorder: mrp_workorder.tests.test_basic:TestWorkOrderProcess.test_planning_overlaps_wo: CPython ERROR
 mrp_workorder: mrp_workorder.tests.test_basic:TestWorkOrderProcess.test_planning_overlaps_wo_02: CPython ERROR
+web_studio: web_studio.tests.test_ui:TestStudioUIUnit.test_create_action_button_in_form_view: CPython FAIL
+web_studio: web_studio.tests.test_ui:TestStudioUIUnit.test_create_action_button_in_list_view: CPython FAIL
+web_studio: web_studio.tests.test_ui:TestStudioUIUnit.test_deleted_action_in_form_view: CPython FAIL
+web_studio: web_studio.tests.test_ui:TestStudioUIUnit.test_web_studio_add_button_type_object: CPython FAIL
+knowledge: knowledge.tests.test_knowledge_editor_commands:TestKnowledgeEditorCommands.test_knowledge_article_commands_tour: CPython ok, LeanPython FAIL
+knowledge: knowledge.tests.test_knowledge_editor_commands:TestKnowledgeEditorCommands.test_knowledge_calendar_command_tour: CPython FAIL
+knowledge: knowledge.tests.test_knowledge_form_ui:TestKnowledgeUI.test_knowledge_readonly_favorite: CPython FAIL
+knowledge: knowledge.tests.test_knowledge_form_ui:TestKnowledgeUI.test_knowledge_resequence_children_of_readonly_parent_tour: CPython FAIL
