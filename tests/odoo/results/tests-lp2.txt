@@ -5,4 +5,125 @@ hr: 225 tests, 0 differ; 111 s, 286 s (2.6 times)
 hr_holidays: 475 tests, 0 differ; 217 s, 671 s (3.1 times)
 calendar: 219 tests, 0 differ; 77 s, 243 s (3.2 times)
 mrp: 465 tests, 0 differ; 446 s, 1605 s (3.6 times)
-1961 of 1961 tests alike
+website: 456 tests, 136 differ; 1515 s, 1850 s (1.2 times)
+    website.tests.test_ui:TestUi.test_29_website_backend_menus_redirect
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_29_website_text_edition
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_30_website_text_animations
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_31_website_edit_megamenu_big_icons_subtitles
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_32_website_background_colorpicker
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_33_website_menus
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_34_website_page_breadcrumb
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_alt_a_edit
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_alt_a_not_on_foreign_language_page
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_alt_a_with_foreign_language
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_anchor_on_accordion_item
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_auto_hide_menu
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_background_color_gradient_precedence
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_create_missing_page
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_drop_404_ir_attachment_url
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_editing_awaits_navigation
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_header_bg_blur_option
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_header_over_the_content_bg_blur_option
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_hiding_sidebar_header
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_media_iframe_video
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_mega_footer
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_mobile_order_with_drag_and_drop
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_popup_visibility_option
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_powerbox_snippet
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_seo_multilang_alt_check
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_snippet_carousel
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_snippet_carousel_clickable_slides
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_snippet_visibility_option
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_systray_items_disappear
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_update_column_count
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_website_add_snippet_dialog
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_website_edit_megamenu_visibility
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_website_edit_menus_delete_parent
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_website_extra_items_no_dirty_page
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_website_font_family
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_website_media_dialog_image_shape
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_website_media_dialog_insert_file
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_website_media_dialog_insert_media
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_website_megamenu_active_nav_link
+        cpy: ok
+        lp2: absent
+    website.tests.test_ui:TestUi.test_website_no_dirty_lazy_image
+        cpy: ok
+        lp2: absent
+2281 of 2417 tests alike

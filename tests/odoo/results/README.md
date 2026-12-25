@@ -13,3 +13,4 @@ Measured on 24 December 2026 at `85c881c` (the code of `ed43d48`), sha256 of the
 | `tests.txt`, `tests-run.txt`, `tests/` | Odoo's own tests: the comparison, the runs, the state of each test. `lp` is `ed43d48`; `lp2` is `7234f46` (code `1a99570`; after `strip -s`: `9cb91b21c20daca10ad8d0e92996e199595341300177e2992b11b092011a087c`) |
 | `evented-INTERPRETER.txt` | the evented server. `lp`, the frozen version, stopped after 14,404 connections (`RecursionError`); its processes were then killed by hand, which gives the last three lines |
 | `evented-probe-lp2.txt` | what the evented process holds after 15,000 messages, then after 5,000 connections |
+| `tests/lp2/website.json.xz` | not complete: the interpreter crashed (segmentation fault) after 322 tests; `../gclimit.py` shows the cause |
