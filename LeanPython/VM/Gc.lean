@@ -119,8 +119,8 @@ search takes it for an object: this is what is checked here, whether or not it w
 private def fits (h size : USize) : Bool :=
   let n := (h >>> 32) &&& 0x1FFF
   h >>> 48 == 0 || n == size || (if n == 0 then h >>> 56 ≥ 245 && h >>> 56 ≤ 249 || h >>> 56 == 252 else n < size && goodSize n == size)
-/-- Called for each area of the heap, whose blocks have one size; `arg` points to: room for cells, blocks met, cells met, cells, then
-the number of anchored cells, and these.
+/-- Called for each area of the heap, whose blocks have one size; `arg` points to: room for cells, and for anchored ones in its upper half, blocks met, cells met,
+cells, then the number of anchored cells, and these.
 A free block begins with the address of another one, never with what a cell begins with. -/
 @[export lp_gc_block] private partial def block (_ area _b size arg : USize) : BaseIO Bool := do
   wr (arg + 8) ((← rd (arg + 8)) + (← rd (area + 24)))
@@ -137,14 +137,16 @@ A free block begins with the address of another one, never with what a cell begi
     look (← rd area)
   if size == 16 then
     let start ← rd area
-    let room ← rd arg
+    let rooms ← rd arg
+    let room := rooms &&& 0xFFFFFFFF
+    let more := rooms >>> 32
     let anchored := arg + 24 + 8 * room
     let rec scan (b stop n : USize) : BaseIO USize := do
       if b < stop then
         let h ← rd b
         if h >>> 56 == 253 && h &&& anchorBits != 0 then
           let k ← rd anchored
-          if k < room then wr (anchored + 8 + 8 * k) b
+          if k < more then wr (anchored + 8 + 8 * k) b
           wr anchored (k + 1)
           scan (b + 16) stop n
         -- a cell (`LeanRef`) used by one thread
@@ -155,8 +157,8 @@ A free block begins with the address of another one, never with what a cell begi
       else return n
     wr (arg + 16) (← scan start (start + (← rd (area + 16))) (← rd (arg + 16)))
   return true
-@[extern c inline "({ extern uint8_t lp_gc_block(size_t, size_t, size_t, size_t, size_t); mi_heap_visit_blocks(mi_heap_main(), false, (mi_block_visit_fun*)lp_gc_block, (void*)#1); })"]
-private opaque visitPrim (arg : USize) : BaseIO Bool
+@[extern c inline "({ extern uint8_t lp_gc_block(size_t, size_t, size_t, size_t, size_t); mi_heap_visit_blocks(mi_heap_main(), false, (mi_block_visit_fun*)lp_gc_block, (void*)#1); lean_box(0); })"]
+private opaque visitPrim (arg : USize) : BaseIO Unit
 
 /-- For `tracemalloc`: called for each area; the objects that hold a text, bytes, an array or a cell get its mark (`Tracemalloc.markPrim`). -/
 @[export lp_gc_old] private partial def oldBlock (_heap area block size _arg : USize) : BaseIO Bool := do
@@ -179,7 +181,7 @@ private opaque visitOldPrim (arg : USize) : BaseIO Bool
 
 /-- Outcome of a search. The arrays are raw, to be given back with `release`. -/
 structure Found where
-  /-- The garbage cells, and room for as many contents. -/
+  /-- The garbage cells, and room for as many contents; 0 if there are none. -/
   cells : USize
   contents : USize
   numCells : USize
@@ -341,27 +343,46 @@ the search needs no more memory once it has begun, for there would be no way bac
 /-- There was no memory for a search, or for the graph of the objects of C: it found nothing, and there may be garbage. -/
 initialize lacking : Cell Bool ← mkCell false
 
-/-- All cells: see `block`. 0 if there is no memory. `room`: most of it is never touched, nor taken from the system; when that much is refused, the cells
-are counted first (`exact`). -/
-private partial def visit (room : USize) (exact := false) : BaseIO USize := do
-  let cells ← callocPrim (32 + 16 * room)
-  if cells == 0 then return ← if exact then pure 0 else visit 64 true
-  wr cells room
+/-- Raw memory; if there is none, with what is kept aside for the end of the memory, less half of it (`keepAside`). -/
+@[inline] private def lend (get : BaseIO USize) : BaseIO USize := do
+  let p ← get
+  if p != 0 then return p
+  if (← keepAside 8) != 0 then get else return 0
+/-- All cells: see `block`. 0 if there is no memory. `room`, `more`: for all the cells and for the anchored ones; most of it is never touched, nor taken from
+the system; when that much is refused, the cells are counted first (`exact`). -/
+private partial def visit (room more : USize) (exact := false) : BaseIO USize := do
+  let get := callocPrim (32 + 8 * (room + more))
+  let cells ← if exact then lend get else get
+  if cells == 0 then return ← if exact then pure 0 else visit 64 64 true
+  wr cells (room ||| more <<< 32)
   bigWords.set 0
-  discard <| visitPrim cells
-  let n := (← rd (cells + 16)) + (← rd (cells + 24 + 8 * room))
-  if n ≤ room then return cells
+  visitPrim cells
+  let k ← rd (cells + 24 + 8 * room)
+  let n := (← rd (cells + 16)) + k
+  if n ≤ room && k ≤ more then return cells
   freePrim cells
-  visit (n + 16) true
-private def anchoredOf (cells : USize) : BaseIO USize := return cells + 24 + 8 * (← rd cells)
+  visit (n + 16) (k + 16) true
+/-- How many cells there is room for in the first visit. -/
+private def usual : USize := 0x400000
+private def anchoredOf (cells : USize) : BaseIO USize := return cells + 24 + 8 * ((← rd cells) &&& 0xFFFFFFFF)
+/-- Room for `extra` bytes and all the objects that may be met from the cells: its address, and for how many. Twice as many as there are blocks, so that there is
+room for what is noted on the way too; if that much is refused, the least. Objects of other threads may be met too: they are left out when there is no room, and so are alive. -/
+private def listRoom (cells extra : USize) : BaseIO (USize × USize) := do
+  let blocks ← rd (cells + 8)
+  let total := 2 * blocks + 1024
+  let p ← mallocPrim (8 * total + extra)
+  if p != 0 then return (p, total)
+  let total := blocks + 1024
+  return (← lend (mallocPrim (8 * total + extra)), total)
 
-/-- For a search about all the cells: the anchored ones join the others, but keep their marks. -/
+/-- For a search about all the cells: the anchored ones join the others, but keep their marks. Those that lost theirs did so already (`loosen`). -/
 private def unanchored (cells : USize) : BaseIO USize := do
   let mut n ← rd (cells + 16)
   let a ← anchoredOf cells
   for i in [0:(← rd a).toNat] do
     let c ← rd (a + 8 + 8 * i.toUSize)
-    if (← rd c) &&& 0xFFFFFFFF != 0 then
+    let h ← rd c
+    if h &&& 0xFFFFFFFF != 0 && h &&& anchorBits != 0 then
       wr (cells + 24 + 8 * n) c
       n := n + 1
   wr (cells + 16) n
@@ -398,7 +419,7 @@ stay until `cleanLog`: many functions lead to the same code, and going through i
   go first
   if !once then cleanLog log 0
 where
-  step (o c : USize) : BaseIO Unit := do
+  @[specialize] step (o c : USize) : BaseIO Unit := do
     let h ← rd c
     if h >>> 56 == 253 then f o c
     else if isLeaf h || h >>> 56 == 254 || h &&& metBit != 0 || h &&& 0x80000000 != 0 then return
@@ -413,7 +434,7 @@ where
         wr c (h ||| metBit)
         wr (log + 8 + 8 * n) c
         wr log (n + 1)
-  go (i : USize) : BaseIO Unit := do
+  @[specialize] go (i : USize) : BaseIO Unit := do
     if i < (← rd log) then
       let o ← rd (log + 8 + 8 * i)
       kids own o 0 (fun _ _ => pure 0) (fun _ => pure ()) fun c _ => step o c
@@ -472,7 +493,7 @@ private def emptyPairs : BaseIO (Cell USize) := do
 /-- Call `f` with each pair. -/
 @[inline] private partial def eachPair (s : USize) (f : USize → USize → BaseIO Unit) : BaseIO Unit := do
   let n ← rd s
-  let rec go (i : USize) : BaseIO Unit := do
+  let rec @[specialize] go (i : USize) : BaseIO Unit := do
     if i < n then
       let q := s + 16 + 16 * i
       let x ← rd q
@@ -529,10 +550,9 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
   if numW == 0 then
     freePrim ws
     return n
-  let total := 2 * (← rd (cells + 8)) + 1024
+  let (log, total) ← listRoom cells 8
   let (t, m) ← table.get
   let size := powerFrom (2 * numW + 2) 16
-  let log ← mallocPrim (8 * total + 8)
   let tab ← callocPrim (16 * size)
   let nums ← mallocPrim (8 * m + 8)
   if log == 0 || tab == 0 || nums == 0 then
@@ -715,20 +735,21 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
   go m
   cleanLog log 0
   let k ← count.get
-  table.set (t, k)
+  -- what is left over goes back
+  let less ← reallocPrim t (16 * k + 16)
+  table.set (if less == 0 then t else less, k)
   forgetGrew
   return k - m
 
 /-- Anchor all that `root` leads to, after a search that was about many cells. See `take`. -/
 @[noinline] partial def anchor (own : USize) (root : U) : BaseIO Unit := do
   if (← seen.get) < 2 * (← base.get) + 4000 then return
-  let cells ← visit 0x400000
+  let cells ← visit usual usual
   if cells == 0 then return
   let room := (← rd (cells + 16)) + (← rd (← anchoredOf cells)) + 1
   dropAnchors cells
   classMoved.set false
-  let total := 2 * (← rd (cells + 8)) + 1024
-  let log ← mallocPrim (8 * total + 8)
+  let (log, total) ← listRoom cells 8
   let t ← mallocPrim (16 * room)
   if log == 0 || t == 0 then
     freePrim cells; freePrim log; freePrim t
@@ -747,7 +768,8 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
   go 0
   cleanLog log 0
   let n ← count.get
-  table.set (t, n)
+  let less ← reallocPrim t (16 * n + 16)
+  table.set (if less == 0 then t else less, n)
   base.set (room.toNat - n.toNat)
   work.modify (· + room.toNat)
   freePrim cells
@@ -755,6 +777,17 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
 
 /-- Where the `i`th of the cells stands. Not a local function: a loop would get it as a closure, and allocate at each turn. -/
 @[inline] private def cellPlace (cells i : USize) : USize := cells + 24 + 8 * i
+
+/-- Before a search: how many cells it is about, room for the objects (0 if there is none), and for how many. -/
+@[noinline] private def prepare (own cells : USize) (all : Bool) (extra : USize) : BaseIO (USize × USize × USize) := do
+  let n ← if all then unanchored cells else loosen own cells
+  let (objs, total) ← listRoom cells extra
+  if objs != 0 || all || (← table.get).1 == 0 then return (n, objs, total)
+  -- the table of the anchored cells may take what is lacking
+  let n ← unanchored cells
+  forgetGrew
+  dropAnchors cells
+  return (n, ← listRoom cells extra)
 
 /-- What `CWorld.graph` answers without memory. -/
 def noGraph : USize := 1
@@ -780,23 +813,18 @@ With `keep`, an owner that is not disarmed counts as alive, and so does all it l
   return r
 where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize) (keep : Bool) (g numNodes nodes : USize)
     (ext : USize → USize → BaseIO USize) : BaseIO (Option Found) := do
-  let cells ← visit 0x400000
+  let cells ← visit usual usual
   if cells == 0 then
     lacking.set true
     return none
-  let numCells ← if all then unanchored cells else loosen own cells
+  let (numCells, objs, total) ← prepare own cells all (8 * spare + 32)
+  if objs == 0 then
+    freePrim cells
+    lacking.set true
+    return none
   seen.set numCells.toNat
   let light := (← rd (← anchoredOf cells)) + (← bigWords.get) / 4
   work.modify (· + numCells.toNat + light.toNat / 16)
-  let blocks ← rd (cells + 8)
-  -- objects of other threads may be met too: they are left out when there is no room, and so are alive
-  let total := 2 * blocks + 1024
-  let objs ← mallocPrim (8 * (total + spare) + 32)
-  let contents ← mallocPrim (8 * numCells + 8)
-  if objs == 0 || contents == 0 then
-    freePrim cells; freePrim objs; freePrim contents
-    lacking.set true
-    return none
   -- after them: see `push`, then the number of objects
   let top := objs + 8 * (total + spare)
   let count := top + 24
@@ -935,7 +963,10 @@ where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize
     let new ← extend own (numCells - n) objs total
     seen.set (numCells - n - new).toNat
     work.modify (· + new.toNat)
-  freePrim objs
+  -- the list serves for the contents of the garbage
+  let contents ← if n == 0 then do freePrim objs; pure 0 else do
+    let less ← reallocPrim objs (8 * n)
+    pure (if less == 0 then objs else less)
   return some { cells, contents, numCells := n, owners, boxes, weak := gone, natives, mirrors }
 
 /-- Did the cell or array at this address live through a collection? -/

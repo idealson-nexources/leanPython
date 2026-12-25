@@ -1646,7 +1646,9 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     discard <| theWorlds
     Gc.anchor own worlds
     -- without memory for the search, another one is tried soon
-    let step ← if ← Gc.lacking.get then pure (max 2000 ((← gcStep.get) / 8)) else do
+    let step ← if ← Gc.lacking.get then do
+      discard <| keepAside 3
+      pure (max 2000 ((← gcStep.get) / 8)) else do
       discard <| keepAside 7
       let step ← pace made n
       gcStep.set step
