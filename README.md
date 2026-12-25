@@ -27,7 +27,7 @@ LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two 
 | Several interpreters in one process | works; they take turns | CPython's 209 tests of `_xxsubinterpreters`, `_xxinterpchannels` and `interpreters` pass (16 skipped, as in CPython) |
 | Speed | slower than CPython | <!-- speed.py mean -->about 3.2 times the processor time, 2.85 times the instructions, geometric means over 64 programs<!-- /mean --> |
 | Final check of everything | done on `ed43d48`, running again on its correction `1a99570` | 99.41 % of CPython's 42,871 tests give CPython's result ([table](tests/final/results)); see the [plan](#order-of-the-work) |
-| Odoo 20 | a database with 34 applications, the answers of its server and 40 steps in a browser are as with CPython | of Odoo's own tests, 5536 of 5537 give CPython's result so far, 12 groups of 24 ([docs/odoo.md](docs/odoo.md)) |
+| Odoo 20 | a database with 34 applications, the answers of its server and 40 steps in a browser are as with CPython | of Odoo's own tests, 6577 of 6578 give CPython's result so far, 14 groups of 24 ([docs/odoo.md](docs/odoo.md)) |
 
 How to read the 98.2 %: it comes from the last run of the whole suite (463 files). 59 files gave no result then, because they did not finish in the time allowed; most of them have since been run in parts and pass, `multiprocessing`, `concurrent.futures` and `asyncio` among them. The interpreter has changed a lot since that run, so the figure will move. A rehearsal of the final check, on commit `9c7bb0a`, gave 99.10 % of CPython's 42,871 tests with CPython's result, no crash, and a [known reason](tests/cpython/known.txt) for each difference left. **On the frozen version `ed43d48`: 99.41 % of the 42,871 tests as with CPython, no crash, and a reason for each difference.** The measure of its correction `1a99570` is running; its figures will replace these.
 
@@ -318,6 +318,8 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
   ends the process). Methods and attributes written in its dict do, through `id(cls.__dict__)` or `gc.get_referents(cls.__dict__)` (Odoo, `forbiddenfruit`); the change is
   seen at once, where CPython may wait for `PyType_Modified`.
 - `id()` of a new object is seldom that of the one that has just ended, because the allocator does not give memory back at once.
+- The cyclic collector waits longer than CPython's before it looks: a process may take twice the memory that it had after the last collection, and 256 MB. A program that only makes cycles of 10 KB goes up to 360 MB, CPython to 16; the memory comes back. A smaller bound will be looked for after the final check.
+- A mapping given to `exec` as its globals whose class derives from `dict` and has both `__missing__` and `__del__` is taken for a plain dict: `__missing__` is not called. Being corrected.
 - A weak reference that a program holds keeps alive a cycle that goes through the items of an instance of a subclass of `dict`, `list` or `set` (`d["me"] = d`); a cycle through its attributes is freed. To be corrected after the final check.
 - An object that CPython keeps in a cycle with a traceback until its next collection may be finalized earlier here, when it is dropped.
 - `lean_multisig_py` (native XMSS aggregation) is absent: the leanSpec tests that need it fail, as they do under CPython without that package.
