@@ -1,0 +1,75 @@
+    100 Crypto 0
+     20 Hosted 0
+OK
+test_sha256_update_over_4gb
+OK
+test_sha3_256_update_over_4gb
+     20 0 RESULT test_threading run 208 fail 0 err 0 skip 2 
+POINT3
+program                    A (M)      B (M)      B / A
+pickle.dumps                5.45       5.29      0.970
+set                        21.51      21.32      0.991
+ast.parse                  60.96      60.70      0.996
+strftime                   30.76      30.66      0.997
+heapq                      39.86      39.77      0.998
+random                     13.22      13.20      0.999
+sort.key                    9.80       9.78      0.999
+lines                       5.22       5.21      0.999
+lru                        32.17      32.14      0.999
+format                     28.49      28.46      0.999
+enum                        1.23       1.23      0.999
+compile                    50.42      50.39      0.999
+chain                       5.31       5.30      0.999
+percent                    16.60      16.59      1.000
+product                    23.07      23.06      1.000
+listdel                    38.63      38.62      1.000
+re.findall                  1.60       1.60      1.000
+str(bigint)                 1.18       1.18      1.000
+re.sub                     29.61      29.61      1.000
+decimal                    14.33      14.33      1.000
+bytes                       0.47       0.47      1.000
+struct                      6.25       6.25      1.000
+bigint                      0.25       0.25      1.000
+sort                        6.54       6.54      1.000
+sha256                     57.92      57.92      1.000
+base64                      3.88       3.88      1.000
+encode                      1.07       1.07      1.000
+replace                     1.32       1.32      1.000
+class                       0.04       0.04      1.000
+re.compile                  2.68       2.68      1.000
+namedtuple                  0.41       0.41      1.000
+int(str)                    0.97       0.97      1.000
+shuffle                    20.16      20.16      1.000
+datetime                   22.23      22.23      1.000
+exec                        0.18       0.18      1.000
+dictiter                    4.31       4.31      1.000
+matmul                     86.95      86.98      1.000
+pickle._loads              24.58      24.58      1.000
+groupby                    11.59      11.59      1.000
+nqueens                     7.20       7.20      1.000
+json.dumps                 14.40      14.40      1.001
+split.join                  3.82       3.82      1.001
+ast.walk                  261.32     261.50      1.001
+slice                       9.93       9.94      1.001
+csv                        24.05      24.07      1.001
+tokenize                  169.10     169.27      1.001
+textwrap                   69.68      69.76      1.001
+ast.unparse               295.46     295.83      1.001
+fstring                    32.56      32.60      1.001
+ast.dump                  263.67     264.00      1.001
+counter                    66.63      66.72      1.001
+pickle._dumps              33.34      33.40      1.002
+open.iter                  15.90      15.93      1.002
+deepcopy                   25.89      25.94      1.002
+gc.collect                 29.41      29.52      1.004
+difflib                     6.32       6.35      1.005
+json.loads                 18.36      18.46      1.005
+pickle.loads                4.99       5.02      1.007
+dataclass                   2.89       2.91      1.007
+readlines                   7.30       7.34      1.007
+json.indent                33.79      34.04      1.007
+inspect                     0.86       0.87      1.008
+gc.small                    8.20       8.28      1.009
+str+=                       8.05       8.84      1.098
+geometric mean of 64: 1.0018
+DONE
