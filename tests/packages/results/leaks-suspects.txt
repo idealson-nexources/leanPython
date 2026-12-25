@@ -1,0 +1,71 @@
+leaks.py with KEEP=1 on 7234f46, first the operations that were doubtful or lost memory at 85c881c
+
+gevent | timeout | 52860 turns, 0.2 bytes, levels 123524 to 132772 KB
+lxml | xpath | 752280 turns, 13.1 bytes, levels 98620 to 106636 KB
+lxml | xpath text | 1110560 turns, 0.0 bytes, levels 98652 to 101404 KB
+lxml | xpath empty | 1011600 turns, 0.0 bytes, levels 96324 to 99596 KB
+lxml | xpath number | 1497360 turns, 0.0 bytes, levels 98184 to 105692 KB
+lxml | XPath compiled | 1107180 turns, 0.0 bytes, levels 111884 to 115448 KB
+lxml | findall | 1974640 turns, 4.9 bytes, levels 98744 to 106756 KB
+lxml | html | 330860 turns, 0.6 bytes, levels 100240 to 103124 KB
+lxml | iterparse | 323240 turns, 10.4 bytes, levels 109124 to 115592 KB
+pillow | draw | 37180 turns, 0.9 bytes, levels 156556 to 159564 KB
+python-ldap | bind error | 68056 turns, 22.6 bytes
+numpy | interface | 4005020 turns, 0.0 bytes, levels 128296 to 131700 KB
+numpy | random | 184440 turns, 0.1 bytes, levels 134108 to 137992 KB
+pandas | csv | 21800 turns, 2.3 bytes, levels 270328 to 274200 KB
+pandas | to_csv | 29220 turns, 27.8 bytes, levels 258740 to 265404 KB
+psycopg2 | dict cursor | 692160 turns, 0.2 bytes, levels 100624 to 102068 KB
+msgpack | packb | 5096000 turns, 0.0 bytes, levels 86532 to 87616 KB
+msgpack | unpackb | 4538760 turns, -0.7 bytes, levels 86860 to 91360 KB
+msgpack | hook | 4194820 turns, -0.0 bytes, levels 87820 to 89104 KB
+msgpack | error | 3537160 turns, 0.0 bytes, levels 87012 to 87800 KB
+pyyaml | load | 259220 turns, 0.0 bytes, levels 90984 to 96648 KB
+pyyaml | dump | 400840 turns, 12.4 bytes, levels 85028 to 90416 KB
+pyyaml | error | 431820 turns, 0.0 bytes, levels 87316 to 90356 KB
+grpcio | call | 32980 turns, 42.5 bytes LEAK, CPython 0.0, objects +20, KB [119372, 123908, 124044, 124076, 124080, 124088, 124396, 124996, 125000, 124952, 124952, 125144, 125452, 125492, 125400, 125404, 125404, 125404, 125408, 125620, 125636]
+grpcio | error | 50780 turns, 17.9 bytes LEAK, CPython 0.0, objects +0, KB [118540, 120996, 121512, 122076, 122084, 122096, 122664, 123120, 123416, 123436, 123732, 123736, 123736, 123744, 123748, 123748, 123752, 123752, 123756, 123772, 124176]
+regex | compile | 92620 turns, 1.4 bytes, levels 119172 to 148412 KB
+regex | search | 1254880 turns, 0.0 bytes, levels 96188 to 102012 KB
+regex | findall | 1346240 turns, 0.0 bytes, levels 93996 to 101176 KB
+regex | captures | 1482220 turns, 0.0 bytes, levels 95172 to 101292 KB
+regex | sub | 892820 turns, 5.9 bytes, levels 92792 to 100284 KB
+regex | fuzzy | 2925340 turns, 0.0 bytes, levels 94604 to 99752 KB
+ujson | loads | 7433060 turns, 0.4 bytes, levels 88632 to 94324 KB
+orjson | loads list in dict | 9539960 turns, 0.0 bytes, levels 87564 to 90752 KB
+orjson | loads | 8458280 turns, 0.0 bytes, levels 87856 to 90664 KB
+threading | thread | 446660 turns, 13.6 bytes LEAK, CPython 0.0, objects +0, KB [87568, 90304, 90316, 90948, 91644, 91700, 91704, 92308, 92944, 92964, 92932, 92964, 92988, 92988, 92988, 92988, 92988, 92988, 92932, 92932, 95908]
+threading | submit | 1227160 turns, 0.0 bytes, levels 86120 to 90700 KB
+threading | event | 9712400 turns, 0.0 bytes, levels 86148 to 86952 KB
+threading | local | 11226100 turns, 0.0 bytes, levels 85788 to 87872 KB
+threading | queue | 2589560 turns, 1.5 bytes, levels 88640 to 92420 KB
+subprocess | run | 18540 turns, 372.5 bytes LEAK, CPython 0.0, objects +0, KB [83720, 85364, 85736, 86104, 86528, 86656, 86924, 87112, 87384, 87808, 88228, 88228, 88652, 89072, 89492, 89492, 89916, 90336, 90760, 91180, 91600]
+buffers | bytearray | 27688520 turns, 0.0 bytes, levels 82280 to 85768 KB
+buffers | view of bytearray | 17782560 turns, 0.0 bytes, levels 85684 to 87128 KB
+buffers | view of bytes | 21424380 turns, 0.2 bytes, levels 83316 to 88968 KB
+buffers | view released | 14841920 turns, 0.2 bytes, levels 85588 to 87760 KB
+buffers | view cast | 12949600 turns, 0.0 bytes, levels 85804 to 87872 KB
+buffers | array | 19755860 turns, 0.2 bytes, levels 86352 to 89116 KB
+buffers | array extend | 21493480 turns, 0.2 bytes, levels 82484 to 88772 KB
+buffers | mmap | 5246280 turns, 0.0 bytes, levels 85696 to 87320 KB
+buffers | bytesio view | 11415400 turns, 0.5 bytes, levels 84556 to 92084 KB
+buffers | readinto | 9861880 turns, 0.4 bytes, levels 85876 to 89480 KB
+buffers | pack_into | 16169120 turns, 0.1 bytes, levels 83316 to 86776 KB
+buffers | ctypes buffer | 11001020 turns, 0.0 bytes, levels 85844 to 88104 KB
+buffers | ctypes from_buffer | 8799900 turns, 0.0 bytes, levels 85932 to 87960 KB
+buffers | ctypes pointer | 13763480 turns, 0.5 bytes, levels 86056 to 90052 KB
+buffers | weakref | 14164640 turns, 0.0 bytes, levels 85704 to 87180 KB
+buffers | finalize | 6167760 turns, 0.0 bytes, levels 86056 to 87604 KB
+buffers | weak dict | 5946840 turns, 0.0 bytes, levels 85068 to 90100 KB
+buffers | instance | 19903820 turns, 0.2 bytes, levels 85488 to 88220 KB
+buffers | lock | 26007780 turns, 0.0 bytes, levels 83528 to 85156 KB
+buffers | partial | 21493660 turns, 0.0 bytes, levels 83808 to 87080 KB
+buffers | ordered | 18913620 turns, 0.0 bytes, levels 83752 to 87696 KB
+buffers | bytearray sub | 10620780 turns, 0.5 bytes, levels 85984 to 90300 KB
+
+comm2 collect every 50 [56412, 58164, 58288, 58336, 58336, 58336, 58336, 58336, 58336, 58336, 58336]
+comm2 collect every 200 [56364, 57324, 57584, 57860, 57860, 57860, 57908, 57908, 57860, 58044, 58044]
+both               835499 turns     4.9 bytes each [61288, 65176, 65244, 65248, 65244, 65300, 65220, 65248]
+both              1098300 turns     0.1 bytes each [64220, 64256, 64276, 64276, 64280, 64280, 64008, 64280]
+subprocess run, 60 parts: [51300, [83432, 84996, 85368, 85740, 86160, 86292, 86568, 86796, 86796, 87160, 87436, 87856, 87856, 87856, 88276, 88692, 89112, 89112, 89112, 89532, 89952, 89952, 89952, 89952, 89952, 89952, 89952, 89952, 89952, 89952, 89952, 89952, 89952, 89952, 89952, 89952, 89952, 89936, 89936, 89936, 89936, 89936, 89936, 89936, 89936, 89936, 89936, 89936, 89936, 90356, 90356, 90356, 90356, 92020, 92020, 92020, 92020, 92440, 92440, 92440, 92860], 0]
+subprocess run: level at 90 MB from part 20 to 48 (24,000 calls), then steps of 400 KB: no loss by call.
