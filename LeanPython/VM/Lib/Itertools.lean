@@ -401,7 +401,13 @@ def initItertools : BaseIO Unit := do
       let st ← itState parent
       let s ← st.get
       if nat s[5]! != id.toNat then return none
-      if s[4]! matches .unbound then if !(← step st) then return none
+      if s[4]! matches .unbound then
+        let some x ← next? s[0]! | return none
+        let k ← if s[1]! matches .none then pure x else call s[1]! #[x]
+        -- the usual item, which is given at once: comparing ran nothing, and nobody left an item meanwhile
+        let same := match keyEqFast key k with | some b => b | none => false
+        if same then if let #[_, _, _, .unbound, .unbound, _] ← st.get then return some x
+        st.modify fun s => (s.set! 3 k).set! 4 x
       let s ← st.get
       if !(key.is s[3]!) then if !(← eqv key s[3]!) then return none
       let v := (← st.get)[4]!

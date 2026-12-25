@@ -100,6 +100,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - `thread_share` of `tests/conformance` supposes that a thread runs again within 6 ms: on a loaded machine it fails now and then (3 of 420 runs on the version before, 1 of 420 on this one).
 - **Pull request 5, nine differences from CPython, checked on Linux**: conformance 177 of 177 with and without `LEANPYTHON_GCCHECK=1`, 112 files of CPython's suite with no test lost, `tests/capi`, the native packages, the embedded library; 0.998 of the instructions for the mean of the 64 programs, 1.009 at worst (`open.iter`). Single statements: `y = x + 1; z = y` takes 4 % more, the end of an object with `__del__` 3 %. The crash of `test_faults.py` seen on macOS did not show in 136 runs on Linux, up to 8 at once, all made before this pull request.
 - **`thread_share` failed now and then on a loaded machine**, with the version before too: it released a lock that the other thread had not taken yet.
+- **First lot of the speed session: clang reads a profile** (`tools/profile`, Linux x86-64), and `bytes(iterable)` and `groupby` have their speed again. Checked on the code of pull request 5, whose changes are not in the profile: 0.953 of the instructions for the mean of the 64 programs, 0.745 to 1.015; no test lost in 112 files of CPython's suite. `tests/capi/test_cycle.py` with `LEANPYTHON_GCCHECK=1` had failed once in that session (`MemoryError` at its limit of addresses); 7 runs of 7 passed here, 3 others were cut by a delay. Not explained.
 
 ## Decisions that still hold
 

@@ -1,7 +1,7 @@
 """Odoo's server inside one process, without a socket: the same requests for each interpreter, in phases, with the processor time and the memory of each.
 Started by drive.sh, which says how; from Python: drive.py OUT DATABASE DATA_DIR.
 
-Phases: 1 views (get_views of a quarter of the windows), 2 assets (the JavaScript bundle, which goes through regular expressions), 3 pages (12 pages of the site,
+Phases: 6 blocks (the panel of blocks of the website editor, `ir.ui.view/render_public_asset`, then the same again as 7), 1 views (get_views of a quarter of the windows), 2 assets (the JavaScript bundle, which goes through regular expressions), 3 pages (12 pages of the site,
 for the first time), 4 again (the same, three times), 5 first (login and the web client, before the others).
 Environment: PHASES, those that are wanted; EVERY, one window out of N (4); STACKS=ms, samples of the Python stacks for stacks.py; CENSUS=1, what fills the memory
 at the end, in WORK/drive-NAME.census, for tests/speed/census/census.py."""
@@ -78,6 +78,11 @@ def first():
     bundle = re.search(rb'/web/assets/[^"]*web\.assets_web[^"]*\.js', get("/odoo")[1])[0].decode()
 
 
+def blocks():
+    r = kw("ir.ui.view", "render_public_asset", "website.snippets", {}, context={"lang": "en_US", "website_id": 1})
+    print("blocks", len(r) if isinstance(r, str) else str(r)[:200])
+
+
 def views():
     seen = set()
     for a in kw("ir.actions.act_window", "search_read", [], ["name", "res_model", "view_mode", "domain", "context"], order="id"):
@@ -102,6 +107,7 @@ def again():
 
 if STACKS: signal.signal(signal.SIGPROF, tick); signal.setitimer(signal.ITIMER_PROF, STACKS / 1000, STACKS / 1000)
 run(5, first)
+if "blocks" in WANT: run(6, blocks); run(7, blocks)
 if "views" in WANT: run(1, views)
 if "assets" in WANT: run(2, assets)
 client = Client(root)
