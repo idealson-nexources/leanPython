@@ -13,4 +13,6 @@ mail: 507 tests, 0 differ; 806 s, 1404 s (1.7 times)
 test_mail: 635 tests, 0 differ; 296 s, 1210 s (4.1 times)
 product: 164 tests, 0 differ; 84 s, 234 s (2.8 times)
 account: 1227 tests, 0 differ; 858 s, 3053 s (3.6 times)
-5536 of 5537 tests alike
+stock: 723 tests, 0 differ; 272 s, 823 s (3.0 times)
+sale: 318 tests, 0 differ; 294 s, 932 s (3.2 times)
+6577 of 6578 tests alike

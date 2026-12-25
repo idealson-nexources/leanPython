@@ -13,7 +13,7 @@ tests/odoo/setup.sh $PWD/.lake/build/bin/leanPython lp
 tests/odoo/campaign.sh                                    # everything below, one thing after another; many hours; summaries in $WORK/report
 ```
 
-`ODOO` is the checkout, `WORK` the directory for everything that is made (`env.sh` gives the defaults). `campaign.sh STEP` does one step again (`apps db web browser tests`); a group of tests that has its result is not run again.
+`ODOO` is the checkout, `WORK` the directory for everything that is made (`env.sh` gives the defaults). `campaign.sh STEP` does one step again (`apps db web browser tests evented`); `LP=NAME` compares another virtual environment than `lp` (another version of the interpreter), `ONLY="crm stock"` runs these groups of tests only; a group of tests that has its result is not run again.
 
 | Script | What it does |
 | --- | --- |
@@ -24,6 +24,7 @@ tests/odoo/campaign.sh                                    # everything below, on
 | `browser.sh lp lp` | the same server in Chromium: every application, a customer and an order typed in, the shop's cart (needs node with playwright) |
 | `tests.py run lp lp [group…]` | Odoo's own tests, one new database per group of `groups.txt` |
 | `tests.py compare cpy lp` | compares them test by test |
+| `evented.sh lp lp` | the server with processes and its evented one (gevent): 20 websockets, 15,000 messages of the bus, 15,000 connections, each a greenlet |
 | `drive.sh NAME lp` | for speed and memory: the server inside one process, the same requests in phases, with the time and memory of each (`drive.py` says which); `stacks.py` says which Python code takes the time |
 
 `FROM=cpy` makes `web.sh` and `browser.sh` use the database made by the other interpreter; `EXTRA` adds options of Odoo. Odoo's unit tests of its JavaScript (`WebSuite`, `MobileWebSuite`) are left out: they ask Python for one page and run for 40 minutes in the browser.

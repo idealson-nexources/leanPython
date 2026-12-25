@@ -1,0 +1,14 @@
+ready in 12.5 s
+login admin
+sockets open: resident 501 MB
+   collect: 21705 objects in 0.13 s; resident 571 to 578 MB; objects 502337 to 502342; garbage 0
+messages: 15000 to 20 sockets in 10.7 s; 20 sockets have all of them once and in order; received 15000 to 15000; closed []
+after the messages: resident 514 MB
+   collect: 496 objects in 0.05 s; resident 575 to 550 MB; objects 516465 to 516467; garbage 0
+   grew since the time before, after both collections: 14125 [(13400, 'builtins.tuple'), (300, 'gevent.libev.corecext.io'), (184, 'gevent._gevent_c_waiter.Waiter'), (150, 'gevent._gevent_cevent.Event'), (88, 'gevent.thread.LockType'), (3, 'gevent.libev.corecext.timer')]
+connections: 5000 in 88.6 s; 0 failed []
+after the connections: resident 608 MB
+   collect: 304825 objects in 1.04 s; resident 684 to 609 MB; objects 526023 to 516025; garbage 0
+   grew since the time before, after both collections: -442 [(96, 'gevent._gevent_cgreenlet._Frame'), (24, 'gevent.libev.corecext.callback'), (24, 'gevent._gevent_cgreenlet.Greenlet'), (8, 'gevent.libev.corecext.timer')]
+evented process: the same True, resident 493 MB at the start, 609 MB at the end; sockets still open 20
+errors in the log: 0
