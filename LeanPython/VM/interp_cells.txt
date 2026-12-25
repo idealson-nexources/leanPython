@@ -18,7 +18,7 @@ there is one lock and one main thread
 curThread mainThread Ffi.holder switchInterval threaded extLoaded Ffi.lentCalls startNo locIds Ffi.inMain Ffi.importLock
 
 the heap, its collector and what waits for the end of an object are common
-worlds Gc.shown Gc.table Gc.grew Gc.seen Gc.base Gc.bigWords Gc.work classMoved Capi.cellsLent Gc.cWorld Gc.due Gc.lacking Gc.share Gc.grownUp middleAged legacyClasses collecting hosted gcStep gcHurry leastRoom lookCost limits owed anyDel lateClasses weakTab deadKeys deadObjs deadRefs lastDead attention nextKey exportTab exportMax awayKeys awayObjs place Capi.reserved Capi.owners Capi.reservedMax
+worlds Gc.shown Gc.table Gc.grew Gc.seen Gc.base Gc.bigWords Gc.work classLeft Capi.cellsLent Gc.cWorld Gc.due Gc.lacking Gc.share Gc.grownUp middleAged legacyClasses collecting hosted gcStep gcHurry leastRoom lookCost limits owed anyDel lateClasses weakTab deadKeys deadObjs deadRefs lastDead attention nextKey exportTab exportMax awayKeys awayObjs place Capi.reserved Capi.owners Capi.reservedMax
 
 found by the address of a text, which is one object for all of them
 ownNames anyOwn
@@ -47,7 +47,7 @@ realExecutable warnDefaultEnc Ffi.finalizing Ffi.utf8Mode Ffi.localeEnc ioThread
 CtypesMod.loaded CursesMod.loaded CursesMod.panelLoaded DbmMod.loaded DbmMod.uuidLoaded HashMod.cryptoLoaded ReadlineMod.loaded SqliteMod.loaded SslMod.loaded TkinterMod.loaded
 
 one for the process in CPython too: signals, faulthandler, readline, curses, _ctypes
-sigHandlers sigWatch sigReady wakeWarn ctxSeen abcCounter
+sigHandlers sigWatch sigReady wakeWarn ctxSeen abcCounter kqueues
 Fault.on Fault.altStack Fault.former Fault.watchFile Fault.due Fault.exits runtimeThreads
 ReadlineMod.st CursesMod.st CursesMod.panels CtypesMod.arrayCache CtypesMod.pointerCache
 

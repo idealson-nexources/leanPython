@@ -1,0 +1,53 @@
+69fc4632b754b20f1823a90a176db6e8ed410109 2026-12-25 12:21:02 +0000 Third freeze: the code of 7529c64
+836bae53e2a891a2a1c471d7078a545d54a1cc37268ad7650cbcb2b9bf1f4dff
+Python 3.12.16 (tags/v3.12.16:2c2462a, Dec 24 2026, 20:00:14) [GCC 13.3.0]
+Ubuntu 24.04.5 LTS, 6.18.44-fc-v5705, 4 processors, 15Gi, Intel(R) Xeon(R) Processor @ 2.10GHz
+
+Compared with measure-v5c (tests/final/two.py):
+test_capi.test_getargs 1 s, 1 s
+   1 [79, 1, 0, 4] -> 0 [79, 0, 0, 4]
+   only in the first  test.test_capi.test_getargs.KeywordOnly_TestCase.test_weird_str_subclass2: AssertionError: TypeError not raised
+test_capi.test_misc 45 s, 58 s
+   1 [167, 3, 6, 2] -> 1 [167, 5, 6, 2]
+   only in the second test.test_capi.test_misc.CAPITest.test_subclass_of_heap_gc_ctype_with_del_modifying_dunder_class_only_decrefs_once: AssertionError: 7 != 6
+   only in the second test.test_capi.test_misc.CAPITest.test_subclass_of_heap_gc_ctype_with_tpdealloc_decrefs_once: AssertionError: 9 != 8
+test_capi.test_watchers 0 s, 1 s
+   1 [51, 3, 31, 0] -> 1 [51, 1, 0, 0]
+   only in the first  test.test_capi.test_watchers.TestCodeObjectWatchers.test_clear_out_of_range_watcher_id: NotImplementedError: code watchers are not supported
+   only in the first  test.test_capi.test_watchers.TestCodeObjectWatchers.test_clear_unassigned_watcher_id: NotImplementedError: code watchers are not supported
+   only in the first  test.test_capi.test_watchers.TestCodeObjectWatchers.test_code_object_events_dispatched: NotImplementedError: code watchers are not supported
+   only in the first  test.test_capi.test_watchers.TestCodeObjectWatchers.test_dealloc_error: NotImplementedError: code watchers are not supported
+   only in the first  test.test_capi.test_watchers.TestCodeObjectWatchers.test_error: NotImplementedError: code watchers are not supported
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_clear: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_clear_out_of_range_watcher_id: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_clear_unassigned_watcher_id: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_clone: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_dealloc: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_dealloc_error: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_del: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_error: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_no_event_if_not_watched: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_pop: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_set_existing_item: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_set_new_item: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_two_watchers: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_unwatch: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_unwatch_non_dict: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_unwatch_out_of_range_watcher_id: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_unwatch_unassigned_watcher_id: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_watch_non_dict: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_watch_out_of_range_watcher_id: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestDictWatchers.test_watch_unassigned_watcher_id: NotImplementedError: watchers of dictionaries
+   only in the first  test.test_capi.test_watchers.TestFuncWatchers.test_clear_out_of_range_watcher_id: NotImplementedError: function watchers are not supported
+   only in the first  test.test_capi.test_watchers.TestFuncWatchers.test_clear_unassigned_watcher_id: NotImplementedError: function watchers are not supported
+   only in the first  test.test_capi.test_watchers.TestFuncWatchers.test_dealloc_watcher_raises_error: NotImplementedError: function watchers are not supported
+   only in the first  test.test_capi.test_watchers.TestFuncWatchers.test_func_events_dispatched: NotImplementedError: function watchers are not supported
+   only in the first  test.test_capi.test_watchers.TestFuncWatchers.test_multiple_watchers: NotImplementedError: function watchers are not supported
+   only in the first  test.test_capi.test_watchers.TestFuncWatchers.test_watcher_raises_error: NotImplementedError: function watchers are not supported
+   only in the first  test.test_capi.test_watchers.TestCodeObjectWatchers.test_allocate_too_many_watchers: AssertionError: "no more code watcher IDs available" does not match "code watchers are not supported"
+   only in the first  test.test_capi.test_watchers.TestFuncWatchers.test_allocate_too_many_watchers: AssertionError: "no more func watcher IDs" does not match "function watchers are not supported"
+test_descr 1 s, 1 s
+   1 [154, 1, 1, 2] -> 0 [154, 0, 0, 2]
+   only in the first  test.test_descr.ClassPropertiesAndMethods.test_vicious_descriptor_nonsense: NameError: name 'types' is not defined. Did you mean: 'type'? Or did you forget to import 'types'
+   only in the first  test.test_descr.MiscTests.test_type_lookup_mro_reference: AssertionError: 'from Base' != 'from Base2'
+669 parts in both, 665 the same; seconds: 2841 and 2489

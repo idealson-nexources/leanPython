@@ -1,0 +1,16 @@
+class True True
+instance True True
+function True True
+generator True True
+coroutine True True
+code True True
+frame True True
+lock True True
+object True True
+built-in True True
+bound built-in True True
+bound method True True
+slot True True
+weak reference True True
+cell True True
+[True, True, True, True] True True
