@@ -4051,7 +4051,20 @@ initialize warned : Cell (ByThread Unit) ← mkCell #[]
 def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry comments : Bool := false) (version : Int := 12) : M (List Syn.Stmt ⊕ Syn.Expr) := do
   let src := if hasChar src '\r' then (src.replace "\r\n" "\n").replace "\r" "\n" else src
   let names := !((← rdDict sysModules).getStr? "unicodedata").any (· matches .none)
-  let (toks, warns, ignores) := Syn.tokenize src { (← Syn.uniFns.get) with digits := ← maxDigits.get, names } (nl := mode == .exec) (comments := comments)
+  -- a program may have put a function of its own there
+  let own ← match (← rdDict sysModules).getStr? "unicodedata" with
+    | some (.module d) => pure (((← rdDict d).getStr? "normalize").getD .none)
+    | _ => pure .none
+  let asIs := own matches .none | .bi ..
+  let fns ← Syn.uniFns.get
+  let fns := if asIs then fns else { fns with nfkc := id }
+  let renamed := Syn.renameM (m := M) fun s => do
+    if isAsciiS s then return s
+    match (← call own #[.str "NFKC", .str s]).prim with
+    | .str s => return s
+    | r => typeError s!"unicodedata.normalize() must return a string, not {← typeName r}"
+  let (toks, warns, ignores) := Syn.tokenize src { fns with digits := ← maxDigits.get, names } (nl := mode == .exec) (comments := comments)
+  let toks ← if asIs || isAsciiS src then pure toks else renamed toks
   let toks := if version < 7 then Syn.oldAsync toks else toks
   let toks ← flufl toks src file barry
   if (mode matches .eval | .single) && !incomplete then

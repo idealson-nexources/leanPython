@@ -47,7 +47,6 @@ test_finalization\.\S*(test_legacy_resurrect|test_non_gc_resurrect) | limit | an
 test_gc\.\S*test_function_tp_clear | limit | garbage is emptied in another order than by `tp_clear`
 test_unittest\.\S*testSelectedTestNamesFunctionalTest | cpython | the suite of the run is reached through a symbolic link (CPython fails too)
 test_peg_generator\.test_c_parser | limit | the private functions of the parser (`_PyArena_*`, `_PyUnicode_ScanIdentifier`…) are not there for extensions
-test_ast\.\S*test_issue31592 | todo | names are normalized without calling `unicodedata.normalize`, also when a program replaced it
 test_ast\.\S*test_singletons | todo | `compile` copies the constants of a tree made by hand: a tuple or an empty `frozenset` put there is not the very object that the code gives
 test_frame\.\S*test_sneaky_frame_object | todo | a collection that begins while a traced generator is resumed sees its frame, CPython's comes before the frame object is made
 test_warnings\.\S*test_tracemalloc | limit | what the last statement of a function released is finalized once the function is left
