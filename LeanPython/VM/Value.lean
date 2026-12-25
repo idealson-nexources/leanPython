@@ -164,6 +164,20 @@ initialize deadObjs : Cell (Array (Cell Unit)) ← mkCell #[]
 
 /-- Something must be looked at before the next statement: released objects, signals, tracing. -/
 initialize attention : Cell Bool ← mkCell false
+/-- Read `attention`, which signal handlers change behind the compiler's back. It is never read in another way: see `refsWait`. -/
+@[extern c inline "(uint8_t)lean_unbox(*(lean_object* volatile*)((char*)(#1) + 8))"]
+private opaque attnPrim (r : @& U) : BaseIO UInt8
+@[inline] def attending : BaseIO Bool := do return (← attnPrim attention.ref) != 0
+/-- The cell holds 2 when nothing waits but references to objects of C (`deadRefs`): any other cause writes `true` over it, a signal handler too, and so the change
+from one value to another is made in one step. -/
+@[extern c inline "((uint8_t)({ size_t o_ = (size_t)lean_box(#2); __atomic_compare_exchange_n((size_t*)((char*)(#1) + 8), &o_, (size_t)lean_box(#3), 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); }))"]
+private opaque attnSwap (r : @& U) (old new : UInt8) : BaseIO Bool
+/-- Does something wait that `attendHook` may have to deal with? -/
+@[inline] def hailed : BaseIO Bool := do return (← attnPrim attention.ref) == 1
+/-- A reference to an object of C waits. -/
+@[inline] def refsWait : BaseIO Unit := do discard <| attnSwap attention.ref 0 2
+/-- Does nothing else wait? Then `attention` is false from now on: what comes later sets it again. -/
+@[inline] def onlyRefs : BaseIO Bool := attnSwap attention.ref 2 0
 /-- Something waits for `attendHook`, which `runPending` alone does not deal with: `attention` stays set until then. -/
 initialize owed : Cell Bool ← mkCell false
 /-- Have the running thread call `attendHook` before its next statement. -/

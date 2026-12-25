@@ -771,7 +771,7 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
       if ← tracing.get then leap fr Mon.jump i (nx + arg)
       go fr m p (nx + arg)
     | 140 => do -- JUMP_BACKWARD
-      if ← attending then (← attendHook.get)
+      if ← hailed then (← attendHook.get)
       p.heat.modify (· + 1)
       if ← tracing.get then
         leap fr Mon.jump i (nx - arg)

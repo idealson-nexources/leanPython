@@ -320,11 +320,6 @@ def monPos (fr : Frame) : BaseIO Nat := do
     let (to, back) ← Mon.after fr.code p
     if to != 0 && !back then monTo fr Mon.jump to
 
-/-- Read `attention`, which signal handlers change behind the compiler's back. -/
-@[extern c inline "(uint8_t)lean_unbox(*(lean_object* volatile*)((char*)(#1) + 8))"]
-opaque attnPrim (r : @& U) : BaseIO UInt8
-@[inline] def attending : BaseIO Bool := do return (← attnPrim attention.ref) != 0
-
 /-- The trace function is one of C: every frame uses it, without `f_trace`. -/
 initialize traceAll : Cell Bool ← mkCell false
 def traceLocal (fr : Frame) (event : String) (arg : Value) (kind : String := "") : M Unit := do
@@ -1340,6 +1335,10 @@ def attendOf (v : Value) : M Unit := do
 
 /-- Issued before the next statement when `attention` is set. -/
 def attend (fr : Frame) (p : Nat) (again : Bool := false) (onlyTrace : Bool := false) : M Unit := do
+  if ← onlyRefs then
+    -- most often an object of an extension module, whose class is no business of ours
+    freeRefs
+    if !(← attending) then return
   owed.set false
   runPending
   (← attendHook.get)
@@ -2016,7 +2015,7 @@ partial def callOther (fr : @& Frame) (o : Value) (n : Nm) (args : @& Array E) (
   let f ← fetch o n
   -- an object that nothing else holds ends before the arguments are evaluated
   letGo o
-  if ← attending then (← attendHook.get)
+  if ← hailed then (← attendHook.get)
   callArgs fr f (← argArr f (args.size + 4)) args p
 
 /-- Call without keyword arguments. -/
@@ -2775,7 +2774,7 @@ partial def execB (fr : @& Frame) (s : @& S) : M Flow := do
   | .expr e => do
     discard <| eval fr e
     -- a signal that arrived during a call is handled within the statement
-    if ← attending then (← attendHook.get)
+    if ← hailed then (← attendHook.get)
     return .next
   | .assign #[.seq p ts none] (.tuple es) => do
     if es.size == ts.size && !(← attending) && !(es.any (· matches .star ..)) then
@@ -2907,7 +2906,7 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
         if let some t := t then assign fr t v
         let f ← execBlock fr body
         -- a signal that came in the last statement is for `__exit__`
-        if ← attending then (← attendHook.get)
+        if ← hailed then (← attendHook.get)
         pure (Except.ok f)
       catch e => pure (.error e)
     match r with
@@ -3503,7 +3502,7 @@ partial def genFull (r : U) (inp : Except Value Value) (first : Option (Step × 
   | none => setPos st.pos
   -- signals are answered where the generator goes on, after `yield` but not after `yield from`
   let inp ← if inp matches .ok _ && status matches .suspended && st.sub.isNone then
-      if ← attending then match ← (← attendHook.get).toBaseIO with
+      if ← hailed then match ← (← attendHook.get).toBaseIO with
         | .ok _ => pure inp
         | .error e => do setContext e st.exc; pure (.error e)
       else pure inp

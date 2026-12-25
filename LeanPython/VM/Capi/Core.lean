@@ -340,7 +340,7 @@ def noteDead (d : USize) : BaseIO Unit := do
   poke (d + 8) 0
   if (← deadRefs.get) == 0 then deadRefs.set d else poke ((← lastDead.get) + 8) d
   lastDead.set d
-  attention.set true
+  refsWait
 /-- Take those that are `gone` out of the chain, and free their blocks; how many there were. -/
 def dropDead (gone : USize → Bool) : BaseIO USize := do
   let mut n : USize := 0

@@ -40,7 +40,7 @@ def descrCheck (name : String) (c self : Value) : M Unit := do
   if !(← isSubclassRaw (← typeOfM self) c) then
     typeError s!"descriptor '{name}' for '{← tpName c}' objects doesn't apply to a '{← typeName self}' object"
 /-- Use the block of a value during an action. -/
-def withC {α : Type} (v : Value) (f : USize → M α) : M α := .of do
+@[inline] def withC {α : Type} (v : Value) (f : USize → M α) : M α := .of do
   let p ← toC v
   let r ← (f p).run
   decRef p

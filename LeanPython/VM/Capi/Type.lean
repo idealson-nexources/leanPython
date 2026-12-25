@@ -513,6 +513,7 @@ def initSlots : M Unit := do
       let p ← mkStub f
       genericStubs.modify (·.insert n p)
   let stub (n : String) : BaseIO USize := return (← genericStubs.get).getD n 0
+  hasStub.set (← stub "sq_contains")
   iterStubs.set (← stub "tp_iter", ← stub "tp_iternext", ← symAddr "_PyObject_NextNotImplemented")
 
 /-- The fields of a built-in base, which C code reads and writes, in an instance of a class with C code. -/
@@ -658,6 +659,14 @@ initialize nativeIter.set fun v => do
         typeError s!"iter() returned non-iterator of type '{← typeName r}'"
     let r ← result r (return "__iter__")
     return some r
+initialize nativeHas.set fun v x => do
+  let p ← nativeOf v
+  if p == 0 then return none
+  let s ← peek ((← tyOf p) + ty.tp_as_sequence)
+  if s == 0 then return none
+  let f ← peek (s + (slotOff "sq_contains").2)
+  if f == 0 || f == (← hasStub.get) then return none
+  withC v fun p => withC x fun q => do return some ((← intRes (← callC f p q)) != 0)
 initialize nativeNext.set fun v keep => do
   let p ← nativeOf v
   if p == 0 then return none

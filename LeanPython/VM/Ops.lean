@@ -2308,7 +2308,10 @@ partial def contains (o x : @& Value) : M Bool := do
     | none => match ← bytesOf? x with
       | some p => return (findBytes (← whole) p 0).isSome
       | none => typeError s!"a bytes-like object is required, not '{← typeName x}'"
-  | _ => match ← special o "__contains__" with
+  | _ =>
+    if let .obj _ _ (.owned g _) := o then if g.block != 0 then
+      if let some r ← (← nativeHas.get) o x then return r
+    match ← special o "__contains__" with
     | some f => truthy (← call f #[o, x])
     | none => if ← isNoneSlot o "__contains__" then typeError s!"'{← typeName o}' object is not a container" else iterHas
 where
