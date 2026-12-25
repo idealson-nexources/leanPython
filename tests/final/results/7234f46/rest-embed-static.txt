@@ -1,0 +1,2 @@
+63305688 bytes
+ok: embedding static
