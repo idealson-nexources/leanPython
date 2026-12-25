@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""servers.py OUT INTERPRETER CPYTHON [NAME ...]: servers that last. Each answers 100,000 requests, those of gevent 300,000 (REQUESTS: another number, for all), once run by each interpreter; the client is always run by CPython.
+"""servers.py OUT INTERPRETER CPYTHON [NAME ...]: servers that last. Each answers 100,000 requests, those of gevent 300,000 (their -cycles 100,000; REQUESTS: another number, for all), once run by each interpreter; the client is always run by CPython.
 
 8 clients at once, a new connection after 5 requests; 1 request in 100 makes the handler raise, 1 in 1000 is left without waiting for the answer,
 1 in 50 has 100 KB that a task holds when it is stopped (`late`: gevent's Timeout and kill, asyncio.timeout; the others just answer), 1 in 50 stops in the middle of its 100 KB (`cut`). In 10 rounds: after each, gc.collect() in the server,
@@ -11,11 +11,16 @@ import gc, json, os, re, signal, socket, subprocess, sys, threading, time, zlib
 PIP = "gevent aiohttp uvicorn httptools uvloop psycopg2-binary".split()
 MANY = 300000  # for gevent: with a fault that left a level of calls at each greenlet, StreamServer stopped after 120,000 requests only, pywsgi after 70,000
 NAMES = "http.server socketserver gevent-stream gevent-pywsgi aiohttp uvicorn uvicorn-uvloop psycopg2-pool".split()
+NAMES += ["gevent-stream-cycles", "gevent-pywsgi-cycles"]  # each request leaves an object of 10 KB that holds itself, and nobody calls gc.collect(): does the collector run by itself?
+CYCLES = False
 LINES = "socketserver", "gevent-stream", "psycopg2-pool"  # our own protocol: `KIND N LENGTH\n` body; the others speak HTTP
 
 
 def answer(kind, n, body):
-    if kind == "gc": gc.collect(); return b"%d" % len(gc.get_objects())
+    if kind == "gc":
+        if not CYCLES: gc.collect()
+        return b"%d" % len(gc.get_objects())
+    if CYCLES: a = [bytearray(10000)]; a.append(a)
     if kind == "error": raise ValueError(f"asked {n}")
     if kind == "big": return (b"%d," % n) * 8000
     if kind == "json": d = json.loads(body); d["sum"] = sum(d["list"]); d["text"] = d["text"].upper(); return json.dumps(d, sort_keys=True).encode()
@@ -41,6 +46,8 @@ def talk(f, reply=answer):  # one connection of our protocol
 
 
 def serve(name):
+    global CYCLES
+    CYCLES = name.endswith("-cycles"); name = name.removesuffix("-cycles")
     ready = lambda port: print(port, os.getpid(), flush=True)
     def threads(server):
         signal.signal(signal.SIGTERM, lambda *a: threading.Thread(target=server.shutdown).start()); ready(server.server_address[1]); server.serve_forever(); server.server_close()
@@ -131,7 +138,7 @@ class Client:
 
 def load(name, port, pid, total, out):
     """The client: the state of the server after each round, and whether it went to the end."""
-    lines, got, bad = name in LINES, [None] * total, []; clients = [Client(port, lines, k) for k in range(8)]
+    lines, got, bad = name.removesuffix('-cycles') in LINES, [None] * total, []; clients = [Client(port, lines, k) for k in range(8)]
     def some(k, a, b):
         c = clients[k]
         for n in range(a + k, b, 8):
@@ -178,7 +185,7 @@ def main():
         if not os.path.exists(f"{out}/env-{w}/ok"):
             subprocess.run([os.path.abspath(e), "-m", "venv", f"{out}/env-{w}"], check=True); subprocess.run([f"{out}/env-{w}/bin/python", "-m", "pip", "install", "-q", *PIP], check=True); open(f"{out}/env-{w}/ok", "w")
     for name in names or NAMES:
-        total = int(os.environ.get("REQUESTS") or (MANY if name.startswith("gevent") else 100000)); r = {w: run(out, w, name, total) for w in ("cpython", "ours")}; a, b = r["cpython"], r["ours"]; why = []
+        total = int(os.environ.get("REQUESTS") or (MANY if name in ("gevent-stream", "gevent-pywsgi") else 100000)); r = {w: run(out, w, name, total) for w in ("cpython", "ours")}; a, b = r["cpython"], r["ours"]; why = []
         if "states" in a and "states" in b:
             x, y = (open(f"{out}/{name}.{w}").read().split("\n") for w in ("cpython", "ours")); d = [(i, j) for i, j in zip(x, y) if i != j]
             if d: why.append(f"{len(d)} answers differ, first:\n    CPython {d[0][0][:200]}\n    ours    {d[0][1][:200]}")
