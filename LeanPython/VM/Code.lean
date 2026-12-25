@@ -317,18 +317,55 @@ inductive Ended where
   | more (fr : Frame)
 instance : Nonempty Ended := ⟨.clean⟩
 -- writes: the slots of frames are never anchored
-@[extern c inline "({ lean_object* f_ = #1; lean_object* e_ = lean_box(0); if (lean_is_exclusive(f_)) { lean_object* r_ = lean_ctor_get(f_, 0); unsigned k_ = 0; \
+@[extern c inline "({ extern void* lp_pool_[8]; lean_object* f_ = #1; lean_object* e_ = lean_box(0); if (lean_is_exclusive(f_)) { lean_object* r_ = lean_ctor_get(f_, 0); unsigned k_ = 0; \
   if (lean_is_exclusive(r_)) { lean_object* a_ = ((lean_ref_object*)r_)->m_value; if (a_ && lean_is_exclusive(a_)) { \
   size_t n_ = lean_array_size(a_); lean_object** p_ = lean_array_cptr(a_); size_t i_ = 0; for (; i_ < n_; i_++) { lean_object* x_ = p_[i_]; if (lean_is_scalar(x_)) continue; \
   if (lean_is_exclusive(x_)) { p_[i_] = lean_box(0); lean_dec_ref_cold(x_); if (__builtin_expect(*(lean_object* volatile*)&((lean_ref_object*)#2)->m_value != lean_box(0), 0)) break; } else lean_dec_ref(x_); } \
   if (__builtin_expect(i_ < n_, 0)) { for (size_t j_ = 0; j_ < i_; j_++) p_[j_] = lean_box(0); e_ = lean_alloc_ctor(2, 1, 0); lean_ctor_set(e_, 0, f_); } \
-  else { lean_free_object(a_); lean_free_object(r_); k_ = 1; } } } \
-  if (__builtin_expect(lean_is_scalar(e_), 1)) { for (; k_ < lean_ctor_num_objs(f_); k_++) lean_dec(lean_ctor_get(f_, k_)); lean_free_object(f_); } } else lean_dec_ref(f_); \
+  else { if (lean_array_capacity(a_) == 13) { if ((size_t)lp_pool_[5] < 64) { *(void**)a_ = lp_pool_[4]; lp_pool_[4] = a_; lp_pool_[5] = (void*)((size_t)lp_pool_[5] + 1); } else lean_free_object(a_); } else lean_free_object(a_); if ((size_t)lp_pool_[1] < 64) { *(void**)r_ = lp_pool_[0]; lp_pool_[0] = r_; lp_pool_[1] = (void*)((size_t)lp_pool_[1] + 1); } else lean_free_object(r_); k_ = 1; } } } \
+  if (__builtin_expect(lean_is_scalar(e_), 1)) { for (; k_ < 9; k_++) lean_dec(lean_ctor_get(f_, k_)); if ((size_t)lp_pool_[3] < 64) { *(void**)f_ = lp_pool_[2]; lp_pool_[2] = f_; lp_pool_[3] = (void*)((size_t)lp_pool_[3] + 1); } else lean_free_object(f_); } } else lean_dec_ref(f_); \
   if (__builtin_expect(lean_is_scalar(e_) && *(lean_object* volatile*)&((lean_ref_object*)#2)->m_value != lean_box(0), 0)) e_ = lean_box(1); e_; })"]
 private opaque dropFramePrim (fr : Frame) (attention : @& U) : BaseIO Ended
 /-- Drop a frame that has returned: unless something keeps it, its variables are released from the first to the last, as CPython does (Lean
 would begin with the last), up to one whose end has consequences. -/
 @[inline] def dropFrame (fr : Frame) : BaseIO Ended := dropFramePrim fr attention.ref
+
+/-- Is this a usual call: positional arguments only, as many as there are parameters, of a function that needs nothing special, while nobody watches what runs? Nothing
+is counted. `CodeInfo`: the field 6 is `npos`, the bytes 2, 3, 4, 7, 8 are `simple`, `kind`, `useNs`, `coded`, `tracer`. -/
+@[extern c inline "({ lean_object* i_ = lean_ctor_get(lean_ctor_get(((lean_ref_object*)#1)->m_value, 0), 0); uint8_t* b_ = (uint8_t*)(lean_ctor_obj_cptr(i_) + lean_ctor_num_objs(i_)); \
+  (uint8_t)(b_[2] && !(b_[3] | b_[4] | b_[7] | b_[8]) && lean_ctor_get(i_, 6) == lean_box(lean_array_size(#2)) && lean_array_size(#3) == 0 && \
+  !(lean_unbox(((lean_ref_object*)#4)->m_value) & 255) && !(lean_unbox(((lean_ref_object*)#5)->m_value) & 255)); })"]
+private opaque usualPrim (r : @& U) (args : @& Array Value) (kw : @& Kw) (tracing watching : @& U) : BaseIO Bool
+@[noinline] def usualCall (r : @& U) (args : @& Array Value) (kw : @& Kw) (tracing watching : @& U) : BaseIO Bool := usualPrim r args kw tracing watching
+example : CodeKind.plain.ctorIdx = 0 := rfl
+
+/-- The frame of a usual call of the function `r`, with room for its variables; `cur`: `curFrame`, `pos`: `curPos`. `FuncData`: the field 0 is the code, 4 the globals, 13 the
+built-in names. The blocks are those of calls that have ended (`lp_pool_`). -/
+-- writes: an array that nothing else has
+@[extern c inline "({ extern void* lp_pool_[8]; lean_object* a_ = #2; lean_object* d_ = ((lean_ref_object*)#1)->m_value; lean_object* cd_ = lean_ctor_get(d_, 0); lean_object* gl_ = lean_ctor_get(d_, 4); lean_object* bi_ = lean_ctor_get(d_, 13); \
+  lean_object* ba_ = ((lean_ref_object*)#3)->m_value; lean_object* at_ = ((lean_ref_object*)#4)->m_value; size_t s_ = lean_array_size(a_), n_ = lean_array_size(lean_ctor_get(lean_ctor_get(cd_, 0), 10)) + 2; \
+  if (!lean_is_exclusive(a_) || lean_array_capacity(a_) < n_) { lean_object* t_ = lean_alloc_array(s_, n_); int x_ = lean_is_exclusive(a_); for (size_t k_ = 0; k_ < s_; k_++) { lean_object* e_ = lean_to_array(a_)->m_data[k_]; \
+    if (!x_) lean_inc(e_); lean_to_array(t_)->m_data[k_] = e_; } if (x_) lean_to_array(a_)->m_size = 0; lean_dec(a_); a_ = t_; } \
+  for (size_t k_ = s_; k_ < n_; k_++) lean_to_array(a_)->m_data[k_] = lean_box(0); lean_to_array(a_)->m_size = n_; \
+  lean_object *r_, *f_; if (lp_pool_[0]) { r_ = (lean_object*)lp_pool_[0]; lp_pool_[0] = *(void**)r_; lp_pool_[1] = (void*)((size_t)lp_pool_[1] - 1); r_->m_cs_sz = 16; } else r_ = lean_alloc_small_object(16); lean_set_st_header(r_, LeanRef, 0); ((lean_ref_object*)r_)->m_value = a_; \
+  if (lp_pool_[2]) { f_ = (lean_object*)lp_pool_[2]; lp_pool_[2] = *(void**)f_; lp_pool_[3] = (void*)((size_t)lp_pool_[3] - 1); f_->m_cs_sz = 80; } else f_ = lean_alloc_small_object(80); lean_set_st_header(f_, 0, 9); lean_inc(gl_); lean_inc(cd_); lean_inc(bi_); lean_inc(ba_); lean_inc(at_); lean_ctor_set(f_, 0, r_); lean_ctor_set(f_, 1, gl_); lean_ctor_set(f_, 2, lean_box(0)); \
+  lean_ctor_set(f_, 3, cd_); lean_ctor_set(f_, 4, ba_); lean_ctor_set(f_, 5, at_); lean_ctor_set(f_, 6, lean_box(0)); lean_ctor_set(f_, 7, bi_); lean_ctor_set(f_, 8, lean_box(2)); f_; })"]
+private opaque openPrim (r : @& U) (args : Array Value) (cur pos : @& U) : BaseIO Frame
+@[noinline] def openFrame (r : @& U) (args : Array Value) (cur pos : @& U) : BaseIO Frame := openPrim r args cur pos
+/-- Is there an object for this frame (`Dict`, in the place after its variables)? -/
+@[extern c inline "({ lean_object* a_ = ((lean_ref_object*)lean_ctor_get(#1, 0))->m_value; size_t n_ = lean_array_size(a_); lean_object* v_ = n_ < 2 ? lean_box(0) : lean_array_get_core(a_, n_ - 2); (uint8_t)(!lean_is_scalar(v_) && lean_ptr_tag(v_) == 13); })"]
+opaque hasFrameObj (fr : @& Frame) : BaseIO Bool
+example : (Value.dict (Classical.choice inferInstance)).ctorIdx = 13 := rfl
+/-- `c.set (some fr)`, for `curFrame`. -/
+@[extern c inline "({ extern void* lp_pool_[8]; lean_object* c_ = (lean_object*)#1; lean_object* s_; if (lp_pool_[0]) { s_ = (lean_object*)lp_pool_[0]; lp_pool_[0] = *(void**)s_; lp_pool_[1] = (void*)((size_t)lp_pool_[1] - 1); s_->m_cs_sz = 16; } else s_ = lean_alloc_small_object(16); lean_set_st_header(s_, 1, 1); lean_inc(#2); lean_ctor_set(s_, 0, #2); \
+  if (c_->m_other & 8) c_->m_other ^= 24; lean_object* o_ = ((lean_ref_object*)c_)->m_value; ((lean_ref_object*)c_)->m_value = s_; lean_dec(o_); lean_box(0); })"]
+private opaque enterPrim (c : @& U) (fr : @& Frame) : BaseIO Unit
+@[noinline] def enterFrame (c : @& U) (fr : @& Frame) : BaseIO Unit := enterPrim c fr
+/-- `c.set fr.back`, for `curFrame`. -/
+@[extern c inline "({ extern void* lp_pool_[8]; lean_object* c_ = (lean_object*)#1; lean_object* b_ = lean_ctor_get(#2, 4); lean_inc(b_); if (c_->m_other & 8) c_->m_other ^= 24; lean_object* o_ = ((lean_ref_object*)c_)->m_value; \
+  ((lean_ref_object*)c_)->m_value = b_; if (!lean_is_scalar(o_)) { if (lean_is_exclusive(o_)) { lean_object* x_ = lean_ctor_get(o_, 0); if ((size_t)lp_pool_[1] < 64) { *(void**)o_ = lp_pool_[0]; lp_pool_[0] = o_; lp_pool_[1] = (void*)((size_t)lp_pool_[1] + 1); } else lean_free_object(o_); lean_dec(x_); } else lean_dec_ref(o_); } lean_box(0); })"]
+private opaque leavePrim (c : @& U) (fr : @& Frame) : BaseIO Unit
+@[noinline] def leaveFrame (c : @& U) (fr : @& Frame) : BaseIO Unit := leavePrim c fr
 
 structure TbData where
   frame : Frame

@@ -16,16 +16,22 @@ For whoever takes up this work: what each subject costs today, the idea, the fil
 - Odoo Enterprise, `test_knowledge_article_commands_tour`: fails each time here and never with CPython, because the answers come in another order. Its cause is probably the time of one request: say which, by the log of both servers.
 - `sign` of Enterprise maps 2,190 MB for a limit of 2,560: the group nearest to it. Take the number of threads and of objects at its peaks.
 
+## The lot of the Mac (pull request 3)
+
+[programme-vitesse-memoire.md](programme-vitesse-memoire.md) (in French) has its inventory, what it did and what it proposes next. Measured again on Linux AMD64, in instructions,
+against `e30da26`: 0.978 for the mean of the 64 programs (0.86 of the time on macOS), from `gc.small` 0.73, `sort.key` 0.84, `str+=` 0.88 to `set` 1.018, `json.loads` 1.017,
+`ast.parse` 1.013 and `strftime` 1.011, whose cause was not looked for. `len`, `isinstance`, a call, a method, a slot and an attribute together: 10,189 → 6,987 instructions (0.69).
+
 ## In order
 
 | | Subject | Expected gain | Work | Risk |
 | --- | --- | --- | --- | --- |
-| 1 | Memory: a body keeps only its own codes | −64 MB of 750 on Odoo's server | small | low |
+| 1 | ~~Memory: a body keeps only its own codes~~ | done (pull request 3): Odoo's shell on macOS 241 → 193 MB; Odoo's server on Linux to be measured | | |
 | 2 | Cython methods called without a bound method | not estimated; serves lxml and all Cython extensions | small | low |
 | 3 | Records: `C(…)` with `__slots__`, `__new__`, `__init__` | 3 to 5 % of Odoo | medium | low |
 | 4 | Table of the MRO keeps the value | 4 to 5 % of Odoo | medium | medium |
-| 5 | Frames used again | 13 % on programs made of calls, −0.10 on the mean | large | high |
-| 6 | Names and short texts shared; source text not kept | −40 and −38 MB | medium | low |
+| 5 | ~~Frames used again~~ | done (pull request 3): simple calls, attributes and `len` 0.69 times the instructions, −0.02 on the mean of the 64 programs on Linux | | |
+| 6 | Source text not kept (names are shared since pull request 3) | −38 MB | medium | low |
 | 7 | `re.compile`: nodes at the first search | the 12 % lost, then more | small | low |
 | 8 | Small iterators, `struct`, sets in one step of C | 1.5 to 3 times on each | small, one by one | low |
 | 9 | Generators | at most their share of Odoo, 4 to 5 % | medium | medium |

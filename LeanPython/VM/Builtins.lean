@@ -593,6 +593,20 @@ def initBuiltins : BaseIO Unit := do
     return i
   b "callable" 1 1 fun a => return .bool (← isCallable a[0]!)
   b "isinstance" 2 2 fun a => return .bool (← isInstance a[0]! a[1]!)
+  -- what these do not know goes the usual way: code of Python that they would call sees the references that the array holds
+  let quick (n : String) (f : NFn → NFn) : BaseIO Unit := do
+    if let some (.bi _ _ r) := (← rdDict builtinsD).getStr? n then (r.ref NFn).modify f
+  quick "len" fun d => { d with one := some fun x => do
+    match x with
+    | .list r => return .int (← rdList r).size
+    | .dict r => return .int (← rdDict r).live
+    | .tuple a => return .int a.size
+    | .str s => return .int s.length
+    | .set r | .fset r => return .int (← rdSet r).used
+    | _ => d.fn #[x] #[] }
+  quick "isinstance" fun d => { d with two := some fun x c => do
+    if let .cls r := c then if (← rdCls r).mcls matches .unbound then return .bool (← isInstance x c)
+    d.fn #[x, c] #[] }
   b "issubclass" 2 2 fun a => return .bool (← isSubclass a[0]! a[1]!)
   b "getattr" 2 3 fun a => do
     let n ← attrN a[1]!

@@ -31,8 +31,8 @@ C: 0 Pos P Opt<E> Block
 Block: 0 Arr<S> Arr<Pos>
 Frame: 0 Ref<Arr<Value>> Ref<DictMod> Opt<Ref<DictPlain>> Code Opt<Frame> Num Value Ref<DictMod> Value
 GenState: 0 Frame Any Str Str Opt<T> Opt<Value> Value Value Num Opt<Ext> Opt<Ext> Value Value
-NFn: 0 Clo Value Value Opt<Ext> Value Value
-DescData: 0 Str Value Clo Opt<Clo> Value
+NFn: 0 Clo Value Value Opt<Ext> Value Value Opt<Clo> Opt<Clo>
+DescData: 0 Str Value Clo Opt<Clo> Value Num
 PropData: 0 Value Value Value Value Value
 ExcData: 0 Arr<Value> Value Value Value DictPlain
 WeakData: 0 Num Value Value Value Value Opt<Any> Num

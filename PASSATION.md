@@ -23,8 +23,9 @@
 
 **Pour clore le projet**
 
-1. Ouvrir les deux sessions durables, vitesse et langage.
-2. Contrôler la version finale sur macOS (session du Mac).
+1. Contrôler la version finale sur macOS (session du Mac).
+
+Les deux sessions durables, vitesse (`claude/vitesse`) et langage (`claude/langage`), travaillent depuis le 25 décembre au soir.
 
 **Juste après**
 

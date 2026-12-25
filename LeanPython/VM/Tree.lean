@@ -26,6 +26,8 @@ structure W where
   vals : Cell (Std.HashMap ByteArray Nat × Array ByteArray)
   /-- Code objects by address. -/
   codes : Cell (Std.HashMap USize Nat × Array ByteArray)
+  /-- The code objects that the body being written refers to, by their numbers. -/
+  kids : Cell (Array Nat)
 
 @[inline] def W.byte (w : W) (b : UInt8) : Put := w.out.modify (·.push b)
 partial def varint (o : ByteArray) (n : Nat) : ByteArray := if n < 128 then o.push n.toUInt8 else varint (o.push (n % 128 + 128).toUInt8) (n / 128)
@@ -123,8 +125,8 @@ partial def putE (w : W) : E → Put
   | .walrus t e => do w.byte 25; putT w t; putE w e
   | .line p back e => do w.byte 26; putPos w p; putPos w back; putE w e
   | .super0 p cls self => do w.byte 27; putPos w p; (putOption putNat) w cls; (putOption putNat) w self
-  | .fn code defaults kwDefaults ann => do w.byte 28; putCode w code; (putArray putE) w defaults; (putArray (putOption putE)) w kwDefaults; (putOption putE) w ann
-  | .cls code p bases kw => do w.byte 29; putCode w code; putPos w p; (putArray putE) w bases; (putArray (putPair (putOption putStr) putE)) w kw
+  | .fn code defaults kwDefaults ann => do w.byte 28; putKid w code; (putArray putE) w defaults; (putArray (putOption putE)) w kwDefaults; (putOption putE) w ann
+  | .cls code p bases kw => do w.byte 29; putKid w code; putPos w p; (putArray putE) w bases; (putArray (putPair (putOption putStr) putE)) w kw
   | .annDict items => do w.byte 30; (putArray (putPair putStr putE)) w items
   | .intr p op args => do w.byte 31; putPos w p; putIntr w op; (putArray putE) w args
 partial def putG (w : W) : G → Put
@@ -177,12 +179,25 @@ partial def putC (w : W) : C → Put
   | .mk pos p guard body => do putNat w pos; putP w p; (putOption putE) w guard; putBlock w body
 partial def putBlock (w : W) : Block → Put
   | .mk ss pos susp => do putArray putS w ss; putArray putPos w pos; putBool w susp
-partial def putCode (w : W) (c : Code) : Put := do
+/-- A code object in a body: its place among those of that body, which keeps no other when it is read. -/
+partial def putKid (w : W) (c : Code) : Put := do
+  let n ← codeNo w c
+  let ks ← w.kids.get
+  match ks.findIdx? (· == n) with
+  | some i => putNat w i
+  | none => w.kids.set (ks.push n); putNat w ks.size
+partial def putCode (w : W) (c : Code) : Put := do putNat w (← codeNo w c)
+/-- The number of a code object, written now if it was not yet. -/
+partial def codeNo (w : W) (c : Code) : EIO Unit Nat := do
   let .obj _ a _ := c.self | throw ()
-  if let some i := (← w.codes.get).1[a.addr]? then return ← putNat w i
+  if let some i := (← w.codes.get).1[a.addr]? then return i
   let i := c.info
   if i.raw.isSome || i.coded then throw ()
+  let old ← w.kids.get
+  w.kids.set #[]
   let b ← w.apart (putBlock w c.body)
+  let kids ← w.kids.get
+  w.kids.set old
   let b ← w.apart do
     putStr w i.name; putStr w i.qual; putNat w i.line; putArray putStr w i.params
     putNat w i.nposonly; putNat w i.npos; putNat w i.nkw; putBool w i.hasVar; putBool w i.hasKw
@@ -198,19 +213,20 @@ partial def putCode (w : W) (c : Code) : Put := do
         let k ← (u.ref Code).get
         putCode w (.mk k.info k.body_ v)
       | v => w.byte 0; putVal w v
+    putArray putNat w kids
     putNat w b.size
     w.out.modify (· ++ b)
   let (m, xs) ← w.codes.get
   w.codes.set default
   w.codes.set (m.insert a.addr xs.size, xs.push b)
-  putNat w xs.size
+  return xs.size
 end
 
 /-- Magic, version, what the source must be like, hash of what follows; then source, options, strings, constants, code objects. -/
 def encode (c : Code) (withSource : Bool) (stamp : UInt64) (named : Bool := true) : BaseIO (Option ByteArray) := do
   let some o := c.info.origin | return none
   if o.tree.isSome then return none
-  let w : W := { out := ← mkCell .empty, strs := ← mkCell default, vals := ← mkCell default, codes := ← mkCell default }
+  let w : W := { out := ← mkCell .empty, strs := ← mkCell default, vals := ← mkCell default, codes := ← mkCell default, kids := ← mkCell #[] }
   match ← (putCode w c).toBaseIO with
   | .error _ => return none
   | .ok _ =>
@@ -242,6 +258,7 @@ structure R where
   strs : Array String := #[]
   nms : Array Nm := #[]
   vals : Array Value := #[]
+  /-- All that were read, for a constant; for a body, those that it refers to. -/
   codes : Array Code := #[]
 
 @[inline] def R.byte (r : R) : BaseIO UInt8 := do
@@ -440,10 +457,13 @@ def codeAt (r : R) (file : String) (origin : Option Origin) : BaseIO Code := do
   let ste ← getNat r
   let inlines ← getBool r
   let consts ← getArray (fun r => do if (← r.byte) == 1 then return (← getCode r).self else getVal r) r
+  let kids ← getArray getCode r
   let n ← getNat r
   let p ← r.pos.get
   r.pos.set (p + n)
-  let body : Thunk Block := .mk fun _ => unsafe unsafeBaseIO do getBlock { r with pos := ← mkCell p }
+  -- not the list of the whole module: each body would keep a copy of it, made again for each code
+  let own : R := { r with codes := kids }
+  let body : Thunk Block := .mk fun _ => unsafe unsafeBaseIO do getBlock { own with pos := ← mkCell p }
   Compile.mkCodeT { name, qual, file, line, params, nposonly, npos, nkw, hasVar, hasKw, names, consts, slotNames, cells, caps, kind, doc, useNs, flags, hasClass
                     endLine, origin, no, ste, inlines } body
 
@@ -467,8 +487,9 @@ def decode (b : ByteArray) (src : Option String) (file : String) (stamp : UInt64
   let annotations := (← getNat r) == 1
   let barry := (← getNat r) == 1
   let origin := some { src := src.getD own, mode, optimize, topAwait, annotations, barry }
-  let strs ← getArray getText r
-  let mut r := { r with strs, nms := strs.map Nm.of }
+  -- the names of all modules are the same objects
+  let nms := (← getArray getText r).map Nm.of
+  let mut r := { r with strs := nms.map (·.s), nms }
   for _ in [0:← getNat r] do
     let v ← constant r
     r := { r with vals := r.vals.push v }
