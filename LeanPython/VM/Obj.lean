@@ -2284,6 +2284,8 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
   let (baseDict, baseWeak) := (bd.hasDict, bd.hasWeak || isVar layout)
   -- `__dict__` and `__weakref__` among the slots; the other bases give them too
   let mut (ownDict, ownWeak) := (false, false)
+  -- of an object whose size varies, only the class that gives its shape can have a place for weak references
+  if isVar layout then cd := { cd with hasWeak := bd.hasWeak }
   -- C code reads and writes in the instances of the classes that its metaclass makes
   let ofMeta ← if ← plainCls best then
       match mcls with

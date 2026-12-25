@@ -559,7 +559,10 @@ def initType : BaseIO Unit := do
     | some v => return v
     | none => noAttr a[0]! n
   reg typeT "__dir__" fun a _ => do mkList (← classDir a[0]! Dict.empty).keys
-  reg typeT "__sizeof__" fun _ _ => return .int 1064
+  -- a class made at run time has more, and the table of the names of attributes that its instances share if they have their dict from it
+  reg typeT "__sizeof__" fun a _ => do
+    let .int f ← getattr a[0]! "__flags__" | return .int 416
+    return .int (if f.toNat &&& 0x200 == 0 then 416 else if f.toNat &&& 0x10 == 0 then 920 else 1688)
   let own (n : String) (v : Value) : M (Option Value) := do
     -- the dict of `type` holds the descriptors themselves
     if isCls v typeT then return if n == "__module__" then some (.str "builtins") else none
@@ -695,8 +698,19 @@ def initType : BaseIO Unit := do
     if let some x ← (← nativeAttr.get) "__flags__" v then return x
     let cd ← rdCls (← cr v)
     let mut f : Nat := 0x1000 + (if cd.builtin && !cd.openT then 0x100 else 0x200) + (if cd.final then 0 else 0x400) + (if cd.abstract then 0x100000 else 0) + (cd.seqMap <<< 5)
-    if !cd.builtin then f := f + 0x4000 + (if cd.hasDict then 0x10 else 0) + (if cd.hasWeak then 8 else 0)
+    -- a dict or a list of weak references that a class in C keeps in a place of its own is not one of those in front of the object
+    if !cd.builtin then f := f + 0x4000 + (if (← dictOffset v) == -1 then 0x10 else 0) + (if (← weakOffset v) == -32 then 8 else 0)
     else if cd.module != "builtins" && gcTypes.contains cd.name then f := f + 0x4000
+    if !cd.builtin then
+      -- inherited from a class in C: where its items are, and that it is called by its vector unless a subclass has a `__call__`
+      let ask (c : Value) : M Nat := return match ← (← nativeAttr.get) "__flags__" c with | some (.int x) => x.toNat | _ => 0
+      if let some b ← nativeBase v then f := f + ((← ask b) &&& 0x800000)
+      for c in cd.mro do
+        if let .cls r := c then
+          let d ← rdCls r
+          if ← hasStr d.ns "__call__" then
+            if d.builtin then f := f + ((← ask c) &&& 0x800)
+            break
     for (t, b) in [(intT, 24), (listT, 25), (tupleT, 26), (bytesT, 27), (strT, 28), (dictT, 29), (baseExcT, 30), (typeT, 31)] do
       if ← isSubclassRaw v t then f := f + (1 <<< b)
     -- a class pattern with one argument matches the object itself
@@ -727,6 +741,7 @@ def initType : BaseIO Unit := do
   for t in [funcT, moduleT, baseExcT] do regGet t "__dict__" instDict (some setOwnDict)
 where
   weakList (v : Value) : M Value := do
+    if let .cls c := typeOf v then if !(← rdCls c).hasWeak then attrError "This object has no __weakref__"
     let .obj _ d _ := v | return .none
     let some g := (← rdDict d).guard | return .none
     let some w := (← LeanPython.VM.weakList g.key)[0]? | return .none
