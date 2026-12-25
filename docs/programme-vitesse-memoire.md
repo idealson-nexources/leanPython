@@ -92,14 +92,20 @@ Cycles par tour de boucle, boucle comprise (`tests/speed/mac/micro.py`) :
 
 | | Départ | Maintenant | Objectif |
 | --- | --- | --- | --- |
-| 64 programmes, cycles | 2,60 | **2,3** | 1,2 |
-| 64 programmes, instructions | 2,38 | **2,28** | |
-| `access_kernel` dans Odoo, instructions | 3,8 | 3,8 | 1,2 |
-| Shell Odoo, mémoire au plus haut | 2,6 (260 Mo) | **2,0** (200 Mo) | 1,5 (153 Mo) |
+| 64 programmes, cycles | 2,60 | **2,25** | 1,2 |
+| 64 programmes, instructions | 2,38 | **2,23** | |
+| `access_kernel` dans Odoo, instructions | 3,8 | **3,6** | 1,2 |
+| Shell Odoo, mémoire au plus haut | 2,6 (260 Mo) | **1,9** (193 Mo) | 1,5 (153 Mo) |
 | Une cinquantaine de modules importés, mémoire | 1,7 | **1,2** | 1,5 |
 
 - **Fait : un corps ne garde que ses propres codes** (`Tree.lean`). Shell Odoo chargé : 241 → 193 Mo. Une cinquantaine de modules : 57,7 → 40,8 Mo.
 - **Fait : la réserve du ramasse-miettes n'est plus effacée** (`Gc.lean`). `calloc` de macOS reprenait 64 Mo déjà utilisés et les effaçait à chaque collecte. Petite collecte : 7,6 fois plus rapide ; pic : 67 Mo de moins. L'effet sous Linux est à mesurer, sans doute nul.
+
+- **Fait, B1 : attributs et `__slots__`** (`slotPutPrim`, `putAtPrim`, `shareText`). Lire un `__slots__` : 3,8 → 1,6. `o.x = i` : 3,1 → 2,7. `o.x` : 1,7 → 1,4. Les noms égaux sont un seul objet, ce qui fait une partie de A1.
+- **Fait, B2 : `len` et `isinstance` sans tableau d'arguments** (`NFn.one`, `NFn.two`). `len(L)` : 3,6 → 2,2. Les autres fonctions natives passent encore par un tableau.
+- **Fait, B3 : la mémoire des cadres d'appel sert de nouveau** (`lp_pool_`, `openFrame`). `f(i)` : 3,1 → 2,1. `o.m()` : 3,6 → 2,5. `A(i)` : 2,8 → 2,6.
+
+**Ce que ces trois corrections ont appris** : un appel coûte un tiers de moins, mais la moyenne des 64 programmes ne baisse que de 1 à 2 %. Peu d'entre eux passent leur temps dans des appels simples. Leur profil commun donne près de 30 % du temps à l'allocation et à la libération d'objets, le reste étant réparti entre des dizaines de fonctions.
 
 ### La suite, une correction à la fois
 
@@ -107,9 +113,9 @@ Cycles par tour de boucle, boucle comprise (`tests/speed/mac/micro.py`) :
 | --- | --- | --- | --- | --- |
 | **A1** | Noms et textes courts partagés ; source relue au besoin | mémoire | moyen | faible |
 | **A2** | Références faibles : 419 octets par objet | mémoire, `WeakKeyDictionary` | moyen | moyen |
-| **B1** | Lecture et écriture d'attributs et de `__slots__` ; la table garde la valeur | 3 à 3,8 → 1,5 | moyen | moyen |
-| **B2** | Appels de fonctions natives (`len`) sans tableau d'arguments | 3,7 → 1,5 | moyen | faible |
-| **B3** | Cadres d'appel réutilisés : un appel crée 5 objets | 3,1 à 3,6 → 1,5 | grand | élevé |
+| **B1** (fait) | Lecture et écriture d'attributs et de `__slots__` ; la table garde la valeur | 3 à 3,8 → 1,5 | moyen | moyen |
+| **B2** (fait) | Appels de fonctions natives (`len`) sans tableau d'arguments | 3,7 → 1,5 | moyen | faible |
+| **B3** (fait) | Cadres d'appel réutilisés : un appel crée 5 objets | 3,1 à 3,6 → 1,5 | grand | élevé |
 | **B4** | Générateurs sur les mêmes cadres, `yield from` direct | 6,6 → 2 | grand | élevé |
 | **C1** | Instances dont les clés appartiennent à la classe | mémoire (425 octets → 150) et attributs | grand | élevé |
 | **C2** | Création d'instances ; classes qui héritent d'une classe C | 2,7 → 1,5 | moyen | moyen |
@@ -122,7 +128,17 @@ Cycles par tour de boucle, boucle comprise (`tests/speed/mac/micro.py`) :
 
 - **Mémoire, 1,5** : réaliste. A1, A2 et C1 visent les postes connus.
 - **Vitesse, 1,2** : non démontré. Si B, C et D réussissent, la moyenne serait vers 1,6 à 1,8, et vers 1,4 à 1,5 avec le profil (estimation, non mesurée). Le reste demanderait un autre moteur d'exécution, par exemple du code machine produit à la volée ou des opérations spécialisées selon les types.
-- **Point de décision** après B3 : si `f(i)` ne descend pas sous 1,8, il faudra choisir entre ce nouveau moteur et un objectif moins élevé, avant d'engager B4 et C1.
+- **Point de décision atteint** : `f(i)` est à 2,1, au-dessus du seuil de 1,8 fixé d'avance. Le profil d'un appel est maintenant plat : aucune fonction n'y dépasse 20 %. Rien n'indique que l'évaluation actuelle, un arbre parcouru par Lean, puisse descendre à 1,2.
+- **Ce que donnerait un plafond par programme**, calculé sur les mesures du jour, les autres restant inchangés :
+
+| Aucun programme au-dessus de | Programmes à corriger | Moyenne |
+| --- | --- | --- |
+| 4 | 18 | 2,07 |
+| 3 | 29 | 1,86 |
+| 2 | 41 | 1,49 |
+| 1,5 | 48 | 1,22 |
+
+L'ordre conseillé devient donc : B4 (générateurs), D2 (lenteurs isolées), E1 (profil donné à clang), puis C1 (instances, pour la mémoire).
 
 ### Règle pour chaque correction
 
