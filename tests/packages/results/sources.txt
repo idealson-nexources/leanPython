@@ -6,3 +6,5 @@ ok     lxml 182 s
 ok     pillow 23 s
 ok     python-ldap 9 s
 ok     cryptography 60 s
+ok     gevent 144 s
+FAILED numpy 197 s: FAILED: values differ from those of CPython

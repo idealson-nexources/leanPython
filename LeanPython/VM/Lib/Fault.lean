@@ -229,8 +229,8 @@ is read may change meanwhile, as in CPython: the one place where that can happen
   extern int pthread_attr_setstacksize(void*, size_t); extern int pthread_attr_destroy(void*); extern void lean_initialize_thread(void); \
   extern lean_object* lp_fault_report(void); extern size_t lp_fault_watch(size_t); size_t r_ = 0; \
   if (#1 == 0) r_ = __atomic_add_fetch(&now_, 1, __ATOMIC_SEQ_CST); \
-  else if (#1 == 1) { size_t at_[8]; unsigned long t_; size_t* a_ = (size_t*)malloc(24); a_[0] = #2; a_[1] = #3; a_[2] = #4; pthread_attr_init(at_); pthread_attr_setstacksize(at_, 0x800000); \
-    r_ = pthread_create(&t_, at_, (void*(*)(void*))lp_fault_watch, a_) == 0; pthread_attr_destroy(at_); if (r_) pthread_detach(t_); else free(a_); } \
+  else if (#1 == 1) { size_t at_[8]; unsigned long t_; size_t* a_ = (size_t*)malloc(24); if (a_) { a_[0] = #2; a_[1] = #3; a_[2] = #4; pthread_attr_init(at_); pthread_attr_setstacksize(at_, 0x800000); \
+    r_ = pthread_create(&t_, at_, (void*(*)(void*))lp_fault_watch, a_) == 0; pthread_attr_destroy(at_); if (r_) pthread_detach(t_); else free(a_); } } \
   else { size_t no_ = ((size_t*)#2)[0], ns_ = ((size_t*)#2)[1], again_ = ((size_t*)#2)[2]; free((void*)#2); int64_t t_[2], stop_, left_; \
     do { clock_gettime(1, t_); stop_ = t_[0] * 1000000000 + t_[1] + (int64_t)ns_; \
       while (__atomic_load_n(&now_, __ATOMIC_SEQ_CST) == no_ && (clock_gettime(1, t_), left_ = stop_ - t_[0] * 1000000000 - t_[1]) > 0) usleep(left_ < 20000000 ? left_ / 1000 + 1 : 20000); \

@@ -1,0 +1,7 @@
+a5e26fad05189d20b5b60dc6831b838968f5662afefb2d0e3c40ea75f0d4bdb6  -
+ok        gevent-stream-cycles 
+    cpython: 15 s; KB [34252, 34652, 35304, 34624, 34984, 34992, 35004, 34704, 34812, 35012]; 0.5 bytes a request in the second half; at most 35732 KB; threads 1 to 1, files 7 to 7, objects 19360 to 19004; other tracebacks 51
+    ours: 34 s; KB [210008, 318440, 429036, 535868, 644428, 752988, 861036, 968060, 1078656, 1185168]; 11063.8 bytes a request in the second half GROWS; at most 1185168 KB; threads 2 to 2, files 14 to 14, objects 18989 to 18989; other tracebacks 0
+ok        gevent-pywsgi-cycles 
+    cpython: 28 s; KB [36024, 36000, 34964, 36048, 34964, 35572, 35264, 36300, 36232, 36232]; 16.9 bytes a request in the second half; at most 36704 KB; threads 2 to 1, files 7 to 7, objects 20628 to 20712; other tracebacks 2000
+    ours: 80 s; KB [216676, 323188, 427652, 534156, 642216, 746708, 180924, 286972, 393084, 497212]; -6387.1 bytes a request in the second half; at most 792580 KB; threads 2 to 2, files 13 to 14, objects 20536 to 20520; other tracebacks 2000

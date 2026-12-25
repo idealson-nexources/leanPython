@@ -148,7 +148,8 @@ back in C, right around the call (`outPrim`), and a function that C calls takes 
 thread that waits, then take it back, 4 give it, wait for the release of a lock or `ns` nanoseconds, take it back, 5 a lock was released, 6 how many
 wait for the turn, 7 set the share of a thread to `ns`: one that has waited so long while no other got the turn asks for it, by the attention flag,
 8 wait until a thread that was just made says its number by 9, and return it, 10 take the turn unless this takes `ns` nanoseconds: was it taken?,
-11 give the turn, for a thread that ends or may do so: first it hands its pages of the heap over, for the collector may read them while it has no turn,
+11 give the turn, for a thread that ends or may do so: first it hands its pages of the heap over, for the collector may read them while it has no turn, and
+takes out of its `pthread` keys the heap that is gone: mimalloc leaves it there, and would read it again when the thread ends, though another may have that memory,
 12 this thread is the one that has the turn: the modules may have been initialized by another.
 A thread that takes the turn for the first time, or again after 11, also makes ready what the runtime and the allocator keep for each thread. -/
 @[extern c inline "({ static struct { size_t m[8], c[4][8]; int held; size_t owner, waiting, switches, locks, begun; int64_t share; } g_; extern unsigned long pthread_self(void); extern uint32_t leanpython_sig_state(uint32_t, size_t); \
@@ -157,8 +158,11 @@ A thread that takes the turn for the first time, or again after 11, also makes r
   extern int pthread_cond_wait(void*, void*); extern int pthread_cond_timedwait(void*, void*, void*); extern int pthread_cond_signal(void*); \
   extern int pthread_cond_broadcast(void*); extern int clock_gettime(int, void*); \
   extern void lean_initialize_thread(void); extern void lean_finalize_thread(void); extern uint8_t lp_keep_aside(uint8_t); static __thread int ready_; \
+  extern void* pthread_getspecific(unsigned); extern int pthread_setspecific(unsigned, const void*); \
   uint8_t op_ = #1; int64_t ns_ = (int64_t)#2; size_t r_ = 0; \
-  if (op_ == 11) { lp_keep_aside(4); lean_finalize_thread(); mi_thread_done(); lp_keep_aside(5); ready_ = 0; op_ = 2; } \
+  if (op_ == 11) { static unsigned key_; void* heap_ = mi_theap_get_default(); lp_keep_aside(4); lean_finalize_thread(); mi_thread_done(); lp_keep_aside(5); \
+    if (pthread_getspecific(key_) != heap_) for (key_ = 1023; key_ && pthread_getspecific(key_) != heap_; key_--) ; \
+    if (pthread_getspecific(key_) == heap_) pthread_setspecific(key_, 0); ready_ = 0; op_ = 2; } \
   if (op_ == 0) { size_t a_[8]; pthread_mutex_init(g_.m, 0); pthread_condattr_init(a_); pthread_condattr_setclock(a_, 1); \
     for (int i_ = 0; i_ < 4; i_++) pthread_cond_init(g_.c[i_], a_); ready_ = g_.held = 1; g_.owner = pthread_self(); g_.waiting = 0; g_.locks = 0; g_.begun = 0; if (!g_.share) g_.share = 5000000; } \
   else if (op_ == 12) { ready_ = g_.held = 1; g_.owner = pthread_self(); } \

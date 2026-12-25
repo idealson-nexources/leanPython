@@ -736,6 +736,7 @@ def initSmall : BaseIO Unit := do
         runPending
         let n ← collect g.toNat
         gcSoon
+        if ← Gc.lacking.get then outOfMemory
         return .int n,
       ← f "set_debug" "flags, /" fun a => do
         let n ← cInt a[0]!
