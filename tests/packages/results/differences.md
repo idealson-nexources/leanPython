@@ -8,7 +8,11 @@ Commit `85c881c` (code of `ed43d48`). To be completed after each step.
 
 - orjson's own suite, three at a time: 9 runs of 10 were killed by the system, memory at its end. One alone passes as CPython. `test_dict_empty` makes 16 million `{}`: CPython 1.6 GB, here more than
   8.9 GB. **A dict that C makes takes 499 bytes here, 72 with CPython** (`capi-leak/empty.c`, `empty.py`; the same on 7234f46); a dict of Python code takes 38. What they took is not given back once they are dropped
-  (CPython: 20 bytes each left). With 300,000 at once, 48 times (`capi-leak/rounds.py`): 212 to 425 MB, slower and slower, CPython 15; with 1,000 at once, 12,000 times: level at 50 MB.
+  (CPython: 20 bytes each left). With 300,000 at once, 48 times (`capi-leak/rounds.py`): 212 to 425 MB, CPython 15 (this growth comes from the calls of `gc.collect()`, next point); with 1,000 at once, 12,000 times: level at 50 MB.
+- **`gc.collect()` after many dicts made in C loses memory** (`capi-leak/collect.py`). 300,000 made and dropped, 120 times: without `gc.collect()` 311 to 324 MB in the second half; with one each time
+  212 to 1,995 MB in a straight line, some 15 MB a call; CPython 15 MB. The number of calls counts, not that of the rounds: 48, 204 and 1,008 rounds with 12 calls all end between 425 and 478 MB. The same on
+  7234f46. `collect-kinds.py`: nothing grows if no dict is made between two calls, nor with lists made in C, nor with dicts and lists of Python code, nor with 30,000 dicts at once or fewer; with 100,000,
+  97 to 121 MB in 80 calls. `orjson.loads` of 300,000 `{}` and `gc.collect()`, 60 times: level, at most 139 MB. The cause in the interpreter was not looked for.
 - uvloop's suite, first try: each run waited without end in `test_send_signal`. Not a fault of the interpreter: `nohup` has SIGHUP ignored, children too, and CPython fails the same way.
 - uvloop's suite, without `nohup`: `test_call_at` fails in most runs (alone: 7 of 8; CPython 0 of 8). It wants 45 ms between two clock readings and finds 35 to 40. The timer is right (deadline met
   within 1.3 ms); the first `call_at` of the test takes 12 ms, before the first reading. Speed; why this one call is slow was not looked for.
