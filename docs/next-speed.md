@@ -37,9 +37,11 @@ In instructions against `824e4f9`, both without the profile of clang: 0.98 for t
 - `json`: the text is read as UTF-8 bytes; `json.loads` of a small text is still 4.4 times CPython: 53,564 instructions against 12,294, of which 24,757 in the reader (4,990 with CPython); `2.5` alone takes 47,630 (9,216).
 - What is left for the children of an element: 97 objects for two of them. The views of C objects (`nativeFirst`: a new guard, new attributes and an entry in the table each time an object comes from C), and what is looked at before and after each call (`calmIn`, `calmOut`, `settleCells`).
 
-Two tests that fail now and then, without this work and with it:
-- `tests/capi/test_cycle.py` at `40000 20` (MemoryError near a limit of addresses): 2 of 60 runs, on `e30da26` too. Not studied.
-- `tests/conformance/thread_share.py` can wait for ever on a loaded machine: the program gives back a lock twice; 2 of 800 runs with CPython 3.12.13, 3 of 400 on `e30da26`.
+One test that fails now and then, without this work and with it: `cycle` of `tests/capi`, at `40000 20` (MemoryError near a limit of addresses), 2 of 60 runs here on `e30da26` too. Not studied. (`thread_share` of `tests/conformance`, which could wait for ever, was a fault of the program: corrected in `07562f6`.)
+
+An empty program: 52 MB resident, of which 36 are pages of the executable, shared by all processes that run it, and 14.5 its own (CPython 12 and 4). Living blocks: 9.8 MB, of which 4.6 compiled code (`census.py`).
+
+Since pull request 5, as its author measured: `y = x + 1; z = y` at the level of a module takes 1.042 times the instructions, the end of an object with `__del__` 1.033. Not looked at.
 
 ## In order
 
