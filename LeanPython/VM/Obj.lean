@@ -1890,6 +1890,12 @@ def customMro (c mcls : Value) : M (Option (Array Value)) := do
 /-- `__dict__` descriptor of classes whose instances have attributes. -/
 initialize dictDescr : Cell (Value → BaseIO Value × BaseIO Value) ← mkCell fun _ => (pure .none, pure .none)
 
+/-- `repr` of a class. -/
+def clsText (c : Value) : BaseIO String := do
+  let .cls r := c | return "?"
+  let cd ← rdCls r
+  let m := match (← rdDict cd.ns).getStr? "__module__" with | some (.str m) => if m == "builtins" then "" else m ++ "." | _ => ""
+  return s!"<class '{m}{cd.qualname}'>"
 /-- `type.__new__(meta, name, bases, ns, **kw)`; `ns` is taken over by the class. -/
 def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw : Kw) : M Value := do
   let bases := if bases.isEmpty then #[objectT] else bases
@@ -1952,6 +1958,8 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     if !(← has "__hash__") then putStr ns "__hash__" .none
   let classcell ← d.ask "__classcell__"
   if classcell.isSome then discard <| dropStr ns "__classcell__"
+  let dictcell ← d.ask "__classdictcell__"
+  if dictcell.isSome then discard <| dropStr ns "__classdictcell__"
   let r ← mkU cd
   clsGrew
   let c := Value.cls r
@@ -1986,7 +1994,13 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
   match classcell with
   | some v => match cell? v with
     | some u => (u.ref Value).set c
-    | none => typeError s!"type.__new__ expected __classcell__ to be a cell, not {← typeName v}"
+    | none => typeError s!"__classcell__ must be a nonlocal cell, not {← clsText (← typeOfM v)}"
+  | none => pure ()
+  match dictcell with
+  | some v => match cell? v with
+    -- from now on what the class has: no more the mapping of `__prepare__`
+    | some u => (u.ref Value).set (.dict ns)
+    | none => typeError s!"__classdictcell__ must be a nonlocal cell, not {← clsText (← typeOfM v)}"
   | none => pure ()
   let std ← c3 (mros ++ [bases.toList])
   match ← customMro c mcls with

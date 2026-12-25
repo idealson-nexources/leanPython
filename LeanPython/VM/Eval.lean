@@ -136,13 +136,18 @@ partial def setContext (e ctx : Value) : BaseIO Unit := do
 def localsOf (fr : Frame) : M Value := do
   if !fr.code.info.useNs && (fr.ns.isSome || !(fr.nsObj matches .unbound) || fr.code.info.flags &&& 2 == 0) then
     let ns := if !(fr.nsObj matches .unbound) then fr.nsObj else .dict (fr.ns.getD fr.globals)
-    -- the variables of a comprehension that is running are only seen in a copy
     let i := fr.code.info
     let raw ← fr.locals.get
+    -- the scopes of annotations have the namespace for a variable, which goes there itself, as in CPython
+    let at_ := i.slotNames.findIdx? (· == "__classdict__")
+    if let some k := at_ then if let .cell c := raw[k]! then
+      let v ← (c.ref Value).get
+      if !(v matches .unbound) then setitem ns (.str "__classdict__") v
+    -- the variables of a comprehension that is running are only seen in a copy
     let mut out := Dict.empty
     for h : k in [0:i.slotNames.size] do
       let some n := shownSlot i.slotNames[k] | continue
-      if i.cells.contains k && i.hasClass && k == 0 || i.caps.any (·.2 == k) then continue
+      if i.cells.contains k && i.hasClass && k == 0 || at_ == some k || i.caps.any (·.2 == k) then continue
       let v ← match raw[k]! with | .cell c => (c.ref Value).get | v => pure v
       if !(v matches .unbound) then out := out.setStr n v
     if out.live == 0 then return ns
@@ -555,6 +560,7 @@ def oddOf (d : U) : BaseIO Value := do
   -- the dict of a class: what it leads to is no dict
   if w.addr == Dict.ofClass.addr then return .unbound
   match (← rdDict w).slots with
+  | #[.dummy, .bool true, .cell u] => (u.ref Value).get
   | #[.dummy, .bool true, v] => return v
   | #[.dummy, .bool false, .obj c a _] => return .obj c a (.dict d)
   | _ => return .unbound
@@ -562,6 +568,7 @@ def oddOf (d : U) : BaseIO Value := do
 def oddGet (d : U) (n : String) : M Value := do
   let o ← oddOf d
   if o matches .unbound then return .unbound
+  if let .dict r := o then return ← askStr r n
   try getitem o (.str n) catch e => if ← isExc e "KeyError" then return .unbound else throw e
 private def oddMark (own : Bool) (v : Value) : BaseIO U := do
   oddSeen.set true
@@ -574,7 +581,7 @@ def noteGlobals (v : Value) : BaseIO Unit := do
         let w ← oddMark false (.obj c a .none)
         modDict d ({ · with fwd := some w })
 
-/-- An empty dict standing for the mapping `v`. -/
+/-- An empty dict standing for the mapping `v`; for the one that a cell of closures holds when it is asked, if `v` is that cell. -/
 def standIn (v : Value) : BaseIO U := do mkU { Dict.empty with fwd := some (← oddMark true v) }
 
 /-- A name that neither dict holds as such. -/
@@ -789,6 +796,17 @@ def mkLocals (i : CodeInfo) (args : Array Value) (caps : Array Value) : BaseIO (
   for c in i.cells do a := a.set! c (.cell (← mkU a[c]!))
   for h : k in [0:i.caps.size] do a := a.set! i.caps[k].2 caps[k]!
   return a
+
+/-- The variable `__classdict__` of the body of a class: what the scopes of annotations in it look names up in. It is the namespace of the body, until `type.__new__`
+puts there the dict of the new class. The bytecode of a body has it too, but makes it by itself. -/
+def classdictOf (fr : Frame) : BaseIO (Option U) := do
+  let i := fr.code.info
+  if i.coded || i.useNs then return none
+  let some k := i.slotNames.findIdx? (· == "__classdict__") | return none
+  let some (.cell u) := (← fr.locals.get)[k]? | return none
+  if (← (u.ref Value).get) matches .unbound then
+    (u.ref Value).set (if fr.nsObj matches .unbound then .dict (fr.ns.getD fr.globals) else fr.nsObj)
+  return some u
 
 /-- Built-in names for code running in `globals`. -/
 def builtinsFor (globals : U) : BaseIO U := do
@@ -2041,13 +2059,14 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       | none => pure Value.none
     let raw ← fr.locals.get
     let caps := i.caps.map fun (p, _) => raw[p]!
-    let ns ← if i.useNs then match fr.ns, fr.nsObj with
+    let ns ← if !i.useNs then pure none else match ← classdictOf fr with
+      | some u => some <$> standIn (.cell u)
+      | none => match fr.ns, fr.nsObj with
         | some n, .unbound => pure (some n)
         | _, .obj _ _ (.dict d) => do noteGlobals fr.nsObj; pure (some d)
         | _, .unbound =>
           pure (if fr.code.info.kind == .plain && fr.code.info.flags &&& 2 == 0 then some fr.globals else none)
         | _, o => some <$> standIn o
-      else pure none
     -- through a variable that it shares, a function may hold itself
     if !caps.isEmpty then Gc.tick 0
     return .func (← mkU ({ code := ← observed code, defaults := ds, kwDefaults := kd, caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual
@@ -2321,15 +2340,16 @@ partial def buildClass (code : Code) (caps : Array Value) (globals builtins : U)
   let i := code.info
   let locals ← mkLocals i #[] caps
   let fr' : Frame := { locals := ← mkCell locals, globals, ns := some ns, code, back := ← curFrame.get, callPos := p, nsObj, builtins }
+  let dcell ← classdictOf fr'
   let r ← runSeen fr'
   -- bytecode returns the cell, after storing it in the namespace
   let hasClass := i.hasClass || r matches .cell _
   let first := (← fr'.locals.get)[0]?.getD .none
   let cell := if r matches .cell _ then r else first
-  if i.hasClass then
-    if nsObj matches .unbound then modDict ns (·.setStr "__classcell__" (cellV cell)) else setitem nsObj (.str "__classcell__") (cellV cell)
-  if changed then
-    if nsObj matches .unbound then modDict ns (·.setStr "__orig_bases__" (.tuple orig)) else setitem nsObj (.str "__orig_bases__") (.tuple orig)
+  let put (n : String) (v : Value) : M Unit := if nsObj matches .unbound then putStr ns n v else setitem nsObj (.str n) v
+  if let some u := dcell then put "__classdictcell__" (cellV (.cell u))
+  if i.hasClass then put "__classcell__" (cellV cell)
+  if changed then put "__orig_bases__" (.tuple orig)
   let c ← if isCls mt typeT then newClass mt name bs ns kwv
     else callKw mt #[.str name, .tuple bs, nsv] kwv
   if hasClass then

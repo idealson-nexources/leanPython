@@ -1,0 +1,235 @@
+dict
+   M
+   seen ['global', 'in the class']
+   A global
+   B NameError: name 'unknown1' is not defined
+   C in the class
+   E NameError: name 'unknown2' is not defined
+   In (W, 'in the class')
+   late NameError: name 'after' is not defined
+   late ('added', 'global')
+   late ('added', 'global')
+   bound changed
+   constraints ('in the class', 'changed')
+   in a function in the class
+   []
+   Dropping
+   cell: cell
+   seen ['global', 'in the class']
+   A global
+   B NameError: name 'unknown1' is not defined
+   C in the class
+   E NameError: name 'unknown2' is not defined
+   In (W, 'in the class')
+   late NameError: name 'after' is not defined
+   late NameError: name 'after' is not defined
+   late NameError: name 'after' is not defined
+   bound global
+   constraints ('in the class', 'global')
+   in a function in the class
+   []
+   Changing
+   seen ['global', 'in the class']
+   A global
+   B NameError: name 'unknown1' is not defined
+   C in the class
+   E NameError: name 'unknown2' is not defined
+   In (W, 'in the class')
+   late NameError: name 'after' is not defined
+   late ('added', 'of the metaclass')
+   late ('added', 'of the metaclass')
+   bound changed
+   constraints ('in the class', 'changed')
+   in a function in the class
+   []
+D
+   M
+   seen ['global', 'in the class', 'missing unknown1']
+   A global
+   B missing unknown1
+   C in the class
+   E NameError: name 'unknown2' is not defined
+   In (W, 'in the class')
+   late NameError: name 'after' is not defined
+   late ('added', 'global')
+   late ('added', 'global')
+   bound changed
+   constraints ('in the class', 'changed')
+   in a function in the class
+   []
+   Dropping
+   cell: cell
+   seen ['global', 'in the class', 'missing unknown1']
+   A global
+   B missing unknown1
+   C in the class
+   E missing unknown2
+   In (W, 'in the class')
+   late NameError: name 'after' is not defined
+   late NameError: name 'after' is not defined
+   late NameError: name 'after' is not defined
+   bound global
+   constraints ('in the class', 'global')
+   in a function in the class
+   []
+   Changing
+   seen ['global', 'in the class', 'missing unknown1']
+   A global
+   B missing unknown1
+   C in the class
+   E NameError: name 'unknown2' is not defined
+   In (W, 'in the class')
+   late NameError: name 'after' is not defined
+   late ('added', 'of the metaclass')
+   late ('added', 'of the metaclass')
+   bound changed
+   constraints ('in the class', 'changed')
+   in a function in the class
+   []
+Plain
+   M
+   seen ['global', 'in the class']
+   A global
+   B NameError: name 'unknown1' is not defined
+   C in the class
+   E NameError: name 'unknown2' is not defined
+   In (W, 'in the class')
+   late NameError: name 'after' is not defined
+   late ('added', 'global')
+   late ('added', 'global')
+   bound changed
+   constraints ('in the class', 'changed')
+   in a function in the class
+   []
+   Dropping
+   cell: cell
+   seen ['global', 'in the class']
+   A global
+   B NameError: name 'unknown1' is not defined
+   C in the class
+   E NameError: name 'unknown2' is not defined
+   In (W, 'in the class')
+   late NameError: name 'after' is not defined
+   late NameError: name 'after' is not defined
+   late NameError: name 'after' is not defined
+   bound global
+   constraints ('in the class', 'global')
+   in a function in the class
+   []
+   Changing
+   seen ['global', 'in the class']
+   A global
+   B NameError: name 'unknown1' is not defined
+   C in the class
+   E NameError: name 'unknown2' is not defined
+   In (W, 'in the class')
+   late NameError: name 'after' is not defined
+   late ('added', 'of the metaclass')
+   late ('added', 'of the metaclass')
+   bound changed
+   constraints ('in the class', 'changed')
+   in a function in the class
+   []
+Get
+   M
+   seen ['asked', 'in the class']
+   A asked
+   B NameError: name 'unknown1' is not defined
+   C in the class
+   E NameError: name 'unknown2' is not defined
+   In (W, 'in the class')
+   late NameError: name 'after' is not defined
+   late ('added', 'global')
+   late ('added', 'global')
+   bound changed
+   constraints ('in the class', 'changed')
+   in a function in the class
+   []
+   Dropping
+   cell: cell
+   seen ['asked', 'in the class']
+   A asked
+   B NameError: name 'unknown1' is not defined
+   C in the class
+   E NameError: name 'unknown2' is not defined
+   In (W, 'in the class')
+   late NameError: name 'after' is not defined
+   late NameError: name 'after' is not defined
+   late NameError: name 'after' is not defined
+   bound asked
+   constraints ('in the class', 'asked')
+   in a function in the class
+   []
+   Changing
+   seen ['asked', 'in the class']
+   A asked
+   B NameError: name 'unknown1' is not defined
+   C in the class
+   E NameError: name 'unknown2' is not defined
+   In (W, 'in the class')
+   late NameError: name 'after' is not defined
+   late ('added', 'of the metaclass')
+   late ('added', 'of the metaclass')
+   bound changed
+   constraints ('in the class', 'changed')
+   in a function in the class
+   []
+Mapping
+   M
+   seen ['global', 'in the class', 'mapped unknown1']
+   A global
+   B mapped unknown1
+   C in the class
+   E NameError: name 'unknown2' is not defined
+   In (W, 'in the class')
+   late NameError: name 'after' is not defined
+   late ('added', 'global')
+   late ('added', 'global')
+   bound changed
+   constraints ('in the class', 'changed')
+   in a function in the class
+   []
+   Dropping
+   cell: cell
+   seen ['global', 'in the class', 'mapped unknown1']
+   A global
+   B mapped unknown1
+   C in the class
+   E mapped unknown2
+   In (W, 'in the class')
+   late NameError: name 'after' is not defined
+   late NameError: name 'after' is not defined
+   late NameError: name 'after' is not defined
+   bound global
+   constraints ('in the class', 'global')
+   in a function in the class
+   []
+   Changing
+   seen ['global', 'in the class', 'mapped unknown1']
+   A global
+   B mapped unknown1
+   C in the class
+   E NameError: name 'unknown2' is not defined
+   In (W, 'in the class')
+   late NameError: name 'after' is not defined
+   late ('added', 'of the metaclass')
+   late ('added', 'of the metaclass')
+   bound changed
+   constraints ('in the class', 'changed')
+   in a function in the class
+   []
+['__module__', '__qualname__', 'x', 'f', '__classdictcell__', '__classcell__'] cell True
+False True True
+['__module__', '__qualname__', 'A', '__classdictcell__'] cell True
+False True True
+mine
+   not a cell TypeError: __classdictcell__ must be a nonlocal cell, not <class 'int'>
+   not a cell TypeError: __classcell__ must be a nonlocal cell, not <class 'int'>
+   a cell ['__dict__', '__doc__', '__module__', '__weakref__']
+['A', '__classdict__', '__module__', '__qualname__', 'd'] True
+3 3 <class 'int'>
+('of A', 'of B', 'of B')
+[None, None]
+[None, None]
+[None, None]
+None
