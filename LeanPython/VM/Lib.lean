@@ -69,6 +69,7 @@ import LeanPython.VM.Capi.Frame
 import LeanPython.VM.Capi.Watch
 import LeanPython.VM.Capi.Observe
 import LeanPython.VM.Capi.Debug
+import LeanPython.VM.Capi.Pegen
 import PythonLib
 set_option autoImplicit false
 

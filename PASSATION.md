@@ -40,18 +40,17 @@ Trois branches de GitHub, `stay` (`numba`), `watchers` (observateurs) et `wt/vit
 
 **Sans fin prévue** : la vitesse et les derniers écarts avec CPython, version après version, dans deux sessions durables. Leurs listes : [docs/next-speed.md](docs/next-speed.md) et [docs/next-language.md](docs/next-language.md).
 
-## Les 10 échecs attendus de `test_embed`
+## Les 8 échecs attendus de `test_embed`
 
-Ils ne concernent que les programmes en C qui embarquent l'interpréteur (`libpython3.12`), jamais la commande `leanPython`. La mesure finale donne exactement ces 10 échecs sur 71 tests.
+Ils ne concernent que les programmes en C qui embarquent l'interpréteur (`libpython3.12`), jamais la commande `leanPython`. La mesure finale en donnait 10 sur 71 tests ; deux ont été corrigés depuis, et voici les 8 qui restent.
 
 | Cause | Tests | Que faire dans un programme |
 | --- | --- | --- |
 | La graine de hachage est fixée au chargement de la bibliothèque, avant la lecture de `PyConfig` | `test_init_compat_env`, `test_init_from_config`, `test_init_python_env` | définir `PYTHONHASHSEED` avant de lancer le programme |
 | La bibliothèque Python est dans le binaire : `pybuilddir.txt` et `pyvenv.cfg` ne sont pas cherchés, `home` ne la déplace pas | `test_init_is_python_build_with_home`, `test_init_pybuilddir`, `test_init_pyvenv_cfg`, `test_init_setpythonhome` | ajouter ses dossiers à `module_search_paths` |
-| La structure interne `_PyRuntime` n'existe pas | `test_init_isolated_config`, `test_preinit_isolated_config` | lire les réglages par `PyConfig_Read` ou `sys.flags` |
 | Le bytecode n'est spécialisé que sur demande | `test_specialized_static_code_gets_unspecialized_at_Py_FINALIZE` | `-X adaptive`, seulement pour l'observer |
 
-Le détail est dans le [README](README.md#the-10-tests-of-test_embed-that-fail). Les autres échecs attendus de la suite de CPython ont chacun leur raison dans [`tests/cpython/known.txt`](tests/cpython/known.txt).
+Le détail est dans le [README](README.md#the-8-tests-of-test_embed-that-fail). Les autres échecs attendus de la suite de CPython ont chacun leur raison dans [`tests/cpython/known.txt`](tests/cpython/known.txt).
 
 ## Par où commencer
 

@@ -232,7 +232,7 @@ A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.le
 | Suites of packages: `greenlet` 1 test, `gevent` 3, `multidict` 13, `pandas` 6 | fail here and not with CPython | `tests/packages/suites.txt`, last column |
 | Embedding: `pyvenv.cfg` beside the program | not read, `test_embed.test_init_pyvenv_cfg` | `Interpreter/Embed.lean` |
 | `id()` of a class is not the address of its type, `id()` of a text or number no address at all | `ctypes` code that writes the slots of a built-in type ends the process (`forbiddenfruit`: `curse(int, "__add__", f)`) | `Capi/Type.lean`; the branch `stay` changes the first |
-| `_PyRuntime`, private functions of the parser, version tags of dicts and types, `PyUnstable_GC_VisitObjects`, writing into a tuple that the program holds, the hash seed in `PyConfig` | absent, or not as in CPython | one line for each in `tests/cpython/known.txt` |
+| Version tags of dicts and types, `PyUnstable_GC_VisitObjects`, writing into a tuple that the program holds, the hash seed in `PyConfig` | absent, or not as in CPython | one line for each in `tests/cpython/known.txt` |
 
 `docs/c-api.md`, "Not done", has the causes and the order. The three lines on `suppress`, `tp_alloc` and `PyType_Ready` come from reading the code (25 December 2026): write the extension that shows each one first.
 

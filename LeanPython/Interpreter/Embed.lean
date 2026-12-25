@@ -235,6 +235,8 @@ private def preRead (p : USize) : BaseIO Unit := do
     preApi := kind.toNat, preParse := parse > 0, setLocale := locale != 0, mayCoerce := coerce != 0, coerceWarn := warn > 0 && locale != 0, allocator := allocator.toNat
     utf8 := if utf8 > 0 then some true else if utf8 == 0 then some false else none
     isolated := isolated > 0, ignoreEnv := isolated > 0 || env == 0, devMode := dev > 0 }
+  -- what is only settled later stays as it was given
+  Capi.writePre (preFields.zip ([kind, parse, isolated, if isolated > 0 then 0 else env, locale, coerce, warn, utf8, dev, allocator].map .int))
 /-- The same from a `PyConfig`, when nothing was asked before. -/
 private def preFrom (config : USize) : BaseIO Unit := do
   if ← preDone.get then return

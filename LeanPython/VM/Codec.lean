@@ -410,9 +410,14 @@ def hexDigitVal (c : UInt8) : Option Nat :=
   let n := c.toNat
   if 48 ≤ n && n ≤ 57 then some (n - 48) else if 97 ≤ n && n ≤ 102 then some (n - 87) else if 65 ≤ n && n ≤ 70 then some (n - 55) else none
 
+/-- First invalid escape of a text: what follows the backslash (a character, or three octal digits), and where that begins, unless an error handler
+had put another object in the place of the text. -/
+abbrev BadEscape := String × Option Nat
+def BadEscape.message (e : BadEscape) : String := if e.1.length > 1 then s!"invalid octal escape sequence '\\{e.1}'" else s!"invalid escape sequence '\\{e.1}'"
+
 /-- `unicode_escape`; also returns the first invalid escape, for the warning. -/
-def decEscape (b : ByteArray) (errors : String) (final : Bool) (raw : Bool) : M (String × Nat × Option String) := do
-  let inv ← mkCell (none : Option String)
+def decEscape (b0 : ByteArray) (errors : String) (final : Bool) (raw : Bool) : M (String × Nat × Option BadEscape) := do
+  let inv ← mkCell (none : Option BadEscape)
   let fns ← Syn.uniFns.get
   let enc := if raw then "rawunicodeescape" else "unicodeescape"
   let hex (b : ByteArray) (i k : Nat) (what : String) : DStep := Id.run do
@@ -457,15 +462,16 @@ def decEscape (b : ByteArray) (errors : String) (final : Bool) (raw : Bool) : M 
   let unknown (b : ByteArray) (i : Nat) : BaseIO Unit := do
     if b.get! i != 92 || (← inv.get).isSome then return
     let d := Char.ofNat (b[i + 1]?.getD 0).toNat
-    if !("\n\\'\"bftnrvaxuUN01234567".any (· == d)) then inv.set (some (String.singleton d))
+    let at_ := if b == b0 then some (i + 1) else none
+    if !("\n\\'\"bftnrvaxuUN01234567".any (· == d)) then inv.set (some (String.singleton d, at_))
     else if '4' ≤ d && d ≤ '7' then
       let ds := ((b.extract (i + 1) (i + 4)).toList.takeWhile fun x => 48 ≤ x && x ≤ 55)
-      if ds.length == 3 then inv.set (some (String.ofList (ds.map fun x => Char.ofNat x.toNat)))
-  let (s, n) ← decodeWith b enc errors final step (seen := if raw then none else some unknown)
-  return (s, if final then b.size else n, ← inv.get)
+      if ds.length == 3 then inv.set (some (String.ofList (ds.map fun x => Char.ofNat x.toNat), at_))
+  let (s, n) ← decodeWith b0 enc errors final step (seen := if raw then none else some unknown)
+  return (s, if final then b0.size else n, ← inv.get)
 
 /-- Escapes of bytes literals; `none` when the text ends with a backslash. -/
-def bytesUnescape (b : ByteArray) (errors : String) : M (ByteArray × Option String) := do
+def bytesUnescape (b : ByteArray) (errors : String) : M (ByteArray × Option BadEscape) := do
   let mut out := ByteArray.empty
   let mut inv := none
   let mut i := 0
@@ -499,11 +505,11 @@ def bytesUnescape (b : ByteArray) (errors : String) : M (ByteArray × Option Str
       if '0' ≤ dc && dc ≤ '7' then
         let ds := ((b.extract (i + 1) (i + 4)).toList.takeWhile fun x => 48 ≤ x && x ≤ 55)
         let v := ds.foldl (fun a x => a * 8 + (x.toNat - 48)) 0
-        if v > 255 && inv.isNone then inv := some (String.ofList (ds.map fun x => Char.ofNat x.toNat))
+        if v > 255 && inv.isNone then inv := some (String.ofList (ds.map fun x => Char.ofNat x.toNat), some (i + 1))
         out := out.push (one v)
         i := i + 1 + ds.length
       else
-        if inv.isNone then inv := some (String.singleton dc)
+        if inv.isNone then inv := some (String.singleton dc, some (i + 1))
         out := (out.push 92).push d
         i := i + 2
   return (out, inv)

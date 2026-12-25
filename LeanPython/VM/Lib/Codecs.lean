@@ -162,9 +162,7 @@ def initCodecs : BaseIO Unit := do
       withBytes a[0]! fun b => do
         let (s, k, o) ← g b (← errs a[1]!) (← optInt a[2]! 0) (← optBool a[3]! false)
         return .tuple #[.str s, .int k, .int o]
-    let warnEsc (inv : Option String) (what : String) : M Unit := do
-      if let some s := inv then
-        issue "DeprecationWarning" (if s.length > 1 then s!"invalid octal escape sequence '\\{s}'" else s!"invalid escape sequence '\\{s}'") |> fun x => (let _ := what; x)
+    let warnEsc (inv : Option BadEscape) : M Unit := do if let some e := inv then issue "DeprecationWarning" e.message
     for h in stdHandlers do
       let v := (← fnV (h ++ "_errors") fun a _ => do
         let some x := a[0]? | typeError s!"_codecs.{h}_errors() takes exactly one argument (0 given)"
@@ -230,14 +228,14 @@ def initCodecs : BaseIO Unit := do
       ← decOrd "utf_32_be_decode" fun b e fin => decUtf32 b e 1 fin, ← ex "utf_32_ex_decode" fun b e o fin => decUtf32 b e o fin,
       ← f "unicode_escape_decode" "data, errors=, final=, /" fun a => bytes a[0]! fun b => do
         let (s, n, inv) ← decEscape b (← errs a[1]!) (← optBool a[2]! true) false
-        warnEsc inv ""
+        warnEsc inv
         return .tuple #[.str s, .int n],
       ← f "raw_unicode_escape_decode" "data, errors=, final=, /" fun a => bytes a[0]! fun b => do
         let (s, n, _) ← decEscape b (← errs a[1]!) (← optBool a[2]! true) true
         return .tuple #[.str s, .int n],
       ← f "escape_decode" "data, errors=, /" fun a => bytes a[0]! fun b => do
         let (r, inv) ← bytesUnescape b (← errs a[1]!)
-        warnEsc inv ""
+        warnEsc inv
         return .tuple #[.bytes r, .int b.size],
       ← f "escape_encode" "data, errors=, /" fun a => do
         let .bytes b := a[0]!.prim | typeError s!"escape_encode() argument 1 must be bytes, not {← typeName a[0]!}"
