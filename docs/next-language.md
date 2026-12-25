@@ -223,14 +223,12 @@ A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.le
 
 | Subject | What happens | Where |
 |---|---|---|
-| PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`) | refused; `torch.compile` and debuggers use it | `docs/language.md`, point 4 |
 | `pyexpat.expat_CAPI` | absent (1.6) | `Lib/Expat.lean` |
 | `_PyObject_GenericGetAttrWithDict` with a dict of the caller and `suppress` | an `AttributeError` raised by the `__get__` of a descriptor comes out; CPython forgets it and returns NULL without an exception | `genericGetAttrWithDict`, `Capi/TypeApi.lean` |
 | An instance of a type of C whose `tp_alloc` fails | the exception is written to the standard error, and the instance is made without its block of C; CPython raises | `Capi/Type.lean`, where the block of a new instance is made |
 | `PyType_FromSpec` and its kind, when `PyType_Ready` fails | the block of the type is not given back: a leak each time | `fromSpec`, `Capi/TypeApi.lean` |
 | A class that C code has seen | never ends (3 KB each) | `Capi/Type.lean` |
 | Suites of packages: `greenlet` 1 test, `gevent` 3, `multidict` 13, `pandas` 6 | fail here and not with CPython | `tests/packages/suites.txt`, last column |
-| Embedding: `pyvenv.cfg` beside the program | not read, `test_embed.test_init_pyvenv_cfg` | `Interpreter/Embed.lean` |
 | `id()` of a class is not the address of its type, `id()` of a text or number no address at all | `ctypes` code that writes the slots of a built-in type ends the process (`forbiddenfruit`: `curse(int, "__add__", f)`) | `Capi/Type.lean`; the branch `stay` changes the first |
 | `_PyRuntime`, private functions of the parser, version tags of dicts and types, `PyUnstable_GC_VisitObjects`, writing into a tuple that the program holds, the hash seed in `PyConfig` | absent, or not as in CPython | one line for each in `tests/cpython/known.txt` |
 

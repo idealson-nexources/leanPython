@@ -91,6 +91,8 @@ structure CodeInfo where
   coded : Bool := false
   /-- Names a function that begins to trace or monitor: runs bytecode from its start, as a frame does not change on the way. Set by `mkCode`. -/
   tracer : Bool := false
+  /-- Made by `code.replace`: it is the program's own, whatever its file says. -/
+  remade : Bool := false
   deriving Inhabited
 
 /-- Operations without a syntax of their own. -/

@@ -3,7 +3,6 @@
 WANT gives, for a reason, words that must stand together in one line there. A reason without words here is a fault too."""
 import re, sys, os
 WANT = {
-    "C code cannot replace the evaluation of frames (PEP 523)": "PEP 523",
     "C code that writes into a tuple that the program holds changes only what C sees": "C code that writes into a tuple.*changes only what C code sees",
     "Python code does not run on the first thread of the process": "Python code does not run on the first thread",
     "`Py_REFCNT` in C counts the references of C only: it is not what `sys.getrefcount` says of the class": "`Py_REFCNT` in C counts",
@@ -36,8 +35,6 @@ WANT = {
     "what the last statement of a function released is finalized once the function is left": "What the last statement of a function released is finalized once the function is left",
     "embedding: the hash seed is chosen before the library is loaded, not in `PyConfig`": "Not supported: choosing the hash seed in `PyConfig`",
     "embedding: the global structure `_PyRuntime` is not there": "Not supported: .*`_PyRuntime`",
-    "embedding: the library is in the binary, and neither `pybuilddir.txt` nor `pyvenv.cfg` is looked for": "`pybuilddir.txt`.*`pyvenv.cfg`",
-    "embedding: code has specialized instructions only if the program asks for them": "specialized instructions.*only if it asks for them",
 }
 readme = open(sys.argv[1]).read()
 part = readme[readme.index("## Known limitations"):]

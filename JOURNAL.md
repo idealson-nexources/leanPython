@@ -101,11 +101,17 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **Pull request 5, nine differences from CPython, checked on Linux**: conformance 177 of 177 with and without `LEANPYTHON_GCCHECK=1`, 112 files of CPython's suite with no test lost, `tests/capi`, the native packages, the embedded library; 0.998 of the instructions for the mean of the 64 programs, 1.009 at worst (`open.iter`). Single statements: `y = x + 1; z = y` takes 4 % more, the end of an object with `__del__` 3 %. The crash of `test_faults.py` seen on macOS did not show in 136 runs on Linux, up to 8 at once, all made before this pull request.
 - **`thread_share` failed now and then on a loaded machine**, with the version before too: it released a lock that the other thread had not taken yet.
 
+## 25 December, evening: known failures of the C API
+
+- **PEP 523**: a C function may evaluate the frames. The six tests of `Test_Pep523API` pass. No cost when none is set (64 programs: 0.990 to 1.009, mean 1.0002). Replacing the code of one function by C (`FuncData.vector`) was not the right place: PEP 523 asks for all frames, those of modules and generators too.
+- **`test_embed`: from 10 failures to 5.** Four by following `getpath.py` for `home`, `pyvenv.cfg` and `pybuilddir.txt`; one since a copy made by `code.replace` shows its specialized instructions.
+- **Decision: no invented `_PyRuntime`** (2 tests). The hash seed of `PyConfig` (3 tests) can be done, at a price: left to the owner.
+
 ## Decisions that still hold
 
 | Decision | Reason |
 | --- | --- |
-| The library is inside the binary | one file to install; the price is four tests of `test_embed` |
+| The library is inside the binary | one file to install |
 | Bytecode is not what runs in normal use | the tree is three to five times faster here |
 | Numbers and texts compare by value with `is` | they are Lean's values, without an address of their own |
 | All interpreters of a process share one lock | Lean's heap is common to them |

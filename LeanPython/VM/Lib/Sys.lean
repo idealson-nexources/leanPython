@@ -19,6 +19,19 @@ private opaque usedPrim : BaseIO USize
 /-- Blocks in use, for `sys.getallocatedblocks`: a number that grows for ever tells that something is lost (`tests/capi/test_leak.py`). -/
 @[noinline] private def usedBlocks : BaseIO USize := usedPrim
 
+/-- Where the interpreter and its library are, as `PyConfig` tells it. -/
+structure Places where
+  paths : Array String := #[]
+  /-- Empty if not known. -/
+  stdlib : String := ""
+  exe : String := ""
+  baseExe : String := ""
+  prefix_ : String := ""
+  basePrefix : String := ""
+  execPrefix : String := ""
+  baseExecPrefix : String := ""
+deriving Inhabited
+
 /-- Command line options and environment, as `PyConfig`. -/
 structure Config where
   debug : Nat := 0
@@ -100,24 +113,20 @@ structure Config where
   ownWarn : Array String := #[]
   /-- `run_command`, `run_module` or `run_filename`, with its value. -/
   run : Option (String × String) := none
+  /-- The home was given by the program, not by `PYTHONHOME`. -/
+  homeSet : Bool := false
+  /-- `_is_python_build`: more than 0 if the program runs from the directory of a build (`pybuilddir.txt`). -/
+  isBuild : Int := 0
+  /-- What `PyConfig` says of the places; empty where it says nothing. -/
+  gave : Places := {}
 deriving Inhabited
 
 initialize config : Cell Config ← mkCell {}
 
-/-- Where the interpreter and its library are, as `PyConfig` tells it. -/
-structure Places where
-  paths : Array String := #[]
-  /-- Empty if not known. -/
-  stdlib : String := ""
-  exe : String := ""
-  baseExe : String := ""
-  prefix_ : String := ""
-  basePrefix : String := ""
-  execPrefix : String := ""
-  baseExecPrefix : String := ""
-deriving Inhabited
 /-- As they were at the start, and as `_PyInterpreterState_SetConfig` left them. -/
 initialize firstPlaces : Cell Places ← mkCell {}
+/-- Those of a program that has a home, a `pyvenv.cfg` or a `pybuilddir.txt` (`findPlaces`). -/
+initialize foundPlaces : Cell (Option Places) ← mkCell none
 initialize places : Cell Places ← mkCell {}
 
 /-- `config_init_warnoptions`: filters from the weakest to the strongest; those of the program itself keep their order. -/
@@ -461,7 +470,8 @@ def initSys (path : Array String) : M Unit := do
   -- the library as an archive comes before its folder, there or not
   let first := (((← IO.getEnv "LEANPYTHON_LIB").getD "").splitOn ":").find? (!·.isEmpty)
   let lib := first.getD (← libRoot.get)
-  let path := if cf.paths.isSome then path else match path.findIdx? (· == lib) with
+  let found ← foundPlaces.get
+  let path := if cf.paths.isSome || found.isSome then path else match path.findIdx? (· == lib) with
     | some i => path.insertIdx! i (prefix_ ++ "/lib/python312.zip")
     | none => path
   let b (x : Bool) : Value := .int (if x then 1 else 0)
@@ -500,7 +510,12 @@ def initSys (path : Array String) : M Unit := do
   let dirs := ((← IO.getEnv "LEANPYTHON_LIB").getD "").splitOn ":"
   let stdlib := (← dirs.filterM fun (d : String) => (System.FilePath.mk d / "os.py").pathExists).head?.getD (← libRoot.get)
   startDirs.set (if dirs != [""] then ((dirs.filter (!·.isEmpty)).map .str).toArray else #[.str own])
-  let here : Places := { paths := path, stdlib := if cf.bare then "" else stdlib, exe, baseExe, prefix_, basePrefix := prefix_, execPrefix := prefix_, baseExecPrefix := prefix_ }
+  let here : Places := found.getD <|
+    let or_ (a b : String) : String := if a.isEmpty then b else a
+    let prefix_ := or_ cf.gave.prefix_ prefix_
+    let execPrefix := or_ cf.gave.execPrefix prefix_
+    { paths := path, stdlib := if cf.bare then "" else stdlib, exe, baseExe := or_ cf.gave.baseExe baseExe, prefix_, execPrefix
+      basePrefix := or_ cf.gave.basePrefix prefix_, baseExecPrefix := or_ cf.gave.baseExecPrefix execPrefix }
   firstPlaces.set here
   places.set here
   if dirs != [""] then devLib.set (some (!cf.dontWrite, dirs.filterMap fun d => if d.isEmpty then none else some (d ++ "/")))
@@ -511,8 +526,9 @@ def initSys (path : Array String) : M Unit := do
     ("modules", .dict sysModules), ("path", ← lst path), ("argv", ← lst cf.argv), ("orig_argv", ← lst cf.origArgv),
     ("version", .str (pyVersion ++ s!" (main, Jan  1 2026, 00:00:00) [LeanPython, Lean {Lean.versionString}]")), ("version_info", vi), ("hexversion", hexv), ("api_version", .int 1013),
     ("implementation", impl), ("flags", flags), ("maxsize", .int 0x7FFFFFFFFFFFFFFF), ("maxunicode", .int 0x10FFFF), ("byteorder", .str "little"), ("platform", .str (plat "linux" "darwin")),
-    ("executable", .str exe), ("_base_executable", .str baseExe), ("prefix", .str prefix_), ("base_prefix", .str prefix_), ("exec_prefix", .str prefix_), ("base_exec_prefix", .str prefix_),
-    ("platlibdir", .str cf.platlib), ("_stdlib_dir", if cf.bare then .none else .str stdlib), ("_home", match venv with | some (h, _) => .str h | none => .none), ("_framework", .str ""), ("abiflags", .str ""), ("float_repr_style", .str "short"),
+    ("executable", .str exe), ("_base_executable", .str here.baseExe), ("prefix", .str here.prefix_), ("base_prefix", .str here.basePrefix), ("exec_prefix", .str here.execPrefix),
+    ("base_exec_prefix", .str here.baseExecPrefix),
+    ("platlibdir", .str cf.platlib), ("_stdlib_dir", if cf.bare then .none else .str here.stdlib), ("_home", match venv with | some (h, _) => .str h | none => .none), ("_framework", .str ""), ("abiflags", .str ""), ("float_repr_style", .str "short"),
     ("copyright", .str "LeanPython is an implementation of Python 3.12 in Lean 4.\n\nIts standard library comes from CPython:\nCopyright (c) 2001-2023 Python Software Foundation.\nAll Rights Reserved.\n\nCopyright (c) 2000 BeOpen.com.\nAll Rights Reserved.\n\nCopyright (c) 1995-2001 Corporation for National Research Initiatives.\nAll Rights Reserved.\n\nCopyright (c) 1991-1995 Stichting Mathematisch Centrum, Amsterdam.\nAll Rights Reserved."),
     ("_git", .tuple #[.str "LeanPython", .str "", .str ""]),
     -- no `.pyc` files while one works on the library

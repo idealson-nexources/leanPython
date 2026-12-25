@@ -62,7 +62,6 @@
 | --- | --- | --- |
 | **Values read before a call of Python code and written after it** | 22 of the 25 cases are as in CPython; three give another output: threads that share `iter(x)` or `reversed(x)` of an object with only `__getitem__`, and a `csv.writer` that the `__str__` of a field calls again (ours keeps the rows apart) | [docs/next-language.md](docs/next-language.md) |
 | **Memory of Odoo's server** | corrected: `website` passes within the limits; 1,015 MB resident at the most, 1,667 before. Left: 1.6 times CPython's memory at the end, and 2,190 MB of addresses for a limit of 2,560 in `sign` of Enterprise | [docs/odoo.md](docs/odoo.md), [docs/next-speed.md](docs/next-speed.md) |
-| **`pyvenv.cfg`** beside a program that embeds the interpreter | not begun | [docs/c-api.md](docs/c-api.md) |
 | **Calls between C and Python** | `gevent.sleep(0)` takes 33 µs, 2 with CPython; an instance of `greenlet` 20 times CPython's time | [docs/next-speed.md](docs/next-speed.md) |
 
 **Three old branches are on GitHub**: `stay`, `watchers` and `wt/vitesse-gen`. What they held has landed since, in another form (`Capi/Observe.lean` for the watchers): do not merge them.
@@ -74,6 +73,6 @@ Speed, and the remaining differences from CPython. They go on after the closing,
 ## Expected failures
 
 - **CPython's suite**: [`tests/cpython/known.txt`](tests/cpython/known.txt), one reason for each. Three are faults still to be corrected (`todo`: two tests of `test_ast`, one of `test_frame`); the others are limits described in the README, or come from the way the suite is run.
-- **`test_embed`**: 10 of 71, in the README under [The 10 tests of `test_embed` that fail](README.md#the-10-tests-of-test_embed-that-fail).
+- **`test_embed`**: 5 of 71, in the README under [The 5 tests of `test_embed` that fail](README.md#the-5-tests-of-test_embed-that-fail).
 - **leanSpec**: 29 tests that need the native prover `lean_multisig_py`; they fail with CPython too. They pass once it is installed (README, Testing; tried on macOS only).
 - **Suites of packages**: README, [Packages with native code](README.md#packages-with-native-code).

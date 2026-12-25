@@ -823,7 +823,7 @@ initialize codedHook : Cell (Code → BaseIO Code) ← mkCell fun c => pure c
 /-- What a new function runs: its bytecode if somebody looks at the instructions it is specialized to. -/
 @[noinline] def observed (c : Code) : BaseIO Code := do
   if (← Compile.observing.get) == 0 then return c
-  if c.info.coded || !(← Compile.observes c.info.file) then return c
+  if c.info.coded || !(← Compile.observes c.info) then return c
   (← codedHook.get) c
 /-- What runs of `c`, itself or what `traced` or `observed` made of it, with the globals `g`. -/
 def codedFor (g : U) (c : Code) : BaseIO Code := do if ← readsOdd g then (← codedHook.get) c else return c

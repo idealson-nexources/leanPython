@@ -276,7 +276,7 @@ def build (i : CodeInfo) (r : Raw) (like : Option Value) : M Value := do
       let params := if nargs == c.info.params.size then c.info.params else c.info.slotNames.extract 0 nargs
       return (← Compile.mkCode { c.info with
         name := i.name, qual := i.qual, file := i.file, line := i.line, npos := i.npos, nposonly := i.nposonly, nkw := i.nkw, hasVar := i.hasVar
-        hasKw := i.hasKw, flags := i.flags, params, raw := some r } c.body).self
+        hasKw := i.hasKw, flags := i.flags, params, raw := some r, remade := i.remade } c.body).self
   | none => pure ()
   let doc : Option String := match r.consts[0]?.getD .none with | .str s => some s | _ => none
   let info := codedInfo { i with params, kind := kindOf i.flags, doc } r
@@ -321,7 +321,7 @@ def sourceCodes (file : String) : M (Array VM.Code) := do
 
 /-- The tree of a code object that has run a lot, if its source is still there and gives the same bytecode. -/
 def asTree (c : VM.Code) : M (Option VM.Code) := do
-  if ← Compile.observes c.info.file then return none
+  if ← Compile.observes c.info then return none
   -- another function with this code may have got the tree
   if !(← codeOf c.self).info.coded then return some (← codeOf c.self)
   let .mk #[.run u] _ _ := c.body | return none
@@ -478,7 +478,7 @@ initialize do
     namedOnce kw "replace()"
     if a.size > 1 then typeError s!"replace() takes 0 positional arguments but {a.size - 1} were given"
     let c ← codeOf a[0]!
-    let mut i := c.info
+    let mut i := { c.info with remade := true }
     let num (v : Value) (n : String) : M Nat := do
       let n' ← index v
       if n' > 0x7fffffff || n' < -0x80000000 then raise "OverflowError" s!"Python int too large to convert to C int"

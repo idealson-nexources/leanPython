@@ -60,7 +60,7 @@ LeanPython/
     Regex.lean, NdArray.lean, Native.lean — helpers behind the replacements of third-party packages
     docs.txt, ast_nodes.txt, stdlib_names.txt, usage.txt, ssl_errors.txt — tables included in the binary
   Interpreter.lean, Interpreter/Core.lean — entry points: interpret (from Lean), runProgram (from the CLI)
-  Interpreter/Cli.lean — options and environment; Interpreter/Embed.lean — `Py_Initialize`, `PyConfig`… (from C)
+  Interpreter/Places.lean — where a program that embeds finds its library (`getpath.py`); Interpreter/Cli.lean — options and environment; Interpreter/Embed.lean — `Py_Initialize`, `PyConfig`… (from C)
   Lexer/, Parser/, AST/ — first lexer and parser, kept for their tests; the VM only uses `AST/Types`
   Interpreter/{Eval,Types}.lean, Runtime/, Stdlib/ — former engine, no longer imported by anything (kept on purpose)
 PythonLib.lean, PythonLib/Embed.lean — embed the Python library at build time (`Start.lean`: keeps the Lean compiler out of the executable)
