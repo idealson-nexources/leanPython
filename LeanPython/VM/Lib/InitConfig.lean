@@ -64,7 +64,7 @@ def tableOf (cf : Config) (p : Places) : BaseIO CfgTable := do
     ("buffered_stdio", b !cf.unbuffered), ("stdio_encoding", s cf.ioEnc), ("stdio_errors", s cf.ioErrors), ("skip_source_first_line", b cf.skipFirst),
     ("run_command", run "run_command"), ("run_module", run "run_module"), ("run_filename", run "run_filename"), ("_install_importlib", n 1), ("check_hash_pycs_mode", s cf.checkPycs),
     ("pathconfig_warnings", b cf.pathWarnings), ("_init_main", b !cf.twoParts), ("orig_argv", .list cf.origArgv), ("use_frozen_modules", b !cf.noFrozen), ("safe_path", b cf.safePath),
-    ("_is_python_build", n 0), ("int_max_str_digits", n cf.intMax)]
+    ("_is_python_build", .int cf.isBuild), ("int_max_str_digits", n cf.intMax)]
 
 /-- What `_PyInterpreterState_SetConfig` gave. -/
 initialize givenTable : Cell (Option CfgTable) ← mkCell none

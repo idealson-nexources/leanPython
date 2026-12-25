@@ -105,7 +105,9 @@ Nothing is done before the first load of a .so (`start`).
   what Lean keeps in global cells about the calls in progress. A stack that is left is kept in `stacks` until it runs again or its memory is given back
   (`arenaFree` → `dropStack`), also one without a frame of Python, such as that of gevent's hub: a stack that is not found there is a new one, and begins with
   the depth of the one that ran before. What is given back after a call of C code (`nested`) is given back after `moved`: that code may have left the stack and come back.
-  `tests/packages/gevent_long.py` reads what is left of the limits, and the memory, before and after thousands of greenlets. `f_frame` of a frame and `cframe->current_frame` are NULL: there is no `_PyInterpreterFrame`.
+  `tests/packages/gevent_long.py` reads what is left of the limits, and the memory, before and after thousands of greenlets. `f_frame` of a frame and `cframe->current_frame` are NULL.
+- A `_PyInterpreterFrame` exists only for a function that evaluates frames (PEP 523, `Capi/Frame.lean`): the block is made for each call from the frame of Lean, and what
+  C changed in it is taken back by `_PyEval_EvalFrameDefault`. It is given back once the function has returned. What cannot be taken back raises `NotImplementedError`.
 - `wr_object` of a weak reference to a value of Lean is `None`: `PyWeakref_GET_OBJECT` sees only objects of C, `PyWeakref_GetObject` sees all.
 - Buffers: `suboffsets` are not supported. What replaces the allocator of objects (`PyMem_SetAllocator`) must end in a call of the one it replaces.
 - Several interpreters (`State.lean`, `Subinterp.lean`): all share one lock, also with `PyInterpreterConfig_OWN_GIL`. What each has of its own stands in global cells, listed in

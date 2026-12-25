@@ -200,16 +200,19 @@ private def preInit (p : USize) (values : List Int) : BaseIO Unit := for (v, i) 
 initialize early : Cell Config ← mkCell { embedded := true }
 @[export Py_SetProgramName] def setProgramName (w : USize) : BaseIO Unit := do
   let n ← wideOpt w
-  if (n.getD "") != "" then early.modify ({ · with programName := n })
+  early.modify ({ · with programName := n.filter (!·.isEmpty) })
 @[export PyLean_Py_SetProgramFullPath] def setProgramFull (w : USize) : BaseIO Unit := do
   let n ← wideOpt w
-  if (n.getD "") != "" then early.modify ({ · with exe := n })
+  early.modify ({ · with exe := n.filter (!·.isEmpty) })
 @[export Py_SetPythonHome] def setHome (w : USize) : BaseIO Unit := do
   let n ← wideOpt w
-  if (n.getD "") != "" then early.modify ({ · with home := n })
+  early.modify ({ · with home := n.filter (!·.isEmpty) })
 @[export Py_SetPath] def setPath (w : USize) : BaseIO Unit := do
   let n ← wideOpt w
-  early.modify ({ · with paths := n.map fun s => (s.splitOn ":").toArray, bare := n.isSome })
+  match n with
+  | some s => early.modify ({ · with paths := some (s.splitOn ":").toArray, bare := true, gave := {} })
+  -- all that was given is forgotten (`_PyPathConfig_ClearGlobal`)
+  | none => early.modify ({ · with paths := none, bare := false, gave := {}, programName := none, home := none, exe := none, isBuild := 0 })
 @[export Py_SetStandardStreamEncoding] def setStreams (enc errors : USize) : BaseIO UInt32 := do
   if ← running.get then return 0xFFFFFFFF
   let opt (p : USize) : BaseIO (Option String) := do if p == 0 then return none else return some (← cstr p)
@@ -356,6 +359,13 @@ private def configRead (p : USize) : IO ((Config × Program) ⊕ UInt32) := do
     intMax := (← pos "int_max_str_digits" 4300), pathWarnings := (← on "pathconfig_warnings" true), programName := (← some_ "program_name" e.programName)
     pythonPath := (← str p "pythonpath_env"), home := (← some_ "home" e.home), platlib := (← some_ "platlibdir" none).getD "lib", exe := (← some_ "executable" e.exe)
     skipFirst := (← on "skip_source_first_line"), twoParts := (← int p "_init_main") == 0 }
+  let place (f given : String) : BaseIO String := return (← str p f).getD given
+  let build ← int p "_is_python_build"
+  cf := { cf with
+    homeSet := cf.home.any (!·.isEmpty), isBuild := if build > 0 then build else e.isBuild
+    gave := {
+      prefix_ := ← place "prefix" e.gave.prefix_, execPrefix := ← place "exec_prefix" e.gave.execPrefix, basePrefix := ← place "base_prefix" ""
+      baseExecPrefix := ← place "base_exec_prefix" "", baseExe := ← place "base_executable" "" } }
   if ← on "module_search_paths_set" then cf := { cf with paths := some (← listAt (p + off "module_search_paths")), bare := false }
   if cf.programName.isNone then if let some a := argv[0]? then if !a.isEmpty then cf := { cf with programName := some a }
   let mut prog := Program.stdin
@@ -438,11 +448,16 @@ private def lifted (act : IO UInt32) : BaseIO UInt32 := do
   | .ok n => return n
   | .error e => discard <| (IO.eprintln e.toString).toBaseIO; return 1
 
-/-- What was asked before a start holds for that one only, and the next one finds nothing of what an interpreter has of its own. -/
-private def forget : BaseIO Unit := do
+/-- The next start finds nothing of what an interpreter has of its own, nor what was asked before this one, but for its places (`_Py_path_config`)
+when the program goes on (`keep`). -/
+private def forget (keep : Bool) : BaseIO Unit := do
+  let (cf, at_) := (← config.get, ← places.get)
   Interpreter.renew
   interpCount.set 0
-  early.set { embedded := true }
+  let text (s : String) : Option String := if s.isEmpty then none else some s
+  early.set <| if !keep then { embedded := true } else {
+    embedded := true, programName := some (cf.programName.getD "python3"), home := cf.home, exe := text at_.exe, isBuild := max cf.isBuild 0
+    gave := { prefix_ := at_.prefix_, execPrefix := at_.execPrefix } }
   preDone.set false
 /-- `Py_FinalizeEx`: 0, or -1 if the standard streams could not be written. -/
 @[export Py_FinalizeEx] def finalizeEx : BaseIO UInt32 := do
@@ -453,7 +468,7 @@ private def forget : BaseIO Unit := do
   cHooks.set #[]
   audited.set false
   discard <| lifted (closed 0)
-  forget
+  forget true
   return if good then 0 else 0xFFFFFFFF
 @[export Py_Finalize] def finalize : BaseIO Unit := discard finalizeEx
 
@@ -466,7 +481,7 @@ private def leave (code : UInt32) : BaseIO UInt32 := do
   discard <| syncIn.toBaseIO
   let code ← runToEnd (runBody prog cf)
   discard <| lifted (closed code)
-  forget
+  forget false
   leave code
 
 private def mainWith (args : Array String) : BaseIO UInt32 := do

@@ -905,7 +905,7 @@ def resume (fr : Frame) (u : Option U) (flow : Except Value Flow) : M Next := do
     | some u => pure u
     | none => do
       let .mk #[.run prog] _ _ := fr.code.body | raise "SystemError" "no bytecode"
-      if (← Compile.observing.get) != 0 then if (← (prog.ref Prog).get).sites.isNone then if ← Compile.observes fr.code.info.file then
+      if (← Compile.observing.get) != 0 then if (← (prog.ref Prog).get).sites.isNone then if ← Compile.observes fr.code.info then
         let sites ← mkCell (Array.replicate (← (prog.ref Prog).get).args.size Spec.start)
         (prog.ref Prog).modify ({ · with sites := some sites })
       let l := max 1 fr.code.info.line

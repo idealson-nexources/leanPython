@@ -134,6 +134,39 @@ static int audited(void) {
     return 0;
 }
 
+/* the home, where the library and the modules in C are looked for; the next interpreter still has it, until another one is given */
+static void place(const char *what, const wchar_t *text, const char *prefix) {
+    char *s = Py_EncodeLocale(text ? text : L"(none)", NULL);
+    size_t n = strlen(prefix);
+    printf("  %s: %s%s\n", what, strncmp(s, prefix, n) ? "" : "PREFIX", strncmp(s, prefix, n) ? s : s + n);
+    PyMem_Free(s);
+}
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+static int places(const char *prefix) {
+    char home[4096];
+    snprintf(home, sizeof home, "%s:/nowhere", prefix);
+    for (int i = 0; i < 4; i++) {
+        if (i == 0 || i == 3) {
+            wchar_t *w = Py_DecodeLocale(i ? prefix : home, NULL);
+            Py_SetPythonHome(w);
+            PyMem_RawFree(w);
+        }
+        if (i == 0 || i == 2) Py_SetProgramName(i ? L"/some/where/else" : L"/nowhere/bin/host");
+        Py_InitializeEx(0);
+        printf("start %d\n", i);
+        place("home", Py_GetPythonHome(), prefix);
+        place("prefix", Py_GetPrefix(), prefix);
+        place("exec_prefix", Py_GetExecPrefix(), prefix);
+        place("program", Py_GetProgramName(), prefix);
+        place("full path", Py_GetProgramFullPath(), prefix);
+        place("last entry", wcsrchr(Py_GetPath(), L':') + 1, prefix);
+        fflush(stdout);
+        PyRun_SimpleString("import sys, textwrap; print(' ', sys.exec_prefix == sys.base_exec_prefix, textwrap.dedent('  ok'))");
+        Py_FinalizeEx();
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
     const char *name = argc > 1 ? argv[1] : "";
     if (!strcmp(name, "simple")) return simple();
@@ -141,5 +174,6 @@ int main(int argc, char **argv) {
     if (!strcmp(name, "threads")) return threads();
     if (!strcmp(name, "lives")) return lives();
     if (!strcmp(name, "audited")) return audited();
+    if (!strcmp(name, "places")) return places(argv[2]);
     return Py_BytesMain(argc, argv);
 }

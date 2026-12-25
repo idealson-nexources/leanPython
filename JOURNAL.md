@@ -102,11 +102,17 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **`thread_share` failed now and then on a loaded machine**, with the version before too: it released a lock that the other thread had not taken yet.
 - **First lot of the speed session: clang reads a profile** (`tools/profile`, Linux x86-64), and `bytes(iterable)` and `groupby` have their speed again. Checked on the code of pull request 5, whose changes are not in the profile: 0.953 of the instructions for the mean of the 64 programs, 0.745 to 1.015; no test lost in 112 files of CPython's suite. `tests/capi/test_cycle.py` with `LEANPYTHON_GCCHECK=1` had failed once in that session (`MemoryError` at its limit of addresses); 7 runs of 7 passed here, 3 others were cut by a delay. Not explained.
 
+## 25 December, evening: known failures of the C API
+
+- **PEP 523**: a C function may evaluate the frames. The six tests of `Test_Pep523API` pass. No cost when none is set (64 programs: 0.990 to 1.009, mean 1.0002). Replacing the code of one function by C (`FuncData.vector`) was not the right place: PEP 523 asks for all frames, those of modules and generators too.
+- **`test_embed`: from 10 failures to 3**, with `_PyRuntime` (another session). Four by following `getpath.py` for `home`, `pyvenv.cfg` and `pybuilddir.txt`; one since a copy made by `code.replace` shows its specialized instructions.
+- **Decision: the hash seed of `PyConfig` is not taken** (3 tests): the interpreter would have to start later, and some forty functions be written in C.
+
 ## Decisions that still hold
 
 | Decision | Reason |
 | --- | --- |
-| The library is inside the binary | one file to install; the price is four tests of `test_embed` |
+| The library is inside the binary | one file to install |
 | Bytecode is not what runs in normal use | the tree is three to five times faster here |
 | Numbers and texts compare by value with `is` | they are Lean's values, without an address of their own |
 | All interpreters of a process share one lock | Lean's heap is common to them |
