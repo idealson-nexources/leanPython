@@ -20,3 +20,4 @@ short-grpcio | 50 | 200 | $PY -P -W ignore $H/short.py grpcio 30
 short-processes | 50 | 200 | $PY -P -W ignore $H/short.py processes 20
 short-manager | 50 | 200 | $PY -P -W ignore $H/short.py manager 30
 short-psycopg2 | 50 | 200 | $H/suites/psycopg2.sh $PY -P -W ignore $H/short.py psycopg2 40
+pool-in-threads | 50 | 100 | $PY -P $H/results/pool-in-threads.py x 60
