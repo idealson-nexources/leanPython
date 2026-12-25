@@ -21,16 +21,15 @@ def keyHash (p : USize) (v : Value) : M UInt64 := do
   | _ => hashV v
 def lookup (r : U) (k : USize) : M (Option (Nat × Value)) := do
   let v ← fromC k
-  let d ← rdDict r
-  match ← d.find (← keyHash k v) v eqv with
-  | some i => return some (i, d.entries[i]!.v)
+  match ← Dict.findIn r (← keyHash k v) v eqv with
+  | some i => return some (i, (← rdDict r).entries[i]!.v)
   | none => return none
 def lendAt (o : USize) (i : Nat) (v : Value) : BaseIO USize := lend o (2 * i + 1).toUInt64 v
 /-- What the dict has under a key whose hash is known: a `__hash__` of Python runs once a call. -/
 def foundBy (o : USize) (h : UInt64) (k : Value) : M USize := do
-  let d ← rdDict (← dictOf o)
-  match ← d.find h k eqv with
-  | some i => lendAt o i d.entries[i]!.v
+  let r ← dictOf o
+  match ← Dict.findIn r h k eqv with
+  | some i => lendAt o i (← rdDict r).entries[i]!.v
   | none => return 0
 
 /- Tables of C code, as that of the adapters of psycopg2 by type and protocol, are asked for the same keys again and again, and seldom change. An answer
@@ -129,12 +128,12 @@ initialize settleHook.set fun o r => do
     else owing.modify (·.insert o)
 def dictPut (o : USize) (r : U) (h : UInt64) (k v : Value) : M Unit := do
   dictSetH r h k v
-  if ← lends o then if let some i ← (← rdDict r).find h k eqv then settleAt o r i
+  if ← lends o then if let some i ← Dict.findIn r h k eqv then settleAt o r i
 /-- An action that may take the key out of the dict. -/
 def taking {α : Type} (o : USize) (k : Value) (act : M α) : M α := do
   if !(← lends o) then return ← act
   let r ← dictOf o
-  let i ← (← rdDict r).find (← hashV k) k eqv
+  let i ← Dict.findIn r (← hashV k) k eqv
   let x ← act
   if let some i := i then settleAt o r i
   return x
@@ -218,9 +217,9 @@ def dictDelV (o : USize) (k : Value) : M Unit := do
   let r ← dictOf o
   let key ← fromC k
   let h ← keyHash k key
-  let d ← rdDict r
-  if let some i ← d.find h key eqv then return ← lendAt o i d.entries[i]!.v
-  dictSetH r h key (← fromC v)
+  let v ← fromC v
+  if let some i ← Dict.findIn r h key eqv then return ← lendAt o i (← rdDict r).entries[i]!.v
+  modDict r (·.push h key v)
   foundBy o h key
 /-- The dict itself, whatever its class redefines. -/
 def dictIt (o : USize) : M Value := return .dict (← dictOf o)
@@ -289,7 +288,9 @@ def merge (o other : USize) (how : UInt32) : BaseIO USize := int0 do
 @[export PyDict_MergeFromSeq2] def dictMergeSeq (o seq : USize) (over : UInt32) : BaseIO USize := int0 do
   let r ← dictOf o
   let mut i := 0
-  for x in ← toArr (← fromC seq) do
+  let it ← getIter (← fromC seq)
+  repeat
+    let some x ← next? it | break
     let p ← try toArr x catch e => if ← isExc e "TypeError" then typeError s!"cannot convert dictionary update sequence element #{i} to a sequence" else throw e
     if p.size != 2 then valueError s!"dictionary update sequence element #{i} has length {p.size}; 2 is required"
     if ← (if over != 0 then pure true else return (← dictGet? (← rdDict r) p[0]!).isNone) then dictSetR r p[0]! p[1]!

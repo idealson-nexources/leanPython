@@ -485,6 +485,8 @@ def oldBuffer (p out len : USize) (flags : UInt32) : M Unit := do
   try getBuffer p v flags catch e => cfree v; throw e
   poke out (← peek (v + buf.buf))
   poke len (← peek (v + buf.len))
+  let l ← loanOf v
+  if l != 0 then if let some r := (← ((← getU (← peek (l + 8))).ref Loan).get).pin then askPlace r
   bufferRelease v
   cfree v
 @[export PyObject_AsCharBuffer] def asCharBuffer (p out len : USize) : BaseIO USize := int0 (oldBuffer p out len 0)
