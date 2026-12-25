@@ -20,7 +20,7 @@ initialize codecHook : Cell (Bool → Value → String → String → M Value) �
 def stdHandlers : List String := ["strict", "ignore", "replace", "xmlcharrefreplace", "backslashreplace", "namereplace", "surrogatepass", "surrogateescape"]
 
 /-- Lower-case name with punctuation other than dots turned into single underscores. -/
-def normEncName (e : String) : String := Id.run do
+def normEncName (e : String) : String := if e == "utf-8" then "utf_8" else if e == "utf8" then e else Id.run do
   let mut out := ""
   let mut punct := false
   for c in e.toList do

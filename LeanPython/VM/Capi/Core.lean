@@ -699,13 +699,13 @@ def readInt (p : USize) : BaseIO Int := do
   return if tag &&& 3 == 2 then -(r : Int) else r
 
 /-- Bytes per character and length of a text, whether it is ASCII. -/
-def strShape (s : String) : USize × Nat × Bool := Id.run do
-  let b := s.utf8ByteSize
-  let n := s.length
-  if b == n then return (1, n, true)
-  let mut most := 0
-  for c in s.toList do most := max most (ordC c)
-  return (if most < 0x100 then 1 else if most < 0x10000 then 2 else 4, n, false)
+@[inline] def strShape (s : String) : USize × Nat × Bool :=
+  if s.utf8ByteSize == s.length then (1, s.length, true) else (wide s, s.length, false)
+where
+  @[noinline] wide (s : String) : USize := Id.run do
+    let mut most := 0
+    for c in s.toList do most := max most (ordC c)
+    return if most < 0x100 then 1 else if most < 0x10000 then 2 else 4
 def strState (kind : USize) (ascii : Bool) : UInt32 := (kind.toUInt32 <<< 2) ||| 32 ||| ((if ascii then 64 else 0) : UInt32)
 def strBlockSize (kind : USize) (n : Nat) (ascii : Bool) : USize := (if ascii then asciiSize else compactSize) + (n + 1).toUSize * kind
 def fillStr (p : USize) (s : String) (kind : USize) (n : Nat) (ascii : Bool) : BaseIO Unit := do
@@ -963,7 +963,8 @@ def lasting (v : Value) : Option Nat := match v with
   | .tuple a => if a.isEmpty then some 0 else none
   | .bytes b => if b.size == 0 then some 1 else if b.size == 1 then some (2 + b[0]!.toNat) else none
   | .str s =>
-    if s.utf8ByteSize == 0 then some 258
+    if h : s.utf8ByteSize = 0 then some 258
+    else if s.utf8ByteSize == 1 then some (259 + (s.getUTF8Byte 0 (by simp [String.Pos.Raw.lt_iff]; omega)).toNat)
     else if s.utf8ByteSize ≤ 2 && s.length == 1 && s.front.toNat < 256 then some (259 + s.front.toNat) else none
   | _ => none
 /-- Their blocks, once made. -/
