@@ -43,7 +43,6 @@ test_pydoc\.\S*(test_mixed_case_module_names|test_synopsis_sourceless) | cpython
 test_import\.\S*test_(isolated_config|python_compat) | limit | the loader of the library in the binary is not one of CPython's
 test_unicodedata\.\S*test_(function|method)_checksum | limit | surrogates are kept as private characters
 test_genexps\. | limit | the memory of an object that ended is not given at once to the next one: `id()` does not repeat
-test_finalization\.\S*(test_legacy_resurrect|test_non_gc_resurrect) | limit | an object that its finalizer brought back is not finalized again
 test_gc\.\S*test_function_tp_clear | limit | garbage is emptied in another order than by `tp_clear`
 test_unittest\.\S*testSelectedTestNamesFunctionalTest | cpython | the suite of the run is reached through a symbolic link (CPython fails too)
 test_peg_generator\.test_c_parser | limit | the private functions of the parser (`_PyArena_*`, `_PyUnicode_ScanIdentifier`…) are not there for extensions

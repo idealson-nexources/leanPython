@@ -1285,7 +1285,8 @@ def weakGet (w : WeakData) : BaseIO (Option Value) := do
   let dead ← waitingObjs w.key
   if dead.size > 0 then
     for d in dead do
-      if let .obj _ a _ ← (d.ref Value).get then if a.raw == w.addr then return none
+      let v ← (d.ref Value).get
+      if let .obj _ a _ := (match v with | .tuple #[v] => v | v => v) then if a.raw == w.addr then return none
   let u ← revive w.addr
   match w.kind with
   | 0 =>
@@ -1659,6 +1660,8 @@ def saved (f : Gc.Found) : BaseIO (Array Value × Nat) := do
       if k == 1 then out := out.push (← Gc.valueAt a) else more := more + 1
   seen.free
   return (out, more)
+/-- Do the objects of this class take part in the collection, by the flags of its type in C, if it has one? -/
+initialize gcClass : Cell (U → BaseIO (Option Bool)) ← mkCell fun _ => pure none
 /-- Would the collector of CPython follow this object? Set by the module `gc`. -/
 initialize followHook : Cell (Value → BaseIO Bool) ← mkCell fun _ => return true
 /-- Is something kept because of `legacyClasses`? By itself, so that no value is held when it returns. -/
@@ -1720,6 +1723,24 @@ private def withFrames {α : Type} (act : BaseIO α) : BaseIO α := do
   c.set .none
   return r
 
+/-- Are the instances of this class unknown to the collector of CPython, so that nothing remembers that one was finalized? C code has to take
+`Py_TPFLAGS_HAVE_GC` away for that: the classes written in Python have it, even with empty `__slots__`. -/
+@[noinline] def unmarked (c : Value) : BaseIO Bool := do
+  let .cls r := c | return false
+  return (← (← gcClass.get) r) == some false
+/-- How many references there are to an instance that has an owner, by itself, by its content or by its guard: only to be compared. -/
+@[extern c inline "({ lean_object* v_ = #1; lean_object* p_ = lean_ctor_get(v_, 2); (size_t)(v_->m_rc + p_->m_rc + lean_ctor_get(p_, 0)->m_rc); })"]
+private opaque ownedRefs (v : @& Value) : BaseIO USize
+/-- Run finalizers on the instance `v`. If one brings it back, `after` waits for its next end: CPython finalizes again what its collector does not
+know, and calls `tp_del` each time. -/
+@[noinline] def finalizeAgain (v after : Value) (run : Value → BaseIO Unit) : BaseIO Unit := do
+  let .obj c d p := v | return
+  let g ← mkOwner (← mkU after)
+  let v := Value.obj c d (.owned g p)
+  let was ← ownedRefs v
+  run v
+  if (← ownedRefs v) == was then disarm g
+
 mutual
 /-- Deliver the consequences of objects released since the last call. -/
 partial def runPending : BaseIO Unit := do
@@ -1748,15 +1769,24 @@ partial def runPending : BaseIO Unit := do
     | .ok _ => pure ()
     | .error e => (← unraisableHook.get) e msg what
   -- every dead object is known as such before any code runs, which could meet a weak reference to it
+  let loosen (k : USize) (cbs : Array (Value × Value)) : BaseIO (Array (Value × Value)) := do
+    if !(← weakTab.get).contains k then return cbs
+    let mut cbs := cbs
+    let ws ← weakList k true
+    weakTab.modify (·.erase k)
+    for w in ws do
+      let wd ← (w.ref WeakData).get
+      (w.ref WeakData).set { wd with alive := false, cls := .none, prim := .unbound, callback := .none }
+      if !(wd.callback matches .none) then cbs := cbs.push (wd.callback, ← weakSelf wd w)
+    return cbs
+  let tell (cbs : Array (Value × Value)) : BaseIO Unit := do
+    for (f, r) in cbs do protect (do discard <| call f #[r]) "Exception ignored in: " f
+  -- a `tp_del` runs once the weak references are gone, and may bring the object back without them
+  let legacyDel (v : Value) : BaseIO Unit := do
+    if let .obj _ d _ := v then if let some g := (← rdDict d).guard then tell (← loosen g.key #[])
+    finalizeAgain v (.tuple #[v]) (← legacyEnd.get)
   let mut cbs := #[]
-  for k in keys do
-    if (← weakTab.get).contains k then
-      let ws ← weakList k true
-      weakTab.modify (·.erase k)
-      for w in ws do
-        let wd ← (w.ref WeakData).get
-        (w.ref WeakData).set { wd with alive := false, cls := .none, prim := .unbound, callback := .none }
-        if !(wd.callback matches .none) then cbs := cbs.push (wd.callback, ← weakSelf wd w)
+  for k in keys do cbs ← loosen k cbs
   -- a class of `lateClasses` frees what the other finalizers may still use
   let mut objs := objs
   if objs.size > 1 then
@@ -1771,11 +1801,17 @@ partial def runPending : BaseIO Unit := do
     | v@(.obj c d _) => do
       if let some g := (← rdDict d).guard then
         for w in (← weakTab.get)[g.key]?.getD #[] do (w.ref WeakData).modify ({ · with own := 0 })
+      let legacy ← isLegacy v
       if let some f := ← lookupMro c "__del__" then
-        protect (do discard <| call (← bind f v c) #[]) "Exception ignored in: " f
-      if ← isLegacy v then (← legacyEnd.get) v
+        let run (v : Value) : BaseIO Unit := protect (do discard <| call (← bind f v c) #[]) "Exception ignored in: " f
+        if legacy then run v
+        else if ← unmarked c then finalizeAgain v v run
+        else run v
+      if legacy then legacyDel v
+    -- brought back by its `tp_del`: `__del__` ran already
+    | .tuple #[v] => legacyDel v
     | v => protect ((← closeHook.get) v) "Exception ignored in: " v
-  for (f, r) in cbs do protect (do discard <| call f #[r]) "Exception ignored in: " f
+  tell cbs
   curPos.set savedPos
   tbDone.set savedDone
   runPending
@@ -2294,8 +2330,6 @@ def referents (v : Value) : BaseIO (Array Value) := do
 
 /-- What the `tp_traverse` of an object of C code shows, given its block. -/
 initialize blockRefs : Cell (USize → BaseIO (Array Value)) ← mkCell fun _ => pure #[]
-/-- Do the objects of this class take part in the collection, by the flags of its type in C, if it has one? -/
-initialize gcClass : Cell (U → BaseIO (Option Bool)) ← mkCell fun _ => pure none
 /-- Is this object of C followed by the collector? None: it is not one that C code gives to the collector or takes back. -/
 initialize nativeTracked : Cell (Value → BaseIO (Option Bool)) ← mkCell fun _ => pure none
 /-- The objects that C code gave to the collector. -/
