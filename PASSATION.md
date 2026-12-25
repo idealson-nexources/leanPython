@@ -29,6 +29,7 @@
 | `numba` plante au second appel d'une fonction compilée | corrigé sur une branche locale et contrôlé ; remis sur `b13c388`, à livrer après la mesure |
 | Références faibles qui retiennent certains cycles ; clés de dictionnaire avec leur propre `__eq__` ; types déclarés dans une classe à `__prepare__` | en cours d'écriture, pour la première version après la mesure |
 | Valeurs lues avant un appel à du code Python et écrites après : `enumerate` partagé par deux threads, connexion fermée pendant qu'un autre thread y lit, tampons non tenus, ensembles modifiés par leurs propres éléments (25 cas) | en cours de correction |
+| Mémoire du serveur d'Odoo pendant les tests de `website` : 2,2 Go en 45 minutes, au-delà de la limite qu'Odoo fixe ; cause inconnue | en cours de mesure, avec CPython à côté |
 | Observateurs de dictionnaires, de fonctions et de code (API C) | brouillon, jamais compilé en entier |
 | `pyvenv.cfg` à côté d'un programme qui embarque l'interpréteur | pas commencé |
 
