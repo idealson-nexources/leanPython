@@ -1,0 +1,6 @@
+file 0 ['True False 0', "(True, True, 'site')", ''] 
+-s 0 ['True False 0', "(False, True, 'site')", ''] 
+-I 0 ['True False 0', "(False, True, 'site')", ''] 
+-S 0 ['False False 1', 'None', ''] 
+-c 0 ['True False 0', "(True, True, 'site')", ''] 
+own 0 ['customized', 'True True 0', "(True, True, 'site')", ''] 
