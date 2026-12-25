@@ -8,28 +8,6 @@ namespace LeanPython.VM.Capi
 open Ffi (peek peek32 poke32 peek8 poke8 sym? usz toI int32)
 open Off
 
--- offsets in `PyCodeObject`, `PyFunctionObject`
-abbrev Off.code.co_names : USize := 32
-abbrev Off.code.co_flags : USize := 48
-abbrev Off.code.co_argcount : USize := 52
-abbrev Off.code.co_posonlyargcount : USize := 56
-abbrev Off.code.co_kwonlyargcount : USize := 60
-abbrev Off.code.co_firstlineno : USize := 68
-abbrev Off.code.co_nlocalsplus : USize := 72
-abbrev Off.code.co_nlocals : USize := 80
-abbrev Off.code.co_ncellvars : USize := 84
-abbrev Off.code.co_nfreevars : USize := 88
-abbrev Off.code.co_filename : USize := 112
-abbrev Off.code.co_name : USize := 120
-abbrev Off.code.co_qualname : USize := 128
-abbrev Off.func.func_globals : USize := 16
-abbrev Off.func.func_builtins : USize := 24
-abbrev Off.func.func_name : USize := 32
-abbrev Off.func.func_qualname : USize := 40
-abbrev Off.func.func_code : USize := 48
-abbrev Off.func.func_defaults : USize := 56
-abbrev Off.func.func_kwdefaults : USize := 64
-abbrev Off.func.func_closure : USize := 72
 /-- Size of a `PyTypeObject`. -/
 abbrev typeSize : USize := 416
 
@@ -150,9 +128,12 @@ def fillCode (v : Value) (p : USize) : M Unit := do
   n32 code.co_posonlyargcount i.nposonly
   n32 code.co_kwonlyargcount i.nkw
   n32 code.co_firstlineno i.line
-  ob code.co_filename (.str i.file)
-  ob code.co_name (.str i.name)
-  ob code.co_qualname (.str i.qual)
+  -- a block that slept still has them (`codeRest`)
+  if (← peek (p + code.co_filename)) == 0 then
+    ob code.co_filename (.str i.file)
+    ob code.co_name (.str i.name)
+    ob code.co_qualname (.str i.qual)
+  if (← peek (p + code.co_names)) != 0 then return
   if ← crowd.get then return
   let strs (a : Array String) : Value := .tuple (a.map Value.str)
   -- CPython's bytecode is made from the source of the whole module, which takes 5 to 30 ms: not because a function goes to C, where these fields are
@@ -186,11 +167,18 @@ where
     return (vars.size, cells.size, both, i.caps.size, i.names.filter (· != Compile.asksAdaptive))
 /-- The bytecode of a code object that C code may know was made: its names have the order that the instructions count on. -/
 initialize Bytecode.rawKnown.set fun v r => do
-  let p ← mirrorGet (← keyOf v)
+  let key ← keyOf v
+  let p ← mirrorAt key
   if p == 0 then return
+  let sleeps ← asleep p
+  if sleeps then
+    if (← peek (workAt p)) &&& codeRest == 0 then return
+    -- the one of a code object that ended
+    if !(← ownsSleeper (key &&& ~~~7)) then return
   let old ← peek (p + code.co_names)
   if old == 0 then return
   poke (p + code.co_names) (← toC (.tuple (r.names.map Value.str)))
+  if sleeps then return ← decRef? old
   -- C code may be looking at them
   lend.retire (← extraOf p) old
 def freeCode (p : USize) : BaseIO Unit := do
@@ -821,13 +809,20 @@ initialize
 
 def fillRuntime (v : Value) (p : USize) : M Unit := do
   let ob (o : USize) (x : Value) : M Unit := do if !(x matches .none | .unbound) then poke (p + o) (← toC x)
+  -- a block that slept still has its texts (`funcRest`), which may be others now
+  let text (o : USize) (s : String) : M Unit := do
+    let old ← peek (p + o)
+    if old != 0 then
+      if let .str t := ← getV (← peek (wordAt old)) then if t == s then return
+      decRef? old
+    poke (p + o) (← toC (.str s))
   match v with
   | .func r =>
     let d ← rdFunc r
     ob func.func_globals (← globalsOf d.globals d.builtins)
     ob func.func_builtins (← builtinsOf d.builtins)
-    ob func.func_name (.str d.name)
-    ob func.func_qualname (.str d.qual)
+    text func.func_name d.name
+    text func.func_qualname d.qual
     ob func.func_code d.code.self
     if !(d.defaultsV matches .none) then ob func.func_defaults d.defaultsV
     ob func.func_kwdefaults d.kwDefaults
@@ -853,14 +848,19 @@ def freeRuntime (v : Value) (p : USize) : BaseIO Unit := do
       decRef? (← peek (p + cellRef))
   | _ => pure ()
 initialize
-  let old ← moreFill.get
-  moreFill.set fun v pay p => do
-    old v pay p
+  for kind in [0, 2] do moreFill.also kind fun v _ p => do
     ignoring "Exception ignored in the block of: " v (fillRuntime v p)
-  let old ← moreFree.get
-  moreFree.set fun v p => do
-    old v p
-    freeRuntime v p
+  for kind in [0, 2] do moreFree.also kind freeRuntime
+  moreRest.set fun v p => do
+    match v with
+    | .func _ =>
+      for o in [func.func_globals, func.func_builtins, func.func_code, func.func_defaults, func.func_kwdefaults, func.func_closure] do
+        let q ← peek (p + o)
+        poke (p + o) 0
+        decRef? q
+      return funcRest
+    | .obj c _ (.opq _) => return if isCls c codeT then codeRest else 0
+    | _ => return 0
 
 initialize nativeCall.set fun f args kw => do
   let name : BaseIO String := return match ← (reprV f).toBaseIO with | .ok r => r | .error _ => "a function"

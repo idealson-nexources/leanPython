@@ -701,14 +701,36 @@ def readInt (p : USize) : BaseIO Int := do
   for i in [0:n] do r := r <<< 30 ||| (← peek32 (p + Off.long.ob_digit + (n - 1 - i).toUSize * 4)).toNat
   return if tag &&& 3 == 2 then -(r : Int) else r
 
+-- Texts that are not ASCII, between the UTF-8 of Lean and the characters of 1, 2 or 4 bytes of CPython. In C: one character at a time in Lean takes some
+-- hundreds of instructions. A lone surrogate is held at a private code point (`surrBase`).
+/-- Bytes for each character of such a text. -/
+@[extern c inline "({ const uint8_t* b_ = (const uint8_t*)lean_string_cstr(#1); const uint8_t* e_ = b_ + lean_string_size(#1) - 1; size_t k_ = 1; \
+  while (b_ < e_) { uint8_t c_ = *b_; if (c_ < 0xC4) b_++; else if (c_ < 0xF0) { k_ = 2; b_ += 2; } else { \
+    uint32_t x_ = (c_ & 7) << 18 | (b_[1] & 63) << 12 | (b_[2] & 63) << 6 | (b_[3] & 63); if (x_ - 0xF1800 < 0x800) { k_ = 2; b_ += 4; } else { k_ = 4; break; } } } k_; })"]
+private opaque widePrim (s : @& String) : USize
+@[noinline] def wideOf (s : String) : USize := widePrim s
+/-- Write them at `q`, with `k` bytes each. -/
+@[extern c inline "({ const uint8_t* b_ = (const uint8_t*)lean_string_cstr(#2); const uint8_t* e_ = b_ + lean_string_size(#2) - 1; size_t q_ = #1, k_ = #3; \
+  while (b_ < e_) { uint32_t x_ = *b_; if (x_ < 0x80) b_++; else if (x_ < 0xE0) { x_ = (x_ & 31) << 6 | (b_[1] & 63); b_ += 2; } \
+    else if (x_ < 0xF0) { x_ = (x_ & 15) << 12 | (b_[1] & 63) << 6 | (b_[2] & 63); b_ += 3; } \
+    else { x_ = (x_ & 7) << 18 | (b_[1] & 63) << 12 | (b_[2] & 63) << 6 | (b_[3] & 63); b_ += 4; if (x_ - 0xF1800 < 0x800) x_ = x_ - 0xF1800 + 0xD800; } \
+    if (k_ == 1) *(uint8_t*)q_ = x_; else if (k_ == 2) *(uint16_t*)q_ = x_; else *(uint32_t*)q_ = x_; q_ += k_; } lean_box(0); })"]
+private opaque putWidePrim (q : USize) (s : @& String) (k : USize) : BaseIO Unit
+@[noinline] def putWide (q : USize) (s : String) (k : USize) : BaseIO Unit := putWidePrim q s k
+/-- The text of `n` characters of `k` bytes at `q`. What is no code point becomes 0, as with `Char.ofNat`. -/
+@[extern c inline "({ size_t q_ = #1, k_ = #2, n_ = #3, z_ = 0; lean_object* r_ = 0; uint8_t* o_ = 0; \
+  for (int t_ = 0; t_ < 2; t_++) { for (size_t i_ = 0; i_ < n_; i_++) { uint32_t x_ = k_ == 1 ? ((uint8_t*)q_)[i_] : k_ == 2 ? ((uint16_t*)q_)[i_] : ((uint32_t*)q_)[i_]; \
+      if (x_ - 0xD800 < 0x800) x_ += 0xF1800 - 0xD800; else if (x_ > 0x10FFFF) x_ = 0; \
+      if (!o_) z_ += x_ < 0x80 ? 1 : x_ < 0x800 ? 2 : x_ < 0x10000 ? 3 : 4; \
+      else if (x_ < 0x80) *o_++ = x_; else if (x_ < 0x800) { *o_++ = 0xC0 | x_ >> 6; *o_++ = 0x80 | (x_ & 63); } \
+      else if (x_ < 0x10000) { *o_++ = 0xE0 | x_ >> 12; *o_++ = 0x80 | (x_ >> 6 & 63); *o_++ = 0x80 | (x_ & 63); } \
+      else { *o_++ = 0xF0 | x_ >> 18; *o_++ = 0x80 | (x_ >> 12 & 63); *o_++ = 0x80 | (x_ >> 6 & 63); *o_++ = 0x80 | (x_ & 63); } } \
+    if (!o_) { r_ = lean_alloc_string(z_ + 1, z_ + 1, n_); o_ = (uint8_t*)lean_string_cstr(r_); o_[z_] = 0; } } r_; })"]
+private opaque wideStrPrim (q k n : USize) : BaseIO String
+@[noinline] def wideStr (q k n : USize) : BaseIO String := wideStrPrim q k n
 /-- Bytes per character and length of a text, whether it is ASCII. -/
 @[inline] def strShape (s : String) : USize × Nat × Bool :=
-  if s.utf8ByteSize == s.length then (1, s.length, true) else (wide s, s.length, false)
-where
-  @[noinline] wide (s : String) : USize := Id.run do
-    let mut most := 0
-    for c in s.toList do most := max most (ordC c)
-    return if most < 0x100 then 1 else if most < 0x10000 then 2 else 4
+  if s.utf8ByteSize == s.length then (1, s.length, true) else (wideOf s, s.length, false)
 def strState (kind : USize) (ascii : Bool) : UInt32 := (kind.toUInt32 <<< 2) ||| 32 ||| ((if ascii then 64 else 0) : UInt32)
 def strBlockSize (kind : USize) (n : Nat) (ascii : Bool) : USize := (if ascii then asciiSize else compactSize) + (n + 1).toUSize * kind
 def fillStr (p : USize) (s : String) (kind : USize) (n : Nat) (ascii : Bool) : BaseIO Unit := do
@@ -716,11 +738,7 @@ def fillStr (p : USize) (s : String) (kind : USize) (n : Nat) (ascii : Bool) : B
   poke (p + Off.ascii.hash) (0 - 1)
   poke32 (p + Off.ascii.state) (strState kind ascii)
   if ascii then putBytes (p + asciiSize) s.toUTF8 else
-    let mut q := p + compactSize
-    for c in s.toList do
-      let x := ordC c
-      if kind == 1 then poke8 q x.toUInt8 else if kind == 2 then poke16 q x.toUInt16 else poke32 q x.toUInt32
-      q := q + kind
+    putWide (p + compactSize) s kind
 /-- Address of the characters of a `str` (`PyUnicode_DATA`), their size and their number. -/
 def strData (p : USize) : BaseIO (USize × USize × USize) := do
   let st ← peek32 (p + Off.ascii.state)
@@ -734,23 +752,25 @@ def readStr (p : USize) : BaseIO String := do
   if state &&& 0x60 == 0x60 then return ← asciiStrPrim (p + asciiSize) (← peek (p + Off.ascii.length))
   let (data, kind, n) ← strData p
   if state &&& 0x40 != 0 then return (String.fromUTF8? (← getBytes data n)).getD ""
-  let mut s := ""
-  let mut q := data
-  for _ in [0:n.toNat] do
-    let x ← if kind == 1 then pure (← peek8 q).toNat else if kind == 2 then pure (← peek16 q).toNat else pure (← peek32 q).toNat
-    s := s.push (chrN x)
-    q := q + kind
-  return s
+  wideStr data kind n
 
 /-- Payloads whose blocks other files know how to fill: room needed, and what fills a block given its value. -/
-initialize moreFill : Cell (Value → Value → USize → BaseIO Unit) ← mkCell fun _ _ _ => pure ()
-/-- Has a value anything for `moreFill` and `moreFree`? One question for what most blocks do not need: a kind of value that one of those hooks looks for must
-be here. -/
-def hasMore (v pay : Value) : Bool := match v with
-  | .bi .. | .meth .. | .desc .. | .func _ => true
+initialize moreFill : Cell (Array (Value → Value → USize → BaseIO Unit)) ← mkCell (Array.replicate 5 fun _ _ _ => pure ())
+/-- Which of `moreFill`, `moreFree` and `moreRest` a value is for, 5 if there is none: 0 functions in Python, 1 those in C and their descriptors, 2 what only its
+module knows (code objects, cells, dates…), 3 memoryviews, 4 weak references. Each has functions of its own: asking them all at each block costs more than most blocks. -/
+@[inline] def moreKind (v pay : Value) : Nat := match v with
+  | .func _ => 0
+  | .bi .. | .meth .. | .desc .. => 1
   | _ => match pay with
-    | .opq _ | .mview _ | .weak _ => true
-    | _ => false
+    | .opq _ => 2 | .mview _ => 3 | .weak _ => 4
+    | _ => 5
+/-- Fill what other files know of a block. -/
+def fillMore (v pay : Value) (p : USize) : BaseIO Unit := do
+  if let some f := (← moreFill.get)[moreKind v pay]? then f v pay p
+/-- One more function that fills the blocks of a kind, after those that it has. -/
+def moreFill.also (kind : Nat) (f : Value → Value → USize → BaseIO Unit) : BaseIO Unit := do
+  let old := (← moreFill.get)[kind]!
+  moreFill.modify (·.set! kind fun v pay p => do old v pay p; f v pay p)
 /-- Completes the block of a class: its slots. -/
 initialize fillType : Cell (Value → USize → BaseIO Unit) ← mkCell fun _ _ => pure ()
 
@@ -798,6 +818,36 @@ initialize symbolOf : Cell (Std.HashMap USize String) ← mkCell {}
 initialize framePool : Cell (Std.HashMap USize USize) ← mkCell {}
 /-- The block of an object of this type ends: its address may be the one of something else later. -/
 def frameGone (p ty : USize) : BaseIO Unit := do if ty == frameTyP () then framePool.modify (·.erase p)
+-- offsets in `PyCodeObject`, `PyFunctionObject`
+abbrev Off.code.co_names : USize := 32
+abbrev Off.code.co_flags : USize := 48
+abbrev Off.code.co_argcount : USize := 52
+abbrev Off.code.co_posonlyargcount : USize := 56
+abbrev Off.code.co_kwonlyargcount : USize := 60
+abbrev Off.code.co_firstlineno : USize := 68
+abbrev Off.code.co_nlocalsplus : USize := 72
+abbrev Off.code.co_nlocals : USize := 80
+abbrev Off.code.co_ncellvars : USize := 84
+abbrev Off.code.co_nfreevars : USize := 88
+abbrev Off.code.co_filename : USize := 112
+abbrev Off.code.co_name : USize := 120
+abbrev Off.code.co_qualname : USize := 128
+abbrev Off.func.func_globals : USize := 16
+abbrev Off.func.func_builtins : USize := 24
+abbrev Off.func.func_name : USize := 32
+abbrev Off.func.func_qualname : USize := 40
+abbrev Off.func.func_code : USize := 48
+abbrev Off.func.func_defaults : USize := 56
+abbrev Off.func.func_kwdefaults : USize := 64
+abbrev Off.func.func_closure : USize := 72
+/-- In the word of the sleeping block of a code object: it still owns its texts, which never change; of a function in Python: its two names, compared when
+it wakes. C code that calls functions in Python gives them back each time, and to fill these blocks again was most of the price of such a call. Nothing else
+is kept that way: these texts hold nothing. -/
+def codeRest : USize := (1 : USize) <<< 27
+def funcRest : USize := (1 : USize) <<< 28
+def restFields (w : USize) : List USize :=
+  if w &&& codeRest != 0 then [Off.code.co_filename, Off.code.co_name, Off.code.co_qualname, Off.code.co_names]
+  else if w &&& funcRest != 0 then [Off.func.func_name, Off.func.func_qualname] else []
 /-- In the word of a sleeping block: it still has what C reads in it without a function (`staysFull`), and owns the object at 24, that at 32. -/
 def fullBit : USize := (1 : USize) <<< 24
 def held24 : USize := (1 : USize) <<< 25
@@ -811,6 +861,9 @@ def emptySleeper (p w : USize) : BaseIO Unit := do
     if w &&& held32 != 0 then
       let q ← peek (p + 32)
       lateRefs.modify (·.push q)
+  for o in restFields w do
+    let q ← peek (p + o)
+    if q != 0 then lateRefs.modify (·.push q)
 /-- Takes charge of the block of an object that ended if C code is still to be told of that (`Observe.lean`). -/
 initialize lastHolder : Cell (Option (USize → BaseIO Bool)) ← mkCell none
 /-- Free a sleeping block, unless C has a reference to it that it took by itself: what uses that one will raise. -/
@@ -1154,7 +1207,7 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
   | .meth s f _ => if !(f matches .bi ..) then poke (p + Off.meth.im_func) (← partC f); poke (p + Off.meth.im_self) (← partC s)
   | .exc r => fillExc p r
   | _ => pure ()
-  if hasMore v pay then (← moreFill.get) v pay p
+  fillMore v pay p
   return p
 
 /-- The fields of an exception that C code reads directly. -/
@@ -2324,7 +2377,12 @@ def ownedFields (fl : USize) (v : Value) : List USize :=
   | .dview .. | .mproxy _ => [16]
   | _ => []
 /-- The same for the blocks that other files fill. -/
-initialize moreFree : Cell (Value → USize → BaseIO Unit) ← mkCell fun _ _ => pure ()
+initialize moreFree : Cell (Array (Value → USize → BaseIO Unit)) ← mkCell (Array.replicate 5 fun _ _ => pure ())
+def moreFree.also (kind : Nat) (f : Value → USize → BaseIO Unit) : BaseIO Unit := do
+  let old := (← moreFree.get)[kind]!
+  moreFree.modify (·.set! kind fun v p => do old v p; f v p)
+/-- For the block of a value of kind 0 or 2 (`moreKind`) that goes to sleep: `codeRest`, `funcRest` once it has given back all but `restFields`, or 0 with nothing done. -/
+initialize moreRest : Cell (Value → USize → BaseIO USize) ← mkCell fun _ _ => pure 0
 
 /-- Is the value of this word, and the list or tuple in it, held by nobody else? Also true of the word 0. -/
 @[extern c inline "({ lean_object* v_ = (lean_object*)#1; int a_ = v_ ? v_->m_rc : 1; int b_ = !v_ ? 1 : lean_ctor_num_objs(v_) == 1 && !lean_is_scalar(lean_ctor_get(v_, 0)) ? lean_ctor_get(v_, 0)->m_rc : 0; \
@@ -2428,6 +2486,8 @@ def endType (p : USize) : BaseIO Unit := do
     if r != 0 then if !(← alone w) then lookSoon.modify (·.push r)
   let v ← if w == 0 then pure Value.none else getV w
   if w == 0 then if ← viewOf ty then decRef? (← peek (p + 16))
+  let kind := moreKind v v.prim
+  let rest ← if sleeps then if kind == 0 || kind == 2 then (← moreRest.get) v p else pure 0 else pure 0
   if fl &&& fTuple != 0 then
     for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (p + Off.tuple.ob_item + i.toUSize * 8))
   else if fl &&& (fList ||| fDict) != 0 || (v.prim matches .set _ | .bytearray _) then
@@ -2457,7 +2517,7 @@ def endType (p : USize) : BaseIO Unit := do
       if d != 0 then discard <| callRaw (← symAddr "PyObject_Free") d
   else
     for o in ownedFields fl v do decRef? (← peek (p + o))
-    if hasMore v v.prim then (← moreFree.get) v p
+    if rest == 0 then if let some f := (← moreFree.get)[kind]? then f v p
   -- what it lent goes with it; for objects with attributes these are at this place instead
   if fl &&& fAttrs == 0 && fl &&& (fMirror ||| fPayload) != 0 then
     let x ← peek (extraAt p)
@@ -2476,10 +2536,10 @@ def endType (p : USize) : BaseIO Unit := do
     poke (wordAt p) 0
     poke (extraAt p) 0
     -- all but the fields from 16 to 40 of what stays full
-    if bits == 0 then wipe p (← roomOf p) else wipe (p + 32) ((← roomOf p) - 32)
+    if rest == 0 then if bits == 0 then wipe p (← roomOf p) else wipe (p + 32) ((← roomOf p) - 32)
     poke p 1
     poke (extraAt p) w
-    poke (workAt p) (sleepBit ||| bits ||| sleepKind v ||| (← shapeAt w))
+    poke (workAt p) (sleepBit ||| bits ||| rest ||| sleepKind v ||| (← shapeAt w))
     mirrorSet key p
     markCell (key &&& ~~~7) 4 0
     numAsleep.modify (· + 1)
@@ -2491,6 +2551,7 @@ def endType (p : USize) : BaseIO Unit := do
   if bits != 0 then
     if bits &&& held24 != 0 then decRef? (← peek (p + 24))
     if bits &&& held32 != 0 then decRef? (← peek (p + 32))
+  for o in restFields rest do decRef? (← peek (p + o))
   -- it left the table before all this, and another block may have its place there
   poke (keyAt p) 0
   blockFree p

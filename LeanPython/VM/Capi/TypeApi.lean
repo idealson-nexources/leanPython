@@ -782,14 +782,9 @@ def freeFunction (v : Value) (p : USize) : BaseIO Unit := do
   | .bi .. | .desc .. => decRef? (← peek (p + 24))
   | _ => pure ()
 initialize
-  let old ← moreFill.get
-  moreFill.set fun v pay p => do
-    old v pay p
+  moreFill.also 1 fun v _ p => do
     ignoring "Exception ignored in the block of: " v (fillFunction v p)
-  let old ← moreFree.get
-  moreFree.set fun v p => do
-    old v p
-    freeFunction v p
+  moreFree.also 1 freeFunction
 
 -- ============================================================
 -- Calls

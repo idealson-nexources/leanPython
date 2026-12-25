@@ -542,11 +542,7 @@ def fillNative (p item : USize) (v : Value) : M Unit := do
       poke (p + Off.compact.utf8) d
       poke (p + Off.compact.utf8_length) n.toUSize
     else
-      let mut q := d
-      for c in s.toList do
-        let x := ordC c
-        if kind == 1 then poke8 q x.toUInt8 else if kind == 2 then poke16 q x.toUInt16 else poke32 q x.toUInt32
-        q := q + kind
+      putWide d s kind
   | _ => pure ()
 
 /-- An instance of a class with C code in its bases is made by `tp_alloc`; its payload stands before the block. -/
@@ -578,8 +574,8 @@ def newNative (c prim : Value) : M (Option Value) := do
   | .fset r => poke (p + Off.set.used) (← rdSet r).used.toUSize
   | .weak r =>
     (r.ref WeakData).modify ({ · with selfNative := p })
-    (← moreFill.get) v prim p
-  | .opq _ => (← moreFill.get) v prim p
+    fillMore v prim p
+  | .opq _ => fillMore v prim p
   | _ => pure ()
   return some v
 where
