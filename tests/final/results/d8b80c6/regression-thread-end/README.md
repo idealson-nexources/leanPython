@@ -1,6 +1,6 @@
 # A thread that ends gives its heap back twice: rare crash, new since eb7f222
 
-`gcc -shared -fPIC -O1 late.c -o late.so -ldl; LD_PRELOAD=$PWD/late.so leanPython ends2.py 3 1`
+`ends.py`, `ends2.py` and `late.c` are in `tests/final/threads/`: `gcc -shared -fPIC -O1 late.c -o late.so -ldl; LD_PRELOAD=$PWD/late.so leanPython ends2.py 3 1`
 
 | 30 runs of 3 s with `late.so`, crashes (SIGSEGV) | `ends.py` | `ends2.py` |
 |---|---|---|
