@@ -1,0 +1,2 @@
+greenlet status 1 628 s: FAILED (failures=2, skipped=7)   expected: 172 run, 1 fails: the main greenlet of a finished thread is kept; a second, test_untracked_memory_doesnt_increase_unfinished_thread_dealloc_in_main, fails or passes by chance (PACKAGES.md)
+gevent status 0 176 s: 132 files of 135 as CPython   expected: as CPython: suites/gevent.txt, but test__socket.test_sendall_timeout, slower than its limit of 0.2 s; in some passes two more tests find a greenlet that an earlier test holds; test__core_timer failed with CPython only

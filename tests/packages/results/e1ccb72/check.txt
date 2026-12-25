@@ -1,0 +1,39 @@
+
+
+== 16:52:21 c-dict-tuple
+instance 0 0 0 0 0 0 0 0
+class 0 100 100 100 100 100 100 100
+function 0 0 0 0 0 0 0 0
+== 16:52:21 uvloop-cell
+cell 0 ok
+cell 0 ok
+cell 0 ok
+== 16:52:22 gevent-hub.sh x5
+0 OK
+0 OK
+0 OK
+0 OK
+0 OK
+== 16:52:28 pip lxml gevent numpy
+logs: /home/user/leanPython/.lake/f-e1ccb72/pip
+ok     lxml (wheel, pip 1 s, program 1 s) lxml-6.2.1
+ok     gevent (wheel, pip 2 s, program 15 s) gevent-26.9.0 greenlet-3.5.6 zope.event-6.2 zope.interface-8.7
+ok     numpy (wheel, pip 2 s, program 1 s) numpy-2.5.5
+No broken requirements found.
+== 16:52:53 test__hub.py x5, gevent, collect
+hub 0 Ran 18 tests in 2.423s OK
+hub 0 Ran 18 tests in 2.454s OK
+hub 0 Ran 18 tests in 2.489s OK
+hub 0 Ran 18 tests in 2.604s OK
+hub 0 Ran 18 tests in 2.459s OK
+gevent: 133 of 135 as CPython
+< test__core_timer 1 Ran 4 tests FAILED (failures=1)
+> test__core_timer 0 Ran 4 tests OK
+< test__socket 0 Ran 26 tests OK (skipped=3)
+> test__socket 1 Ran 26 tests FAILED (failures=1, skipped=3)
+120 rounds, gc.collect() never MB: [82, 129, 113, 115, 115, 115, 115, 113, 115, 115, 115, 115]
+120 rounds, gc.collect() every 1 MB: [80, 80, 81, 81, 81, 81, 81, 81, 81, 81, 81, 81]
+== 16:55:44 uvloop x2
+suite-uvloop | 2 | 2700 | mkdir u && cp -r $S/x-uvloop/tests u/ && cd u && $PY -m unittest -v $(cd tests; ls test_*.py | sed 's/\.py//; s/^/tests./' | grep -v "cython\|sourcecode")
+suite-uvloop | 2 of 2 | as most | 108 to 108 s | status 1; Ran 532 tests skipped=38; (failures=1, errors=2, skipped=38); test_call_at (tests.test_base.TestBaseUV.test_call_at); test_create_datagram_endpoint_ipv6_family (tests.test_udp.Test_AIO_UDP.test_create_datagram_endpoint_ipv6_family); test_create_datagram_endpoint_ipv6_family (tests.test_udp.Test_UV_UDP.test_create_datagram_endpoint_ipv6_fam
+== 16:59:21 CHECKED

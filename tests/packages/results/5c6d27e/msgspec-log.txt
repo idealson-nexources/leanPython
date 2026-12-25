@@ -1,0 +1,99 @@
+== 15:38:34 build
+c9c3b39 8a0b4b94bb6a23751074aa8f4378fc8458de4b9c45e679efe5e3a96765a77fc0
+5c6d27e 6b8f01f8450fc561fd161078aa4d35db137bfb6e72e1f8d59a9c70a1638a0c7d
+== 15:50:16 msgspec
+
+0.18.6 cpython 0.18.6 b'{"type":"b","x":1,"y":"\xc3\xa9","z":[1.5]}' True True ('x', 'y', 'z') True ['x', 'y', 'z']
+
+0.18.6 ours 0.18.6 b'{"type":"b","x":1,"y":"\xc3\xa9","z":[1.5]}' True True ('x', 'y', 'z') True ['x', 'y', 'z']
+
+0.19.0 cpython 0.19.0 b'{"type":"b","x":1,"y":"\xc3\xa9","z":[1.5]}' True True ('x', 'y', 'z') True ['x', 'y', 'z']
+
+0.19.0 ours 0.19.0 b'{"type":"b","x":1,"y":"\xc3\xa9","z":[1.5]}' True True ('x', 'y', 'z') True ['x', 'y', 'z']
+
+0.20.0 cpython 0.20.0 b'{"type":"b","x":1,"y":"\xc3\xa9","z":[1.5]}' True True ('x', 'y', 'z') True ['x', 'y', 'z']
+0.20.0 cpython status 1 6144 passed, 51 skipped, 2 errors in 5.48s
+
+0.20.0 ours 0.20.0 b'{"type":"b","x":1,"y":"\xc3\xa9","z":[1.5]}' True True ('x', 'y', 'z') True ['x', 'y', 'z']
+0.20.0 ours status 1 14 failed, 6130 passed, 51 skipped, 2 errors in 28.34s
+2a3,16
+> FAILED tests/unit/test_json.py::TestDict::test_decode_dict_string_cache[33]
+> FAILED tests/unit/test_json.py::TestDict::test_decode_dict_string_cache_ascii_only
+> FAILED tests/unit/test_json.py::TestStruct::test_decode_struct
+> FAILED tests/unit/test_msgpack.py::TestDecoderMisc::test_decode_dict_string_cache[False-33]
+> FAILED tests/unit/test_msgpack.py::TestDecoderMisc::test_decode_dict_string_cache[True-33]
+> FAILED tests/unit/test_msgpack.py::TestDecoderMisc::test_decode_dict_string_cache_ascii_only
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_decode_memoryview_zerocopy[memoryview]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[1]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[255]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[256]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[31]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[32]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[65535]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[65536]
+
+0.21.1 cpython 0.21.1 b'{"type":"b","x":1,"y":"\xc3\xa9","z":[1.5]}' True True ('x', 'y', 'z') True ['x', 'y', 'z']
+0.21.1 cpython status 1 6160 passed, 51 skipped, 2 errors in 5.50s
+
+0.21.1 ours 0.21.1 b'{"type":"b","x":1,"y":"\xc3\xa9","z":[1.5]}' True True ('x', 'y', 'z') True ['x', 'y', 'z']
+0.21.1 ours status 1 14 failed, 6146 passed, 51 skipped, 2 errors in 28.64s
+2a3,16
+> FAILED tests/unit/test_json.py::TestDict::test_decode_dict_string_cache[33]
+> FAILED tests/unit/test_json.py::TestDict::test_decode_dict_string_cache_ascii_only
+> FAILED tests/unit/test_json.py::TestStruct::test_decode_struct
+> FAILED tests/unit/test_msgpack.py::TestDecoderMisc::test_decode_dict_string_cache[False-33]
+> FAILED tests/unit/test_msgpack.py::TestDecoderMisc::test_decode_dict_string_cache[True-33]
+> FAILED tests/unit/test_msgpack.py::TestDecoderMisc::test_decode_dict_string_cache_ascii_only
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_decode_memoryview_zerocopy[memoryview]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[1]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[255]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[256]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[31]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[32]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[65535]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[65536]
+
+0.22.0 cpython 0.22.0 b'{"type":"b","x":1,"y":"\xc3\xa9","z":[1.5]}' True True ('x', 'y', 'z') True ['x', 'y', 'z']
+0.22.0 cpython status 1 6454 passed, 146 skipped, 2 errors in 6.23s
+
+0.22.0 ours 0.22.0 b'{"type":"b","x":1,"y":"\xc3\xa9","z":[1.5]}' True True ('x', 'y', 'z') True ['x', 'y', 'z']
+0.22.0 ours status 1 14 failed, 6440 passed, 146 skipped, 2 errors in 33.80s
+2a3,16
+> FAILED tests/unit/test_json.py::TestDict::test_decode_dict_string_cache[33]
+> FAILED tests/unit/test_json.py::TestDict::test_decode_dict_string_cache_ascii_only
+> FAILED tests/unit/test_json.py::TestStruct::test_decode_struct
+> FAILED tests/unit/test_msgpack.py::TestDecoderMisc::test_decode_dict_string_cache[False-33]
+> FAILED tests/unit/test_msgpack.py::TestDecoderMisc::test_decode_dict_string_cache[True-33]
+> FAILED tests/unit/test_msgpack.py::TestDecoderMisc::test_decode_dict_string_cache_ascii_only
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_decode_memoryview_zerocopy[memoryview]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[1]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[255]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[256]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[31]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[32]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[65535]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[65536]
+
+0.23.0 cpython 0.23.0 b'{"type":"b","x":1,"y":"\xc3\xa9","z":[1.5]}' True True ('x', 'y', 'z') True ['x', 'y', 'z']
+0.23.0 cpython status 1 7469 passed, 172 skipped, 2 errors in 8.41s
+
+0.23.0 ours 0.23.0 b'{"type":"b","x":1,"y":"\xc3\xa9","z":[1.5]}' True True ('x', 'y', 'z') True ['x', 'y', 'z']
+0.23.0 ours status 1 17 failed, 7452 passed, 172 skipped, 2 errors in 39.12s
+2a3,19
+> FAILED tests/unit/test_common.py::TestTypedDict::test_failed_recursive_type_releases_field_types
+> FAILED tests/unit/test_json.py::TestDict::test_decode_dict_string_cache[33]
+> FAILED tests/unit/test_json.py::TestDict::test_decode_dict_string_cache_ascii_only
+> FAILED tests/unit/test_json.py::TestEncoderMisc::test_encode_into_offset
+> FAILED tests/unit/test_json.py::TestStruct::test_decode_struct
+> FAILED tests/unit/test_msgpack.py::TestDecoderMisc::test_decode_dict_string_cache[False-33]
+> FAILED tests/unit/test_msgpack.py::TestDecoderMisc::test_decode_dict_string_cache[True-33]
+> FAILED tests/unit/test_msgpack.py::TestDecoderMisc::test_decode_dict_string_cache_ascii_only
+> FAILED tests/unit/test_msgpack.py::TestEncoderMisc::test_encode_into_offset
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_decode_memoryview_zerocopy[memoryview]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[1]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[255]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[256]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[31]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[32]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[65535]
+> FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_vartuple_lengths[65536]
