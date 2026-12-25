@@ -9,10 +9,12 @@ export PYTHONUNBUFFERED=1
 CONFIG=${1:?python3.12-config}
 lib=$("$CONFIG" --prefix)/lib tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 if [ "$2" = static ]; then
+  [ "$(uname)" = Darwin ] && { echo "no static library on macOS"; exit 1; }
   # extension modules find the C API in the program
   libs="$("$CONFIG" --configdir)/libpython3.12.a -Wl,--export-dynamic-symbol=Py* -Wl,--export-dynamic-symbol=_Py* -Wl,--gc-sections -lpthread -ldl -lm"
 else
-  libs="$("$CONFIG" --ldflags --embed) -Wl,-rpath,$lib -Wl,--allow-shlib-undefined"
+  libs="$("$CONFIG" --ldflags --embed) -Wl,-rpath,$lib"
+  [ "$(uname)" = Darwin ] || libs="$libs -Wl,--allow-shlib-undefined"
 fi
 gcc $("$CONFIG" --includes) embed.c -o "$tmp/embed" $libs || exit 1
 run() { echo "== $*"; (cd /; "$tmp/embed" "$@") 2>&1; echo "= $?"; }

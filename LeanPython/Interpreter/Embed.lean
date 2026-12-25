@@ -28,13 +28,13 @@ private def ok (st : USize) : BaseIO USize := setStatus st 0 0 0 0
 private def exits (st : USize) (code : UInt32) : BaseIO USize := setStatus st 2 0 0 code
 private def errs (st : USize) (f msg : String) : BaseIO USize := do setStatus st 1 (← text f) (← text msg) 0
 
--- a structure of this size is passed on the stack, after the six arguments that would be in registers
 private def die (type func msg code : USize) : BaseIO Unit := do
   if type.toUInt32 == 1 then
     let f ← if func == 0 then pure "" else do pure ((← cstr func) ++ ": ")
     discard <| (IO.eprint s!"Fatal Python error: {f}{← if msg == 0 then pure "<message not set>" else cstr msg}\nPython runtime state: {if ← running.get then "initialized" else "core initialized"}\n").toBaseIO
   discard <| Ffi.c? "exit" #[.i (if type.toUInt32 == 1 then 1 else code.toUInt32.toNat)]
-@[export Py_ExitStatusException] def exitStatus (_a _b _c _d _e _f type func msg code : USize) : BaseIO Unit := die type func msg code
+@[export Py_ExitStatusException] def exitStatus (p _b _c _d _e _f type func msg code : USize) : BaseIO Unit := do
+  die (← ofStruct p type 0) (← ofStruct p func 1) (← ofStruct p msg 2) (← ofStruct p code 3)
 
 -- ============================================================
 -- Wide strings and lists of them: { Py_ssize_t length; wchar_t **items }
@@ -59,12 +59,12 @@ private def listSet (l : USize) (a : Array String) : BaseIO Unit := do
   for h : i in [0:a.size] do poke (items + i.toUSize * 8) (← wideDup a[i])
   poke l a.size.toUSize
   poke (l + 8) items
-@[export PyWideStringList_Insert] def listInsert (st l index item : USize) : BaseIO USize := do
+@[export PyLean_st_PyWideStringList_Insert] def listInsert (st l index item : USize) : BaseIO USize := do
   if Ffi.toI index < 0 then return ← errs st "PyWideStringList_Insert" "PyWideStringList_Insert index must be >= 0"
   let a ← listAt l
   listSet l (a.insertIdx! (min index.toNat a.size) (← wideAt item))
   ok st
-@[export PyWideStringList_Append] def listAppend (st l item : USize) : BaseIO USize := do
+@[export PyLean_st_PyWideStringList_Append] def listAppend (st l item : USize) : BaseIO USize := do
   listSet l ((← listAt l).push (← wideAt item))
   ok st
 
@@ -151,11 +151,11 @@ private def readStruct (p : USize) : BaseIO CfgTable :=
     else if size == 8 && f != "hash_seed" then setStr p f none
   setInt p "module_search_paths_set" 0
 
-@[export PyConfig_SetString] def configSetString (st _config place s : USize) : BaseIO USize := do
+@[export PyLean_st_PyConfig_SetString] def configSetString (st _config place s : USize) : BaseIO USize := do
   cfree (← peek place)
   poke place (← if s == 0 then pure 0 else rawWcsdup s)
   ok st
-@[export PyConfig_SetBytesString] def configSetBytes (st _config place s : USize) : BaseIO USize := do
+@[export PyLean_st_PyConfig_SetBytesString] def configSetBytes (st _config place s : USize) : BaseIO USize := do
   cfree (← peek place)
   poke place (← if s == 0 then pure 0 else decodeLocale s 0)
   ok st
@@ -166,13 +166,13 @@ private def textsAt (n : USize) (items : USize) (wide : Bool) : BaseIO (Array St
     out := out.push (← if wide then wideAt p else cstr p)
   return out
 private def small (n : USize) : USize := n.toUInt32.toUSize
-@[export PyConfig_SetArgv] def configSetArgv (st config argc argv : USize) : BaseIO USize := do
+@[export PyLean_st_PyConfig_SetArgv] def configSetArgv (st config argc argv : USize) : BaseIO USize := do
   listSet (config + off "argv") (← textsAt (small argc) argv true)
   ok st
-@[export PyConfig_SetBytesArgv] def configSetBytesArgv (st config argc argv : USize) : BaseIO USize := do
+@[export PyLean_st_PyConfig_SetBytesArgv] def configSetBytesArgv (st config argc argv : USize) : BaseIO USize := do
   listSet (config + off "argv") (← textsAt (small argc) argv false)
   ok st
-@[export PyConfig_SetWideStringList] def configSetList (st _config list n items : USize) : BaseIO USize := do
+@[export PyLean_st_PyConfig_SetWideStringList] def configSetList (st _config list n items : USize) : BaseIO USize := do
   listSet list (← textsAt n items true)
   ok st
 
@@ -248,11 +248,11 @@ private def preFrom (config : USize) : BaseIO Unit := do
     if n != -1 then poke32 (p + (preFields.idxOf f).toUSize * 4) (Ffi.usz n).toUInt32
   preRead p
   cfree p
-@[export Py_PreInitialize] def preInitialize (st p : USize) : BaseIO USize := do
+@[export PyLean_st_Py_PreInitialize] def preInitialize (st p : USize) : BaseIO USize := do
   if p == 0 then return ← errs st "_Py_PreInitializeFromPyArgv" "preinitialization config is NULL"
   preRead p; ok st
-@[export Py_PreInitializeFromBytesArgs] def preInitializeBytes (st p _argc _argv : USize) : BaseIO USize := preInitialize st p
-@[export Py_PreInitializeFromArgs] def preInitializeArgs (st p _argc _argv : USize) : BaseIO USize := preInitialize st p
+@[export PyLean_st_Py_PreInitializeFromBytesArgs] def preInitializeBytes (st p _argc _argv : USize) : BaseIO USize := preInitialize st p
+@[export PyLean_st_Py_PreInitializeFromArgs] def preInitializeArgs (st p _argc _argv : USize) : BaseIO USize := preInitialize st p
 
 -- ============================================================
 -- Start
@@ -377,14 +377,14 @@ private def withConfig (st p : USize) (f : String) (act : Config → Program →
   match r with
   | .ok r => return r
   | .error e => errs st f e.toString
-@[export PyConfig_Read] def configReadAll (st p : USize) : BaseIO USize := withConfig st p "PyConfig_Read" fun cf _ => do
+@[export PyLean_st_PyConfig_Read] def configReadAll (st p : USize) : BaseIO USize := withConfig st p "PyConfig_Read" fun cf _ => do
   match ← Cli.settle (← IO.appPath).toString cf with
   | .error e => return some ((e.splitOn "\nPython runtime").head!)
   | .ok cf =>
     -- the paths are found when the interpreter starts
     writeTable p (← tableOf cf {}) ("module_search_paths_set" :: "_is_python_build" :: placeFields)
     return none
-@[export Py_InitializeFromConfig] def initializeFromConfig (st p : USize) : BaseIO USize := do
+@[export PyLean_st_Py_InitializeFromConfig] def initializeFromConfig (st p : USize) : BaseIO USize := do
   if p == 0 then return ← errs st "Py_InitializeFromConfig" "initialization config is NULL"
   if ← running.get then return ← ok st
   withConfig st p "Py_InitializeFromConfig" fun cf prog => startUp cf prog
@@ -402,7 +402,7 @@ private def withConfig (st p : USize) (f : String) (act : Config → Program →
 @[export Py_Initialize] def initialize_ : BaseIO Unit := initializeEx 1
 
 /-- The second part, after `_init_main = 0`. -/
-@[export PyLean_Py_InitializeMain] def initializeMain (st : USize) : BaseIO USize := do
+@[export PyLean_st__Py_InitializeMain] def initializeMain (st : USize) : BaseIO USize := do
   if (← core.get).isNone then
     return ← if ← running.get then ok st else errs st "_Py_InitializeMain" "runtime core not initialized"
   core.set none
@@ -482,6 +482,7 @@ private def mainWith (args : Array String) : BaseIO UInt32 := do
   let bad ← finalizeEx
   return if bad != 0 then 120 else if n < 0 then 1 else 0
 
-underscored embedNames "_PyInterpreterState_GetConfigCopy _PyInterpreterState_SetConfig _PyConfig_InitCompatConfig _PyPreConfig_InitCompatConfig _Py_SetProgramFullPath _Py_IsCoreInitialized _Py_InitializeMain"
+underscored embedNames "_PyInterpreterState_GetConfigCopy _PyInterpreterState_SetConfig _PyConfig_InitCompatConfig _PyPreConfig_InitCompatConfig _Py_SetProgramFullPath _Py_IsCoreInitialized"
+returnsStatus embedStatuses "PyWideStringList_Insert PyWideStringList_Append PyConfig_SetString PyConfig_SetBytesString PyConfig_SetArgv PyConfig_SetBytesArgv PyConfig_SetWideStringList Py_PreInitialize Py_PreInitializeFromBytesArgs Py_PreInitializeFromArgs PyConfig_Read Py_InitializeFromConfig _Py_InitializeMain"
 
 end LeanPython.Embed

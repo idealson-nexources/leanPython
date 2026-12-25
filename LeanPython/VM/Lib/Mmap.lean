@@ -67,18 +67,18 @@ def newMap (cls : Value) (a : Array Value) : M Value := do
   let mut size := size
   if fd != -1 then
     let st ← room 144
-    if (← ci "fstat" #[.i fd, .b st]) == 0 && u32 st 24 &&& 0xF000 == 0x8000 then
-      let len := i64 st 48
+    if (← ci "fstat" #[.i fd, .b st]) == 0 && (if isMac then getN st 4 2 else u32 st 24) &&& 0xF000 == 0x8000 then
+      let len := i64 st (plat 48 96)
       if size == 0 then
         if len == 0 then valueError "cannot mmap an empty file"
         if offset ≥ len then valueError "mmap offset is greater than file size"
         size := len - offset
       else if offset > len || len - offset < size then valueError "mmap length is greater than file size"
   let own ← if fd == -1 then pure (-1) else do
-    let n ← ci "fcntl" #[.i fd, .i 1030, .i 0]
+    let n ← ci "fcntl" #[.i fd, .i (plat 1030 67), .i 0]
     if n == -1 then osErr
     pure n
-  let p ← c "mmap" #[.null, .i size, .i prot, .i (if fd == -1 then (flags.toNat ||| 32 : Nat) else flags), .i fd, .i offset]
+  let p ← c "mmap" #[.null, .i size, .i prot, .i (if fd == -1 then (flags.toNat ||| plat 32 0x1000 : Nat) else flags), .i fd, .i offset]
   if p == -1 then
     let e ← errno
     if own ≥ 0 then discard <| c? "close" #[.i own]
@@ -117,7 +117,7 @@ def initMmap : BaseIO Unit := do
     let (_, m) ← openMap v
     let st ← room 144
     discard <| sys "fstat" #[.i m.fd, .b st]
-    return .int (i64 st 48)
+    return .int (i64 st (plat 48 96))
   regS mmapT "read_byte" "" fun v _ => do
     let (c, m) ← openMap v
     if m.pos ≥ m.size then valueError "read byte out of range"
@@ -167,6 +167,7 @@ def initMmap : BaseIO Unit := do
     if ← exported m.key then raise "BufferError" "mmap can't resize with extant buffers exported."
     if m.access == 1 || m.access == 3 then typeError "mmap can't resize a readonly or copy-on-write memory map."
     if n < 0 || n + m.offset > 0x7FFFFFFFFFFFFFFF then valueError "new size out of range"
+    if isMac then raise "SystemError" "mmap: resizing not available--no mremap()"
     if m.fd != -1 then if (← ci "ftruncate" #[.i m.fd, .i (m.offset + n)]) == -1 then osErr
     let p ← Ffi.c "mremap" #[.p m.addr, .i m.size, .i n, .i 1]
     if p == -1 then osErr
@@ -179,7 +180,7 @@ def initMmap : BaseIO Unit := do
     discard <| openMap v
     if n < 0 || o < 0 || m.size - o < n then valueError "flush values out of range"
     if m.access == 1 || m.access == 3 then return .none
-    sys0 "msync" #[.p (m.addr + usz o), .i n, .i 4]
+    sys0 "msync" #[.p (m.addr + usz o), .i n, .i (plat 4 0x10)]
   regS mmapT "seek" "pos, whence=, /" fun v a => do
     let (c, m) ← openMap v
     let d ← ssize a[0]!
@@ -285,6 +286,19 @@ def cName (v : Value) (fn arg : String) : M ByteArray := do
   let .str s := v.prim | typeError s!"{fn}() argument {arg} must be str, not {← typeName v}"
   noNul (← fsEncode s)
 
+/-- `sem_timedwait`, which macOS lacks: it is tried again and again, less and less often. -/
+partial def semTimedWait (h : USize) (stop : Int) (us : Int := 0) : M Int := do
+  if !isMac then return ← blockingInt "sem_timedwait" #[.p h, .b (struct [(stop / 1000000000, 8), (stop % 1000000000, 8)])]
+  let r ← ci "sem_trywait" #[.p h]
+  if r == 0 || (← errno) != 35 then return r
+  let left := (stop - (← clockNs 0)) / 1000
+  if left ≤ 0 then
+    discard <| errnoOp 1 60
+    return -1
+  let us := min left (min (us + 1000) 20000)
+  if (← blockingInt "usleep" #[.i us]) != 0 then return -1
+  semTimedWait h stop us
+
 partial def semAcquire (v : Value) (block : Bool) (timeout : Value) : M Value := do
   let c ← payload Sem v
   let s ← c.get
@@ -296,23 +310,24 @@ partial def semAcquire (v : Value) (block : Bool) (timeout : Value) : M Value :=
     | .none => pure none
     | t => do
       let n := (← clockNs 0) + (← floatToInt (max (← toFloat t) 0 * 1e9))
-      pure (some (struct [(n / 1000000000, 8), (n % 1000000000, 8)]))
+      pure (some n)
   let h := Arg.p s.handle
   let rec go (first : Bool) : M Bool := do
     let r ← if first then ci "sem_trywait" #[h] else match deadline with
       | none => blockingInt "sem_wait" #[h]
-      | some d => blockingInt "sem_timedwait" #[h, .b d]
+      | some d => semTimedWait s.handle d
     if r == 0 then return true
-    match ← errno with
+    match linuxErr (← errno) with
     | 4 => (← signalHook.get); go first
     | 11 => if block then go false else return false
     | 110 => return false
-    | e => osErrN e
+    | _ => osErr
   if !(← go true) then return .bool false
   c.modify fun s => { s with count := s.count + 1, owner := me }
   return .bool true
 
 def semValue (s : Sem) : M Int := do
+  if isMac then raise "NotImplementedError" ""
   let b ← room 4
   if (← ci "sem_getvalue" #[.p s.handle, .b b]) < 0 then osErr
   return i32 b 0
@@ -325,6 +340,13 @@ def semRelease (v : Value) : M Value := do
     if s.count > 1 then
       c.modify fun s => { s with count := s.count - 1 }
       return .none
+  else if isMac then
+    -- the value cannot be read: only a lock is checked, by taking it
+    if s.max == 1 then
+      if (← ci "sem_trywait" #[.p s.handle]) == 0 then
+        if (← ci "sem_post" #[.p s.handle]) < 0 then osErr
+        valueError "semaphore or lock released too many times"
+      else if (← errno) != 35 then osErr
   else if (← semValue s) ≥ s.max then valueError "semaphore or lock released too many times"
   if (← ci "sem_post" #[.p s.handle]) < 0 then osErr
   c.modify fun s => { s with count := s.count - 1 }
@@ -336,14 +358,14 @@ def initMp : BaseIO Unit := do
     let nm ← cName a[3]! "SemLock" "'name'"
     let unlink ← truthy a[4]!
     if kind != 0 && kind != 1 then valueError "unrecognized kind"
-    let h ← c "sem_open" #[z nm, .i 0o300, .i 0o600, .i value]
-    if h == 0 then osErr
+    let h ← c "sem_open" #[z nm, .i (plat 0o300 0xA00), .i 0o600, .i value]
+    if h == plat 0 (-1) then osErr
     if unlink then if (← ci "sem_unlink" #[z nm]) < 0 then osErr
     mkInst cls ({ handle := usz h, kind, max := mx, name := if unlink then .none else a[3]! } : Sem)
   regSClass semT "_rebuild" "handle, kind, maxvalue, name, /" fun cls a => do
     let h ← if a[3]! matches .none then index a[0]! else do
       let h ← c "sem_open" #[z (← cName a[3]! "_rebuild" "4"), .i 0]
-      if h == 0 then osErr
+      if h == plat 0 (-1) then osErr
       pure h
     mkInst cls ({ handle := usz h, kind := ← cInt a[1]!, max := ← cInt a[2]!, name := a[3]! } : Sem)
   regS semT "acquire" "block=, timeout=" fun v a => do semAcquire v (← optBool a[0]! true) (dUnb a[1]! .none)
@@ -354,7 +376,13 @@ def initMp : BaseIO Unit := do
   regS semT "_count" "" fun v _ => do return .int (← st v).count
   regS semT "_is_mine" "" fun v _ => do let s ← st v; return .bool (s.count > 0 && s.owner == (← ident))
   regS semT "_get_value" "" fun v _ => do return .int (max 0 (← semValue (← st v)))
-  regS semT "_is_zero" "" fun v _ => do return .bool ((← semValue (← st v)) == 0)
+  regS semT "_is_zero" "" fun v _ => do
+    if isMac then
+      let h := (← st v).handle
+      if (← ci "sem_trywait" #[.p h]) < 0 then if (← errno) == 35 then return .bool true else osErr
+      if (← ci "sem_post" #[.p h]) < 0 then osErr
+      return .bool false
+    return .bool ((← semValue (← st v)) == 0)
   regS semT "_after_fork" "" fun v _ => do (← payload Sem v).modify ({ · with count := 0 }); return .none
   regS semT "__del__" "" fun v _ => do
     let c ← payload Sem v
@@ -366,9 +394,9 @@ def initMp : BaseIO Unit := do
   regGet semT "kind" fun v => do return .int (← st v).kind
   regGet semT "maxvalue" fun v => do return .int (← st v).max
   regGet semT "name" fun v => do return (← st v).name
-  regV semT "SEM_VALUE_MAX" (.int 2147483647)
+  regV semT "SEM_VALUE_MAX" (.int (plat 2147483647 32767))
   defMod "_multiprocessing" do
-    return [("SemLock", semT), ("flags", ← mkDict (Dict.ofStrs [("HAVE_SEM_OPEN", .int 1), ("HAVE_SEM_TIMEDWAIT", .int 1)])),
+    return [("SemLock", semT), ("flags", ← mkDict (Dict.ofStrs [("HAVE_SEM_OPEN", .int 1), (plat "HAVE_SEM_TIMEDWAIT" "HAVE_BROKEN_SEM_GETVALUE", .int 1)])),
       ← fnS "_multiprocessing" "sem_unlink" "name, /" fun a => do
         if (← ci "sem_unlink" #[z (← cName a[0]! "sem_unlink" "1")]) < 0 then osErr
         return .none]
@@ -386,7 +414,8 @@ def initMp : BaseIO Unit := do
 initialize cryptAddr : Cell (Option USize) ← mkCell none
 def findCrypt : BaseIO (Option USize) := do
   if let some p := ← cryptAddr.get then return if p == 0 then none else some p
-  let mut r : Int := 0
+  -- macOS has it in its C library
+  let mut r : Int ← if isMac then pure (toI ((← sym? "crypt").getD 0)) else pure 0
   for f in ["libcrypt.so.1", "libcrypt.so.2"] do
     if r == 0 then
       let h := (← c? "dlopen" #[z f.toUTF8, .i 2]).getD 0
@@ -412,7 +441,7 @@ def initOld : BaseIO Unit := do
       let p ← callAddr f #[z w, z s]
       if p == 0 then osErr
       return .str (fsDecode (← cstrAt (usz p)))]
-  defMod "spwd" do
+  if !isMac then defMod "spwd" do
     issue "DeprecationWarning" "'spwd' is deprecated and slated for removal in Python 3.13"
     return [("struct_spwd", spwdT),
       ← fnS "spwd" "getspnam" "arg, /" fun a => do

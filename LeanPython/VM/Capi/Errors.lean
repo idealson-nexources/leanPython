@@ -102,7 +102,7 @@ partial def matchesExc (e c : Value) : BaseIO Bool := do
 /-- Call an exception class and make the result the current exception. -/
 private def fromErrno (exc : USize) (files : Array Value) : BaseIO USize := do
   -- read before anything else can change it
-  let n ← match ← Ffi.sym? "__errno_location" with | some f => (return (← Ffi.peek32 (← callRaw f)).toNat : BaseIO Nat) | none => pure 0
+  let n ← match ← Ffi.sym? (if Ffi.isMac then "__error" else "__errno_location") with | some f => (return (← Ffi.peek32 (← callRaw f)).toNat : BaseIO Nat) | none => pure 0
   leaf 0 do
     discard <| getErr
     if n == 4 then runSignals
@@ -117,8 +117,8 @@ private def fromErrno (exc : USize) (files : Array Value) : BaseIO USize := do
     | .ok v => errnoSet n; fromErrno exc #[v]
     | .error e => setErr e; return 0
 where
-  errnoNow : BaseIO UInt32 := do match ← Ffi.sym? "__errno_location" with | some f => Ffi.peek32 (← callRaw f) | none => return 0
-  errnoSet (n : UInt32) : BaseIO Unit := do if let some f := ← Ffi.sym? "__errno_location" then Ffi.poke32 (← callRaw f) n
+  errnoNow : BaseIO UInt32 := do match ← Ffi.sym? (if Ffi.isMac then "__error" else "__errno_location") with | some f => Ffi.peek32 (← callRaw f) | none => return 0
+  errnoSet (n : UInt32) : BaseIO Unit := do if let some f := ← Ffi.sym? (if Ffi.isMac then "__error" else "__errno_location") then Ffi.poke32 (← callRaw f) n
 @[export PyErr_SetFromErrnoWithFilename] def errFromErrnoName (exc file : USize) : BaseIO USize := do
   let n ← errFromErrnoFile.errnoNow
   let s ← cstr file

@@ -6,6 +6,7 @@ In `a && (← peek p)` and `a || (← peek p)` the read comes first, whatever `a
 (LeanPython/VM/Capi/Core.lean). Where the read is right in both cases, end the line with `-- read anyway: why`.
 In the rest of the interpreter, the same for calls that may run code of the program: `onlyIf` (LeanPython/VM/Obj.lean).
 In `a.size < 2 || (← f a[1]!)` the item is read too: a panic of Lean on stderr where the array is short, though the result is right.
+In `f (← if a then pure x else return y)` the `return` does not give `y` to `f`, it leaves the whole function: write `pure`, or `-- leaves: why`.
 Fields of types and the words before a block (`wordAt`…) can always be read, but for a pointer that the line compares with 0.
 """
 import pathlib
@@ -19,6 +20,7 @@ READS += r"|toC|ownV|borrow|incRef|newBlock|blockFor|tup"
 CODE = r"eqv|sub|subset|truthy|tryAttr|getattr|attr|pyLen|call|callKw|callMeth|callFound|strV|reprV|hashV|next\?|toArr|getIter|iterOpt"
 WHOLE = r"\(← (?:tyHas|isNative|flagsOf|get|same|peek|alone \(← peek) \(*(?:(?:wordAt|extraAt|workAt|keyAt) )?(\w+)(?: \+ (?:Off\.)?ty\.|\)| (?:\(?f[A-Z]|ty\.|\w+\)))"
 MARK = "-- read anyway: "
+LEAVES = "-- leaves: "
 
 
 def after(text, start):
@@ -58,4 +60,25 @@ for path in sorted(root.rglob("*.lean")):
                 break
 if bad:
     print(f"{bad} reads that no condition prevents: see {pathlib.Path(__file__).name}")
-sys.exit(bad != 0)
+left = 0
+for path in sorted(root.rglob("*.lean")):
+    lines = path.read_text().splitlines()
+    for i, line in enumerate(lines):
+        if LEAVES in line or line.lstrip().startswith(("--", "/--")):
+            continue
+        for m in re.finditer(r"\(← *(?:if|match)\b", line):
+            # what stands between parentheses of its own is another block, or a value
+            inside, depth = "", 0
+            for c in line[m.end():]:
+                depth += (c in "([") - (c in ")]")
+                if depth < 0:
+                    break
+                if depth == 0:
+                    inside += c
+            if re.search(r"\breturn\b", inside):
+                left += 1
+                print(f"{path.relative_to(root.parent.parent)}:{i + 1}: {line.strip()}")
+                break
+if left:
+    print(f"{left} times `return` where a value is wanted: see {pathlib.Path(__file__).name}")
+sys.exit(bad + left != 0)

@@ -14,6 +14,10 @@ _PREFIX = "/usr/local"  # the one `build_vars` was made with
 _CONFIG = f"lib/python{_VERSION}/config-{_VERSION}-{sys.implementation._multiarch}"
 
 
+# macOS has a Makefile, a `pyconfig.h` and scripts of its own
+_DARWIN = sys.platform == "darwin"
+
+
 def _suffix():
     import _imp
     suffixes = _imp.extension_suffixes()
@@ -25,7 +29,8 @@ def _localize(text, prefix):
     """The text of a generated file, for this prefix and this interpreter."""
     return (text.replace(_PREFIX, prefix)
             .replace(".cpython-312-x86_64-linux-gnu.so", _suffix())
-            .replace("cpython-312-x86_64-linux-gnu", _suffix()[1:-3]))
+            .replace("cpython-312-x86_64-linux-gnu", _suffix()[1:-3])
+            .replace(".cpython-312-darwin.so", _suffix()).replace("cpython-312-darwin", _suffix()[1:-3]))
 
 
 def write(prefix, final=None):
@@ -33,6 +38,7 @@ def write(prefix, final=None):
     final = final or prefix
     source = os.path.join(os.path.dirname(__file__), "files")
     include = f"include/python{_VERSION}"
+    own = "darwin/" if _DARWIN else ""
 
     def copy(name, target, *, mode=0o644, local=False):
         with open(os.path.join(source, name), "rb") as f:
@@ -58,10 +64,12 @@ def write(prefix, final=None):
         for name in os.listdir(os.path.join(source, "include", sub)):
             if name.endswith(".h"):
                 copy(os.path.join("include", sub, name), os.path.join(include, sub, name))
-    copy("Makefile", f"{_CONFIG}/Makefile", local=True)
+    if _DARWIN:
+        copy("darwin/pyconfig.h", os.path.join(include, "pyconfig.h"))
+    copy(own + "Makefile", f"{_CONFIG}/Makefile", local=True)
     # the script finds its prefix itself
-    with open(os.path.join(source, "python-config")) as f:
-        script = f.read().replace(".cpython-312-x86_64-linux-gnu.so", _suffix())
+    with open(os.path.join(source, own + "python-config")) as f:
+        script = f.read().replace(".cpython-312-x86_64-linux-gnu.so", _suffix()).replace(".cpython-312-darwin.so", _suffix())
     for name in (f"{_CONFIG}/python-config", f"bin/python{_VERSION}-config"):
         target = os.path.join(prefix, name)
         os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -71,7 +79,7 @@ def write(prefix, final=None):
             f.write(script)
         os.chmod(target, 0o755)
     link(f"python{_VERSION}-config", "bin/python3-config")
-    copy("python.pc", f"lib/pkgconfig/python-{_VERSION}.pc", local=True)
+    copy(own + "python.pc", f"lib/pkgconfig/python-{_VERSION}.pc", local=True)
     link(f"python-{_VERSION}.pc", "lib/pkgconfig/python3.pc")
 
 
@@ -129,7 +137,10 @@ class _Place(str):
 
 def build_time_vars():
     """The variables of the Makefile, for this interpreter and the place of its files."""
-    from .build_vars import values
+    if _DARWIN:
+        from .build_vars_darwin import values
+    else:
+        from .build_vars import values
     base, dev = sys.base_prefix, prefix()
     out = {}
     for name, value in values.items():
@@ -137,7 +148,7 @@ def build_time_vars():
             value = value.replace(_PREFIX, base)
             if dev != base:
                 value = value.replace(f"{base}/include", f"{dev}/include").replace(f"{base}/{_CONFIG}", f"{dev}/{_CONFIG}")
-            value = value.replace("cpython-312-x86_64-linux-gnu", _suffix()[1:-3])
+            value = value.replace("cpython-312-x86_64-linux-gnu", _suffix()[1:-3]).replace("cpython-312-darwin", _suffix()[1:-3])
         out[name] = value
     if dev != base and (sysconfig := sys.modules.get("sysconfig")):
         # the headers and the Makefile are not where the installation schemes say

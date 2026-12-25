@@ -81,17 +81,25 @@ def stat (n : Node) (id : Nat) : ByteArray := Id.run do
   for o in [64, 96, 112] do b := put b o 1767225600 8
   return b
 
+/-- macOS has no `memfd_create`: a file of `/tmp` that loses its name at once. -/
+def tmpFd : M Int := do
+  let name ← fresh (z' "/tmp/leanpython.XXXXXXXX")
+  let fd := int32 (← sys "mkostemp" #[.b name, .i 0x1000000])
+  discard <| c "unlink" #[.b name]
+  return fd
+where z' (s : String) : ByteArray := s.toUTF8.push 0
+
 /-- Open for reading: a descriptor of an anonymous file with the same contents. `none` if the path is not one of ours. -/
-def open? (p : ByteArray) (flags : Int) (obj : Value) (dirErr : Int := 95) : M (Option Int) := do
+def open? (p : ByteArray) (flags : Int) (obj : Value) (dirErr : Int := if isMac then 45 else 95) : M (Option Int) := do
   match ← find p with
   | none => return none
-  | some (none, _) => if flags.toNat &&& 0o100 != 0 then osErrN 30 obj else osErrN 2 obj
+  | some (none, _) => if flags.toNat &&& (if isMac then 0x200 else 0o100) != 0 then osErrN 30 obj else osErrN 2 obj
   | some (some (.dir _), _) => osErrN (if flags.toNat &&& 3 != 0 then 21 else dirErr) obj
   | some (some (.file s), _) =>
     if flags.toNat &&& 3 != 0 then osErrN 30 obj
-    if flags.toNat &&& 0o200000 != 0 then osErrN 20 obj
+    if flags.toNat &&& (if isMac then 0x100000 else 0o200000) != 0 then osErrN 20 obj
     let b := s.bytes
-    let fd := int32 (← sys "memfd_create" #[z "library".toUTF8, .i 1])
+    let fd ← if isMac then tmpFd else int32 <$> (sys "memfd_create" #[z "library".toUTF8, .i 1])
     let mut o := 0
     while Nat.blt o b.size do
       let n ← sys "write" #[.i fd, .b (b.extract o (o + 0x100000)), .i (min 0x100000 (b.size - o))]

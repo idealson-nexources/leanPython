@@ -200,7 +200,7 @@ structure CWorld where
   /-- Class of the Lean objects that own a reference to an object of C: their data are its address, then a Lean object. -/
   refs : USize
   /-- The objects of C that take part and what they refer to, given those that one more reference is known not to keep alive:
-  address of [number of nodes, nodes, edges]; a node is [object, references not explained, first edge, end of the edges, 1 when alive,
+  address of [number of nodes, nodes, edges], 0 if there is none, `noGraph` without memory; a node is [object, references not explained, first edge, end of the edges, 1 when alive,
   1 for an object of C that the collector may clear, 2 for a block to `unlink`, 1 when its finalizer has yet to run]; an edge is a Lean object, or twice the number of
   a node plus one, or 0. The word at -16 of an object, but for its first bit, is the number of its node. -/
   graph : Array USize → BaseIO USize
@@ -315,39 +315,44 @@ private def strHead : USize := 0x07010010
       wr (objs + 8 * n) c
       wr count (n + 1)
 
-/-- A node of C is alive. -/
-@[inline] private def cAlive (stack top n : USize) : BaseIO Unit := do
-  if (← rd (n + 32)) == 0 then
-    wr (n + 32) 1
-    let k ← rd top
-    wr (stack + 8 * k) (n ||| 1)
-    wr top (k + 1)
+/-- Note what is alive and is still to be gone through. `top`: address of the place for the next one, the end of the room, and 1 once there was none:
+the search needs no more memory once it has begun, for there would be no way back. -/
+@[inline] private def push (top x : USize) : BaseIO Bool := do
+  let p ← rd top
+  if p == (← rd (top + 8)) then
+    wr (top + 16) 1
+    return false
+  wr p x
+  wr top (p + 8)
+  return true
 
-/-- An object that something alive refers to: its count is restored, and it is alive. -/
-@[inline] private def reach (stack top c h : USize) : BaseIO Unit := do
+/-- A node of C is alive. Without room it gets a reference that is not explained, as if it were held from elsewhere, and is found again (`roots`). -/
+@[inline] private def cAlive (top n : USize) : BaseIO Unit := do
+  if (← rd (n + 32)) == 0 then
+    if ← push top (n ||| 1) then wr (n + 32) 1 else wr (n + 8) 1
+
+/-- An object that something alive refers to: its count is restored, and it is alive. Without room its count alone tells it. -/
+@[inline] private def reach (top c h : USize) : BaseIO Unit := do
   if h &&& metBit != 0 then
     let rc := ((h &&& 0xFFFFFFFF) + 1).toUInt32
-    if h &&& aliveBit == 0 then
-      wr c (h ||| aliveBit)
-      wr32 c rc
-      let n ← rd top
-      wr (stack + 8 * n) c
-      wr top (n + 1)
-      -- how many are alive
-      wr (top + 8) ((← rd (top + 8)) + 1)
-    else wr32 c rc
+    if h &&& aliveBit == 0 then if ← push top c then wr c (h ||| aliveBit)
+    wr32 c rc
 
-/-- All cells: see `block`. 0 if there is no memory. `room`: most of it is never touched, nor taken from the system. -/
-private partial def visit (room : USize) : BaseIO USize := do
+/-- There was no memory for a search, or for the graph of the objects of C: it found nothing, and there may be garbage. -/
+initialize lacking : Cell Bool ← mkCell false
+
+/-- All cells: see `block`. 0 if there is no memory. `room`: most of it is never touched, nor taken from the system; when that much is refused, the cells
+are counted first (`exact`). -/
+private partial def visit (room : USize) (exact := false) : BaseIO USize := do
   let cells ← callocPrim (32 + 16 * room)
-  if cells == 0 then return 0
+  if cells == 0 then return ← if exact then pure 0 else visit 64 true
   wr cells room
   bigWords.set 0
   discard <| visitPrim cells
   let n := (← rd (cells + 16)) + (← rd (cells + 24 + 8 * room))
   if n ≤ room then return cells
   freePrim cells
-  visit (n + 16)
+  visit (n + 16) true
 private def anchoredOf (cells : USize) : BaseIO USize := return cells + 24 + 8 * (← rd cells)
 
 /-- For a search about all the cells: the anchored ones join the others, but keep their marks. -/
@@ -429,35 +434,91 @@ initialize grew : Cell (USize × USize) ← mkCell (0, 0)
 private def forgetGrew : BaseIO Unit := do
   freePrim (← grew.get).1
   grew.set (0, 0)
+/-- Where to look for `x` first. Addresses follow each other at a regular distance: the highest bits of the product scatter them best. -/
+@[inline] private def scatter (x : USize) : USize :=
+  let h := x * 0x9E3779B97F4A7C15
+  (h >>> 40) ||| (h <<< 24)
 /-- Place of an address in a table of pairs [address, word], whose number of places is a power of 2: where it is, or the free place where it belongs. -/
 @[inline] private partial def slotOf (tab mask c : USize) : BaseIO USize := do
   let rec go (i : USize) : BaseIO USize := do
     let q := tab + 16 * (i &&& mask)
     let x ← rd q
     if x == c || x == 0 then return q else go (i + 1)
-  go ((c * 0x9E3779B97F4A7C15) >>> 32)
+  go (scatter c)
 private partial def powerFrom (n p : USize) : USize := if p < n then powerFrom n (2 * p) else p
 /-- The word given to an address in such a table, or `none_`. -/
 @[inline] private def wordFor (tab mask none_ c : USize) : BaseIO USize := do
   let q ← slotOf tab mask c
   if (← rd q) == 0 then return none_ else rd (q + 8)
 
+/-- Sets of pairs of words, the first of them not 0, in raw memory: address of [number of places, a power of 2; number of pairs; the places]. The cell has 0
+once there was no memory. Lean's own tables stop the process then. -/
+private def emptyPairs : BaseIO (Cell USize) := do
+  let s ← callocPrim (16 + 16 * 1024)
+  if s != 0 then wr s 1024
+  mkCell s
+/-- The place of a pair, or the free one where it belongs. -/
+@[inline] private partial def pairAt (s x y : USize) : BaseIO USize := do
+  let mask := (← rd s) - 1
+  let rec go (i : USize) : BaseIO USize := do
+    let q := s + 16 + 16 * (i &&& mask)
+    let w ← rd q
+    if w == 0 then return q
+    else if w == x then
+      if (← rd (q + 8)) == y then return q else go (i + 1)
+    else go (i + 1)
+  go (scatter (x + y * 0xD6E8FEB86659FD93))
+@[inline] private def hasPair (s x y : USize) : BaseIO Bool := return (← rd (← pairAt s x y)) != 0
+/-- Call `f` with each pair. -/
+@[inline] private partial def eachPair (s : USize) (f : USize → USize → BaseIO Unit) : BaseIO Unit := do
+  let n ← rd s
+  let rec go (i : USize) : BaseIO Unit := do
+    if i < n then
+      let q := s + 16 + 16 * i
+      let x ← rd q
+      if x != 0 then f x (← rd (q + 8))
+      go (i + 1)
+  go 0
+private def addPair (set : Cell USize) (x y : USize) : BaseIO Unit := do
+  let s ← set.get
+  if s == 0 then return
+  let q ← pairAt s x y
+  if (← rd q) == 0 then
+    wr q x
+    wr (q + 8) y
+    let n := (← rd (s + 8)) + 1
+    wr (s + 8) n
+    let size ← rd s
+    if 2 * n > size then
+      let t ← callocPrim (16 + 32 * size)
+      if t != 0 then
+        wr t (2 * size)
+        wr (t + 8) n
+        eachPair s fun x y => do
+          let q ← pairAt t x y
+          wr q x
+          wr (q + 8) y
+      freePrim s
+      set.set t
+
 /-- Before a search: the anchored cells whose path was cut lose their anchor and join the others, whose number is returned. The path of one that one
 of the first cells was given stays: the modules of an interpreter go from one of them to another (`worlds`). There may be a million of
-anchored cells, hence the tables in raw memory, and no look at a cell of `table`, which may be freed. -/
+anchored cells, hence the tables in raw memory, and no look at a cell of `table`, which may be freed. Without memory for them the search is about all the cells. -/
 private partial def loosen (own cells : USize) : BaseIO USize := do
   forgetGrew
   let mut n ← rd (cells + 16)
   let a ← anchoredOf cells
   let num ← rd a
   if num == 0 then return n
-  if ← classMoved.get then
-    classMoved.set false
+  let whole : BaseIO USize := do
     let all ← unanchored cells
     dropAnchors cells
     return all
+  if ← classMoved.get then
+    classMoved.set false
+    return ← whole
   let ws ← mallocPrim (16 * num)
-  if ws == 0 then return n
+  if ws == 0 then return ← whole
   let rec gather (i k : USize) : BaseIO USize := do
     if i < num then
       let c ← rd (a + 8 + 8 * i)
@@ -465,25 +526,26 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
       else gather (i + 1) k
     else return k
   let numW ← gather 0 0
+  if numW == 0 then
+    freePrim ws
+    return n
   let total := 2 * (← rd (cells + 8)) + 1024
   let (t, m) ← table.get
   let size := powerFrom (2 * numW + 2) 16
-  let log ← if numW == 0 then pure 0 else mallocPrim (8 * total + 8)
-  let tab ← if numW == 0 then pure 0 else callocPrim (16 * size)
-  let nums ← if numW == 0 then pure 0 else mallocPrim (8 * m + 8)
+  let log ← mallocPrim (8 * total + 8)
+  let tab ← callocPrim (16 * size)
+  let nums ← mallocPrim (8 * m + 8)
   if log == 0 || tab == 0 || nums == 0 then
     freePrim ws; freePrim log; freePrim tab; freePrim nums
-    return n
+    return ← whole
   let mask := size - 1
   -- what each of them leads to now
-  let mut tos : Array (Std.HashSet USize) := #[]
+  let pairs ← emptyPairs
   for j in [0:numW.toNat] do
     let c ← rd (ws + 16 * j.toUSize)
-    let to ← mkCell ({} : Std.HashSet USize)
     around own c log total false fun _ q => do
       -- one that has no anchor took the place of one that had
-      if (← rd q) &&& anchorBits != 0 then to.modify (·.insert q)
-    tos := tos.push (← to.get)
+      if (← rd q) &&& anchorBits != 0 then addPair pairs q j.toUSize
     let q ← slotOf tab mask c
     wr q c
     wr (q + 8) j.toUSize
@@ -492,18 +554,28 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
     let c ← rd (ws + 16 * j.toUSize)
     wr c (((← rd c) &&& ~~~writtenBit) ||| anchorBit)
   freePrim log
-  let mut given : Std.HashMap USize USize := {}
+  let tos ← pairs.get
+  let lost : USize := 0xFFFFFFFFFFFFFFFF
+  -- what the first cells were given: the first of them that leads there
+  let mut firsts : Std.HashMap USize USize := {}
   for i in [0:min m.toNat 256] do
     let j ← wordFor tab mask numW (← rd (t + 16 * i.toUSize))
-    if j < numW then for c in tos[j.toNat]! do if !given.contains c then given := given.insert c i.toUSize
-  let lost : USize := 0xFFFFFFFFFFFFFFFF
+    if j < numW then firsts := firsts.insert j i.toUSize
+  let numGiven ← if tos == 0 || firsts.isEmpty then pure 0 else rd (tos + 8)
+  let givenMask := powerFrom (2 * numGiven + 2) 16 - 1
+  let given ← callocPrim (16 * (givenMask + 1))
   -- those that lose their anchor, and how many
   let out ← mallocPrim (8 * m + 8)
-  if out == 0 then
-    freePrim ws; freePrim tab; freePrim nums
-    let all ← unanchored cells
-    dropAnchors cells
-    return all
+  if tos == 0 || given == 0 || out == 0 then
+    freePrim ws; freePrim tab; freePrim nums; freePrim tos; freePrim given; freePrim out
+    return ← whole
+  if !firsts.isEmpty then eachPair tos fun c j => do
+    if let some i := firsts[j]? then
+      let q ← slotOf given givenMask c
+      let old ← rd (q + 8)
+      if (← rd q) == 0 || i < old then
+        wr q c
+        wr (q + 8) i
   wr out 0
   -- in order, so that a cell comes after the one it was reached from; those reached from the same one follow each other: `q` is the last of these,
   -- `j` its number among the written ones
@@ -516,8 +588,10 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
       let j ← if r == q || r == lost then pure j else wordFor tab mask numW (← rd (t + 16 * r))
       let q := if r == lost then q else r
       let mut r := r
-      if i != 0 && r != lost && j < numW then if !tos[j.toNat]!.contains c then r := lost
-      if r == lost then if let some g := given[c]? then if g < i then r := ← rd (nums + 8 * g)
+      if i != 0 && r != lost && j < numW then if !(← hasPair tos c j) then r := lost
+      if r == lost then
+        let g ← wordFor given givenMask lost c
+        if g < i then r := ← rd (nums + 8 * g)
       if r == lost then
         wr (nums + 8 * i) lost
         let l ← rd out
@@ -537,14 +611,14 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
   table.set (t, k)
   freePrim nums
   freePrim tab
+  freePrim tos
+  freePrim given
   let l ← rd out
   let size := powerFrom (2 * l + 2) 16
   let gone ← if l == 0 then pure 0 else callocPrim (16 * size)
   if l != 0 && gone == 0 then
     freePrim ws; freePrim out
-    let all ← unanchored cells
-    dropAnchors cells
-    return all
+    return ← whole
   if l != 0 then
     let rec note (i : USize) : BaseIO Unit := do
       if i < l then
@@ -682,13 +756,20 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
 /-- Where the `i`th of the cells stands. Not a local function: a loop would get it as a closure, and allocate at each turn. -/
 @[inline] private def cellPlace (cells i : USize) : USize := cells + 24 + 8 * i
 
+/-- What `CWorld.graph` answers without memory. -/
+def noGraph : USize := 1
+/-- Room that the search has besides that for the objects. -/
+private def spare : USize := 256
 /-- Look for unreachable objects. `own` is the class of the owners (`mkOwner`), `weak` the addresses
-of cells that one more reference is known not to keep alive, `refs` those of other cells to look out for.
+of cells that one more reference is known not to keep alive, `refs` those of other cells to look out for. None without garbage, or without memory (`lacking`).
 With `keep`, an owner that is not disarmed counts as alive, and so does all it leads to; that of another interpreter always does. `held` are the objects of C that the caller holds. -/
 @[noinline] partial def search (own : USize) (all : Bool) (weak : Array USize) (refs : Array USize := #[]) (keep := false) (held : Array USize := #[]) : BaseIO (Option Found) := do
   let world ← cWorld.get
   -- C code runs here, before the counts are touched
   let g ← match world with | some w => w.graph held | none => pure 0
+  if g == noGraph then
+    lacking.set true
+    return none
   let refCls := match world with | some w => w.refs | none => 0
   let numNodes : USize ← if g == 0 then pure 0 else rd g
   let nodes : USize ← if g == 0 then pure 0 else rd (g + 8)
@@ -700,7 +781,9 @@ With `keep`, an owner that is not disarmed counts as alive, and so does all it l
 where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize) (keep : Bool) (g numNodes nodes : USize)
     (ext : USize → USize → BaseIO USize) : BaseIO (Option Found) := do
   let cells ← visit 0x400000
-  if cells == 0 then return none
+  if cells == 0 then
+    lacking.set true
+    return none
   let numCells ← if all then unanchored cells else loosen own cells
   seen.set numCells.toNat
   let light := (← rd (← anchoredOf cells)) + (← bigWords.get) / 4
@@ -708,13 +791,15 @@ where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize
   let blocks ← rd (cells + 8)
   -- objects of other threads may be met too: they are left out when there is no room, and so are alive
   let total := 2 * blocks + 1024
-  let objs ← mallocPrim (8 * total + 8)
+  let objs ← mallocPrim (8 * (total + spare) + 32)
   let contents ← mallocPrim (8 * numCells + 8)
-  -- the number of objects is kept after them
-  let count := objs + 8 * total
   if objs == 0 || contents == 0 then
     freePrim cells; freePrim objs; freePrim contents
+    lacking.set true
     return none
+  -- after them: see `push`, then the number of objects
+  let top := objs + 8 * (total + spare)
+  let count := top + 24
   let rec cellsIn (i : USize) : BaseIO Unit := do
     if i < numCells then
       let c ← rd (cellPlace cells i)
@@ -738,14 +823,30 @@ where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize
   for w in weak do
     let h ← rd w
     if h &&& metBit != 0 then wr32 w ((h &&& 0xFFFFFFFF) - 1).toUInt32
-  -- what is held from elsewhere, then all it leads to; the counts are restored on the way
-  let stack ← mallocPrim (8 * (num + numNodes) + 16)
+  -- What is held from elsewhere, and all it leads to: the counts are restored on the way. What is to be gone through is noted in the room that is left after the
+  -- objects. There may not be enough: what found no place has a count again, though it is not alive, so that it is taken for something held from elsewhere, now or
+  -- in another pass. `LEANPYTHON_GCCHECK` has nearly no room for one of the two searches, to check this too.
+  let stack := objs + 8 * num
+  wr top stack
+  wr (top + 8) (if all then stack + 8 * 4 else top)
+  let rec @[specialize] spread (alive : USize) : BaseIO USize := do
+    let p ← rd top
+    if p == stack then return alive
+    wr top (p - 8)
+    let o ← rd (p - 8)
+    if g != 0 && o &&& 1 == 1 then
+      cKids g (o - 1) (fun n => cAlive top n) fun c h => reach top c h
+      spread alive
+    else
+      kids own o g ext (fun n => cAlive top n) fun c h => reach top c h
+      spread (alive + 1)
   let here ← place.get
-  let rec roots (i n : USize) : BaseIO USize := do
+  let rec roots (i alive : USize) : BaseIO USize := do
     if i < num then
       let o ← rd (objs + 8 * i)
       let h ← rd o
-      let held ← if h &&& 0xFFFFFFFF != 0 then pure true
+      let held ← if h &&& aliveBit != 0 then pure false
+        else if h &&& 0xFFFFFFFF != 0 then pure true
         else if h >>> 56 != 254 then pure false
         else if (← rd (o + 8)) != own then pure false
         else
@@ -753,32 +854,24 @@ where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize
           pure (if keep || d &&& placeBits != here then d &&& ~~~placeBits != 0 else false)
       if held then
         wr o (h ||| aliveBit)
-        wr (stack + 8 * n) o
-        roots (i + 1) (n + 1)
-      else roots (i + 1) n
-    else return n
-  let top := stack + 8 * (num + numNodes)
-  let n ← roots 0 0
-  wr top n
-  wr (top + 8) n
-  let rec cRoots (i : USize) : BaseIO Unit := do
+        discard <| push top o
+        roots (i + 1) (← spread alive)
+      else roots (i + 1) alive
+    else return alive
+  let rec cRoots (i alive : USize) : BaseIO USize := do
     if i < numNodes then
       let n := nodes + 56 * i
-      if (← rd (n + 8)) != 0 || keep && (← rd (n + 48)) != 0 then cAlive stack top n  -- read anyway: a whole node
-      cRoots (i + 1)
-  cRoots 0
-  let rec @[specialize] spread : BaseIO Unit := do
-    let n ← rd top
-    if n != 0 then
-      wr top (n - 1)
-      let o ← rd (stack + 8 * (n - 1))
-      if g != 0 && o &&& 1 == 1 then cKids g (o - 1) (fun n => cAlive stack top n) fun c h => reach stack top c h
-      else kids own o g ext (fun n => cAlive stack top n) fun c h => reach stack top c h
-      spread
-  spread
+      if (← rd (n + 8)) != 0 || keep && (← rd (n + 48)) != 0 then  -- read anyway: a whole node
+        cAlive top n
+        cRoots (i + 1) (← spread alive)
+      else cRoots (i + 1) alive
+    else return alive
+  let rec passes (alive : USize) : BaseIO USize := do
+    wr (top + 16) 0
+    let alive ← roots 0 (← cRoots 0 alive)
+    if (← rd (top + 16)) != 0 then passes alive else return alive
   -- most of the time there is no garbage
-  let allAlive := (← rd (top + 8)) == num
-  freePrim stack
+  let allAlive := (← passes 0) == num
   for w in weak do
     let h ← rd w
     if h &&& metBit != 0 then wr32 w ((h &&& 0xFFFFFFFF) + 1).toUInt32
@@ -919,7 +1012,8 @@ def within (n : USize) : BaseIO Unit := discard <| tickAny (n ||| 0x800000000000
 /-- See at the next safe point if it is time to collect. -/
 def remind : BaseIO Unit := setDue
 /-- Memory of the process in KB: the most that it had, or what it has now, which takes ten times longer to know. 0 if the system does not tell. -/
-@[extern c inline "({ extern int getrusage(int, void*); extern int open(const char*, int, ...); extern long read(int, void*, size_t); extern int close(int); extern long sysconf(int); size_t k_ = 0; if (#1) { long u_[40] = {0}; if (getrusage(0, u_) == 0) k_ = u_[4]; } else { char b_[100]; int f_ = open(\"/proc/self/statm\", 02000000); if (f_ >= 0) { long n_ = read(f_, b_, 99); close(f_); if (n_ > 0) { b_[n_] = 0; char* p_ = b_; while (*p_ && *p_ != ' ') p_++; while (*p_ == ' ') p_++; while (*p_ >= '0' && *p_ <= '9') k_ = 10 * k_ + (*p_++ - '0'); k_ *= sysconf(30) / 1024; } } } k_; })"]
+@[extern c inline "({\n%:ifdef __APPLE__\nextern int getrusage(int, void*); extern unsigned mach_task_self_; extern int task_info(unsigned, unsigned, void*, unsigned*); size_t k_ = 0; \
+  if (#1) { long u_[40] = {0}; if (getrusage(0, u_) == 0) k_ = (size_t)u_[4] / 1024; } else { /* TASK_VM_INFO, phys_footprint */ uint32_t t_[100]; unsigned c_ = 38; if (task_info(mach_task_self_, 22, t_, &c_) == 0) k_ = *(uint64_t*)(t_ + 36) / 1024; } k_;\n%:else\n extern int getrusage(int, void*); extern int open(const char*, int, ...); extern long read(int, void*, size_t); extern int close(int); extern long sysconf(int); size_t k_ = 0; if (#1) { long u_[40] = {0}; if (getrusage(0, u_) == 0) k_ = u_[4]; } else { char b_[100]; int f_ = open(\"/proc/self/statm\", 02000000); if (f_ >= 0) { long n_ = read(f_, b_, 99); close(f_); if (n_ > 0) { b_[n_] = 0; char* p_ = b_; while (*p_ && *p_ != ' ') p_++; while (*p_ == ' ') p_++; while (*p_ >= '0' && *p_ <= '9') k_ = 10 * k_ + (*p_++ - '0'); k_ *= sysconf(30) / 1024; } } } k_; \n%:endif\n})"]
 private opaque memoryPrim (most : Bool) : BaseIO USize
 @[noinline] def memory (most : Bool) : BaseIO Nat := return (← memoryPrim most).toNat
 @[extern c inline "({ extern void mi_collect(_Bool); mi_collect(1); lean_box(0); })"] private opaque giveBackPrim : BaseIO Unit

@@ -273,8 +273,12 @@ def excFields : List (String × List String) :=
    ("SyntaxError", ["msg", "filename", "lineno", "offset", "text", "end_lineno", "end_offset", "print_file_and_line"]),
    ("UnicodeError", ["encoding", "object", "start", "end", "reason"]), ("BaseExceptionGroup", ["message", "exceptions"])]
 
+/-- An error by its number of Linux, for who compares it; programs see the number of their system. -/
+def linuxErr (n : Int) : Int :=
+  if !System.Platform.isOSX then n else match n with
+  | 35 => 11 | 37 => 114 | 36 => 115 | 58 => 108 | 53 => 103 | 61 => 111 | 54 => 104 | 60 => 110 | 38 => 88 | 56 => 106 | 11 => 35 | n => n
 def errnoClass (n : Int) : String :=
-  match n with
+  match linuxErr n with
   | 11 | 114 | 115 => "BlockingIOError" | 10 => "ChildProcessError" | 32 | 108 => "BrokenPipeError" | 103 => "ConnectionAbortedError"
   | 111 => "ConnectionRefusedError" | 104 => "ConnectionResetError" | 17 => "FileExistsError" | 2 => "FileNotFoundError" | 4 => "InterruptedError"
   | 21 => "IsADirectoryError" | 20 => "NotADirectoryError" | 1 | 13 => "PermissionError" | 3 => "ProcessLookupError" | 110 => "TimeoutError"
@@ -558,14 +562,17 @@ initialize callHook : Cell CallFn ← mkCell fun _ _ _ => pure .none
 
 /-- This thread's stack, of which 256 MB are used at most. The first thread's is that of the process, whose size is a limit (`stackLimit`). It is short
 when 4 MB are left, or half of a stack of up to 8 MB. 0: is it short? 1: is half of what is kept then used up too? 2: number of bytes up to there. -/
-@[extern c inline "({ static __thread char *lim_; static __thread size_t m_; char* at_ = (char*)__builtin_frame_address(0); if (!lim_) { \
+@[extern c inline "({\n%:ifdef __APPLE__\nstatic __thread char *lim_; static __thread size_t m_; char* at_ = (char*)__builtin_frame_address(0); if (!lim_) { extern unsigned long pthread_self(void); extern void* pthread_get_stackaddr_np(unsigned long); extern size_t pthread_get_stacksize_np(unsigned long); \
+  const size_t most_ = 0x10000000; size_t n_ = pthread_get_stacksize_np(pthread_self()); char* p_ = (char*)pthread_get_stackaddr_np(pthread_self()) - n_; \
+  m_ = n_ > 0x800000 ? 0x400000 : n_ / 2; lim_ = p_ + (n_ > most_ ? n_ - most_ : 0) + m_; } \
+  size_t r_ = #1 == 0 ? at_ < lim_ : #1 == 1 ? at_ < lim_ - m_ / 2 : at_ < lim_ - m_ / 2 ? 0 : (size_t)(at_ - lim_) + m_ / 2; r_;\n%:else\n static __thread char *lim_; static __thread size_t m_; char* at_ = (char*)__builtin_frame_address(0); if (!lim_) { \
   extern int pthread_getattr_np(unsigned long, void*); extern unsigned long pthread_self(void); extern int pthread_attr_getstack(const void*, void**, size_t*); extern int pthread_attr_destroy(void*); \
   extern int getrlimit(int, void*); extern int getpid(void); extern long syscall(long, ...); extern unsigned long getauxval(unsigned long); \
   size_t a_[8], l_[2] = {0, 0}, n_ = 0; void* p_ = 0; char* e_ = (char*)((getauxval(31) | 0xFFF) + 1); const size_t most_ = 0x10000000; getrlimit(3, l_); \
   if (at_ < e_ && (size_t)(e_ - at_) < l_[0] && (size_t)(e_ - at_) < most_ && getpid() == (int)syscall(186)) { n_ = l_[0] < most_ ? l_[0] : most_; p_ = e_ - n_; } \
   else if (pthread_getattr_np(pthread_self(), a_) == 0) { pthread_attr_getstack(a_, &p_, &n_); pthread_attr_destroy(a_); } \
   m_ = n_ > 0x800000 ? 0x400000 : n_ / 2; lim_ = p_ ? (char*)p_ + (n_ > most_ ? n_ - most_ : 0) + m_ : (char*)1; } \
-  size_t r_ = #1 == 0 ? at_ < lim_ : #1 == 1 ? at_ < lim_ - m_ / 2 : lim_ == (char*)1 ? 0x10000000 : at_ < lim_ - m_ / 2 ? 0 : (size_t)(at_ - lim_) + m_ / 2; r_; })"]
+  size_t r_ = #1 == 0 ? at_ < lim_ : #1 == 1 ? at_ < lim_ - m_ / 2 : lim_ == (char*)1 ? 0x10000000 : at_ < lim_ - m_ / 2 ? 0 : (size_t)(at_ - lim_) + m_ / 2; r_; \n%:endif\n})"]
 private opaque stackPrim (what : USize) : BaseIO USize
 @[noinline] def stackLowOp (u : Unit) : BaseIO UInt8 := do let _ := u; return (← stackPrim 0).toUInt8
 /-- Is little left of this thread's stack? -/
@@ -1423,7 +1430,7 @@ initialize lateClasses : Cell (Array Value) ← mkCell #[]
 private opaque signalled : BaseIO Bool
 /-- Would the system give `n` bytes more? The allocator may have them still, from what the program freed. -/
 @[extern c inline "({ extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); size_t n_ = #1, z_ = n_ + n_ / 8 + 0x2000000; \
-  uint8_t r_ = 0; if (n_ < 0x100000000000) { void* p_ = mmap(0, z_, 3, 0x22, -1, 0); if (p_ != (void*)-1) { munmap(p_, z_); r_ = 1; } else { p_ = mi_malloc(n_); if (p_) { mi_free(p_); r_ = 1; } } } r_; })"]
+  uint8_t r_ = 0;\n%:ifdef __APPLE__\n /* the system promises more than it has, and a file of its disk takes the rest */ extern int sysctlbyname(const char*, void*, size_t*, void*, size_t); static size_t ram_; if (!ram_) { size_t l_ = 8; if (sysctlbyname(\"hw.memsize\", &ram_, &l_, 0, 0) != 0) ram_ = (size_t)-1; } if (n_ > ram_) n_ = 0x100000000000;\n%:endif\n if (n_ < 0x100000000000) { void* p_ = mmap(0, z_, 3, \n%:ifdef __APPLE__\n0x1002\n%:else\n0x22\n%:endif\n, -1, 0); if (p_ != (void*)-1) { munmap(p_, z_); r_ = 1; } else { p_ = mi_malloc(n_); if (p_) { mi_free(p_); r_ = 1; } } } r_; })"]
 private opaque hasRoomPrim (n : USize) : BaseIO Bool
 @[noinline] def hasRoom (n : USize) : BaseIO Bool := do
   -- the answer no is not the end of the memory
@@ -1651,10 +1658,12 @@ partial def runPending : BaseIO Unit := do
   runPending
 
 /-- Free the objects that only refer to each other. Returns how many there were, with those that `gc.garbage` got: the number that CPython would give if it
-is `asked` for, or told to `gc.callbacks`; the number of cells otherwise, which costs nothing. -/
+is `asked` for, or told to `gc.callbacks`; the number of cells otherwise, which costs nothing. `Gc.lacking`: there was no memory for it, or not to the end. -/
 partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
   if (← collecting.get) || (← hosted.get) then return 0
   collecting.set true
+  -- what is allocated on the way, small things, may not fail
+  Gc.lacking.set ((← keepAside 6) != 0)
   (← gcTell.get) true gen 0 0
   let exact ← if asked then pure true else if (← showGarbage.get).isSome then pure true else (← gcHeard.get)
   if exact || !(← legacyClasses.get).isEmpty then Gc.shown.set (← Heads.make).all
@@ -1670,8 +1679,12 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     gcStats.modify fun (k, m, u) => (k + 1, m + n, u + left)
     discard <| theWorlds
     Gc.anchor own worlds
-    let step ← pace made n
-    gcStep.set step
+    -- without memory for the search, another one is tried soon
+    let step ← if ← Gc.lacking.get then pure (max 2000 ((← gcStep.get) / 8)) else do
+      discard <| keepAside 7
+      let step ← pace made n
+      gcStep.set step
+      pure step
     gcHurry.modify fun h => if !asked && h == 1 then 2 else 0
     Gc.tick step.toUSize
     let now ← Gc.memory false
@@ -1682,6 +1695,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     (← gcTell.get) false gen n left
     collecting.set false
     return n + left
+  if ← Gc.lacking.get then return ← done 0
   let mut refs := #[]
   -- the objects of other interpreters that have weak references are held meanwhile: their callbacks are for those to call
   let mut others := #[]
@@ -1702,7 +1716,8 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
         discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
       a.release
       b.release
-  let some f ← Gc.search own false (← weak) refs | done 0
+    Gc.lacking.set false
+  let some f ← Gc.search own false (← weak) refs | Gc.hold others; done 0
   -- references that only the table still knows are not worth mentioning
   let stale (f : Gc.Found) : BaseIO (Array (USize × U)) := do
     let mut gone := #[]
@@ -1713,7 +1728,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
   let f ← if left == 0 then pure f else do
     -- `gc.garbage` holds them now
     f.release
-    let some f ← Gc.search own false (← weak) refs | return ← done 0 left
+    let some f ← Gc.search own false (← weak) refs | Gc.hold others; return ← done 0 left
     pure f
   let n := f.garbage - (← stale f).size + f.natives.size
   if n == 0 then f.release; Gc.hold others; return ← done 0 left
@@ -1762,7 +1777,9 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     Gc.hold gone
     f.release
     Gc.hold others
-  else eachC natives (·.release)
+  else
+    eachC natives (·.release)
+    Gc.hold others
   runPending
   done n left
 end

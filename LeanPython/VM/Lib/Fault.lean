@@ -90,7 +90,7 @@ structure On where
 instance : Nonempty On := ⟨{}⟩
 /-- Set while fatal signals are reported. -/
 initialize on : Cell (Option On) ← mkCell none
-def fatal : List (Nat × String) := [(7, "Bus error"), (4, "Illegal instruction"), (8, "Floating-point exception"), (6, "Aborted"), (11, "Segmentation fault")]
+def fatal : List (Nat × String) := [(plat 7 10, "Bus error"), (4, "Illegal instruction"), (8, "Floating-point exception"), (6, "Aborted"), (11, "Segmentation fault")]
 /-- Actions that were in place, and the alternate stack. -/
 initialize before : Cell (Array (Nat × ByteArray)) ← mkCell #[]
 initialize altStack : Cell (Option (USize × ByteArray)) ← mkCell none
@@ -152,10 +152,10 @@ def enable (o : On) : M Unit := do
   let p := usz (← c "malloc" #[.i 0x100000])
   if p != 0 then
     let old ← room 24
-    if (← ci "sigaltstack" #[.b (leBytes (toI p) 8 ++ leBytes 0 8 ++ leBytes 0x100000 8), .b old]) == 0 then altStack.set (some (p, old))
+    if (← ci "sigaltstack" #[.b (leBytes (toI p) 8 ++ plat (leBytes 0 8 ++ leBytes 0x100000 8) (leBytes 0x100000 8 ++ leBytes 0 8)), .b old]) == 0 then altStack.set (some (p, old))
     else discard <| c "free" #[.p p]
   -- SA_NODEFER | SA_ONSTACK
-  let act := leBytes (toI (← fatalAddr ())) 8 ++ leBytes 0 128 ++ leBytes 0x48000000 8 ++ leBytes 0 8
+  let act := sigactionOf (leBytes (toI (← fatalAddr ())) 8) 0x48000000
   for (n, _) in fatal do
     let old ← room 152
     if (← ci "sigaction" #[.i n, .b act, .b old]) != 0 then osErr
@@ -179,13 +179,13 @@ initialize fatalReport.set (fatalError true)
 def signumOf (v : Value) : M Nat := do
   let n ← cInt v
   if fatal.any fun (k, _) => (k : Int) == n then raise "RuntimeError" s!"signal {n} cannot be registered, use enable() instead"
-  if n < 1 || n > 64 then valueError "signal number out of range"
+  if n < 1 || n > maxSig then valueError "signal number out of range"
   return n.toNat
 /-- Action in place before `register`, by signal. -/
 initialize former : Cell (Std.HashMap Nat ByteArray) ← mkCell {}
 
 def register (n : Nat) (o : On) (chain : Bool) : M Unit := do
-  let act := leBytes (toI (← onSignalAddr ())) 8 ++ leBytes 0 128 ++ leBytes (if chain then 0x40000000 else 0x10000000) 8 ++ leBytes 0 8
+  let act := sigactionOf (leBytes (toI (← onSignalAddr ())) 8) (if chain then 0x40000000 else 0x10000000)
   let old ← room 152
   if (← ci "sigaction" #[.i n, .b act, .b old]) != 0 then osErr
   if !(← sigWatch.get).contains n then former.modify (·.insert n old)
@@ -224,16 +224,16 @@ thread does. It is in C, for it must not wait for a turn: the interpreter may be
 sets the mark 0 of the state of signals: the interpreter reports before its next statement. If no statement comes for 0.1 s, the interpreter waits, or is in
 that operation, and this thread reports. The report counts objects, hence the turn; if this does not come soon, whoever has it is in the operation, and what
 is read may change meanwhile, as in CPython: the one place where that can happen. -/
-@[extern c inline "({ static size_t now_; extern size_t lp_turn(uint8_t, size_t); extern uint32_t leanpython_sig_state(uint32_t, size_t); extern int usleep(unsigned); extern int clock_gettime(int, void*); \
+@[extern c inline "({\n%:ifdef __APPLE__\n%:define LP_MONO 6\n%:else\n%:define LP_MONO 1\n%:endif\n static size_t now_; extern size_t lp_turn(uint8_t, size_t); extern uint32_t leanpython_sig_state(uint32_t, size_t); extern int usleep(unsigned); extern int clock_gettime(int, void*); \
   extern void* malloc(size_t); extern void free(void*); extern int pthread_create(unsigned long*, void*, void*(*)(void*), void*); extern int pthread_detach(unsigned long); extern int pthread_attr_init(void*); \
   extern int pthread_attr_setstacksize(void*, size_t); extern int pthread_attr_destroy(void*); extern void lean_initialize_thread(void); \
   extern lean_object* lp_fault_report(void); extern size_t lp_fault_watch(size_t); size_t r_ = 0; \
   if (#1 == 0) r_ = __atomic_add_fetch(&now_, 1, __ATOMIC_SEQ_CST); \
-  else if (#1 == 1) { size_t at_[8]; unsigned long t_; size_t* a_ = (size_t*)malloc(24); a_[0] = #2; a_[1] = #3; a_[2] = #4; pthread_attr_init(at_); pthread_attr_setstacksize(at_, 0x800000); \
-    r_ = pthread_create(&t_, at_, (void*(*)(void*))lp_fault_watch, a_) == 0; pthread_attr_destroy(at_); if (r_) pthread_detach(t_); else free(a_); } \
+  else if (#1 == 1) { size_t at_[8]; unsigned long t_; size_t* a_ = (size_t*)malloc(24); if (a_) { a_[0] = #2; a_[1] = #3; a_[2] = #4; pthread_attr_init(at_); pthread_attr_setstacksize(at_, 0x800000); \
+    r_ = pthread_create(&t_, at_, (void*(*)(void*))lp_fault_watch, a_) == 0; pthread_attr_destroy(at_); if (r_) pthread_detach(t_); else free(a_); } } \
   else { size_t no_ = ((size_t*)#2)[0], ns_ = ((size_t*)#2)[1], again_ = ((size_t*)#2)[2]; free((void*)#2); int64_t t_[2], stop_, left_; \
-    do { clock_gettime(1, t_); stop_ = t_[0] * 1000000000 + t_[1] + (int64_t)ns_; \
-      while (__atomic_load_n(&now_, __ATOMIC_SEQ_CST) == no_ && (clock_gettime(1, t_), left_ = stop_ - t_[0] * 1000000000 - t_[1]) > 0) usleep(left_ < 20000000 ? left_ / 1000 + 1 : 20000); \
+    do { clock_gettime(LP_MONO, t_); stop_ = t_[0] * 1000000000 + t_[1] + (int64_t)ns_; \
+      while (__atomic_load_n(&now_, __ATOMIC_SEQ_CST) == no_ && (clock_gettime(LP_MONO, t_), left_ = stop_ - t_[0] * 1000000000 - t_[1]) > 0) usleep(left_ < 20000000 ? left_ / 1000 + 1 : 20000); \
       if (__atomic_load_n(&now_, __ATOMIC_SEQ_CST) != no_) break; \
       leanpython_sig_state(4, 0); int n_ = 0; while (n_ < 100 && (usleep(1000), leanpython_sig_state(9, 0))) n_++; \
       if (n_ == 100 && leanpython_sig_state(3, 0)) { size_t mine_ = lp_turn(10, 20000000); if (!mine_) lean_initialize_thread(); lp_fault_report(); if (mine_) lp_turn(11, 0); } \

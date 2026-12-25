@@ -487,7 +487,7 @@ def setSelf (o : USize) : M Value := return .set (← setIn o false)
 @[export PyCallIter_New] def callIterNew (f sentinel : USize) : BaseIO USize := obj do bltn "iter" #[← fromC f, ← fromC sentinel]
 
 -- Names that begin with an underscore
-@[extern c inline "({ extern void* memmem(const void*, size_t, const void*, size_t); size_t r_ = (size_t)memmem((void*)#1, #2, (void*)#3, #4); r_ ? r_ - #1 : (size_t)-1; })"]
+@[extern c inline "({ \n%:ifdef __APPLE__\nextern size_t lp_memmem(size_t, size_t, size_t, size_t);\n%:define LP_MEMMEM(a, b, c, d) ((void*)lp_memmem((size_t)(a), b, (size_t)(c), d))\n%:else\nextern void* memmem(const void*, size_t, const void*, size_t);\n%:define LP_MEMMEM memmem\n%:endif\n size_t r_ = (size_t)LP_MEMMEM((void*)#1, #2, (void*)#3, #4); r_ ? r_ - #1 : (size_t)-1; })"]
 private opaque memmem (s n p k : USize) : BaseIO USize
 @[export PyLean_PyBytes_Find] def bytesFind (s n p k offset : USize) : BaseIO USize := do
   let i ← memmem s n p k

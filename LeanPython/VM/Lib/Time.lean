@@ -26,13 +26,17 @@ def timespecOf (ns : Int) : ByteArray := leBytes (ns.fdiv 1000000000) 8 ++ leByt
 private opaque clockPrim (id : UInt32) : BaseIO UInt64
 @[noinline] private def clockQuick (id : UInt32) : BaseIO UInt64 := clockPrim id
 def clockNs (id : Int) : M Int := do
-  if 0 ≤ id && id < 4 then let t ← clockQuick id.toNat.toUInt32; if t != 0 then return t.toNat
+  if 0 ≤ id && id < plat 4 17 then let t ← clockQuick id.toNat.toUInt32; if t != 0 then return t.toNat
   let b ← room 16
   discard <| sys "clock_gettime" #[.i id, .b b]
   return i64 b 0 * 1000000000 + i64 b 8
 /-- Exact conversion of nanoseconds to seconds. -/
 def nsFloat (n : Int) : Float := Float.ofInt n / 1e9
-def monoNs : M Int := clockNs 1
+/-- Numbers of the clocks: on macOS the monotonic one is that of `mach_absolute_time`, as in CPython. -/
+def monoClock : Int := plat 1 8
+def procClock : Int := plat 2 12
+def threadClock : Int := plat 3 16
+def monoNs : M Int := clockNs monoClock
 
 def tmRes (b : ByteArray) : M Value := do
   let i (k : Nat) : Int := i32 b (4 * k)
@@ -136,15 +140,21 @@ def initTime : BaseIO Unit := do
         out := out ++ String.ofList raw
         cs := rest
       return .str out
-    return zs ++ [("CLOCK_REALTIME", .int 0), ("CLOCK_MONOTONIC", .int 1), ("CLOCK_PROCESS_CPUTIME_ID", .int 2), ("CLOCK_THREAD_CPUTIME_ID", .int 3), ("CLOCK_MONOTONIC_RAW", .int 4),
-      ("CLOCK_BOOTTIME", .int 7), ("CLOCK_TAI", .int 11), ("struct_time", structTimeT), ("_STRUCT_TM_ITEMS", .int 11)] ++
-      (← clk "time" 0) ++ (← clk "monotonic" 1) ++ (← clk "perf_counter" 1) ++ (← clk "process_time" 2) ++ (← clk "thread_time" 3) ++ [
+    return without "pthread_getcpuclockid" <| zs ++ (if isMac then (Consts.parse "time").filterMap fun (k, n) => if k.startsWith "CLOCK_" then some (k, Value.int n) else none else [("CLOCK_REALTIME", .int 0), ("CLOCK_MONOTONIC", .int 1), ("CLOCK_PROCESS_CPUTIME_ID", .int 2), ("CLOCK_THREAD_CPUTIME_ID", .int 3), ("CLOCK_MONOTONIC_RAW", .int 4),
+      ("CLOCK_BOOTTIME", .int 7), ("CLOCK_TAI", .int 11)]) ++ [
+      ("struct_time", structTimeT), ("_STRUCT_TM_ITEMS", .int 11)] ++
+      (← clk "time" 0) ++ (← clk "monotonic" monoClock) ++ (← clk "perf_counter" monoClock) ++ (← clk "process_time" procClock) ++ (← clk "thread_time" threadClock) ++ [
       ← f "sleep" "seconds, /" fun a => do
         let n ← nsOf a[0]! true
         if n < 0 then valueError "sleep length must be non-negative"
         let stop := (← monoNs) + n
         repeat
-          let r ← blockingInt "clock_nanosleep" #[.i 1, .i 1, .b (timespecOf stop), .null]
+          let r : Int ← if isMac then do
+              let left := stop - (← monoNs)
+              if left ≤ 0 then pure 0 else
+                let r ← blockingInt "nanosleep" #[.b (timespecOf left), .null]
+                if r == 0 then pure (0 : Int) else errno
+            else blockingInt "clock_nanosleep" #[.i 1, .i 1, .b (timespecOf stop), .null]
           if r == 0 then break
           if r != 4 then osErrN r
           (← signalHook.get)
@@ -191,9 +201,9 @@ def initTime : BaseIO Unit := do
         let n ← strArg a[0]! "name"
         let (impl, mono, adj, id) ← match n with
           | "time" => pure ("clock_gettime(CLOCK_REALTIME)", false, true, 0)
-          | "monotonic" | "perf_counter" => pure ("clock_gettime(CLOCK_MONOTONIC)", true, false, 1)
-          | "process_time" => pure ("clock_gettime(CLOCK_PROCESS_CPUTIME_ID)", true, false, 2)
-          | "thread_time" => pure ("clock_gettime(CLOCK_THREAD_CPUTIME_ID)", true, false, 3)
+          | "monotonic" | "perf_counter" => pure (plat "clock_gettime(CLOCK_MONOTONIC)" "mach_absolute_time()", true, false, monoClock)
+          | "process_time" => pure ("clock_gettime(CLOCK_PROCESS_CPUTIME_ID)", true, false, procClock)
+          | "thread_time" => pure ("clock_gettime(CLOCK_THREAD_CPUTIME_ID)", true, false, threadClock)
           | _ => valueError "unknown clock"
         let b ← room 16
         discard <| sys "clock_getres" #[.i id, .b b]
@@ -206,6 +216,8 @@ where
 -- Signals
 -- ============================================================
 
+/-- The last signal. -/
+def maxSig : Int := plat 64 31
 /-- Python handlers by signal number; `none` for signals whose handler is not known. -/
 initialize sigHandlers : Cell (Array Value) ← mkCell (Array.replicate 65 .none)
 initialize siginfoT : Value ← mkStructSeq "signal" "struct_siginfo" ["si_signo", "si_code", "si_errno", "si_pid", "si_uid", "si_status", "si_band"] 7
@@ -213,7 +225,7 @@ initialize itimerErrorT : Cell Value ← mkCell .none
 
 /-- Kernel-independent `sigaction`: handler address and flags. -/
 def sigInstall (n : Int) (h : USize) (restart : Bool := false) : M Unit := do
-  let act := leBytes (toI h) 8 ++ leBytes 0 128 ++ leBytes (if restart then 0x10000000 else 0) 8 ++ leBytes 0 8
+  let act := sigactionOf (leBytes (toI h) 8) (if restart then 0x10000000 else 0)
   discard <| sys "sigaction" #[.i n, .b act, .null]
 def sigCurrent (n : Int) : M USize := do
   let b ← room 152
@@ -234,7 +246,7 @@ def runSignals : M Unit := do
   let mut todo := []
   for i in [1:65] do if (← sigState 3 i.toUSize) != 0 then todo := i :: todo
   todo := todo.reverse
-  if bad != 0 && (bad != 11 || (← wakeWarn.get)) then
+  if bad != 0 && (bad != plat 11 35 || (← wakeWarn.get)) then
     let e ← mkExc (excT "OSError") #[.int bad, .str (← strerror bad)]
     (← unraisableHook.get) e "Exception ignored when trying to write to the signal wakeup fd" .none
   repeat
@@ -258,26 +270,44 @@ def runSignals : M Unit := do
 
 def signum (v : Value) : M Int := do
   let n ← cInt v
-  if n < 1 || n > 64 then valueError "signal number out of range"
+  if n < 1 || n > maxSig then valueError "signal number out of range"
   return n
 def sigsetOf (v : Value) : M ByteArray := do
   let mut m := 0
   for s in ← toArr v do
     let n ← index s
-    if n < 1 || n > 64 then valueError s!"signal number {n} out of range [1; 64]"
+    if n < 1 || n > maxSig then valueError s!"signal number {n} out of range [1; {maxSig}]"
     m := m ||| (1 <<< (n.toNat - 1))
   return leBytes m 128
 def sigsetRes (b : ByteArray) : M Value := do
-  let m := u64 b 0
+  let m := if isMac then u32 b 0 else u64 b 0
   let mut s := PSet.empty
-  for i in [1:65] do if (m >>> (i - 1)) &&& 1 == 1 && i != 32 && i != 33 then s ← setAdd s (.int i)
+  for i in [1:maxSig.toNat + 1] do if (m >>> (i - 1)) &&& 1 == 1 && i != 32 && i != 33 then s ← setAdd s (.int i)
   return .set (← mkU s)
 
 initialize sigReady : Cell Bool ← mkCell false
 initialize defaultInt : Cell Value ← mkCell .none
+/-- macOS: send this signal to all threads but the calling one; how many got it. -/
+@[extern c inline "({ size_t r_ = 0;\n%:ifdef __APPLE__\nextern unsigned mach_task_self_; extern int task_threads(unsigned, unsigned**, unsigned*); extern int mach_port_deallocate(unsigned, unsigned); extern int vm_deallocate(unsigned, size_t, size_t); \
+  extern unsigned long pthread_from_mach_thread_np(unsigned); extern unsigned long pthread_self(void); extern int pthread_kill(unsigned long, int); \
+  unsigned* l_; unsigned n_ = 0; if (task_threads(mach_task_self_, &l_, &n_) == 0) { \
+    for (unsigned i_ = 0; i_ < n_; i_++) { unsigned long t_ = pthread_from_mach_thread_np(l_[i_]); if (t_ && t_ != pthread_self() && pthread_kill(t_, (int)#1) == 0) r_++; mach_port_deallocate(mach_task_self_, l_[i_]); } \
+    vm_deallocate(mach_task_self_, (size_t)l_, n_ * 4); }\n%:endif\n(void)#1; r_; })"]
+private opaque killOthersPrim (sig : USize) : BaseIO USize
+
 /-- Make the threads of the runtime block all signals: those sent to the process are for Python code, which may wait for them. -/
 def quietRuntime : M Unit := do
-  let me ← ci "gettid" #[]
+  if isMac then
+    -- SIGINFO, which does nothing by default
+    let old ← room 16
+    if (← ci "sigaction" #[.i 29, .b (sigactionOf (leBytes (toI (← onMaskAddr ())) 8) 0x10000004), .b old]) != 0 then return
+    let n := (← killOthersPrim 29).toNat
+    for _ in [0:2000] do
+      if (← sigState 6 0).toNat ≥ n then break
+      discard <| ci "usleep" #[.i 20]
+    if (← sigState 6 0).toNat ≥ n then discard <| ci "sigaction" #[.i 29, .b old, .null]
+    return
+  let me ← gettid
   let pid ← ci "getpid" #[]
   let ts ← match ← (System.FilePath.readDir "/proc/self/task").toBaseIO with
     | .ok ds => pure (ds.filterMap fun d => d.fileName.toInt?)
@@ -327,13 +357,13 @@ def initSignals : BaseIO Unit := do
       match v with
       | .unbound => return leBytes 0 16
       | v => let n ← nsOf v true; return leBytes (n.fdiv 1000000000) 8 ++ leBytes (n.fmod 1000000000 / 1000) 8
-    let tvF (b : ByteArray) (o : Nat) : Value := .float (Float.ofInt (i64 b o) + Float.ofInt (i64 b (o + 8)) / 1e6)
-    return (Consts.parse "_signal").map (fun (k, n) => (k, Value.int n)) ++ [dflt, ("ItimerError", ie), ("struct_siginfo", siginfoT),
+    let tvF (b : ByteArray) (o : Nat) : Value := .float (Float.ofInt (i64 b o) + Float.ofInt (i32 b (o + 8)) / 1e6)
+    return without "pidfd_send_signal sigwaitinfo sigtimedwait struct_siginfo" <| (Consts.parse "_signal").map (fun (k, n) => (k, Value.int n)) ++ [dflt, ("ItimerError", ie), ("struct_siginfo", siginfoT),
       ← f "signal" "signalnum, handler, /" fun a => do
         let n ← cInt a[0]!
         let h := a[1]!
         if !(← mayHandle) then valueError "signal only works in main thread of the main interpreter"
-        if n < 1 || n > 64 then valueError "signal number out of range"
+        if n < 1 || n > maxSig then valueError "signal number out of range"
         let addr ← match h.prim with
           | .int 0 => pure (0 : USize)
           | .int 1 => pure 1
@@ -361,7 +391,7 @@ def initSignals : BaseIO Unit := do
         if fd != -1 then
           let fl ← ci "fcntl" #[.i fd, .i 3]
           if fl == -1 then osErr
-          if fl.toNat &&& 0x800 == 0 then valueError s!"the fd {fd} must be in non-blocking mode"
+          if fl.toNat &&& plat 0x800 4 == 0 then valueError s!"the fd {fd} must be in non-blocking mode"
         wakeWarn.set (← optBool a[1]! true)
         return .int (← sigState 1 (usz fd)).toInt32.toInt,
       ← f "alarm" "seconds, /" fun a => return .int (← ci "alarm" #[.i (← cInt a[0]!)]),
@@ -425,6 +455,12 @@ where
 -- select
 -- ============================================================
 
+/-- An event of `kqueue`, as in `struct kevent`: ident, filter, flags, fflags, data, udata. -/
+structure KEvent where
+  f : Array Int := #[0, -1, 1, 0, 0, 0]
+  deriving Inhabited
+initialize keventT : Value ← mkCls "select" "kevent"
+initialize kqueueT : Value ← mkCls "select" "kqueue"
 initialize pollT : Value ← mkCls "select" "poll"
 initialize epollT : Value ← mkCls "select" "epoll"
 
@@ -453,11 +489,98 @@ def pollRaw (fds : Array (Int × Nat)) (left : Option Int) : M (Option (Array Na
   let b := fds.foldl (fun b (fd, ev) => b ++ leBytes fd 4 ++ leBytes ev 2 ++ leBytes 0 2) .empty
   let b := b.push 0
   let ts := match left with | some n => Arg.b (timespecOf n) | none => .null
-  let r ← blockingInt "ppoll" #[.b b, .i fds.size, ts, .null]
+  let r ← if isMac then blockingInt "poll" #[.b b, .i fds.size, .i (match left with | some n => min ((n + 999999).fdiv 1000000) 0x7FFFFFFF | none => -1)]
+    else blockingInt "ppoll" #[.b b, .i fds.size, ts, .null]
   if r == -1 then if (← errno) == 4 then return none else osErr
   return some ((Array.range fds.size).map fun i => getN b (8 * i + 6) 2)
 
+/-- `select(2)` on (descriptor, events) pairs, with the results of `pollRaw`: the `poll` of macOS does not know terminals and other devices. -/
+def selectRaw (fds : Array (Int × Nat)) (left : Option Int) : M (Option (Array Nat)) := do
+  let set (ev : Nat) : M ByteArray := do fresh (leBytes (fds.foldl (fun (m : Nat) (fd, e) => if e == ev then m ||| (1 <<< fd.toNat) else m) 0 : Nat) 128)
+  let (x, y, w) := (← set 1, ← set 4, ← set 2)
+  let tv := match left with | some n => let us := (n + 999).fdiv 1000; Arg.b (struct [(us / 1000000, 8), (us % 1000000, 8)]) | none => .null
+  let r ← blockingInt "select" #[.i (fds.foldl (fun m (fd, _) => max m (fd + 1)) 0), .b x, .b y, .b w, tv]
+  if r == -1 then if (← errno) == 4 then return none else osErr
+  return some (fds.map fun (fd, e) => let b := if e == 1 then x else if e == 4 then y else w; if (b[fd.toNat / 8]!.toNat >>> (fd.toNat % 8)) &&& 1 == 1 then e else 0)
+
+def initKqueue : BaseIO Unit := do
+  let ev (v : Value) : M (Cell KEvent) := payload KEvent v
+  let range (i : Nat) (n : Int) : M Int := do
+    let (lo, hi, what) : Int × Int × String := match i with
+      | 0 | 5 => (0, 2 ^ 64, "C unsigned long") | 1 => (-2 ^ 15, 2 ^ 15, "C short") | 2 => (0, 2 ^ 16, "C unsigned short") | 3 => (0, 2 ^ 32, "C unsigned int")
+      | _ => (-2 ^ 63, 2 ^ 63, "C long long")
+    if n < 0 && lo == 0 then raise "OverflowError" "can't convert negative int to unsigned"
+    if n < lo || n ≥ hi then raise "OverflowError" s!"Python int too large to convert to {what}"
+    return n
+  regNew keventT "ident, filter=, flags=, fflags=, data=, udata=" fun c a => do
+    let mut f : Array Int := #[← fdPos a[0]!]
+    for (i, d) in ([(1, -1), (2, 1), (3, 0), (4, 0), (5, 0)] : List (Nat × Int)) do f := f.push (← range i (← optInt a[i]! d))
+    mkInst c ({ f } : KEvent)
+  for (n, i) in ["ident", "filter", "flags", "fflags", "data", "udata"].zipIdx do
+    regGet keventT n (fun v => return .int (← (← ev v).get).f[i]!) (some fun v x => do
+      let n ← range i (← index x)
+      (← ev v).modify fun e => { e with f := e.f.set! i n }) true
+  regS keventT "__repr__" "" fun v _ => do
+    let f := (← (← ev v).get).f
+    let hex (n : Int) : String := String.ofList (Nat.toDigits 16 (n % 2 ^ 64).toNat)
+    return .str s!"<select.kevent ident={f[0]!} filter={f[1]!} flags=0x{hex f[2]!} fflags=0x{hex f[3]!} data=0x{hex f[4]!} udata=0x{hex f[5]!}>"
+  let ops : List (String × (Ordering → Bool)) := [("__eq__", (· == .eq)), ("__ne__", (· != .eq)), ("__lt__", (· == .lt)), ("__le__", (· != .gt)), ("__gt__", (· == .gt)), ("__ge__", (· != .lt))]
+  for (n, ok) in ops do
+    regS keventT n "other, /" fun v a => do
+      if !isCls (typeOf a[0]!) keventT then return .notImpl
+      let (x, y) := ((← (← ev v).get).f, (← (← ev a[0]!).get).f)
+      return .bool (ok ((x.zip y).foldl (fun o (p, q) => o.then (compare p q)) .eq))
+  regV keventT "__hash__" .none
+  -- queues: the descriptor, -1 when closed
+  let kq (v : Value) : M (Cell Int) := payload Int v
+  let kfd (v : Value) : M Int := do
+    let n ← (← kq v).get
+    if n < 0 then valueError "I/O operation on closed kqueue object"
+    return n
+  let close (v : Value) : M Unit := do
+    let c ← kq v
+    let n ← c.get
+    if n ≥ 0 then c.set (-1); discard <| Ffi.c "close" #[.i n]
+  regNew kqueueT "" fun c _ => do
+    let fd ← sys "kqueue" #[]
+    discard <| ci "fcntl" #[.i (int32 fd), .i 2, .i 1]
+    mkInst c (int32 fd : Int)
+  regSClass kqueueT "fromfd" "fd, /" fun c a => do mkInst c (← cInt a[0]!)
+  regS kqueueT "close" "" fun v _ => do close v; return .none
+  regS kqueueT "__del__" "" fun v _ => do close v; return .none
+  regS kqueueT "fileno" "" fun v _ => return .int (← kfd v)
+  regGet kqueueT "closed" fun v => return .bool ((← (← kq v).get) < 0)
+  regS kqueueT "control" "changelist, maxevents, timeout=, /" fun v a => do
+    let fd ← kfd v
+    let m ← cInt a[1]!
+    if m < 0 then valueError s!"Length of eventlist must be 0 or positive, got {m}"
+    let t ← timeoutArg a[2]! s!"timeout argument must be a number or None, got {← typeName a[2]!}"
+    if t.any (· < 0) then valueError "timeout must be positive or None"
+    let mut ch := ByteArray.empty
+    if !(a[0]! matches .none) then
+      for x in ← toArr a[0]! do
+        if !isCls (typeOf x) keventT then typeError "changelist must be an iterable of select.kevent objects"
+        let f := (← (← ev x).get).f
+        ch := ch ++ struct [(f[0]!, 8), (f[1]!, 2), (f[2]!, 2), (f[3]!, 4), (f[4]!, 8), (f[5]!, 8)]
+    let n := ch.size / 32
+    let changes := ch
+    let out ← roomM (32 * m.toNat)
+    -- the changes are made once, even when a signal interrupts the wait
+    let first ← mkCell true
+    let k ← waitLoop t fun left => do
+      let ts := match left with | some n => Arg.b (timespecOf n) | none => .null
+      let n := if ← first.get then n else 0
+      first.set false
+      let r ← blockingInt "kevent" #[.i fd, .b changes, .i n, .b out, .i m, ts]
+      if r == -1 then if (← errno) == 4 then return none else osErr
+      return some r.toNat
+    mkList (← (Array.range k).mapM fun i => do
+      let o := 32 * i
+      let filter : Int := let n := getN out (o + 8) 2; if n ≥ 0x8000 then (n : Int) - 0x10000 else n
+      mkInst keventT ({ f := #[u64 out o, filter, getN out (o + 10) 2, u32 out (o + 12), i64 out (o + 16), u64 out (o + 24)] } : KEvent))
+
 def initSelect : BaseIO Unit := do
+  if isMac then initKqueue
   let reg_ (v : Value) : M (Cell (Array (Int × Nat))) := payload (Array (Int × Nat)) v
   let evs (v : Value) (d : Nat) : M Nat := do
     match v with
@@ -554,7 +677,7 @@ def initSelect : BaseIO Unit := do
     mkList ((Array.range k).map fun i => .tuple #[.int (i32 b (12 * i + 4)), .int (u32 b (12 * i))])
   defMod "select" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "select" n sig g
-    return (Consts.parse "select").map (fun (k, n) => (k, Value.int n)) ++ [("error", excT "OSError"), ("epoll", epollT),
+    return (Consts.parse "select").map (fun (k, n) => (k, Value.int n)) ++ [("error", excT "OSError")] ++ (if isMac then [("kevent", keventT), ("kqueue", kqueueT)] else [("epoll", epollT)]) ++ [
       ← f "poll" "" fun _ => mkInst pollT (#[] : Array (Int × Nat)),
       ← f "select" "rlist, wlist, xlist, timeout=, /" fun a => do
         let t ← timeoutArg a[3]! "timeout must be a float or None"
@@ -577,7 +700,7 @@ def initSelect : BaseIO Unit := do
             if fd ≥ 1024 then valueError "filedescriptor out of range in select()"
             fds := fds.push (fd, ev)
             objs := objs.push (x, k)
-        let r ← waitLoop t (pollRaw fds)
+        let r ← waitLoop t (if isMac then selectRaw fds else pollRaw fds)
         let mut out := #[#[], #[], #[]]
         for (x, k) in objs, e in r do
           if e &&& 0x20 != 0 then osErrN 9
@@ -592,8 +715,10 @@ initialize passwdT : Value ← mkStructSeq "pwd" "struct_passwd" ["pw_name", "pw
 initialize groupT : Value ← mkStructSeq "grp" "struct_group" ["gr_name", "gr_passwd", "gr_gid", "gr_mem"] 4
 
 def pwAt (p : Int) : M Value := do
-  let b ← memAt (usz p) 48
-  structSeq passwdT 7 #[← passwdStr b 0, ← passwdStr b 8, .int (u32 b 16), .int (u32 b 20), ← passwdStr b 24, ← passwdStr b 32, ← passwdStr b 40]
+  -- on macOS two more fields come before the last three
+  let o := plat 24 40
+  let b ← memAt (usz p) (o + 24)
+  structSeq passwdT 7 #[← passwdStr b 0, ← passwdStr b 8, .int (u32 b 16), .int (u32 b 20), ← passwdStr b o, ← passwdStr b (o + 8), ← passwdStr b (o + 16)]
 def grAt (p : Int) : M Value := do
   let b ← memAt (usz p) 32
   let mut l := #[]
@@ -672,8 +797,8 @@ def forkExec (a : Array Value) : M Value := do
     if c2r ≥ 0 then discard <| c "close" #[.i c2r]
     if er ≥ 0 then discard <| c "close" #[.i er]
     discard <| c "close" #[.i errR]
-    let c2w ← if c2w == 0 then ci "fcntl" #[.i 0, .i 1030, .i 3] else pure c2w
-    let ew ← if ew == 0 || ew == 1 then ci "fcntl" #[.i ew, .i 1030, .i 3] else pure ew
+    let c2w ← if c2w == 0 then ci "fcntl" #[.i 0, .i (plat 1030 67), .i 3] else pure c2w
+    let ew ← if ew == 0 || ew == 1 then ci "fcntl" #[.i ew, .i (plat 1030 67), .i 3] else pure ew
     let dup (x to : Int) : M Unit := do if x == to then inheritable to else if x ≥ 0 then chkE (← ci "dup2" #[.i x, .i to])
     dup p2r 0
     dup c2w 1
@@ -693,9 +818,9 @@ def forkExec (a : Array Value) : M Value := do
       let mut lo := 3
       for k in keep do
         if k ≥ lo then
-          if k > lo then discard <| c "close_range" #[.i lo, .i (k - 1), .i 0]
+          if k > lo then closeRange lo (k - 1)
           lo := k + 1
-      discard <| c "close_range" #[.i lo, .i 0xFFFFFFFF, .i 0]
+      closeRange lo (plat 0xFFFFFFFF 0x7FFFFFFF)
     let mut saved := 0
     discard <| stackLimit 1
     for x in xs do
@@ -753,8 +878,10 @@ def initSystem : BaseIO Unit := do
         let orNone (v : Value) : Value := if v matches .unbound then .none else v
         audit "fcntl.lockf" #[.int fd, .int op, orNone a[2]!, orNone a[3]!, .int (← optInt a[4]! 0)]
         let ty ← if n &&& 8 != 0 then pure 2 else if n &&& 1 != 0 then pure 0 else if n &&& 2 != 0 then pure 1 else valueError "unrecognized lockf argument"
-        let l ← fresh <| leBytes ty 2 ++ leBytes (← optInt a[4]! 0) 2 ++ leBytes 0 4 ++ leBytes (← optInt a[3]! 0) 8 ++ leBytes (← optInt a[2]! 0) 8 ++ leBytes 0 8
-        sys0 "fcntl" #[.i fd, .i (if n &&& 4 != 0 then 6 else 7), .b l]]
+        let (wh, start, len) := (← optInt a[4]! 0, ← optInt a[3]! 0, ← optInt a[2]! 0)
+        let l ← fresh (if isMac then struct [(start, 8), (len, 8), (0, 4), (if ty == 2 then 2 else if ty == 0 then 1 else 3, 2), (wh, 2)]
+          else struct [(ty, 2), (wh, 2), (0, 4), (start, 8), (len, 8), (0, 8)])
+        sys0 "fcntl" #[.i fd, .i (if n &&& 4 != 0 then plat 6 8 else plat 7 9), .b l]]
   defMod "resource" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "resource" n sig g
     let lim (n : Nat) : Value := .int (if n == 0xFFFFFFFFFFFFFFFF then -1 else n)
@@ -770,7 +897,7 @@ def initSystem : BaseIO Unit := do
       return b
     let res (v : Value) : M Int := do
       let n ← cInt v
-      if n < 0 || n ≥ 16 then valueError "invalid resource specified"
+      if n < 0 || n ≥ plat 16 9 then valueError "invalid resource specified"
       return n
     -- the limit of the stack is higher than the one given to this program (`stackLimit`)
     let told (r : Int) (b : ByteArray) : M Value := do
@@ -782,8 +909,8 @@ def initSystem : BaseIO Unit := do
       return leBytes (toI (max (u64 new 0) (min ours (u64 new 8))).toUSize) 8 ++ new.extract 8 16
     let given (r : Int) (new : ByteArray) : M Unit := do
       if r == 3 then discard <| stackLimit 5 (u64 new 0).toUSize
-    return k "resource" ++ [("error", excT "OSError"), ("struct_rusage", rusageT),
-      ← f "getpagesize" "" fun _ => return .int (← c "sysconf" #[.i 30]),
+    return without "prlimit" <| k "resource" ++ [("error", excT "OSError"), ("struct_rusage", rusageT),
+      ← f "getpagesize" "" fun _ => return .int (← c "sysconf" #[.i (plat 30 29)]),
       ← f "getrusage" "who, /" fun a => do
         let u ← room 144
         let w ← cInt a[0]!
@@ -857,8 +984,13 @@ def initSystem : BaseIO Unit := do
     let ints (n sig : String) := f n sig fun a => do chk (← ci n (#[.i (← fdPos a[0]!)] ++ (← (a.extract 1 a.size).mapM fun v => return Arg.i (← cInt v))))
     return k "termios" ++ [("error", te),
       ← f "tcgetattr" "fd, /" fun a => do
-        let b ← room 64
+        let b ← room 72
         discard <| chk (← ci "tcgetattr" #[.i (← fdPos a[0]!), .b b])
+        if isMac then
+          let i (o : Nat) : Value := .int (u64 b o)
+          let raw := u64 b 24 &&& 0x100 == 0
+          let cc := (Array.range 20).map fun j => if raw && (j == 16 || j == 17) then Value.int (b[32 + j]!).toNat else .bytes (ByteArray.mk #[b[32 + j]!])
+          return ← mkList #[i 0, i 8, i 16, i 24, i 56, i 64, ← mkList cc]
         let i (o : Nat) : Value := .int (u32 b o)
         let raw := u32 b 12 &&& 2 == 0
         let cc := (Array.range 32).map fun j => if raw && (j == 6 || j == 5) then Value.int (b[17 + j]!).toNat else .bytes (ByteArray.mk #[b[17 + j]!])
@@ -867,23 +999,23 @@ def initSystem : BaseIO Unit := do
         let l ← toArr a[2]!
         if !(a[2]!.prim matches .list _) || l.size != 7 then typeError "tcsetattr, arg 3: must be 7 element list"
         let cc ← toArr l[6]!
-        if cc.size != 32 then typeError "tcsetattr: attributes[6] must be 32 element list"
+        if cc.size != plat 32 20 then typeError s!"tcsetattr: attributes[6] must be {plat 32 20} element list"
         let mut b := ByteArray.empty
         -- each of them is read as a C long
         for x in l.extract 0 6 do discard <| ssize x
-        for i in [0:4] do b := b ++ leBytes (← index l[i]!) 4
-        b := b.push 0
+        for i in [0:4] do b := b ++ leBytes (← index l[i]!) (plat 4 8)
+        if !isMac then b := b.push 0
         for x in cc do
           match x with
           | .bytes y => if y.size == 1 then b := b.push y[0]! else typeError "tcsetattr: elements of attributes must be characters or integers"
           | .int n => discard <| ssize x; b := b ++ leBytes n 1
           | _ => typeError "tcsetattr: elements of attributes must be characters or integers"
-        b := zeroPad b 52 ++ leBytes (← index l[4]!) 4 ++ leBytes (← index l[5]!) 4
+        b := zeroPad b (plat 52 56) ++ leBytes (← index l[4]!) (plat 4 8) ++ leBytes (← index l[5]!) (plat 4 8)
         chk (← ci "tcsetattr" #[.i (← fdPos a[0]!), .i (← cInt a[1]!), .b b]),
       ← ints "tcsendbreak" "fd, duration, /", ← ints "tcdrain" "fd, /", ← ints "tcflush" "fd, queue, /", ← ints "tcflow" "fd, action, /",
       ← f "tcgetwinsize" "fd, /" fun a => do
         let b ← room 8
-        discard <| chk (← ci "ioctl" #[.i (← fdPos a[0]!), .i 0x5413, .b b])
+        discard <| chk (← ci "ioctl" #[.i (← fdPos a[0]!), .i (plat 0x5413 0x40087468), .b b])
         return .tuple #[.int (getN b 0 2), .int (getN b 2 2)],
       ← f "tcsetwinsize" "fd, winsize, /" fun a => do
         let l ← toArr a[1]!
@@ -891,7 +1023,7 @@ def initSystem : BaseIO Unit := do
         for x in l do
           let n ← ssize x
           if n < 0 || n > 65535 then raise "OverflowError" "winsize value(s) out of range."
-        chk (← ci "ioctl" #[.i (← fdPos a[0]!), .i 0x5414, .b (leBytes (← index l[0]!) 2 ++ leBytes (← index l[1]!) 2 ++ leBytes 0 4)])]
+        chk (← ci "ioctl" #[.i (← fdPos a[0]!), .i (plat 0x5414 0x80087467), .b (leBytes (← index l[0]!) 2 ++ leBytes (← index l[1]!) 2 ++ leBytes 0 4)])]
   defMod "syslog" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "syslog" n sig g
     -- the name is kept for the C library, which does not copy it

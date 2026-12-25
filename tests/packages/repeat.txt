@@ -1,0 +1,23 @@
+# name | times | seconds | command: what repeat.py runs again and again
+long-cryptography | 30 | 120 | $PY -P $H/threads.py cryptography 10 2> err || { s=$?; cat err; exit $s; }
+long-lxml | 30 | 120 | $PY -P $H/threads.py lxml 10 2> err || { s=$?; cat err; exit $s; }
+long-pillow | 30 | 120 | $PY -P $H/threads.py pillow 10 2> err || { s=$?; cat err; exit $s; }
+long-numpy | 30 | 120 | $PY -P $H/threads.py numpy 10 2> err || { s=$?; cat err; exit $s; }
+long-orjson | 30 | 120 | $PY -P $H/threads.py orjson 10 2> err || { s=$?; cat err; exit $s; }
+long-psycopg2 | 30 | 150 | $H/suites/psycopg2.sh $PY -P $H/threads.py psycopg2 10 2> err || { s=$?; cat err; exit $s; }
+short-orjson | 50 | 200 | $PY -P -W ignore $H/short.py orjson 150
+short-lxml | 50 | 200 | $PY -P -W ignore $H/short.py lxml 100
+short-numpy | 50 | 200 | $PY -P -W ignore $H/short.py numpy 100
+short-cryptography | 50 | 200 | $PY -P -W ignore $H/short.py cryptography 100
+short-greenlet | 50 | 200 | $PY -P -W ignore $H/short.py greenlet 150
+short-gevent | 50 | 200 | $PY -P -W ignore $H/short.py gevent 40
+short-uvloop | 50 | 200 | $PY -P -W ignore $H/short.py uvloop 40
+short-asyncio | 50 | 200 | $PY -P -W ignore $H/short.py asyncio 40
+short-sqlalchemy | 50 | 200 | $PY -P -W ignore $H/short.py sqlalchemy 60
+short-requests | 50 | 200 | $PY -P -W ignore $H/short.py requests 40
+short-aiohttp | 50 | 200 | $PY -P -W ignore $H/short.py aiohttp 20
+short-grpcio | 50 | 200 | $PY -P -W ignore $H/short.py grpcio 30
+short-processes | 50 | 200 | $PY -P -W ignore $H/short.py processes 20
+short-manager | 50 | 200 | $PY -P -W ignore $H/short.py manager 30
+short-psycopg2 | 50 | 200 | $H/suites/psycopg2.sh $PY -P -W ignore $H/short.py psycopg2 40
+pool-in-threads | 50 | 100 | $PY -P $H/results/pool-in-threads.py x 60

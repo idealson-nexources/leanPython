@@ -9,7 +9,7 @@ the stacks of C and what waits with each: a number stands in the state of the th
 Capi.stacks Capi.stackNo Capi.lastRun Capi.stackCount
 
 a table by thread, whose numbers no two interpreters share, by state, or by interpreter and thread
-states bornIn locSaved locObjs starting Capi.stash Capi.asyncExcs
+states bornIn locObjs starting Capi.stash Capi.asyncExcs
 
 by thread too (`ByThread`, Obj.lean): put there and taken out again around something that may give the lock
 newFromC warned SqliteMod.pending Bytecode.atLine Capi.inCollector Capi.pkgContext Capi.inRepr
@@ -18,7 +18,7 @@ there is one lock and one main thread
 curThread mainThread Ffi.holder lastSwitch switchInterval threaded extLoaded Ffi.lentCalls startNo locIds Ffi.inMain Ffi.importLock
 
 the heap, its collector and what waits for the end of an object are common
-worlds Gc.shown Gc.table Gc.grew Gc.seen Gc.base Gc.bigWords Gc.work classMoved Capi.cellsLent Gc.cWorld Gc.due Gc.grownUp middleAged legacyClasses collecting hosted gcStep gcHurry leastRoom owed anyDel lateClasses weakTab deadKeys deadObjs deadRefs attention nextKey exportTab exportMax awayKeys awayObjs place
+worlds Gc.shown Gc.table Gc.grew Gc.seen Gc.base Gc.bigWords Gc.work classMoved Capi.cellsLent Gc.cWorld Gc.due Gc.lacking Gc.grownUp middleAged legacyClasses collecting hosted gcStep gcHurry leastRoom owed anyDel lateClasses weakTab deadKeys deadObjs deadRefs attention nextKey exportTab exportMax awayKeys awayObjs place
 
 found by the address of a text, which is one object for all of them
 ownNames anyOwn

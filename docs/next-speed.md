@@ -140,6 +140,7 @@ Instructions of one turn, 20 items if nothing else is said:
 - `@[export]` functions cannot have borrowed parameters: export a copy that owns them, and count a reference in the C text before the call.
 - A set comprehension costs 1,160 instructions an item more than a list, which CPython does with 130: look at `PSet` and its hashes.
 - A generator: 3,500 instructions a value against 660. `genGo`, `genRun`, `genLight` in `Eval.lean`; up to 12 objects a value on 23 December. Done: the end of generators that are used up (`lightEnd`).
+- Generators one inside the other: a value of the innermost goes through every level, in CPython too, but a level costs 1,174 instructions here against 141 with `yield from`, and 1,630 against 183 with a `for` that yields again. `test_json`'s `test_highly_nested_objects_encoding`, 20,000 levels, takes minutes instead of 3 to 11 s for it, on Linux and on macOS. To begin with: let `yield from` ask the innermost generator directly while nothing else watches (no tracing, no exception thrown in), and keep the chain for tracebacks.
 - `struct` (`Lib/Struct.lean`): numbers are read and written in place now (0.62 of the instructions). Look at what is left with `objects.py -f` before writing anything.
 
 ## 10. Numbers
@@ -151,7 +152,7 @@ In instructions, CPython and here: `Fraction + Fraction` 5,504 and 27,117 (4.9 t
 - A second interpreter: 0.5 s against 0.15. Each imports everything again.
 - Installation: `venv` 4.1 s against 3.0, `pip install --no-binary` 20 against 6. No single cause: imports, collections during imports, calls.
 - A thread started and joined: 5 ms against 0.09, an old measure.
-- Slow tests of CPython's suite, beside ours: `test_json` test_endless_recursion 15 times (the time grows with the square of the depth), `test_source_encoding` test_invalid_utf8 6, `test_lib2to3` test_all_fixers 5, `test_unparse` test_files 4.
+- Slow tests of CPython's suite, beside ours: `test_math` test_sumprod_stress 8 times (271 s against 32), `test_json` test_endless_recursion 15 times (the time grows with the square of the depth), `test_source_encoding` test_invalid_utf8 6, `test_lib2to3` test_all_fixers 5, `test_unparse` test_files 4.
 - `json.loads` of a small text: 52,300 instructions against 13,100 (4 times), and already 38,000 for the text `2.5`: functions in Python and two matches of white space, 111 objects. A rise once reported (12,144 against 4,834) is not there: 1.00 between `9284390` and `acc1534`, 0.94 since.
 - `strftime`: 66,600 against 17,100 (3.9 times).
 - To confirm on the frozen version: 5 million small lists (18 % fewer instructions announced by `774ee10`).

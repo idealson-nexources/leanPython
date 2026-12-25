@@ -17,12 +17,12 @@ def defaultRepr (v : Value) : M String := do
 
 /-- Docstrings and signatures of CPython's built-in objects (see `tools/docs.py`): name, signature, text. -/
 def docsText : String := include_str "docs.txt"
-@[extern c inline "({ extern void* memrchr(const void*, int, size_t); \
+@[extern c inline "({\n%:ifndef __APPLE__\n extern void* memrchr(const void*, int, size_t);\n%:endif\n \
   const char* p_ = lean_string_cstr(#1); const char* k_ = lean_string_cstr(#2); size_t m_ = lean_string_size(#2) - 1; \
   const char *lo_ = p_, *hi_ = p_ + lean_string_size(#1) - 1, *end_ = hi_, *r_ = p_, *z_ = p_; \
   while (lo_ < hi_) { \
     const char* mid_ = lo_ + (hi_ - lo_) / 2; \
-    const char* s_ = (const char*)memrchr(lo_, 1, mid_ - lo_); s_ = s_ ? s_ + 1 : lo_; \
+    const char* s_;\n%:ifdef __APPLE__\n for (s_ = mid_; s_ > lo_ && s_[-1] != 1; s_--) {}\n%:else\n s_ = (const char*)memrchr(lo_, 1, mid_ - lo_); s_ = s_ ? s_ + 1 : lo_;\n%:endif\n \
     const char* q_ = (const char*)__builtin_memchr(s_, 2, end_ - s_); size_t n_ = q_ - s_; \
     int c_ = __builtin_memcmp(s_, k_, n_ < m_ ? n_ : m_); if (c_ == 0) c_ = n_ < m_ ? -1 : n_ > m_; \
     const char* e_ = (const char*)__builtin_memchr(q_, 1, end_ - q_); if (!e_) e_ = end_; \

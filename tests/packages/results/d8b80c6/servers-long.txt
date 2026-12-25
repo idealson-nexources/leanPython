@@ -1,0 +1,6 @@
+ok        socketserver 
+    cpython: 42 s; KB [18500, 18728, 18756, 18764, 18744, 18736, 18748, 18728, 18724, 18780]; 0.3 bytes a request in the second half; at most 19080 KB; threads 2 to 2, files 4 to 4, objects 9807 to 9809; other tracebacks 2
+    ours: 106 s; KB [85912, 86292, 91364, 87380, 80728, 91508, 79632, 89080, 79584, 92404]; 5.7 bytes a request in the second half; at most 95220 KB; threads 3 to 3, files 11 to 11, objects 8341 to 8341; other tracebacks 0
+ok        psycopg2-pool 
+    cpython: 175 s; KB [36220, 36616, 34160, 35672, 39384, 35472, 37376, 36984, 36860, 38976]; 22.4 bytes a request in the second half; at most 43132 KB; threads 2 to 2, files 12 to 12, objects 13336 to 13336; other tracebacks 0
+    ours: 610 s; KB [152444, 129160, 149456, 148304, 156744, 145376, 135348, 129244, 137020, 149400]; 25.8 bytes a request in the second half; at most 176576 KB; threads 3 to 3, files 19 to 19, objects 10438 to 10438; other tracebacks 0

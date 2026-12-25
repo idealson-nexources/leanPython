@@ -4,12 +4,15 @@
     tools/libpython.py [DIRECTORY]      default .lake/build/lib/embed, where `python -m _dev install` finds them
 
 The shared library uses Lean's own (libleanshared.so), which is put next to it. The static one holds the members of
-Lean's archives that the interpreter needs. Requires `ar` and `ld` (binutils)."""
+Lean's archives that the interpreter needs. Requires `ar` and `ld` (binutils).
+
+On macOS: libpython3.12.dylib alone, with Lean's libleanshared.dylib."""
 import os, re, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else f"{ROOT}/.lake/build/lib/embed")
-NAME = "libpython3.12.so.1.0"
+MAC = sys.platform == "darwin"
+NAME = "libpython3.12.dylib" if MAC else "libpython3.12.so.1.0"
 
 
 def run(*args):
@@ -63,16 +66,22 @@ def main():
     subprocess.run(["lake", "build", "libpython"], check=True, cwd=ROOT)
     lean = run("lean", "--print-prefix").strip()
     os.makedirs(OUT, exist_ok=True)
-    for source in f"{ROOT}/.lake/build/bin/{NAME}", f"{lean}/lib/lean/libleanshared.so":
+    for source in f"{ROOT}/.lake/build/bin/{NAME}", f"{lean}/lib/lean/libleanshared.{'dylib' if MAC else 'so'}":
         target = f"{OUT}/{os.path.basename(source)}"
         if os.path.lexists(target):
             os.remove(target)
         shutil.copy(source, target)
+    if MAC:
+        return listing()
     if not os.path.lexists(f"{OUT}/libpython3.12.so"):
         os.symlink(NAME, f"{OUT}/libpython3.12.so")
     arguments = re.findall(r'"([^"\n]*)"', open(f"{ROOT}/.lake/build/bin/{NAME}.rsp").read())
     # Lake names them `.c.o` with its artifact cache, `.c.o.export` without
     static([a for a in arguments if a.endswith((".o", ".o.export"))], lean)
+    listing()
+
+
+def listing():
     for name in sorted(os.listdir(OUT)):
         print(f"{os.path.getsize(f'{OUT}/{name}') >> 20:5} MB {OUT}/{name}")
 

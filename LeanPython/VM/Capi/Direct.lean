@@ -28,8 +28,8 @@ private opaque subtypePrim (t b mro base : USize) : BaseIO Bool
 @[extern c inline "({ extern size_t PyLean_direct(size_t, size_t, size_t, size_t, size_t); size_t a_[2]; a_[0] = 0; a_[1] = #2; PyLean_direct(#1, (size_t)(a_ + 1), 1, 0, 0); })"]
 private opaque onePrim (f x : USize) : BaseIO USize
 /-- Number of the arguments that follow in a `va_list`, up to NULL, when that is among those of the registers; else -1. -/
-@[extern c inline "({ uint32_t g_ = ((uint32_t*)#1)[0]; size_t n_ = (size_t)-1; if (g_ < 48) { size_t k_ = 0, m_ = (48 - g_) / 8; size_t* a_ = (size_t*)(((size_t*)#1)[2] + g_); \
-  while (k_ < m_ && a_[k_]) k_++; if (k_ < m_) n_ = k_; } n_; })"]
+@[extern c inline "({\n%:ifdef __APPLE__\nsize_t n_ = 0; while (((size_t*)#1)[n_]) n_++; n_;\n%:else\n uint32_t g_ = ((uint32_t*)#1)[0]; size_t n_ = (size_t)-1; if (g_ < 48) { size_t k_ = 0, m_ = (48 - g_) / 8; size_t* a_ = (size_t*)(((size_t*)#1)[2] + g_); \
+  while (k_ < m_ && a_[k_]) k_++; if (k_ < m_) n_ = k_; } n_; \n%:endif\n})"]
 private opaque vaCountPrim (va : USize) : BaseIO USize
 
 @[extern c inline "({ extern size_t PyLean_type_call(size_t, size_t, size_t); (size_t)PyLean_type_call; })"] private opaque typeCallP (u : Unit) : USize
@@ -160,7 +160,7 @@ def defCall (d self args n tup kw : USize) : BaseIO USize := do
 @[inline] def withObjects (va : USize) (act : USize → USize → BaseIO USize) : BaseIO USize := do
   let n ← vaCountPrim va
   if n == 0 - 1 then return noWay
-  act ((← peek (va + 16)) + (← peek32 va).toUSize) n
+  act (← if Ffi.isMac then pure va else do pure ((← peek (va + 16)) + (← peek32 va).toUSize)) n
 
 -- ============================================================
 -- Names and attributes
