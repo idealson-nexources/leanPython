@@ -13,6 +13,10 @@ after the last collection, and 256 MB; this is looked at every 1024 objects. CPy
 of 100 KB, 370 to 438 MB (86); of 1 MB, 367 to 435 MB (782); 2,000 of 10 MB, 431 to 1,290 MB (CPython, stopped by the test at 6 GB). A threaded server of which each request leaves a cycle of 10 KB: 124 to 464 MB (22 to 28).
 `gc.collect()` from time to time brings it down. Programs: `results/cycles-by-thread.py`, `results/big-cycles.py`.
 
+**A test of greenlet that passed by chance**: `test_untracked_memory_doesnt_increase_unfinished_thread_dealloc_in_main`. A greenlet that waits, dropped after its thread has ended, keeps about 0.4 KB here (0.7 at `85c881c`, CPython nothing).
+The test makes 20,000 of them at most 100 times and stops as soon as one reading of the memory is not above the highest seen before: a reading that goes down a little is enough, whatever was lost until then. It passed in the measure of
+`85c881c` and failed in that of `7234f46`; run again alone, it fails on both (1.4 GB; CPython 19 to 141 MB). Program: `results/greenlet-dead-thread.py`.
+
 | Package | Installs | Works | Its own tests |
 |---|---|---|---|
 | boto3 | yes, 1.45.8, Python only | yes |  |
