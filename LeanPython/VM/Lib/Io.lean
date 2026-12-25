@@ -50,13 +50,25 @@ def offT (v : Value) : M Int := do
     if n > 0x7FFFFFFFFFFFFFFF || n < -0x8000000000000000 then raise "OverflowError" "cannot fit 'int' into an offset-sized integer"
     return n
   | none => typeError s!"'{← typeName v}' object cannot be interpreted as an integer"
-/-- Size argument: `None` and absent stand for -1. -/
+/-- `PyLong_Check` -/
+def isLong (v : Value) : Bool := v.prim matches .int _ | .bool _
+/-- An `int` of C: `whence`, 0 when it is absent. -/
+def whenceArg (v : Value) : M Int := do
+  if v matches .unbound then return 0
+  let n ← index v
+  if n > 0x7FFFFFFF || n < -0x80000000 then raise "OverflowError" "Python int too large to convert to C int"
+  return n
+/-- Size argument: `None` and absent stand for -1. As all arguments, it is to be read before the state of the stream: its `__index__` may change
+the stream, or close it. -/
 def sizeArg (v : Value) : M Int := do
   match v with
   | .none | .unbound => return -1
   | v => match ← index? v with
     | some _ => asSsize v
     | none => typeError s!"argument should be integer or None, not '{← typeName v}'"
+
+/-- The same for `truncate`, where `None` is the present position. -/
+def sizeArg? (v : Value) : M (Option Int) := do if v matches .unbound | .none then return none else some <$> sizeArg v
 
 def readAll (v : Value) : M Value := do
   let mut out := ByteArray.empty
@@ -84,7 +96,9 @@ def initIOBase : BaseIO Unit := do
   regV ioBaseT "__dict__" (← ((← dictDescr.get) ioBaseT).1)
   let t := ioBaseT
   let un (c : Value) (n sig msg : String) : BaseIO Unit := regS c n sig fun _ _ => unsup msg
-  un t "seek" "offset, whence=, /" "seek"
+  regS t "seek" "offset, whence=, /" fun _ a => do
+    discard <| whenceArg a[0]!; discard <| whenceArg a[1]!
+    unsup "seek"
   regS t "tell" "" fun v _ => callMeth v "seek" #[.int 0, .int 1]
   un t "truncate" "size=, /" "truncate"
   let internalClosed (v : Value) : M Bool := do
@@ -169,8 +183,7 @@ def initIOBase : BaseIO Unit := do
   for n in ["readinto", "write"] do reg rawBaseT n fun _ _ => raise "NotImplementedError" ""
   -- buffered streams
   un bufBaseT "detach" "" "detach"
-  un bufBaseT "read" "size=, /" "read"
-  un bufBaseT "read1" "size=, /" "read1"
+  for n in ["read", "read1"] do regS bufBaseT n "size=, /" fun _ a => do discard <| whenceArg a[0]!; unsup n
   un bufBaseT "write" "b, /" "write"
   for (n, m) in [("readinto", "read"), ("readinto1", "read1")] do
     regS bufBaseT n "buffer, /" fun v a => do
@@ -408,9 +421,10 @@ def initFileIO : BaseIO Unit := do
       if !s.writable then modeErr "writing"
       match ← fdWriteOpt s.fd b with | none => return .none | some n => return .int n
   regS t "seek" "pos, whence=, /" fun v a => do
+    let w ← whenceArg a[1]!
     let s ← fileOpen v
     if a[0]!.prim matches .float _ then typeError "'float' object cannot be interpreted as an integer"
-    return .int (← fileSeek s (← offT a[0]!) (← optInt a[1]! 0))
+    return .int (← fileSeek s (← offT a[0]!) w)
   regS t "tell" "" fun v _ => do return .int (← fileSeek (← fileOpen v) 0 1)
   regS t "truncate" "size=, /" fun v a => do
     let s ← fileOpen v
@@ -468,22 +482,36 @@ partial def lineEnd (b : ByteArray) (i lim : Nat) : Nat :=
   if i ≥ lim then lim else if b.get! i == 10 then i + 1 else lineEnd b (i + 1) lim
 
 def bioWrite (c : Cell BIO) (s : BIO) (b : ByteArray) : M Unit := do
+  noExports s.data
   if b.size == 0 then return
   let n := (← (s.data.ref ByteArray).get).size
-  if s.pos + b.size > n then noExports s.data
   if s.pos > n then (s.data.ref ByteArray).modify fun d => d ++ repByte (s.pos - n) 0
   (s.data.ref ByteArray).modify fun d => if s.pos == d.size then d ++ b else b.copySlice 0 d s.pos b.size
   c.modify ({ · with pos := s.pos + b.size })
 
 def initBytesIO : BaseIO Unit := do
   let t := bytesIOT
+  /- `write_bytes` -/
+  let put (v x : Value) : M Nat := do
+    let (c, s) ← bioSt v
+    noExports s.data
+    if let .bytes b := x then bioWrite c s b; return b.size
+    -- the `__buffer__` of an object may use the stream
+    let m ← needBuf x
+    let (c, s) ← bioSt v
+    let b ← m.bytes
+    bioWrite c s b
+    return b.size
   regStatic t "__new__" fun a _ => do mkInst a[0]! ({ data := ← mkU ByteArray.empty } : BIO)
   regS t "__init__" "initial_bytes=" fun v a => do
     let c ← payload BIO v
     let s ← c.get
     noExports s.data
-    let b ← match a[0]! with | .unbound | .none => pure (.bytes .empty) | x => do anew x (.bytes (← (← needBuf x).bytes))
-    if let .bytes b := b then c.set { data := ← mkU b }
+    c.set { s with data := ← mkU ByteArray.empty, pos := 0 }
+    match a[0]! with
+    | .unbound | .none => pure ()
+    | .bytes b => c.set { data := ← mkU b }
+    | x => discard <| put v x; c.modify ({ · with pos := 0 })
     return .none
   for n in ["readable", "writable", "seekable"] do regS t n "" fun v _ => do discard <| bioSt v; return .bool true
   regS t "flush" "" fun v _ => do discard <| bioSt v; return .none
@@ -491,10 +519,10 @@ def initBytesIO : BaseIO Unit := do
   regS t "tell" "" fun v _ => do return .int (← bioSt v).2.pos
   let get (s : BIO) : BaseIO ByteArray := (s.data.ref ByteArray).get
   let rd (v n : Value) : M Value := do
+    let k ← sizeArg n
     let (c, s) ← bioSt v
     let b ← get s
     let left := b.size - s.pos
-    let k ← sizeArg n
     let k := if k < 0 then left else min k.toNat left
     c.modify ({ · with pos := s.pos + k })
     return .bytes (if k == b.size then b else b.extract s.pos (s.pos + k))
@@ -512,7 +540,10 @@ def initBytesIO : BaseIO Unit := do
     let l ← line v (-1)
     if l.size == 0 then stopIter .none else return .bytes l
   regS t "readlines" "size=, /" fun v a => do
-    let h ← sizeArg a[0]!
+    discard <| bioSt v
+    let h ← match a[0]! with
+      | .unbound | .none => pure (-1 : Int)
+      | x => if isLong x then ssize x else typeError s!"integer argument expected, got '{← typeName x}'"
     let mut out := #[]
     let mut n := 0
     repeat
@@ -532,22 +563,18 @@ def initBytesIO : BaseIO Unit := do
     w.write part
     return .int k
   regS t "write" "b, /" fun v a => do
-    let (c, s) ← bioSt v
-    let b ← (← needBuf a[0]!).bytes
-    bioWrite c s b
-    return .int b.size
+    return .int (← put v a[0]!)
   regS t "writelines" "lines, /" fun v a => do
     discard <| bioSt v
     let it ← getIter a[0]!
     repeat
       let some l ← next? it | break
-      let (c, s) ← bioSt v
-      bioWrite c s (← (← needBuf l).bytes)
+      discard <| put v l
     return .none
   regS t "seek" "pos, whence=, /" fun v a => do
-    let (c, s) ← bioSt v
     let p ← ssize a[0]!
-    let w ← optInt a[1]! 0
+    let w ← whenceArg a[1]!
+    let (c, s) ← bioSt v
     if w == 0 && p < 0 then valueError s!"negative seek value {p}"
     let base : Int ← match w with
       | 0 => pure 0
@@ -559,12 +586,12 @@ def initBytesIO : BaseIO Unit := do
     c.modify ({ · with pos := q })
     return .int q
   regS t "truncate" "size=, /" fun v a => do
+    let n ← sizeArg? a[0]!
     let (_, s) ← bioSt v
-    let n ← match a[0]! with | .unbound | .none => pure (s.pos : Int) | x => ssize x
+    noExports s.data
+    let n := n.getD s.pos
     if n < 0 then valueError s!"negative size value {n}"
-    if n < (← get s).size then
-      noExports s.data
-      (s.data.ref ByteArray).modify fun b => b.extract 0 n.toNat
+    if n < (← get s).size then (s.data.ref ByteArray).modify fun b => b.extract 0 n.toNat
     return .int n
   regS t "getvalue" "" fun v _ => do let (_, s) ← bioSt v; return .bytes (← get s)
   regS t "getbuffer" "" fun v _ => do let (_, s) ← bioSt v; return ← viewNew (← viewOn (← mkObj bytesIOBufT v) s.data)
@@ -591,14 +618,16 @@ def initBytesIO : BaseIO Unit := do
     if xs.size < 3 then typeError s!"{← typeName v}.__setstate__ argument should be 3-tuple, got tuple"
     let (c, s) ← bioSt v
     noExports s.data
-    let b ← (← needBuf xs[0]!).bytes
-    let .int p := xs[1]!.prim | typeError s!"second item of state must be an integer, not {← typeName xs[1]!}"
+    c.set { data := ← mkU ByteArray.empty }
+    discard <| put v xs[0]!
+    if !isLong xs[1]! then typeError s!"second item of state must be an integer, not {← typeName xs[1]!}"
+    let p ← ssize xs[1]!
     if p < 0 then valueError "position value cannot be negative"
+    c.modify ({ · with pos := p.toNat })
     match xs[2]!.prim with
     | .none => pure ()
     | .dict d => if let some m ← dictOf? v then for (k, x) in (← rdDict d).items do dictSetR m k x
     | _ => typeError s!"third item of state should be a dict, got a {← typeName xs[2]!}"
-    c.set { data := ← mkU b, pos := p.toNat }
     return .none
   regS t "__sizeof__" "" fun v _ => do let s ← (← payload BIO v).get; let n := (← get s).size; return .int ((← sizesOf (typeOf v)).1 + if n == 0 then 0 else 33 + n : Nat)
 
@@ -704,7 +733,9 @@ def nlMode (v : Value) (what : String) (dflt : Option String := none) : M NlMode
   let nl ← match v with
     | .unbound => pure dflt
     | .none => pure none
-    | v => match v.prim with | .str s => pure (some s) | _ => typeError s!"{what}() argument 'newline' must be str or None, not {← typeName v}"
+    | v => match v.prim with
+      | .str s => pure (some s)
+      | _ => typeError s!"{if what == "StringIO" then "newline" else what ++ "() argument 'newline'"} must be str or None, not {← typeName v}"
   if let some s := nl then
     if !["", "\n", "\r", "\r\n"].contains s then valueError s!"illegal newline value: {← reprV (.str s)}"
   return { universal := nl.isNone || nl == some "", translate := nl.isNone, readnl := nl
@@ -798,8 +829,8 @@ def initStringIO : BaseIO Unit := do
     sioWrite c s
     return .int s.length
   regS t "read" "size=, /" fun v a => do
-    let (c, s) ← sioSt v
     let k ← sizeArg a[0]!
+    let (c, s) ← sioSt v
     let left := s.n - s.pos
     let k := if k < 0 then left else min k.toNat left
     if k == 0 then return .str ""
@@ -826,9 +857,9 @@ def initStringIO : BaseIO Unit := do
       match r.prim with | .str s => pure s | _ => raise "OSError" s!"readline() should have returned a str object, not '{← typeName r}'"
     if l.isEmpty then stopIter .none else return .str l
   regS t "seek" "pos, whence=, /" fun v a => do
-    let (c, s) ← sioSt v
     let p ← ssize a[0]!
-    let w ← optInt a[1]! 0
+    let w ← whenceArg a[1]!
+    let (c, s) ← sioSt v
     if w != 0 && w != 1 && w != 2 then valueError s!"Invalid whence ({w}, should be 0, 1 or 2)"
     if w == 0 && p < 0 then valueError s!"Negative seek position {p}"
     if w != 0 && p != 0 then raise "OSError" "Can't do nonzero cur-relative seeks"
@@ -836,8 +867,9 @@ def initStringIO : BaseIO Unit := do
     c.set { s with pos := q, bpos := byteOff s.buf s.n q }
     return .int q
   regS t "truncate" "pos=, /" fun v a => do
+    let n ← sizeArg? a[0]!
     let (c, s) ← sioSt v
-    let n ← match a[0]! with | .unbound | .none => pure (s.pos : Int) | x => ssize x
+    let n := n.getD s.pos
     if n < 0 then valueError s!"Negative size value {n}"
     if n < s.n then
       let b := String.Pos.Raw.extract s.buf 0 ⟨byteOff s.buf s.n n.toNat⟩
@@ -864,11 +896,13 @@ def initStringIO : BaseIO Unit := do
     if xs.size < 4 then typeError s!"{← typeName v}.__setstate__ argument should be 4-tuple, got tuple"
     let nl ← nlMode xs[1]! "StringIO"
     let ini ← match xs[0]!.prim with | .str s => pure s | .none => pure "" | _ => typeError s!"initial_value must be str or None, not {← typeName xs[0]!}"
-    let .int p := xs[2]!.prim | typeError s!"third item of state must be an integer, got {← typeName xs[2]!}"
-    if p < 0 then valueError "position value cannot be negative"
     start c none nl
     -- the value is taken as it is, newlines included
-    c.modify fun s => { s with buf := ini, n := ini.length, pos := p.toNat, bpos := byteOff ini ini.length p.toNat }
+    c.modify fun s => { s with buf := ini, n := ini.length }
+    if !isLong xs[2]! then typeError s!"third item of state must be an integer, got {← typeName xs[2]!}"
+    let p ← ssize xs[2]!
+    if p < 0 then valueError "position value cannot be negative"
+    c.modify fun s => { s with pos := p.toNat, bpos := byteOff ini ini.length p.toNat }
     match xs[3]!.prim with
     | .none => pure ()
     | .dict d => if let some m ← dictOf? v then for (k, x) in (← rdDict d).items do dictSetR m k x
@@ -1155,33 +1189,36 @@ def initBuffered : BaseIO Unit := do
       let p ← rawTell s.raw
       let q := p - (s.rbuf.size - s.rpos : Nat) + s.wbuf.size
       return .int (max 0 q)
-    regS t "seek" "target, whence=, /" fun v a => bufLock v do
-      let wh ← optInt a[1]! 0
+    regS t "seek" "target, whence=, /" fun v a => do
+      let wh ← whenceArg a[1]!
+      discard <| bufSt v
       if ![0, 1, 2, 3, 4].contains wh then valueError s!"whence value {wh} unsupported"
       let (c, s) ← bufOpen v "seek"
       checkCan s.raw "seekable"
       let target ← offT a[0]!
-      if (wh == 0 || wh == 1) && s.readable && s.wbuf.size == 0 then
+      if (wh == 0 || wh == 1) && (← c.get).rpos < (← c.get).rbuf.size && (← c.get).wbuf.size == 0 then
+        let cur ← rawTell s.raw
+        let s ← c.get
         let avail : Int := (s.rbuf.size - s.rpos : Nat)
-        if avail > 0 then
-          let cur ← rawTell s.raw
-          let off := if wh == 0 then target - (cur - avail) else target
-          if off ≥ -(s.rpos : Int) && off ≤ avail then
-            c.modify ({ · with rpos := (s.rpos + off).toNat })
-            return .int (max 0 (cur - avail + off))
-      if s.writable then bufFlushW c
-      let s ← c.get
-      let target := if wh == 1 then target - (s.rbuf.size - s.rpos : Nat) else target
-      let n ← rawSeek s.raw target wh
-      c.modify ({ · with rbuf := .empty, rpos := 0 })
-      return .int n
-    regS t "truncate" "pos=, /" fun v a => bufLock v do
+        let off := if wh == 0 then target - (cur - avail) else target
+        if avail > 0 && off ≥ -(s.rpos : Int) && off ≤ avail then
+          c.modify ({ · with rpos := (s.rpos + off).toNat })
+          return .int (max 0 (cur - avail + off))
+      bufLock v do
+        if s.writable then bufFlushW c
+        let s ← c.get
+        let target := if wh == 1 then target - (s.rbuf.size - s.rpos : Nat) else target
+        let n ← rawSeek s.raw target wh
+        c.modify ({ · with rbuf := .empty, rpos := 0 })
+        return .int n
+    regS t "truncate" "pos=, /" fun v a => do
       let (c, s) ← bufOpen v "truncate"
       if !s.writable then unsup "truncate"
-      bufFlushAll c
-      let p := dUnb a[0]! .none
-      let p ← if p matches .none then .int <$> rawTell s.raw else pure p
-      callMeth s.raw "truncate" #[p]
+      bufLock v do
+        bufFlushAll c
+        let p := dUnb a[0]! .none
+        let p ← if p matches .none then .int <$> rawTell s.raw else pure p
+        callMeth s.raw "truncate" #[p]
     regS t "__repr__" "" fun v _ => do
       let n ← try tryAttr v "name" catch e => if ← isExc e "ValueError" then pure none else throw e
       match n with
@@ -1200,17 +1237,23 @@ def initBuffered : BaseIO Unit := do
         let (c, _) ← bufOpen v "read"
         bufLock v (if n < 0 then bufReadAll c else bufReadN c n.toNat)
       regS t "read1" "size=, /" fun v a => do
-        let n ← sizeArg a[0]!
+        let n ← if a[0]! matches .unbound then pure (-1) else ssize a[0]!
         let (c, _) ← bufOpen v "read"
         return .bytes (← bufLock v (bufRead1 c n))
-      regS t "peek" "size=, /" fun v _ => bufLock v do
+      regS t "peek" "size=, /" fun v a => do
+        if !(a[0]! matches .unbound) then discard <| ssize a[0]!
         let (c, s) ← bufOpen v "peek"
-        if s.writable then bufFlushW c
-        let s ← c.get
-        if s.rpos < s.rbuf.size then return .bytes (s.rbuf.extract s.rpos s.rbuf.size)
-        match ← bufFill c with
-        | none => return .bytes .empty
-        | some _ => return .bytes (← c.get).rbuf
+        bufLock v do
+          if s.writable then bufFlushW c
+          let s ← c.get
+          if s.rpos < s.rbuf.size then return .bytes (s.rbuf.extract s.rpos s.rbuf.size)
+          match ← bufFill c with
+          | none => return .bytes .empty
+          | some _ => return .bytes (← c.get).rbuf
+    else
+      -- `read` and `read1` of any other buffered stream, but the size is read as here
+      for n in ["read", "read1"] do regS t n "size=, /" fun _ a => do discard <| whenceArg a[0]!; unsup n
+    if r then
       regS t "readline" "size=, /" fun v a => do
         let n ← sizeArg a[0]!
         let (c, _) ← bufOpen v "readline"
@@ -1545,13 +1588,13 @@ def textFlush (c : Cell TextSt) : M Unit := do
   textFlushW c
   discard <| callMeth (← c.get).buffer "flush" #[]
 
-/-- Position of the stream as an opaque number. -/
-def textTell (c : Cell TextSt) : M Int := do
+/-- Position of the stream `v` as an opaque number. -/
+def textTell (v : Value) (c : Cell TextSt) : M Int := do
   let s ← c.get
   if !s.seekable then unsup "underlying stream is not seekable"
   if !s.telling then raise "OSError" "telling position disabled by next() call"
   textFlushW c
-  discard <| callMeth s.buffer "flush" #[]
+  discard <| callMeth v "flush" #[]
   let pos ← index (← callMeth s.buffer "tell" #[])
   let (some d, some (flags, input)) := (s.decoder, s.snap) | return pos
   let pos := pos - input.size
@@ -1613,25 +1656,26 @@ def textTell (c : Cell TextSt) : M Int := do
   discard <| callMeth d "setstate" #[saved]
   match r with | .ok n => return n | .error e => throw e
 
-def textSeek (c : Cell TextSt) (cookie : Value) (whence : Int) : M Value := do
+def textSeek (v : Value) (c : Cell TextSt) (cookie : Value) (whence : Int) : M Value := do
   let s ← c.get
   if !s.seekable then unsup "underlying stream is not seekable"
-  let mut k ← match ← index? cookie with | some n => pure n | none => typeError s!"'{← typeName cookie}' object cannot be interpreted as an integer"
+  let mut k := cookie
   if whence == 1 then
-    if k != 0 then unsup "can't do nonzero cur-relative seeks"
-    k ← textTell c
+    if !(← eqv k (.int 0)) then unsup "can't do nonzero cur-relative seeks"
+    k ← callMeth v "tell" #[]
   else if whence == 2 then
-    if k != 0 then unsup "can't do nonzero end-relative seeks"
-    textFlush c
+    if !(← eqv k (.int 0)) then unsup "can't do nonzero end-relative seeks"
+    discard <| callMeth v "flush" #[]
     c.modify ({ · with dec := .empty, dpos := 0, snap := none })
     if let some d := s.decoder then discard <| callMeth d "reset" #[]
     let r ← callMeth s.buffer "seek" #[.int 0, .int 2]
     encReset c (← eqv r (.int 0))
     return r
   else if whence != 0 then valueError s!"invalid whence ({whence}, should be 0, 1 or 2)"
-  if k < 0 then valueError s!"negative seek position {k}"
-  textFlush c
-  let n := k.toNat
+  if ← truthy (← richcmp .lt k (.int 0)) then valueError s!"negative seek position {← reprV k}"
+  discard <| callMeth v "flush" #[]
+  let n ← match k with | .int n => pure n | _ => index (← call intT #[k])
+  let n := n.toNat
   let part (i : Nat) : Nat := (n >>> (64 * i)) % (1 <<< 64)
   let (start, flags, feed, skip, eof) := (part 0, part 1, part 2, part 3, (n >>> 256) != 0)
   discard <| callMeth s.buffer "seek" #[.int start]
@@ -1650,7 +1694,7 @@ def textSeek (c : Cell TextSt) (cookie : Value) (whence : Int) : M Value := do
       c.modify ({ · with dec := u, dpos := advChars u 0 skip })
     else c.modify ({ · with snap := some ((flags : Int), .empty) })
   encReset c (n == 0)
-  return .int k
+  return k
 
 def initTextIO : BaseIO Unit := do
   let t := textIOT
@@ -1694,12 +1738,15 @@ def initTextIO : BaseIO Unit := do
       stopIter .none
     return .str l
   regS t "flush" "" fun v _ => do let (c, _) ← textOpen v; textFlush c; return .none
-  regS t "tell" "" fun v _ => do let (c, _) ← textOpen v; return .int (← textTell c)
-  regS t "seek" "cookie, whence=, /" fun v a => do let (c, _) ← textOpen v; textSeek c a[0]! (← optInt a[1]! 0)
+  regS t "tell" "" fun v _ => do let (c, _) ← textOpen v; return .int (← textTell v c)
+  regS t "seek" "cookie, whence=, /" fun v a => do
+    let w ← whenceArg a[1]!
+    let (c, _) ← textOpen v
+    textSeek v c a[0]! w
   regS t "truncate" "pos=, /" fun v a => do
-    let (c, s) ← textSt v
-    textFlush c
-    callMeth s.buffer "truncate" #[dUnb a[0]! .none]
+    discard <| textSt v
+    discard <| callMeth v "flush" #[]
+    callMeth (← textSt v).2.buffer "truncate" #[dUnb a[0]! .none]
   regS t "detach" "" fun v _ => do
     let (c, s) ← textSt v
     discard <| callMeth v "flush" #[]
@@ -1740,7 +1787,7 @@ def initTextIO : BaseIO Unit := do
       if enc.any (fun (c : Char) => c.toNat == 0) then raise "LookupError" s!"unknown encoding: {(enc.splitOn "\x00").headD ""}"
       checkEncoding enc
     discard <| encUtf8 errors "strict"
-    textFlush c
+    discard <| callMeth v "flush" #[]
     c.modify ({ · with lineBuf := lb, writeThrough := wt, nl, encoding := enc, errors })
     if given a[0]! || given a[1]! || !(a[2]! matches .unbound) then mkEncoder c
     return .none

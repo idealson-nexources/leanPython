@@ -1,4 +1,5 @@
 /- `_codecs` and `unicodedata`. -/
+import LeanPython.VM.Memview
 import LeanPython.VM.Mod
 set_option autoImplicit false
 
