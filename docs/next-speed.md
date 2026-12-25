@@ -23,6 +23,7 @@ For whoever takes up this work: what each subject costs today, the idea, the fil
 | 11 | Collections in a program that starts | at most their share of first pages, 7 to 11 % | not studied | |
 | 12 | Instances with keys shared by the class | −30 to −35 MB, faster attributes | large | high |
 | 13 | The test of the stack: its first part in a function of its own | about 30 instructions for each call | small | low |
+| 14 | The profile: clang told what the program does | measured: 0.854 of the time of the 64 programs | small, ready | low |
 
 ## 1. The server of Odoo
 Processor seconds of the Python process (`tests/odoo/drive.sh`, 34 applications; PostgreSQL not counted). The first two columns were taken side by side before the last lot, the third is the last lot, an hour later, on a busier machine: compare shares, not seconds.
@@ -152,6 +153,77 @@ In instructions, CPython and here: `Fraction + Fraction` 5,504 and 27,117 (4.9 t
 - `json.loads` of a small text: 52,300 instructions against 13,100 (4 times), and already 38,000 for the text `2.5`: functions in Python and two matches of white space, 111 objects. A rise once reported (12,144 against 4,834) is not there: 1.00 between `9284390` and `acc1534`, 0.94 since.
 - `strftime`: 66,600 against 17,100 (3.9 times).
 - To confirm on the frozen version: 5 million small lists (18 % fewer instructions announced by `774ee10`).
+
+## 14. The profile
+
+Studied on 24 December 2026 on `eb7f222`; nothing of it is in the build. The machine: 4 processors at 2.1 GHz, clang 23.1.3 of Lean 4.37.1.
+
+clang can read a profile, how often each part of the program ran, and use it to place, inline and unroll. No source changes, and what is compiled is the C that Lake already makes.
+
+| Program | time | instructions | misses of the instruction cache | conformance |
+| --- | --- | --- | --- | --- |
+| as today | 1 | 1 | 1 | 103/103 |
+| **with the profile proposed here** | **0.854** | 0.954 | 0.53 | 103/103 |
+| profile of CPython's own tests alone, no other option | 0.87 to 0.89 | 0.963 | 0.54 | 103/103 |
+| the same and LTO (ThinLTO) | 0.86 to 0.87 | 0.936 | 0.62 | 103/103, see below |
+| LTO alone | not known: 0.97, then two passes spoilt by the machine | not counted | not counted | 103/103, see below |
+| order of the functions alone | 0.99, within the error | 1 | 1.08 | 103/103 |
+
+Geometric means over the 64 programs. Time: processor time. The line in bold: `pairs.py`, 4 rounds, twice (0.856, 0.854; the program against itself: 0.997, 0.995). The others: whole passes in turn, less exact. Cache: simulated by callgrind (32 KB, 8 ways), since this machine has no hardware counters (`perf stat` gives none here); its count of wrong branches rises (1.12), but its model of a processor's prediction is crude and the time does not follow it. LTO and "order" were counted before LTO was repaired.
+
+- **Each program**: from 0.72 to 1.03; only `sort` is above 1.02 (1.05, then 1.03; its instructions: 1.00). The control has two to eight programs above 1.02 in each pass, so 2 % cannot be told from the error for one program.
+- Start: no clear difference. Size: 66.7 MB for 64.4. Compiling the C: 156 s for 142.
+- CPython's suite with the profile: it runs as this is written.
+
+### What was needed
+
+1. **Data that is not only small.** CPython's tests for this use (`test.libregrtest.pgo`) give `mapText` only short texts: clang peeled 7 turns off its loop and unrolled it no more, and `upper` lost half its speed (`replace` 1.55). `tests/speed/profile/large.py` adds large texts, bytes, sorts and collections. None of the 64 programs is in it.
+2. **`-mllvm -pgso=false`**: with a profile, what ran little is compiled for size; `bytes` lost 24 %, `sort` 14 %.
+3. **Two functions left out of the profile**, thus compiled as today: `sortQuick` and `Gc.loosen_walk`. The walk still takes 1.16 times its instructions (not explained), without a loss of time in `gc.collect`.
+4. **`-mllvm -static-func-full-module-prefix=false`** and a profile without paths: 8,818 of 29,373 functions were named with the folder of the clone. Without paths, `Eval.c` compiled from another folder gives the same machine code.
+
+### In `lake build`
+
+One line at the top of `lakefile.toml`, tried with a real `lake build`, which gave to the byte the program measured here:
+
+```toml
+moreLeancArgs = ["-fprofile-use=tools/profile/2026-12-24.profdata", "-mllvm", "-static-func-full-module-prefix=false", "-mllvm", "-pgso=false", "-Wno-profile-instr-out-of-date", "-Wno-profile-instr-unprofiled"]
+```
+
+- No new tool for an ordinary build: Lean's clang reads the profile. Only who makes one needs more, and `make.py` fetches it (conda-forge, clang's exact version).
+- The file: 13.5 MB, 1.7 MB as git would keep it (gzip).
+- The date in the name matters: Lake sees the options, not what is in the file. The same name with other contents would rebuild nothing.
+- **It is not optional by itself.** With the file absent or empty clang stops with an error; with one cut short it crashes. `lakefile.toml` has no condition. Either the file is always there (it is versioned like the sources, and `lean-toolchain` fixes the clang that reads it), or a `lakefile.lean` tests that it exists and says so: not tried. A change of Lean's version is the moment to make it again.
+- The path is relative to the folder where `lake` runs: from the root of the clone, not tried from elsewhere or as a dependency.
+
+### When the code has changed
+
+A function whose shape changed, or whose name did, is compiled without counts; the others keep theirs. Nothing breaks.
+
+| Profile and code | time |
+| --- | --- |
+| made from the same code | 0.854 |
+| made on `85c881c`, code of `eb7f222` (5 files changed) | 0.868 (one program out of line, `datetime` 1.43, not seen again: not run again either) |
+| a day and a half apart: 113 files, 9,124 lines added, 2,859 removed (`04b827e`) | 0.929 of that code's own time |
+
+So the gain halves after some ten thousand lines: make it again before each version. The last line was measured the other way round, today's profile on the older code; 23,545 of its 29,371 names are there.
+
+### To make it again
+
+```sh
+lake build                                                      # a clone that is built
+CPYTHON=<checkout of CPython 3.12.16> python3 tests/speed/profile/make.py tools/profile/<date>.profdata      # 8 minutes here
+python3 tests/speed/profile/make.py --with tools/profile/<date>.profdata /tmp/new                           # the program, without Lake
+python3 tests/speed/profile/pairs.py 4 .lake/build/bin/leanPython /tmp/new                                  # the 64 programs, with a control
+```
+
+It needs `cc`, `curl`, `unzip`, `zstd`, and conda.anaconda.org. Two profiles of the same code are not the same file: tests end by the clock. A failure of a few tests while it runs is expected (they are stopped after 20 s).
+
+### LTO: not worth it
+
+About 1 % more, for a link of 110 s in place of 2. As such it does not link (`lp_early` in `Main.lean` is named only in assembly), and with `Main` alone left out, 517 functions of the C API vanish without a word: 12 conformance programs fail. The 25 files that hold assembly must be left out. Lean's own libraries come as machine code, so LTO cannot reach them, nor can the profile.
+
+Not tried: BOLT; a profile of `libpython3.12.so`; Odoo's server or leanSpec with the profile.
 
 ## How to measure
 All from the root of a clone, after `lake build`. `BIN=.lake/build/bin/leanPython`; `CPYTHON` names a CPython 3.12 built with PGO (`python3.12` if it is not set). `tests/speed/README.md` says what each needs.

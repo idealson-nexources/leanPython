@@ -22,7 +22,7 @@
 | [docs/packages.md](docs/packages.md) | `pip`, packages with native code, suites of packages |
 | [docs/speed.md](docs/speed.md) | how speed is measured, fast paths, what remains; replacements of packages, leanSpec |
 | [docs/odoo.md](docs/odoo.md) | Odoo 20 on the interpreter: what was compared, known differences, what it asks of an interpreter |
-| [docs/next-speed.md](docs/next-speed.md) | speed and memory: the next thirteen subjects, in order, with their measures |
+| [docs/next-speed.md](docs/next-speed.md) | speed and memory: the next fourteen subjects, in order, with their measures |
 | [docs/next-language.md](docs/next-language.md) | the differences from CPython that remain, each with a program, in order |
 | [tests/final/README.md](tests/final/README.md), [tests/packages/README.md](tests/packages/README.md), [tests/odoo/README.md](tests/odoo/README.md) | how to make the final check again, from a fresh machine |
 | [JOURNAL.md](JOURNAL.md) | what was done, day by day, and why |
