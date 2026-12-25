@@ -8,13 +8,13 @@ STATIC(Plain, "names.sub.Plain")
 STATIC(Get, "names.sub.Get", .tp_getset = get)
 STATIC(Dict, "names.sub.Dict")
 STATIC(Short, "Short", .tp_getset = get)
-static PyType_Slot none[] = {{0}}, gets[] = {{Py_tp_getset, get}, {0}};
+static PyType_Slot none[] = {{0}}, getset[] = {{Py_tp_getset, get}, {0}};
 #define SPEC(id, name, more, slots) static PyType_Spec id = {name, sizeof(PyObject), 0, Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE | more, slots};
 SPEC(heap, "names.sub.Heap", 0, none)
-SPEC(heapGet, "names.sub.HeapGet", 0, gets)
-SPEC(heapFixed, "names.sub.HeapFixed", Py_TPFLAGS_IMMUTABLETYPE, gets)
+SPEC(heapGet, "names.sub.HeapGet", 0, getset)
+SPEC(heapFixed, "names.sub.HeapFixed", Py_TPFLAGS_IMMUTABLETYPE, getset)
 SPEC(heapShort, "HeapShort", 0, none)
-SPEC(heapShortGet, "HeapShortGet", 0, gets)
+SPEC(heapShortGet, "HeapShortGet", 0, getset)
 static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "names", NULL, -1};
 PyMODINIT_FUNC PyInit_names(void) {
     PyObject *m = PyModule_Create(&def), *text = PyUnicode_FromString("not the name");

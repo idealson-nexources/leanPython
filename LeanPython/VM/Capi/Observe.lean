@@ -172,9 +172,9 @@ def whole (k : USize) (s : Seen) : M (Option Value) := do
 
 def dictName (event : Nat) (at_ : Nat) : String :=
   let what := #["ADDED", "MODIFIED", "DELETED", "CLONED", "CLEARED", "DEALLOCATED"][event]!
-  s!"PyDict_EVENT_{what} watcher callback for <dict at 0x{hexPad at_ 12}>"
+  s!"PyDict_EVENT_{what} watcher callback for <dict at 0x{hexPad at_ 1}>"
 def tellEnd (s : Seen) (v : Value) : BaseIO Unit := do
-  let place := "0x" ++ hexPad s.id 12
+  let place := "0x" ++ hexPad s.id 1
   lent #[v] fun p => match s.kind with
     | .dict => tellAll dictWatchers s.bits (return dictName 5 s.id) fun f => callC f 5 p[0]! 0 0
     | .func => tellAll funcWatchers 255 (return s!"PyFunction_EVENT_DESTROY watcher callback for <function {s.name} at {place}>") fun f => callC f 1 p[0]! 0
