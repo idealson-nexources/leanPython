@@ -290,7 +290,7 @@ structure CWorld where
   /-- Give back the references of a block of a Lean object. -/
   unlink : USize → BaseIO Unit
   release : USize → BaseIO Unit
-  /-- After a full collection: give the memory of blocks that nothing uses to the system, and count in `work` those that sleep. -/
+  /-- After a full collection: give the memory of blocks that nothing uses to the system. -/
   tidy : BaseIO Unit
 /-- Heads (above the count of references) of the values that the next collections must show; none most of the time. -/
 initialize shown : Cell (Array USize) ← mkCell #[]
@@ -1071,18 +1071,18 @@ where searchWith (own : USize) (all : Bool) (weak refs : Array USize) (keep : Bo
       let o ← rd (objs + 8 * i.toUSize)
       let h ← rd o
       if h &&& aliveBit == 0 && shapes.contains ((h &&& ~~~(metBit ||| aliveBit)) >>> 32) then boxes := boxes.push o
-  let rec cDead (i alive : USize) (out mirrors : Array USize) : BaseIO (USize × Array USize × Array USize) := do
+  let rec cDead (i : USize) (out mirrors : Array USize) : BaseIO (Array USize × Array USize) := do
     if i < numNodes then
       let n := nodes + 56 * i
       if (← rd (n + 32)) == 0 then
         cKids g n (fun _ => pure ()) fun c h => if h &&& metBit != 0 then wr32 c ((h &&& 0xFFFFFFFF) + 1).toUInt32 else pure ()
         let kind ← rd (n + 40)
-        if kind == 1 then cDead (i + 1) alive (out.push (← rd n)) mirrors
-        else if kind == 2 then cDead (i + 1) alive out (mirrors.push (← rd n))
-        else cDead (i + 1) alive out mirrors
-      else cDead (i + 1) (alive + 1) out mirrors
-    else return (alive, out, mirrors)
-  let (held, natives, mirrors) ← cDead 0 0 #[] #[]
+        if kind == 1 then cDead (i + 1) (out.push (← rd n)) mirrors
+        else if kind == 2 then cDead (i + 1) out (mirrors.push (← rd n))
+        else cDead (i + 1) out mirrors
+      else cDead (i + 1) out mirrors
+    else return (out, mirrors)
+  let (natives, mirrors) ← cDead 0 #[] #[]
   let mut gone : Std.HashSet USize := {}
   for w in weak do if (← rd w) &&& (metBit ||| aliveBit) == metBit then gone := gone.insert w
   for w in refs do if (← rd w) &&& (metBit ||| aliveBit) == metBit then gone := gone.insert w
@@ -1093,8 +1093,8 @@ where searchWith (own : USize) (all : Bool) (weak refs : Array USize) (keep : Bo
       else pack (i + 1) n
     else return n
   let n ← if allAlive then pure 0 else pack 0 0
-  -- garbage is looked at once: what was made pays for it, and it does not put off the next collection (`pace`). A block that C holds costs as much as four cells
-  work.modify (· - n.toNat + 4 * held.toNat)
+  -- garbage is looked at once: what was made pays for it, and it does not put off the next collection (`pace`)
+  work.modify (· - n.toNat)
   if let some was := ← grownUp.get then
     let mut now := was
     for i in [0:num.toNat] do
