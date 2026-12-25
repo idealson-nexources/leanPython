@@ -8,6 +8,11 @@
 
 **Known not to work**: `numba` (0.68.1). A function that it has compiled works at its first call and ends the process with a segmentation fault at the second. The two causes are in the interpreter: see "Known faults" in the README.
 
+**More memory than CPython when objects hold themselves** (commit `7234f46`). Such cycles are only freed by the collector, which runs here after 200,000 objects or more, or when the process has more than twice what it had
+after the last collection, and 256 MB; this is looked at every 1024 objects. CPython runs it after 700 objects. Nothing is lost for good, but the most that a program takes differs: 20,000 cycles of 10 KB, 269 MB (CPython 20);
+of 100 KB, 370 to 438 MB (86); of 1 MB, 367 to 435 MB (782); 2,000 of 10 MB, 431 to 1,290 MB (CPython, stopped by the test at 6 GB). A threaded server of which each request leaves a cycle of 10 KB: 124 to 464 MB (22 to 28).
+`gc.collect()` from time to time brings it down. Programs: `results/cycles-by-thread.py`, `results/big-cycles.py`.
+
 | Package | Installs | Works | Its own tests |
 |---|---|---|---|
 | boto3 | yes, 1.45.8, Python only | yes |  |
