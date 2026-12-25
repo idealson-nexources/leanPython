@@ -13,7 +13,7 @@ stop() { echo "STOPPED: $*" | tee -a "$D/steps.txt" >&2; exit 1; }
 [ -z "$(git -C "$R" status --porcelain -- ':!tests/final/results' ':!tests/packages/results' ':!tests/odoo/results')" ] || stop "$R is not clean: a result belongs to a commit"
 if [ ! -f "$BIN" ]; then cp -p "$B/.lake/build/bin/leanPython" "$BIN" || stop "no binary in $B: tests/build.sh"; fi
 cmp "$BIN" "$B/.lake/build/bin/leanPython" || stop "$B holds another binary than the one measured in $O"
-{ git -C "$R" log -1 --format='%H %cd %s' --date=iso; sha256sum "$BIN" | cut -d' ' -f1; . /etc/os-release; echo "$PRETTY_NAME, $(uname -r), $(nproc) processors, $(free -h | awk '/^Mem/{print $2}')"; } > "$D/about.txt"
+{ git -C "$R" log -1 --format='%H %cd %s' --date=iso; sha256sum "$BIN" | cut -d' ' -f1; . /etc/os-release; echo "$PRETTY_NAME, $(uname -r), $(getconf _NPROCESSORS_ONLN) processors, $(free -h | awk '/^Mem/{print $2}')"; } > "$D/about.txt"
 # suite NAME: a new environment with what suites.txt says, then the package's own tests; one line in suites.txt of the results
 suite() { local n=$1 v=$O/v/$1 s=$SECONDS log=$D/suite-$1.txt line req want site r
   line=$(grep "^$n |" "$H/suites.txt") || { echo "unknown suite $n"; return 1; }; req=$(cut -d'|' -f3 <<< "$line") want=$(cut -d'|' -f4- <<< "$line")

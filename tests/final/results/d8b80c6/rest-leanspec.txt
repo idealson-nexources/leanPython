@@ -1,0 +1,39 @@
+=== Tier 0: constants.py + exceptions.py ===
+  PASS: constants.py OFFSET_BYTE_LENGTH
+  PASS: exceptions.py hierarchy
+=== Tier 1: base.py (CamelModel, StrictBaseModel) ===
+  PASS: StrictBaseModel frozen
+=== Tier 2: ssz_base.py (SSZType, SSZModel) ===
+  PASS: SSZType + SSZModel classes
+=== Tier 3: uint.py (BaseUint, Uint64) ===
+  PASS: Uint64 arithmetic + encode/decode
+=== Tier 3: boolean.py (Boolean) ===
+  PASS: Boolean encode/decode
+=== Tier 4: container.py (Container serialize/deserialize) ===
+  PASS: Container serialize/deserialize round-trip
+=== Tier 5: byte_arrays.py (BaseBytes, Bytes32, Bytes4) ===
+  PASS: byte_arrays.py BaseBytes
+=== Tier 5: bitfields.py (BaseBitvector, BaseBitlist) ===
+  PASS: bitfields.py Bitvector+Bitlist
+=== Tier 6: collections.py (SSZVector, SSZList) ===
+  PASS: collections.py SSZVector+SSZList
+=== Tier 6: union.py (SSZUnion) ===
+  PASS: union.py SSZUnion
+=== Tier 7: rlp.py (RLP encode/decode) ===
+  PASS: rlp.py encode/decode
+=== Tier 8: koalabear/field.py (Fp field arithmetic) ===
+  PASS: koalabear Fp arithmetic
+=== Tier 9: ssz/constants.py + ssz/utils.py ===
+  PASS: ssz constants + utils
+=== Tier 10: ssz/pack.py + ssz/merkleization.py ===
+  PASS: ssz pack + merkleization
+=== Tier 11: ssz/hash.py (hash_tree_root via singledispatch) ===
+  PASS: ssz hash_tree_root singledispatch
+=== Tier 12: chain/config + containers (Slot, Checkpoint, Config) ===
+  PASS: chain config + Slot + Checkpoint + Config
+=== Tier 13: Full containers (Validator, Attestation, AggregationBits, State types) ===
+  PASS: full containers (validator, attestation, aggregation, state types)
+=== Tier 14: State machine (generate_genesis, process_slots, process_block, state_transition) ===
+  PASS: state machine (genesis, process_slots, process_block, state_transition)
+
+Results: 19 passed, 0 failed

@@ -65,7 +65,7 @@ private def dup (d s : USize) : BaseIO USize := do
 @[export PyLean_ctx_calloc] def ctxCalloc (_c n size : USize) : BaseIO USize := do if size != 0 && n > 0x7fffffffffffffff / size then return 0 else callocPrim n size
 @[export PyLean_ctx_realloc] def ctxRealloc (_c p n : USize) : BaseIO USize := do if tooBig n then return 0 else crealloc p n
 @[export PyLean_ctx_free] def ctxFree (_c p : USize) : BaseIO Unit := cfree p
-@[extern c inline "({ extern void* mmap(void*, size_t, int, int, int, long); size_t r_ = (size_t)mmap(0, #1, 3, 0x22, -1, 0); r_ == (size_t)-1 ? 0 : r_; })"] private opaque mapPrim (n : USize) : BaseIO USize
+@[extern c inline "({ extern void* mmap(void*, size_t, int, int, int, long); size_t r_ = (size_t)mmap(0, #1, 3, \n%:ifdef __APPLE__\n0x1002\n%:else\n0x22\n%:endif\n, -1, 0); r_ == (size_t)-1 ? 0 : r_; })"] private opaque mapPrim (n : USize) : BaseIO USize
 @[extern c inline "({ extern int munmap(void*, size_t); munmap((void*)#1, #2); lean_box(0); })"] private opaque unmapPrim (p n : USize) : BaseIO Unit
 @[export PyLean_arena_alloc] def arenaAlloc (_c n : USize) : BaseIO USize := mapPrim n
 @[export PyLean_arena_free] def arenaFree (_c p n : USize) : BaseIO Unit := do

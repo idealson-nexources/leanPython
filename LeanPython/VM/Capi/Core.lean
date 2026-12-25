@@ -29,12 +29,31 @@ open Ffi (peek peek32 poke32 peek8 poke8 sym?)
 macro "underscored " n:ident l:str : command => do
   let ns := (l.getString.splitOn " ").filter (!·.isEmpty)
   let one (x : String) := s!".ifndef {x}\\n.globl {x}\\n.type {x}, @function\\n{x}: jmp PyLean{x}@PLT\\n.endif\\n"
-  let code := Lean.Syntax.mkStrLit ("({ __asm__(\".pushsection .text\\n" ++ String.join (ns.map one) ++ ".popsection\\n\"); lean_box(0); })")
+  let oneMac (x : String) := s!".ifndef _{x}\\n.globl _{x}\\n.p2align 2\\n_{x}: b _PyLean{x}\\n.endif\\n"
+  let code := Lean.Syntax.mkStrLit ("({\n%:ifdef __APPLE__\n__asm__(\".pushsection __TEXT,__text,regular,pure_instructions\\n" ++ String.join (ns.map oneMac) ++
+    ".popsection\\n\");\n%:else\n__asm__(\".pushsection .text\\n" ++ String.join (ns.map one) ++ ".popsection\\n\");\n%:endif\nlean_box(0); })")
   let prim := Lean.mkIdentFrom n (n.getId.appendAfter "Prim")
   let c := Lean.mkIdent `c
   `(@[extern $c:ident inline $code:str] private opaque $prim (u : Unit) : BaseIO Unit
     @[noinline] private def $n : BaseIO Unit := $prim ()
     initialize $n:ident)
+
+/-- `returnsStatus n "X Y"`: `X` and `Y` return a `PyStatus`. The functions exported as `PyLean_st_X` and `PyLean_st_Y` have its address as their first argument,
+where x86-64 gives it; ARM64 gives it in a register of its own, and the arguments move by one. -/
+macro "returnsStatus " n:ident l:str : command => do
+  let ns := (l.getString.splitOn " ").filter (!·.isEmpty)
+  let one (x : String) := s!".ifndef {x}\\n.globl {x}\\n.type {x}, @function\\n{x}: jmp PyLean_st_{x}@PLT\\n.endif\\n"
+  let oneMac (x : String) := s!".ifndef _{x}\\n.globl _{x}\\n.p2align 2\\n_{x}: mov x5, x4\\nmov x4, x3\\nmov x3, x2\\nmov x2, x1\\nmov x1, x0\\nmov x0, x8\\nb _PyLean_st_{x}\\n.endif\\n"
+  let code := Lean.Syntax.mkStrLit ("({\n%:ifdef __APPLE__\n__asm__(\".pushsection __TEXT,__text,regular,pure_instructions\\n" ++ String.join (ns.map oneMac) ++
+    ".popsection\\n\");\n%:else\n__asm__(\".pushsection .text\\n" ++ String.join (ns.map one) ++ ".popsection\\n\");\n%:endif\nlean_box(0); })")
+  let prim := Lean.mkIdentFrom n (n.getId.appendAfter "Prim")
+  let c := Lean.mkIdent `c
+  `(@[extern $c:ident inline $code:str] private opaque $prim (u : Unit) : BaseIO Unit
+    @[noinline] private def $n : BaseIO Unit := $prim ()
+    initialize $n:ident)
+/-- A structure of more than 16 bytes given by value: on x86-64 it stands on the stack, where the arguments after the sixth are; ARM64 gives the address of a copy.
+This is its word `i`, `onStack` on x86-64 and `at_` the first argument. -/
+def ofStruct (at_ onStack : USize) (i : USize) : BaseIO USize := do if Ffi.isMac then Ffi.peek (at_ + 8 * i) else return onStack
 
 @[extern c inline "(((size_t*)#1)[0]=#2, lean_box(0))"] opaque poke (p v : USize) : BaseIO Unit
 @[extern c inline "((uint16_t*)#1)[0]"] opaque peek16 (p : USize) : BaseIO UInt16
@@ -209,7 +228,7 @@ initialize numAsleep : Cell Nat ← mkCell 0
 initialize sweptAt : Cell Nat ← mkCell 0
 /-- Sleeping blocks from which on those of ended objects are looked for. -/
 initialize sleepLimit : Cell Nat ← mkCell 20000
-@[extern c inline "({ extern size_t malloc_usable_size(void*); malloc_usable_size((void*)(#1 - 48)) - 48; })"] private opaque roomPrim (p : USize) : BaseIO USize
+@[extern c inline "({ \n%:ifdef __APPLE__\n%:define malloc_usable_size malloc_size\n%:endif\nextern size_t malloc_usable_size(void*); malloc_usable_size((void*)(#1 - 48)) - 48; })"] private opaque roomPrim (p : USize) : BaseIO USize
 /-- Bytes that a block has. -/
 @[noinline] def roomOf (p : USize) : BaseIO USize := roomPrim p
 @[extern c inline "(__builtin_memset((void*)(#1 + 16), 0, #2 - 16), lean_box(0))"] private opaque wipePrim (p size : USize) : BaseIO Unit
@@ -239,7 +258,7 @@ def fType : USize := (1 : USize) <<< 31
 @[extern c inline "((size_t(*)(size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t))#1)(#2,#3,#4,#5,#6,#7,#8,#9)"]
 private opaque callPrim (f a b c d e g h i : USize) : BaseIO USize
 /-- `errno`, which functions called between a system call and the reading of its error must keep. -/
-@[extern c inline "({ extern int* __errno_location(void); if (#1) *__errno_location() = (int)#2; (size_t)*__errno_location(); })"] private opaque errnoPrim (set : UInt8) (v : USize) : BaseIO USize
+@[extern c inline "({\n%:ifdef __APPLE__\n%:define __errno_location __error\n%:endif\n extern int* __errno_location(void); if (#1) *__errno_location() = (int)#2; (size_t)*__errno_location(); })"] private opaque errnoPrim (set : UInt8) (v : USize) : BaseIO USize
 @[noinline] def errnoGet : BaseIO USize := errnoPrim 0 0
 @[noinline] def errnoPut (v : USize) : BaseIO Unit := discard <| errnoPrim 1 v
 /-- Call without any preparation: the function must not look at Python objects that Lean may have changed. -/
@@ -432,7 +451,7 @@ def nextDictTag : BaseIO USize := lastDictTag.modifyGet fun n => (n + 256, n + 2
 /-- The numbers of the last dicts whose blocks went: they take them again, if their cells are still marked as unchanged. -/
 initialize goneTags : Cell (Array (USize × USize)) ← mkCell #[]
 /-- Another class may come to the address of this one: `PyLean_types_gone` counts them (`Capi/Dict.lean`). -/
-@[extern c inline "({ extern size_t PyLean_types_gone; __asm__(\".comm PyLean_types_gone,8,8\"); PyLean_types_gone++; lean_box(0); })"] private opaque typeGonePrim (u : Unit) : BaseIO Unit
+@[extern c inline "({ extern size_t PyLean_types_gone; \n%:ifdef __APPLE__\n__asm__(\".comm _PyLean_types_gone,8,3\");\n%:else\n__asm__(\".comm PyLean_types_gone,8,8\");\n%:endif\n PyLean_types_gone++; lean_box(0); })"] private opaque typeGonePrim (u : Unit) : BaseIO Unit
 @[noinline] def typeGone : BaseIO Unit := typeGonePrim ()
 /-- Is the cell marked with some of these bits? -/
 @[extern c inline "(uint8_t)((((lean_object*)#1)->m_other & #2) != 0)"] private opaque markedPrim (r : USize) (bits : UInt32) : BaseIO Bool
@@ -1929,8 +1948,10 @@ def claimFrame (p : USize) : BaseIO Unit := do
     decRef ty
     return
   if fl &&& fType != 0 then typeGone
-  let key ← peek (keyAt p)
-  let w ← peek (wordAt p)
+  -- an object that C++ made with `new` has no prefix, and its type says so
+  let prefixed := fl &&& (fMirror ||| fPayload ||| fAttrs) != 0
+  let key ← if prefixed then peek (keyAt p) else pure 0
+  let w ← if prefixed then peek (wordAt p) else pure 0
   if key != 0 && fl &&& fMirror != 0 && (fl &&& (fStr ||| fBytes ||| fTuple ||| fList) != 0 || ty == frameTyP ()) then if (← poolLevel.get) != 0 then
     if ← heldStill p w key fl ty then if (← mirrorGet key) == p then
       poke p 1
@@ -2294,8 +2315,13 @@ def writeFlags (t : CfgTable) : BaseIO Unit := do
     if let .int n := v then if let some p ← sym? k then poke32 p (Ffi.usz n).toUInt32
 initialize flagsHook.set writeFlags
 
+/-- The same on macOS, where `/proc` is not there. -/
+@[extern c inline "({ size_t r_ = 0;\n%:ifdef __APPLE__\nextern unsigned mach_task_self_; extern int task_threads(unsigned, unsigned**, unsigned*); extern int mach_port_deallocate(unsigned, unsigned); extern int vm_deallocate(unsigned, size_t, size_t); \
+  unsigned* l_; unsigned n_ = 0; if (task_threads(mach_task_self_, &l_, &n_) == 0) { r_ = n_; for (unsigned i_ = 0; i_ < n_; i_++) mach_port_deallocate(mach_task_self_, l_[i_]); vm_deallocate(mach_task_self_, (size_t)l_, n_ * 4); }\n%:endif\n(void)#1; r_; })"]
+private opaque machThreads (u : Unit) : BaseIO USize
 /-- Threads of the process, those of Lean's runtime included. -/
 def osThreads : BaseIO Nat := do
+  if Ffi.isMac then return (← machThreads ()).toNat
   let .ok s ← (IO.FS.readFile "/proc/self/status").toBaseIO | return 0
   for l in s.splitOn "\n" do
     if l.startsWith "Threads:" then return (String.ofList (l.toList.filter Char.isDigit)).toNat?.getD 0
@@ -2332,7 +2358,7 @@ def start : M Unit := do
   poke (t + Off.ts.cframe) (t + Off.ts.root_cframe)
   poke (t + Off.ts.exc_info) (t + Off.ts.exc_state)
   poke (t + Off.ts.thread_id) (Ffi.usz (← Ffi.c "pthread_self" #[]))
-  poke (t + Off.ts.native_thread_id) (Ffi.usz (← Ffi.c "gettid" #[]))
+  poke (t + Off.ts.native_thread_id) (Ffi.usz (← Ffi.gettid))
   poke32 (t + Off.ts.gilstate_counter) 1
   poke (t + Off.ts.id) 1
   tstate.set t

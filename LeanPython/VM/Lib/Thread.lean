@@ -28,7 +28,7 @@ Where the fields of CPython's `PyThreadState` are:
 - `current_exception`: the error of a function of Lean is its result, that of a function of C is in the block of the state;
 - `exc_info`, `exc_state`: `exc`, `outer`;
 - `dict`: in the block; what modules of CPython keep in it: `reprs` (`Py_ReprEnter`), `loop`, `errno`, and the attributes of
-  `_thread._local` in `locSaved`, by thread, since an object is used in one interpreter;
+  `_thread._local` in the object, by thread (`Loc`), since it is used in one interpreter;
 - `async_exc`: `Capi.asyncExcs`, by interpreter and thread; `trash`: `Capi.trash`, by stack of C;
 - `on_delete`, `on_delete_data`: `sentinel`;
 - `coroutine_origin_tracking_depth`: `origins`; `async_gen_firstiter`, `async_gen_finalizer`: `agens`; `context`: `ctx`;
@@ -260,56 +260,57 @@ def dropSentinel (l : Value) : BaseIO Unit := do
 -- Thread-local data
 -- ============================================================
 
+/- Each thread that uses the object has a dict of its own there, which the object holds, as in CPython. The object itself (`Dict.fwd`) shows that of the thread
+that used it last: `locSwitch` comes before all that reads or writes an attribute, and nothing lets another thread run between the two. -/
 structure Loc where
   id : Nat := 0
   args : Array Value := #[]
   kw : Kw := #[]
-  /-- Thread whose attributes are in place. -/
+  dicts : Std.HashMap Nat U := {}
+  /-- Thread whose attributes are shown. -/
   cur : Nat := 0
 instance : Nonempty Loc := ⟨{}⟩
 initialize locIds : Cell Nat ← mkCell 1
-/-- Attributes put aside, by thread then by object. -/
-initialize locSaved : Cell (Std.HashMap Nat (Std.HashMap Nat Dict)) ← mkCell {}
 /-- Weak references to the objects. -/
 initialize locObjs : Cell (Std.HashMap Nat U) ← mkCell {}
 
-/-- Put the attributes of the running thread in place. -/
+/-- Show the attributes of the running thread. The first time that it uses the object, `__init__` runs for it. -/
 def locSwitch (v : Value) : M Unit := do
   let c ← payload Loc v
-  let s ← c.get
   let me ← ident
-  if s.cur == me then return
-  let some d ← dictOf? v | return
-  let old ← (d.ref Dict).get
-  if s.cur != 0 then locSaved.modify fun m => m.insert s.cur ((m[s.cur]?.getD {}).insert s.id { old with guard := none })
-  let mine := ((← locSaved.get)[me]?.getD {})[s.id]?
-  locSaved.modify fun m => m.insert me ((m[me]?.getD {}).erase s.id)
-  -- the owner of the object stays where it is
-  (d.ref Dict).set { (mine.getD Dict.empty) with guard := old.guard }
-  c.modify ({ · with cur := me })
-  if mine.isNone && s.cur != 0 then
-    if let some f ← tryAttr (typeOf v) "__init__" then discard <| callKw f (#[v] ++ s.args) s.kw
+  if (← c.get).cur == me then return
+  let .obj _ d _ := v | return
+  let show_ (u : U) : BaseIO Unit := do
+    modDict d ({ · with fwd := some u })
+    c.modify ({ · with cur := me })
+  if let some u := (← c.get).dicts[me]? then return ← show_ u
+  let u ← mkU Dict.empty
+  c.modify fun s => { s with dicts := s.dicts.insert me u }
+  show_ u
+  let some f ← lookupMro (typeOf v) "__init__" | return
+  if (← lookupMro objectT "__init__").any (f.is ·) then return
+  let s ← c.get
+  try discard <| callKw (← getattr (typeOf v) "__init__") (#[v] ++ s.args) s.kw
+  catch e =>
+    c.modify fun s => { s with dicts := s.dicts.erase me, cur := if s.cur == me then 0 else s.cur }
+    throw e
+  -- other threads may have used the object meanwhile
+  if (← c.get).cur != me then show_ u
 
 /-- Forget an object. -/
-def locDrop (id : Nat) : BaseIO Unit := do
-  locObjs.modify (·.erase id)
-  locSaved.modify fun m => m.fold (fun (m : Std.HashMap Nat (Std.HashMap Nat Dict)) k x => m.insert k (x.erase id)) {}
+def locDrop (id : Nat) : BaseIO Unit := locObjs.modify (·.erase id)
 
-/-- Drop the attributes that a finished thread left in objects. -/
-def locForget (me : Nat) : BaseIO Unit := do
-  let mine := (← locSaved.get)[me]?
-  locSaved.modify (·.erase me)
+/-- Drop the attributes of the threads that have ended. -/
+def locForget (ended : Nat → Bool) : BaseIO Unit := do
   let mut gone := #[]
   for (id, w) in (← locObjs.get) do
     let some v ← weakGet (← (w.ref WeakData).get) | do gone := gone.push id; continue
     let .ok st ← (payload Loc v).toBaseIO | continue
-    if (← st.get).cur == me then
-      if let some d ← dictOf? v then
-        let old ← (d.ref Dict).get
-        (d.ref Dict).set { Dict.empty with guard := old.guard }
-      st.modify ({ · with cur := 1 })
+    if ended (← st.get).cur then
+      if let .obj _ d _ := v then modDict d ({ · with fwd := none })
+      st.modify ({ · with cur := 0 })
+    st.modify fun s => { s with dicts := s.dicts.filter fun k _ => !ended k }
   for id in gone do locDrop id
-  let _ := mine
 
 -- ============================================================
 -- Threads
@@ -332,7 +333,7 @@ initialize startNo : Cell Nat ← mkCell 0
 /-- Drop what a thread leaves, which has its turn for the last time. -/
 def leftBy (me : Nat) : BaseIO Unit := do
   curFrame.set none; curExc.set .none
-  locForget me
+  locForget (· == me)
   runPending
   dropSentinel (← sentinel.modifyGet fun l => (l, .none))
   restore {}
@@ -449,6 +450,7 @@ def initThread : BaseIO Unit := do
     threaded.set false
     states.set {}
     starting.set {}
+    locForget (· != id)
     -- the loop that ran is the parent's
     runningLoop.set .none
   allThreadsHook.set fun trace f => do
@@ -532,7 +534,10 @@ def initThread : BaseIO Unit := do
       if let some i ← lookupMro a[0]! "__init__" then
         if let some o ← lookupMro objectT "__init__" then if i.is o then typeError "Initialization arguments are not supported"
     let id ← locIds.modifyGet fun n => (n, n + 1)
-    let v ← mkInst a[0]! ({ id, args, kw, cur := ← ident } : Loc)
+    let me ← ident
+    let u ← mkU Dict.empty
+    let v ← mkInst a[0]! ({ id, args, kw, dicts := {(me, u)}, cur := me } : Loc)
+    if let .obj _ d _ := v then modDict d ({ · with fwd := some u })
     let w ← ownWeak v
     locObjs.modify (·.insert id w)
     return v
@@ -582,7 +587,7 @@ def initThread : BaseIO Unit := do
         if h matches .none then discard <| (sigState 4 n.toNat.toUSize)
         return .none,
       ← f "get_ident" "" fun _ => return .int (← ident),
-      ← f "get_native_id" "" fun _ => return .int (← c "gettid"),
+      ← f "get_native_id" "" fun _ => return .int (← gettid),
       ← f "_count" "" fun _ => return .int (← threadCount.get),
       ← f "stack_size" "size=, /" fun a => do
         let old ← threadStack.get

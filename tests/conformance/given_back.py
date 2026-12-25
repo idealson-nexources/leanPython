@@ -1,6 +1,6 @@
 # What a call takes is given back when it ends, whatever its end: a thread may have 10,000 calls of C in progress, and 1,000 of Python.
 #   given_back.py [turns]
-import asyncio, ctypes, gc, json, re, sqlite3, sys, threading, weakref
+import asyncio, ctypes, gc, json, os, re, sqlite3, subprocess, sys, threading, weakref
 sys.unraisablehook = lambda u: None
 
 def nested(n):
@@ -32,6 +32,7 @@ def rooms():
     return out
 def memory():
     gc.collect()
+    if sys.platform == "darwin": return int(subprocess.check_output(["ps", "-o", "rss=", "-p", str(os.getpid())])) / 1024
     with open("/proc/self/statm") as f: return int(f.read().split()[1]) / 256
 def attempt(f, *a):
     try: return f(*a)

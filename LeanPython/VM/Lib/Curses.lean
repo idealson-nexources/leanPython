@@ -14,16 +14,14 @@ private opaque call10 (f a b c d e g h i j k : USize) : BaseIO USize
 initialize loaded : Cell (Option Bool) ← mkCell none
 def load : BaseIO Bool := do
   if let some b := ← loaded.get then return b
-  let mut ok := false
-  for n in ["libncursesw.so.6", "libncursesw.so.5"] do
-    if !ok then ok := ((← c? "dlopen" #[z n.toUTF8, .i 0x102]).getD 0) != 0
-  if ok then discard <| c? "dlopen" #[z "libtinfo.so.6".toUTF8, .i 0x102]
+  let ok ← openLib ["libncursesw.so.6", "libncursesw.so.5"] ["/usr/lib/libncurses.5.4.dylib"]
+  if ok && !isMac then discard <| c? "dlopen" #[z "libtinfo.so.6".toUTF8, .i 0x102]
   loaded.set (some ok)
   return ok
 initialize panelLoaded : Cell (Option Bool) ← mkCell none
 def loadPanel : BaseIO Bool := do
   if let some b := ← panelLoaded.get then return b
-  let ok := (← load) && ((← c? "dlopen" #[z "libpanelw.so.6".toUTF8, .i 0x102]).getD 0) != 0
+  let ok := (← load) && (← openLib ["libpanelw.so.6"] ["/usr/lib/libpanel.5.4.dylib"])
   panelLoaded.set (some ok)
   return ok
 
@@ -67,7 +65,7 @@ def newWin (win : USize) (encoding : Option String := none) : M Value := do
   let e ← match encoding with
     | some e => pure e
     | none =>
-      let b ← cstrAt (usz (← c "nl_langinfo" #[.i 14]))
+      let b ← cstrAt (usz (← c "nl_langinfo" #[.i (plat 14 0)]))
       pure (if b.isEmpty then "utf-8" else fsDecode b)
   mkInst windowT ({ win, encoding := e } : Win)
 def orNull (p : Int) (encoding : Option String := none) : M Value := do
@@ -173,9 +171,11 @@ def constants : List (String × Int) := [
   ("A_CHARTEXT", 0xFF), ("A_COLOR", 0xFF00), ("A_HORIZONTAL", 0x2000000), ("A_LEFT", 0x4000000), ("A_LOW", 0x8000000), ("A_RIGHT", 0x10000000),
   ("A_TOP", 0x20000000), ("A_VERTICAL", 0x40000000), ("A_ITALIC", 0x80000000), ("COLOR_BLACK", 0), ("COLOR_RED", 1), ("COLOR_GREEN", 2),
   ("COLOR_YELLOW", 3), ("COLOR_BLUE", 4), ("COLOR_MAGENTA", 5), ("COLOR_CYAN", 6), ("COLOR_WHITE", 7)]
-  ++ ((List.range 5).flatMap fun i => [("PRESSED", 2), ("RELEASED", 1), ("CLICKED", 4), ("DOUBLE_CLICKED", 8), ("TRIPLE_CLICKED", 16)].map
-    fun (n, v) => (s!"BUTTON{i + 1}_{n}", Int.ofNat (v * 32 ^ i)))
-  ++ [("BUTTON_SHIFT", 0x4000000), ("BUTTON_CTRL", 0x2000000), ("BUTTON_ALT", 0x8000000), ("ALL_MOUSE_EVENTS", 0xFFFFFFF), ("REPORT_MOUSE_POSITION", 0x10000000)]
+  -- the first version of the mouse in ncurses, which macOS has, gives 6 bits to each of 4 buttons
+  ++ ((List.range (if isMac then 4 else 5)).flatMap fun i => [("PRESSED", 2), ("RELEASED", 1), ("CLICKED", 4), ("DOUBLE_CLICKED", 8), ("TRIPLE_CLICKED", 16)].map
+    fun (n, v) => (s!"BUTTON{i + 1}_{n}", Int.ofNat (v * (if isMac then 64 else 32) ^ i)))
+  ++ [("BUTTON_SHIFT", plat 0x4000000 0x2000000), ("BUTTON_CTRL", plat 0x2000000 0x1000000), ("BUTTON_ALT", plat 0x8000000 0x4000000), ("ALL_MOUSE_EVENTS", plat 0xFFFFFFF 0x7FFFFFF),
+    ("REPORT_MOUSE_POSITION", plat 0x10000000 0x8000000)]
 
 /-- Line-drawing characters: name and place in `acs_map`. -/
 def acs : List (String × Char) := [

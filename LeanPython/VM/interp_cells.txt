@@ -9,7 +9,7 @@ the stacks of C and what waits with each: a number stands in the state of the th
 Capi.stacks Capi.stackNo Capi.lastRun Capi.stackCount
 
 a table by thread, whose numbers no two interpreters share, by state, or by interpreter and thread
-states bornIn locSaved locObjs starting Capi.stash Capi.asyncExcs
+states bornIn locObjs starting Capi.stash Capi.asyncExcs
 
 by thread too (`ByThread`, Obj.lean): put there and taken out again around something that may give the lock
 newFromC warned SqliteMod.pending Bytecode.atLine Capi.inCollector Capi.pkgContext Capi.inRepr

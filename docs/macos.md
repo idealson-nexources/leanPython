@@ -1,0 +1,85 @@
+# macOS on ARM64
+
+The same sources give the interpreter on Linux x86-64 and on macOS with an Apple processor. The reference on a Mac is the CPython 3.12.16 of Homebrew
+(`brew install python@3.12`): its constants, its numbers of errors, its build variables. Linux on ARM64 is not covered: the assembly of the Linux branch
+is for x86-64.
+
+## How the two systems are told apart
+
+- In Lean: `Ffi.isMac`, and `Ffi.plat linux mac` for a value that has two. `linuxErr` turns an `errno` of macOS into the number that a `match` compares.
+- In the C of an `@[extern c inline "…"]`: `\n%:ifdef __APPLE__\n…\n%:else\n…\n%:endif\n` (`%:` is `#`, which Lean reads as an argument).
+- Nothing imitates Linux: `errno`, flags, structures and constants are those of macOS, and what macOS lacks is absent (`epoll`, `spwd`, `ossaudiodev`…),
+  as in CPython there.
+- Constants of system modules: `table` and `tableMac` in `Lib/Consts.lean`, the second one written by `tools/mac_consts.py`.
+
+## What differs in the machine
+
+| Subject | macOS, ARM64 | Where |
+| --- | --- | --- |
+| Large structures | returned through `x8`, not through a first argument: the functions of the C API that return one (`PyStatus`) go through a stub | `returnsStatus` in `Capi/Core.lean` |
+| Functions with `...` | every argument after the named ones is on the stack: how many are named has to be known | `fixedArgs` in `Ffi.lean` |
+| Small structures with arrays of floats | up to 32 bytes travel in registers (16 on x86-64) | `Lib/Ctypes.lean` |
+| Calls that wait | `blocking` puts two words after the named arguments of a variadic function on the stack; no `clock_nanosleep`, `ppoll`, `sem_timedwait`, `accept4`: `nanosleep`, `poll`, `sem_trywait` again and again, `accept` | `blocking` in `Ffi.lean`, `Lib/Time.lean`, `Lib/Mmap.lean`, `Lib/Socket.lean` |
+| Turns (GIL) | conditions have no monotonic clock: waits are relative (`LP_WAIT`); `CLOCK_MONOTONIC` is 6, not 1 (`LP_MONO`); the keys of `pthread_getspecific` end at 767, and are not checked (`LP_KEYS`) | `gilPrim` in `Ffi.lean` |
+| Threads of the runtime | they are found by `task_threads`, and block all signals from the start, as on Linux: a signal of the process is for Python | `quietRuntime` in `Lib/Time.lean` |
+| Data of the C API | Mach-O has no sizes of symbols; `.alt_entry` keeps the prefix with its object | `tools/capi_data.py` |
+| `memmem` | Apple's is quadratic on bad cases: ours is used | `search` in `VM/Value.lean` |
+| Memory in use | `phys_footprint` of `task_info`, there is no `/proc` | `Gc.lean` |
+| First stack | 256 MB, written in the program by Apple's linker | `lakefile.lean` |
+
+## Libraries of the system
+
+`openLib` looks for Homebrew's libraries by path (`/opt/homebrew/opt`, then `/usr/local/opt`): OpenSSL (`openssl@3`), SQLite (`sqlite`, or the
+system's), `gdbm`, Tcl/Tk 8 (`tcl-tk@8`). Without the first, third or fourth, `ssl`, `_gdbm` or `_tkinter` is absent. libffi, ncurses and `readline` are the
+system's; the last one is libedit, as with Homebrew's CPython. Symbols are searched in what `openLib` opened before
+the program itself, and the program shows only the C API (`onlyCApi` in `lakefile.lean`): Lean's own OpenSSL is linked in, and was taken for Homebrew's.
+
+## Build data
+
+`tools/dev_files.py --darwin`, run by Homebrew's Python, writes `PythonLib/src/_dev/files/darwin/` and `build_vars_darwin.py`; `_dev` and
+`_sysconfigdata__darwin_darwin.py` choose them. The oldest macOS is 11.0, for our program (`oldestMac` in `lakefile.lean`) and for the extension modules.
+
+`python3 tools/libpython.py` makes `libpython3.12.dylib` alone: there is no static library on macOS. It must hold no allocator of its own: even a weak
+reference to a symbol that `libleanshared.dylib` does not export takes the object from Lean's archive (see `LibPython.lean`).
+
+## Tests
+
+- `./test_conformance.sh` takes `NAME.darwin.out` before `NAME.out` where CPython prints something else on macOS; `only_linux` names the programs that are skipped.
+- `./test_cpython.sh` takes the tests and their modules in C from Homebrew's CPython (`PYTHON=` for another one): nothing is downloaded.
+- `tests/capi/missing.sh` builds the stand-ins for the symbols that those modules want and that we do not have.
+- `tests/final`, `tests/speed` and `tests/build.sh` are for Linux only.
+- `malloc_zone_statistics` still counts big blocks that were just freed: `tests/capi/leak.c` adds up the small blocks in use instead.
+- macOS marks freed memory, glibc does not: a read outside a block, or after its end, shows here first.
+
+## Results
+
+On 25 December 2026, on an M1 Pro with macOS 27.3, against Homebrew's CPython 3.12.16:
+
+| Check | Result |
+| --- | --- |
+| `./test_conformance.sh` | 115 programs pass, none fails, 3 are for Linux |
+| `tests/capi/run.sh` | 19 of 19 |
+| `tests/embed.sh` with `libpython3.12.dylib` | same output as CPython |
+| `LIMIT=120 T=900 JOBS=6 ./test_cpython.sh` | 41,922 tests, 126 fail (0.3 %), 1,721 skipped, no crash; `tests/cpython/known.txt` has a reason for each |
+| `lake test`, `./test_leanspec.sh`, `./test_leanspec_imports.sh` | pass (19 of 19; 105 pass, 15 expected failures) |
+| leanSpec's own tests | 2,792 pass, 29 fail: they want the native prover |
+| `tests/packages/pip.sh` | 9 of the 10 native packages work, same output as CPython; `psycopg2` loads, its program wants a PostgreSQL server |
+
+35 of the 438 files give no result: they are for another system, or want a resource or a module that was not there. `long double` has 8 bytes on ARM64, hence
+`tests/packages/cffi.darwin.out` and `numpy.darwin.out`, recorded from CPython. Not run on macOS: `tests/packages.sh` (packages compiled from source).
+
+## Checked on Linux after the port
+
+The port was written and tested on a Mac. Before it was merged it was built and checked on Linux x86-64: conformance with and without `LEANPYTHON_GCCHECK=1`, the tests in Lean,
+`tests/capi`, embedding with the shared and the static library, leanSpec's scripts, the ten native packages from PyPI, and the files of CPython's suite that it touches, beside
+the version before it. The 64 programs of the speed measure take 1.0014 times the instructions.
+
+- **One fault, for Linux only**, in the branch that a Mac never takes: `act (← if isMac then pure va else return …)`. Such a `return` leaves the whole function, so
+  `PyObject_CallFunctionObjArgs` gave back an address of the stack to every extension module. `tests/reads.py` refuses this now. What is written for two systems must be run on both.
+- `math.gamma` and `math.lgamma` follow CPython's own sum since the port: on Linux too, the last bits are now CPython's (they were not, on some of 81,000 values).
+
+## Differences left
+
+- A thread made by C code has 512 KB of stack: Python stops there with `RecursionError` at about 400 calls, CPython after 800. Threads made by Python have the
+  usual limit.
+- `nis` is absent.

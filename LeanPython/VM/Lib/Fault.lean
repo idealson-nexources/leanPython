@@ -16,7 +16,7 @@ open Ffi
 -- ============================================================
 
 /-- Write a text; if it is `plain`, 500 characters of it at most, those outside ASCII escaped. -/
-@[extern c inline "({ extern long write(int, const void*, size_t); extern int* __errno_location(void); const uint8_t* s_ = (const uint8_t*)lean_string_cstr(#2); size_t n_ = lean_string_size(#2) - 1, k_ = 0; char b_[5008]; \
+@[extern c inline "({\n%:ifdef __APPLE__\n%:define __errno_location __error\n%:endif\n extern long write(int, const void*, size_t); extern int* __errno_location(void); const uint8_t* s_ = (const uint8_t*)lean_string_cstr(#2); size_t n_ = lean_string_size(#2) - 1, k_ = 0; char b_[5008]; \
   if (#3) { size_t i_ = 0; int c_ = 0; for (; i_ < n_ && c_ < 500; c_++) { uint32_t x_ = s_[i_++]; if (x_ >= 0x80) { int e_ = x_ >= 0xF0 ? 3 : x_ >= 0xE0 ? 2 : 1; x_ &= 0x3F >> e_; while (e_-- && i_ < n_) x_ = x_ << 6 | (s_[i_++] & 0x3F); } \
       if (x_ >= 0xF1800 && x_ < 0xF2000) x_ = x_ - 0xF1800 + 0xD800; if (x_ >= 32 && x_ < 127) b_[k_++] = (char)x_; \
       else { int w_ = x_ < 0x100 ? 2 : x_ < 0x10000 ? 4 : 8; b_[k_++] = 92; b_[k_++] = w_ == 2 ? 'x' : w_ == 4 ? 'u' : 'U'; while (w_--) b_[k_++] = \"0123456789abcdef\"[x_ >> 4 * w_ & 15]; } } \
@@ -176,17 +176,17 @@ instance : Nonempty On := ⟨{}⟩
 initialize on : Cell (Option On) ← mkCell none
 /-- 0: report the signal `s` to `fd` from now on; 1: put back the action that was in place; 2: the same in the handler, then the first line of the report:
 false within another report; 3: the end of it, by the signal itself. All this is in C, with memory of its own: a fault in what follows must kill. -/
-@[extern c inline "({ struct act_ { void* f_; char mask_[128]; int flags_; void* r_; }; static struct act_ was_[32]; static uint32_t set_; static int fd_, busy_; extern int sigaction(int, const void*, void*); extern int raise(int); \
+@[extern c inline "({\n%:ifdef __APPLE__\n%:define LP_BUS 10\n%:define LP_ACT 0x11\nstruct act_ { void* f_; unsigned mask_; int flags_; };\n%:else\n%:define LP_BUS 7\n%:define LP_ACT 0x48000000\nstruct act_ { void* f_; char mask_[128]; int flags_; void* r_; };\n%:endif\n static struct act_ was_[32]; static uint32_t set_; static int fd_, busy_; extern int sigaction(int, const void*, void*); extern int raise(int); \
   extern long write(int, const void*, size_t); extern uint32_t lp_fault_signal(uint32_t); uint8_t op_ = #1, r_ = 0; int s_ = (int)#2 & 31; \
-  if (op_ == 0) { struct act_ a_ = {(void*)lp_fault_signal}; a_.flags_ = 0x48000000; r_ = sigaction(s_, &a_, &was_[s_]) == 0; if (r_) { set_ |= 1u << s_; fd_ = (int)#3; } } \
+  if (op_ == 0) { struct act_ a_ = {(void*)lp_fault_signal}; a_.flags_ = LP_ACT; r_ = sigaction(s_, &a_, &was_[s_]) == 0; if (r_) { set_ |= 1u << s_; fd_ = (int)#3; } } \
   else if (op_ == 3) { __atomic_store_n(&busy_, 0, __ATOMIC_SEQ_CST); raise(s_); raise(s_); } \
   else if (set_ >> s_ & 1) { set_ &= ~(1u << s_); sigaction(s_, &was_[s_], 0); r_ = 1; \
-    if (op_ == 2) { char b_[80]; const char* p_[3] = {\"Fatal Python error: \", s_ == 7 ? \"Bus error\" : s_ == 4 ? \"Illegal instruction\" : s_ == 8 ? \"Floating-point exception\" : s_ == 6 ? \"Aborted\" : \"Segmentation fault\", \"\\n\\n\"}; \
+    if (op_ == 2) { char b_[80]; const char* p_[3] = {\"Fatal Python error: \", s_ == LP_BUS ? \"Bus error\" : s_ == 4 ? \"Illegal instruction\" : s_ == 8 ? \"Floating-point exception\" : s_ == 6 ? \"Aborted\" : \"Segmentation fault\", \"\\n\\n\"}; \
       int k_ = 0; for (int i_ = 0; i_ < 3; i_++) for (const char* q_ = p_[i_]; *q_; q_++) b_[k_++] = *q_; long w_ = write(fd_, b_, k_); (void)w_; r_ = !__atomic_exchange_n(&busy_, 1, __ATOMIC_SEQ_CST); } } r_; })"]
 private opaque actPrim (op : UInt8) (s fd : UInt32) : BaseIO Bool
 -- the runtime's handler of SIGSEGV returns when the stack is not at fault, leaving the default action: hence the second `raise`
 @[noinline] def act (op : UInt8) (s : UInt32) (fd : UInt32 := 0) : BaseIO Bool := actPrim op s fd
-def fatal : List Nat := [7, 4, 8, 6, 11]
+def fatal : List Nat := [plat 7 10, 4, 8, 6, 11]
 /-- The alternate stack. -/
 initialize altStack : Cell (Option (USize × ByteArray)) ← mkCell none
 
@@ -218,7 +218,7 @@ def enable (o : On) : M Unit := do
   let p := usz (← c "malloc" #[.i 0x100000])
   if p != 0 then
     let old ← room 24
-    if (← ci "sigaltstack" #[.b (leBytes (toI p) 8 ++ leBytes 0 8 ++ leBytes 0x100000 8), .b old]) == 0 then altStack.set (some (p, old))
+    if (← ci "sigaltstack" #[.b (leBytes (toI p) 8 ++ plat (leBytes 0 8 ++ leBytes 0x100000 8) (leBytes 0x100000 8 ++ leBytes 0 8)), .b old]) == 0 then altStack.set (some (p, old))
     else discard <| c "free" #[.p p]
   for n in fatal do if !(← act 0 n.toUInt32 o.fd) then osErr
 
@@ -242,13 +242,13 @@ initialize fatalReport.set (fatalError true)
 def signumOf (v : Value) : M Nat := do
   let n ← cInt v
   if fatal.any fun k => (k : Int) == n then raise "RuntimeError" s!"signal {n} cannot be registered, use enable() instead"
-  if n < 1 || n > 64 then valueError "signal number out of range"
+  if n < 1 || n > maxSig then valueError "signal number out of range"
   return n.toNat
 /-- Action in place before `register`, by signal. -/
 initialize former : Cell (Std.HashMap Nat ByteArray) ← mkCell {}
 
 def register (n : Nat) (o : On) (chain : Bool) : M Unit := do
-  let act := leBytes (toI (← onSignalAddr ())) 8 ++ leBytes 0 128 ++ leBytes (if chain then 0x40000000 else 0x10000000) 8 ++ leBytes 0 8
+  let act := sigactionOf (leBytes (toI (← onSignalAddr ())) 8) (if chain then 0x40000000 else 0x10000000)
   let old ← room 152
   if (← ci "sigaction" #[.i n, .b act, .b old]) != 0 then osErr
   if !(← sigWatch.get).contains n then former.modify (·.insert n old)
@@ -289,9 +289,9 @@ thread does. It is in C, for it must not wait for a turn: the interpreter may be
 sets the mark 0 of the state of signals: the interpreter reports before its next statement. If no statement comes for 0.1 s, the interpreter waits, or is in
 that operation, and this thread reports. The report changes counts of objects, hence the turn; if this does not come soon, whoever has it is in the
 operation, and a child reports, from its copy of the memory: made by the system call `clone` (56 on x86-64) and not by `fork`, which would wait for locks and
-tell the program by `SIGCHLD`, it is no child that `os.wait` finds. Only if there can be none, this thread reports without the turn: the one place where
-that can happen. `flags`: 1, again and again; 2, the process ends then. -/
-@[extern c inline "({ static size_t now_; extern size_t lp_turn(uint8_t, size_t); extern uint32_t leanpython_sig_state(uint32_t, size_t); extern int usleep(unsigned); extern int clock_gettime(int, void*); \
+tell the program by `SIGCHLD`, it is no child that `os.wait` finds. Only if there can be none, and on macOS, this thread reports without the turn, as in CPython: the one place
+where that can happen. `flags`: 1, again and again; 2, the process ends then. -/
+@[extern c inline "({\n%:ifdef __APPLE__\n%:define LP_MONO 6\n%:define __errno_location __error\n%:else\n%:define LP_MONO 1\n%:endif\n static size_t now_; extern size_t lp_turn(uint8_t, size_t); extern uint32_t leanpython_sig_state(uint32_t, size_t); extern int usleep(unsigned); extern int clock_gettime(int, void*); \
   extern void* malloc(size_t); extern void free(void*); extern int pthread_create(unsigned long*, void*, void*(*)(void*), void*); extern int pthread_detach(unsigned long); extern int pthread_attr_init(void*); \
   extern int pthread_attr_setstacksize(void*, size_t); extern int pthread_attr_destroy(void*); extern int* __errno_location(void); \
   extern lean_object* lp_fault_report(void); extern size_t lp_fault_watch(size_t); size_t r_ = 0; \
@@ -300,13 +300,13 @@ that can happen. `flags`: 1, again and again; 2, the process ends then. -/
   else if (#1 == 1) { size_t at_[8]; unsigned long t_; size_t* a_ = (size_t*)malloc(24); if (a_) { a_[0] = #2; a_[1] = #3; a_[2] = #4; pthread_attr_init(at_); pthread_attr_setstacksize(at_, 0x800000); \
     r_ = pthread_create(&t_, at_, (void*(*)(void*))lp_fault_watch, a_) == 0; pthread_attr_destroy(at_); if (r_) pthread_detach(t_); else free(a_); } } \
   else { size_t no_ = ((size_t*)#2)[0], ns_ = ((size_t*)#2)[1], flags_ = ((size_t*)#2)[2]; free((void*)#2); int64_t t_[2], stop_, left_; \
-    do { clock_gettime(1, t_); stop_ = t_[0] * 1000000000 + t_[1] + (int64_t)ns_; \
-      while (__atomic_load_n(&now_, __ATOMIC_SEQ_CST) == no_ && (clock_gettime(1, t_), left_ = stop_ - t_[0] * 1000000000 - t_[1]) > 0) usleep(left_ < 20000000 ? left_ / 1000 + 1 : 20000); \
+    do { clock_gettime(LP_MONO, t_); stop_ = t_[0] * 1000000000 + t_[1] + (int64_t)ns_; \
+      while (__atomic_load_n(&now_, __ATOMIC_SEQ_CST) == no_ && (clock_gettime(LP_MONO, t_), left_ = stop_ - t_[0] * 1000000000 - t_[1]) > 0) usleep(left_ < 20000000 ? left_ / 1000 + 1 : 20000); \
       if (__atomic_load_n(&now_, __ATOMIC_SEQ_CST) != no_) break; \
       leanpython_sig_state(4, 0); int n_ = 0; while (n_ < 100 && (usleep(1000), leanpython_sig_state(9, 0))) n_++; \
       if (n_ == 100 && leanpython_sig_state(3, 0)) { \
-        if (lp_turn(10, 20000000)) { lp_fault_report(); lp_turn(11, 0); } else { int e_; long p_ = syscall(56, 0, 0, 0, 0, 0); \
-          if (p_ <= 0) lp_fault_report(); if (p_ == 0) _exit(0); if (p_ > 0) while (waitpid((int)p_, &e_, 0x40000000) < 0 && *__errno_location() == 4); } \
+        if (lp_turn(10, 20000000)) { lp_fault_report(); lp_turn(11, 0); } else { \n%:ifdef __APPLE__\nlp_fault_report();\n%:else\nint e_; long p_ = syscall(56, 0, 0, 0, 0, 0); \
+          if (p_ <= 0) lp_fault_report(); if (p_ == 0) _exit(0); if (p_ > 0) while (waitpid((int)p_, &e_, 0x40000000) < 0 && *__errno_location() == 4);\n%:endif\n } \
         if (flags_ & 2) _exit(1); } \
     } while (flags_ & 1); } r_; })"]
 private opaque watchPrim (op : UInt8) (no ns : USize) (flags : UInt8) : BaseIO USize

@@ -12,9 +12,7 @@ open Ffi
 initialize loaded : Cell (Option Bool) ← mkCell none
 def load : BaseIO Bool := do
   if let some b := ← loaded.get then return b
-  let mut ok := false
-  for n in ["libffi.so.8", "libffi.so.7", "libffi.so.6"] do
-    if !ok then ok := ((← c? "dlopen" #[z n.toUTF8, .i 0x102]).getD 0) != 0
+  let ok ← openLib ["libffi.so.8", "libffi.so.7", "libffi.so.6"] ["/usr/lib/libffi.dylib"]
   loaded.set (some ok)
   return ok
 
@@ -177,13 +175,13 @@ def stg (t : Value) : M (Cell Stg) := do match ← stg? t with | some s => retur
 def finalize (s : Cell Stg) : BaseIO Unit := s.modify fun s => { s with flags := s.flags ||| isFinal }
 
 def ffiName (c : Char) : String := match c with
-  | 'b' | 'c' => "sint8" | 'B' | '?' => "uint8" | 'd' => "double" | 'g' => "longdouble" | 'f' => "float"
+  | 'b' | 'c' => "sint8" | 'B' | '?' => "uint8" | 'd' => "double" | 'g' => plat "longdouble" "double" | 'f' => "float"
   | 'h' | 'v' => "sint16" | 'H' => "uint16" | 'i' | 'u' => "sint32" | 'I' => "uint32"
   | 'l' | 'q' => "sint64" | 'L' | 'Q' => "uint64" | _ => "pointer"
 def ffiType (n : String) : M USize := do
   match ← sym? ("ffi_type_" ++ n) with | some p => return p | none => raise "NotImplementedError" s!"ffi_type_{n} is not available on this platform"
 def codeSize (c : Char) : Nat := match c with
-  | 'b' | 'c' | 'B' | '?' => 1 | 'h' | 'v' | 'H' => 2 | 'f' | 'i' | 'u' | 'I' => 4 | 'g' => 16 | _ => 8
+  | 'b' | 'c' | 'B' | '?' => 1 | 'h' | 'v' | 'H' => 2 | 'f' | 'i' | 'u' | 'I' => 4 | 'g' => plat 16 8 | _ => 8
 def ptrType : M USize := ffiType "pointer"
 /-- Kind of an `ffi_type`: 13 for structures. -/
 def ffiKind (p : USize) : BaseIO Nat := return (← peek16 (p + 10)).toNat
@@ -379,7 +377,7 @@ def objAt (p : USize) (own : Bool := false) : M Value := do
       return v
   if let some v := (← objs.get)[id]? then return v
   -- the `id()` of a text or a number is not an address: is there any memory?
-  if (← ci "msync" #[.p (p &&& ~~~4095), .i 1, .i 1]) == 0 then if ← isCObj p then if let some l := ← link? then
+  if (← ci "msync" #[.p (p &&& ~~~(plat 4095 16383)), .i 1, .i 1]) == 0 then if ← isCObj p then if let some l := ← link? then
     let v ← l.val p
     if own then l.dec p
     return v
@@ -695,10 +693,10 @@ partial def convParam (v : Value) (index : Nat) : M CArg := do
 -- ============================================================
 
 /-- `ffi_call`, with `errno` set before if asked to; its value afterwards. -/
-@[extern c inline "({ extern int* __errno_location(void); int* e_ = __errno_location(); int s_ = *e_; *e_ = #5 ? (int)#6 : 0; ((void(*)(size_t,size_t,size_t,size_t))#1)(#2,#3,#4,#7); uint32_t r_ = (uint32_t)*e_; *e_ = s_; r_; })"]
+@[extern c inline "({\n%:ifdef __APPLE__\n%:define __errno_location __error\n%:endif\n extern int* __errno_location(void); int* e_ = __errno_location(); int s_ = *e_; *e_ = #5 ? (int)#6 : 0; ((void(*)(size_t,size_t,size_t,size_t))#1)(#2,#3,#4,#7); uint32_t r_ = (uint32_t)*e_; *e_ = s_; r_; })"]
 private opaque ffiCall (fn cif target res : USize) (use e : UInt32) (args : USize) : BaseIO UInt32
-@[extern c inline "({ extern int* __errno_location(void); (uint32_t)*__errno_location(); })"] private opaque getErrno (u : Unit) : BaseIO UInt32
-@[extern c inline "({ extern int* __errno_location(void); *__errno_location() = (int)#1; lean_box(0); })"] private opaque putErrno (v : UInt32) : BaseIO Unit
+@[extern c inline "({\n%:ifdef __APPLE__\n%:define __errno_location __error\n%:endif\n extern int* __errno_location(void); (uint32_t)*__errno_location(); })"] private opaque getErrno (u : Unit) : BaseIO UInt32
+@[extern c inline "({\n%:ifdef __APPLE__\n%:define __errno_location __error\n%:endif\n extern int* __errno_location(void); *__errno_location() = (int)#1; lean_box(0); })"] private opaque putErrno (v : UInt32) : BaseIO Unit
 
 def swapErrno (v : UInt32) : BaseIO UInt32 := ownErrno.modifyGet fun old => (old, v)
 
@@ -1063,9 +1061,9 @@ def updateStg (t fields : Value) (isStruct : Bool) : M Unit := do
   if isStruct then
     if aligned > size then format := format ++ padding (aligned - size)
     format := format ++ "}"
-  -- small arrays in structures passed in registers are seen as structures
+  -- small arrays in structures passed in registers are seen as structures; ARM64 has four registers for floats
   elems := plain
-  if arrays && size ≤ 16 then
+  if arrays && size ≤ plat 16 32 then
     elems := (base.map (·.elems)).getD #[]
     for desc in descs do
       let d ← (← stg desc).get
@@ -2018,12 +2016,16 @@ initialize do
   defMod "_ctypes" do
     discard <| load
     let sym (n : String) : BaseIO Value := do return .int ((← sym? n).getD 0).toNat
-    return (← functions).toList ++ [("_unpickle", unpickle), ("Union", unionT), ("Structure", structT), ("_Pointer", pointerT), ("Array", arrayT),
+    -- libraries of the system that are in the cache of the loader and not on the disk
+    let cached ← fnS "_ctypes" "_dyld_shared_cache_contains_path" "path, /" fun a => do
+      let p := z (← fsEncode (← strArg a[0]! "_dyld_shared_cache_contains_path() argument 1"))
+      return .bool ((← c "_dyld_shared_cache_contains_path" #[p]) % 256 != 0)
+    return (← functions).toList ++ (if isMac then [cached] else []) ++ [("_unpickle", unpickle), ("Union", unionT), ("Structure", structT), ("_Pointer", pointerT), ("Array", arrayT),
       ("_SimpleCData", simpleT), ("CFuncPtr", funcT), ("_pointer_type_cache", .dict pointerCache),
       ("FUNCFLAG_CDECL", .int cdeclF), ("FUNCFLAG_USE_ERRNO", .int useErrnoF), ("FUNCFLAG_USE_LASTERROR", .int 16), ("FUNCFLAG_PYTHONAPI", .int pythonapiF),
       ("__version__", .str "1.1.0"), ("_memmove_addr", ← sym "memmove"), ("_memset_addr", ← sym "memset"),
       ("_string_at_addr", .int (← stringAtAddr ()).toNat), ("_cast_addr", .int (← castAddr ()).toNat), ("_wstring_at_addr", .int (← wstringAtAddr ()).toNat),
-      ("RTLD_LOCAL", .int 0), ("RTLD_GLOBAL", .int 0x100), ("CTYPES_MAX_ARGCOUNT", .int 1024), ("ArgumentError", argErr), ("SIZEOF_TIME_T", .int 8),
+      ("RTLD_LOCAL", .int (plat 0 4)), ("RTLD_GLOBAL", .int (plat 0x100 8)), ("CTYPES_MAX_ARGCOUNT", .int 1024), ("ArgumentError", argErr), ("SIZEOF_TIME_T", .int 8),
       ("__doc__", .str "Create and manipulate C compatible data types in Python.")]
 
 end LeanPython.VM.CtypesMod

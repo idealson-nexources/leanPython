@@ -23,7 +23,8 @@ def built(name, src, *cmd):
 
 def dump(where):
     """number of living blocks"""
-    lib = ctypes.CDLL(built("dump.so", "dump.c", "gcc", "-O2", "-shared", "-fPIC")); exe = os.path.realpath("/proc/self/exe")
+    # with the turn: a thread that allocates meanwhile would crash the walk
+    lib = ctypes.PyDLL(built("dump.so", "dump.c", "gcc", "-O2", "-shared", "-fPIC")); exe = os.path.realpath("/proc/self/exe")
     at = {w[2]: int(w[0], 16) for l in subprocess.run(["nm", exe], capture_output=True, text=True).stdout.splitlines() if len(w := l.split()) == 3 and w[2] in ("mi_heap_visit_blocks", "mi_heap_main")}
     if len(at) != 2: raise RuntimeError(f"{exe} is not LeanPython, or has lost its symbols")
     base = min(int(l.split("-")[0], 16) for l in open("/proc/self/maps") if l.rstrip().endswith(exe))

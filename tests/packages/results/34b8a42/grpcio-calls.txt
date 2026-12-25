@@ -1,0 +1,54 @@
+# use-ours
+meta 5000 calls, KB: 5068 56952 2539 16756
+meta 30000 calls, KB: 6688 58648 2559 16736
+meta 55000 calls, KB: 7516 58552 2564 19231
+meta 80000 calls, KB: 8068 58072 2570 19225
+meta 105000 calls, KB: 8620 58040 2570 19225
+meta 130000 calls, KB: 9732 58024 2574 19221
+meta 155000 calls, KB: 10836 57992 2575 19220
+meta second half, bytes a call: glibc 37.8 other -1.1 glibc in use 0.1 glibc free -0.1
+# use-cpython
+meta 5000 calls, KB: 3932 8200 4321 1222
+meta 30000 calls, KB: 3956 8216 4341 1202
+meta 55000 calls, KB: 4004 8232 4331 1212
+meta 80000 calls, KB: 4020 8232 4335 1208
+meta 105000 calls, KB: 4020 8232 4334 1209
+meta 130000 calls, KB: 4020 8232 4335 1208
+meta 155000 calls, KB: 4020 8232 4351 1192
+meta 180000 calls, KB: 4020 8232 4335 1208
+meta 205000 calls, KB: 4020 8232 4336 1207
+meta 230000 calls, KB: 4020 8232 4336 1207
+meta 255000 calls, KB: 4020 8232 4336 1207
+meta 280000 calls, KB: 4020 8232 4337 1206
+meta 305000 calls, KB: 4020 8232 4336 1207
+meta second half, bytes a call: glibc 0.0 other 0.0 glibc in use -0.1 glibc free 0.1
+# meta
+meta 5000 calls, KB: 5684 55520
+meta 30000 calls, KB: 6480 55296
+meta 55000 calls, KB: 7560 57848
+meta 80000 calls, KB: 8640 57868
+meta 105000 calls, KB: 10244 57704
+meta 130000 calls, KB: 10792 57768
+meta 155000 calls, KB: 11332 57676
+meta 180000 calls, KB: 12400 57756
+meta 205000 calls, KB: 14020 57672
+meta 230000 calls, KB: 14348 57708
+meta 255000 calls, KB: 15508 57664
+meta 280000 calls, KB: 15508 57672
+meta 305000 calls, KB: 16044 57664
+meta second half, bytes a call: glibc 32.2 other -0.1
+# keep
+keep 5000 calls, KB: 5652 58168
+keep 30000 calls, KB: 7052 60404
+keep 55000 calls, KB: 8656 59864
+keep 80000 calls, KB: 9724 59864
+keep 105000 calls, KB: 11864 59864
+keep 130000 calls, KB: 13468 59864
+keep 155000 calls, KB: 15360 59864
+keep 180000 calls, KB: 15860 59864
+keep 205000 calls, KB: 15892 59864
+keep 230000 calls, KB: 16976 59864
+keep 255000 calls, KB: 18048 59864
+keep 280000 calls, KB: 18056 59848
+keep 305000 calls, KB: 19660 59864
+keep second half, bytes a call: glibc 29.4 other 0.0

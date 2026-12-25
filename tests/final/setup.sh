@@ -24,7 +24,7 @@ for s in ${*:-packages cpython python reference user}; do echo "== $(date -u +%H
     mkdir -p "$W/ct"; ln -sfn "$W/cpython/Lib/test" "$W/ct/test" ;;
   python)
     [ -f "$W/python/built" ] || { rm -rf "$W/python"; cp -r "$W/cpython" "$W/python"; cd "$W/python"
-      { ./configure && make -j"$(nproc)"; } > "$W/python.log" 2>&1 || { tail -n 20 "$W/python.log"; exit 1; }
+      { ./configure && make -j"$(getconf _NPROCESSORS_ONLN)"; } > "$W/python.log" 2>&1 || { tail -n 20 "$W/python.log"; exit 1; }
       touch built; cd "$H"; }
     "$W/python/python" -VV
     "$W/python/python" -c 'import _bz2, _ctypes, _curses, _dbm, _gdbm, _hashlib, _lzma, _sqlite3, _ssl, _uuid, readline, zlib' ;;

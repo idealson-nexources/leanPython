@@ -1,0 +1,2 @@
+point_of_sale: 405 tests, 0 differ; 1156 s, 2879 s (2.5 times)
+405 of 405 tests alike

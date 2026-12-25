@@ -8,9 +8,7 @@ open Ffi
 initialize loaded : Cell (Option Bool) ← mkCell none
 def load : BaseIO Bool := do
   if let some b := ← loaded.get then return b
-  let mut ok := false
-  for n in ["libreadline.so.8", "libreadline.so.7"] do
-    if !ok then ok := ((← c? "dlopen" #[z n.toUTF8, .i 0x102]).getD 0) != 0
+  let ok ← openLib ["libreadline.so.8", "libreadline.so.7"] ["/usr/lib/libedit.3.dylib"]
   loaded.set (some ok)
   return ok
 
@@ -33,9 +31,13 @@ initialize st : Cell State ← mkCell {}
 @[extern c inline "({ ((size_t*)#1)[0] = #2; 0; })"] private opaque pokePrim (p v : USize) : BaseIO UInt32
 /-- Address of a variable of the library. -/
 def var (n : String) : M USize := do
+  -- the names of the C library's files on macOS
+  let n := if isMac && (n == "stdin" || n == "stdout") then s!"__{n}p" else n
   match ← sym? n with | some p => return p | none => raise "NotImplementedError" s!"{n} is not available on this platform"
 def getInt (n : String) : M Int := return (← peek32 (← var n)).toInt32.toInt
 def setInt (n : String) (v : UInt32) : M Unit := do poke32 (← var n) v
+/-- The same for a variable that libedit does not have. -/
+def setInt? (n : String) (v : UInt32) : M Unit := do if let some p := ← sym? n then poke32 p v
 def getPtr (n : String) : M USize := do peek (← var n)
 def setPtr (n : String) (v : USize) : M Unit := do discard <| pokePrim (← var n) v
 
@@ -90,7 +92,7 @@ def onHook (f : Value) : BaseIO UInt32 := do
 @[export lp_rl_complete] def completeCb (text : USize) (start stop : UInt32) : BaseIO USize := do
   let act : M USize := do
     setInt "rl_completion_append_character" 0
-    setInt "rl_completion_suppress_append" 0
+    setInt? "rl_completion_suppress_append" 0
     -- positions in characters
     let line ← memRead (← getPtr "rl_line_buffer") stop.toNat
     let a := (fsDecode (line.extract 0 start.toNat)).length
@@ -104,14 +106,27 @@ def onHook (f : Value) : BaseIO UInt32 := do
 -- Reading a line
 -- ============================================================
 
-def bindVar (n v : String) : M Unit := do discard <| c "rl_variable_bind" #[z n.toUTF8, z v.toUTF8]
+/-- A variable of GNU readline, which libedit does not know. -/
+def bindVar (n v : String) : M Unit := do if !isMac then discard <| c "rl_variable_bind" #[z n.toUTF8, z v.toUTF8]
 def historyLength : M Int := getInt "history_length"
 def freeEntry (e : Int) : M Unit := do
-  let d ← c "free_history_entry" #[.i e]
-  discard <| c "free" #[.i d]
+  if isMac then
+    -- libedit leaves the entry to us: its line, its data, itself
+    let e := usz e
+    for p in [← peek e, ← peek (e + 8), e] do discard <| c "free" #[.p p]
+  else
+    let d ← c "free_history_entry" #[.i e]
+    discard <| c "free" #[.i d]
+
+/-- libedit looks at the basic ones. -/
+def setDelims (d : USize) : M Unit := do
+  if isMac then setPtr "rl_basic_word_break_characters" d
+  setPtr "rl_completer_word_break_characters" d
 
 def setup : M Unit := do
   setPtr "rl_readline_name" (← strdup "python".toUTF8)
+  -- libedit puts the keys back when it starts
+  if isMac then discard <| c "rl_initialize"
   discard <| c "using_history"
   let some insert ← sym? "rl_insert" | return
   let some complete ← sym? "rl_complete" | return
@@ -124,9 +139,9 @@ def setup : M Unit := do
   setPtr "rl_attempted_completion_function" (← completeAddr ())
   let d ← strdup " \t\n`~!@#$%^&*()-=+[{]}\\|;:'\",<>/?".toUTF8
   st.modify ({ · with delims := d })
-  setPtr "rl_completer_word_break_characters" d
+  setDelims d
   if (← ci "isatty" #[.i 1]) == 0 then bindVar "enable-meta-key" "off"
-  discard <| c "rl_initialize"
+  if isMac then discard <| c "rl_read_init_file" #[.null] else discard <| c "rl_initialize"
   bindVar "enable-bracketed-paste" "off"
 
 /-- A line typed after `prompt`, with its end of line; empty at the end of the input. -/
@@ -137,7 +152,7 @@ def readLine (prompt : ByteArray) : M ByteArray := do
     setPtr "rl_instream" sin
     setPtr "rl_outstream" sout
     discard <| c "rl_prep_terminal" #[.i 1]
-  setInt "rl_catch_signals" 0
+  setInt? "rl_catch_signals" 0
   st.modify ({ · with line := none })
   discard <| c "rl_callback_handler_install" #[z prompt, .p (← lineAddr ())]
   while (← st.get).line.isNone do
@@ -146,7 +161,7 @@ def readLine (prompt : ByteArray) : M ByteArray := do
     if r > 0 then discard <| c "rl_callback_read_char"
     else if (← errno) == 4 then
       try (← signalHook.get) catch e =>
-        for f in ["rl_free_line_state", "rl_callback_sigcleanup", "rl_cleanup_after_signal", "rl_callback_handler_remove"] do discard <| c f
+        for f in ["rl_free_line_state", "rl_callback_sigcleanup", "rl_cleanup_after_signal", "rl_callback_handler_remove"] do discard <| c? f #[]
         throw e
   let p := (← st.get).line.getD 0
   if p == 0 then return .empty
@@ -207,11 +222,12 @@ initialize do
       if !(← load) then return []
       if (← st.get).delims == 0 then setup
       editHook.set (some input)
-      return [("__doc__", .str "Importing this module enables command line editing using GNU readline."),
+      return [("__doc__", .str s!"Importing this module enables command line editing using {plat "GNU" "libedit"} readline."),
         ("_READLINE_VERSION", .int (← getInt "rl_readline_version")), ("_READLINE_RUNTIME_VERSION", .int (← getInt "rl_readline_version")),
         ("_READLINE_LIBRARY_VERSION", ← decode (← getPtr "rl_library_version"))]
     let base ← match ← act.toBaseIO with | .ok l => pure l | .error _ => pure []
-    return base ++ [
+    -- libedit cannot add to a history file
+    return (if isMac then (·.filter (·.1 != "append_history_file")) else id) <| base ++ [
       ← text "parse_and_bind" fun b => do
         let p ← strdup b
         discard <| c "rl_parse_and_bind" #[.p p]
@@ -253,7 +269,7 @@ initialize do
         let d ← strdup b
         let old := (← st.get).delims
         st.modify ({ · with delims := d })
-        setPtr "rl_completer_word_break_characters" d
+        setDelims d
         discard <| c "free" #[.p old],
       ← fnS m "get_completer_delims" "" fun _ => do decode (← getPtr "rl_completer_word_break_characters"),
       ← fnS m "set_auto_history" "enabled, /" fun a => do
