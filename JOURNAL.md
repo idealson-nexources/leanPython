@@ -58,6 +58,18 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **The last lot**: values nested 200,000 levels deep, and code nested deep in a thread with a small stack, raise an error or work, and no longer crash; a thread that C starts can call Python back through `ctypes` in a program without threads.
 - **Second freeze: `ed43d48`, 19:30 UTC.** The final check is made again, whole, on three machines.
 
+## 24 and 25 December: the final check, and the corrected lot
+
+- **CPython's suite** on `ed43d48`: 621 of 669 parts as with CPython, 99.41 % of the tests, no crash. **Packages**: 133 of 133, `pandas` 411 files of 417. **Odoo**: the same database, answers and pages; `mail` and `test_mail`, which had failed on the loaded machine, pass.
+- **What lasts showed what is short did not.** Programs with threads: a call that waits gave its arguments back while other threads ran, and two of them changed the same count. Now the turn is given up around the C function alone, and no object is touched without it (`tests/turns.py`).
+- **`gevent` stopped at its 9998th greenlet**: a C stack left without a frame of Python was taken for a new one when it came back, one call deeper each time.
+- **Memory, by five ways**: blocks of lists that C code had made, whose place in the table another block took; a reference that `orjson` takes back without saying so; the table of the views of buffers; mappings given as globals; and what a call of C that never ends, such as the loop of `gevent`, had released: with 100 kB for each request that is stopped, 125 kB a request.
+- **How they were found**: 200 operations, each made again and again, then the same with the last thousand results held: a loop that drops its result gets the same address again, and hid the table of the views.
+- **`pandas`**: `sys.getrefcount` in special methods, copies of subclasses of `tzinfo`, the message of `in`. **`lake test`** crashed one run in thirty: the collector ran while a program in Lean had other threads.
+- **Values nested 100,000 levels deep** in threads with a small stack: 898 operations of 901 answer, none crashes; the calls of C code are counted apart from Python's functions.
+- **The end of a program** follows CPython's order: what daemon threads hold is not finalized.
+- **The corrected lot: `39f1b16`.** The three sessions measure it again.
+
 ## Decisions that still hold
 
 | Decision | Reason |

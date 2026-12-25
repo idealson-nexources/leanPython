@@ -1,12 +1,13 @@
 # Handover
 
-*24 December 2026.* For whoever goes on with leanPython: where it stands, how to work on it, what comes next. [PASSATION.md](PASSATION.md) is a short version in French. What the interpreter does, and what it does not, is in the [README](README.md); this page does not repeat it.
+*25 December 2026.* For whoever goes on with leanPython: where it stands, how to work on it, what comes next. [PASSATION.md](PASSATION.md) is a short version in French. What the interpreter does, and what it does not, is in the [README](README.md); this page does not repeat it.
 
 ## Where it stands
 
-- **Branch** `claude/epic-bohr-mbysyk`. **The code is frozen since commit `ed43d48`**: only corrections of regressions come in until the final check is over. The commits after it change the documentation and the tools of the tests.
+- **Branch** `claude/epic-bohr-mbysyk`. **The code is frozen**: only corrections of what the final check finds come in, until it is over. The version to measure is `39f1b16`; the commits after it change the documentation and the tools of the tests.
 - **A first freeze**, `acc1534`, was measured in the morning: 669 parts of 669, 99.39 % of CPython's 42,871 tests gave CPython's result. Odoo, run after it, showed faults that no other test had shown, so the code was opened again: corrections, less memory, a second lot of speed (`docs/odoo.md`, `docs/speed.md`, [JOURNAL.md](JOURNAL.md)).
-- **The final check of `ed43d48`** is made by three sessions, each on a machine of its own: CPython's suite (`tests/final`), packages (`tests/packages`), Odoo (`tests/odoo`). Each starts from a clone with `tests/build.sh` and pushes its results to its own branch: `claude/mesure-suite`, `claude/mesure-paquets`, `claude/mesure-odoo`. The figures will replace those of the README, which come from earlier versions.
+- **The second freeze**, `ed43d48`, was measured on 24 December by three sessions, each on a machine of its own: CPython's suite (`tests/final`), packages (`tests/packages`), Odoo (`tests/odoo`). Each starts from a clone with `tests/build.sh` and pushes its results to its own branch: `claude/mesure-suite`, `claude/mesure-paquets`, `claude/mesure-odoo`. 99.41 % of CPython's tests, all 133 packages and 411 of `pandas`' 417 files as with CPython; faults of memory, of threads and of `gevent` that only long programs show.
+- **The corrected lot**, `39f1b16`, takes these faults away. The same sessions measure it again, with three steps more: programs with threads, servers that answer 100,000 to 300,000 requests, and 200 operations made again and again to see the memory that they keep. The figures will replace those of the README.
 
 ## Start here
 
@@ -37,6 +38,7 @@
 - **The former engine stays**: `LeanPython/Interpreter/{Eval,Types}.lean`, `Runtime*`, `Stdlib*` are imported by nothing and kept on purpose.
 - **A result belongs to the binary that gave it.** After a rebuild, run the checks again: the last lot had two faults that only this showed.
 - **A crash that comes "sometimes" may be a fault of every run.** `tests/freed.py` builds an interpreter that refuses each use of a freed object; use it before you run a program a hundred times.
+- **Memory that a loop does not lose may be lost all the same.** A loop that drops its result at once gets the same address again, and hides what a table keyed by addresses keeps: hold the last thousand results (`KEEP=1` of `tests/packages/leaks.py`). And 100,000 requests did not show a server that stopped at 120,000.
 - **Look at the values, not at the absence of errors.** `numpy` once loaded, passed its import, and computed wrong numbers.
 - **Before a landing**: build, `lake test`, conformance (also with `LEANPYTHON_GCCHECK=1` if the collector or the evaluator changed), `tests/capi/run.sh`, `tests/replacements.sh`, the programs of the ten packages, `tests/{cells,reads,writes}.py`. Speed is compared in instructions.
 
@@ -52,10 +54,10 @@
 
 | Work | State | Where |
 | --- | --- | --- |
-| **`numba`** crashes at the second call of a compiled function | a correction is written; it worked on a trial build, it has to be built and checked again on `ed43d48` | [docs/c-api.md](docs/c-api.md#numba-0681), branch `stay` |
+| **`numba`** crashes at the second call of a compiled function | a correction is written; it worked on a trial build, it has to be put on the present code, built and checked | [docs/c-api.md](docs/c-api.md#numba-0681), branch `stay` |
 | **Watchers of dicts, functions and code objects** | a draft that was never compiled as a whole | [docs/language.md](docs/language.md), branch `watchers` |
 | **`pyvenv.cfg`** beside a program that embeds the interpreter | not begun | [docs/c-api.md](docs/c-api.md) |
-| **Faults found by the final check of packages** | five, each with a small program | [differences.md](tests/packages/results/differences.md), [docs/packages.md](docs/packages.md) |
+| **Calls between C and Python** | `gevent.sleep(0)` takes 33 µs, 2 with CPython; an instance of `greenlet` 20 times CPython's time | [docs/next-speed.md](docs/next-speed.md) |
 
 **Three branches of work in progress are on GitHub**: `stay`, `watchers` and `wt/vitesse-gen`. What the last one held has landed since, in another form. They have "wip" commits, not checked enough to be merged: each page says what must be built and tested first. `watchers` starts from an older version (`ce19d40`); only its last commit, `1854977`, is the draft of the watchers.
 

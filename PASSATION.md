@@ -1,15 +1,16 @@
 # Passation
 
-*24 décembre 2026.* Pour reprendre leanPython : où en est le projet, ce qui reste, par où commencer. La version détaillée est en anglais, comme le reste du dépôt : [HANDOFF.md](HANDOFF.md).
+*25 décembre 2026.* Pour reprendre leanPython : où en est le projet, ce qui reste, par où commencer. La version détaillée est en anglais, comme le reste du dépôt : [HANDOFF.md](HANDOFF.md).
 
 ## Où en est le projet
 
-- **Le code est gelé sur `ed43d48`**, branche `claude/epic-bohr-mbysyk`. Seules les corrections de régressions y entrent jusqu'à la fin de la mesure finale. Les commits suivants ne touchent que la documentation et les outils de test.
+- **Le code est gelé**, branche `claude/epic-bohr-mbysyk` : seules y entrent les corrections de ce que la mesure finale trouve. La version à mesurer est `39f1b16` ; les commits suivants ne touchent que la documentation et les outils de test.
 - **Un premier gel**, `acc1534`, a été mesuré : 99,39 % des 42 871 tests de CPython donnent le même résultat. Odoo a ensuite montré des défauts qu'aucun autre test n'avait vus ; le code a donc été rouvert pour les corriger, réduire la mémoire et gagner en vitesse.
-- **La mesure finale** se fait dans trois sessions, chacune sur sa machine : la suite de CPython, les paquets, Odoo. Chacune pousse ses résultats sur sa branche (`claude/mesure-suite`, `claude/mesure-paquets`, `claude/mesure-odoo`). Ses chiffres remplaceront ceux du README.
-- **Odoo 20** tourne : une base avec 34 applications et leurs données de démonstration, 1 839 réponses du serveur équivalentes à celles de CPython, sur une version d'avant le gel ([docs/odoo.md](docs/odoo.md)).
+- **Le second gel**, `ed43d48`, a été mesuré le 24 décembre par trois sessions, chacune sur sa machine : la suite de CPython (99,41 % des tests comme CPython, aucun plantage), les paquets, Odoo. Chacune pousse ses résultats sur sa branche (`claude/mesure-suite`, `claude/mesure-paquets`, `claude/mesure-odoo`).
+- **Le lot corrigé**, `39f1b16`, supprime les défauts trouvés : mémoire perdue avec des extensions en C, des vues de tampons ou des tâches `gevent` arrêtées ; références comptées par deux threads à la fois ; `gevent` qui s'arrêtait après 10 000 tâches ; trois défauts vus avec `pandas`. Les mêmes sessions le mesurent de nouveau. Leurs chiffres remplaceront ceux du README.
+- **Odoo 20** tourne : une base avec 34 applications et leurs données de démonstration, 1 839 réponses du serveur et 40 étapes dans un navigateur comme avec CPython ; pour les tests d'Odoo, 4 309 sur 4 310 donnent le résultat de CPython, 11 groupes finis sur 24 ([docs/odoo.md](docs/odoo.md)).
 - **Paquets** : les 133 paquets de notre liste s'installent avec `pip` et donnent la sortie de CPython. Dix paquets avec du code natif sont vérifiés en profondeur.
-- **Vitesse** : environ 3,2 fois le temps de CPython en moyenne, avant le dernier lot, qui retire environ 16 % des instructions ; à remesurer.
+- **Vitesse** : environ 2,9 fois le temps de CPython en moyenne sur 64 programmes, et 2,34 fois ses instructions, mesuré sur `ed43d48`.
 
 ## Ce qui reste
 
@@ -23,7 +24,7 @@
 
 | Travail | État |
 | --- | --- |
-| `numba` plante au second appel d'une fonction compilée | corrigé sur une version d'essai ; à recompiler et à recontrôler |
+| `numba` plante au second appel d'une fonction compilée | corrigé sur une version d'essai ; à remettre sur le code actuel, à compiler et à contrôler |
 | Observateurs de dictionnaires, de fonctions et de code (API C) | brouillon, jamais compilé en entier |
 | `pyvenv.cfg` à côté d'un programme qui embarque l'interpréteur | pas commencé |
 
