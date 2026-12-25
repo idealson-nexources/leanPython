@@ -8,7 +8,7 @@ static Py_ssize_t now(void) { task_vm_info_data_t i; mach_msg_type_number_t n = 
 static Py_ssize_t now(void) { long all, r = 0; FILE *f = fopen("/proc/self/statm", "r"); if (f) { if (fscanf(f, "%ld %ld", &all, &r) != 2) r = 0; fclose(f); } return r * sysconf(_SC_PAGESIZE); }
 #endif
 
-#define MOST 200000
+#define MOST 300000
 static PyObject *held[MOST];
 static Py_ssize_t num;
 static PyObject *one(int k, Py_ssize_t i) {

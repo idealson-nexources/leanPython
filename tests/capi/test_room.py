@@ -25,6 +25,12 @@ def rounds(kind, n, count):
 for k in 0, 2, 4, 6:
     a = rounds(k, N, 4); b = rounds(k, N, 12)
     print(names[k], "in rounds:", "no more" if b - a < 6 << 20 else (a, b))
+# with a collection after each round: 10 to 17 MB stayed each time once, free but in pieces, since blocks of dicts that were gone lay among the arrays
+# of the collector
+m = []
+for i in range(16):
+    room.make(0, 300000); x = room.give(); del x; gc.collect(); m.append(room.memory() >> 20)
+print("a collection each round:", "no more" if m[-1] - m[3] < 40 else m)
 
 # the sizes in the blocks, and the numbers of dicts, after code of Python changed them
 def change(f, *a): print(f.__name__, *room.sizes(f, a))
