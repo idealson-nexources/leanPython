@@ -16,6 +16,12 @@ Commit `85c881c` (code of `ed43d48`). To be completed after each step.
 - uvloop's suite, first try: each run waited without end in `test_send_signal`. Not a fault of the interpreter: `nohup` has SIGHUP ignored, children too, and CPython fails the same way.
 - uvloop's suite, without `nohup`: `test_call_at` fails in most runs (alone: 7 of 8; CPython 0 of 8). It wants 45 ms between two clock readings and finds 35 to 40. The timer is right (deadline met
   within 1.3 ms); the first `call_at` of the test takes 12 ms, before the first reading. Speed; why this one call is slow was not looked for.
+- aiohttp's suite, 15 of its files, 10 times: each run the same, 1219 pass, 5 fail as with CPython; 3 more errors than CPython, in `test_proxy_functional.py`. **`os.fork()` with other threads: its
+  `DeprecationWarning`, when warnings are errors, comes out of `fork()`**, the child is there and its pid is lost. CPython drops that error and returns the pid (`fork-warning.py`). In the same program CPython
+  warns too while `faulthandler.dump_traceback_later` waits, and we do not.
+- SQLAlchemy's suite (engine, base, resultset, session, asyncio), 10 times: each run the same, 2235 pass, 1 fails as with CPython, and `OrderedSetTest.test_pickle`. **`set.__reduce__` and
+  `frozenset.__reduce__` take the elements of a subclass without its `__iter__`** (`set-reduce-order.py`): an ordered set loses its order in `pickle`.
+  Both faults are on 7234f46 too.
 
 ## d8b80c6 (code of b13c388): only what its corrections touch
 
