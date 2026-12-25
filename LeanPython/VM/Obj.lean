@@ -1494,8 +1494,9 @@ initialize lateClasses : Cell (Array Value) ← mkCell #[]
 /-- Does something marked by another thread, or by a signal, wait? (`Ffi.sigState`) -/
 @[extern c inline "((uint8_t)({ extern uint32_t leanpython_sig_state(uint32_t, size_t); leanpython_sig_state(13, 0); }))"]
 private opaque signalled : BaseIO Bool
-/-- Would the system give `n` bytes more? The allocator may have them still, from what the program freed. -/
-@[extern c inline "({ extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); size_t n_ = #1, z_ = n_ + n_ / 8 + 0x2000000; \
+/-- Would the system give `n` bytes more, and 64 for the head of what is made of them? The allocator may have them still, from what the program freed: 8 MB less 16 bytes
+were found where 8 MB and 8 bytes, the array of a list, were not. -/
+@[extern c inline "({ extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); size_t n_ = #1 + 64, z_ = n_ + n_ / 8 + 0x2000000; \
   uint8_t r_ = 0;\n%:ifdef __APPLE__\n /* the system promises more than it has, and a file of its disk takes the rest */ extern int sysctlbyname(const char*, void*, size_t*, void*, size_t); static size_t ram_; if (!ram_) { size_t l_ = 8; if (sysctlbyname(\"hw.memsize\", &ram_, &l_, 0, 0) != 0) ram_ = (size_t)-1; } if (n_ > ram_) n_ = 0x100000000000;\n%:endif\n if (n_ < 0x100000000000) { void* p_ = mmap(0, z_, 3, \n%:ifdef __APPLE__\n0x1002\n%:else\n0x22\n%:endif\n, -1, 0); if (p_ != (void*)-1) { munmap(p_, z_); r_ = 1; } else { p_ = mi_malloc(n_); if (p_) { mi_free(p_); r_ = 1; } } } r_; })"]
 private opaque hasRoomPrim (n : USize) : BaseIO Bool
 @[noinline] def hasRoom (n : USize) : BaseIO Bool := do
