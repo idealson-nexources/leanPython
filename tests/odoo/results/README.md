@@ -2,6 +2,8 @@
 
 Measured on 24 December 2026 at `85c881c` (the code of `ed43d48`), sha256 of the program `086b7b287e3d0397d44b56432c6bab7d5c4d6fb36252901249d7b52ff2172a36` (after `strip -s`: `c6e1cc9918fd3b8bf3ab7fa48e622f807a2014e8df7b125f53f6801d62213c9f`), against CPython 3.12.3; 4 processors, 16 GB. Made by `tests/odoo/campaign.sh`; `docs/odoo.md` draws the conclusions.
 
+Stopped on 25 December 2026, by choice, to go on with Odoo Enterprise. Not done: with `lp4`, the whole of `website` (it reached the limit of memory; the run without limit was stopped as it began), `point_of_sale`, `website_sale`, `base`, `web`, `test_mail`, the databases, the answers and the browser; `website_sale` with any version of ours; the tuples of the bus against CPython; speed on the idle machine; a last check of everything with one version.
+
 | File | What |
 | --- | --- |
 | `apps.txt` | creation of the databases: errors and time |
@@ -21,3 +23,5 @@ Measured on 24 December 2026 at `85c881c` (the code of `ed43d48`), sha256 of the
 | `census-lp4ui.txt` | what fills the memory of `lp4` at the end of these tests, after three `gc.collect()` (`tests/speed/census`) |
 | `trace-lp4ui.txt` | from the same image of the memory, by `../trace.cpp`: blocks counted more often than they are referred to, and what holds `AssetsBundle`, `ScssStylesheetAsset`, `TestCursor`, `Environment`. `../cycle_c.py` is the small program for the first cause |
 | `snippet-translation.txt` | the test of `website` that failed with `lp4`, alone, three times with each interpreter: it passes, close to its delay |
+| `website-memory-cpyfree.txt`, `tests/cpyfree/` | "limit lifted": the whole of `website` with CPython and no limit of memory (458 tests, 0 failures, 1 skipped); time, tests started, addresses, resident memory and its peak (MB). There is no such run of ours |
+| `tests/lp4ui/`, `tests/cpyui/` | `TestSnippets` and `TestUi` of `website` alone, with Odoo's limits: 98 tests, no failure with either |
