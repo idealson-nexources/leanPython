@@ -5,60 +5,112 @@ set_option autoImplicit false
 
 namespace LeanPython.VM.JsonMod
 
-def bad {α : Type} (m : String) (doc : Value) (i : Nat) : M α := do
-  throw (← call (← getattr (← importModule "json.decoder") "JSONDecodeError") #[.str m, doc, .int i])
-def stop {α : Type} (i : Nat) : M α := do throw (← mkExc (excT "StopIteration") #[.int i])
+-- The reader goes through the UTF-8 bytes of the text: all that JSON is made of is ASCII, and a string is mostly one piece of the text.
+-- Python counts in characters: places are changed at the two ends of a call, and for an error.
 
-/-- Characters of the last text read: decoders come back to the same text for its other values. -/
-initialize lastText : Cell (String × Array Char) ← mkCell ("", #[])
-def charsOf (s : String) : BaseIO (Array Char) := do
-  let (t, a) ← lastText.get
-  if t == s then return a
-  let a := (String.chars! s)
-  lastText.set (s, a)
-  return a
+/-- Byte at an offset below the size. -/
+@[extern c inline "((uint8_t)lean_string_cstr(#1)[#2])"] private opaque bytePrim (s : @& String) (i : USize) : UInt8
+/-- First offset from `i` on that is not a space of JSON, or the end. -/
+@[extern c inline "({ const char* p_ = lean_string_cstr(#1); size_t n_ = lean_string_size(#1) - 1, i_ = #2; while (i_ < n_ && (p_[i_] == 32 || p_[i_] == 10 || p_[i_] == 9 || p_[i_] == 13)) i_++; i_; })"]
+private opaque wsPrim (s : @& String) (i : USize) : USize
+@[extern c inline "({ const char* p_ = lean_string_cstr(#1); size_t i_ = #2; while ((unsigned char)(p_[i_] - 48) < 10) i_++; i_; })"]
+private opaque digitsPrim (s : @& String) (i : USize) : USize
+/-- First offset from `i` on of a quote, a backslash or a control character, or the end. -/
+@[extern c inline "({ const uint8_t* p_ = (const uint8_t*)lean_string_cstr(#1); size_t n_ = lean_string_size(#1) - 1, i_ = #2; while (i_ < n_ && p_[i_] != 34 && p_[i_] != 92 && p_[i_] >= 32) i_++; i_; })"]
+private opaque runPrim (s : @& String) (i : USize) : USize
+/-- The text between two offsets, cut between characters. -/
+@[extern c inline "({ const char* p_ = lean_string_cstr(#1) + #2; size_t n_ = #3 - #2, l_ = 0; for (size_t i_ = 0; i_ < n_; i_++) l_ += (p_[i_] & 0xC0) != 0x80; lean_mk_string_unchecked(p_, n_, l_); })"]
+private opaque cutPrim (s : @& String) (lo hi : USize) : String
+/-- Value of at most 18 digits. -/
+@[extern c inline "({ const char* p_ = lean_string_cstr(#1); size_t i_ = #2, e_ = #3; uint64_t r_ = 0; for (; i_ < e_; i_++) r_ = r_ * 10 + (uint64_t)(p_[i_] - '0'); r_; })"]
+private opaque valuePrim (s : @& String) (lo hi : USize) : UInt64
+/-- Offset of the character that is `n` further than the one at `i`, or the end. -/
+@[extern c inline "({ const char* p_ = lean_string_cstr(#1); size_t z_ = lean_string_size(#1) - 1, i_ = #2, k_ = #3; while (k_ && i_ < z_) { i_++; while (i_ < z_ && (p_[i_] & 0xC0) == 0x80) i_++; k_--; } i_; })"]
+private opaque forthPrim (s : @& String) (i n : USize) : USize
+/-- Number of characters between two offsets. -/
+@[extern c inline "({ const char* p_ = lean_string_cstr(#1); size_t l_ = 0; for (size_t i_ = #2; i_ < #3; i_++) l_ += (p_[i_] & 0xC0) != 0x80; l_; })"]
+private opaque charsPrim (s : @& String) (lo hi : USize) : USize
+@[noinline] private def runEnd (s : @& String) (i : USize) : USize := runPrim s i
+@[noinline] private def cut (s : @& String) (lo hi : USize) : String := cutPrim s lo hi
 
-def hexVal (c : Char) : Option Nat :=
-  if c.isDigit then some (c.toNat - 48) else if 'a' ≤ c && c ≤ 'f' then some (c.toNat - 87) else if 'A' ≤ c && c ≤ 'F' then some (c.toNat - 55) else none
+/-- A place in the last text that is not ASCII, in characters and in bytes: decoders come back to the same text for its other values. -/
+initialize lastText : Cell (String × Nat × Nat) ← mkCell ("", 0, 0)
+/-- Offset of a character, at most the end. -/
+def offsetOf (s : String) (i : Nat) : BaseIO USize := do
+  if i ≥ s.length then return s.utf8ByteSize.toUSize
+  if s.length == s.utf8ByteSize then return i.toUSize
+  let (t, c, b) ← lastText.get
+  return if c ≤ i && t == s then forthPrim s b.toUSize (i - c).toUSize else forthPrim s 0 i.toUSize
+/-- Character at the offset `j`, which a value that began at the character `i`, of offset `b`, ends before. -/
+def charAfter (s : String) (i : Nat) (b j : USize) : BaseIO Nat := do
+  if s.length == s.utf8ByteSize then return j.toNat
+  let c := i + (charsPrim s b j).toNat
+  -- a text that is read to its end is not kept
+  lastText.set (if c < s.length then (s, c, j.toNat) else ("", 0, 0))
+  return c
 
-/-- The string whose opening quote is at `start - 1`: its value and the index after the closing quote. -/
-partial def scanStr (doc : Value) (s : Array Char) (start : Nat) (strict : Bool) : M (String × Nat) := do
-  let begin_ := start - 1
-  let hex (i j : Nat) : M Nat := do
-    let mut n := 0
-    for k in [i:j] do
-      let some d := hexVal s[k]! | bad "Invalid \\uXXXX escape" doc (j - 5)
-      n := n * 16 + d
-    return n
-  let mut out := ""
-  let mut i := start
-  repeat
-    let some c := s[i]? | bad "Unterminated string starting at" doc begin_
-    if c == '"' then return (out, i + 1)
-    if c != '\\' then
-      if c.toNat < 32 && strict then bad "Invalid control character at" doc i
-      out := out.push c
-      i := i + 1
-      continue
-    let some e := s[i + 1]? | bad "Unterminated string starting at" doc begin_
-    if e != 'u' then
-      let r := match e with
-        | '"' => '"' | '\\' => '\\' | '/' => '/' | 'b' => Char.ofNat 8 | 'f' => Char.ofNat 12 | 'n' => '\n' | 'r' => '\r' | 't' => '\t' | _ => Char.ofNat 0
-      if r.toNat == 0 then bad "Invalid \\escape" doc i
-      out := out.push r
-      i := i + 2
-      continue
-    if i + 6 ≥ s.size then bad "Invalid \\uXXXX escape" doc (i + 1)
-    let n ← hex (i + 2) (i + 6)
-    i := i + 6
-    if 0xD800 ≤ n && n < 0xDC00 && i + 6 < s.size && s[i]! == '\\' && s[i + 1]! == 'u' then
-      let m ← hex (i + 2) (i + 6)
-      if 0xDC00 ≤ m && m < 0xE000 then
-        out := out.push (Char.ofNat (0x10000 + (n - 0xD800) * 1024 + (m - 0xDC00)))
-        i := i + 6
-        continue
-    out := out.push (chrN n)
-  return (out, i)
+/-- A text that is read, as Python knows it too. -/
+structure Doc where
+  val : Value
+  s : String
+  /-- Offset behind the last value read. -/
+  pos : Cell Nat
+
+@[inline] def Doc.size (d : @& Doc) : USize := d.s.utf8ByteSize.toUSize
+/-- The byte at an offset; 0 at the end, as for a NUL. -/
+@[inline] def Doc.at (d : @& Doc) (i : USize) : UInt8 := bytePrim d.s i
+@[inline] def Doc.done (d : @& Doc) (i : USize) : BaseIO Unit := d.pos.set i.toNat
+@[inline] def Doc.next (d : @& Doc) : BaseIO USize := return (← d.pos.get).toUSize
+def Doc.char (d : Doc) (i : USize) : Nat := (charsPrim d.s 0 i).toNat
+@[noinline] def bad {α : Type} (m : String) (d : Doc) (i : USize) (less : Nat := 0) : M α := do
+  throw (← call (← getattr (← importModule "json.decoder") "JSONDecodeError") #[.str m, d.val, .int ((d.char i : Int) - less)])
+@[noinline] def stop {α : Type} (d : Doc) (i : USize) : M α := do throw (← mkExc (excT "StopIteration") #[.int (d.char i)])
+
+def hexVal (c : UInt8) : Nat :=
+  if 48 ≤ c && c ≤ 57 then c.toNat - 48 else if 97 ≤ c && c ≤ 102 then c.toNat - 87 else if 65 ≤ c && c ≤ 70 then c.toNat - 55 else 16
+
+/-- The string whose opening quote is before `start`. -/
+partial def scanStr (d : Doc) (start : USize) (strict : Bool) : M String := do
+  let i := runEnd d.s start
+  if d.at i == 34 then
+    d.done (i + 1)
+    return cut d.s start i
+  go i (cut d.s start i)
+where
+  hex (i : USize) : M Nat := do
+    let v (k : USize) := hexVal (d.at (i + k))
+    -- an end before the fourth digit is a NUL: no digit
+    let (a, b) := (v 0, if v 0 < 16 then v 1 else 16)
+    let c := if b < 16 then v 2 else 16
+    let e := if c < 16 then v 3 else 16
+    if e == 16 then bad "Invalid \\uXXXX escape" d (i - 1)
+    return a * 4096 + b * 256 + c * 16 + e
+  /-- What is left from `i` on, where a run ends, after `out`. -/
+  go (i : USize) (out : String) : M String := do
+    if i ≥ d.size then bad "Unterminated string starting at" d start 1
+    let c := d.at i
+    if c == 34 then
+      d.done (i + 1)
+      return out
+    if c != 92 then
+      if strict then bad "Invalid control character at" d i
+      return ← more (i + 1) (out.push (Char.ofNat c.toNat))
+    if i + 1 ≥ d.size then bad "Unterminated string starting at" d start 1
+    let e := d.at (i + 1)
+    if e != 117 then
+      let r : Nat := if e == 34 || e == 92 || e == 47 then e.toNat else if e == 98 then 8 else if e == 102 then 12 else if e == 110 then 10 else if e == 114 then 13 else if e == 116 then 9 else 0
+      if r == 0 then bad "Invalid \\escape" d i
+      return ← more (i + 2) (out.push (Char.ofNat r))
+    if i + 6 ≥ d.size then bad "Invalid \\uXXXX escape" d (i + 1)
+    let n ← hex (i + 2)
+    let i := i + 6
+    if 0xD800 ≤ n && n < 0xDC00 && i + 6 < d.size && d.at i == 92 && d.at (i + 1) == 117 then
+      let m ← hex (i + 2)
+      if 0xDC00 ≤ m && m < 0xE000 then return ← more (i + 6) (out.push (Char.ofNat (0x10000 + (n - 0xD800) * 1024 + (m - 0xDC00))))
+    more i (out.push (chrN n))
+  more (i : USize) (out : String) : M String := do
+    let j := runEnd d.s i
+    go j (if i < j then out ++ cut d.s i j else out)
 
 structure Scanner where
   strict : Bool
@@ -69,85 +121,96 @@ structure Scanner where
   const : Value
   deriving Inhabited
 
-def ws (s : Array Char) (i : Nat) : Nat := Id.run do
-  let mut i := i
-  while (match s[i]? with | some c => c == ' ' || c == '\n' || c == '\t' || c == '\r' | none => false) do i := i + 1
-  return i
-
-partial def scan (h : Scanner) (doc : Value) (s : Array Char) (i : Nat) : M (Value × Nat) := do
-  let some c := s[i]? | stop i
-  let word (w : String) : Bool := (List.range w.length).zip w.toList |>.all fun (k, c) => s[i + k]? == some c
-  match c with
-  | '"' => let (t, j) ← scanStr doc s (i + 1) h.strict; return (.str t, j)
-  | '{' => return ← recurse " while decoding a JSON object from a unicode string" (object h doc s (i + 1))
-  | '[' => return ← recurse " while decoding a JSON array from a unicode string" (array h doc s (i + 1))
-  | 'n' => if word "null" then return (.none, i + 4)
-  | 't' => if word "true" then return (.bool true, i + 4)
-  | 'f' => if word "false" then return (.bool false, i + 5)
-  | 'N' => if word "NaN" then return (← call h.const #[.str "NaN"], i + 3)
-  | 'I' => if word "Infinity" then return (← call h.const #[.str "Infinity"], i + 8)
-  | '-' => if word "-Infinity" then return (← call h.const #[.str "-Infinity"], i + 9)
-  | _ => pure ()
-  number h s i
+/-- Is the rest of a word there, after its first letter? The NUL at the end of the text is in no word. -/
+partial def isWord (d : Doc) (i : USize) (w : String) : Bool := go (i + 1) 1
 where
-  digits (s : Array Char) (i : Nat) : Nat := Id.run do
-    let mut i := i
-    while (match s[i]? with | some c => c.isDigit | none => false) do i := i + 1
-    return i
-  number (h : Scanner) (s : Array Char) (start : Nat) : M (Value × Nat) := do
-    let a := if s[start]! == '-' then start + 1 else start
-    let j := digits s a
-    if j == a then stop start
-    let j := if s[a]! == '0' then a + 1 else j
-    let f := if s[j]? == some '.' then (let k := digits s (j + 1); if k > j + 1 then k else j) else j
-    let e := match s[f]? with
-      | some 'e' | some 'E' =>
-        let k := match s[f + 1]? with | some '+' | some '-' => f + 2 | _ => f + 1
-        let l := digits s k
+  go (i k : USize) : Bool := if k ≥ w.utf8ByteSize.toUSize then true else d.at i == bytePrim w k && go (i + 1) (k + 1)
+
+/-- The value at `i`; `pos` says where it ends. -/
+partial def scan (h : Scanner) (d : Doc) (i : USize) : M Value := do
+  if i ≥ d.size then stop d i
+  let c := d.at i
+  if c == 34 then return .str (← scanStr d (i + 1) h.strict)
+  if c == 123 then return ← recurse " while decoding a JSON object from a unicode string" (object (wsPrim d.s (i + 1)))
+  if c == 91 then return ← recurse " while decoding a JSON array from a unicode string" (array (wsPrim d.s (i + 1)))
+  if c == 110 then if isWord d i "null" then d.done (i + 4); return .none
+  if c == 116 then if isWord d i "true" then d.done (i + 4); return .bool true
+  if c == 102 then if isWord d i "false" then d.done (i + 5); return .bool false
+  if c == 78 then if isWord d i "NaN" then d.done (i + 3); return ← call h.const #[.str "NaN"]
+  if c == 73 then if isWord d i "Infinity" then d.done (i + 8); return ← call h.const #[.str "Infinity"]
+  if c == 45 then if isWord d i "-Infinity" then d.done (i + 9); return ← call h.const #[.str "-Infinity"]
+  number i
+where
+  number (start : USize) : M Value := do
+    let a := if d.at start == 45 then start + 1 else start
+    let j := digitsPrim d.s a
+    if j == a then stop d start
+    let j := if d.at a == 48 then a + 1 else j
+    let f := if d.at j == 46 then (let k := digitsPrim d.s (j + 1); if k > j + 1 then k else j) else j
+    let e := if d.at f == 101 || d.at f == 69 then
+        let k := if d.at (f + 1) == 43 || d.at (f + 1) == 45 then f + 2 else f + 1
+        let l := digitsPrim d.s k
         if l > k then l else f
-      | _ => f
-    let t (_ : Unit) := (s.extract start e).foldl (·.push ·) ""
+      else f
+    d.done e
     if e == j then
-      if isCls h.int intT && e - start < 600 then
-        let neg := a != start
-        let n := s.foldl (fun (n : Nat) (c : Char) => n * 10 + (c.toNat - 48)) 0 a e
-        return (.int (if neg then -(n : Int) else n), e)
-      return (← call h.int #[.str (t ())], e)
-    if isCls h.flt floatT then return (.float ((parseFloat? (t ())).getD 0), e)
-    return (← call h.flt #[.str (t ())], e)
-  array (h : Scanner) (doc : Value) (s : Array Char) (i : Nat) : M (Value × Nat) := do
-    let mut i := ws s i
-    let mut out := #[]
-    if s[i]? == some ']' then return (← mkList out, i + 1)
-    repeat
-      let (v, j) ← scan h doc s i
-      out := out.push v
-      i := ws s j
-      if s[i]? == some ']' then break
-      if s[i]? != some ',' then bad "Expecting ',' delimiter" doc i
-      i := ws s (i + 1)
-    return (← mkList out, i + 1)
-  object (h : Scanner) (doc : Value) (s : Array Char) (i : Nat) : M (Value × Nat) := do
-    let mut i := ws s i
-    let hasPairs := !(h.pairs matches .none)
-    let mut d := Dict.empty
-    let mut ps := #[]
-    if s[i]? != some '}' then
-      repeat
-        if s[i]? != some '"' then bad "Expecting property name enclosed in double quotes" doc i
-        let (k, j) ← scanStr doc s (i + 1) h.strict
-        i := ws s j
-        if s[i]? != some ':' then bad "Expecting ':' delimiter" doc i
-        i := ws s (i + 1)
-        let (v, j) ← scan h doc s i
-        if hasPairs then ps := ps.push (.tuple #[.str k, v]) else d := d.setStr k v
-        i := ws s j
-        if s[i]? == some '}' then break
-        if s[i]? != some ',' then bad "Expecting ',' delimiter" doc i
-        i := ws s (i + 1)
-    if hasPairs then return (← call h.pairs #[← mkList ps], i + 1)
-    let v ← newDict d
-    return (← if h.obj matches .none then pure v else call h.obj #[v], i + 1)
+      if isCls h.int intT then
+        if e - a ≤ 18 then
+          let n := (valuePrim d.s a e).toNat
+          return .int (if a != start then -(n : Int) else n)
+        if e - a < 600 then if let some n := plainNat? (cut d.s a e) then return .int (if a != start then -(n : Int) else n)
+      return ← call h.int #[.str (cut d.s start e)]
+    let t := cut d.s start e
+    if isCls h.flt floatT then return .float ((parseFloat? t).getD 0)
+    call h.flt #[.str t]
+  array (i : USize) : M Value := do
+    if i < d.size && d.at i == 93 then
+      d.done (i + 1)
+      return ← mkList #[]
+    items i #[]
+  items (i : USize) (out : Array Value) : M Value := do
+    let out := out.push (← scan h d i)
+    let i := wsPrim d.s (← d.next)
+    if d.at i == 44 then items (wsPrim d.s (i + 1)) out else
+    if d.at i != 93 then bad "Expecting ',' delimiter" d i
+    d.done (i + 1)
+    mkList out
+  object (i : USize) : M Value := do
+    if !(h.pairs matches .none) then
+      let ps ← if d.at i == 125 then d.done (i + 1); pure #[] else pairs i #[]
+      -- the hook may read other texts, not this one
+      return ← call h.pairs #[← mkList ps]
+    let r ← if d.at i == 125 then d.done (i + 1); pure Dict.empty else entries i Dict.empty
+    let v ← newDict r
+    if h.obj matches .none then return v
+    call h.obj #[v]
+  /-- The key at `i`; `pos` is then at its value. -/
+  key (i : USize) : M String := do
+    if d.at i != 34 then bad "Expecting property name enclosed in double quotes" d i
+    let k ← scanStr d (i + 1) h.strict
+    let i := wsPrim d.s (← d.next)
+    if d.at i != 58 then bad "Expecting ':' delimiter" d i
+    d.done (wsPrim d.s (i + 1))
+    return k
+  /-- After a value: where the next key is, or 0 after the end of the object. -/
+  comma : M USize := do
+    let i := wsPrim d.s (← d.next)
+    if d.at i == 44 then return wsPrim d.s (i + 1)
+    if d.at i != 125 then bad "Expecting ',' delimiter" d i
+    d.done (i + 1)
+    return 0
+  entries (i : USize) (r : Dict) : M Dict := do
+    let k ← key i
+    let v ← scan h d (← d.next)
+    let r := r.setStr k v
+    let i ← comma
+    if i == 0 then return r else entries i r
+  pairs (i : USize) (ps : Array Value) : M (Array Value) := do
+    let k ← key i
+    let v ← scan h d (← d.next)
+    let ps := ps.push (.tuple #[.str k, v])
+    let i ← comma
+    if i == 0 then return ps else pairs i ps
 
 def quote (s : String) (ascii : Bool) (out : String := "") : String :=
   if plainText s (if ascii then 126 else 255) then (out.push '"' ++ s).push '"' else
@@ -279,12 +342,16 @@ initialize do
   member scannerT "parse_float" fun v => return (← sc v).flt
   member scannerT "parse_int" fun v => return (← sc v).int
   member scannerT "parse_constant" fun v => return (← sc v).const
-  regS scannerT "__call__" "string, idx" fun self a => do
+  regS scannerT "__call__" "string, idx" (called := "scan_once") fun self a => do
     let .str s := a[0]!.prim | typeError s!"first argument must be a string, not {← typeName a[0]!}"
     let i ← ssize a[1]!
     if i < 0 then valueError "idx cannot be negative"
-    let (v, j) ← scan (← sc self) a[0]! (← charsOf s) i.toNat
-    return .tuple #[v, .int j]
+    -- not in the text: `StopIteration` has the number that was asked for
+    if i.toNat ≥ s.length then throw (← mkExc (excT "StopIteration") #[.int i])
+    let d : Doc := ⟨a[0]!, s, ← mkCell 0⟩
+    let b ← offsetOf s i.toNat
+    let v ← scan (← sc self) d b
+    return .tuple #[v, .int (← charAfter s i.toNat b (← d.next))]
   regNew encoderT "markers, default, encoder, indent, key_separator, item_separator, sort_keys, skipkeys, allow_nan" fun c a => do
     let str (i : Nat) : M String := do
       let .str s := a[i]!.prim | typeError s!"make_encoder() argument {i + 1} must be str, not {← typeName a[i]!}"
@@ -302,7 +369,7 @@ initialize do
   member encoderT "item_separator" fun v => return .str (← en v).itemSep
   member encoderT "sort_keys" fun v => return .bool (← en v).sort
   member encoderT "skipkeys" fun v => return .bool (← en v).skip
-  regS encoderT "__call__" "obj, _current_indent_level" fun self a => do
+  regS encoderT "__call__" "obj, _current_indent_level" (called := "_iterencode") fun self a => do
     let out ← mkCell ""
     encode (← en self) out a[0]!
     return .tuple #[.str (← out.get)]
@@ -310,10 +377,11 @@ initialize do
     ← fnS "_json" "scanstring" "string, end, strict=True, /" fun a => do
       let i ← ssize a[1]!
       let .str s := a[0]!.prim | typeError s!"first argument must be a string, not {← typeName a[0]!}"
-      let cs ← charsOf s
-      if i < 0 || i > cs.size then valueError "end is out of bounds"
+      if i < 0 || i > s.length then valueError "end is out of bounds"
       let strict ← if a[2]! matches .unbound then pure true else truthy a[2]!
-      let (r, j) ← scanStr a[0]! cs i.toNat strict
-      return .tuple #[.str r, .int j]]
+      let d : Doc := ⟨a[0]!, s, ← mkCell 0⟩
+      let b ← offsetOf s i.toNat
+      let r ← scanStr d b strict
+      return .tuple #[.str r, .int (← charAfter s i.toNat b (← d.next))]]
 
 end LeanPython.VM.JsonMod

@@ -85,11 +85,11 @@ def fnS (module name sig : String) (f : Array Value → M Value) : BaseIO (Strin
   return (name, .bi name 0 (← mkU ({ fn := fun a kw => do f (← bindSig name q g.get a kw), owner := .str module } : NFn)))
 
 /-- Method; the arguments follow `self`. -/
-def regS (c : Value) (name sig : String) (f : Value → Array Value → M Value) : BaseIO Unit := do
+def regS (c : Value) (name sig : String) (f : Value → Array Value → M Value) (called : String := "") : BaseIO Unit := do
   let g := Thunk.mk fun _ => parseSig sig
   let q := s!"{← clsName c}.{name}"
-  -- a constructor is named after its class
-  let shown := if name == "__init__" then ((q.splitOn ".").reverse[1]?).getD name else name
+  -- a constructor is named after its class; `called` is for the few that C names otherwise in its messages
+  let shown := if !called.isEmpty then called else if name == "__init__" then ((q.splitOn ".").reverse[1]?).getD name else name
   reg c name fun a kw => do
     let self := a[0]!
     let b ← bindSig shown q g.get (restArr a) kw
