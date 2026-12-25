@@ -1445,9 +1445,10 @@ private opaque hasRoomPrim (n : USize) : BaseIO Bool
   let r ← hasRoomPrim n
   discard <| keepAside 5
   return r
-/-- Raise `MemoryError` if there is no room for `n` things of `each` bytes. -/
+/-- Raise `MemoryError` if there is no room for `n` things of `each` bytes. It is tried from 2 MB on, the least size of a part of what is kept aside (`keepAside`): under
+a small limit, nothing larger is sure to come out of that. -/
 @[inline] def sizeOk (n : Nat) (each : Nat := 1) : M Unit := do
-  if n * each > 0x1000000 then if !(← tryRoom (n * each)) then outOfMemory
+  if n * each > 0x200000 then if !(← tryRoom (n * each)) then outOfMemory
 where
   @[noinline] tryRoom (n : Nat) : BaseIO Bool := do
     if n > 0x1000000000 || (← keepAside 2) != 0 then return false
@@ -1748,14 +1749,17 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
         if k &&& placeBits == here then refs := refs.push d.addr
         else others := others.push (← revive d.addr)
   if Gc.gcCheck then
-    let whole ← Gc.search own true (← weak) refs
-    let part ← Gc.search own false (← weak) refs
-    if let (some a, some b) := (whole, part) then
-      if a.garbage != b.garbage || a.owners.size != b.owners.size || a.natives.size != b.natives.size then
-        discard <| (IO.eprintln s!"gc: {a.garbage} {a.owners.size} {a.natives.size} found by a whole search, {b.garbage} {b.owners.size} {b.natives.size} without the anchored cells").toBaseIO
-        discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
-      a.release
-      b.release
+    -- one after the other: under a limit there is room for one search (`Gc.room`)
+    let found (all : Bool) : BaseIO (Option (Nat × Nat × Nat)) := do
+      let some f ← Gc.search own all (← weak) refs | return none
+      let r := (f.garbage, f.owners.size, f.natives.size)
+      f.release
+      return some r
+    let whole ← found true
+    let part ← found false
+    if let (some a, some b) := (whole, part) then if a != b then
+      discard <| (IO.eprintln s!"gc: {a.1} {a.2.1} {a.2.2} found by a whole search, {b.1} {b.2.1} {b.2.2} without the anchored cells").toBaseIO
+      discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
     Gc.lacking.set false
   let first ← Gc.search own false (← weak) refs
   lookCost.set ((((← Gc.cpu) - start) <<< 20) / (20 * new + old + 1), 0)

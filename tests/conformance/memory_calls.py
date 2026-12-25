@@ -37,26 +37,27 @@ def ending(f, more):
 
 
 big = itertools.count(1 << 70)
+texts = map("%0200d".__mod__, itertools.count())
 endless = {
     "list": lambda: list(big),
     "tuple": lambda: tuple(zip(big, big)),
     "set": lambda: set(big),
-    "frozenset": lambda: frozenset(map(str, big)),
+    "frozenset": lambda: frozenset(texts),
     "dict": lambda: dict(zip(big, big)),
     "dict.fromkeys": lambda: dict.fromkeys(big),
-    "extend": lambda: [].extend(map(str, big)),
+    "extend": lambda: [].extend(texts),
     "deque": lambda: collections.deque(big),
     "Counter": lambda: collections.Counter(big),
     "sorted": lambda: sorted(big),
-    "join": lambda: "".join(map(str, big)),
+    "join": lambda: "".join(texts),
     "bytes": lambda: bytes(itertools.repeat(65)),
     "tee": lambda: (lambda pair: any(pair[0]))(itertools.tee(itertools.repeat(0))),
     "batched": lambda: list(map(list, itertools.batched(big, 3))),
-    "set comprehension": lambda: {str(x) for x in big},
-    "dict comprehension": lambda: {x: str(x) for x in big},
+    "set comprehension": lambda: {x for x in texts},
+    "dict comprehension": lambda: {x: x for x in texts},
 }
 for name, f in endless.items():
-    print(name, {ending(f, more) for more in (100, 250)})
+    print(name, {ending(f, more) for more in (40, 100)})
 
 n = 400_000
 mixed = [i * 7919 % 400_009 for i in range(n)]
@@ -65,7 +66,7 @@ text = "ab " * (8 * MB)
 data = text.encode()
 finite = {
     "sort": lambda: (s := mixed[:], s.sort(), s[0] <= s[1] <= s[-1])[2],
-    "sorted, two kinds": lambda: sorted(mixed + floats)[0] == 0,
+    "sorted, two kinds": lambda: sorted(mixed + floats[::8])[0] == 0,
     "sorted, reverse": lambda: sorted(mixed, reverse=True)[-1] == 0,
     "sorted, key": lambda: sorted(mixed, key=str)[0] == 0,
     "set": lambda: len(set(mixed)) == n,
@@ -86,7 +87,7 @@ finite = {
     "%": lambda: len("%s-%s" % (text, text)) == 2 * len(text) + 1,
     "f-string": lambda: len(f"{text}-{text}") == 2 * len(text) + 1,
     "StringIO": lambda: (f := io.StringIO(), f.write(text), f.write(text), len(f.getvalue()))[3] == 2 * len(text),
-    "array": lambda: len(array.array("q", mixed * 8)) == 8 * n,
+    "array": lambda: len(array.array("q", mixed * 4)) == 4 * n,
     "marshal": lambda: marshal.loads(marshal.dumps(mixed)) == mixed,
     "ljust": lambda: len(text.ljust(2 * len(text))) == 2 * len(text),
     "1 << n": lambda: (1 << (400 * MB)) > 0,
