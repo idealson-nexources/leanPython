@@ -33,6 +33,10 @@ They mark the cell themselves:
 - `parkPrim` (`Eval.lean`): state of a generator that stops. Reads whether anything else holds the state; if not, takes four of its fields and
   writes them in place, else writes nothing and says so.
 
+- `putAtPrim` (`Value.lean`): the value of a name in a dictionary. Counts the value given, and writes it in place of the one that was there if nothing else holds the
+  dictionary, its entries or this one and C has no block for it; else writes nothing and says so.
+- `slotPutPrim` (`Value.lean`): the same for a place of `__slots__`, in the array that the dictionary of the instance has for them.
+
 They change what every holder of a value sees, though no cell is written:
 - `setClsPrim` (`Value.lean`): takes the class of an instance, written into the value itself, which may be shared. Only the path to the class that it had may be cut:
   `classLeft` has it, and the cell that this class was reached from is read again (`loosen`).

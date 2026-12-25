@@ -2058,7 +2058,7 @@ def mkMember (owner : Value) (name : String) (i n j : Nat) : BaseIO Value := do
     if x matches .unbound then if (← read v d) matches .unbound then attrError name
     if v matches .obj _ _ (.owned ..) then if (← (← nativeSlot.get) owner j v (some x)).isSome then return
     modDict d fun d => { d with slots := (if d.slots.size ≤ i then padArr d.slots n else d.slots).set! i x }
-  return .desc true (← mkU ({ name, owner, get, set := some set } : DescData))
+  return .desc true (← mkU ({ name, owner, get, set := some set, slot := i + 1 } : DescData))
 
 /-- Linearisation computed by an `mro` method of the metaclass of `c`. -/
 def customMro (c mcls : Value) : M (Option (Array Value)) := do

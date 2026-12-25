@@ -801,7 +801,9 @@ def store (o : @& Value) (n : Nm) (v : Value) : M Unit := do
     let k ← clsKind cr
     if k &&& 4 != 0 then return ← setattr o n v
     let a ← mroStr cr n.h n.s
-    if let .desc _ r := a then if let some s := (← (r.ref DescData).get).set then return ← s o v
+    if let .desc _ r := a then
+      if ← slotPut o r v then return
+      if let some s := (← (r.ref DescData).get).set then return ← s o v
     if k &&& 2 == 0 then return ← setattr o n v
     match a with
     | .unbound | .func _ | .none | .int _ | .str _ | .bool _ | .tuple _ | .dict _ | .list _ | .bi .. =>
