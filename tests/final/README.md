@@ -43,6 +43,8 @@ The steps of `measure.sh`, and what each leaves in `tests/final/results` (`RESUL
 | `speed` | `tests/speed/speed.py`, against CPython 3.12.13 built with PGO; it waits for a calm machine | `speed/` |
 | `results` | all results, compressed, and the logs of what is not as with CPython | `our.jsonl.xz`, `our.about.jsonl`, `suite.log.xz`, `logs.tar.xz` |
 
+One test alone, without a limit, with both interpreters: `WT=../measured tests/final/alone.sh test_math.MathTests.test_sumprod_stress`.
+
 The packages of PyPI are measured by `tests/packages/final.sh`, not here.
 
 ## Settings

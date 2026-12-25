@@ -28,7 +28,8 @@ check() { local n=$1 s=$SECONDS; shift; [[ -z $N || " $N " = *" $n "* ]] || retu
 python13() { [ -n "$PYTHON13" ] || { command -v uv > /dev/null || python3 -m pip install -q --break-system-packages uv; uv python install -q 3.12.13; PYTHON13=$(uv python find --no-project 3.12.13); }; [ -x "$PYTHON13" ] || stop "no CPython 3.12.13"; }
 for s in ${*:-limits embed suite slow pyc user locales sort table rest big speed results}; do say "$s"; case $s in
   limits) python3 "$H/limits.py" "$R/README.md" | tee "$D/limits.txt" ;;
-  embed) [ -e "$P" ] || [ "$B/.lake/build/lib/embed/libpython3.12.so.1.0" -nt "$B/.lake/build/bin/leanPython" ] || (cd "$B" && python3 tools/libpython.py) > "$OUT/libpython.log" 2>&1 || stop "libpython: $(tail -n 2 "$OUT/libpython.log")"
+  # the tool of this clone, as all scripts, from a folder of $B that git ignores: it builds the tree that is one level above it
+  embed) [ -e "$P" ] || [ "$B/.lake/build/lib/embed/libpython3.12.so.1.0" -nt "$B/.lake/build/bin/leanPython" ] || (cp "$H/../../tools/libpython.py" "$B/.lake/" && cd "$B" && python3 .lake/libpython.py) > "$OUT/libpython.log" 2>&1 || stop "libpython: $(tail -n 2 "$OUT/libpython.log")"
     [ -e "$P" ] || "$H/embed.sh" "$B" "$P" > "$OUT/embed.log" 2>&1 || { rm -rf "$P"; stop "embed: $(tail -n 2 "$OUT/embed.log")"; }
     cmp "$BIN" "$P/bin/python3.12" || stop "$P holds another binary" ;;
   suite) [ -f "$OUT/cpy.jsonl" ] || cp "$FINAL_WORK/cpy.jsonl" "$OUT/" || stop "setup.sh reference"
@@ -62,10 +63,10 @@ for s in ${*:-limits embed suite slow pyc user locales sort table rest big speed
       echo "$1 $x status $r $((SECONDS - a)) s: $(tail -n 1 "$OUT/big-$x-$1.txt")" | tee -a "$D/big.txt"; done; done ;;
   speed) python13; export SPEED_DIR=${SPEED_DIR:-$FINAL_WORK/speed}; git -C "$R" submodule update -q --init --depth 1 references/leanSpec
     for n in numpy greenlet; do [ -d "$SPEED_DIR/sites/$n/$n" ] || "$PYTHON13" -m pip install -q --target "$SPEED_DIR/sites/$n" $n; done
-    # as tests/speed/README.md says
-    [[ -z $N || " $N " = *" spec "* ]] && for x in "cpython $PYTHON13" "ours $BIN"; do set -- $x; [ -d "$SPEED_DIR/leanspec/$1/numba" ] || "$2" -m pip install -q --target "$SPEED_DIR/leanspec/$1" pydantic httpx aiohttp cryptography numpy numba aioquic \
-      pyyaml prometheus-client pycryptodome pytest pytest-asyncio hypothesis || echo "leanSpec's packages for $1 are not installed: the step spec is left out"; done
-    CPYTHON=$PYTHON13 python3 "$R/tests/speed/speed.py" "$BIN" $N 2>&1 | tee "$OUT/speed.log" | tail -n 5; mkdir -p "$D/speed"; cp "$SPEED_DIR"/out/* "$D/speed/" ;;
+    # as tests/speed/README.md says; the program itself has no pip: that of a venv
+    [[ -z $N || " $N " = *" spec "* ]] && for x in "cpython $PYTHON13" "ours $BIN"; do set -- $x; p=$SPEED_DIR/pip-$1; [ -d "$SPEED_DIR/leanspec/$1/numba" ] || { { [ -x "$p/bin/python" ] || "$2" -m venv "$p"; } && "$p/bin/python" -m pip install -q --target "$SPEED_DIR/leanspec/$1" pydantic httpx aiohttp cryptography numpy numba aioquic \
+      pyyaml prometheus-client pycryptodome pytest pytest-asyncio hypothesis; } || echo "leanSpec's packages for $1 are not installed: the step spec is left out"; done
+    CPYTHON=$PYTHON13 python3 "$R/tests/speed/speed.py" "$BIN" $N ${N:+report} 2>&1 | tee "$OUT/speed.log" | tail -n 5; mkdir -p "$D/speed"; cp "$SPEED_DIR"/out/* "$D/speed/" ;;
   results) xz -9e -c "$OUT/our.jsonl" > "$D/our.jsonl.xz"; cp "$OUT/our.about.jsonl" "$D/"; [ ! -f "$OUT/slow.jsonl" ] || cp "$OUT/slow.jsonl" "$D/"; xz -9e -c "$OUT/suite.log" > "$D/suite.log.xz"
     # the logs of what is not as with CPython, for whoever has to explain it from elsewhere
     (cd "$OUT/our" && python3 - "$OUT" <<'P' | tar -cJf "$D/logs.tar.xz" -T -
