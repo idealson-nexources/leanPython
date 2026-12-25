@@ -187,9 +187,13 @@ all of it is kept aside. -/
   else if (op_ == 8 ? parts_ <= 4 : op_ >= 3 ? !size_ || (given_ && op_ != 7) || parts_ == 8 : op_ == 1 && (!parts_ || quiet_)) ; \
   else if (!__atomic_exchange_n(&busy_, 1, __ATOMIC_ACQUIRE)) { int left_ = parts_; \
     if (op_ == 1) { void* p_ = mmap(0, size_ * 4, 3, \n%:ifdef __APPLE__\n0x1002\n%:else\n0x22\n%:endif\n, -1, 0); if (p_ != (void*)-1) munmap(p_, size_ * 4); else { left_ = parts_ / 2; given_ = r_ = 1; } } \
-    if (op_ == 0) { size_t a_[2], b_[2]; if (getrlimit(\n%:ifdef __APPLE__\n5\n%:else\n9\n%:endif\n, a_)) a_[0] = -1; if (getrlimit(2, b_) == 0 && b_[0] < a_[0]) a_[0] = b_[0]; left_ = 0; \
+    if (op_ == 0) { left_ = 0; \
       while (parts_ > 0) { parts_--; if (part_[parts_].ours) munmap(part_[parts_].at, size_); else mi_heap_destroy((mi_heap_t*)part_[parts_].at); } \
+      size_t a_[2], b_[2]; if (getrlimit(\n%:ifdef __APPLE__\n5\n%:else\n9\n%:endif\n, a_)) a_[0] = -1; size_t room_ = -1; \n%:ifndef __APPLE__\n if (a_[0] < (size_t)-1 >> 1) { extern int open(const char*, int, ...); extern long read(int, void*, size_t); extern int close(int); extern long sysconf(int); char m_[32]; \
+        int f_ = open(\"/proc/self/statm\", 02000000); long n_ = f_ < 0 ? 0 : read(f_, m_, 31); if (f_ >= 0) close(f_); size_t k_ = 0; for (long i_ = 0; i_ < n_ && m_[i_] >= '0' && m_[i_] <= '9'; i_++) k_ = 10 * k_ + (m_[i_] - '0'); \
+        if (k_) { k_ *= sysconf(30); room_ = a_[0] > k_ ? a_[0] - k_ : 0; } }\n%:endif\n if (getrlimit(2, b_) == 0 && b_[0] < a_[0]) a_[0] = b_[0]; \
       size_ = a_[0] >= (size_t)-1 >> 1 /* no limit on macOS */ ? 0 : a_[0] / 128 & ~(size_t)0xffff; size_ = size_ > 0x2000000 ? 0x2000000 : size_ && size_ < 0x200000 ? 0x200000 : size_; \
+      if (room_ / 32 < size_) size_ = room_ / 32 > 0x200000 ? room_ / 32 & ~(size_t)0xffff : 0x200000; \
       if (size_ && !known_) { known_ = 1; mi_register_deferred_free((mi_deferred_free_fun*)lp_low_memory, 0); } } \
     if (op_ == 8) { left_ = 4; r_ = 1; } \
     else if (op_ == 3 && rest_ > 0) rest_--; \
