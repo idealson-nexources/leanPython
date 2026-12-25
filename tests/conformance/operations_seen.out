@@ -238,3 +238,9 @@ float
   TypeError: 'float' object does not support item assignment
   TypeError: 'float' object does not support item deletion
   TypeError: 'float' object does not support item assignment
+the start of a code, also where the first instructions have its place
+  call starts 0 RESUME
+  call Plain 0 RESUME
+  call Free 0 RESUME
+  call <lambda> 0 RESUME
+  call <genexpr> 0 RESUME

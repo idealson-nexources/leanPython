@@ -124,3 +124,12 @@ class N: pass
 for x in S(), R(), L([1]), T([1]), N(), object(), 1, None, (1,), "a", b"a", range(3), frozenset(), {}.keys(), len, int, (y for y in "a"), 1.5:
     print(type(x).__name__)
     for k in 0, "a", slice(1): attempt(lambda: delete(x, k)); attempt(lambda: x.__class__ in (S, L, T) or store(x, k, 1))
+
+print("the start of a code, also where the first instructions have its place")
+def start(f, e, a): print(" ", e, f.f_code.co_name, f.f_lineno - f.f_code.co_firstlineno, dis.opname[f.f_code.co_code[f.f_lasti]])
+def starts(v=1):
+    class Plain: a = 1
+    class Free: a = v
+    g = (v for _ in "a")
+    return [v for _ in "a"], (lambda: v)(), next(g), g
+sys.settrace(start); kept = starts(); sys.settrace(None)

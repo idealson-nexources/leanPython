@@ -166,6 +166,8 @@ def unitAt (v : Value) (p : Nat) (first : Bool) : M Nat := do
       if any.isNone then any := some at_
       for i in [at_:at_ + r.units] do
         let op := code[2 * i]!.toNat
+        -- the start of the code, which is what a trace function sees: the names that a class body stores first have its place
+        if op == Op.RESUME && code[2 * i + 1]! == 0 then return i
         if quiet op code[2 * i + 1]! then continue
         if op == Op.CALL_FUNCTION_EX then return i
         if found.isNone || isLast p then found := some i
