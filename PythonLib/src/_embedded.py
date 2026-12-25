@@ -130,7 +130,10 @@ def _fix(name, module):
     path = getattr(module, "__file__", None)
     if not isinstance(path, str):
         if name in sys.builtin_module_names:
-            _boot._init_module_attrs(_boot._spec_from_module(module, _boot.BuiltinImporter), module)
+            spec = _boot._spec_from_module(module, _boot.BuiltinImporter)
+            # `_decimal` calls itself `decimal`; see `setup`
+            spec.name = name
+            _boot._init_module_attrs(spec, module)
         return
     if _module_name(path) is not None:
         loader = EmbeddedLoader(name, path)
@@ -199,6 +202,8 @@ def setup(boot, ext, old, root):
     sys.path_hooks = []
     sys.path_importer_cache = {}
     boot._install(sys, _imp)
+    if "_decimal" in sys.modules:
+        sys.modules["_decimal"].__spec__.name = "_decimal"
     boot._install_external_importers()
     _keep_trees(ext)
     EmbeddedLoader, EmbeddedFinder = _make(ext)

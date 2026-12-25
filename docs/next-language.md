@@ -115,22 +115,6 @@ here:    False <class 'PyCapsule'>
 
 `_socket.CAPI`, `_curses._C_API` and `datetime.datetime_CAPI` are there from the start, and get what C code asks for when the C API starts (`capsules`, `Mod.lean`; `offer`, `Capi/Capsule.lean`). `unicodedata._ucnhash_CAPI` has only its name: `PyCapsule_Import` refuses it. `pyexpat.expat_CAPI` is absent: it is a table of the functions of the expat library, and the parser here is written in Lean. In CPython only `_elementtree` uses it; an extension of someone else that asks for it (`PyCapsule_Import("pyexpat.expat_CAPI", 0)`, `PyExpat_CAPSULE_NAME` of `pyexpat.h`) gets an `AttributeError` when it is imported. The other names and constants of the modules in C were compared with CPython's on Linux (Ubuntu 24.04) on 25 December 2026: none is missing.
 
-### 1.7 Functions without a signature
-
-```python
-import inspect, os, dis, xml.etree.ElementTree as E, multiprocessing.synchronize as s
-for f in os.getrandom, dis.stack_effect, E.Element.find, E.XMLParser.feed, s._multiprocessing.SemLock.acquire:
-    try: print(inspect.signature(f))
-    except ValueError as e: print("no signature")
-```
-
-```text
-CPython: (size, flags=0) / (opcode, oparg=None, /, *, jump=None) / (self, /, path, namespaces=None) / (self, data, /) / (self, /, block=True, timeout=None)
-here:    no signature / no signature / no signature / no signature / no signature
-```
-
-Their `__doc__` is `None` too, and that of the modules `_gdbm`, `_opcode`, `_posixshmem`, `_statistics` and `spwd`. `docs.txt` was made by a CPython without `getrandom` and `copy_file_range`, and the list `MODS` of `tools/docs.py` lacks `_elementtree`, `_multibytecodec`, `_multiprocessing`, `_opcode`, `_posixshmem`, `_statistics` and `spwd`. Add them, run it with a CPython built here (`tests/final/setup.sh python`), read the differences, and delete the compiled module that includes the table. `_asyncio.Task` misses 7 of its methods because it inherits them from `Future` (3.2).
-
 ### 1.8 Source nested more than 2,000 times
 
 ```python
@@ -241,10 +225,10 @@ print("encoding" in dir(UnicodeError), "__format__" in vars(list), "__sizeof__" 
 
 ```text
 CPython: [] [] [] [] [] [] [] / False False False
-here:    ['__repr__'] ['__new__'] ['start', 'object'] ['result', 'done', '__await__'] ['__eq__', '__hash__', '__repr__'] ['__iter__', '__setitem__'] ['__setattr__'] / True True True
+here:    ['__repr__'] ['__new__'] [] ['result', 'done', '__await__'] ['__eq__', '__hash__', '__repr__'] ['__iter__', '__setitem__'] ['__setattr__'] / False True True
 ```
 
-Seen by programs that read `vars(cls)` (`inspect.classify_class_attrs`, `pydoc`). For a full list, compare `vars` of all classes of all modules on both.
+A class that nobody may call (`_thread.lock`, `_csv.reader`, `_ssl.SSLSession`…) has a `__new__` of its own here, which refuses: `inspect.signature(cls)` raises `ValueError` where CPython answers `()`. A dozen classes with a finalizer have `__del__`. The text and the signature of what a class has here by itself are those of the base in CPython (`docIn`, `Objects.lean`). Seen by programs that read `vars(cls)` (`inspect.classify_class_attrs`, `pydoc`). For a full list, compare `vars` of all classes of all modules on both.
 
 ### 3.3 `classmethod(len)` and `types.MethodType(len, x)`
 

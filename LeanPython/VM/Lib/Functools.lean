@@ -139,7 +139,7 @@ def initFunctools : BaseIO Unit := do
       | .dict r => let n ← rdDict r; modDict o fun x => { n with slots := x.slots, guard := x.guard, fwd := none }
       | _ => modDict o fun x => { Dict.empty with slots := x.slots, guard := x.guard }
     return .none
-  for t in [partialT, lruT] do regClass t "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
+  for t in [partialT] do regClass t "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
   -- cmp_to_key objects: comparison function, wrapped object
   regGet keyWrapT "obj" (fun v => do
     match ← (← payload (Array Value) v).get with

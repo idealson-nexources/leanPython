@@ -2074,7 +2074,7 @@ partial def getitem (o i : @& Value) : M Value := do
     if let some g ← special o "__getitem__" then return ← call g #[o, i]
     if isCls o typeT then return ← (← aliasHook.get) o i
     match ← tryAttr o "__class_getitem__" with
-    | some .none | none => typeError s!"type '{(← rdCls r).name}' is not subscriptable"
+    | some .none | none => typeError s!"type '{← tpName o}' is not subscriptable"
     | some f => call f #[i]
   | .obj c _ (.dict r) =>
     if ← sameAsDict c "__getitem__" then

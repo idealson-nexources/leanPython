@@ -764,7 +764,7 @@ initialize do
     return (← lc.get).toList ++ [("Decimal", decT), ("Context", ctxT), ("DecimalTuple", e.tuple), ("DecimalException", e.exc),
       ("DefaultContext", e.dflt), ("BasicContext", e.basic), ("ExtendedContext", e.extended), ("HAVE_CONTEXTVAR", .bool true), ("HAVE_THREADS", .bool true),
       ("MAX_PREC", .int Dec.maxPrec), ("MAX_EMAX", .int Dec.maxEmax), ("MIN_EMIN", .int Dec.minEmin), ("MIN_ETINY", .int Dec.minEtiny),
-      ("__version__", .str "1.70"), ("__libmpdec_version__", .str "2.5.1"), ("__doc__", .str "C decimal arithmetic module")] ++
+      ("__name__", .str "decimal"), ("__version__", .str "1.70"), ("__libmpdec_version__", .str "2.5.1"), ("__doc__", .str "C decimal arithmetic module")] ++
       (e.signals.toList ++ e.conds.toList.drop 1).map (fun (n, _, c) => (n, c)) ++ rounds.toList.map fun (n, _) => (n, Value.str n)
 
 end LeanPython.VM.DecMod

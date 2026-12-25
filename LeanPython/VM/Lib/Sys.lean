@@ -485,7 +485,7 @@ def initSys (path : Array String) : M Unit := do
     return .none
   let display ← f "displayhook" "object, /" fun a => displayhook a[0]!
   let unr ← f "unraisablehook" "unraisable, /" fun a => unraisable a[0]!
-  let brk := ("breakpointhook", ← fnV "breakpointhook" breakpointHook)
+  let brk := ("breakpointhook", ← fnV "breakpointhook" breakpointHook (owner := .str "sys"))
   let trace (cell : Cell Value) (n : String) := f n "function, /" fun a => do
     audit s!"sys.{if n.endsWith "trace" || n == "_settraceallthreads" then "settrace" else "setprofile"}" #[]
     cell.set a[0]!
@@ -507,7 +507,7 @@ def initSys (path : Array String) : M Unit := do
   if dirs != [""] then devLib.set (some (!cf.dontWrite, dirs.filterMap fun d => if d.isEmpty then none else some (d ++ "/")))
   if cf.xopts.any (·.1 == "adaptive") || (!cf.ignoreEnv && !((← IO.getEnv "LEANPYTHON_ADAPTIVE").getD "").isEmpty) then Compile.observing.set 3
   let d := Dict.ofStrs [
-    ("__name__", .str "sys"), ("__doc__", .str "This module provides access to some objects used or maintained by the\ninterpreter and to functions that interact strongly with the interpreter."),
+    ("__name__", .str "sys"), ("__doc__", docOf "sys"),
     ("__package__", .str ""), ("__loader__", .none), ("__spec__", .none),
     ("modules", .dict sysModules), ("path", ← lst path), ("argv", ← lst cf.argv), ("orig_argv", ← lst cf.origArgv),
     ("version", .str (pyVersion ++ s!" (main, Jan  1 2026, 00:00:00) [LeanPython, Lean {Lean.versionString}]")), ("version_info", vi), ("hexversion", hexv), ("api_version", .int 1013),
@@ -623,7 +623,7 @@ def initSys (path : Array String) : M Unit := do
       auditHooks.modify (·.push a[0]!)
       audited.set true
       return .none,
-    ("audit", ← fnV "audit" fun a kw => do
+    ("audit", ← fnV "audit" (owner := .str "sys") fun a kw => do
       if !kw.isEmpty then typeError "sys.audit() takes no keyword arguments"
       if a.isEmpty then typeError "audit expected at least 1 argument, got 0"
       let .str e := a[0]!.prim | typeError s!"expected str for argument 'event', not {← typeName a[0]!}"

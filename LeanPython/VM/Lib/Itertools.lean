@@ -603,7 +603,7 @@ def initItertools : BaseIO Unit := do
   defMod "itertools" do
     let pub := ["accumulate", "batched", "chain", "combinations", "combinations_with_replacement", "compress", "count", "cycle", "dropwhile", "filterfalse",
       "groupby", "_grouper", "islice", "pairwise", "permutations", "product", "repeat", "starmap", "takewhile", "_tee", "zip_longest"]
-    return pub.map (fun n => (n, iterT n)) ++ [("_tee_dataobject", teeDataT), ("__doc__", .str "Functional tools for creating and using iterators."),
+    return pub.map (fun n => (n, iterT n)) ++ [("_tee_dataobject", teeDataT), 
       ← fnS "itertools" "tee" "iterable, n=, /" fun a => do
         let n ← match a[1]! with | .unbound => pure 2 | v => ssize v
         if n < 0 then valueError "n must be >= 0"

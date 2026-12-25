@@ -39,10 +39,25 @@ private opaque docField (text key : @& String) (sig : Bool) : String
 def docKey (c : Value) : BaseIO String := do
   let .cls r := c | return ""
   let cd ← rdCls r
-  let m := match (← rdDict cd.ns).getStr? "__module__" with | some (.str m) => m | _ => "builtins"
+  let m := match (← rdDict cd.ns).getStr? "__module__" with | some (.str m) => m | _ => if cd.name == "TypeAliasType" then "typing" else "builtins"
   return m ++ "." ++ cd.name
-def docOf (key : String) : Value := let d := docEntry key false; if d.isEmpty then .none else .str d
-def sigOf (key : String) : Value := let s := docEntry key true; if s.isEmpty then .none else .str s
+/-- `docs.py` writes one character for a text that is empty (3), and for what has none though the same name in a base has one (4). -/
+def docText (d : String) : Value := if d.isEmpty || d == "\x04" then .none else .str (if d == "\x03" then "" else d)
+def docOf (key : String) : Value := docText (docEntry key false)
+/-- The entry of a class: its key has a suffix when a function of the module has the same name. -/
+def classEntry (c : Value) (sig : Bool) : BaseIO String := do
+  let k ← docKey c
+  let own := k ++ " class"
+  return docEntry (if docEntry own false != "" || docEntry own true != "" then own else k) sig
+def docOfClass (c : Value) : BaseIO Value := return docText (← classEntry c false)
+/-- The text or the signature of a function of a class. A function that CPython does not have there, because its class inherits it, has those of the base. -/
+def docIn (c : Value) (name : String) (sig : Bool) : BaseIO String := do
+  let .cls r := c | return ""
+  for b in #[c] ++ ((← rdCls r).mro.filter (!isCls c ·)) do
+    let k := (← docKey b) ++ "." ++ name
+    let (d, s) := (docEntry k false, docEntry k true)
+    if !(d.isEmpty && s.isEmpty) then return if sig then s else d
+  return ""
 
 /-- Names found through the classes of an MRO, as `type.__dir__` collects them. -/
 partial def classDir (c : Value) (d : Dict) : M Dict := do
@@ -617,11 +632,11 @@ def initType : BaseIO Unit := do
     let cd ← rdCls (← cr v)
     if cd.builtin then
       if let some (.obj c ..) := (← rdDict cd.ns).getStr? "__doc__" then
-        if c.is lazyDocT then modDict cd.ns (·.setStr "__doc__" (docOf (← docKey v)))
+        if c.is lazyDocT then let d ← docOfClass v; modDict cd.ns (·.setStr "__doc__" d)
     return .mproxy (.dict cd.ns)
   reg lazyDocT "__get__" fun a _ => do
     let c := if (a[1]?.getD .none) matches .none then a[2]?.getD .none else typeOf a[1]!
-    return docOf (← docKey c)
+    docOfClass c
   regGet typeT "__doc__" (fun v => do
     if isCls v typeT then return docOf "builtins.type"
     match ← own "__doc__" v with
@@ -629,7 +644,7 @@ def initType : BaseIO Unit := do
       -- in the dictionary of `property`, `function`… it describes the instances
       | .desc .. => match v with
         | .cls r => do
-          let t ← if (← rdCls r).builtin then pure (docOf (← docKey v)) else pure .none
+          let t ← if (← rdCls r).builtin then docOfClass v else pure .none
           return if t matches .none then d else t
         | _ => return d
       | .obj c .. => match ← lookupMro c "__get__" with
@@ -666,7 +681,7 @@ def initType : BaseIO Unit := do
     put "__type_params__" v x)
   regGet typeT "__text_signature__" fun v => do
     if let some x ← (← nativeAttr.get) "__text_signature__" v then return x
-    if let .cls r := v then if (← rdCls r).builtin then return sigOf (← docKey v)
+    if let .cls r := v then if (← rdCls r).builtin then let s ← classEntry v true; return if s.isEmpty then .none else .str s
     -- a docstring may begin with a signature
     match ← own "__doc__" v with
     | some (.str d) =>
@@ -860,21 +875,21 @@ def initFuncs : BaseIO Unit := do
         | .cls _, _ => f.owner
         | _, _ => match s with | .none | .module _ => .none | s => typeOf s
       match o with | .none => return .str n | o => return .str ((← match o with | .cls r => (·.qualname) <$> rdCls r | o => clsName o) ++ "." ++ n)
-    let key (v : Value) : M String := do
+    let entry (v : Value) (sig : Bool) : M String := do
       let (n, _, f, s) ← nf v
       match f.owner, s with
-      | .cls _, _ => return (← docKey f.owner) ++ "." ++ n
-      | .str m, _ => return m ++ "." ++ n
-      | _, .none => return "builtins." ++ n
-      | _, s => return (← docKey (typeOf s)) ++ "." ++ n
+      | .cls _, _ => docIn f.owner n sig
+      | .str m, _ => return docEntry (m ++ "." ++ n) sig
+      | _, .none => return docEntry ("builtins." ++ n) sig
+      | _, s => docIn (typeOf s) n sig
     regGet t "__doc__" fun v => do
      let (n, _, f, _) ← nf v
      if f.cdef != 0 then return (← (← cdefDoc.get) n (f.cdef + 24)).1
-     match f.doc with | .unbound => return docOf (← key v) | d => return d
+     match f.doc with | .unbound => return docText (← entry v false) | d => return d
     regGet t "__text_signature__" fun v => do
      let (n, _, f, _) ← nf v
      if f.cdef != 0 then return (← (← cdefDoc.get) n (f.cdef + 24)).2
-     match f.sig with | .unbound => return sigOf (← key v) | s => return s
+     match f.sig with | .unbound => let s ← entry v true; return if s.isEmpty then .none else .str s | s => return s
   for t in [mdescT, wdescT, cdescT, mwrapT] do regGet t "__objclass__" fun v => return (← nf v).2.2.1.owner
   regGet biT "__module__" (fun v => return match (← nf v).2.2.1.owner with | .unbound | .cls _ => .none | m => m) (some fun v x => do
     let .bi _ 0 u := v | attrError "__module__"
@@ -883,7 +898,8 @@ def initFuncs : BaseIO Unit := do
     let (_, k, f, s) ← nf v
     if k == 0 && s matches .none then
       match f.owner with
-      | .str m => return ((← rdDict sysModules).getStr? m).getD .none
+      -- the module of C calls itself `decimal`
+      | .str m => return ((← rdDict sysModules).getStr? (if m == "decimal" then "_decimal" else m)).getD .none
       | o => return o
     return s
   regGet mwrapT "__self__" fun v => return (← nf v).2.2.2
@@ -921,7 +937,7 @@ def initFuncs : BaseIO Unit := do
       let d ← dd v
       if d.cdef != 0 then return (← (← cdefDoc.get) "" (d.cdef + (if t.is memberT then 32 else 24))).1
       match d.doc, d.owner with
-      | .none, .cls r => if (← rdCls r).builtin then return docOf ((← docKey d.owner) ++ "." ++ d.name) else return .none
+      | .none, .cls r => if (← rdCls r).builtin then return docText (← docIn d.owner d.name false) else return .none
       | x, _ => return x
     regGet t "__qualname__" fun v => do let d ← dd v; return .str s!"{← clsName d.owner}.{d.name}"
     let chk (v o : Value) : M DescData := do

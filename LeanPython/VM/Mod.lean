@@ -202,6 +202,13 @@ def asSsize (v : Value) : M Int := do
   if n > 0x7FFFFFFFFFFFFFFF || n < -0x8000000000000000 then raise "OverflowError" s!"cannot fit '{← typeName v}' into an index-sized integer"
   return n
 
+/-- `__reduce__` and `__reduce_ex__` that refuse. -/
+def cannotPickle (t : Value) : BaseIO Unit := do
+  for n in ["__reduce__", "__reduce_ex__"] do
+    regRaw t n fun a kw => do
+      if !kw.isEmpty then typeError s!"{← clsName t}.{n}() takes no keyword arguments"
+      typeError s!"cannot pickle '{← clsName (typeOf a[0]!)}' instances"
+
 /-- A capsule that no C code made: its name, and bytes that live as long as it does. It holds no pointer for `PyCapsule_GetPointer`. -/
 structure Cap where
   name : String

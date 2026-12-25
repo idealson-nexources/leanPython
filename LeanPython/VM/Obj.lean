@@ -273,7 +273,8 @@ def excFields : List (String × List String) :=
   [("StopIteration", ["value"]), ("SystemExit", ["code"]), ("ImportError", ["msg", "name", "path", "name_from"]), ("NameError", ["name"]), ("AttributeError", ["name", "obj"]),
    ("OSError", ["errno", "strerror", "filename", "filename2"]),
    ("SyntaxError", ["msg", "filename", "lineno", "offset", "text", "end_lineno", "end_offset", "print_file_and_line"]),
-   ("UnicodeError", ["encoding", "object", "start", "end", "reason"]), ("BaseExceptionGroup", ["message", "exceptions"])]
+   ("UnicodeDecodeError", ["encoding", "object", "start", "end", "reason"]), ("UnicodeEncodeError", ["encoding", "object", "start", "end", "reason"]),
+   ("UnicodeTranslateError", ["encoding", "object", "start", "end", "reason"]), ("BaseExceptionGroup", ["message", "exceptions"])]
 
 /-- An error by its number of Linux, for who compares it; programs see the number of their system. -/
 def linuxErr (n : Int) : Int :=
@@ -416,7 +417,7 @@ def excField (v : Value) (n : String) : BaseIO Value := return ((← excData? v)
 def setExcField (e : Value) (n : String) (v : Value) : BaseIO Unit := do
   if let .exc r := e.prim then modExc r fun d => { d with fields := d.fields.setStr n v }
 
-def fnV (name : String) (f : Fn) (kind : Nat := 0) : BaseIO Value := return .bi name kind (← mkU ({ fn := f } : NFn))
+def fnV (name : String) (f : Fn) (kind : Nat := 0) (owner : Value := .none) : BaseIO Value := return .bi name kind (← mkU ({ fn := f, owner } : NFn))
 
 /-- Least and greatest number of arguments of the special methods that CPython makes from the slots of a type. -/
 def slotCounts : Std.HashMap String (Nat × Nat) := Std.HashMap.ofList (
