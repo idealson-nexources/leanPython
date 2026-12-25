@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """servers.py OUT INTERPRETER CPYTHON [NAME ...]: servers that last. Each answers 100,000 requests, those of gevent 300,000 (REQUESTS: another number, for all), once run by each interpreter; the client is always run by CPython.
 
-8 clients at once, a new connection after 5 requests; 1 request in 100 makes the handler raise, 1 in 1000 is left without waiting for the answer. In 10 rounds: after each, gc.collect() in the server,
+8 clients at once, a new connection after 5 requests; 1 request in 100 makes the handler raise, 1 in 1000 is left without waiting for the answer,
+1 in 50 has 100 KB that a task holds when it is stopped (`late`: gevent's Timeout and kill, asyncio.timeout; the others just answer), 1 in 50 stops in the middle of its 100 KB (`cut`). In 10 rounds: after each, gc.collect() in the server,
 then its memory (VmRSS), threads and open files. At the end SIGTERM, and the status of the process. Compared: each answer (status, headers without Date and Server, body), the tracebacks of our exception,
 the status. OUT/NAME.{ours,cpython}: a line for each request; .err: what the server wrote. Environments in OUT, made at the first run.
 Written by servers.py itself:  servers.py serve NAME   (a server; prints its port and process)"""
@@ -19,6 +20,16 @@ def answer(kind, n, body):
     if kind == "big": return (b"%d," % n) * 8000
     if kind == "json": d = json.loads(body); d["sum"] = sum(d["list"]); d["text"] = d["text"].upper(); return json.dumps(d, sort_keys=True).encode()
     return f"{kind} {n} {len(body)} {n / 7:.6f} é".encode()
+
+
+async def later(kind, n, body):
+    import asyncio
+    async def hold(): data = bytes(bytearray(body)); await asyncio.sleep(9); return data
+    if kind == "late":
+        try:
+            async with asyncio.timeout(.005): await hold()
+        except TimeoutError: pass
+    return answer(kind, n, body)
 
 
 def path(p): _, kind, n = p.split("/"); return kind, int(n)
@@ -70,23 +81,29 @@ def serve(name):
         threads(S(("127.0.0.1", 0), H))
     elif name.startswith("gevent"):
         import gevent, gevent.server, gevent.pywsgi
+        def reply(kind, n, body):
+            def hold(): data = bytes(bytearray(body)); gevent.sleep(9); return data
+            if kind == "late" and n // 50 % 2: g = gevent.spawn(hold); gevent.sleep(0); g.kill()
+            elif kind == "late":
+                with gevent.Timeout(.005, False): hold()
+            return answer(kind, n, body)
         def stream(s, address):
-            with s.makefile("rwb") as f: talk(f)
+            with s.makefile("rwb") as f: talk(f, reply)
         def app(env, start):
-            b = answer(*path(env["PATH_INFO"]), env["wsgi.input"].read()); start("200 OK", [("Content-Length", str(len(b)))]); return [b]
+            b = reply(*path(env["PATH_INFO"]), env["wsgi.input"].read()); start("200 OK", [("Content-Length", str(len(b)))]); return [b]
         s = gevent.server.StreamServer(("127.0.0.1", 0), stream) if name == "gevent-stream" else gevent.pywsgi.WSGIServer(("127.0.0.1", 0), app, log=None)
         gevent.signal_handler(signal.SIGTERM, s.stop); s.start(); ready(s.server_port); s._stop_event.wait()
     elif name == "aiohttp":
         from aiohttp import web
         import logging; logging.basicConfig()
-        async def h(r): return web.Response(body=answer(r.match_info["kind"], int(r.match_info["n"]), await r.read()))
+        async def h(r): return web.Response(body=await later(r.match_info["kind"], int(r.match_info["n"]), await r.read()))
         a = web.Application(); a.router.add_post("/{kind}/{n}", h); s = socket.create_server(("127.0.0.1", 0), backlog=128); ready(s.getsockname()[1]); web.run_app(a, sock=s, print=None, access_log=None)
     else:
         import uvicorn
         async def app(scope, receive, send):
             b, more = b"", True
             while more: m = await receive(); b += m.get("body", b""); more = m.get("more_body", False)
-            b = answer(*path(scope["path"]), b)
+            b = await later(*path(scope["path"]), b)
             await send({"type": "http.response.start", "status": 200, "headers": [(b"content-length", b"%d" % len(b))]}); await send({"type": "http.response.body", "body": b})
         fast = name == "uvicorn-uvloop"; s = socket.create_server(("127.0.0.1", 0), backlog=128); ready(s.getsockname()[1])
         uvicorn.Server(uvicorn.Config(app, loop="uvloop" if fast else "asyncio", http="httptools" if fast else "h11", lifespan="off", log_level="error")).run(sockets=[s])
@@ -96,11 +113,11 @@ class Client:
     def __init__(self, port, lines, k): self.port, self.lines, self.k, self.s, self.made = port, lines, k, None, 0
     def close(self):
         if self.s: self.f.close(); self.s.close(); self.s = None
-    def ask(self, kind, n, body, leave=False):
+    def ask(self, kind, n, body, leave=False, cut=False):
         if not self.s:  # one source address after another: the ports of one would run out
             self.made += 1; self.s = socket.create_connection(("127.0.0.1", self.port), 60, (f"127.0.{self.k + 1}.{self.made % 200 + 1}", 0)); self.f = self.s.makefile("rb")
-        self.s.sendall((b"%s %d %d\n" % (kind.encode(), n, len(body)) if self.lines else b"POST /%s/%d HTTP/1.1\r\nHost: a\r\nContent-Length: %d\r\n\r\n" % (kind.encode(), n, len(body))) + body)
-        if leave: self.close(); return "left", b""
+        self.s.sendall((b"%s %d %d\n" % (kind.encode(), n, len(body)) if self.lines else b"POST /%s/%d HTTP/1.1\r\nHost: a\r\nContent-Length: %d\r\n\r\n" % (kind.encode(), n, len(body))) + (body[:len(body) // 2] if cut else body))
+        if leave or cut: self.close(); return "left", b""
         self.s.setsockopt(socket.IPPROTO_TCP, socket.TCP_QUICKACK, 1)  # else a server that sends head and body apart waits 40 ms for us
         first = self.f.readline()
         if not first: self.close(); return "closed", b""
@@ -119,10 +136,11 @@ def load(name, port, pid, total, out):
         c = clients[k]
         for n in range(a + k, b, 8):
             if len(bad) > 40: return
-            kind = "error" if n % 100 == 50 else "big" if n % 20 == 3 else "json" if n % 2 else "text"
+            kind = "error" if n % 100 == 50 else "late" if n % 50 == 27 else "cut" if n % 50 == 29 else "big" if n % 20 == 3 else "json" if n % 2 else "text"
             body = json.dumps({"n": n, "text": "abc é" * (n % 50), "list": list(range(n % 30))}).encode()
+            if kind in ("late", "cut"): body = b"x" * 100000
             if n // 8 % 5 == 0: c.close()
-            try: status, b_ = c.ask(kind, n, body, n % 1000 == 7)
+            try: status, b_ = c.ask(kind, n, body, n % 1000 == 7, kind == "cut")
             except (OSError, ValueError) as e: status, b_ = f"{type(e).__name__}: {e}", b""; bad.append(n); c.close()
             got[n] = f"{n} {kind} {status} {len(b_)} {zlib.crc32(b_):x}"
     states, step = [], total // 10
