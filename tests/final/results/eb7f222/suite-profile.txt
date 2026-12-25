@@ -1,0 +1,15 @@
+811f64dc32c0d616a46673330a20425f13f44212 2026-12-25 00:28:45 +0000 Trial of the profile (local, not to be pushed)
+22321c040786d8ecfe41f015b01835bdc4513d22485f56d461b431ae49edf89e
+Python 3.12.16 (tags/v3.12.16:2c2462a, Dec 24 2026, 20:00:14) [GCC 13.3.0]
+Ubuntu 24.04.5 LTS, 6.18.44-fc-v5705, 4 processors, 15Gi, Intel(R) Xeon(R) Processor @ 2.10GHz
+STOPPED: /home/user/pgolake is not clean: a result belongs to a commit
+== 00:28:46 embed (load 0.48)
+== 00:29:33 suite (load 0.83)
+== 00:43:40 end (load 2.32)
+The program is eb7f222 compiled with the profile of docs/next-speed.md, section 14; the commit named above is local to the trial.
+
+Compared with eb7f222 as it is built today (tests/final/two.py):
+test_math 108 s, 119 s
+   1 [79, 0, 1, 1] -> 0 [79, 0, 0, 1]
+   only in the first  test.test_math.MathTests.test_sumprod_stress: TooSlow: test too slow
+669 parts in both, 668 the same; seconds: 2540 and 2214

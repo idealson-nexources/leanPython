@@ -171,9 +171,9 @@ clang can read a profile, how often each part of the program ran, and use it to 
 
 Geometric means over the 64 programs. Time: processor time. The line in bold: `pairs.py`, 4 rounds, twice (0.856, 0.854; the program against itself: 0.997, 0.995). The others: whole passes in turn, less exact. Cache: simulated by callgrind (32 KB, 8 ways), since this machine has no hardware counters (`perf stat` gives none here); its count of wrong branches rises (1.12), but its model of a processor's prediction is crude and the time does not follow it. LTO and "order" were counted before LTO was repaired.
 
-- **Each program**: from 0.72 to 1.03; only `sort` is above 1.02 (1.05, then 1.03; its instructions: 1.00). The control has two to eight programs above 1.02 in each pass, so 2 % cannot be told from the error for one program.
+- **Each program**: from 0.72 to 1.03; only `sort` is above 1.02, and that is real: 1.05, 1.03, then 1.05 alone in 8 rounds beside a control at 1.00; its instructions are the same (1.00), the cause was not found. For other programs one pass does not tell 2 %: the control itself has two to eight above 1.02.
 - Start: no clear difference. Size: 66.7 MB for 64.4. Compiling the C: 156 s for 142.
-- CPython's suite with the profile: it runs as this is written.
+- CPython's whole suite with the profile (`tests/final/results/eb7f222/suite-profile.txt`): 668 of 669 parts as without it, and the last is better: `test_math` test_sumprod_stress, too slow for its limit before, now passes. No new failure, no crash. 2,214 s added up, for 2,540 and 2,272 in two passes without the profile: the machine moves that much. `tests/embed.sh` passes with a `libpython3.12.so` made of the same objects; its speed was not measured.
 
 ### What was needed
 
@@ -203,7 +203,7 @@ A function whose shape changed, or whose name did, is compiled without counts; t
 | Profile and code | time |
 | --- | --- |
 | made from the same code | 0.854 |
-| made on `85c881c`, code of `eb7f222` (5 files changed) | 0.868 (one program out of line, `datetime` 1.43, not seen again: not run again either) |
+| made on `85c881c`, code of `eb7f222` (5 files changed) | 0.868 (`datetime` 1.43 in it was the machine: 0.83 alone in 8 rounds) |
 | a day and a half apart: 113 files, 9,124 lines added, 2,859 removed (`04b827e`) | 0.929 of that code's own time |
 
 So the gain halves after some ten thousand lines: make it again before each version. The last line was measured the other way round, today's profile on the older code; 23,545 of its 29,371 names are there.
@@ -223,7 +223,7 @@ It needs `cc`, `curl`, `unzip`, `zstd`, and conda.anaconda.org. Two profiles of 
 
 About 1 % more, for a link of 110 s in place of 2. As such it does not link (`lp_early` in `Main.lean` is named only in assembly), and with `Main` alone left out, 517 functions of the C API vanish without a word: 12 conformance programs fail. The 25 files that hold assembly must be left out. Lean's own libraries come as machine code, so LTO cannot reach them, nor can the profile.
 
-Not tried: BOLT; a profile of `libpython3.12.so`; Odoo's server or leanSpec with the profile.
+Not tried: BOLT; the speed of `libpython3.12.so`; Odoo's server or leanSpec with the profile.
 
 ## How to measure
 All from the root of a clone, after `lake build`. `BIN=.lake/build/bin/leanPython`; `CPYTHON` names a CPython 3.12 built with PGO (`python3.12` if it is not set). `tests/speed/README.md` says what each needs.
