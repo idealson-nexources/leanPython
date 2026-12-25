@@ -1,0 +1,87 @@
+AttributeError: 'A' object has no attribute 'x'
+AttributeError: x
+1
+[2]
+[2]
+None
+AttributeError: 'A' object has no attribute 'x'
+None
+AttributeError: 'B' object has no attribute 'x'
+AttributeError: x
+1
+[2]
+[2]
+None
+AttributeError: 'B' object has no attribute 'x'
+None
+AttributeError: 'D' object has no attribute 'x'
+AttributeError: x
+1
+[2]
+[2]
+None
+AttributeError: 'D' object has no attribute 'x'
+None
+TypeError: descriptor 'x' for 'A' objects doesn't apply to a 'Thief' object
+TypeError: descriptor 'x' for 'A' objects doesn't apply to a 'Thief' object
+TypeError: descriptor 'x' for 'A' objects doesn't apply to a 'Thief' object
+TypeError: descriptor 'z' for 'B' objects doesn't apply to a 'Sub' object
+TypeError: descriptor 'z' for 'B' objects doesn't apply to a 'Sub' object
+b
+3
+property
+set 9
+property
+8
+property
+asked x
+setattr x 1
+asked x
+end 1 2
+end 2 3
+end 3 3
+end 4 3
+end 5 3
+end 6 3
+1 2 [('v', 0), ('w', 2)]
+2
+2
+1
+2
+1
+1
+0
+5
+4
+0
+1
+TypeError: object of type 'int' has no len()
+TypeError: object of type 'NoneType' has no len()
+ValueError: __len__() should return >= 0
+TypeError: 'str' object cannot be interpreted as an integer
+OverflowError: cannot fit 'int' into an index-sized integer
+True
+False
+True
+False
+True
+True
+True
+True
+TypeError: isinstance() arg 2 must be a type, a tuple of types, or a union
+TypeError: isinstance() arg 2 must be a type, a tuple of types, or a union
+True
+TypeError: isinstance() arg 2 must be a type, a tuple of types, or a union
+mine 0
+0
+[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 13, 25]
+[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 13, 25]
+265252859812191058636308480000000 [1, 1, 2, 6, 24, 120, 720, 5040, 40320]
+19900 True {'n': 9, 'v': [9]}
+102
+102
+102
+2 None
+TypeError: fact() missing 1 required positional argument: 'n'
+TypeError: fact() takes 1 positional argument but 2 were given
+6 7 8

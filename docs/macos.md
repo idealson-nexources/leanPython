@@ -63,7 +63,7 @@ On 25 December 2026, on an M1 Pro with macOS 27.3, against Homebrew's CPython 3.
 | `tests/embed.sh` with `libpython3.12.dylib` | same output as CPython |
 | `LIMIT=120 T=900 JOBS=6 ./test_cpython.sh` | 41,922 tests, 84 fail (0.2 %), 1,723 skipped, no crash; `tests/cpython/known.txt` has a reason for each (85 failed in the whole run; the last one, in `test_format`, was corrected after it, and the files that write numbers were run again) |
 | `lake test`, `./test_leanspec.sh`, `./test_leanspec_imports.sh` | pass (19 of 19; 105 pass, 15 expected failures) |
-| leanSpec's own tests | 2,792 pass, 29 fail: they want the native prover |
+| leanSpec's own tests | 2,792 pass, 29 fail: they want the native prover; with it, 2,821 pass |
 | `tests/packages/pip.sh` | the 10 native packages work, same output as CPython; `psycopg2` with a PostgreSQL 16 server (`PGDSN`) |
 
 35 of the 438 files give no result: they are for another system, or want a resource or a module that was not there. `long double` has 8 bytes on ARM64, hence

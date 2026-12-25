@@ -58,8 +58,6 @@ def frameDict (fr : Frame) : BaseIO U := do
     let u ← mkU Dict.empty
     fr.locals.modify (·.set! i (.dict u))
     return u
-/-- Is there an object for this frame? -/
-@[inline] def hasFrameObj (fr : @& Frame) : BaseIO Bool := return (← fr.locals.get)[fr.code.info.slotNames.size]?.getD .unbound matches .dict _
 def sameFrame (a b : Frame) : Bool := a.locals.ref.addr == b.locals.ref.addr
 
 /-- What stands for its generator in a frame that runs: the address of its state, which does not keep it alive. -/
@@ -801,7 +799,9 @@ def store (o : @& Value) (n : Nm) (v : Value) : M Unit := do
     let k ← clsKind cr
     if k &&& 4 != 0 then return ← setattr o n v
     let a ← mroStr cr n.h n.s
-    if let .desc _ r := a then if let some s := (← (r.ref DescData).get).set then return ← s o v
+    if let .desc _ r := a then
+      if ← slotPut o r v then return
+      if let some s := (← (r.ref DescData).get).set then return ← s o v
     if k &&& 2 == 0 then return ← setattr o n v
     match a with
     | .unbound | .func _ | .none | .int _ | .str _ | .bool _ | .tuple _ | .dict _ | .list _ | .bi .. =>
@@ -1828,6 +1828,11 @@ initialize stoppedHook : Cell (Frame → U → BaseIO Unit) ← mkCell fun _ _ =
 
 /-- Counts the calls of a code object that runs bytecode; gives the same code as a tree once that pays. -/
 initialize treeHook : Cell (Code → BaseIO (Option Code)) ← mkCell fun _ => pure none
+/-- Calls the C function that a function was given in the place of its code (`FuncData.vector`). -/
+initialize vectorHook : Cell (USize → Value → Array Value → Kw → M Value) ← mkCell fun _ _ _ _ => raise "NotImplementedError" "vectorcall"
+/-- Another code for this function. If a C function runs in its place, the short way of a call must not be taken. -/
+def FuncData.withCode (d : FuncData) (code : Code) : FuncData :=
+  { d with code := if d.vector == 0 then code else .mk { code.info with simple := false } code.body_ code.self }
 
 /-- Errors while a generator advances a construct unwind from `under`. -/
 @[inline] def guarded (fr : Frame) (under : List K) (x : M Next) : M Next := do
@@ -1870,7 +1875,20 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
     | _, _, _ => setPos p; binop op x y
   | .call p f args => do
     let f ← quick evalB fr f
-    callArgs fr f (Array.mkEmpty (args.size + 4)) args p
+    if let .bi _ 0 r := f then
+      -- `len(x)`, `isinstance(x, c)`: without an array for the arguments
+      if h : args.size = 1 then
+        if let some g := (← rdFn r).one then
+          let x ← quick evalB fr args[0]
+          setPos p
+          return ← if (← attending) || (← stackLow) then callV fr f #[x] else g x
+      else if h : args.size = 2 then
+        if let some g := (← rdFn r).two then
+          let x ← quick evalB fr args[0]
+          let y ← quick evalB fr args[1]
+          setPos p
+          return ← if (← attending) || (← stackLow) then callV fr f #[x, y] else g x y
+    callArgs fr f (← argArr f (args.size + 4)) args p
   | .meth p at_ o n args => do
     let o ← quick evalB fr o
     setPos at_
@@ -1879,11 +1897,11 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
     match o with
     | .obj .. => do match ← methStr o n.h n.s with
       | .unbound => callOther fr o n args p
-      | f => callArgs fr f ((Array.mkEmpty (args.size + 5)).push o) args p
+      | f => callArgs fr f ((← argArr f (args.size + 5)).push o) args p
     | .super (.cls c) s@(.obj (.cls r) _ _) =>
       if n.h == classH then callOther fr o n args p else
       match ← mroStrAfter r c n.h n.s with
-      | f@(.func _) => callArgs fr f ((Array.mkEmpty (args.size + 5)).push s) args p
+      | f@(.func _) => callArgs fr f ((← argArr f (args.size + 5)).push s) args p
       | _ => callOther fr o n args p
     | .cls _ | .module _ | .func _ | .super .. | .cell _ => callOther fr o n args p
     | .list r =>
@@ -1978,7 +1996,7 @@ partial def callOther (fr : @& Frame) (o : Value) (n : Nm) (args : @& Array E) (
   -- an object that nothing else holds ends before the arguments are evaluated
   letGo o
   if ← attending then (← attendHook.get)
-  callArgs fr f (Array.mkEmpty (args.size + 4)) args p
+  callArgs fr f (← argArr f (args.size + 4)) args p
 
 /-- Call without keyword arguments. -/
 partial def callV (fr : @& Frame) (f : Value) (a : Array Value) : M Value := do
@@ -2577,8 +2595,10 @@ partial def execFrom (fr : @& Frame) (b : @& Block) (i : Nat) : M Flow := do
   let .mk ss lines _ := b
   if h : i < ss.size then
     let p := lines[i]!
-    setPos p
     if ← attending then
+      -- what the statement before this one released ends at its line
+      runPending
+      setPos p
       match ← attendBlock fr b p with
       | .jump 0 =>
         let f ← try execB fr ss[i] catch e => match ← jumpOf fr e with
@@ -2586,7 +2606,7 @@ partial def execFrom (fr : @& Frame) (b : @& Block) (i : Nat) : M Flow := do
           | none => throw e
         step b f i
       | f => return f
-    else match ← execB fr ss[i] with
+    else setPos p; match ← execB fr ss[i] with
       | .next => if i + 1 < ss.size then execFrom fr b (i + 1) else return .next
       | .jump l => jumpIn fr b l
       | f => return f
@@ -3120,17 +3140,17 @@ partial def runBody (fr : @& Frame) : M Value := do
   let d ← depth.get
   if d ≥ (← recLimit.get) then goOn; raise "RecursionError" "maximum recursion depth exceeded" else
   setPosPrim depth.ref (d + 1)
-  curFrame.set (some fr)
+  enterFrame curFrame.ref fr
   (bodyValue fr).cases (err := bodyError fr d) fun v => do
     setPosPrim depth.ref d
     if ← hasFrameObj fr then
       markPos fr (← curPos.get)
       setPos fr.callPos
-      curFrame.set fr.back
+      leaveFrame curFrame.ref fr
       goOn
       return v
     setPos fr.callPos
-    curFrame.set fr.back
+    leaveFrame curFrame.ref fr
     return v
 
 /-- `runBody` for code that may have events of its own, or be called by such code. -/
@@ -3144,11 +3164,33 @@ partial def runSeen (fr : @& Frame) : M Value := do
 
 partial def bodyValue (fr : @& Frame) : M Value := do
   if ← tracing.get then bodyTraced fr else
-  let v ← match ← execFrom fr fr.code.body 0 with
-    | .ret v => pure v
-    | _ => pure .none
+  let v ← bodyFrom fr fr.code.body 0
+  if ← attending then bodyLast fr v else return v
+
+/-- What the last statement of a body released ends while the function is still there, as in CPython; its variables do so once it is left. -/
+@[noinline] partial def bodyLast (fr : @& Frame) (v : Value) : M Value := do
+  runPending
   if ← tracing.get then traceLeave fr v
   return v
+
+/-- What the statements of a body return, from the `i`th on: `execFrom`, without an object for the value of a `return` that stands in no other statement. -/
+partial def bodyFrom (fr : @& Frame) (b : @& Block) (i : Nat) : M Value := do
+  let .mk ss lines _ := b
+  if h : i < ss.size then
+    if ← attending then valueOf (← execFrom fr b i) else
+    setPos lines[i]!
+    match ss[i] with
+    | .ret e =>
+      let v ← quick evalB fr e
+      if ← attending then attendOf v
+      return v
+    | s => match ← execB fr s with
+      | .next => bodyFrom fr b (i + 1)
+      | .jump l => valueOf (← jumpIn fr b l)
+      | f => valueOf f
+  else return .none
+where
+  @[inline] valueOf (f : Flow) : M Value := match f with | .ret v => return v | _ => return .none
 
 partial def bodyTraced (fr : @& Frame) : M Value := do
   let l := max 1 fr.code.info.line
@@ -3187,26 +3229,21 @@ partial def originOfCall : BaseIO Value := do
 
 partial def callFunc (r : U) (args : Array Value) (kw : Kw) : M Value := callFuncB r args kw
 partial def callFuncB (r : U) (args : Array Value) (kw : Kw) : M Value := do
-  let fd ← (r.ref FuncData).get
-  let i := fd.code.info
-  -- the usual call: positional arguments only, as many as there are parameters
-  if !(i.simple && !i.coded && !i.tracer && args.size == i.npos && kw.isEmpty && i.kind == .plain && !i.useNs) then callFuncS r fd args kw else
-  if ← isSeen fd.code then callFuncS r fd args kw else
-  let locals ← mkCell (padArr args (i.slotNames.size + 2))
-  let back ← curFrame.get
-  let callPos ← curPos.get
-  let fr : Frame := { locals, globals := fd.globals, ns := none, code := fd.code, back, callPos, builtins := fd.builtins }
-  finished fr (← runBody fr)
+  if ← usualCall r args kw tracing.ref Mon.watching.ref then
+    let fr ← openFrame r args curFrame.ref curPos.ref
+    finished fr (← runBody fr)
+  else callFuncS r (← (r.ref FuncData).get) args kw
 
 partial def callFuncS (r : U) (fd : FuncData) (args : Array Value) (kw : Kw) : M Value := do
+  if fd.vector != 0 then return ← (← vectorHook.get) fd.vector (.func r) args kw
   let seen ← isSeen fd.code
   let told ← if seen then isTold fd.code else pure false
   let fd ← if fd.code.info.tracer || told then pure { fd with code := ← traced fd.code } else pure fd
   let i := fd.code.info
   if i.coded && !i.tracer && !told then if !(← readsOdd fd.globals) then
     if let some code ← (← treeHook.get) fd.code then
-      (r.ref FuncData).modify ({ · with code })
-      return ← callFunc r args kw
+      (r.ref FuncData).modify (·.withCode code)
+      return ← callFuncS r { fd with code } args kw
   let locals ← if i.simple && args.size == i.npos && kw.isEmpty then pure (padArr args (i.slotNames.size + 2))
     else do mkLocals i (← bindArgs fd args kw) fd.caps
   let locals ← mkCell locals
@@ -4021,7 +4058,20 @@ initialize warned : Cell (ByThread Unit) ← mkCell #[]
 def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry comments : Bool := false) (version : Int := 12) : M (List Syn.Stmt ⊕ Syn.Expr) := do
   let src := if hasChar src '\r' then (src.replace "\r\n" "\n").replace "\r" "\n" else src
   let names := !((← rdDict sysModules).getStr? "unicodedata").any (· matches .none)
-  let (toks, warns, ignores) := Syn.tokenize src { (← Syn.uniFns.get) with digits := ← maxDigits.get, names } (nl := mode == .exec) (comments := comments)
+  -- a program may have put a function of its own there
+  let own ← match (← rdDict sysModules).getStr? "unicodedata" with
+    | some (.module d) => pure (((← rdDict d).getStr? "normalize").getD .none)
+    | _ => pure .none
+  let asIs := own matches .none | .bi ..
+  let fns ← Syn.uniFns.get
+  let fns := if asIs then fns else { fns with nfkc := id }
+  let renamed := Syn.renameM (m := M) fun s => do
+    if isAsciiS s then return s
+    match (← call own #[.str "NFKC", .str s]).prim with
+    | .str s => return s
+    | r => typeError s!"unicodedata.normalize() must return a string, not {← typeName r}"
+  let (toks, warns, ignores) := Syn.tokenize src { fns with digits := ← maxDigits.get, names } (nl := mode == .exec) (comments := comments)
+  let toks ← if asIs || isAsciiS src then pure toks else renamed toks
   let toks := if version < 7 then Syn.oldAsync toks else toks
   let toks ← flufl toks src file barry
   if (mode matches .eval | .single) && !incomplete then

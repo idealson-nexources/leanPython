@@ -624,7 +624,13 @@ structure Nm where
   s : String
   h : UInt64
   deriving Inhabited
-def Nm.of (s : String) : Nm := ⟨s, hashStr s⟩
+-- The names met last, by their hash: 65,536 places, whose texts are kept. All occurrences of a name are then one text in memory, and are compared by their address.
+@[extern c inline "({ static lean_object* tab_[65536]; lean_object* s_ = #1; uint64_t h_ = #2; if (lean_string_size(s_) <= 65) { lean_object** p_ = &tab_[(h_ ^ (h_ >> 16) ^ (h_ >> 32)) & 65535]; lean_object* o_ = *p_; \
+  if (o_ != s_) { if (o_ && lean_string_eq(o_, s_)) { lean_inc(o_); lean_dec(s_); s_ = o_; } else { lean_inc(s_); *p_ = s_; if (o_) lean_dec(o_); } } } s_; })"]
+private opaque sharePrim (s : String) (h : UInt64) : String
+/-- The same text, as the one object that stands for this name if it is not long. In one place only: the table is a static variable of this expression. -/
+@[noinline] def shareText (s : String) (h : UInt64) : String := sharePrim s h
+def Nm.of (s : String) : Nm := let h := hashStr s; ⟨shareText s h, h⟩
 instance : Coe Nm String := ⟨Nm.s⟩
 instance : Coe String Nm := ⟨Nm.of⟩
 instance : BEq Nm := ⟨fun a b => a.s == b.s⟩
@@ -926,9 +932,16 @@ private opaque strAtPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO USize
   match ← askAt d n with
   | some i => (d.ref Dict).modify (·.setAt i v)
   | none => (d.ref Dict).modify (·.push n.h (.str n.s) v)
+-- The value of a name that is there, in place if nothing else has the dict, its entries or this one, and C does not look at it; else like `strAtPrim`.
+@[extern c inline "({ extern size_t lp_find_str(size_t, uint64_t, size_t); lean_object* c_ = (lean_object*)#1; lean_object* d_ = ((lean_ref_object*)c_)->m_value; size_t r_ = lean_is_scalar(d_) ? (size_t)-1 : lp_find_str((size_t)d_, #2, (size_t)#3); \
+  if (r_ < (size_t)-2 && !(c_->m_other & 131)) { lean_object* es_ = lean_ctor_get(d_, 0); lean_object* e_ = lean_array_get_core(es_, r_); if (lean_is_exclusive(d_) && lean_is_exclusive(es_) && lean_is_exclusive(e_)) { \
+    lean_object* o_ = lean_ctor_get(e_, 1); if (c_->m_other & 8) c_->m_other ^= 24; lean_inc(#4); lean_ctor_set(e_, 1, #4); lean_dec(o_); r_ = (size_t)-3; } } r_; })"]
+private opaque putAtPrim (d : @& U) (h : UInt64) (s : @& String) (v : @& Value) : BaseIO USize
+@[noinline] private def putAt (d : @& U) (h : UInt64) (s : @& String) (v : @& Value) : BaseIO USize := putAtPrim d h s v
 def putStr (d : U) (n : Nm) (v : Value) : M Unit := do
-  .withNum (strAtPrim d n.h n.s) fun i => do
-  if i < Dict.unsure then (d.ref Dict).modify (·.setAt i.toNat v)
+  .withNum (putAt d n.h n.s v) fun i => do
+  if i == (0 : USize) - 3 then return
+  else if i < Dict.unsure then (d.ref Dict).modify (·.setAt i.toNat v)
   else if i == Dict.nowhere then (d.ref Dict).modify (·.push n.h (.str n.s) v) else putRare d n v
 /-- Take a name out; tells if it was there. -/
 def dropStr (d : U) (n : Nm) : M Bool := do
@@ -1284,6 +1297,8 @@ structure DescData where
   /-- `unbound` deletes. -/
   set : Option (Value → Value → M Unit) := none
   doc : Value := .none
+  /-- Of a name in `__slots__` (`mkMember`): its place in `Dict.slots`, plus 1. Read by `attrPrim` and `slotPutPrim`, as the field 5. -/
+  slot : Nat := 0
   /-- Address of the `PyMemberDef` or `PyGetSetDef` of C. -/
   cdef : USize := 0
 instance : Inhabited DescData := ⟨{ name := "", owner := .none }⟩
@@ -1298,6 +1313,9 @@ structure NFn where
   /-- Of functions of extension modules: `__text_signature__`, first argument, address of the `PyMethodDef`. -/
   sig : Value := .unbound
   self : Value := .unbound
+  /-- The same for a call with one argument, or two, and nothing else: no array is made. -/
+  one : Option (Value → M Value) := none
+  two : Option (Value → Value → M Value) := none
   cdef : USize := 0
 instance : Inhabited NFn := ⟨{ fn := fun _ _ => pure .none }⟩
 
@@ -1309,6 +1327,8 @@ example : (Value.obj .none (Classical.choice inferInstance) .none).ctorIdx = 21 
 example : (Value.cls (Classical.choice inferInstance)).ctorIdx = 20 := rfl
 example : (Value.cell (Classical.choice inferInstance)).ctorIdx = 25 := rfl
 example : Value.unbound.ctorIdx = 0 := rfl
+example : Value.none.ctorIdx = 2 := rfl
+example : (Value.desc true (Classical.choice inferInstance)).ctorIdx = 34 := rfl
 example : Value.dummy.ctorIdx = 1 := rfl
 example : (Value.owned (Classical.choice inferInstance) .none).ctorIdx = 36 := rfl
 
@@ -1370,7 +1390,7 @@ example : (Value.bool true).ctorIdx = 3 := rfl
 -- of the dict lives as long as the class it was found for lives and has the same MRO, and a line is right as long as no name is added to a class before that place.
 -- `Dict.push` calls `clsGrew` for the dicts of classes, and so does, before anything else runs, whoever makes a class, sets an MRO or gives a class another dict;
 -- nothing that was remembered counts after that. The array of the MRO is compared all the same: a line that outlives its class would read freed memory.
--- Operations: 0 what an instance has in its own dictionary, 1 a function of its class, 2 what a class has, 3 what it has after the class at the address `d`, 4 `clsGrew`.
+-- Operations: 0 what an instance has in its own dictionary, or in a slot, 1 a function of its class, 2 what a class has, 3 what it has after the class at the address `d`, 4 `clsGrew`.
 -- When a key must be asked (`Dict.unsure`), 0 and 1 find nothing, 2 asks, and 3 answers `dummy`.
 @[extern c inline "({ typedef struct { lean_object *c_, *m_, *s_, *k_, *n_; size_t d_; uint64_t h_; uint32_t e_, p_; } mro_line_; static mro_line_ tab_[4096] __attribute__((aligned(64))); static uint32_t epoch_ = 1; \
   lean_object* o_ = (lean_object*)#2; size_t after_ = #3; uint64_t h_ = #4; lean_object* S_ = (lean_object*)#5; uint8_t op_ = #6; lean_object* v_ = lean_box(0); lean_object* cell_ = 0; \
@@ -1394,7 +1414,11 @@ example : (Value.bool true).ctorIdx = 3 := rfl
       if (p_ != (size_t)-1) a_ = lean_ctor_get(lean_array_get_core(es_, p_), 1); break; } \
     if (lean_ctor_get(k_, 0) == S_ || lean_string_eq(lean_ctor_get(k_, 0), S_)) { a_ = lean_ctor_get(e_, 1); at_ = u_; key_ = k_; pos_ = (uint32_t)p_; break; } } } \
   if (plain_) { t_->c_ = cell_; t_->m_ = mro_; t_->s_ = at_; t_->k_ = key_; t_->n_ = S_; t_->d_ = after_; t_->h_ = h_; t_->e_ = epoch_; t_->p_ = pos_; } } \
-  if (op_ >= 2) { if (a_) v_ = a_; } else { \
+  if (op_ >= 2) { if (a_) v_ = a_; } else if (!op_ && a_ && !lean_is_scalar(a_) && lean_ptr_tag(a_) == 34) { \
+  lean_object* q_ = ((lean_ref_object*)lean_ctor_get(a_, 0))->m_value; size_t i_ = lean_unbox(lean_ctor_get(q_, 5)); lean_object* pr_ = lean_ctor_get(o_, 2); \
+  if (i_ && (lean_is_scalar(pr_) || lean_ptr_tag(pr_) != 36)) { lean_object* w_ = lean_ctor_get(q_, 1); int y_ = !lean_is_scalar(w_) && lean_ptr_tag(w_) == 20; if (y_ && lean_ctor_get(w_, 0) != cell_) { y_ = 0; \
+    lean_object* mr_ = lean_ctor_get(((lean_ref_object*)cell_)->m_value, 3); for (size_t j_ = lean_array_size(mr_); j_-- > 0 && !y_;) { lean_object* t_ = lean_array_get_core(mr_, j_); y_ = !lean_is_scalar(t_) && lean_ctor_get(t_, 0) == lean_ctor_get(w_, 0); } } \
+  if (y_) { lean_object* d_ = ((lean_ref_object*)lean_ctor_get(o_, 1))->m_value; if (!lean_is_scalar(d_)) { lean_object* sl_ = lean_ctor_get(d_, 3); if (i_ <= lean_array_size(sl_)) v_ = lean_array_get_core(sl_, i_ - 1); } } } } else { \
   int fn_ = a_ && !lean_is_scalar(a_) && (lean_ptr_tag(a_) == 22 || (lean_ptr_tag(a_) == 23 && (lean_ctor_get(a_, 1) == lean_box(1) || lean_ctor_get(a_, 1) == lean_box(2)))); \
   if (op_ ? fn_ : (!a_ || lean_is_scalar(a_) || fn_ || lean_ptr_tag(a_) <= 17)) { lean_object* w_ = 0; int ok_ = 1; \
   if (f_[5]) { lean_object* d_ = ((lean_ref_object*)lean_ctor_get(o_, 1))->m_value; if (!lean_is_scalar(lean_ctor_get(d_, 4))) ok_ = 0; else { lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_sarray_size(ix_) / 4, m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); \
@@ -1432,10 +1456,39 @@ def ownStr (o : @& Value) (h : UInt64) (s : @& String) : BaseIO Value := attrOp 
 /-- The function in the class of an instance that `s` names, if the instance has nothing by that name; `unbound` for all others. -/
 def methStr (o : @& Value) (h : UInt64) (s : @& String) : BaseIO Value := attrOp o 0 h s 1
 
+-- The value of a slot, in place if nothing else has the slots of this instance and the first one was set already.
+@[extern c inline "({ lean_object* o_ = #1; lean_object* q_ = ((lean_ref_object*)#2)->m_value; size_t i_ = lean_unbox(lean_ctor_get(q_, 5)); uint8_t r_ = 0; \
+  if (i_ && !lean_is_scalar(o_) && lean_ptr_tag(o_) == 21) { lean_object* k_ = lean_ctor_get(o_, 0); lean_object* pr_ = lean_ctor_get(o_, 2); if (!lean_is_scalar(k_) && lean_ptr_tag(k_) == 20 && (lean_is_scalar(pr_) || lean_ptr_tag(pr_) != 36)) { \
+  k_ = lean_ctor_get(k_, 0); lean_object* w_ = lean_ctor_get(q_, 1); int y_ = !lean_is_scalar(w_) && lean_ptr_tag(w_) == 20; if (y_ && lean_ctor_get(w_, 0) != k_) { y_ = 0; \
+    lean_object* mr_ = lean_ctor_get(((lean_ref_object*)k_)->m_value, 3); for (size_t j_ = lean_array_size(mr_); j_-- > 0 && !y_;) { lean_object* t_ = lean_array_get_core(mr_, j_); y_ = !lean_is_scalar(t_) && lean_ctor_get(t_, 0) == lean_ctor_get(w_, 0); } } \
+  lean_object* c_ = lean_ctor_get(o_, 1); lean_object* d_ = ((lean_ref_object*)c_)->m_value; if (y_ && !(c_->m_other & 131) && !lean_is_scalar(d_) && lean_is_exclusive(d_)) { \
+    lean_object* sl_ = lean_ctor_get(d_, 3); if (i_ <= lean_array_size(sl_) && lean_is_exclusive(sl_)) { lean_object* b_ = lean_array_get_core(sl_, i_ - 1); if (c_->m_other & 8) c_->m_other ^= 24; \
+      lean_inc(#3); lean_to_array(sl_)->m_data[i_ - 1] = #3; lean_dec(b_); r_ = 1; } } } } r_; })"]
+private opaque slotPutPrim (o : @& Value) (r : @& U) (v : @& Value) : BaseIO Bool
+/-- Set the slot that the descriptor `r` stands for, the usual way; tells if it did. -/
+@[noinline] def slotPut (o : @& Value) (r : @& U) (v : @& Value) : BaseIO Bool := slotPutPrim o r v
+
 @[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; uint8_t* p_ = (uint8_t*)(lean_ctor_obj_cptr(d_) + lean_ctor_num_objs(d_)); (uint8_t)(p_[2] | (p_[5] << 1) | (p_[3] << 2)); })"]
 private opaque clsKindPrim (c : @& U) : BaseIO UInt8
 /-- 1 if a class has a `__getattribute__` of its own, plus 2 if its instances have a `__dict__`, plus 4 for a `__setattr__`. -/
 @[noinline] def clsKind (c : @& U) : BaseIO UInt8 := clsKindPrim c
+
+-- Blocks of memory that calls use again: a call needs four, which would otherwise go to the allocator and come back. `lp_pool_`: for each of three sizes the first free
+-- block, which begins with the address of the next one, and how many there are (64 at most). Sizes: 16 bytes (a cell, a `some`), a `Frame`, an array for 13 values.
+-- Whoever holds the turn has them for itself. To the collector they look like free blocks: a word that is an address, never the header of an object.
+@[extern c inline "({\n%:ifdef __APPLE__\n__asm__(\".comm _lp_pool_,64,4\");\n%:else\n__asm__(\".comm lp_pool_,64,16\");\n%:endif\n lean_box(0); })"]
+private opaque definePool (u : Unit) : BaseIO Unit
+@[noinline] private def initPool : BaseIO Unit := definePool ()
+initialize initPool
+
+/-- An empty array for the arguments of a call of `f`, with room for `n` values; if `f` is written in Python, for all its variables too. In `FuncData` the code is the
+field 0, in `Code` its `CodeInfo` is, where `slotNames` is the field 10. -/
+@[extern c inline "({ extern void* lp_pool_[8]; lean_object* f_ = #1; size_t c_ = lean_unbox(#2); lean_object* r_; if (!lean_is_scalar(f_) && lean_ptr_tag(f_) == 22) { \
+  size_t m_ = lean_array_size(lean_ctor_get(lean_ctor_get(lean_ctor_get(((lean_ref_object*)lean_ctor_get(f_, 0))->m_value, 0), 0), 10)) + 2; if (m_ > c_) c_ = m_; if (c_ < 13) c_ = 13; } \
+  if (c_ == 13 && lp_pool_[4]) { r_ = (lean_object*)lp_pool_[4]; lp_pool_[4] = *(void**)r_; lp_pool_[5] = (void*)((size_t)lp_pool_[5] - 1); r_->m_cs_sz = 128; lean_set_st_header(r_, LeanArray, 0); \
+    lean_to_array(r_)->m_size = 0; lean_to_array(r_)->m_capacity = 13; } else r_ = lean_alloc_array(0, c_); r_; })"]
+private opaque argArrPrim (f : @& Value) (n : @& Nat) : BaseIO (Array Value)
+@[noinline] def argArr (f : @& Value) (n : @& Nat) : BaseIO (Array Value) := argArrPrim f n
 
 -- writes: an array that nothing else has
 @[extern c inline "({ lean_object* a_ = #1; size_t n_ = lean_unbox(#2), s_ = lean_array_size(a_); if (s_ < n_) { if (!lean_is_exclusive(a_) || lean_array_capacity(a_) < n_) { lean_object* r_ = lean_mk_empty_array_with_capacity(#2); size_t k_ = 0; if (lean_is_exclusive(a_)) { for (; k_ < s_; k_++) lean_to_array(r_)->m_data[k_] = lean_to_array(a_)->m_data[k_]; lean_to_array(a_)->m_size = 0; } else for (; k_ < s_; k_++) { lean_object* e_ = lean_array_get_core(a_, k_); lean_inc(e_); lean_to_array(r_)->m_data[k_] = e_; } lean_dec(a_); a_ = r_; } for (size_t k_ = s_; k_ < n_; k_++) lean_to_array(a_)->m_data[k_] = lean_box(0); lean_to_array(a_)->m_size = n_; } a_; })"]

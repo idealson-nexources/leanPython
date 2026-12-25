@@ -50,8 +50,9 @@ class A:
     def __del__(self): print(sys._getframe(1).f_code.co_name)
 def f():
     a = A()
+    yield 1
     a = None
-f()
+list(f())
 ```
 
 ```text
@@ -59,7 +60,7 @@ CPython: f
 here:    <module>
 ```
 
-What the last statement of a function released is finalized once the function is left, so a `ResourceWarning` names the line of the caller. A correction was written and withdrawn: `docs/language.md`, "What remains", point 4, says why.
+What the last statement of a generator released is finalized once the generator is left, so a `ResourceWarning` names the line of the caller. A function does as in CPython. What was tried: `docs/language.md`, "What remains", point 3.
 
 ```python
 import weakref
@@ -206,8 +207,7 @@ A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.le
 
 | Subject | What happens | Where |
 |---|---|---|
-| PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`) | refused; `torch.compile` and debuggers use it | `docs/language.md`, point 6 |
-| `PyFunction_SetVectorcall` | `NotImplementedError` | `Capi/Frame.lean` |
+| PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`) | refused; `torch.compile` and debuggers use it | `docs/language.md`, point 4 |
 | `pyexpat.expat_CAPI` | absent (1.6) | `Lib/Expat.lean` |
 | `_PyObject_GenericGetAttrWithDict` with a dict of the caller and `suppress` | an `AttributeError` raised by the `__get__` of a descriptor comes out; CPython forgets it and returns NULL without an exception | `genericGetAttrWithDict`, `Capi/TypeApi.lean` |
 | An instance of a type of C whose `tp_alloc` fails | the exception is written to the standard error, and the instance is made without its block of C; CPython raises | `Capi/Type.lean`, where the block of a new instance is made |
@@ -335,22 +335,17 @@ here:    OverflowError too many digits in integer / OverflowError too many digit
 ### 3.7 The rest of the tests that name an exact object
 
 ```python
-import ast, subprocess, sys
-t = (1, "x"); m = ast.fix_missing_locations(ast.Expression(ast.Constant(t)))
-print("constant of a tree:", eval(compile(m, "f", "eval")) is t)
-import unicodedata
-unicodedata.normalize = lambda *a: "%"
-print("normalize:", ast.parse("\u03d5 = 1").body[0].targets[0].id)
+import subprocess, sys
 p = "a = b'abc'; b = (b'abc', 1); print(a is b[0])"
 print("bytes:", subprocess.run([sys.executable, "-X", "adaptive", "-c", p], capture_output=True, text=True).stdout.strip())
 ```
 
 ```text
-CPython: constant of a tree: True / normalize: % / bytes: True
-here:    constant of a tree: False / normalize: φ / bytes: False
+CPython: bytes: True
+here:    bytes: False
 ```
 
-The tree and `normalize`: `docs/language.md`, point 2. `bytes` with `-X adaptive`: point 7.
+`docs/language.md`, point 5.
 
 ### 3.8 Texts of errors
 
@@ -529,9 +524,9 @@ What a statement of several lines makes is counted at its first line. `perf` wou
 - A function that already runs when `sys.settrace` is called by another function gets no `opcode` event (`test_sys_settrace`, `test_09`): `docs/language.md`, point 1.
 - Interpreters of one process share one lock: they never run Python code at the same time, also when they ask for their own (`Lib/Thread.lean`, `Lib/Interps.lean`).
 - Conversions between integers and text never call `_pylong`.
-- A collection that begins while a traced generator is resumed sees its frame (`test_frame`, `test_sneaky_frame_object`): `docs/language.md`, point 3.
+- After `gc.set_threshold(1, 0, 0)` a collection does not begin at the very next object (`test_frame`, `test_sneaky_frame_object`): `docs/language.md`, point 2.
 - `nis`, `_testcapi`, `_testinternalcapi` in part and `_xxtestfuzz` are absent.
-- An object that its finalizer brought back, whose class has no room for a mark, is not finalized a second time; the parts of a cycle are emptied in another order.
+- The parts of a cycle are emptied in another order.
 
 ## 5. No longer different
 

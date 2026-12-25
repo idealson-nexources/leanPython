@@ -718,6 +718,18 @@ def oldAsync (toks : Array Tok) : Array Tok := Id.run do
     else out := out.push t
   return out
 
+/-- Change the identifiers, those within f-strings too. -/
+partial def renameM {m : Type → Type} [Monad m] [Inhabited (m (Array Tok))] [Inhabited (m FPart)] (f : String → m String) (toks : Array Tok) : m (Array Tok) :=
+  toks.mapM fun (t, p) => do
+    match t with
+    | .name n => return (.name (← f n), p)
+    | .fstr parts => return (.fstr (← parts.mapM part), p)
+    | _ => return (t, p)
+where
+  part : FPart → m FPart
+    | .expr toks dbg conv spec p => return .expr (← renameM f toks) dbg conv (← spec.mapM fun (ps, q) => return (← ps.mapM part, q)) p
+    | x => return x
+
 /-- Tokens of a source text, and the `# type: ignore` comments. An error becomes a final `bad` token, met only if parsing gets that far. -/
 def tokenize (src : String) (u : UniFns) (nl : Bool := true) (comments : Bool := false) : Array Tok × Array Err × Array (Nat × String) :=
   let b := src.toUTF8
