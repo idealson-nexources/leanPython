@@ -1,0 +1,22 @@
+missing (1, '<b>')
+getitem A
+never NameError name 'never' is not defined
+locals (1, 2)
+locals, no name NameError name 'b' is not defined
+builtins <a>
+function ('<there>', 5)
+alias <class 'int'>
+generic alias (dict[T, int], <class 'int'>)
+bound <class 'int'>
+constraints (<class 'int'>, <class 'str'>)
+no such name NameError name 'nowhere' is not defined
+given later from the class
+attributes 1
+replaced (3, 1)
+replaced, no name NameError name 'y' is not defined
+replaced, no name NameError name 'y' is not defined
+attributes of a subclass (1, (1, '<w>'))
+no attribute AttributeError 'O' object has no attribute 'w'
+function (1, (1, '<m>'), 'Missing')
+module 1
+gone 50 (7, '<j>')

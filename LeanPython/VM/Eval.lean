@@ -541,8 +541,8 @@ def traceStop (fr : Frame) (it v : Value) (sent : Bool) : M Unit := do
 -- ============================================================
 
 /-- Was some mapping that looks names up in its own way given as globals or builtins? The `Dict` that stands for it in frames knows it, in the cell of its
-`fwd`, which means nothing else there: a dict with two slots, `true` and the mapping; or `false` and, for a dict of a subclass, the same object
-around `None`, for it holds this very dict. A table here would keep both for ever. -/
+`fwd`: a dict with three slots, `dummy`, which no other dict that a `fwd` leads to has there, `true` and the mapping; or `false` and, for a dict of a
+subclass, the same object around `None`, for it holds this very dict. A table here would keep both for ever. -/
 initialize oddSeen : Cell Bool ← mkCell false
 /-- Does the class of a dict change how items are read? -/
 def isOdd (v : Value) (missing : Bool) : BaseIO Bool := do
@@ -552,9 +552,11 @@ def isOdd (v : Value) (missing : Bool) : BaseIO Bool := do
 /-- The mapping that `d` stands for, if there is one. -/
 def oddOf (d : U) : BaseIO Value := do
   let some w := (← rdDict d).fwd | return .unbound
+  -- the dict of a class: what it leads to is no dict
+  if w.addr == Dict.ofClass.addr then return .unbound
   match (← rdDict w).slots with
-  | #[.bool true, v] => return v
-  | #[.bool false, .obj c a _] => return .obj c a (.dict d)
+  | #[.dummy, .bool true, v] => return v
+  | #[.dummy, .bool false, .obj c a _] => return .obj c a (.dict d)
   | _ => return .unbound
 /-- Look `n` up in the mapping that `d` stands for. -/
 def oddGet (d : U) (n : String) : M Value := do
@@ -563,7 +565,7 @@ def oddGet (d : U) (n : String) : M Value := do
   try getitem o (.str n) catch e => if ← isExc e "KeyError" then return .unbound else throw e
 private def oddMark (own : Bool) (v : Value) : BaseIO U := do
   oddSeen.set true
-  mkU { Dict.empty with slots := #[.bool own, v] }
+  mkU { Dict.empty with slots := #[.dummy, .bool own, v] }
 /-- Remember the globals `v`, a dict of a subclass. -/
 def noteGlobals (v : Value) : BaseIO Unit := do
   if let .obj c a (.dict d) := v then
