@@ -27,7 +27,6 @@ The figures and the table of the ten packages are in README ("Installing package
 
 1. pandas: the whole suite was run on `85c881c` (22 minutes, three files at a time). Three faults to correct, each with a program in `tests/packages/results/`: `sys.getrefcount(self)` one too low in `__setitem__` (`refcount-setitem.py`), subclasses of `tzinfo` that cannot be pickled (`tzinfo-pickle.py`), the message of `in` (`in-not-iterable.py`).
 2. The ten packages compiled from source on the last version, and `many.py` on it: PACKAGES.md names the commit that it was made with.
-3. `numba`: the two causes are in README ("Known faults").
-4. Suites never run: scipy, scikit-learn, pyarrow, SQLAlchemy, aiohttp, protobuf, pydantic-core. A guess: they will find faults, as those of pandas and multidict did after their short programs passed.
-5. With `LEANPYTHON_LIB` set and `importlib` loaded, `sysconfig.get_makefile_filename()` called before any variable is read does not give the right file.
-6. Calls between Python and C are the slowest part of native packages: figures in README ("Speed").
+3. Suites never run: scipy, scikit-learn, pyarrow, SQLAlchemy, aiohttp, protobuf, pydantic-core. A guess: they will find faults, as those of pandas and multidict did after their short programs passed.
+4. With `LEANPYTHON_LIB` set and `importlib` loaded, `sysconfig.get_makefile_filename()` called before any variable is read does not give the right file.
+5. Calls between Python and C are the slowest part of native packages: figures in README ("Speed").

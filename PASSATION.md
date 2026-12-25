@@ -26,13 +26,12 @@
 
 | Travail | État |
 | --- | --- |
-| `numba` plante au second appel d'une fonction compilée | corrigé sur une branche locale et contrôlé ; remis sur `b13c388`, à livrer après la mesure |
 | Références faibles qui retiennent certains cycles ; clés de dictionnaire avec leur propre `__eq__` ; types déclarés dans une classe à `__prepare__` | en cours d'écriture, pour la première version après la mesure |
 | Valeurs lues avant un appel à du code Python et écrites après : `enumerate` partagé par deux threads, connexion fermée pendant qu'un autre thread y lit, tampons non tenus, ensembles modifiés par leurs propres éléments (25 cas) | en cours de correction |
 | Observateurs de dictionnaires, de fonctions et de code (API C) | brouillon, jamais compilé en entier |
 | `pyvenv.cfg` à côté d'un programme qui embarque l'interpréteur | pas commencé |
 
-Les travaux déjà écrits sont sur deux branches de GitHub : `stay` (`numba`) et `watchers`. Une troisième, `wt/vitesse-gen`, est dépassée : son contenu est livré. Ce sont des sauvegardes de travaux en cours : ne pas les fusionner sans les avoir compilées et contrôlées.
+Un travail déjà écrit est sur la branche `watchers` de GitHub : une sauvegarde, à ne pas fusionner sans l'avoir compilée et contrôlée. Deux autres branches, `stay` (`numba`) et `wt/vitesse-gen`, sont dépassées : leur contenu est livré.
 
 **Sans fin prévue** : la vitesse et les derniers écarts avec CPython, version après version, dans deux sessions durables. Leurs listes : [docs/next-speed.md](docs/next-speed.md) et [docs/next-language.md](docs/next-language.md).
 

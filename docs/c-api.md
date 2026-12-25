@@ -36,22 +36,24 @@ Most calls of the API by an extension begin and end in C. These are done without
 15. A function that C may call without the GIL (`PyThreadState_New`, `PyInterpreterState_Main`, `Py_AddPendingCall`…) takes it for a moment (`anyhow`, `Capi/State.lean`), or touches memory of C only: even reading a global cell counts what it holds. `tests/capi/turn.c` calls them from four threads at once.
 
 ## Not done, in this order
-1. **numba**, next section.
-2. **Two figures to measure again on `acc1534`**: the message of `774ee10` gives 5,652 million instructions for a list of 5,000,000 lists (6,923 before), measured on an earlier build of the lot. And short loops of `json.loads` seemed dearer in one test (12,144 a turn against 4,834); `json.loads` itself did not change in the 64 programs, so a guess: that test counted a first compilation.
-3. **A class that C code has seen never ends** (3 KB): let its type end with it. Start in `Type.lean`, where a class gets its type.
-4. **Speed of calls to C**: an empty call takes 0.59 µs, 0.05 in CPython (measured before the last lots). Start at `callC`, `calmIn`, `calmOut`.
-5. **Cost of a collection** for each object that it looks at: about 1,100 instructions before the last lot, not measured since.
-6. Embedding: a `pyvenv.cfg` beside the program that embeds.
-7. C API: `PyFunction_SetVectorcall` (raises `NotImplementedError` now); `mm_class` in the blocks of `PyCMethod`; `_ctypes.PyObj_FromPtr(id(text))`; 7 tests of `_testinternalcapi`.
-8. Watchers of dicts, functions and code objects, and PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`). Watchers of types exist (`Watch.lean`); `Dict.lean` and `Frame.lean` hold the functions that refuse the others. A draft, never compiled as a whole, is in the last commit of the branch `watchers` (`1854977`).
+1. **Two figures to measure again on `acc1534`**: the message of `774ee10` gives 5,652 million instructions for a list of 5,000,000 lists (6,923 before), measured on an earlier build of the lot. And short loops of `json.loads` seemed dearer in one test (12,144 a turn against 4,834); `json.loads` itself did not change in the 64 programs, so a guess: that test counted a first compilation.
+2. **A class that C code has seen never ends** (3 KB): let its type end with it. Start in `Type.lean`, where a class gets its type.
+3. **Speed of calls to C**: an empty call takes 0.59 µs, 0.05 in CPython (measured before the last lots). Start at `callC`, `calmIn`, `calmOut`.
+4. **Cost of a collection** for each object that it looks at: about 1,100 instructions before the last lot, not measured since.
+5. Embedding: a `pyvenv.cfg` beside the program that embeds.
+6. C API: `PyFunction_SetVectorcall` (raises `NotImplementedError` now); `mm_class` in the blocks of `PyCMethod`; `_ctypes.PyObj_FromPtr(id(text))`; 7 tests of `_testinternalcapi`.
+7. Watchers of dicts, functions and code objects, and PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`). Watchers of types exist (`Watch.lean`); `Dict.lean` and `Frame.lean` hold the functions that refuse the others. A draft, never compiled as a whole, is in the last commit of the branch `watchers` (`1854977`).
 
 ## numba (0.68.1)
-Why it crashes: see "Known faults" in `README.md`. A correction exists in the branch `stay`, five commits on `acc1534`, not merged. Neither its types nor a build were checked since it was put on `acc1534`; before, on the lot of the C API, numba's examples gave right values without a workaround.
-- `a4e1a3b`, the correction (`Core.lean`, `Collect.lean`, `Ops.lean`, `Objects.lean`, `Ctypes.lean`, `Builtins.lean`): the block of a function or descriptor that C let go "sleeps" with its fields (`staysFull`, `heldBits`, `emptySleeper`) until the object ends, so the address stays good; a module keeps what it lent while `sys.modules` has it (`keptMods`); `id()` of a class is the address of its type (`classPlace` reserves the place at the first question). With `tests/capi/borrow.c` and `test_borrow.py`.
-- `4e734a7`: `id()` of `None` and the other constants, and the notes for `Capi/README.md`.
-- `a2eaaa7`: the test. `53833cd`, `7cd4638`: two limits in `README.md`.
+numba relies on three things that CPython allows and does not promise. How each is held is told in `Capi/README.md` ("What C may keep without a reference", "`id()`").
+- It keeps the address of a function without a reference, as long as the function lives, and reads its fields: the block of a function or descriptor sleeps with
+  them (`staysFull`, `keepFull`, `emptySleeper`). `m_self` is owned by the sleeping block only if its own block would go (`staysAt`).
+- It keeps what it borrowed from a module: the block of a module stays with what it lent while `sys.modules` has it (`keptMods`, given back by `settleAll`).
+- It gives `id()` of exception classes to C as an address. `classPlace` reserves the place of the type at the first question (1 KB), and `typeC` fills it.
+  **The number must not change while the class lives**: the place has to be as large as what `typeC` will ask, so the metaclass and its bases are looked at.
+  `test_borrow.py` compares the addresses of all classes of the interpreter before and after C sees them, and those of metaclasses written in C.
 
-To finish: types and build (`emptySleeper` and `frameGone` now follow each other in `endSleeper` and `mirrorFree`); all of `tests/capi`; `tests/freed.py` once, since it changes who owns a sleeping block; 100,000 functions of C, then of classes, made and dropped without growth beyond item 3; `test_ctypes`; numpy's own suite (176 of 180 files as CPython, the 4 others explained); the cost of the start and of `id()`; leanSpec's `xmss/test_interface.py` with the real numba; then remove the fault from `README.md` and make one commit.
+Nothing tells the end of a class: places are looked through when there are twice as many as the last time (`sweepPlaces`, from 1024). `test_leak.py` has a case for each of these.
 
 ## What checks it
 - Always: `python3 tests/cells.py`, `tests/reads.py`, `tests/writes.py`, `tests/turns.py` (silent when right), `./test_conformance.sh`.

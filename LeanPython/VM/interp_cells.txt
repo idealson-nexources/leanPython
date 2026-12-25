@@ -18,10 +18,13 @@ there is one lock and one main thread
 curThread mainThread Ffi.holder lastSwitch switchInterval threaded extLoaded Ffi.lentCalls startNo locIds Ffi.inMain Ffi.importLock
 
 the heap, its collector and what waits for the end of an object are common
-worlds Gc.shown Gc.table Gc.grew Gc.seen Gc.base Gc.bigWords Gc.work classMoved Capi.cellsLent Gc.cWorld Gc.due Gc.lacking Gc.grownUp middleAged legacyClasses collecting hosted gcStep gcHurry leastRoom owed anyDel lateClasses weakTab deadKeys deadObjs deadRefs attention nextKey exportTab exportMax awayKeys awayObjs place
+worlds Gc.shown Gc.table Gc.grew Gc.seen Gc.base Gc.bigWords Gc.work classMoved Capi.cellsLent Gc.cWorld Gc.due Gc.lacking Gc.grownUp middleAged legacyClasses collecting hosted gcStep gcHurry leastRoom owed anyDel lateClasses weakTab deadKeys deadObjs deadRefs attention nextKey exportTab exportMax awayKeys awayObjs place Capi.placed Capi.owners Capi.placedMax
 
 found by the address of a text, which is one object for all of them
 ownNames anyOwn
+
+a module kept by the interpreter whose number stands beside it, which alone gives it back
+Capi.keptMods
 
 tracemalloc is about the whole process in CPython too
 memOn Tracemalloc.table Tracemalloc.blocks Tracemalloc.traces Tracemalloc.numbers Tracemalloc.limit Tracemalloc.now Tracemalloc.peak Tracemalloc.fresh

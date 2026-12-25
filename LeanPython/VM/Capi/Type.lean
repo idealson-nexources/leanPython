@@ -624,8 +624,13 @@ initialize nativeAttr.set fun name c => do
     if d.builtin || !name.startsWith "__" || !(← newNative.inC c r) then return none
     t ← typeC c
   -- a type that is being made says nothing yet
-  if (← flagsOf t) == 0 || !(← isNative t) then return none
+  if (← flagsOf t) == 0 then return none
   let num (o : USize) : M (Option Value) := return some (.int (toI (← peek (t + o))))
+  if !(← isNative t) then
+    -- the instances of a metaclass are types, with more fields if it is written in C
+    if d.native && name == "__basicsize__" then return ← num ty.tp_basicsize
+    if d.native && name == "__itemsize__" then return ← num ty.tp_itemsize
+    return none
   match name with
   | "__flags__" => return some (.int ((← flagsOf t) &&& 0xFFFFFFFF).toNat)
   | "__basicsize__" => num ty.tp_basicsize

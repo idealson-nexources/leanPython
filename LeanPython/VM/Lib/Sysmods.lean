@@ -451,7 +451,7 @@ def initWeakref : BaseIO Unit := do
     regS t "__repr__" "" fun v _ => do
       try
         let x ← proxied v
-        return .str s!"<weakproxy at {addrText v} to {← typeName x} at {addrText x}>"
+        return .str s!"<weakproxy at {addrText v} to {← typeName x} at {← idText x}>"
       catch _ => return .str s!"<weakproxy at {addrText v} to NoneType at 0x0>"
     regS t "__bool__" "" fun v _ => do return .bool (← truthy (← proxied v))
     regS t "__len__" "" fun v _ => do return .int (← pyLen (← proxied v))

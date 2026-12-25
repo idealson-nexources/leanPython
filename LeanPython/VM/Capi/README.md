@@ -48,6 +48,16 @@ Nothing is done before the first load of a .so (`start`).
   is made. PyDict_GetItem*, PyDict_Next, PyModule_GetDict, PyImport_AddModule, PySys_GetObject: `lend container item`: the mirror of the container owns the mirror
   lent, keyed by the key of the item (a second loan of the same key replaces the first; PyDict_SetItem/DelItem by C drop it); all go with the container's mirror.
   When the loans of one container pass a bound that doubles, those whose value is no longer in the container are dropped. PyErr_Occurred: the thread state.
+- **What C may keep without a reference**, as in CPython, as long as the object lives. An object with a cell (`hasCell`): its block *sleeps* when C gives its last
+  reference back (`sleepBit`): same address, empty, no reference; it wakes up when C gets the object again, or uses the address (`rouse`). What nothing tells to be
+  over is looked for when 20000 of them sleep (`sweepSleepers`). Functions and descriptors sleep with their fields (`staysFull`), which dispatchers read without a
+  function of the API: `m_self` is not owned if its own block stays (`staysAt`). Objects of C (capsules, instances of C types) and types: the block is the object.
+  What was borrowed from a module of Lean (`PyModule_GetDict`, `PyDict_GetItemString`): the block of the module stays with what it lent while `sys.modules` has it
+  (`keptMods`). Not kept: texts, bytes, tuples and numbers that C got in another way, except those whose address it made a number (`told`).
+- **`id()`** of a class, of `None` and of the other constants is the address of its block, for programs that give it to C as a number (numba): that of the symbol, or a
+  place reserved at the first question (`classPlace`), filled when the class crosses, or when C passes that address. The place has the size that
+  `typeC` will ask (a metaclass written in C has more fields, and so have those made from it): the number never changes while the class lives. It is another number than `hash() << 4`. For other
+  objects `id()` is the address of the cell, or that of the block of an object of C.
 - **When a list is synchronised**, for lists that have a live mirror only (chained together):
   C -> Lean (ob_item compared with the last copy, then written into the cell): on entering an exported function that can run arbitrary code or read any object
   (`api`), and when a C function called by Lean returns (`callC`). Exported functions that touch no container (`leaf`: PyLong_FromLong, PyErr_Occurred...) skip it.
@@ -60,6 +70,7 @@ Nothing is done before the first load of a .so (`start`).
 - An `int` out of -5..256 or a `float` has no identity in Lean: crossing twice gives two addresses for one object. Read twice from the same container
   (`ob_item`, or a loan of `lend`) it keeps one address while the container's mirror lives.
 - Keys of the table: the address of the cell; + 2 for a module, + 4 for an instance, which share their cell with their `__dict__`.
+- A class that crossed stays for ever, with its block (3 KB); asking its `id()` does not make it cross.
 - A module made by C code stays for ever: its block holds `md_def` and `md_state`.
 - `_PyX` cannot be the name of an `@[export]`: the Lean function is exported as `PyLean_PyX` and `underscored` makes the symbol lead to it.
 - A C call that does not return, such as the loop of gevent's hub: what C released and that waits in `pool` (`poolKeep`, lowest bit set) is looked at when 16

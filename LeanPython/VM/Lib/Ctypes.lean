@@ -354,7 +354,7 @@ def objPtr (v : Value) : BaseIO USize := do
       cobjsMax.set (max 256 (2 * keep.size))
     cobjs.modify (·.insert p)
     return p
-  let id := idOf v
+  let id ← pyId v
   if !(← objs.get).contains id then
     if (← objs.get).size ≥ (← objsMax.get) then
       let all := (← objs.modifyGet fun t => (t, {})).toArray
@@ -367,7 +367,7 @@ def objPtr (v : Value) : BaseIO USize := do
     objs.modify (·.insert id v)
   return id.toUSize
 def give (v : Value) : BaseIO USize := do
-  let id := idOf v
+  let id ← pyId v
   handed.modify (·.insert id v)
   return id.toUSize
 def objAt (p : USize) (own : Bool := false) : M Value := do
@@ -383,7 +383,8 @@ def objAt (p : USize) (own : Bool := false) : M Value := do
     let v ← l.val p
     if own then l.dec p
     return v
-  for v in [Value.none, .bool true, .bool false, .ellipsis, .notImpl] do if idOf v == id then return v
+  for v in [Value.none, .bool true, .bool false, .ellipsis, .notImpl] do if (← pyId v) == id then return v
+  if let some r := ← (← classAt.get) p then return .cls r
   -- the address may come from `id()`
   for v in ← toArr (← callMeth (← importModule "gc") "get_objects" #[]) do if idOf v == id then return v
   raise "ValueError" s!"no known Python object at address 0x{hex id}"
@@ -1689,7 +1690,7 @@ def pointerType (t : Value) : M Value := do
   match t with
   | .str n =>
     let r ← call pointerMeta #[.str s!"LP_{n}", .tuple #[pointerT], .dict (← mkU Dict.empty)]
-    dictSetR pointerCache (.int (idOf r)) r
+    dictSetR pointerCache (.int (← pyId r)) r
     return r
   | .cls _ =>
     let r ← call pointerMeta #[.str s!"LP_{← clsName t}", .tuple #[pointerT], .dict (← mkU (Dict.ofStrs [("_type_", t)]))]
