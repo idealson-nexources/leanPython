@@ -445,7 +445,7 @@ def initArray : BaseIO Unit := do
       let j := if i < 0 then i + len else i
       if j < 0 || j ≥ len then indexError "array assignment index out of range"
       let b ← arrPack x.tc a[1]!
-      if j ≥ (← x.len) then indexError "array assignment index out of range"
+      if !(a[1]! matches .int _ | .float _) then if j ≥ (← x.len) then indexError "array assignment index out of range"
       (x.data.ref ByteArray).modify fun d => b.copySlice 0 d (j.toNat * n) n
       return .none
   regS arrayT "__delitem__" "key, /" fun v a => do

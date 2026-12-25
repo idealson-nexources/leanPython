@@ -3751,7 +3751,10 @@ end
 
 /-- Call a class: `__new__` then `__init__`. -/
 def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
-  if args.size == 1 && kw.isEmpty then if let some r := convQuick c args[0]! then return r
+  if args.size == 1 && kw.isEmpty then
+    if let some r := convQuick c args[0]! then return r
+    -- nobody else has the list while it is filled
+    if isCls c listT then return ← mkList (← toArr args[0]!)
   -- `list()`, `dict()`, `set()`, as factories above all
   if args.isEmpty && kw.isEmpty then
     if isCls c listT then return ← mkList #[]

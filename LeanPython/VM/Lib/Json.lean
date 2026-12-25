@@ -197,32 +197,36 @@ partial def encode (e : Encoder) (out : Cell String) (v : Value) : M Unit := do
         else pure none
       if items.any (·.isEmpty) then w "{}" else
       let mut first := true
-      let mut i := 0
       w "{"
-      repeat
+      match items with
+      | some items => for (k, x) in items do if ← entry k x first then first := false
+      | none =>
         -- `default` may change the dict
-        let next ← match items with
-          | some items => pure (items[i]?.map fun (k, x) => (i, k, x))
-          | none => pure ((nextEntry (← rdDict d) i).map fun (j, e) => (j, e.k, e.v))
-        let some (j, k, x) := next | break
-        i := j + 1
-        let ks ← match k.prim with
-          | .str s => pure (some (k, s))
-          | .float f => do let s ← flt f; pure (some (.str s, s))
-          | .bool b => let s := if b then "true" else "false"; pure (some (.str s, s))
-          | .none => pure (some (.str "null", "null"))
-          | .int n => do let s ← reprV (.int n); pure (some (.str s, s))
-          | _ => if e.skip then pure none else typeError s!"keys must be str, int, float, bool or None, not {← typeName k}"
-        let some (kv, s) := ks | continue
-        if first then first := false else w e.itemSep
-        str kv s
-        w e.keySep
-        encode e out x
+        let mut i := 0
+        repeat
+          let some t := (← rdDict d).entries[i]? | break
+          i := i + 1
+          if !(t.k matches .unbound) then if ← entry t.k t.v first then first := false
       w "}"
   | _ => marked v do
     let r ← call e.dflt #[v]
     recurse " while encoding a JSON object" (encode e out r)
 where
+  /-- One key with its value; false for a key that is left out. -/
+  entry (k x : Value) (first : Bool) : M Bool := do
+    let ks ← match k.prim with
+      | .str s => pure (some (k, s))
+      | .float f => do let s ← flt f; pure (some (.str s, s))
+      | .bool b => let s := if b then "true" else "false"; pure (some (.str s, s))
+      | .none => pure (some (.str "null", "null"))
+      | .int n => do let s ← reprV (.int n); pure (some (.str s, s))
+      | _ => if e.skip then pure none else typeError s!"keys must be str, int, float, bool or None, not {← typeName k}"
+    let some (kv, s) := ks | return false
+    if !first then out.modify (· ++ e.itemSep)
+    str kv s
+    out.modify (· ++ e.keySep)
+    encode e out x
+    return true
   str (v : Value) (s : String) : M Unit := do
     match e.fast with
     | some a => out.modify (quote s a ·)

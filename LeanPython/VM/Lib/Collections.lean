@@ -145,21 +145,31 @@ def initDeque : BaseIO Unit := do
   for n in ["copy", "__copy__"] do regS dequeT n "" fun v _ => copy v
   -- position of an item between two bounds, in a queue that had the state `ver` when the call began
   let findIn (c : Cell Deque) (x : Value) (lo hi ver : Nat) : M (Option Nat) := do
+    let mut d ← c.get
     for i in [lo:hi] do
-      let y := (← c.get).get! i
-      if ← if y.is x then pure true else eqv y x then return some i
-      if (← c.get).ver != ver then changed
+      let y := d.get! i
+      match seenEq y x with
+      | some true => return some i
+      | some false => pure ()
+      | none =>
+        if ← if y.is x then pure true else eqv y x then return some i
+        d ← c.get
+        if d.ver != ver then changed
     return none
   regS dequeT "count" "x, /" fun v a => do
     let c ← dq v
-    let d ← c.get
-    let (size, ver) := (d.size, d.ver)
+    let mut d ← c.get
+    let ver := d.ver
     let mut n := 0
-    for i in [0:size] do
-      let y := (← c.get).get! i
-      let same ← if y.is a[0]! then pure true else eqv y a[0]!
-      if (← c.get).ver != ver then changed
-      if same then n := n + 1
+    for i in [0:d.size] do
+      let y := d.get! i
+      match seenEq y a[0]! with
+      | some same => if same then n := n + 1
+      | none =>
+        let same ← if y.is a[0]! then pure true else eqv y a[0]!
+        d ← c.get
+        if d.ver != ver then changed
+        if same then n := n + 1
     return .int n
   regS dequeT "index" "x, start=, stop=, /" fun v a => do
     let c ← dq v

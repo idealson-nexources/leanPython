@@ -1319,9 +1319,9 @@ def setFindIn (c : Cell PSet) (x : @& Value) : M (Bool × Nat) := lookFor (fun h
   if ← f e then eachOf c f j
 /-- `f` for each entry of a dict from place `i` on, as the dict is at that time (`_PyDict_Next`). -/
 @[specialize] partial def eachEntry (r : U) (f : Entry → M Unit) (i : Nat := 0) : M Unit := do
-  let some (j, e) := nextEntry (← rdDict r) i | return
-  f e
-  eachEntry r f (j + 1)
+  let some e := (← rdDict r).entries[i]? | return
+  if !(e.k matches .unbound) then f e
+  eachEntry r f (i + 1)
 /-
 What follows is `setobject.c`, for what decides the order of the elements: programs print sets, and those of numbers come in the same order each
 time. New sets, which nothing else can see, are values that grow; the operations that change a set work on its cell, element by element, since a
@@ -1352,9 +1352,9 @@ def setJoin (s : PSet) (v : @& Value) : M PSet := do
       let mut s := s.reserve (← rdDict r).live
       let mut i := 0
       repeat do
-        let some (j, e) := nextEntry (← rdDict r) i | break
-        s ← setAddH s e.h e.k
-        i := j + 1
+        let some e := (← rdDict r).entries[i]? | break
+        i := i + 1
+        if !(e.k matches .unbound) then s ← setAddH s e.h e.k
       return s
     | .tuple _ | .list _ | .range .. | .dview .. =>
       let mut s := s
@@ -1620,9 +1620,9 @@ partial def reprV (v : @& Value) : M String := do
     let mut out := #[]
     let mut i := 0
     repeat
-      let some (j, e) := nextEntry (← rdDict r) i | break
-      out := out.push s!"{← reprV e.k}: {← reprV e.v}"
-      i := j + 1
+      let some e := (← rdDict r).entries[i]? | break
+      i := i + 1
+      if !(e.k matches .unbound) then out := out.push s!"{← reprV e.k}: {← reprV e.v}"
     return "{" ++ ", ".intercalate out.toList ++ "}"
   -- the text of a set is made from that of a list of its elements
   | .set r => withReprGuard v "set(...)" <| recurse (units := 2) " while getting the repr of an object" do
@@ -1842,8 +1842,13 @@ def sliceNumsAsk (x y z : Value) : M (Value × Value × Value) := do
   if z matches .int 0 then valueError "slice step cannot be zero"
   let x ← num x
   return (x, ← num y, z)
-@[inline] def sliceNums (x y z : Value) : M (Value × Value × Value) := do
-  if (z matches .none) && (x matches .none | .int _) && (y matches .none | .int _) then return (x, y, z) else sliceNumsAsk x y z
+@[inline] def usualSlice (x y z : Value) : Bool := (z matches .none) && (x matches .none | .int _) && (y matches .none | .int _)
+@[inline] def sliceNums (x y z : Value) : M (Value × Value × Value) := do if usualSlice x y z then return (x, y, z) else sliceNumsAsk x y z
+/-- `f` for the parts of a slice as numbers, without a tuple for the usual ones. -/
+@[inline] def withSlice {α : Type} (x y z : Value) (f : Value → Value → Value → M α) : M α := do
+  if usualSlice x y z then f x y z else
+  let (x, y, z) ← sliceNumsAsk x y z
+  f x y z
 
 def pick {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat) : Array α :=
   let (s, st, n) := sp
@@ -1910,8 +1915,7 @@ def sameAsDict (c : Value) (n : Nm) : BaseIO Bool := do
 partial def getitem (o i : @& Value) : M Value := do
   match o with
   | .list r => match i with
-    | .slice x y z =>
-      let (x, y, z) ← sliceNums x y z
+    | .slice x y z => withSlice x y z fun x y z => do
       let a ← rdList r
       mkList (pick a (← copySpan x y z a.size 8))
     | _ =>
@@ -1933,8 +1937,7 @@ partial def getitem (o i : @& Value) : M Value := do
     | .slice x y z => return .bytes (bytesPart b (← copySpan x y z b.size 1))
     | _ => return .int (b.get! (← normIdx (← needIdx i "byte") b.size "")).toNat
   | .bytearray r => match i with
-    | .slice x y z =>
-      let (x, y, z) ← sliceNums x y z
+    | .slice x y z => withSlice x y z fun x y z => do
       let b ← (r.ref ByteArray).get
       return .bytearray (← mkU (bytesPart b (← copySpan x y z b.size 1)))
     | _ =>
@@ -2093,24 +2096,36 @@ def findBytes (s p : ByteArray) (i : Nat) : Option Nat :=
   let r := memmem s p i.toUSize
   if r == (0 : USize) - 1 then none else some r.toNat
 
-/-- The first item from `i` on that is equal to `x`, or whose class must be asked (`true`). -/
-partial def scanEq (a : @& Array Value) (x : @& Value) (i : Nat) : Option (Nat × Bool) :=
-  if h : i < a.size then match keyEqFast a[i] x with
-    | some true => some (i, false)
+/-- What `==` says of two values of the simplest types, `none` when it is not seen at once. -/
+@[inline] def seenEq (a b : @& Value) : Option Bool :=
+  match keyEqFast a b with
+  | some r => some r
+  | none => match a, b with
+    | .none, .int _ | .none, .str _ | .int _, .none | .str _, .none => some false
+    | _, _ => none
+/-- Twice the place of the first item from `i` on that is equal to `x`, plus 1 when its class must be asked; else `nowhere`. -/
+partial def scanEq (a : @& Array Value) (x : @& Value) (i : USize) : USize :=
+  if h : i < a.usize then
+    have h : i.toNat < a.size := by
+      simp [Array.usize, USize.lt_iff_toNat_lt] at h
+      exact Nat.lt_of_lt_of_le h (Nat.mod_le _ _)
+    match seenEq (a.uget i h) x with
+    | some true => i <<< 1
     | some false => scanEq a x (i + 1)
-    | none => some (i, true)
-  else none
+    | none => (i <<< 1) ||| 1
+  else nowhere
+where nowhere : USize := 0 - 1
 /-- The array has the reference to the item: nothing here takes one more, as programs that count them would see. -/
 @[noinline] private def itemEq (a : @& Array Value) (x : @& Value) (i : Nat) : M Bool := do if h : i < a.size then eqv a[i] x else return false
 /-- Place of the first item of a list from `i` on that is equal to `x`. The list is read again after each `__eq__`, which may change it. -/
 partial def listFind (r : @& U) (x : @& Value) (i : Nat) : M (Option Nat) := do
   let a ← rdList r
-  match scanEq a x i with
-  | none => return none
-  | some (i, ask) =>
-    if !ask then return some i
-    if ← itemEq a x i then return some i
-    listFind r x (i + 1)
+  let n := scanEq a x i.toUSize
+  if n == scanEq.nowhere then return none
+  let i := (n >>> 1).toNat
+  if n &&& 1 == 0 then return some i
+  if ← itemEq a x i then return some i
+  listFind r x (i + 1)
 
 partial def contains (o x : @& Value) : M Bool := do
   match o with
@@ -2125,7 +2140,12 @@ partial def contains (o x : @& Value) : M Bool := do
       | some w => eqv w v
       | none => return false
     | _ => return false
-  | .set r | .fset r => return (← setFindIn (r.ref PSet) x).1
+  | .set r | .fset r =>
+    -- text and numbers at once: no `__hash__`, seldom an `__eq__`
+    if x matches .str _ | .int _ then
+      let n := (← rdSet r).quick (match x with | .str s => hashStr s | .int n => hashInt n | _ => 0) x
+      if n != 0 then return n &&& 1 == 0
+    return (← setFindIn (r.ref PSet) x).1
   | .dview _ _ | .mview _ => iterHas
   | .str s => match x.prim with
     | .str p => return (findBytes s.toUTF8 p.toUTF8 0).isSome

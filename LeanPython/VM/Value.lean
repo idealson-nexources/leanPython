@@ -925,7 +925,7 @@ private def resize (s : PSet) (minused : Nat) : PSet :=
 private def rebuild (s : PSet) : PSet := resize s (if s.used > 50000 then s.used * 2 else s.used * 4)
 
 /-- Where `k` is, as long as nothing has to be asked: twice the position, plus 1 when `k` is there; 0 if only an `__eq__` can tell, else one more. -/
-private partial def quick (s : PSet) (h : UInt64) (k : Value) : Nat :=
+partial def quick (s : PSet) (h : UInt64) (k : Value) : Nat :=
   go (h &&& mask) h 0
 where
   mask : UInt64 := UInt64.ofNat (s.tab.size - 1)
