@@ -2,7 +2,7 @@
 
 Measured on 24 December 2026 at `85c881c` (the code of `ed43d48`), sha256 of the program `086b7b287e3d0397d44b56432c6bab7d5c4d6fb36252901249d7b52ff2172a36` (after `strip -s`: `c6e1cc9918fd3b8bf3ab7fa48e622f807a2014e8df7b125f53f6801d62213c9f`), against CPython 3.12.3; 4 processors, 16 GB. Made by `tests/odoo/campaign.sh`; `docs/odoo.md` draws the conclusions.
 
-Stopped on 25 December 2026, by choice, to go on with Odoo Enterprise. Not done: with `lp4`, the whole of `website` (it reached the limit of memory; the run without limit was stopped as it began), `point_of_sale`, `website_sale`, `base`, `web`, `test_mail`, the databases, the answers and the browser; `website_sale` with any version of ours; the tuples of the bus against CPython; speed on the idle machine; a last check of everything with one version.
+The 24 groups of tests are done to the end, each with one version of ours. Not done, by choice (25 December 2026), to go on with Odoo Enterprise: the databases, the answers and the browser again with `lp4`; `base`, `web` and `test_mail` again with `lp4` (they are done with `lp`); the tuples of the bus against CPython; speed on the idle machine; a last check of everything with one version.
 
 | File | What |
 | --- | --- |
