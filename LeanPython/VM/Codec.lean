@@ -592,6 +592,8 @@ def decodeB (b : ByteArray) (enc errors : String) : M String := do
   if enc != "utf-8" then checkName enc
   if errors != "strict" then checkName errors
   if let some f ← devCheck.get then f enc errors
+  -- where there is nothing to decode, no codec is looked for
+  if b.size == 0 then return ""
   match normEncName enc with
   | "utf_8" | "utf8" => return (← decUtf8 b errors).1
   | "ascii" | "us_ascii" => decAscii b errors

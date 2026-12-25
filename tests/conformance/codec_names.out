@@ -6,3 +6,15 @@ UnicodeEncodeError "'utf-8' codec can't encode character '\\udce2' in position 5
 UnicodeEncodeError "'utf-8' codec can't encode character '\\udce2' in position 5: surrogates not allowed"
 ValueError 'embedded null character'
 ValueError 'embedded null character'
+''
+''
+''
+''
+''
+''
+UnicodeEncodeError "'utf-8' codec can't encode character '\\udce2' in position 5: surrogates not allowed"
+ValueError 'embedded null character'
+LookupError 'unknown encoding: nope'
+LookupError 'unknown encoding: nope'
+b''
+LookupError 'unknown encoding: nope'

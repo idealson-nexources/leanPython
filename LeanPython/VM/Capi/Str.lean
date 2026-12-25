@@ -319,8 +319,12 @@ def anyCodec (f : String) (o enc e : USize) : BaseIO USize := obj do
   if o == 0 then badCall
   let v ← fromC o
   if v.prim matches .str _ then typeError "decoding str is not supported"
-  let some b ← bytesOf? v | typeError s!"decoding to str: need a bytes-like object, {← typeName v} found"
-  return .str (← decodeB b (← encodingOf enc) (← errorsOf e))
+  let (enc, e) := (← encodingOf enc, ← errorsOf e)
+  let some m ← bufPlain? v | typeError s!"decoding to str: need a bytes-like object, {← typeName v} found"
+  -- in use while an error handler runs
+  let s ← decodeB (← m.bytes) enc e
+  Gc.hold m
+  return .str s
 @[export PyUnicode_FromObject] def fromObject (o : USize) : BaseIO USize := obj do
   match (← fromC o).prim with
   | .str s => return .str s

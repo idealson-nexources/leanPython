@@ -413,6 +413,9 @@ def listIt (o : USize) : M Value := do
   let gone ← (Array.range (j - i).toNat).mapM fun k => peek (its + (i + k.toUSize) * 8)
   for k in [0:(n - j).toNat] do poke (its + (i + k.toUSize) * 8) (← peek (its + (j + k.toUSize) * 8))
   poke (o + Off.var.ob_size) (n - (j - i))
+  if !gone.isEmpty then
+    let node ← nodeOf o
+    if node != 0 then lookSoon.modify (·.push (← peek (node + 56)))
   for x in gone do decRef? x
   return 0
  int0 do

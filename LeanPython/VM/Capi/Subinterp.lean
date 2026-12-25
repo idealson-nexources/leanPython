@@ -471,9 +471,10 @@ initialize defMod "_xxinterpchannels" do
       mkList out,
     ← fnS m "send" "cid, obj" fun a => do
       let id ← chanNumber a[0]!
-      let c ← chanOf id
-      if c.closing then isClosed id
+      if (← chanOf id).closing then isClosed id
       let x ← share a[1]!
+      -- the channel as it is now: C code may have given the data
+      let c ← chanOf id
       let some send := c.send.use (← me) | failC chanClosed s!"channel {id} is already closed"
       putChan id (some { c with send, queue := c.queue.push x })
       return .none,
