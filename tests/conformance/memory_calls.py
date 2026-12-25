@@ -1,0 +1,96 @@
+# The memory ends within one call of a built-in function (RLIMIT_AS): MemoryError, and never the end of the process. What needs a finite place is tried with
+# more and more room: each try ends with MemoryError or with the right result.
+import array
+import collections
+import io
+import itertools
+import marshal
+import os
+import re
+import resource
+import sys
+
+MB = 1 << 20
+KIND = resource.RLIMIT_AS
+FREE = resource.getrlimit(KIND)
+
+
+def limit(more):
+    size = int(re.search(r"VmSize:\s+(\d+)", open("/proc/self/status").read())[1]) << 10
+    resource.setrlimit(KIND, (size + more * MB, FREE[1]))
+
+
+def ending(f, more):
+    """0: a right result, 3: MemoryError, anything else is a fault."""
+    pid = os.fork()
+    if not pid:
+        code = 5
+        try:
+            os.dup2(os.open("/dev/null", os.O_WRONLY), 2)
+            limit(more)
+            code = 0 if f() else 4
+        except (MemoryError, SystemError):  # CPython's deque forgets to say which exception it is
+            code = 3
+        finally:
+            os._exit(code)
+    return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+
+
+big = itertools.count(1 << 70)
+endless = {
+    "list": lambda: list(big),
+    "tuple": lambda: tuple(zip(big, big)),
+    "set": lambda: set(big),
+    "frozenset": lambda: frozenset(map(str, big)),
+    "dict": lambda: dict(zip(big, big)),
+    "dict.fromkeys": lambda: dict.fromkeys(big),
+    "extend": lambda: [].extend(map(str, big)),
+    "deque": lambda: collections.deque(big),
+    "Counter": lambda: collections.Counter(big),
+    "sorted": lambda: sorted(big),
+    "join": lambda: "".join(map(str, big)),
+    "bytes": lambda: bytes(itertools.repeat(65)),
+    "tee": lambda: (lambda pair: any(pair[0]))(itertools.tee(itertools.repeat(0))),
+    "batched": lambda: list(map(list, itertools.batched(big, 3))),
+    "set comprehension": lambda: {str(x) for x in big},
+    "dict comprehension": lambda: {x: str(x) for x in big},
+}
+for name, f in endless.items():
+    print(name, {ending(f, more) for more in (100, 250)})
+
+n = 400_000
+mixed = [i * 7919 % 400_009 for i in range(n)]
+floats = [float(x) for x in mixed]
+text = "ab " * (8 * MB)
+data = text.encode()
+finite = {
+    "sort": lambda: (s := mixed[:], s.sort(), s[0] <= s[1] <= s[-1])[2],
+    "sorted, two kinds": lambda: sorted(mixed + floats)[0] == 0,
+    "sorted, reverse": lambda: sorted(mixed, reverse=True)[-1] == 0,
+    "sorted, key": lambda: sorted(mixed, key=str)[0] == 0,
+    "set": lambda: len(set(mixed)) == n,
+    "repr": lambda: len(repr(mixed)) > n,
+    "repr of a text": lambda: len(repr(text)) == len(text) + 2,
+    "repr of bytes": lambda: len(repr(data)) == len(data) + 3,
+    "split": lambda: len(text[: 3 * MB].split()) == MB,
+    "split at a text": lambda: len(text[: 3 * MB].split("b")) == MB + 1,
+    "split of bytes": lambda: len(data[: 3 * MB].split()) == MB,
+    "splitlines": lambda: len(text[: 3 * MB].replace(" ", "\n").splitlines()) == MB,
+    "replace": lambda: len(text.replace("b", "xyz")) == 5 * 8 * MB,
+    "replace in bytes": lambda: len(data.replace(b"b", b"xyz")) == 5 * 8 * MB,
+    "upper": lambda: text.upper()[:3] == "AB ",
+    "encode": lambda: len(text.encode()) == len(text),
+    "hex": lambda: len(data.hex()) == 2 * len(data),
+    "join of bytes": lambda: len(b"-".join([data] * 4)) == 4 * len(data) + 3,
+    "bytearray.extend": lambda: (b := bytearray(data), b.extend(data), len(b))[2] == 2 * len(data),
+    "%": lambda: len("%s-%s" % (text, text)) == 2 * len(text) + 1,
+    "f-string": lambda: len(f"{text}-{text}") == 2 * len(text) + 1,
+    "StringIO": lambda: (f := io.StringIO(), f.write(text), f.write(text), len(f.getvalue()))[3] == 2 * len(text),
+    "array": lambda: len(array.array("q", mixed * 8)) == 8 * n,
+    "marshal": lambda: marshal.loads(marshal.dumps(mixed)) == mixed,
+    "ljust": lambda: len(text.ljust(2 * len(text))) == 2 * len(text),
+    "1 << n": lambda: (1 << (400 * MB)) > 0,
+}
+for name, f in finite.items():
+    ends = [ending(f, more) for more in (10, 40, 80, 140, 200, 900)]
+    print(name, set(ends) <= {0, 3}, ends[-1] == 0, *([ends] if "-v" in sys.argv else []))
