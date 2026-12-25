@@ -136,6 +136,7 @@ private partial def sealed (f : String) (p : USize) : BaseIO USize := do
   checkGil "_PyMem_DebugRealloc"
   if tooLong n then return 0
   let old ← sealed "_PyMem_DebugRawRealloc" p
+  beforeMove p
   let q ← crealloc (p - prefixSize) (n + 16 + prefixSize)
   if q == 0 then return 0
   let q := q + prefixSize
