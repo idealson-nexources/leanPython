@@ -1982,6 +1982,12 @@ def strSlice (s : String) (sp : Int × Int × Nat) : String :=
   else if isAsciiS s then latin1 (pickBytes s.toUTF8 st step n)
   else (pick (s.foldl (·.push ·) (Array.mkEmpty s.length)) sp).foldl String.push ""
 
+/-- `PyIndex_Check`: runs nothing. -/
+def isIndex (v : @& Value) : M Bool := do
+  match v.prim with
+  | .int _ | .bool _ => return true
+  | _ => return (← lookupMro (← typeOfM v) "__index__").isSome
+
 def needIdx (v : @& Value) (what : String) : M Int := do
   match v with
   | .int n => return n
@@ -2146,7 +2152,8 @@ def setitem (o : @& Value) (i v : Value) : M Unit := do
 where general : M Unit := do
   match ← special o "__setitem__" with
   | some f => discard <| call f #[o, i, v]; held i; held v
-  | none => typeError s!"'{← typeName o}' object does not support item assignment"
+  -- a class with one of the two has a slot for both
+  | none => if (← special o "__delitem__").isSome then attrError "__setitem__" else typeError s!"'{← typeName o}' object does not support item assignment"
 
 def delitem (o i : @& Value) : M Unit := do
   match o with
@@ -2179,7 +2186,14 @@ def delitem (o i : @& Value) : M Unit := do
     else (r.ref ByteArray).set ⟨dropSpan (← (r.ref ByteArray).get).data sp⟩
   | _ => match ← special o "__delitem__" with
     | some f => discard <| call f #[o, i]
-    | none => typeError s!"'{← typeName o}' object doesn't support item deletion"
+    | none =>
+      if (← special o "__setitem__").isSome then attrError "__delitem__"
+      -- `PySequence_DelItem` for an integer, if there are methods of sequences, which every class of the program has
+      let c ← typeOfM o
+      let seq ← match c with
+        | .cls r => if !(← rdCls r).builtin then pure true else (#["__len__", "__contains__", "__getitem__"] : Array Nm).anyM fun n => return (← lookupMro c n).isSome
+        | _ => pure true
+      typeError s!"'{← typeName o}' object {if seq && (← isIndex i) then "doesn't" else "does not"} support item deletion"
 
 @[extern c inline "({ \n%:ifdef __APPLE__\nextern size_t lp_memmem(size_t, size_t, size_t, size_t);\n%:define LP_MEMMEM(a, b, c, d) ((void*)lp_memmem((size_t)(a), b, (size_t)(c), d))\n%:else\nextern void* memmem(const void*, size_t, const void*, size_t);\n%:define LP_MEMMEM memmem\n%:endif\n uint8_t* a_ = lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#1), i_ = #3; void* r_ = i_ > n_ ? 0 : LP_MEMMEM(a_ + i_, n_ - i_, lean_sarray_cptr(#2), lean_sarray_size(#2)); r_ ? (size_t)((uint8_t*)r_ - a_) : (size_t)-1; })"]
 private opaque memmem (s p : @& ByteArray) (i : USize) : USize
