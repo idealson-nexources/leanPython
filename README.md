@@ -310,8 +310,7 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - Integers and texts have no count of references: `sys.getrefcount` gives the number that CPython gives for what never dies.
 - A greenlet that is dropped while it waits, after the end of its thread, never gives back what its local variables hold: so it is with CPython. This interpreter keeps about 0.6 KB more for each.
 - C code that writes into a tuple, a text or bytes that the program holds already, which the C API forbids, changes only what C code sees.
-- A keyword whose name says that it equals nothing, an instance of a subclass of `str` with an `__eq__` that returns `False`, is taken for the parameter that has its text; CPython refuses it. A dict takes such a key for the text too: `{B("k"): 1, "k": 2}` has one item here and two in CPython. Being corrected.
-- An argument whose name is an instance of a subclass of `str` with a hash of its own is accepted by built-in functions and constructors that know that name; CPython refuses it, or does not see it, where C code looks the name up in a dictionary (`int("10", **{K("base"): 2})`).
+- An argument whose name is an instance of a subclass of `str` with a hash or an `__eq__` of its own is accepted by built-in functions and constructors that know the text of that name; CPython refuses it, or does not see it, where C code looks the name up in a dictionary (`int("10", **{K("base"): 2})`). Functions written in Python, dicts and extension modules ask such a name, as CPython does.
 - `socket` has every family of addresses of Linux but Bluetooth, which CPython has only when it is built with BlueZ's headers.
 - An object that its finalizer brought back is not finalized a second time, also when its class has no room for a mark of it, where CPython calls `__del__` again. When a cycle is garbage, its parts are emptied in an order that is not CPython's: a finalizer called meanwhile can find `None` where CPython still has the function, or the reverse.
 - `id()` of a class is no address of its type, so programs that write the slots of a built-in type through `ctypes` do not work (`forbiddenfruit`'s `curse(int, "__add__", …)`
@@ -319,9 +318,7 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
   seen at once, where CPython may wait for `PyType_Modified`.
 - `id()` of a new object is seldom that of the one that has just ended, because the allocator does not give memory back at once.
 - The cyclic collector waits longer than CPython's before it looks: a process may take twice the memory that it had after the last collection, and 256 MB. A program that only makes cycles of 10 KB goes up to 360 MB, CPython to 16; the memory comes back. A smaller bound will be looked for after the final check.
-- A mapping given to `exec` as its globals whose class derives from `dict` and has both `__missing__` and `__del__` is taken for a plain dict: `__missing__` is not called. Being corrected.
 - A weak reference that a program holds keeps alive a cycle that goes through the class of the object (`class K: pass; K.me = K(); r = weakref.ref(K.me)`, then no other name for `K`), or through its items when its class derives from `dict`, `list` or `set` (`d["me"] = d`); a cycle through its attributes alone is freed. Being corrected, for the version after the final check.
-- In a class whose metaclass has a `__prepare__` that returns an instance of a subclass of `dict`, what a `type` statement or a type parameter computes after the class is made still asks that instance for its names (`__missing__`, `__getitem__`); CPython looks in the dict of the finished class, and may raise `NameError`. Being corrected.
 - An object that CPython keeps in a cycle with a traceback until its next collection may be finalized earlier here, when it is dropped.
 - `lean_multisig_py` (native XMSS aggregation) is absent: the leanSpec tests that need it fail, as they do under CPython without that package.
 
