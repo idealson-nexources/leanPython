@@ -1,11 +1,12 @@
 """load.py TIMES LOAD WHO PART TEST: one test of CPython's suite many times on a busy machine; what does not end is looked at with gdb before it is stopped.
 
+TEST: a test, a class, or "" for the whole part. ENDS (60): seconds after which it is held to be blocked.
 LOAD: how many processes that only compute run beside it. WHO: `cpy`, or OUT=WORKTREE, a folder of measure.sh and its clone. FINAL_WORK and JOBS (default 3) as for final.py.
 A line for each kind of result; the logs of what failed stay in FINAL_WORK/load."""
 import collections, concurrent.futures as cf, glob, hashlib, os, re, shutil, signal, subprocess, sys, tempfile
 if len(sys.argv) != 6: sys.exit(__doc__)
 times, load, who, part, test = int(sys.argv[1]), int(sys.argv[2]), *sys.argv[3:]
-H = os.path.dirname(os.path.abspath(__file__)); S = os.environ.get("FINAL_WORK", os.path.realpath(H + "/../../.lake/final")); ENDS = 60
+H = os.path.dirname(os.path.abspath(__file__)); S = os.environ.get("FINAL_WORK", os.path.realpath(H + "/../../.lake/final")); ENDS = int(os.environ.get("ENDS", 60))
 env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTHON", "LEANPYTHON"))} | {"LIMIT": "0"}
 if who == "cpy": exe, wt, tag = S + "/python/python", H + "/../..", "cpy"; env["PYTHONPATH"] = S + "/ct"
 else:
@@ -17,7 +18,7 @@ logs = S + "/load"; os.makedirs(logs, exist_ok=True)
 def one(n):
     d = tempfile.mkdtemp(prefix="load-"); log = f"{logs}/{tag}-{part}.{test}-{load}-{n}.txt"
     with open(log, "wb") as f:
-        p = subprocess.Popen([exe, wt + "/tests/cpython/run.py", part, test], env=env, stdout=f, stderr=f, stdin=subprocess.DEVNULL, cwd=d, start_new_session=True)
+        p = subprocess.Popen([exe, wt + "/tests/cpython/run.py", part, *test.split()], env=env, stdout=f, stderr=f, stdin=subprocess.DEVNULL, cwd=d, start_new_session=True)
         try: code = p.wait(ENDS)
         except subprocess.TimeoutExpired:
             code = "HANG"
