@@ -1430,11 +1430,13 @@ def bulky : BaseIO Bool := do
   if group != 0 && now + now / 3 + 65536 > group then return true
   if addresses != 0 then return !(← Gc.room (← weakTab.get).size)
   return false
-/-- The next collection comes soon, later if there is much to look at: after `gc.collect`, for a program that asks for collections may wait for what the next
-one does. The count begins again: never call this but after a collection. -/
+/-- After how many objects a program that calls the collector may see it come by itself: soon, for it may wait for what the next collection does, but not before there was
+an object made for each cell that this one goes through: with a big heap, each call of `gc.collect` or `gc.enable` would bring a second collection. -/
+def gcNear : BaseIO Nat := return max 2000 (max ((← gcStep.get) / 100) (← Gc.nextCost.get))
+/-- The next collection comes soon: after `gc.collect`. The count begins again: never call this but after a collection. -/
 def gcSoon : BaseIO Unit := do
   let n := (← gcEvery.get).getD 0
-  if n < gcNever then Gc.tick (max 2000 ((← gcStep.get) / 100)).toUSize
+  if n < gcNever then Gc.tick (← gcNear).toUSize
 /-- Did the program ask for this collection to come sooner (1), or the one before (2)? -/
 initialize gcHurry : Cell Nat ← mkCell 0
 /-- The next collection comes after `n` objects at most: `gc.enable` and `gc.set_threshold`, for a program may wait for it from there on. One whose time came

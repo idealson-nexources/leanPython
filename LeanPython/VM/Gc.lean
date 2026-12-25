@@ -488,6 +488,8 @@ initialize base : Cell Nat ← mkCell 0
 /-- What was gone through since this was last set to 0, in cells, and was not garbage: an anchored one counts for a sixteenth, as do four words of a big block (a list may
 have millions of them). It tells what a collection costs without a clock, and so does not differ from one run to the next. -/
 initialize work : Cell Nat ← mkCell 0
+/-- What the next search goes through at the least, counted in the same way: the cells that the last one left without an anchor. -/
+initialize nextCost : Cell Nat ← mkCell 0
 
 /-- What leads nowhere (strings, big numbers, arrays of plain numbers) or is not to be marked. -/
 @[inline] private def isLeaf (h : USize) : Bool := h >>> 56 - 248 ≤ 2 || h >>> 32 == strHead
@@ -1035,6 +1037,7 @@ where anchorAll (own : USize) (root : U) : BaseIO Unit := do
   let less ← reallocPrim t (16 * n + 16) (16 * n)
   table.set (if less == 0 then t else less, n)
   base.set (room.toNat - n.toNat)
+  nextCost.set (room - n + (n + (← bigWords.get) / 4) / 16).toNat
   work.modify (· + room.toNat)
   freePrim cells
   freePrim log
@@ -1313,6 +1316,7 @@ where @[specialize] searchIn (own : USize) (all : Bool) (weak : USize) (keep : B
   if !all then
     let new ← extend own (numCells - n) objs total
     seen.set (numCells - n - new).toNat
+    nextCost.set (numCells - n - new + (light + new) / 16).toNat
     work.modify (· + new.toNat)
   if telling then
     discard <| (IO.eprintln s!"gc: {numCells} cells gone through, {(← table.get).2} anchored, {again} of them read again, {num} objects met, {n} cells of garbage").toBaseIO

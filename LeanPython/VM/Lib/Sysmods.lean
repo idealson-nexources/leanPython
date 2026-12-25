@@ -725,7 +725,7 @@ def initSmall : BaseIO Unit := do
     return [("DEBUG_STATS", .int 1), ("DEBUG_COLLECTABLE", .int 2), ("DEBUG_UNCOLLECTABLE", .int 4), ("DEBUG_SAVEALL", .int 32), ("DEBUG_LEAK", .int 38),
       ("garbage", garbageV), ("callbacks", cbs),
       ← f "enable" "" fun _ => do
-        if !(← gcEnabled.get) then gcHasten (max 2000 ((← gcStep.get) / 100))
+        if !(← gcEnabled.get) then gcHasten (← gcNear)
         gcSwitch true
         return .none, ← f "disable" "" fun _ => do gcSwitch false; return .none,
       ← f "isenabled" "" fun _ => return .bool (← gcEnabled.get),
