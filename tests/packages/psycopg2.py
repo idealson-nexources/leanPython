@@ -100,7 +100,7 @@ if dsn:
     use(dsn)
     print("ok psycopg2")
     sys.exit()
-found = sorted(glob.glob("/usr/lib/postgresql/*/bin"))
+found = sorted(glob.glob("/usr/lib/postgresql/*/bin") + glob.glob("/opt/homebrew/opt/postgresql@*/bin"))
 if not found:
     sys.exit("PostgreSQL is not installed: give the address of a server in PGDSN")
 place = tempfile.mkdtemp(dir="/tmp")

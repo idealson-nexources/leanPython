@@ -52,7 +52,7 @@ def one(n):
         code, out, err = run([v + "/bin/pip", "install", n] + WITH.get(n, []), a.limit, d)
         open(d + "/pip", "w").write(out + err)
         if code: return n, "FAILED pip", "", last(err)
-        kind = "source" if "Building wheel for" in out else "native" if re.search(r"(x86_64|cp312|abi3)[^ ]*\.whl", out) else "pure"
+        kind = "source" if "Building wheel for" in out else "native" if re.search(r"(x86_64|arm64|universal2|cp312|abi3)[^ ]*\.whl", out) else "pure"
         found = re.search(r"Successfully installed (.*)", out)
         version = next((w.rsplit("-", 1)[1] for w in (found[1] if found else "").split() if same(w.rsplit("-", 1)[0]) == same(n)), "")
         open(d + "/use.py", "w").write(USES[n])

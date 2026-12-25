@@ -576,15 +576,15 @@ partial def objectArgs (va : USize) (acc : Array Value := #[]) : M (Array Value)
 @[export PyLean_VaCallMethodIdObjArgs] def vaCallMethodIdObj (o id va : USize) : BaseIO USize := do
   let r ← withObjects va fun a n => do directText o (← peek id) a n 0
   if r != noWay then return r
-  obj do callMeth (← fromC o) (.of (← cstr (← peek id))) (← objectArgs va)
+  obj do callMeth (← fromC o) (.of (← cstr (← peek id))) (← onVaM va (objectArgs ·))
 @[export PyLean_VaCallFunctionObjArgs] def vaCallFunctionObj (f va : USize) : BaseIO USize := do
   let r ← withObjects va fun a n => direct f a n 0 0
   if r != noWay then return r
-  obj do call (← fromC f) (← objectArgs va)
+  obj do call (← fromC f) (← onVaM va (objectArgs ·))
 @[export PyLean_VaCallMethodObjArgs] def vaCallMethodObj (o n va : USize) : BaseIO USize := do
   let r ← withObjects va fun a k => directNamed o n a k 0
   if r != noWay then return r
-  obj do callMeth (← fromC o) (← attrName n) (← objectArgs va)
+  obj do callMeth (← fromC o) (← attrName n) (← onVaM va (objectArgs ·))
 @[export PyLean_PyStack_AsDict] def stackAsDict (values names : USize) : BaseIO USize := obj do
   let mut d := Dict.empty
   for (k, v) in ← kwTuple names values do d := d.setStr k v

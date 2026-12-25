@@ -7,7 +7,7 @@ done = []
 
 def work():
     for _ in range(25):
-        done.append(subprocess.run(["/bin/true"]).returncode)
+        done.append(subprocess.run(["true"]).returncode)
 
 
 threads = [threading.Thread(target=work) for _ in range(8)]

@@ -96,7 +96,7 @@ def optText (p : USize) : M Value := do if p == 0 then return .none else utf8At 
 -- Text of numbers, comparisons without case
 -- ============================================================
 
-@[extern c inline "({ extern double strtod(const char*, char**); extern int* __errno_location(void); const char* s_ = (const char*)#1; char* e_ = 0; const char* q_ = s_; *__errno_location() = 0; \
+@[extern c inline "({\n%:ifdef __APPLE__\n%:define __errno_location __error\n%:endif\n extern double strtod(const char*, char**); extern int* __errno_location(void); const char* s_ = (const char*)#1; char* e_ = 0; const char* q_ = s_; *__errno_location() = 0; \
   if (*q_ == '+' || *q_ == '-') q_++; double d_ = 0; \
   if ((*q_ >= '0' && *q_ <= '9') || (*q_ == '.' && q_[1] >= '0' && q_[1] <= '9')) { if (q_[0] == '0' && (q_[1] == 'x' || q_[1] == 'X')) { d_ = *s_ == '-' ? -0.0 : 0.0; e_ = (char*)q_ + 1; } else d_ = strtod(s_, &e_); } \
   else if ((*q_ | 32) == 'i' || (*q_ | 32) == 'n') { d_ = strtod(s_, &e_); size_t n_ = e_ - q_; if (e_ != s_ && n_ != 3 && n_ != 8) e_ = (char*)q_ + 3; } \

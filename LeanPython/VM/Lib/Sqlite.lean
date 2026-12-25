@@ -11,7 +11,7 @@ initialize loaded : Cell (Option Bool) ← mkCell none
 def load : BaseIO Bool := do
   if let some b := ← loaded.get then return b
   -- RTLD_NOW | RTLD_GLOBAL
-  let ok := ((← c? "dlopen" #[z "libsqlite3.so.0".toUTF8, .i 0x102]).getD 0) != 0 && ((← c? "sqlite3_initialize" #[]).map int32) == some 0
+  let ok := (← openLib ["libsqlite3.so.0"] ["sqlite/lib/libsqlite3.dylib", "/usr/lib/libsqlite3.dylib"]) && ((← c? "sqlite3_initialize" #[]).map int32) == some 0
   loaded.set (some ok)
   return ok
 

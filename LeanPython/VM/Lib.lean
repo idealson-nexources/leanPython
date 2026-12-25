@@ -25,6 +25,7 @@ import LeanPython.VM.Lib.Readline
 import LeanPython.VM.Lib.Csv
 import LeanPython.VM.Lib.Asyncio
 import LeanPython.VM.Lib.Misc
+import LeanPython.VM.Lib.Scproxy
 import LeanPython.VM.Lib.Tracemalloc
 import LeanPython.VM.Lib.Fault
 import LeanPython.VM.Lib.Interps

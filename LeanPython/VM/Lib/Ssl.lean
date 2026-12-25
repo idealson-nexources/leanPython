@@ -24,9 +24,8 @@ initialize loaded : Cell (Option Bool) ← mkCell none
 def load : BaseIO Bool := do
   if let some b := ← loaded.get then return b
   let mut ok := true
-  for n in ["libcrypto.so.3", "libssl.so.3"] do
-    -- RTLD_NOW | RTLD_GLOBAL
-    if ((← c? "dlopen" #[z n.toUTF8, .i 0x102]).getD 0) == 0 then ok := false
+  for n in ["crypto", "ssl"] do
+    if !(← openLib [s!"lib{n}.so.3"] [s!"openssl@3/lib/lib{n}.3.dylib"]) then ok := false
   loaded.set (some ok)
   return ok
 

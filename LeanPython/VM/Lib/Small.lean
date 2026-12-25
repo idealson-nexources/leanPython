@@ -220,7 +220,7 @@ def ossStr (v : Value) (i : Nat) : M String := do
   return s
 def ossEnv (var dflt : String) : M String := return ((← IO.getEnv var).getD dflt)
 
-initialize defMod "ossaudiodev" do
+initialize if !isMac then defMod "ossaudiodev" do
   issue "DeprecationWarning" "'ossaudiodev' is deprecated and slated for removal in Python 3.13"
   let ints (l : List (String × Nat)) : List (String × Value) := l.map fun (n, x) => (n, .int x)
   return [("error", ossError), ("OSSAudioError", ossError),

@@ -1980,7 +1980,7 @@ def delitem (o i : Value) : M Unit := do
     | some f => discard <| call f #[o, i]
     | none => typeError s!"'{← typeName o}' object doesn't support item deletion"
 
-@[extern c inline "({ extern void* memmem(const void*, size_t, const void*, size_t); uint8_t* a_ = lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#1), i_ = #3; void* r_ = i_ > n_ ? 0 : memmem(a_ + i_, n_ - i_, lean_sarray_cptr(#2), lean_sarray_size(#2)); r_ ? (size_t)((uint8_t*)r_ - a_) : (size_t)-1; })"]
+@[extern c inline "({ \n%:ifdef __APPLE__\nextern size_t lp_memmem(size_t, size_t, size_t, size_t);\n%:define LP_MEMMEM(a, b, c, d) ((void*)lp_memmem((size_t)(a), b, (size_t)(c), d))\n%:else\nextern void* memmem(const void*, size_t, const void*, size_t);\n%:define LP_MEMMEM memmem\n%:endif\n uint8_t* a_ = lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#1), i_ = #3; void* r_ = i_ > n_ ? 0 : LP_MEMMEM(a_ + i_, n_ - i_, lean_sarray_cptr(#2), lean_sarray_size(#2)); r_ ? (size_t)((uint8_t*)r_ - a_) : (size_t)-1; })"]
 private opaque memmem (s p : @& ByteArray) (i : USize) : USize
 /-- Byte offset of the first occurrence of `p` in `s` at or after offset `i`, in linear time. -/
 def findBytes (s p : ByteArray) (i : Nat) : Option Nat :=

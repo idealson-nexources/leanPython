@@ -39,7 +39,8 @@ namespace LeanPython.VM.Tracemalloc
 /- Put the headers of `n` objects (256 at most) in the place of their addresses. The memory of a big object may have been given back to the system:
 the system reads it for us into `room` (64 KB), and stops where there is nothing (14 is `EFAULT`; where it refuses to do this at all, the headers are
 read directly). Addresses of the same page that follow each other are read at once: this is what makes it cheap. -/
-@[extern c inline "({ extern long process_vm_readv(int, const void*, unsigned long, const void*, unsigned long, unsigned long); extern int getpid(void); extern int* __errno_location(void); \
+@[extern c inline "({\n%:ifdef __APPLE__\nextern unsigned mach_task_self_; extern int mach_vm_read_overwrite(unsigned, uint64_t, uint64_t, uint64_t, uint64_t*); size_t* a_ = (size_t*)#1; (void)#3; \
+  for (size_t i_ = 0, n_ = #2; i_ < n_; i_++) { uint64_t v_ = 0, g_ = 0; a_[i_] = mach_vm_read_overwrite(mach_task_self_, a_[i_], 8, (uint64_t)&v_, &g_) == 0 ? v_ : 0; } lean_box(0);\n%:else\n extern long process_vm_readv(int, const void*, unsigned long, const void*, unsigned long, unsigned long); extern int getpid(void); extern int* __errno_location(void); \
   size_t* a_ = (size_t*)#1; size_t n_ = #2, i_ = 0, room_ = #3, at_[256], end_[256]; struct { size_t b, l; } loc_, rem_[256]; int pid_ = getpid(); \
   while (i_ < n_) { size_t k_ = 0, len_ = 0, j_ = i_; \
     while (j_ < n_) { size_t lo_ = a_[j_], hi_ = lo_, m_ = j_ + 1; \
@@ -51,7 +52,7 @@ read directly). Addresses of the same page that follow each other are read at on
     size_t d_ = r_ < 0 ? 0 : (size_t)r_; \
     for (size_t e_ = 0; e_ < k_; e_++) { int ok_ = at_[e_] + rem_[e_].l <= d_; \
       for (; i_ < end_[e_]; i_++) a_[i_] = ok_ ? *(size_t*)(room_ + at_[e_] + (a_[i_] - rem_[e_].b)) : 0; \
-      if (!ok_) break; } } lean_box(0); })"]
+      if (!ok_) break; } } lean_box(0); \n%:endif\n})"]
 private opaque headsPrim (a n room : USize) : BaseIO Unit
 
 /-- What an object is, for its size: a list, dict, set, frozenset, bytearray, instance, text, bytes, tuple, or anything else. -/

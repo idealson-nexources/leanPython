@@ -16,6 +16,8 @@ for n; do
   r=$n
   [ "$n" = psycopg2 ] && r=psycopg2-binary   # psycopg2 itself has no wheel for Linux
   [ "$n" = cffi ] && r="cffi setuptools"     # its program compiles a module
+  expected=$HERE/$n.out
+  [ "$(uname)" = Darwin ] && [ -f "$HERE/$n.darwin.out" ] && expected=$HERE/$n.darwin.out   # CPython prints something else there
   s=$SECONDS
   # shellcheck disable=SC2086
   if ! timeout 1500 pip install $r > "$n.pip" 2>&1; then
@@ -25,10 +27,10 @@ for n; do
   v=$(grep -h '^Successfully installed' "$n.pip" | cut -d' ' -f3-)
   t=$SECONDS
   timeout 300 python -W ignore -P "$HERE/$n.py" > "$n.txt" 2> "$n.err"; c=$?
-  if [ $c = 0 ] && cmp -s "$n.txt" "$HERE/$n.out"; then
+  if [ $c = 0 ] && cmp -s "$n.txt" "$expected"; then
     echo "ok     $n ($how, pip $((t - s)) s, program $((SECONDS - t)) s) ${v:-already installed}"
   else
-    echo "FAILED $n ($how, exit code $c) $v: $(diff "$n.txt" "$HERE/$n.out" | sed -n 2p | cut -c1-150) $(tail -n 1 "$n.err" | cut -c1-150)"; bad=1
+    echo "FAILED $n ($how, exit code $c) $v: $(diff "$n.txt" "$expected" | sed -n 2p | cut -c1-150) $(tail -n 1 "$n.err" | cut -c1-150)"; bad=1
   fi
 done
 pip check || bad=1

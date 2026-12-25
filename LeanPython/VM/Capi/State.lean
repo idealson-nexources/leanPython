@@ -118,10 +118,10 @@ def setState (t : USize) : BaseIO Unit := do
 
 @[extern c inline "({ extern int pause(void); for (;;) pause(); lean_box(0); })"] private opaque stopHere : BaseIO Unit
 @[extern c inline "({ extern unsigned long pthread_self(void); (size_t)pthread_self(); })"] opaque self_ (u : UInt8) : BaseIO USize
-@[extern c inline "({ extern long syscall(long, ...); (size_t)syscall(186); })"] private opaque tid_ (u : UInt8) : BaseIO USize
+@[extern c inline "({\n%:ifdef __APPLE__\nuint64_t t_ = 0; extern int pthread_threadid_np(void*, uint64_t*); pthread_threadid_np(0, &t_); (size_t)t_;\n%:else\n extern long syscall(long, ...); (size_t)syscall(186); \n%:endif\n})"] private opaque tid_ (u : UInt8) : BaseIO USize
 /-- Bytes of stack that this thread has. -/
-@[extern c inline "({ char at_[64]; size_t n_ = 0; void* p_; extern int pthread_getattr_np(unsigned long, void*); extern int pthread_attr_getstack(void*, void**, size_t*); extern int pthread_attr_destroy(void*); \
-  extern unsigned long pthread_self(void); if (pthread_getattr_np(pthread_self(), at_) == 0) { pthread_attr_getstack(at_, &p_, &n_); pthread_attr_destroy(at_); } n_; })"]
+@[extern c inline "({\n%:ifdef __APPLE__\nextern unsigned long pthread_self(void); extern size_t pthread_get_stacksize_np(unsigned long); pthread_get_stacksize_np(pthread_self());\n%:else\n char at_[64]; size_t n_ = 0; void* p_; extern int pthread_getattr_np(unsigned long, void*); extern int pthread_attr_getstack(void*, void**, size_t*); extern int pthread_attr_destroy(void*); \
+  extern unsigned long pthread_self(void); if (pthread_getattr_np(pthread_self(), at_) == 0) { pthread_attr_getstack(at_, &p_, &n_); pthread_attr_destroy(at_); } n_; \n%:endif\n})"]
 private opaque stackRoom (u : UInt8) : BaseIO USize
 
 -- ============================================================
@@ -562,14 +562,19 @@ initialize attendHook.modify fun old => do
 -- `pythread.h`: C alone
 -- ============================================================
 
-@[extern c inline "({ extern void* malloc(size_t); extern int sem_init(void*, int, unsigned); void* p_ = malloc(32); if (p_) sem_init(p_, 0, 1); (size_t)p_; })"] private opaque semNew (u : UInt8) : BaseIO USize
-@[extern c inline "({ extern int sem_destroy(void*); extern void free(void*); if (#1) { sem_destroy((void*)#1); free((void*)#1); } lean_box(0); })"] private opaque semFree (p : USize) : BaseIO Unit
-@[extern c inline "({ extern int sem_post(void*); sem_post((void*)#1); lean_box(0); })"] private opaque semPost (p : USize) : BaseIO Unit
+@[extern c inline "({\n%:ifdef __APPLE__\nextern void* calloc(size_t, size_t); extern int pthread_mutex_init(void*, void*); extern int pthread_cond_init(void*, void*); char* p_ = (char*)calloc(1, 128); if (p_) { pthread_mutex_init(p_, 0); pthread_cond_init(p_ + 64, 0); *(int*)(p_ + 112) = 1; } (size_t)p_;\n%:else\n extern void* malloc(size_t); extern int sem_init(void*, int, unsigned); void* p_ = malloc(32); if (p_) sem_init(p_, 0, 1); (size_t)p_; \n%:endif\n})"] private opaque semNew (u : UInt8) : BaseIO USize
+@[extern c inline "({\n%:ifdef __APPLE__\nextern int pthread_mutex_destroy(void*); extern int pthread_cond_destroy(void*); extern void free(void*); char* p_ = (char*)#1; if (p_) { pthread_cond_destroy(p_ + 64); pthread_mutex_destroy(p_); free(p_); } lean_box(0);\n%:else\n extern int sem_destroy(void*); extern void free(void*); if (#1) { sem_destroy((void*)#1); free((void*)#1); } lean_box(0); \n%:endif\n})"] private opaque semFree (p : USize) : BaseIO Unit
+@[extern c inline "({\n%:ifdef __APPLE__\nextern int pthread_mutex_lock(void*); extern int pthread_mutex_unlock(void*); extern int pthread_cond_signal(void*); char* p_ = (char*)#1; pthread_mutex_lock(p_); *(int*)(p_ + 112) = 1; pthread_cond_signal(p_ + 64); pthread_mutex_unlock(p_); lean_box(0);\n%:else\n extern int sem_post(void*); sem_post((void*)#1); lean_box(0); \n%:endif\n})"] private opaque semPost (p : USize) : BaseIO Unit
 /-- 0 not acquired, 1 acquired, 2 interrupted by a signal; the time is in microseconds, negative for no limit. -/
-@[extern c inline "({ extern int sem_wait(void*); extern int sem_trywait(void*); extern int sem_timedwait(void*, void*); extern int clock_gettime(int, void*); extern int* __errno_location(void); \
+@[extern c inline "({\n%:ifdef __APPLE__\nextern int pthread_mutex_lock(void*); extern int pthread_mutex_unlock(void*); extern int pthread_cond_wait(void*, void*); extern int pthread_cond_timedwait_relative_np(void*, void*, const void*); extern uint64_t clock_gettime_nsec_np(int); \
+  char* p_ = (char*)#1; int64_t us_ = (int64_t)#2; uint64_t end_ = us_ > 0 ? clock_gettime_nsec_np(4) + (uint64_t)us_ * 1000 : 0; uint32_t r_ = 0; pthread_mutex_lock(p_); \
+  for (;;) { if (*(int*)(p_ + 112)) { *(int*)(p_ + 112) = 0; r_ = 1; break; } if (us_ == 0) break; \
+    if (us_ < 0) pthread_cond_wait(p_ + 64, p_); else { uint64_t now_ = clock_gettime_nsec_np(4); if (now_ >= end_) break; int64_t ts_[2] = {(int64_t)((end_ - now_) / 1000000000u), (int64_t)((end_ - now_) % 1000000000u)}; \
+      if (pthread_cond_timedwait_relative_np(p_ + 64, p_, ts_) != 0) continue; } \
+    if (#3 && !*(int*)(p_ + 112)) { r_ = 2; break; } } pthread_mutex_unlock(p_); r_;\n%:else\n extern int sem_wait(void*); extern int sem_trywait(void*); extern int sem_timedwait(void*, void*); extern int clock_gettime(int, void*); extern int* __errno_location(void); \
   int64_t us_ = (int64_t)#2; int64_t ts_[2]; int e_; if (us_ > 0) { clock_gettime(0, ts_); ts_[0] += us_ / 1000000; ts_[1] += (us_ % 1000000) * 1000; if (ts_[1] >= 1000000000) { ts_[0]++; ts_[1] -= 1000000000; } } \
   do { int r_ = us_ > 0 ? sem_timedwait((void*)#1, ts_) : us_ == 0 ? sem_trywait((void*)#1) : sem_wait((void*)#1); e_ = r_ == 0 ? 0 : *__errno_location(); } while (e_ == 4 && !#3); \
-  (uint32_t)(e_ == 0 ? 1 : e_ == 4 ? 2 : 0); })"]
+  (uint32_t)(e_ == 0 ? 1 : e_ == 4 ? 2 : 0); \n%:endif\n})"]
 private opaque semWait (p : USize) (us : USize) (intr : UInt32) : BaseIO UInt32
 
 @[export PyThread_init_thread] def threadInit : BaseIO Unit := pure ()
@@ -602,10 +607,11 @@ private opaque createPrim (f a size : USize) : BaseIO USize
   return 0
 @[export PyThread_GetInfo] def threadGetInfo : BaseIO USize := obj do getattr (.module sysD) "thread_info"
 
-@[extern c inline "({ extern int pthread_key_create(unsigned*, void*); unsigned k_; pthread_key_create(&k_, 0) == 0 ? (uint32_t)k_ : 0xFFFFFFFFu; })"] private opaque keyNew (u : UInt8) : BaseIO UInt32
-@[extern c inline "({ extern int pthread_key_delete(unsigned); pthread_key_delete(#1); lean_box(0); })"] private opaque keyFree (k : UInt32) : BaseIO Unit
-@[extern c inline "({ extern int pthread_setspecific(unsigned, const void*); (uint32_t)(pthread_setspecific(#1, (void*)#2) ? -1 : 0); })"] private opaque keySet (k : UInt32) (v : USize) : BaseIO UInt32
-@[extern c inline "({ extern void* pthread_getspecific(unsigned); (size_t)pthread_getspecific(#1); })"] private opaque keyGet (k : UInt32) : BaseIO USize
+-- `pthread_key_t` is an `unsigned`, and an `unsigned long` on macOS
+@[extern c inline "({\n%:ifdef __APPLE__\nextern int pthread_key_create(unsigned long*, void*); unsigned long k_;\n%:else\nextern int pthread_key_create(unsigned*, void*); unsigned k_;\n%:endif\npthread_key_create(&k_, 0) == 0 ? (uint32_t)k_ : 0xFFFFFFFFu; })"] private opaque keyNew (u : UInt8) : BaseIO UInt32
+@[extern c inline "({ extern int pthread_key_delete(unsigned long); pthread_key_delete(#1); lean_box(0); })"] private opaque keyFree (k : UInt32) : BaseIO Unit
+@[extern c inline "({ extern int pthread_setspecific(unsigned long, const void*); (uint32_t)(pthread_setspecific(#1, (void*)#2) ? -1 : 0); })"] private opaque keySet (k : UInt32) (v : USize) : BaseIO UInt32
+@[extern c inline "({ extern void* pthread_getspecific(unsigned long); (size_t)pthread_getspecific(#1); })"] private opaque keyGet (k : UInt32) : BaseIO USize
 @[export PyThread_create_key] def threadKeyNew : BaseIO UInt32 := keyNew 0
 @[export PyThread_delete_key] def threadKeyFree (k : UInt32) : BaseIO Unit := keyFree k
 @[export PyThread_set_key_value] def threadKeySet (k : UInt32) (v : USize) : BaseIO UInt32 := keySet k v

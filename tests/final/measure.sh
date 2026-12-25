@@ -22,7 +22,7 @@ if [ ! -f "$BIN" ]; then cp -p "$B/.lake/build/bin/leanPython" "$BIN" || stop "n
 cmp "$BIN" "$B/.lake/build/bin/leanPython" || stop "$B holds another binary than the one measured in $OUT"
 for d in "${LEAN_HOME:-$HOME/lean}"/lean-*/bin; do [ -d "$d" ] && export PATH=$PATH:$d; done
 K=$(sha256sum "$BIN" | cut -c1-16); mods() { ls -d "$OUT/our/mods-$K" 2> /dev/null || stop "run the step suite first"; }
-{ git -C "$R" log -1 --format='%H %cd %s' --date=iso; sha256sum "$BIN" | cut -d' ' -f1; "$C" -VV; . /etc/os-release; echo "$PRETTY_NAME, $(uname -r), $(nproc) processors, $(free -h | awk '/^Mem/{print $2}'), $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | xargs)"; } > "$D/about.txt"
+{ git -C "$R" log -1 --format='%H %cd %s' --date=iso; sha256sum "$BIN" | cut -d' ' -f1; "$C" -VV; . /etc/os-release; echo "$PRETTY_NAME, $(uname -r), $(getconf _NPROCESSORS_ONLN) processors, $(free -h | awk '/^Mem/{print $2}'), $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | xargs)"; } > "$D/about.txt"
 # one check of `rest`: its log is kept, one line says how it ended
 check() { local n=$1 s=$SECONDS; shift; [[ -z $N || " $N " = *" $n "* ]] || return 0; (cd "$R" && timeout -k 9 "${T:-7200}" "$@") > "$D/rest-$n.txt" 2>&1 < /dev/null; echo "$n status $? $((SECONDS - s)) s: $(grep -v '^ *$' "$D/rest-$n.txt" | tail -n 1 | cut -c1-200)" | tee -a "$D/rest.txt"; }
 python13() { [ -n "$PYTHON13" ] || { command -v uv > /dev/null || python3 -m pip install -q --break-system-packages uv; uv python install -q 3.12.13; PYTHON13=$(uv python find --no-project 3.12.13); }; [ -x "$PYTHON13" ] || stop "no CPython 3.12.13"; }

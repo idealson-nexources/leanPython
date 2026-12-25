@@ -75,6 +75,22 @@ structure Cell (α : Type) where
   ref : U
   h : Nonempty α
 
+/-- `memmem` for macOS, whose own compares every place anew and does not find an empty text: long texts are searched in linear time, by the algorithm
+"Two-Way" of Crochemore and Perrin, with a table of shifts. The address found, or 0. Named `lp_memmem` in C. -/
+@[extern c inline "({ extern void* memmem(const void*, size_t, const void*, size_t); const uint8_t *h_ = (const uint8_t*)#1, *z_ = h_ + #2, *n_ = (const uint8_t*)#3; size_t l_ = #4, r_ = 0; \
+  if (l_ == 0) r_ = (size_t)h_; else if (l_ <= #2) { if (l_ == 1) r_ = (size_t)__builtin_memchr(h_, *n_, #2); else if (l_ < 16 || #2 < 1024) r_ = (size_t)memmem(h_, #2, n_, l_); else { \
+    size_t t_[256] = {0}, i_, j_, k_, p_, s_ = 0, q_ = 1, m_ = 0, m0_; for (i_ = 0; i_ < l_; i_++) t_[n_[i_]] = i_ + 1; \
+    for (int o_ = 0; o_ < 2; o_++) { i_ = (size_t)-1; j_ = 0; k_ = p_ = 1; \
+      while (j_ + k_ < l_) { uint8_t a_ = n_[i_ + k_], b_ = n_[j_ + k_]; if (a_ == b_) { if (k_ == p_) { j_ += p_; k_ = 1; } else k_++; } \
+        else if (o_ ? a_ < b_ : a_ > b_) { j_ += k_; k_ = 1; p_ = j_ - i_; } else { i_ = j_++; k_ = p_ = 1; } } \
+      if (!o_ || i_ + 1 > s_) { s_ = i_ + 1; q_ = p_; } } \
+    if (__builtin_memcmp(n_, n_ + q_, s_)) { m0_ = 0; q_ = s_ > l_ - s_ ? s_ : l_ - s_ + 1; } else m0_ = l_ - q_; \
+    while ((size_t)(z_ - h_) >= l_) { k_ = l_ - t_[h_[l_ - 1]]; if (k_) { if (k_ < m_) k_ = m_; h_ += k_; m_ = 0; continue; } \
+      for (k_ = s_ > m_ ? s_ : m_; k_ < l_ && n_[k_] == h_[k_]; k_++); if (k_ < l_) { h_ += k_ - s_ + 1; m_ = 0; continue; } \
+      for (k_ = s_; k_ > m_ && n_[k_ - 1] == h_[k_ - 1]; k_--); if (k_ <= m_) { r_ = (size_t)h_; break; } h_ += q_; m_ = m0_; } } } r_; })"]
+private opaque searchPrim (h n p k : USize) : USize
+@[export lp_memmem] private def search (h n p k : USize) : USize := searchPrim h n p k
+
 namespace Cell
 variable {α : Type}
 instance [Nonempty α] : Nonempty (Cell α) := ⟨⟨Classical.ofNonempty, inferInstance⟩⟩
@@ -152,12 +168,12 @@ nothing is left; 5: end of 4. -/
   else if (op_ == 2) { if (given_) { given_ = 0; r_ = 1; } } \
   else if (op_ == 3 ? !size_ || given_ || parts_ == 8 : op_ == 1 && (!parts_ || quiet_)) ; \
   else if (!__atomic_exchange_n(&busy_, 1, __ATOMIC_ACQUIRE)) { int left_ = parts_; \
-    if (op_ == 1) { void* p_ = mmap(0, size_ * 4, 3, 0x22, -1, 0); if (p_ != (void*)-1) munmap(p_, size_ * 4); else { left_ = parts_ / 2; given_ = r_ = 1; } } \
-    if (op_ == 0) { size_t a_[2], b_[2]; if (getrlimit(9, a_)) a_[0] = -1; if (getrlimit(2, b_) == 0 && b_[0] < a_[0]) a_[0] = b_[0]; left_ = 0; \
+    if (op_ == 1) { void* p_ = mmap(0, size_ * 4, 3, \n%:ifdef __APPLE__\n0x1002\n%:else\n0x22\n%:endif\n, -1, 0); if (p_ != (void*)-1) munmap(p_, size_ * 4); else { left_ = parts_ / 2; given_ = r_ = 1; } } \
+    if (op_ == 0) { size_t a_[2], b_[2]; if (getrlimit(\n%:ifdef __APPLE__\n5\n%:else\n9\n%:endif\n, a_)) a_[0] = -1; if (getrlimit(2, b_) == 0 && b_[0] < a_[0]) a_[0] = b_[0]; /* on macOS that many bytes mean no limit */ if (a_[0] == (size_t)-1 >> 1) a_[0] = -1; left_ = 0; \
       while (parts_ > 0) { parts_--; if (part_[parts_].ours) munmap(part_[parts_].at, size_); else mi_free(part_[parts_].at); } \
       size_ = a_[0] == (size_t)-1 ? 0 : a_[0] / 128 & ~(size_t)0xffff; size_ = size_ > 0x2000000 ? 0x2000000 : size_ && size_ < 0x200000 ? 0x200000 : size_; \
       if (size_ && !known_) { known_ = 1; mi_register_deferred_free((mi_deferred_free_fun*)lp_low_memory, 0); } } \
-    if (op_ != 1 && size_) { while (parts_ < 8) { void* p_ = mmap(0, size_, 3, 0x4022, -1, 0); part_[parts_].ours = p_ != (void*)-1; if (!part_[parts_].ours && !(p_ = mi_malloc(size_))) break; part_[parts_++].at = p_; } \
+    if (op_ != 1 && size_) { while (parts_ < 8) { void* p_ = mmap(0, size_, 3, \n%:ifdef __APPLE__\n0x1042\n%:else\n0x4022\n%:endif\n, -1, 0); part_[parts_].ours = p_ != (void*)-1; if (!part_[parts_].ours && !(p_ = mi_malloc(size_))) break; part_[parts_++].at = p_; } \
       left_ = parts_ == 8 ? 8 : (left_ + parts_) / 2; } \
     while (parts_ > left_) { parts_--; if (part_[parts_].ours) munmap(part_[parts_].at, size_); else mi_free(part_[parts_].at); } \
     __atomic_store_n(&busy_, 0, __ATOMIC_RELEASE); } r_; })"]
@@ -352,7 +368,7 @@ def isErr {α : Type} (r : @& Res α) : Bool := Option.isNone r
 private def err {α : Type} (_ : Unit) : Res α := none
 end Res
 attribute [irreducible] Res
-@[extern c inline "({ __asm__(\".comm leanpy_err_,64,16\"); lean_box(0); })"]
+@[extern c inline "({\n%:ifdef __APPLE__\n__asm__(\".comm _leanpy_err_,64,4\");\n%:else\n__asm__(\".comm leanpy_err_,64,16\");\n%:endif\n lean_box(0); })"]
 private opaque defineErr (u : Unit) : BaseIO Unit
 @[noinline] private def initErr : BaseIO Unit := defineErr ()
 initialize initErr
@@ -493,8 +509,17 @@ def hashSeedOf (args : List String) (env : Option String) (random : UInt64 × UI
       let word (o : Nat) : UInt64 := (List.range 8).foldl (fun w i => w ||| (ks[o + i]! <<< (8 * i).toUInt64)) 0
       return (word 0, word 8)
     | none => random
+/-- The arguments of the program, each followed by a zero: `/proc/self/cmdline`, or what macOS keeps. Empty if the system does not tell. -/
+@[extern c inline "({ lean_object* s_ = 0; (void)#1;\n%:ifdef __APPLE__\nextern int* _NSGetArgc(void); extern char*** _NSGetArgv(void); size_t n_ = 0; int k_ = *_NSGetArgc(); char** v_ = *_NSGetArgv(); \
+  for (int i_ = 0; i_ < k_; i_++) n_ += __builtin_strlen(v_[i_]) + 1; s_ = lean_alloc_sarray(1, n_, n_); uint8_t* p_ = lean_sarray_cptr(s_); \
+  for (int i_ = 0; i_ < k_; i_++) { size_t l_ = __builtin_strlen(v_[i_]) + 1; __builtin_memcpy(p_, v_[i_], l_); p_ += l_; }\n%:else\ns_ = lean_alloc_sarray(1, 0, 0);\n%:endif\ns_; })"]
+private opaque cmdlinePrim (u : Unit) : BaseIO ByteArray
+def cmdline : BaseIO ByteArray := do
+  if System.Platform.isOSX then cmdlinePrim () else
+    match ← (IO.FS.readBinFile "/proc/self/cmdline").toBaseIO with | .ok b => return b | .error _ => return .empty
+
 initialize hashKeys : UInt64 × UInt64 ← do
-  let args ← try IO.FS.readBinFile "/proc/self/cmdline" catch _ => pure .empty
+  let args ← cmdline
   let args := (String.fromUTF8? args).getD ""
   let rnd ← try IO.getRandomBytes 16 catch _ => pure .empty
   let word (b : ByteArray) := b.foldl (fun n b => n * 256 + b.toUInt64) 0

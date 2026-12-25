@@ -40,7 +40,7 @@ def closedErr {α : Type} : M α := valueError "I/O operation on closed file."
 def isClosed (v : Value) : M Bool := do truthy (← getattr v "closed")
 def chkClosed (v : Value) : M Unit := do if ← isClosed v then closedErr
 def blockErr {α : Type} (n : Nat) : M α := do
-  throw (← call (excT "BlockingIOError") #[.int 11, .str "write could not complete without blocking", .int n])
+  throw (← call (excT "BlockingIOError") #[.int (Ffi.plat 11 35), .str "write could not complete without blocking", .int n])
 def bytesResult (v : Value) (what : String) : M ByteArray := do
   match v.prim with | .bytes b => return b | _ => typeError s!"{what}, not '{← typeName v}'"
 /-- Offset given to a seek or a truncation. -/
@@ -227,7 +227,7 @@ def fdReadOpt (fd : Int) (n : Nat) : M (Option ByteArray) := do
   let b ← room n
   let r ← blocking (c "read" #[.i fd, .b b, .i n])
   if int32 r == -1 then
-    match ← errno with
+    match linuxErr (← errno) with
     | 11 => return none
     | 4 => (← signalHook.get); return some (← fdRead fd n)
     | _ => osErr
@@ -238,7 +238,7 @@ partial def fdWriteOpt (fd : Int) (b : ByteArray) : M (Option Nat) := do
     return some b.size
   let r ← blocking (c "write" #[.i fd, .b b, .i b.size])
   if int32 r == -1 then
-    match ← errno with
+    match linuxErr (← errno) with
     | 11 => return none
     | 4 => (← signalHook.get); fdWriteOpt fd b
     | _ => osErr
@@ -299,19 +299,19 @@ def fileInit (v file : Value) (mode : String) (closefd : Bool) (opener : Value) 
   for ch in mode.toList do
     match ch with
     | 'x' => if rwa > 0 then bad
-             rwa := 1; st := { st with created := true, writable := true }; flags := flags ||| 0o300
+             rwa := 1; st := { st with created := true, writable := true }; flags := flags ||| plat 0o300 0xA00
     | 'r' => if rwa > 0 then bad
              rwa := 1; st := { st with readable := true }
     | 'w' => if rwa > 0 then bad
-             rwa := 1; st := { st with writable := true }; flags := flags ||| 0o1100
+             rwa := 1; st := { st with writable := true }; flags := flags ||| plat 0o1100 0x600
     | 'a' => if rwa > 0 then bad
-             rwa := 1; st := { st with writable := true, appending := true }; flags := flags ||| 0o2100
+             rwa := 1; st := { st with writable := true, appending := true }; flags := flags ||| plat 0o2100 0x208
     | 'b' => pure ()
     | '+' => if plus then bad
              plus := true; st := { st with readable := true, writable := true }
     | _ => valueError s!"invalid mode: {mode}"
   if rwa == 0 then bad
-  flags := flags ||| (if st.readable && st.writable then 2 else if st.readable then 0 else 1) ||| 0o2000000
+  flags := flags ||| (if st.readable && st.writable then 2 else if st.readable then 0 else 1) ||| plat 0o2000000 0x1000000
   if fd < 0 then discard <| pathOf file "open"
   audit "open" #[file, .str mode, .int flags]
   if fd ≥ 0 then st := { st with fd }

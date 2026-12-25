@@ -99,13 +99,13 @@ def restore (s : TState) : BaseIO Unit := do
 may be touched. Operations: 0 make, 1 take the turn, 2 give it, 3 give it to a thread that waits, then take it back, 4 give it, wait for
 the release of a lock or `ns` nanoseconds, take it back, 5 a lock was released, 6 how many wait for the turn, 7 set the share of a
 thread to `ns`: one that has waited so long while no other got the turn asks for it, by the attention flag. -/
-@[extern c inline "({ static struct { size_t m[8], c[3][8]; int held; size_t waiting, switches, locks; int64_t share; } g_; extern uint32_t leanpython_sig_state(uint32_t, size_t); \
+@[extern c inline "({\n%:ifdef __APPLE__\n%:define LP_CLOCK(a)\n%:define LP_WAIT(c, m, t, ns) ({ extern int pthread_cond_timedwait_relative_np(void*, void*, const void*); int64_t w_[2] = {(ns) / 1000000000, (ns) % 1000000000}; (void)(t); pthread_cond_timedwait_relative_np(c, m, w_); })\n%:else\n%:define LP_CLOCK(a) ({ extern int pthread_condattr_setclock(void*, int); pthread_condattr_setclock(a, 1); })\n%:define LP_WAIT(c, m, t, ns) pthread_cond_timedwait(c, m, t)\n%:endif\n static struct { size_t m[8], c[3][8]; int held; size_t waiting, switches, locks; int64_t share; } g_; extern uint32_t leanpython_sig_state(uint32_t, size_t); \
   extern int pthread_mutex_init(void*, void*); extern int pthread_mutex_lock(void*); extern int pthread_mutex_unlock(void*); \
-  extern int pthread_condattr_init(void*); extern int pthread_condattr_setclock(void*, int); extern int pthread_cond_init(void*, void*); \
+  extern int pthread_condattr_init(void*); extern int pthread_cond_init(void*, void*); \
   extern int pthread_cond_wait(void*, void*); extern int pthread_cond_timedwait(void*, void*, void*); extern int pthread_cond_signal(void*); \
   extern int pthread_cond_broadcast(void*); extern int clock_gettime(int, void*); \
   uint8_t op_ = #1; int64_t ns_ = (int64_t)#2; size_t r_ = 0; \
-  if (op_ == 0) { size_t a_[8]; pthread_mutex_init(g_.m, 0); pthread_condattr_init(a_); pthread_condattr_setclock(a_, 1); \
+  if (op_ == 0) { size_t a_[8]; pthread_mutex_init(g_.m, 0); pthread_condattr_init(a_); LP_CLOCK(a_); \
     for (int i_ = 0; i_ < 3; i_++) pthread_cond_init(g_.c[i_], a_); g_.held = 1; g_.waiting = 0; g_.locks = 0; if (!g_.share) g_.share = 5000000; } \
   else if (op_ == 7) __atomic_store_n(&g_.share, ns_, __ATOMIC_RELAXED); \
   else if (op_ == 6) r_ = __atomic_load_n(&g_.waiting, __ATOMIC_RELAXED); \
@@ -116,10 +116,10 @@ thread to `ns`: one that has waited so long while no other got the turn asks for
     if (op_ == 3) { size_t n_ = g_.switches; while (g_.switches == n_ && g_.waiting > 0) pthread_cond_wait(g_.c[1], g_.m); } \
     if (op_ == 4) { g_.locks++; if (ns_ < 0) pthread_cond_wait(g_.c[2], g_.m); \
       else { int64_t t_[2]; clock_gettime(1, t_); t_[1] += ns_ % 1000000000; t_[0] += ns_ / 1000000000 + t_[1] / 1000000000; t_[1] %= 1000000000; \
-        pthread_cond_timedwait(g_.c[2], g_.m, t_); } g_.locks--; } \
+        LP_WAIT(g_.c[2], g_.m, t_, ns_); } g_.locks--; } \
     if (op_ == 1 || op_ == 3 || op_ == 4) { g_.waiting++; while (g_.held) { size_t n_ = g_.switches; int64_t t_[2], s_ = __atomic_load_n(&g_.share, __ATOMIC_RELAXED); clock_gettime(1, t_); \
         t_[1] += s_ % 1000000000; t_[0] += s_ / 1000000000 + t_[1] / 1000000000; t_[1] %= 1000000000; \
-        if (pthread_cond_timedwait(g_.c[0], g_.m, t_) && g_.held && g_.switches == n_) leanpython_sig_state(12, 0); } g_.waiting--; g_.held = 1; g_.switches++; \
+        if (LP_WAIT(g_.c[0], g_.m, t_, s_) && g_.held && g_.switches == n_) leanpython_sig_state(12, 0); } g_.waiting--; g_.held = 1; g_.switches++; \
       pthread_cond_broadcast(g_.c[1]); } \
     pthread_mutex_unlock(g_.m); } r_; })"]
 private opaque gilPrim (op : UInt8) (ns : USize) : BaseIO USize
@@ -395,7 +395,7 @@ where
     leftBy me
     threadCount.modify (· - 1)
     let l ← leaving.get
-    leaving.set ((← if l.size < 64 then pure l else l.filterM fun t => return !(← gone t)).push ((← c? "gettid" #[]).getD 0))
+    leaving.set ((← if l.size < 64 then pure l else l.filterM fun t => return !(← gone t)).push (← gettid))
     giveTurn
 
 @[extern c inline "({ extern void lean_initialize_thread(void); extern void lean_finalize_thread(void); lean_initialize_thread(); \
@@ -615,7 +615,7 @@ def initThread : BaseIO Unit := do
         if h matches .none then discard <| (sigState 4 n.toNat.toUSize)
         return .none,
       ← f "get_ident" "" fun _ => return .int (← ident),
-      ← f "get_native_id" "" fun _ => return .int (← c "gettid"),
+      ← f "get_native_id" "" fun _ => return .int (← gettid),
       ← f "_count" "" fun _ => return .int (← threadCount.get),
       ← f "stack_size" "size=, /" fun a => do
         let old ← threadStack.get

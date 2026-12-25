@@ -73,13 +73,15 @@ var = contextvars.ContextVar("var", default="default")
 local = threading.local()
 
 
+# threads that C creates have 512 KB of stack on macOS
+DEPTH = 300 if sys.platform == "darwin" else 800
 def level(n):
     return 0 if n == 0 else 1 + level(n - 1)
 
 
 @START
 def fresh(arg):
-    seen.append((var.get(), sys.exc_info(), sys._getframe().f_back, hasattr(local, "x"), level(800)))
+    seen.append((var.get(), sys.exc_info(), sys._getframe().f_back, hasattr(local, "x"), level(DEPTH) == DEPTH))
     var.set("theirs")
     local.x = "theirs"
     ctypes.set_errno(5)

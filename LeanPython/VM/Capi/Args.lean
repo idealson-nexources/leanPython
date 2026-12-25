@@ -10,7 +10,44 @@ open Ffi (peek peek32 poke32 peek8 poke8 toI usz)
 
 -- `vastub name, off, reg, target`: `name` takes `off / 8` fixed arguments, `target` the same and then, in `reg`, the address of a `va_list`
 -- (x86-64 System V); it also stands on the stack for a function with six of them (then `reg` is `rax`).
-@[extern c inline "({ __asm__(\".pushsection .text\\n.ifndef PyArg_ParseTuple\\n\
+@[extern c inline "({\n%:ifdef __APPLE__\n__asm__(\".pushsection __TEXT,__text,regular,pure_instructions\\n.ifndef _PyArg_ParseTuple\\n.macro vastub name, reg, target\\n.globl _\\\\name\\n.p2align 2\\n_\\\\name:\\n mov x\\\\reg, sp\\n b _\\\\target\\n.endm\\n\
+vastub PyArg_ParseTuple, 2, PyArg_VaParse\\n\
+vastub _PyArg_ParseTuple_SizeT, 2, _PyArg_VaParse_SizeT\\n\
+vastub PyArg_Parse, 2, PyLean_VaParseOld\\n\
+vastub _PyArg_Parse_SizeT, 2, PyLean_VaParseOld_SizeT\\n\
+vastub PyArg_ParseTupleAndKeywords, 4, PyArg_VaParseTupleAndKeywords\\n\
+vastub _PyArg_ParseTupleAndKeywords_SizeT, 4, _PyArg_VaParseTupleAndKeywords_SizeT\\n\
+vastub PyArg_UnpackTuple, 4, PyLean_VaUnpackTuple\\n\
+vastub Py_BuildValue, 1, Py_VaBuildValue\\n\
+vastub _Py_BuildValue_SizeT, 1, _Py_VaBuildValue_SizeT\\n\
+vastub PyUnicode_FromFormat, 1, PyUnicode_FromFormatV\\n\
+vastub PyErr_Format, 2, PyErr_FormatV\\n\
+vastub PyTuple_Pack, 1, PyLean_VaTuplePack\\n\
+vastub PyObject_CallFunction, 2, PyLean_VaCallFunction\\n\
+vastub _PyObject_CallFunction_SizeT, 2, PyLean_VaCallFunction_SizeT\\n\
+vastub PyEval_CallFunction, 2, PyLean_VaCallFunction\\n\
+vastub PyObject_CallMethod, 3, PyLean_VaCallMethod\\n\
+vastub PyEval_CallMethod, 3, PyLean_VaCallMethod\\n\
+vastub _PyObject_CallMethod_SizeT, 3, PyLean_VaCallMethod_SizeT\\n\
+vastub _PyObject_CallMethodId, 3, PyLean_VaCallMethodId\\n\
+vastub _PyObject_CallMethodId_SizeT, 3, PyLean_VaCallMethodId_SizeT\\n\
+vastub _PyObject_CallMethod, 3, PyLean_VaCallMethodObj\\n\
+vastub PyObject_CallFunctionObjArgs, 1, PyLean_VaCallFunctionObjArgs\\n\
+vastub PyObject_CallMethodObjArgs, 2, PyLean_VaCallMethodObjArgs\\n\
+vastub _PyObject_CallMethodIdObjArgs, 2, PyLean_VaCallMethodIdObjArgs\\n\
+vastub PyBytes_FromFormat, 1, PyBytes_FromFormatV\\n\
+vastub PyErr_WarnFormat, 3, PyLean_VaWarnFormat\\n\
+vastub _PyErr_FormatFromCause, 2, PyLean_VaFormatFromCause\\n\
+vastub PyErr_ResourceWarning, 3, PyLean_VaResourceWarning\\n\
+vastub PyErr_WarnExplicitFormat, 6, PyLean_VaWarnExplicitFormat\\n\
+vastub _PyArg_UnpackStack, 5, PyLean_VaUnpackStack\\n\
+vastub _PyArg_ParseStack, 3, PyLean_VaParseStack\\n\
+vastub _PyArg_ParseStack_SizeT, 3, PyLean_VaParseStack\\n\
+vastub _PyArg_ParseStackAndKeywords, 4, PyLean_VaParseStackKw\\n\
+vastub _PyArg_ParseStackAndKeywords_SizeT, 4, PyLean_VaParseStackKw\\n\
+vastub _PyArg_ParseTupleAndKeywordsFast, 3, PyLean_VaParseTupleKwFast\\n\
+vastub _PyArg_ParseTupleAndKeywordsFast_SizeT, 3, PyLean_VaParseTupleKwFast\\n\
+.purgem vastub\\n.endif\\n.popsection\\n\");\n%:else\n__asm__(\".pushsection .text\\n.ifndef PyArg_ParseTuple\\n\
 .macro vastub name, off, reg, target\\n.globl \\\\name\\n.type \\\\name, @function\\n.balign 16\\n\\\\name:\\n.cfi_startproc\\n\
 subq $216, %rsp\\n.cfi_adjust_cfa_offset 216\\n\
 movq %rdi, 32(%rsp)\\nmovq %rsi, 40(%rsp)\\nmovq %rdx, 48(%rsp)\\nmovq %rcx, 56(%rsp)\\nmovq %r8, 64(%rsp)\\nmovq %r9, 72(%rsp)\\n\
@@ -55,13 +92,17 @@ vastub _PyArg_ParseStackAndKeywords, 32, r8, PyLean_VaParseStackKw\\n\
 vastub _PyArg_ParseStackAndKeywords_SizeT, 32, r8, PyLean_VaParseStackKw\\n\
 vastub _PyArg_ParseTupleAndKeywordsFast, 24, rcx, PyLean_VaParseTupleKwFast\\n\
 vastub _PyArg_ParseTupleAndKeywordsFast_SizeT, 24, rcx, PyLean_VaParseTupleKwFast\\n\
-.purgem vastub\\n.endif\\n.popsection\\n\"); lean_box(0); })"]
+.purgem vastub\\n.endif\\n.popsection\\n\");\n%:endif\nlean_box(0); })"]
 private opaque variadicPrim (u : Unit) : BaseIO Unit
 @[noinline] private def defineVariadic : BaseIO Unit := variadicPrim ()
 initialize defineVariadic
 
 /-- Next argument that is an integer or an address. -/
 def vaNext (va : USize) : BaseIO USize := do
+  if Ffi.isMac then
+    let p ← peek va
+    poke va (p + 8)
+    return ← peek p
   let gp ← peek32 va
   if gp < 48 then
     poke32 va (gp + 8)
@@ -72,6 +113,10 @@ def vaNext (va : USize) : BaseIO USize := do
     peek p
 /-- Next `double`. -/
 def vaFloat (va : USize) : BaseIO Float := do
+  if Ffi.isMac then
+    let p ← peek va
+    poke va (p + 8)
+    return ← peekF p
   let fp ← peek32 (va + 4)
   if fp < 176 then
     poke32 (va + 4) (fp + 16)
@@ -81,11 +126,22 @@ def vaFloat (va : USize) : BaseIO Float := do
     poke (va + 8) (p + 8)
     peekF p
 def vaInt (va : USize) : BaseIO Int := return Ffi.int32 (toI (← vaNext va))
-/-- `va_copy`: functions given a `va_list` leave it as it was. -/
+/-- `va_copy`: functions given a `va_list` leave it as it was. On macOS a `va_list` is not the address of a structure but that of the next argument: the copy
+is a word that holds it, so `va` has the same meaning for `vaNext` on both systems. -/
 def withVa {α : Type} (va : USize) (f : USize → M α) : M α := do
   let c ← calloc 24
-  memcpy c va 24
+  if Ffi.isMac then poke c va else memcpy c va 24
   try f c finally cfree c
+/-- For who reads a `va_list` that nobody uses afterwards: on macOS the word that `vaNext` moves is made first. -/
+@[inline] def onVa {α : Type} (va : USize) (f : USize → BaseIO α) : BaseIO α := do
+  if Ffi.isMac then
+    let c ← calloc 8
+    poke c va
+    let r ← f c
+    cfree c
+    return r
+  else f va
+@[inline] def onVaM {α : Type} (va : USize) (f : USize → M α) : M α := if Ffi.isMac then withVa va f else f va
 
 /-- Text of the bytes at an address; `n` is their number, or -1 for up to the zero. -/
 def utf8At (p : USize) (n : Int := -1) : M Value := do
@@ -606,7 +662,7 @@ def convError {α : Type} (s : Parse) (arg : Nat) (msg : String) (fname custom :
 /-- Run a parse; what it allocated goes away if it fails. -/
 def withParse (fmt va : USize) (sized : Bool) (act : Parse → M Unit) : M USize := do
   let c ← calloc 24
-  memcpy c va 24
+  if Ffi.isMac then poke c va else memcpy c va 24
   let s : Parse := { fmt := ← getBytes fmt (← strlen fmt), pos := ← mkCell 0, va := c, sized, undo := ← mkCell #[], levels := ← mkCell #[] }
   try act s
   catch e =>
@@ -674,7 +730,7 @@ def parseTuple (args fmt va : USize) (sized : Bool) : BaseIO USize := api 0 do
 /-- The usual formats with arguments of the exact types, read at once: 1, or 0 to go the long way (`va` is then as it was). -/
 @[extern c inline "({ size_t* t_ = (size_t*)#1; const char* f_ = (const char*)#2; size_t r_ = 0; \
   extern char PyLong_Type[], PyFloat_Type[], PyUnicode_Type[], PyBytes_Type[], _Py_NoneStruct[], _Py_TrueStruct[], _Py_FalseStruct[]; \
-  if (t_ && (((size_t*)t_[1])[21] >> 26 & 1)) { size_t n_ = t_[2], k_ = 0; int opt_ = 0; __builtin_va_list ap_; __builtin_va_copy(ap_, *(__builtin_va_list*)#3); \
+  if (t_ && (((size_t*)t_[1])[21] >> 26 & 1)) { size_t n_ = t_[2], k_ = 0; int opt_ = 0; __builtin_va_list ap_; \n%:ifdef __APPLE__\nap_ = (__builtin_va_list)#3;\n%:else\n__builtin_va_copy(ap_, *(__builtin_va_list*)#3);\n%:endif\n \
     for (;;) { char c_ = *f_++; if (!c_ || c_ == ':' || c_ == ';') { r_ = k_ == n_; break; } if (c_ == '|') { opt_ = 1; continue; } \
       if (k_ == n_) { r_ = opt_; break; } if (c_ == '$') break; \
       size_t* p_ = (size_t*)t_[3 + k_++]; size_t ty_ = p_[1]; \
@@ -805,7 +861,7 @@ def parseTupleKw (args kwargs fmt names va : USize) (sized : Bool) : BaseIO USiz
     s!"{fn}{if min == max then "" else how}{k} {if name == 0 then "element" else "argument"}{if k == 1 then "" else "s"}, {if name == 0 then "but has" else "got"} {n}"
   if n < min.toNat then return ← bad "at least " min.toNat
   if n > max.toNat then return ← bad "at most " max.toNat
-  for i in [0:n] do poke (← vaNext va) (← tupleItem args i)
+  onVaM va fun va => do for i in [0:n] do poke (← vaNext va) (← tupleItem args i)
   return 1
 
 @[export PyArg_ValidateKeywordArguments] def argValidateKw (kwargs : USize) : BaseIO USize := api 0 do
@@ -925,7 +981,7 @@ def buildValue (fmt va : USize) (sized : Bool) : BaseIO USize := do
   -- the items are looked at when somebody needs them: the type of an instance may not be ready yet (NumPy)
   let p ← newBlock (← tupleTy) (Off.tuple.ob_item + n * 8)
   poke (p + Off.var.ob_size) n
-  for i in [0:n.toNat] do
+  onVa va fun va => do for i in [0:n.toNat] do
     let x ← vaNext va
     incRef x
     poke (p + Off.tuple.ob_item + i.toUSize * 8) x
@@ -946,7 +1002,7 @@ def checkCount (name : USize) (n min max : Nat) : M Unit := do
   return 1
 @[export PyLean_VaUnpackStack] def argUnpackStack (args n name min max va : USize) : BaseIO USize := leaf 0 do
   checkCount name n.toNat min.toNat max.toNat
-  for i in [0:n.toNat] do poke (← vaNext va) (← peek (args + i.toUSize * 8))
+  onVaM va fun va => do for i in [0:n.toNat] do poke (← vaNext va) (← peek (args + i.toUSize * 8))
   return 1
 @[export PyLean_PyArg_NoKeywords] def argNoKeywords (name kw : USize) : BaseIO USize := api 0 do
   if kw == 0 then return 1

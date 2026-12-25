@@ -90,7 +90,7 @@ structure On where
 instance : Nonempty On := ⟨{}⟩
 /-- Set while fatal signals are reported. -/
 initialize on : Cell (Option On) ← mkCell none
-def fatal : List (Nat × String) := [(7, "Bus error"), (4, "Illegal instruction"), (8, "Floating-point exception"), (6, "Aborted"), (11, "Segmentation fault")]
+def fatal : List (Nat × String) := [(plat 7 10, "Bus error"), (4, "Illegal instruction"), (8, "Floating-point exception"), (6, "Aborted"), (11, "Segmentation fault")]
 /-- Actions that were in place, and the alternate stack. -/
 initialize before : Cell (Array (Nat × ByteArray)) ← mkCell #[]
 initialize altStack : Cell (Option (USize × ByteArray)) ← mkCell none
@@ -152,10 +152,10 @@ def enable (o : On) : M Unit := do
   let p := usz (← c "malloc" #[.i 0x100000])
   if p != 0 then
     let old ← room 24
-    if (← ci "sigaltstack" #[.b (leBytes (toI p) 8 ++ leBytes 0 8 ++ leBytes 0x100000 8), .b old]) == 0 then altStack.set (some (p, old))
+    if (← ci "sigaltstack" #[.b (leBytes (toI p) 8 ++ plat (leBytes 0 8 ++ leBytes 0x100000 8) (leBytes 0x100000 8 ++ leBytes 0 8)), .b old]) == 0 then altStack.set (some (p, old))
     else discard <| c "free" #[.p p]
   -- SA_NODEFER | SA_ONSTACK
-  let act := leBytes (toI (← fatalAddr ())) 8 ++ leBytes 0 128 ++ leBytes 0x48000000 8 ++ leBytes 0 8
+  let act := sigactionOf (leBytes (toI (← fatalAddr ())) 8) 0x48000000
   for (n, _) in fatal do
     let old ← room 152
     if (← ci "sigaction" #[.i n, .b act, .b old]) != 0 then osErr
@@ -179,13 +179,13 @@ initialize fatalReport.set (fatalError true)
 def signumOf (v : Value) : M Nat := do
   let n ← cInt v
   if fatal.any fun (k, _) => (k : Int) == n then raise "RuntimeError" s!"signal {n} cannot be registered, use enable() instead"
-  if n < 1 || n > 64 then valueError "signal number out of range"
+  if n < 1 || n > maxSig then valueError "signal number out of range"
   return n.toNat
 /-- Action in place before `register`, by signal. -/
 initialize former : Cell (Std.HashMap Nat ByteArray) ← mkCell {}
 
 def register (n : Nat) (o : On) (chain : Bool) : M Unit := do
-  let act := leBytes (toI (← onSignalAddr ())) 8 ++ leBytes 0 128 ++ leBytes (if chain then 0x40000000 else 0x10000000) 8 ++ leBytes 0 8
+  let act := sigactionOf (leBytes (toI (← onSignalAddr ())) 8) (if chain then 0x40000000 else 0x10000000)
   let old ← room 152
   if (← ci "sigaction" #[.i n, .b act, .b old]) != 0 then osErr
   if !(← sigWatch.get).contains n then former.modify (·.insert n old)
@@ -260,7 +260,7 @@ def later (secs : Value) (again : Bool) (file : Value) (exit : Bool) : M Unit :=
   dismiss
   let no ← watchNo.modifyGet fun n => (n + 1, n + 1)
   let started ← IO.Promise.new (α := Int)
-  if !(← newThread 0x800000 (do started.resolve ((← c? "gettid" #[]).getD 0); watch no (us * 1000) again)) then raise "RuntimeError" "unable to start watchdog thread"
+  if !(← newThread 0x800000 (do started.resolve (← gettid); watch no (us * 1000) again)) then raise "RuntimeError" "unable to start watchdog thread"
   watchTid.set ((← IO.wait started.result?).getD 0)
 def cancel : BaseIO Unit := do
   dismiss

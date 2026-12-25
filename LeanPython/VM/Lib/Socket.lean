@@ -53,6 +53,19 @@ def constText : String := "AF_UNSPEC=0 AF_INET=2 AF_UNIX=1 AF_AX25=3 AF_IPX=4 AF
   AI_ADDRCONFIG=32 AI_V4MAPPED=8 NI_MAXHOST=1025 NI_MAXSERV=32 NI_NOFQDN=4 NI_NUMERICHOST=1 NI_NAMEREQD=8 NI_NUMERICSERV=2 NI_DGRAM=16 SHUT_RD=0 \
   SHUT_WR=1 SHUT_RDWR=2"
 
+/-- Addresses are handled in the form of Linux; those of macOS begin with their length and a family of one byte, and their `AF_INET6` is 30. -/
+def afInet6 : Int := plat 10 30
+def famIn (n : Int) : Int := if !isMac then n else if n == 30 then 10 else if n == 1 || n == 2 then n else n + 1000
+def addrOut (b : ByteArray) : ByteArray :=
+  if !isMac || b.size < 2 then b else (b.set! 1 (if b[0]! == 10 then 30 else b[0]!)).set! 0 b.size.toUInt8
+def addrIn (b : ByteArray) : ByteArray :=
+  if !isMac || b.size < 2 then b else leBytes (famIn b[1]!.toNat) 2 ++ b.extract 2 b.size
+def solSocket : Int := plat 1 0xFFFF
+/-- Not inherited by the programs that this one starts. -/
+def cloexec (fd : Int) : M Int := do
+  if isMac && fd ≥ 0 then discard <| ci "fcntl" #[.i fd, .i 2, .i 1]
+  return fd
+
 structure Sock where
   fd : Int := -1
   family : Int := 0
@@ -78,14 +91,20 @@ def cInt? (v : Value) (d : Int) : M Int := if v matches .unbound then return d e
 
 /-- Error returned by `getaddrinfo`. -/
 def gaiErr {α : Type} (e : Int) : M α := do
-  if e == -11 then osErr
+  if e == plat (-11) 11 then osErr
   let p ← c "gai_strerror" #[.i e]
   throw (← call gaiT #[.int e, .str (fsDecode (← cstrAt (usz p)))])
 def hErr {α : Type} (e : Int) : M α := do
   let p ← c "hstrerror" #[.i e]
   throw (← call herrT #[.int e, .str (fsDecode (← cstrAt (usz p)))])
 
+/-- `h_errno` -/
+def hErrno : M Int := do
+  let p ← if isMac then return i32 (← memAt ((← sym? "h_errno").getD 0) 4) 0 else c "__h_errno_location"
+  return i32 (← memAt (usz p) 4) 0
+
 def ntop (af : Int) (b : ByteArray) : M String := do
+  let af := if af == 10 then afInet6 else af
   let o ← room 64
   let r ← c "inet_ntop" #[.i af, .b b, .b o, .i 64]
   if r == 0 then osErr
@@ -111,8 +130,8 @@ def addrinfo (host port : Option ByteArray) (family type proto flags : Int) : M 
   let mut out := #[]
   while p != 0 do
     let b ← memAt p.toUSize 48
-    let name := u64 b 32
-    out := out.push { family := i32 b 4, type := i32 b 8, proto := i32 b 12, addr := ← memAt (u64 b 24).toUSize (u32 b 16)
+    let name := u64 b (plat 32 24)
+    out := out.push { family := i32 b 4, type := i32 b 8, proto := i32 b 12, addr := addrIn (← memAt (u64 b (plat 24 32)).toUSize (u32 b 16))
                       canon := ← if name == 0 then pure "" else fsDecode <$> cstrAt name.toUSize }
     p := u64 b 40
   discard <| c "freeaddrinfo" #[.p first.toUSize]
@@ -131,9 +150,9 @@ def hostAddr (name : ByteArray) (af : Int) : M ByteArray := do
   if af == 2 || af == 0 then
     let o ← room 4
     if (← ci "inet_pton" #[.i 2, z name, .b o]) > 0 then return struct [(2, 2), (0, 2)] ++ o ++ leBytes 0 8
-  if (af == 10 || af == 0) && !name.data.contains 37 then
+  if (af == afInet6 || af == 0) && !name.data.contains 37 then
     let o ← room 16
-    if (← ci "inet_pton" #[.i 10, z name, .b o]) > 0 then return struct [(10, 2), (0, 2), (0, 4)] ++ o ++ leBytes 0 4
+    if (← ci "inet_pton" #[.i afInet6, z name, .b o]) > 0 then return struct [(10, 2), (0, 2), (0, 4)] ++ o ++ leBytes 0 4
   let r ← addrinfo (some name) none af 0 0 0
   let some a := r[0]? | oserr "unknown address family"
   return a.addr
@@ -170,7 +189,7 @@ def fromAddr (b : ByteArray) (len : Nat) (fd : Int := -1) (proto : Int := 0) : M
   | 2 => return .tuple #[.str (← ntop 2 (b.extract 4 8)), .int (gb b 2 2)]
   | 10 => return .tuple #[.str (← ntop 10 (b.extract 8 24)), .int (gb b 2 2), .int (gb b 4 4), .int (u32 b 24)]
   | 1 =>
-    if len > 2 && b[2]! == 0 then return .bytes (b.extract 2 len)
+    if !isMac && len > 2 && b[2]! == 0 then return .bytes (b.extract 2 len)
     return .str (fsDecode (upToNul (b.extract 2 (max len 2))))
   | 16 => return .tuple #[.int (u32 b 4), .int (u32 b 8)]
   | 17 => return .tuple #[← ifName fd (u32 b 4), .int (gb b 2 2), .int (getN b 10 1), .int (getN b 8 2), .bytes (b.extract 12 (12 + getN b 11 1))]
@@ -191,7 +210,7 @@ def fromAddr (b : ByteArray) (len : Nat) (fd : Int := -1) (proto : Int := 0) : M
   | 38 => return .tuple #[.str (fsDecode (upToNul (b.extract 2 16))), .str (fsDecode (upToNul (b.extract 24 88))), .int (getN b 16 2), .int (getN b 20 2)]
   | 40 => return .tuple #[.int (u32 b 8), .int (u32 b 4)]
   | 42 => return .tuple #[.int (u32 b 4), .int (u32 b 8)]
-  | f => return .tuple #[.int f, .bytes (b.extract 2 (min len 16))]
+  | f => return .tuple #[.int (if isMac && f ≥ 1000 then f - 1000 else f), .bytes (b.extract 2 (min len 16))]
 
 def pair (v : Value) (lo hi : Nat) (msg : String) : M (Array Value) := do
   let .tuple t := v.prim | typeError "address must be a tuple"
@@ -199,7 +218,7 @@ def pair (v : Value) (lo hi : Nat) (msg : String) : M (Array Value) := do
   return t
 
 /-- Structure for an address argument. -/
-def toAddr (s : Sock) (v : Value) (caller : String) : M ByteArray := do
+def toAddr0 (s : Sock) (v : Value) (caller : String) : M ByteArray := do
   let port (v : Value) : M Nat := do
     let n ← index v
     if n < 0 || n > 0xFFFF then raise "OverflowError" s!"{caller}(): port must be 0-65535."
@@ -214,13 +233,13 @@ def toAddr (s : Sock) (v : Value) (caller : String) : M ByteArray := do
     let b ← fsEncode x
     if b.data.contains 0 then valueError "embedded null character"
     return b
-  match s.family with
+  match famIn s.family with
   | 1 =>
     let b ← match v.prim with | .str t => fsEncode t | _ => bytesArg v
     if b.isEmpty || b[0]! == 0 then
-      if b.size > 108 then oserr "AF_UNIX path too long"
+      if b.size > plat 108 104 then oserr "AF_UNIX path too long"
       return leBytes 1 2 ++ b
-    if b.size ≥ 108 then oserr "AF_UNIX path too long"
+    if b.size ≥ plat 108 104 then oserr "AF_UNIX path too long"
     return (leBytes 1 2 ++ b).push 0
   | 2 | 21 =>
     let .tuple t := v.prim | typeError s!"{caller}(): AF_INET address must be tuple, not {← typeName v}"
@@ -236,7 +255,7 @@ def toAddr (s : Sock) (v : Value) (caller : String) : M ByteArray := do
     let p ← port t[1]!
     let flow ← if t.size > 2 then index t[2]! else pure 0
     if flow < 0 || flow > 0xFFFFF then raise "OverflowError" s!"{caller}(): flowinfo must be 0-1048575."
-    let a ← hostAddr h 10
+    let a ← hostAddr h afInet6
     let scope ← if t.size > 3 then index t[3]! else pure (u32 a 24 : Int)
     return leBytes 10 2 ++ be16 p ++ be32 flow.toNat ++ a.extract 8 24 ++ leBytes scope 4
   | 16 =>
@@ -299,6 +318,8 @@ def toAddr (s : Sock) (v : Value) (caller : String) : M ByteArray := do
     return struct [(38, 2)] ++ zeroPad type 14 ++ struct [(feat, 2), (0, 2), (mask, 2), (0, 2)] ++ zeroPad name 64
   | _ => oserr s!"{caller}(): bad family"
 
+def toAddr (s : Sock) (v : Value) (caller : String) : M ByteArray := return addrOut (← toAddr0 s v caller)
+
 /-- Wait until the descriptor is ready; false on time-out. -/
 partial def wait (fd : Int) (write : Bool) (deadline : Option Nat) : M Bool := do
   let pf := struct [(fd, 4), (if write then 4 else 1, 2), (0, 2)]
@@ -325,14 +346,14 @@ partial def sockCall (s : Sock) (write : Bool) (act : M Int) (deadline : Option 
   if r ≥ 0 then return r
   let e ← errno
   if e == 4 then (← signalHook.get); return ← sockCall s write act dl
-  if s.timeout > 0 && e == 11 then return ← sockCall s write act dl
+  if s.timeout > 0 && linuxErr e == 11 then return ← sockCall s write act dl
   osErrN e
 
 def setBlock (fd : Int) (block : Bool) : M Unit := do
   let f ← ci "fcntl" #[.i fd, .i 3]
   if f < 0 then osErr
   let n := f.toNat
-  let f' := if block then n &&& (0xFFFFFFFF - 2048) else n ||| 2048
+  let f' := if block then n &&& (0xFFFFFFFF - plat 2048 4) else n ||| plat 2048 4
   if f' != n then
     if (← ci "fcntl" #[.i fd, .i 4, .i f']) < 0 then osErr
 
@@ -346,8 +367,8 @@ def timeoutV (n : Int) : Value := if n < 0 then .none else .float (Float.ofInt n
 
 /-- What a new socket needs: the default time limit. -/
 def fresh (fd family type proto : Int) : M Sock := do
-  let clean := (type.toNat &&& (0xFFFFFFFF - 0x80000 - 0x800) : Nat)
-  let nb := type.toNat &&& 0x800 != 0
+  let clean := (type.toNat &&& (0xFFFFFFFF - plat 0x80800 0) : Nat)
+  let nb := type.toNat &&& plat 0x800 0 != 0
   let t ← if nb then pure 0 else defTimeout.get
   if t ≥ 0 && !nb then setBlock fd false
   return { fd, family, type := clean, proto, timeout := t }
@@ -356,15 +377,22 @@ def connectNow (s : Sock) (a : ByteArray) : M (Option Int) := do
   let r := int32 (← blocking (c "connect" #[.i s.fd, .b a, .i a.size]))
   if r == 0 then return none
   let e ← errno
-  let go ← if e == 4 then do (← signalHook.get); pure (s.timeout != 0) else pure (s.timeout > 0 && e == 115)
+  let go ← if e == 4 then do (← signalHook.get); pure (s.timeout != 0) else pure (s.timeout > 0 && linuxErr e == 115)
   if !go then return some e
   let dl ← if s.timeout > 0 then do pure (some ((← IO.monoNanosNow) + s.timeout.toNat)) else pure none
   if !(← wait s.fd true dl) then return some (-1)
   let o ← room 4
-  if (← ci "getsockopt" #[.i s.fd, .i 1, .i 4, .b o, .b (← Ffi.fresh (leBytes 4 4))]) < 0 then return some (← errno)
-  return if i32 o 0 == 0 || i32 o 0 == 106 then none else some (i32 o 0)
+  if (← ci "getsockopt" #[.i s.fd, .i solSocket, .i (plat 4 0x1007), .b o, .b (← Ffi.fresh (leBytes 4 4))]) < 0 then return some (← errno)
+  return if i32 o 0 == 0 || linuxErr (i32 o 0) == 106 then none else some (i32 o 0)
 
-def cmsgSpace (n : Nat) : Nat := 16 + (n + 7) / 8 * 8
+/-- Header of a control message, and what sizes are rounded up to. -/
+def cmsgHead : Nat := plat 16 12
+def cmsgAlign : Nat := plat 8 4
+def cmsgSpace (n : Nat) : Nat := cmsgHead + (n + cmsgAlign - 1) / cmsgAlign * cmsgAlign
+/-- `struct msghdr` -/
+def msghdr (name nameLen iov iovs ctl ctlLen : Int) : ByteArray :=
+  if isMac then struct [(name, 8), (nameLen, 8), (iov, 8), (iovs, 8), (ctl, 8), (ctlLen, 4), (0, 4)]
+  else struct [(name, 8), (nameLen, 8), (iov, 8), (iovs, 8), (ctl, 8), (ctlLen, 8), (0, 8)]
 
 /-- `recvmsg` into buffers of the given sizes: count, the buffers, control messages, flags, address. -/
 def recvmsg (s : Sock) (sizes : Array Nat) (ctl flags : Int) : M (Nat × Array ByteArray × Value × Int × Value) := do
@@ -375,20 +403,20 @@ def recvmsg (s : Sock) (sizes : Array Nat) (ctl flags : Int) : M (Nat × Array B
   let addr ← room 128
   let cb ← roomM ctl.toNat
   let cp ← dataPtr cb
-  let msg := struct [(toI (← dataPtr addr), 8), (128, 8), (toI (← dataPtr iov), 8), (bufs.size, 8), (if ctl == 0 then 0 else toI cp, 8), (ctl, 8), (0, 8)]
+  let msg := msghdr (toI (← dataPtr addr)) 128 (toI (← dataPtr iov)) bufs.size (if ctl == 0 then 0 else toI cp) ctl
   let n ← sockCall s false (c "recvmsg" (#[.i s.fd, .b msg, .i flags, .null, .null, .null, .null, .null, .b addr, .b cb, .b iov] ++ bufs.map .b))
-  let clen := u64 msg 40
+  let clen := if isMac then u32 msg 40 else u64 msg 40
   let mut o := 0
   let mut out := #[]
-  while o + 16 ≤ clen do
-    let l := u64 cb o
-    if l < 16 then break
+  while o + cmsgHead ≤ clen do
+    let l := if isMac then u32 cb o else u64 cb o
+    if l < cmsgHead then break
     let e := min (o + l) clen
     if o + l > clen then issue "RuntimeWarning" "received malformed or improperly-truncated ancillary data"
-    out := out.push (.tuple #[.int (i32 cb (o + 8)), .int (i32 cb (o + 12)), .bytes (cb.extract (o + 16) e)])
+    out := out.push (.tuple #[.int (i32 cb (o + cmsgHead - 8)), .int (i32 cb (o + cmsgHead - 4)), .bytes (cb.extract (o + cmsgHead) e)])
     if o + l > clen then break
-    o := o + (l + 7) / 8 * 8
-  return (n.toNat, bufs, ← mkList out, i32 msg 48, ← fromAddr addr (min 128 (u32 msg 8)) s.fd s.proto)
+    o := o + (l + cmsgAlign - 1) / cmsgAlign * cmsgAlign
+  return (n.toNat, bufs, ← mkList out, i32 msg (plat 48 44), ← fromAddr (addrIn addr) (min 128 (u32 msg 8)) s.fd s.proto)
 
 initialize do
   let cell (v : Value) : M (Cell Sock) := payload Sock v
@@ -404,7 +432,7 @@ initialize do
       if family == -1 then family := 2
       if type == -1 then type := 1
       if proto == -1 then proto := 0
-      let fd := int32 (← c "socket" #[.i family, .i ((type.toNat ||| 0x80000 : Nat) : Int), .i proto])
+      let fd ← cloexec (int32 (← c "socket" #[.i family, .i ((type.toNat ||| plat 0x80000 0 : Nat) : Int), .i proto]))
       if fd < 0 then osErr
       (← cell a[0]!).set (← fresh fd family type proto)
     else
@@ -413,16 +441,16 @@ initialize do
       if fd < 0 then valueError "negative file descriptor"
       let b ← room 128
       if (← ci "getsockname" #[.i fd, .b b, .b (← Ffi.fresh (leBytes 128 4))]) == 0 then
-        if family == -1 then family := getN b 0 2
+        if family == -1 then family := if isMac then getN b 1 1 else getN b 0 2
       else
         let e ← errno
-        if family == -1 || e == 9 || e == 88 then osErrN e
+        if family == -1 || e == 9 || linuxErr e == 88 then osErrN e
       let opt (n : Int) : M Int := do
         let o ← room 4
-        if (← ci "getsockopt" #[.i fd, .i 1, .i n, .b o, .b (← Ffi.fresh (leBytes 4 4))]) < 0 then osErr
+        if (← ci "getsockopt" #[.i fd, .i solSocket, .i n, .b o, .b (← Ffi.fresh (leBytes 4 4))]) < 0 then osErr
         return i32 o 0
-      if type == -1 then type ← opt 3
-      if proto == -1 then proto ← opt 38
+      if type == -1 then type ← opt (plat 3 0x1008)
+      if proto == -1 then proto ← if isMac then pure 0 else opt 38
       (← cell a[0]!).set (← fresh fd family type proto)
     return .none
   reg sockT "__repr__" fun a _ => do
@@ -435,7 +463,7 @@ initialize do
       r.set { s with fd := -1 }
       if int32 (← blocking (c "close" #[.i s.fd])) < 0 then
         let e ← errno
-        if e != 104 then osErrN e
+        if linuxErr e != 104 then osErrN e
     return .none
   reg sockT "__del__" fun a _ => do
     let s ← get a[0]!
@@ -487,20 +515,20 @@ initialize do
     audit "socket.connect" #[v, a[0]!]
     match ← connectNow s b with
     | none => return .int 0
-    | some e => return .int (if e == -1 then 11 else e)
+    | some e => return .int (if e == -1 then plat 11 35 else e)
   regS sockT "_accept" "" fun v _ => do
     let s ← get v
     let b ← room 128
     let l ← Ffi.fresh (leBytes 128 4 ++ leBytes 0 1)
-    let fd ← sockCall s false (return int32 (← c "accept4" #[.i s.fd, .b b, .b l, .i 0x80000]))
-    return .tuple #[.int fd, ← fromAddr b (u32 l 0) s.fd s.proto]
+    let fd ← sockCall s false (if isMac then return ← cloexec (int32 (← c "accept" #[.i s.fd, .b b, .b l])) else return int32 (← c "accept4" #[.i s.fd, .b b, .b l, .i 0x80000]))
+    return .tuple #[.int fd, ← fromAddr (addrIn b) (u32 l 0) s.fd s.proto]
   for n in ["getsockname", "getpeername"] do
     regS sockT n "" fun v _ => do
       let b ← room 128
       let l ← Ffi.fresh (leBytes 128 4 ++ leBytes 0 1)
       let s ← get v
       if (← ci n #[.i s.fd, .b b, .b l]) < 0 then osErr
-      fromAddr b (min 128 (u32 l 0)) s.fd s.proto
+      fromAddr (addrIn b) (min 128 (u32 l 0)) s.fd s.proto
   let recv (s : Sock) (n : Nat) (flags : Int) : M ByteArray := do
     if n == 0 then return ByteArray.empty
     let b ← roomM n
@@ -511,7 +539,7 @@ initialize do
     let ad ← room 128
     let l ← Ffi.fresh (leBytes 128 4 ++ leBytes 0 1)
     let r ← sockCall s false (c "recvfrom" #[.i s.fd, .b b, .i n, .i flags, .b ad, .b l])
-    return (b.extract 0 r.toNat, ← fromAddr ad (min 128 (u32 l 0)) s.fd s.proto)
+    return (b.extract 0 r.toNat, ← fromAddr (addrIn ad) (min 128 (u32 l 0)) s.fd s.proto)
   regS sockT "recv" "bufsize, flags=0, /" fun v a => do
     let n ← ssize a[0]!
     if n < 0 then valueError "negative buffersize in recv"
@@ -573,10 +601,9 @@ initialize do
     let ctl ← control
     let ap ← dataPtr ad
     let cp ← dataPtr ctl
-    let msg := struct [(if ad.isEmpty then 0 else toI ap, 8), (ad.size, 8), (toI (← dataPtr iov'), 8), (bufs.size, 8),
-      (if ctl.isEmpty then 0 else toI cp, 8), (ctl.size, 8), (0, 8)]
+    let msg := msghdr (if ad.isEmpty then 0 else toI ap) ad.size (toI (← dataPtr iov')) bufs.size (if ctl.isEmpty then 0 else toI cp) ctl.size
     return .int (← sockCall s true (c "sendmsg" (#[.i s.fd, .b msg, .i flags, .null, .null, .null, .null, .null, .b ad, .b ctl, .b iov'] ++ bufs.map .b)))
-  let cmsg (level type : Int) (d : ByteArray) (len : Nat) := zeroPad (struct [(len, 8), (level, 4), (type, 4)] ++ d) (cmsgSpace d.size)
+  let cmsg (level type : Int) (d : ByteArray) (len : Nat) := zeroPad (struct [(len, plat 8 4), (level, 4), (type, 4)] ++ d) (cmsgSpace d.size)
   regS sockT "sendmsg_afalg" "msg=, *, op=, iv=, assoclen=, flags=0" fun v a => do
     let s ← get v
     if s.family != 38 then oserr "algset is only supported for AF_ALG"
@@ -610,7 +637,7 @@ initialize do
           if t.size != 3 then typeError s!"{what}sequence of length 3, not {t.size}"
           let (level, type) := (← cInt t[0]!, ← cInt t[1]!)
           let d ← bytesArg t[2]!
-          ctl := ctl ++ cmsg level type d (16 + d.size)
+          ctl := ctl ++ cmsg level type d (cmsgHead + d.size)
       return ctl
   regS sockT "recvmsg" "bufsize, ancbufsize=0, flags=0, /" fun v a => do
     let n ← ssize a[0]!
@@ -688,16 +715,16 @@ initialize do
     if x < 0 then raise "OverflowError" "can't convert negative value to unsigned int"
     if x > 0xFFFFFFFF then raise "OverflowError" "int larger than 32 bits"
     return .int (gb (leBytes x 4) 0 4)
-  defMod "_socket" do return (constText.splitOn " ").filterMap (fun s => match s.splitOn "=" with | [n, v] => some (n, Value.int (v.toInt?.getD 0)) | _ => none) ++ [
+  defMod "_socket" do return ((if isMac then Consts.tableMac.lookup "_socket" |>.getD "" else constText).splitOn " ").filterMap (fun s => match s.splitOn "=" with | [n, v] => some (n, Value.int (v.toInt?.getD 0)) | _ => none) ++ [
     ("socket", sockT), ("SocketType", sockT), ("error", excT "OSError"), ("herror", herrT), ("gaierror", gaiT), ("timeout", excT "TimeoutError"), ("has_ipv6", .bool true),
     ← h16 "htons", ← h16 "ntohs", ← h32 "htonl", ← h32 "ntohl",
     ← fnS "_socket" "close" "fd, /" fun a => do
       if int32 (← blocking (c "close" #[.i (← cInt a[0]!)])) < 0 then
         let e ← errno
-        if e != 104 then osErrN e
+        if linuxErr e != 104 then osErrN e
       return .none,
     ← fnS "_socket" "dup" "fd, /" fun a => do
-      let r ← ci "fcntl" #[.i (← cInt a[0]!), .i 1030, .i 0]
+      let r ← ci "fcntl" #[.i (← cInt a[0]!), .i (plat 1030 67), .i 0]
       if r < 0 then osErr
       return .int r,
     ← fnS "_socket" "socketpair" "family=AF_UNIX, type=SOCK_STREAM, proto=0, /" fun a => do
@@ -705,7 +732,8 @@ initialize do
       let t ← cInt? a[1]! 1
       let p ← cInt? a[2]! 0
       let sv ← room 8
-      if (← ci "socketpair" #[.i f, .i ((t.toNat ||| 0x80000 : Nat) : Int), .i p, .b sv]) < 0 then osErr
+      if (← ci "socketpair" #[.i f, .i ((t.toNat ||| plat 0x80000 0 : Nat) : Int), .i p, .b sv]) < 0 then osErr
+      for o in [0, 4] do discard <| cloexec (i32 sv o)
       return .tuple #[← mkInst sockT (← fresh (i32 sv 0) f t p), ← mkInst sockT (← fresh (i32 sv 4) f t p)],
     ← fnS "_socket" "getdefaulttimeout" "" fun _ => return timeoutV (← defTimeout.get),
     ← fnS "_socket" "setdefaulttimeout" "timeout, /" fun a => do defTimeout.set (← parseTimeout a[0]!); return .none,
@@ -728,7 +756,7 @@ initialize do
       audit "socket.gethostbyname" #[a[0]!]
       discard <| hostAddr h 2
       let p ← c "gethostbyname" #[z h]
-      if p == 0 then hErr (i32 (← memAt (usz (← c "__h_errno_location")) 4) 0)
+      if p == 0 then hErr (← hErrno)
       let (n, al, ad) ← hostent (usz p)
       return .tuple #[.str n, ← mkList al, ← mkList ad],
     ← fnS "_socket" "gethostbyaddr" "host, /" fun a => do
@@ -738,7 +766,7 @@ initialize do
       let af := getN s 0 2
       let b := if af == 2 then s.extract 4 8 else s.extract 8 24
       let p ← blocking (c "gethostbyaddr" #[.b b, .i b.size, .i af])
-      if p == 0 then hErr (i32 (← memAt (usz (← c "__h_errno_location")) 4) 0)
+      if p == 0 then hErr (← hErrno)
       let (n, al, ad) ← hostent (usz p)
       return .tuple #[.str n, ← mkList al, ← mkList ad],
     ← fnS "_socket" "getservbyname" "servicename, protocolname=None, /" fun a => do
@@ -779,7 +807,7 @@ initialize do
     ← fnS "_socket" "inet_ntop" "af, packed_ip, /" fun a => do
       let af ← cInt a[0]!
       let b ← bytesArg a[1]!
-      if af != 2 && af != 10 then valueError s!"unknown address family {af}"
+      if af != 2 && af != afInet6 then valueError s!"unknown address family {af}"
       if b.size != (if af == 2 then 4 else 16) then valueError "invalid length of packed IP address string"
       return .str (← ntop af b),
     ← fnS "_socket" "getaddrinfo" "host, port, family=0, type=0, proto=0, flags=0" fun a => do
@@ -818,7 +846,7 @@ initialize do
       else ad := ad.extract 0 4 ++ be32 flow.toNat ++ ad.extract 8 24 ++ leBytes scope 4
       let hb ← room 1025
       let pb ← room 32
-      let ad' := ad
+      let ad' := addrOut ad
       let e := int32 (← blocking (c "getnameinfo" #[.b ad', .i ad'.size, .b hb, .i 1025, .b pb, .i 32, .i fl]))
       if e != 0 then gaiErr e
       return .tuple #[.str (fsDecode (upToNul hb)), .str (fsDecode (upToNul pb))],
@@ -848,11 +876,11 @@ initialize do
       return .str (fsDecode (upToNul b)),
     ← fnS "_socket" "CMSG_LEN" "length, /" fun a => do
       let n ← ssize a[0]!
-      if n < 0 || n > 0x7FFFFFFF - 16 then raise "OverflowError" "CMSG_LEN() argument out of range"
-      return .int (16 + n),
+      if n < 0 || n > 0x7FFFFFFF - cmsgHead then raise "OverflowError" "CMSG_LEN() argument out of range"
+      return .int (cmsgHead + n),
     ← fnS "_socket" "CMSG_SPACE" "length, /" fun a => do
       let n ← ssize a[0]!
-      if n < 0 || n > 0x7FFFFFFF - 24 then raise "OverflowError" "CMSG_SPACE() argument out of range"
+      if n < 0 || n > 0x7FFFFFFF - cmsgSpace 1 then raise "OverflowError" "CMSG_SPACE() argument out of range"
       return .int (cmsgSpace n.toNat)]
 
 end LeanPython.VM.SocketMod

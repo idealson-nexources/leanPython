@@ -10,7 +10,15 @@ namespace LeanPython.VM.Capi
 open Ffi (peek peek32 poke32 peek8 poke8)
 
 -- the same stubs as in `Args.lean`
-@[extern c inline "({ __asm__(\".pushsection .text\\n.ifndef PySys_WriteStdout\\n\
+@[extern c inline "({\n%:ifdef __APPLE__\n__asm__(\".pushsection __TEXT,__text,regular,pure_instructions\\n.ifndef _PySys_WriteStdout\\n.macro vastub2 name, reg, target\\n.globl _\\\\name\\n.p2align 2\\n_\\\\name:\\n mov x\\\\reg, sp\\n b _\\\\target\\n.endm\\n\
+vastub2 PySys_WriteStdout, 1, PyLean_VaWriteStdout\\n\
+vastub2 PySys_WriteStderr, 1, PyLean_VaWriteStderr\\n\
+vastub2 PySys_FormatStdout, 1, PyLean_VaFormatStdout\\n\
+vastub2 PySys_FormatStderr, 1, PyLean_VaFormatStderr\\n\
+vastub2 PySys_Audit, 2, PyLean_VaAudit\\n\
+vastub2 PyOS_snprintf, 3, PyOS_vsnprintf\\n\
+vastub2 _Py_FatalErrorFormat, 2, PyLean_VaFatalErrorFormat\\n\
+.purgem vastub2\\n.endif\\n.popsection\\n\");\n%:else\n__asm__(\".pushsection .text\\n.ifndef PySys_WriteStdout\\n\
 .macro vastub2 name, off, reg, target\\n.globl \\\\name\\n.type \\\\name, @function\\n.balign 16\\n\\\\name:\\n.cfi_startproc\\n\
 subq $216, %rsp\\n.cfi_adjust_cfa_offset 216\\n\
 movq %rdi, 32(%rsp)\\nmovq %rsi, 40(%rsp)\\nmovq %rdx, 48(%rsp)\\nmovq %rcx, 56(%rsp)\\nmovq %r8, 64(%rsp)\\nmovq %r9, 72(%rsp)\\n\
@@ -26,7 +34,7 @@ vastub2 PySys_FormatStderr, 8, rsi, PyLean_VaFormatStderr\\n\
 vastub2 PySys_Audit, 16, rdx, PyLean_VaAudit\\n\
 vastub2 PyOS_snprintf, 24, rcx, PyOS_vsnprintf\\n\
 vastub2 _Py_FatalErrorFormat, 16, rdx, PyLean_VaFatalErrorFormat\\n\
-.purgem vastub2\\n.endif\\n.popsection\\n\"); lean_box(0); })"]
+.purgem vastub2\\n.endif\\n.popsection\\n\");\n%:endif\nlean_box(0); })"]
 private opaque variadicPrim2 (u : Unit) : BaseIO Unit
 @[noinline] private def defineVariadic2 : BaseIO Unit := variadicPrim2 ()
 initialize defineVariadic2
@@ -387,7 +395,7 @@ private def putStatus (st kind func msg code : USize) : BaseIO USize := do
   for (v, i) in [kind, func, msg, code].zipIdx do poke (st + 8 * i.toUSize) v
   return st
 private def text (s : String) : BaseIO USize := forEver s (cdup s)
-@[export Py_NewInterpreterFromConfig] def newInterpreterFrom (st t config : USize) : BaseIO USize := do
+@[export PyLean_st_Py_NewInterpreterFromConfig] def newInterpreterFrom (st t config : USize) : BaseIO USize := do
   poke t 0
   let bad (f msg : String) : BaseIO USize := do putStatus st 1 (← text f) (← text msg) 0
   -- use_main_obmalloc, allow_fork, allow_exec, allow_threads, allow_daemon_threads, check_multi_interp_extensions, gil
@@ -400,15 +408,15 @@ private def text (s : String) : BaseIO USize := forEver s (cdup s)
   match ← createInterp flags (gil == 2) with
   | .ok p => poke t p; putStatus st 0 0 0 0
   | .error e => bad "Py_NewInterpreterFromConfig" e
-@[export PyStatus_Ok] def statusOk (st : USize) : BaseIO USize := putStatus st 0 0 0 0
-@[export PyStatus_Error] def statusError (st msg : USize) : BaseIO USize := putStatus st 1 0 msg 0
-@[export PyStatus_NoMemory] def statusNoMemory (st : USize) : BaseIO USize := do putStatus st 1 0 (← text "memory allocation failed") 0
-@[export PyStatus_Exit] def statusExit (st : USize) (code : UInt32) : BaseIO USize := putStatus st 2 0 0 code.toUSize
--- a `PyStatus` given by value stands on the stack, where arguments after the sixth are
-@[export PyStatus_Exception] def statusException (_1 _2 _3 _4 _5 _6 kind : USize) : BaseIO UInt32 := return if kind.toUInt32 != 0 then 1 else 0
-@[export PyStatus_IsError] def statusIsError (_1 _2 _3 _4 _5 _6 kind : USize) : BaseIO UInt32 := return if kind.toUInt32 == 1 then 1 else 0
-@[export PyStatus_IsExit] def statusIsExit (_1 _2 _3 _4 _5 _6 kind : USize) : BaseIO UInt32 := return if kind.toUInt32 == 2 then 1 else 0
-@[export PyLean_PyErr_SetFromPyStatus] def errFromStatus (_1 _2 _3 _4 _5 _6 kind func msg _code : USize) : BaseIO USize := leaf 0 do
+@[export PyLean_st_PyStatus_Ok] def statusOk (st : USize) : BaseIO USize := putStatus st 0 0 0 0
+@[export PyLean_st_PyStatus_Error] def statusError (st msg : USize) : BaseIO USize := putStatus st 1 0 msg 0
+@[export PyLean_st_PyStatus_NoMemory] def statusNoMemory (st : USize) : BaseIO USize := do putStatus st 1 0 (← text "memory allocation failed") 0
+@[export PyLean_st_PyStatus_Exit] def statusExit (st : USize) (code : UInt32) : BaseIO USize := putStatus st 2 0 0 code.toUSize
+@[export PyStatus_Exception] def statusException (p _2 _3 _4 _5 _6 kind : USize) : BaseIO UInt32 := return if (← ofStruct p kind 0).toUInt32 != 0 then 1 else 0
+@[export PyStatus_IsError] def statusIsError (p _2 _3 _4 _5 _6 kind : USize) : BaseIO UInt32 := return if (← ofStruct p kind 0).toUInt32 == 1 then 1 else 0
+@[export PyStatus_IsExit] def statusIsExit (p _2 _3 _4 _5 _6 kind : USize) : BaseIO UInt32 := return if (← ofStruct p kind 0).toUInt32 == 2 then 1 else 0
+@[export PyLean_PyErr_SetFromPyStatus] def errFromStatus (p _2 _3 _4 _5 _6 kind func msg _code : USize) : BaseIO USize := leaf 0 do
+  let (kind, func, msg) := (← ofStruct p kind 0, ← ofStruct p func 1, ← ofStruct p msg 2)
   if kind.toUInt32 != 1 then raise "SystemError" "_PyErr_SetFromPyStatus() expects an error PyStatus"
   raise "RuntimeError" (← if func != 0 then do pure s!"{← cstr func}: {← cstr msg}" else cstr msg)
 
@@ -517,6 +525,7 @@ private def edge (p out : USize) (bytes last : Bool) : BaseIO USize := int0 do
 @[export PyUnicodeDecodeError_SetReason] def decodeErrorSetReason (p s : USize) : BaseIO USize := do setPart p "reason" (.str (← cstr s))
 @[export PyUnicodeTranslateError_SetReason] def translateErrorSetReason (p s : USize) : BaseIO USize := do setPart p "reason" (.str (← cstr s))
 
+returnsStatus runStatuses "Py_NewInterpreterFromConfig PyStatus_Ok PyStatus_Error PyStatus_NoMemory PyStatus_Exit"
 underscored runNames "_Py_AtExit _PyErr_SetFromPyStatus _PyObject_GetCrossInterpreterData _PyCrossInterpreterData_NewObject _PyCrossInterpreterData_Release _PyContext_NewHamtForTests _Py_FatalErrorFunc _PySys_GetAttr _PySys_GetSizeOf _Py_IsFinalizing _Py_IsInterpreterFinalizing _Py_gitidentifier _Py_gitversion"
 
 initialize cRefs.set fun v => do

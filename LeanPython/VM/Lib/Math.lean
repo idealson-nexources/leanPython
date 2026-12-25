@@ -241,6 +241,60 @@ partial def sumprod (p q : Value) : M Value := do
       break
   return total
 
+-- `m_tgamma` and `m_lgamma` of `mathmodule.c`: CPython has its own, and does not ask the library of the system
+def lanczosNum : List Float := [23531376880.410759688572007674451636754734846804940, 42919803642.649098768957899047001988850926355848959,
+  35711959237.355668049440185451547166705960488635843, 17921034426.037209699919755754458931112671403265390,
+  6039542586.3520280050642916443072979210699388420708, 1439720407.3117216736632230727949123939715485786372,
+  248874557.86205415651146038641322942321632125127801, 31426415.585400194380614231628318205362874684987640,
+  2876370.6289353724412254090516208496135991145378768, 186056.26539522349504029498971604569928220784236328,
+  8071.6720023658162106380029022722506138218516325024, 210.82427775157934587250973392071336271166969580291,
+  2.5066282746310002701649081771338373386264310793408]
+def lanczosDen : List Float := [0, 39916800, 120543840, 150917976, 105258076, 45995730, 13339535, 2637558, 357423, 32670, 1925, 66, 1]
+def lanczosSum (x : Float) : Float :=
+  if x < 5 then lanczosNum.foldr (fun c a => a * x + c) 0 / lanczosDen.foldr (fun c a => a * x + c) 0
+  else lanczosNum.foldl (fun a c => a / x + c) 0 / lanczosDen.foldl (fun a c => a / x + c) 0
+def lanczosG : Float := 6.024680040776729583740234375
+def lanczosGHalf : Float := 5.524680040776729583740234375
+/-- `sin (pi * x)` for a finite `x`. -/
+def sinPi (x : Float) : Float :=
+  let a := x.abs
+  let y := a - 2 * (a / 2).floor
+  let r := match (2 * y).round.toUInt64.toNat with
+    | 0 => (pi * y).sin
+    | 1 => (pi * (y - 0.5)).cos
+    | 2 => (pi * (1 - y)).sin
+    | 3 => -(pi * (y - 1.5)).cos
+    | _ => (pi * (y - 2)).sin
+  if x < 0 then -r else r
+/-- For a finite `x` that is not a pole. -/
+def gamma (x : Float) : Float :=
+  let a := x.abs
+  if a < 1e-20 then 1 / x
+  else if a > 200 then if x < 0 then 0 / sinPi x else 1 / 0
+  else
+    let y := a + lanczosGHalf
+    let z := if a > lanczosGHalf then (y - a) - lanczosGHalf else (y - lanczosGHalf) - a
+    let z := z * lanczosG / y
+    if x < 0 then
+      let r := -pi / sinPi a / a * y.exp / lanczosSum a
+      let r := r - z * r
+      if a < 140 then r / y.pow (a - 0.5) else
+        let s := y.pow (a / 2 - 0.25)
+        r / s / s
+    else
+      let r := lanczosSum a / y.exp
+      let r := r + z * r
+      if a < 140 then r * y.pow (a - 0.5) else
+        let s := y.pow (a / 2 - 0.25)
+        r * s * s
+/-- For a finite `x` that is neither a pole, 1 nor 2. -/
+def lgamma (x : Float) : Float :=
+  let a := x.abs
+  if a < 1e-20 then -a.log else
+  let r := (lanczosSum a).log - lanczosG
+  let r := r + (a - 0.5) * ((a + lanczosG - 0.5).log - 1)
+  if x < 0 then 1.144729885849400174143427351353058711647 - (sinPi a).abs.log - a.log - r else r
+
 def initMath : BaseIO Unit := do
   let f1 (n : String) (f : Float → BaseIO Float) (over : Bool := false) : BaseIO (String × Value) := fnS "math" n "x, /" fun a => do
     let x ← toFloat a[0]!
@@ -275,7 +329,7 @@ def initMath : BaseIO Unit := do
       if x.isInf || x == 0 || (x < 0 && x == x.floor) then domain
       -- exact for small integers
       if x == x.floor && x ≤ 23 then return .float (intToFloat (prodRange 1 x.toUInt64.toNat))
-      let r ← lib "tgamma" x
+      let r := gamma x
       if r.isInf then range
       return .float r,
     ← fnS "math" "lgamma" "x, /" fun a => do
@@ -283,7 +337,7 @@ def initMath : BaseIO Unit := do
       if x.isNaN then return .float x
       if x.isInf then return .float inf
       if x == x.floor && x ≤ 2 then if x ≤ 0 then domain else return .float 0
-      let r ← lib "lgamma" x
+      let r := lgamma x
       if r.isInf then range
       return .float r,
     ← fnS "math" "degrees" "x, /" fun a => return .float ((← toFloat a[0]!) * (180 / pi)),

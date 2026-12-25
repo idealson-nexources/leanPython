@@ -623,6 +623,8 @@ def initMarshal : BaseIO Unit := do
       ← f "is_builtin" "name, /" fun a => do
         let n ← name a[0]!
         let known := (← natives.get).contains n
+        -- without its library it is not there
+        let known ← if known && Ffi.isMac then match (← nativeCond.get)[n]? with | some f => f | none => pure known else pure known
         return .int (if n == "sys" || n == "builtins" then -1 else if known then 1 else 0),
       ← f "is_frozen" "name, /" fun a => do return .bool (← find (← name a[0]!)).isSome,
       ← f "is_frozen_package" "name, /" fun a => do
