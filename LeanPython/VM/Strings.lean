@@ -58,8 +58,10 @@ partial def linesB (s : ByteArray) (keep : Bool) (i start : Nat) (acc : Array By
     linesB s keep e e (acc.push (cut s start (if keep then e else i)))
   else linesB s keep (i + 1) start acc
 
+/-- Size of what `joinB` gives. -/
+def joinedSize (sep : ByteArray) (xs : Array ByteArray) : Nat := xs.foldl (fun n b => n + b.size) (sep.size * (xs.size - 1))
 def joinB (sep : ByteArray) (xs : Array ByteArray) : ByteArray := Id.run do
-  let mut out := ByteArray.empty
+  let mut out := ByteArray.emptyWithCapacity (joinedSize sep xs)
   for h : i in [0:xs.size] do
     if i > 0 then out := out ++ sep
     out := out ++ xs[i]
@@ -87,6 +89,21 @@ def replaceB (s old new : ByteArray) (count : Int) : ByteArray := Id.run do
       k := k + 1
     out := out.push x
   return if max.all (k < ·) then out ++ new else out
+
+-- What makes many pieces, or something much larger than what it is given, asks for room first: the runtime would end the program. Small things
+-- come out of what is kept aside (see `keepAside`).
+/-- Is there room for `s` in pieces: between the `p`, or the runs of bytes of the class `t`, at most `k` times? -/
+def piecesOk (s : ByteArray) (p : Option ByteArray) (t : ByteArray) (runs : Bool := true) (k : Option Nat := none) : M Unit := do
+  if s.size > 0x40000 then
+    let n := match p with | some p => if p.size == 0 then 0 else countSub s p 0 1 | none => countClass s t runs
+    -- an object, its bytes and its place in a list that grows
+    sizeOk ((match k with | some k => min n (k + 1) | none => n) * 80 + s.size)
+/-- Is there room for `s` with `old` replaced by `new`, and for `copies` of it? -/
+def replaceOk (s old new : ByteArray) (count : Int) (copies : Nat) : M Unit := do
+  let most := if old.size == 0 then s.size + 1 else s.size / old.size
+  if s.size + most * new.size > 0x400000 then
+    let n := if old.size == 0 then most else countSub s old 0 0
+    sizeOk (s.size + (if count < 0 then n else min n count.toNat) * new.size) copies
 
 /-- `start` and `end`, which stand at `i` and may be left out. -/
 def bounds (a : Array Value) (i : Nat) : M (Option Int × Option Int) := do
@@ -130,6 +147,7 @@ def fillChar (v : Value) : M Char := do
 def plainSet : ByteArray := byteSet fun x => x < 128 && (x < 0x1c || x ≥ 0x20)
 def plainAscii (s : String) : Bool := allClass s.toUTF8 plainSet
 /-- White space of ASCII text. -/
+def endSet : ByteArray := byteSet fun x => (10 ≤ x && x ≤ 13) || (28 ≤ x && x ≤ 30)
 def spaceSet : ByteArray := byteSet fun x => x == 32 || (9 ≤ x && x ≤ 13) || (28 ≤ x && x ≤ 31)
 /-- Lines of a text; `i`: where to look for the end of the one that begins at `start`. -/
 partial def linesS (s : ByteArray) (keep : Bool) (i start : Nat) (acc : Array Value) : Array Value :=
@@ -176,6 +194,9 @@ def initStr : BaseIO Unit := do
     m n "sep=, maxsplit=" fun s a => do
       let k ← countOpt a[1]!
       let v := a[0]!.prim
+      if s.utf8ByteSize > 0x40000 then
+        sizeOk s.utf8ByteSize
+        piecesOk s.toUTF8 (match v with | .str p => some p.toUTF8 | _ => none) spaceSet (k := k)
       if v matches .unbound || v matches .none then
         if k.isNone then if let some a := asciiWords s then return ← mkList a
         -- the separators 0x1c to 0x1f are white space in text only
@@ -186,7 +207,11 @@ def initStr : BaseIO Unit := do
       if p.isEmpty then valueError "empty separator"
       if k.isNone && !right && p.utf8ByteSize ≤ 16 then return ← mkList (splitAll s p)
       mkList ((cuts s.toUTF8 p.toUTF8 k right).map ofUtf)
-  m "splitlines" "keepends=" fun s a => do mkList (linesS s.toUTF8 (← optBool a[0]! false) 0 0 #[])
+  m "splitlines" "keepends=" fun s a => do
+    let keep ← optBool a[0]! false
+    sizeOk s.utf8ByteSize
+    piecesOk s.toUTF8 none endSet (runs := false)
+    mkList (linesS s.toUTF8 keep 0 0 #[])
   for (n, right) in [("partition", false), ("rpartition", true)] do
     m n "sep, /" fun s a => do
       let p ← needStr a[0]!
@@ -213,8 +238,14 @@ def initStr : BaseIO Unit := do
     let old ← needStr a[0]! "replace() argument 1 must be str"
     let new ← needStr a[1]! "replace() argument 2 must be str"
     let k ← if a[2]! matches .unbound then pure (-1) else ssize a[2]!
-    if old.isEmpty then return .str (replaceS s old new k)
-    return ofUtf (replaceB s.toUTF8 old.toUTF8 new.toUTF8 k)
+    if s.utf8ByteSize > 0x400000 then sizeOk s.utf8ByteSize
+    if old.isEmpty then
+      replaceOk s.toUTF8 .empty new.toUTF8 k 3
+      if s.utf8ByteSize > 0x40000 then sizeOk s.length 32
+      return .str (replaceS s old new k)
+    let (b, old, new) := (s.toUTF8, old.toUTF8, new.toUTF8)
+    replaceOk b old new k 3
+    return ofUtf (replaceB b old new k)
   regS strT "join" "iterable, /" fun v a => do
     let s := self v
     let xs ← fastOr a[0]! (return "can only join an iterable")
@@ -233,11 +264,11 @@ def initStr : BaseIO Unit := do
     m n "width, fillchar=, /" fun s a => do
       let w ← ssize a[0]!
       let f ← fillChar a[1]!
-      sizeOk w.toNat
+      sizeOk w.toNat 5
       return .str (padStr s w.toNat f k)
   m "zfill" "width, /" fun s a => do
     let n := (← ssize a[0]!).toNat - s.length
-    sizeOk n
+    sizeOk n 5
     return .str (if s.startsWith "-" || s.startsWith "+" then (s.take 1).toString ++ rep '0' n ++ (s.drop 1).toString else rep '0' n ++ s)
   m "removeprefix" "prefix, /" fun s a => do
     let p ← needStr a[0]! "removeprefix() argument must be str"
@@ -249,13 +280,15 @@ def initStr : BaseIO Unit := do
     let n := (← if a[0]! matches .unbound then pure 8 else cInt a[0]!).toNat
     let (size, _) := s.foldl (fun (k, c) ch => if ch == '\t' then if n == 0 then (k, c) else (k + (n - c % n), c + (n - c % n)) else (k + 1, if ch == '\n' || ch == '\r' then 0 else c + 1)) (0, 0)
     if size > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "new string is too long"
-    sizeOk size
+    sizeOk size 3
     return .str (s.foldl (fun (s, c) ch =>
       if ch == '\t' then let k := if n == 0 then 0 else n - c % n; (s ++ rep ' ' k, c + k)
       else (s.push ch, if ch == '\n' || ch == '\r' then 0 else c + 1)) ("", 0)).1
   m "encode" "encoding=, errors=" fun s a => do
     let get (v : Value) (d what : String) : M String := do if v matches .unbound then return d else needStr v s!"encode() argument '{what}' must be str"
-    if a[0]! matches .unbound then if a[1]! matches .unbound then if !hasSurr s then return .bytes s.toUTF8
+    if a[0]! matches .unbound then if a[1]! matches .unbound then if !hasSurr s then
+      sizeOk s.utf8ByteSize
+      return .bytes s.toUTF8
     return .bytes (← encodeS s (← get a[0]! "utf-8" "encoding") (← get a[1]! "strict" "errors"))
   m "translate" "table, /" fun s a => do
     -- a dictionary that sends ASCII to ASCII, as `fast_translate` finds out
@@ -415,14 +448,20 @@ def initBytes : BaseIO Unit := do
     for (n, right) in [("split", false), ("rsplit", true)] do
       regS c n "sep=, maxsplit=" fun v a => do
         let k ← countOpt a[1]!
-        if a[0]! matches .unbound || a[0]! matches .none then return ← list v (words (← get v) k right)
+        if a[0]! matches .unbound || a[0]! matches .none then
+          let s ← get v
+          piecesOk s none wSet (k := k)
+          return ← list v (words s k right)
         let p ← bytesOf a[0]!
         let s ← get v
         if p.size == 0 then valueError "empty separator"
+        piecesOk s (some p) .empty (k := k)
         list v (cuts s p k right)
     regS c "splitlines" "keepends=" fun v a => do
       let keep ← optBool a[0]! false
-      list v (linesB (← get v) keep 0 0 #[])
+      let s ← get v
+      piecesOk s none lineSet (runs := false)
+      list v (linesB s keep 0 0 #[])
     for (n, right) in [("partition", false), ("rpartition", true)] do
       regS c n "sep, /" fun v a => do
         let p ← bytesOf a[0]!
@@ -449,7 +488,9 @@ def initBytes : BaseIO Unit := do
       let old ← bytesOf a[0]!
       let new ← bytesOf a[1]!
       let k ← if a[2]! matches .unbound then pure (-1) else ssize a[2]!
-      wrap (replaceB (← s) old new k)
+      let s ← s
+      replaceOk s old new k (if old.size == 0 then 3 else 1)
+      wrap (replaceB s old new k)
     regS c "join" "iterable_of_bytes, /" fun v a => do
       -- the separator may not be resized by the iterator or by the items, but it may be changed
       let hold ← bufOf? v
@@ -458,9 +499,14 @@ def initBytes : BaseIO Unit := do
       let mut parts := Array.mkEmpty xs.size
       for h : i in [0:xs.size] do
         match ← bytesPlain? xs[i] with
-        | some b => parts := parts.push b
+        | some b =>
+          parts := parts.push b
+          -- an item that is no `bytes` is copied
+          memoryLeft
         | none => typeError s!"sequence item {i}: expected a bytes-like object, {← typeName xs[i]} found"
-      let out := joinB (← get v) parts
+      let s ← get v
+      sizeOk (joinedSize s parts)
+      let out := joinB s parts
       if hold.any (·.released) then return .none
       wrap out
     for (n, k) in [("ljust", '<'), ("rjust", '>'), ("center", '^')] do
@@ -473,13 +519,13 @@ def initBytes : BaseIO Unit := do
             let b ← (r.ref ByteArray).get
             if b.size == 1 then pure (b.get! 0) else typeError s!"{n}(): argument 2 must be a byte string of length 1, not a bytearray object of length {b.size}"
           | _ => typeError s!"{n}() argument 2 must be a byte string of length 1, not {← typeName a[1]!}"
-        sizeOk w.toNat
+        sizeOk w.toNat 5
         wrap (padB (← s) w.toNat f k)
     late "zfill" "width, /" fun s a => do
       let w ← ssize a[0]!
       let s ← s
       let n := w.toNat - s.size
-      sizeOk n
+      sizeOk n 5
       if n == 0 then return ← wrap s
       let zeros : ByteArray := repByte n 48
       wrap (if s.size > 0 && (s.get! 0 == 43 || s.get! 0 == 45) then s.extract 0 1 ++ zeros ++ s.extract 1 s.size else zeros ++ s)
@@ -496,7 +542,7 @@ def initBytes : BaseIO Unit := do
       let s ← s
       let (size, _) := s.data.foldl (fun (k, c) ch => if ch == 9 then if n == 0 then (k, c) else (k + (n - c % n), c + (n - c % n)) else (k + 1, if ch == 10 || ch == 13 then 0 else c + 1)) (0, 0)
       if size > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "result too long"
-      sizeOk size
+      sizeOk size 3
       wrap (s.data.foldl (fun (s, c) ch =>
         if ch == 9 then let k := if n == 0 then 0 else n - c % n; (s ++ repByte k 32, c + k)
         else (s.push ch, if ch == 10 || ch == 13 then 0 else c + 1)) (ByteArray.empty, 0)).1
@@ -565,8 +611,11 @@ def initBytes : BaseIO Unit := do
         if a[0]!.prim matches .str _ then typeError s!"expected iterable of integers; got: '{← typeName a[0]!}'"
         if a[0]! matches .range .. then if (← lengthHint a[0]! 32) > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "cannot fit 'int' into an index-sized integer"
         discard <| askLength a[0]!
-        pure ⟨← (← drain it).mapM byteOf⟩
+        let xs ← drain it
+        sizeOk xs.size 10
+        pure ⟨← xs.mapM byteOf⟩
     if xs.size > 0 then
+      sizeOk (← r.modifyGet fun b => (bytesGrowth b xs.size.toUSize, b)).toNat
       free v
       r.modify (· ++ xs)
     return .none
@@ -613,6 +662,7 @@ def initBytes : BaseIO Unit := do
       let b ← match v.prim with
         | .mview _ => pure ((← bytesAny? v).getD .empty)
         | _ => bytesOf v
+      sizeOk b.size (if a[0]! matches .unbound then 2 else 4)
       if a[0]! matches .unbound then return .str (hexStr b)
       if (← pyLen a[0]!) != 1 then valueError "sep must be length 1."
       let sep ← match a[0]!.prim with

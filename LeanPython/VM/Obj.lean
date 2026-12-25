@@ -1370,8 +1370,8 @@ clock, so that a program is collected at the same points each time that it runs.
 one gone through, up to twenty as long as few of them turn out to be garbage; or one, when the program asked for collections often. What was
 gone through is rounded up to a power of two, for it changes a little with what was found in caches.
 What was garbage itself does not count: a loop that makes cycles would put off the next collection further each time, without an end. After a time in which there was
-next to none, 1,600,000 objects may come before the next one. This says nothing of the room that garbage takes, which `bulky` bounds: whatever the program, the process
-has at most twice what it had after the last collection, and 256 MB. -/
+next to none, 1,600,000 objects may come before the next one. This says nothing of the room that garbage takes, which may be several times that of a big heap: `bulky`
+bounds it. -/
 def pace (made freed : Nat) : BaseIO Nat := do
   let work ← Gc.work.modifyGet fun w => (w, 0)
   let w := if work ≤ 1 then 1 else 1 <<< (Nat.log2 (work - 1) + 1)
@@ -1381,21 +1381,55 @@ def pace (made freed : Nat) : BaseIO Nat := do
   return max 200000 (min 100000000 (max (4 * w) (min more (max 1600000 (20 * w)))))
 /-- What the process had after the last collection, or when it started, in KB (0: not known), and how many times it was asked since. -/
 initialize leastRoom : Cell (Nat × Nat) ← do mkCell (← Gc.memory false, 1)
+/-- What a collection spends to see that a GB of what it knows has not changed, in microseconds of processor time, and the time of the process when the last one
+ended. What is new costs about 20 times more for its size, but once, whenever it is looked at: only the first is lost when a collection comes early. -/
+initialize lookCost : Cell (Nat × Nat) ← mkCell (0, 0)
+/-- The limits of `Gc.limit` that were seen last. -/
+initialize limits : Cell (Nat × Nat) ← mkCell (0, 0)
 /-- Has the memory of the process grown so much since the last collection that it is time for another, whatever the number of objects? A cycle may hold a big buffer:
-200,000 exceptions, each with the variables of a function that read a file. Asked every 1024 objects (`Gc.due`). What the program may take before that is twice what
-it had, and 256 MB. What ends without a collection is given back a little later: the least that was seen since counts. Every collection starts from what the
+200,000 exceptions, each with the variables of a function that read a file; and in a big heap, garbage of several times its size comes before there are four objects made
+for one gone through. Asked every 1024 objects (`Gc.due`). It is time:
+- when the process has twice what it had, and 256 MB;
+- when it has more than 256 MB, a quarter more than it had, and 64 MB, if what is lost by coming early (`lookCost`) is under 2 % of the time since the last one:
+  the cycles that a server makes for each request do not pile up;
+- when there is a limit and hardly the room that the search takes (`Gc.room`), of which the greater part is one piece: at the limit, it would be too late. The limit is read each time, for C code
+  may set it. Whether there is room is tried, not reckoned: the allocator never gives addresses back, but uses them again. After a collection that gave next to nothing,
+  the next one waits for a part of what remains, and may take 10 % of the time.
+What ends without a collection is given back a little later: the least that was seen since counts. Every collection starts from what the
 process has then, freed or not: memory that C code keeps, or a mapped file, calls for one at most each time that it doubles.
-This alone makes the moment of a collection depend on the machine, and only for programs that take more than 256 MB. -/
+This alone makes the moment of a collection depend on the machine, and only for programs that take more than 256 MB, or that come near a limit. -/
 def bulky : BaseIO Bool := do
   if (← gcEvery.get).any (· ≥ gcNever) then return false
   let (least, n) ← leastRoom.get
   if least == 0 then return false
+  let (was, group) ← limits.get
+  let addresses ← Gc.limit true
+  if addresses != was || n == 1 then
+    limits.set (addresses, ← if n == 1 then Gc.limit false else pure group)
+    if addresses != was then
+      discard <| keepAside 0
+      if addresses == 0 then Gc.noDesk
+  let (_, group) ← limits.get
   let bound := 2 * least + 262144
+  let soon := max 262144 (least + least / 4 + 65536)
+  let limit := if addresses == 0 then group else if group == 0 then addresses else min addresses group
+  let near := if limit == 0 then soon else min soon (least + max 8192 (min (least / 16 + 16384) ((limit - least) / 4)))
   leastRoom.set (least, n + 1)
-  if n &&& (n - 1) != 0 then if (← Gc.memory true) ≤ bound then return false
+  if n &&& (n - 1) != 0 then
+    let most ← Gc.memory true
+    if most ≤ near || (n &&& 7 != 0 && most ≤ bound) then return false
   let now ← Gc.memory false
   leastRoom.set (min least now, n + 1)
-  return now > bound
+  if now > bound then return true
+  if now ≤ near then return false
+  let (cost, since) ← lookCost.get
+  let time := (← Gc.cpu) - since
+  let lost := cost * least >>> 20
+  if now > soon && time ≥ 50 * lost then return true
+  if limit == 0 || time < 10 * lost then return false
+  if group != 0 && now + now / 3 + 65536 > group then return true
+  if addresses != 0 then return !(← Gc.room)
+  return false
 /-- The next collection comes soon, later if there is much to look at: after `gc.collect`, for a program that asks for collections may wait for what the next
 one does. The count begins again: never call this but after a collection. -/
 def gcSoon : BaseIO Unit := do
@@ -1438,13 +1472,36 @@ private opaque hasRoomPrim (n : USize) : BaseIO Bool
   let r ← hasRoomPrim n
   discard <| keepAside 5
   return r
-/-- Raise `MemoryError` if there is no room for `n` things of `each` bytes. -/
+/-- Raise `MemoryError` if there is no room for `n` things of `each` bytes. It is tried from 2 MB on, the least size of a part of what is kept aside (`keepAside`): under
+a small limit, nothing larger is sure to come out of that. -/
 @[inline] def sizeOk (n : Nat) (each : Nat := 1) : M Unit := do
-  if n * each > 0x1000000 then if !(← tryRoom (n * each)) then outOfMemory
+  if n * each > 0x200000 then if !(← tryRoom (n * each)) then outOfMemory
 where
   @[noinline] tryRoom (n : Nat) : BaseIO Bool := do
     if n > 0x1000000000 || (← keepAside 2) != 0 then return false
     hasRoom n.toUSize
+
+/-- Within a loop of a built-in function that may go on for long: raise `MemoryError` once the allocator has found nothing more. -/
+@[inline] def memoryLeft : M Unit := do if ← attention.get then ended
+where @[noinline] ended : M Unit := do if (← keepAside 2) != 0 then outOfMemory
+
+-- What the runtime asks for at once, in bytes, when something that is full gets a larger place. Small places come out of what is kept aside.
+@[extern c inline "({ lean_object* s_ = (lean_object*)#1; size_t z_ = lean_string_size(s_) + #2; !lean_is_exclusive(s_) ? 2 * z_ : z_ <= lean_string_capacity(s_) ? (size_t)0 : lean_string_capacity(s_) + z_; })"]
+private opaque textGrowth (s : @& String) (n : USize) : USize
+@[extern c inline "({ lean_object* s_ = (lean_object*)#1; size_t z_ = lean_sarray_size(s_) + #2; lean_is_exclusive(s_) && z_ <= lean_sarray_capacity(s_) ? (size_t)0 : 2 * z_; })"]
+opaque bytesGrowth (s : @& ByteArray) (n : USize) : USize
+@[extern c inline "({ lean_object* d_ = (lean_object*)#1; lean_object* e_ = lean_ctor_get(d_, 0); size_t n_ = lean_array_size(e_), z_ = 0; \
+  if (n_ >= 0x10000) { if (n_ == lean_array_capacity(e_)) z_ = 16 * (n_ + 1); if ((n_ + 1) * 8 > lean_sarray_size(lean_ctor_get(d_, 1))) z_ += 24 * n_; } z_; })"]
+private opaque dictGrowth (d : @& Dict) : USize
+@[extern c inline "({ lean_object* a_ = (lean_object*)#1; size_t n_ = lean_array_size(a_); n_ < 0x10000 || n_ < lean_array_capacity(a_) ? (size_t)0 : 16 * (n_ + 1); })"]
+private opaque arrayGrowth (a : @& Array Value) : USize
+/-- Raise `MemoryError` if there is no room to put `n` bytes after `s`. -/
+@[inline] def textRoom (s : @& String) (n : Nat) : M Unit := sizeOk (textGrowth s n.toUSize).toNat
+@[inline] def bytesRoom (s : @& ByteArray) (n : Nat) : M Unit := sizeOk (bytesGrowth s n.toUSize).toNat
+/-- The same for one more entry, one more item, one more element. -/
+@[inline] def dictRoom (r : U) : M Unit := do sizeOk (dictGrowth (← rdDict r)).toNat
+@[inline] def arrayRoom (a : @& Array Value) : M Unit := sizeOk (arrayGrowth a).toNat
+@[inline] def setRoom (s : @& PSet) : M Unit := do if s.tab.usize ≥ 0x10000 then sizeOk s.growth
 
 /-- Does one more element need another array? -/
 @[extern c inline "((uint8_t)(!lean_is_exclusive(#1) || lean_array_size(#1) == lean_array_capacity(#1)))"] private opaque isFull (a : @& Array Value) : Bool
@@ -1551,7 +1608,7 @@ def saved (f : Gc.Found) : BaseIO (Array Value × Nat) := do
   let hs ← Heads.make
   let mut out := #[]
   let mut more := 0
-  let mut seen : Std.HashSet USize := {}
+  let seen ← Gc.Keys.new f.boxes.size.toUSize
   -- the owner of an instance has a value for the same instance that does not hold the owner: the other one comes first
   let whole (a : USize) : BaseIO Bool := do
     if (← Gc.headOf a) != hs.obj then return false
@@ -1563,10 +1620,13 @@ def saved (f : Gc.Found) : BaseIO (Array Value × Nat) := do
       if (← whole a) != first then continue
       let k ← hs.kind a
       if k == 0 then continue
-      let x ← Gc.homeAt a
-      if seen.contains x then continue
-      seen := seen.insert x
+      match ← seen.add (← Gc.homeAt a) with
+      | some true => pure ()
+      | some false => continue
+      -- the number would not be right: `gc.collect` raises `MemoryError`
+      | none => Gc.lacking.set true
       if k == 1 then out := out.push (← Gc.valueAt a) else more := more + 1
+  seen.free
   return (out, more)
 /-- Would the collector of CPython follow this object? Set by the module `gc`. -/
 initialize followHook : Cell (Value → BaseIO Bool) ← mkCell fun _ => return true
@@ -1669,6 +1729,9 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
   if exact || !(← legacyClasses.get).isEmpty then Gc.shown.set (← Heads.make).all
   if gen < 2 then Gc.grownUp.set (some #[])
   let made := (← Gc.made).toNat
+  let start ← Gc.cpu
+  let old := (← leastRoom.get).1
+  let new := (← Gc.memory false) - old
   let own ← Gc.ownerClass
   let weak : BaseIO (Array USize) := return (← weakTab.get).fold (fun a _ ws => ws.foldl (fun a w => a.push w.raw) a) #[]
   let done (n : Nat) (left : Nat := 0) : BaseIO Nat := do
@@ -1680,7 +1743,9 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     discard <| theWorlds
     Gc.anchor own worlds
     -- without memory for the search, another one is tried soon
-    let step ← if ← Gc.lacking.get then pure (max 2000 ((← gcStep.get) / 8)) else do
+    let step ← if ← Gc.lacking.get then do
+      discard <| keepAside 3
+      pure (max 2000 ((← gcStep.get) / 8)) else do
       discard <| keepAside 7
       let step ← pace made n
       gcStep.set step
@@ -1689,9 +1754,12 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     Gc.tick step.toUSize
     let now ← Gc.memory false
     -- what was freed is not to be taken for what the program needs: the bound would double each time. To give it back, to know, costs the system some
-    -- time: only when the process seems to have grown by more than a quarter.
+    -- time: only when the process seems to have grown by more than a quarter, and has more than 256 MB, or a limit.
     let (was, _) ← leastRoom.get
-    leastRoom.set (← if n == 0 || now ≤ 262144 then pure now else if 4 * now ≤ 5 * was then pure (min was now) else do Gc.giveBack; Gc.memory false, 1)
+    let ended ← Gc.cpu
+    let limited := (← limits.get).1 != 0
+    leastRoom.set (← if n == 0 || now ≤ 262144 && !limited then pure now else if 4 * now ≤ 5 * was then pure (min was now) else do Gc.giveBack; Gc.memory false, 1)
+    lookCost.modify fun (cost, _) => (cost, ended)
     (← gcTell.get) false gen n left
     collecting.set false
     return n + left
@@ -1708,16 +1776,21 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
         if k &&& placeBits == here then refs := refs.push d.addr
         else others := others.push (← revive d.addr)
   if Gc.gcCheck then
-    let whole ← Gc.search own true (← weak) refs
-    let part ← Gc.search own false (← weak) refs
-    if let (some a, some b) := (whole, part) then
-      if a.garbage != b.garbage || a.owners.size != b.owners.size || a.natives.size != b.natives.size then
-        discard <| (IO.eprintln s!"gc: {a.garbage} {a.owners.size} {a.natives.size} found by a whole search, {b.garbage} {b.owners.size} {b.natives.size} without the anchored cells").toBaseIO
-        discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
-      a.release
-      b.release
+    -- one after the other: under a limit there is room for one search (`Gc.room`)
+    let found (all : Bool) : BaseIO (Option (Nat × Nat × Nat)) := do
+      let some f ← Gc.search own all (← weak) refs | return none
+      let r := (f.garbage, f.owners.size, f.natives.size)
+      f.release
+      return some r
+    let whole ← found true
+    let part ← found false
+    if let (some a, some b) := (whole, part) then if a != b then
+      discard <| (IO.eprintln s!"gc: {a.1} {a.2.1} {a.2.2} found by a whole search, {b.1} {b.2.1} {b.2.2} without the anchored cells").toBaseIO
+      discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
     Gc.lacking.set false
-  let some f ← Gc.search own false (← weak) refs | Gc.hold others; done 0
+  let first ← Gc.search own false (← weak) refs
+  lookCost.set ((((← Gc.cpu) - start) <<< 20) / (20 * new + old + 1), 0)
+  let some f := first | Gc.hold others; done 0
   -- references that only the table still knows are not worth mentioning
   let stale (f : Gc.Found) : BaseIO (Array (USize × U)) := do
     let mut gone := #[]
@@ -2145,24 +2218,48 @@ def heapKey : Value → Option USize
   | .tuple _ | .slice .. | .meth .. | .mproxy _ => none
   | _ => some 0
 
-/-- Everything that can be reached from `roots`, them included. The dictionaries whose storage is in `shut` are not entered. -/
-def reachable (roots : Array Value) (shut : Std.HashSet USize := {}) (weak := true) : BaseIO (Array Value) := do
-  let mut todo := roots
-  let mut seen : Std.HashSet USize := {}
-  let mut out := #[]
+/-- Call `f` for everything that can be reached from `roots`, them included, breadth first. The dictionaries whose storage is in `shut` are not entered. Also returns the
+keys of what was met (`heapKey`), to be freed by the caller, and whether all was: there may be no memory for this. -/
+@[specialize] def reach (roots : Array Value) (f : Value → BaseIO Unit) (shut : Std.HashSet USize := {}) (weak := true) : BaseIO (Gc.Keys × Bool) := do
+  let seen ← Gc.Keys.new
+  let mut all := true
+  -- what waits, in pieces: one array for the whole heap may not find its place
+  let mut todo := #[roots]
+  let mut last := #[]
   let mut i := 0
-  while i < todo.size do
-    let v := todo[i]!
+  while i < todo.size || !last.isEmpty do
+    if i == todo.size then
+      todo := #[last]
+      last := #[]
+      i := 0
+    let part := todo[i]!
+    todo := todo.set! i #[]
     i := i + 1
-    -- also what only a native frame holds, as the module locks of `importlib`
-    if weak then if let .weak w := v.prim then if let some x ← weakGet (← (w.ref WeakData).get) then todo := todo.push x
-    if let .dict r := v then if shut.contains r.addr then continue
-    if let some k := heapKey v then
-      if k == 0 || seen.contains k then continue
-      seen := seen.insert k
-    out := out.push v
-    todo := todo ++ (← referents v)
-  return out
+    for v in part do
+      -- also what only a native frame holds, as the module locks of `importlib`
+      if weak then if let .weak w := v.prim then if let some x ← weakGet (← (w.ref WeakData).get) then last := last.push x
+      if let .dict r := v then if shut.contains r.addr then continue
+      if let some k := heapKey v then
+        if k == 0 then continue
+        match ← seen.add k with
+        | some true => pure ()
+        | some false => continue
+        | none => all := false; continue
+      f v
+      for x in ← referents v do
+        if let some k := heapKey x then if ← if k == 0 then pure (!weak || !(x.prim matches .weak _)) else seen.has k then continue
+        last := last.push x
+        if last.size == 4096 then
+          todo := todo.push last
+          last := #[]
+  return (seen, all)
+
+/-- Everything that can be reached from `roots`, them included. -/
+def reachable (roots : Array Value) : BaseIO (Array Value) := do
+  let out ← mkCell #[]
+  let (seen, _) ← reach roots fun v => out.modify (·.push v)
+  seen.free
+  out.get
 
 /-- Hooks installed by `sys.addaudithook`. -/
 initialize auditHooks : Cell (Array Value) ← mkCell #[]

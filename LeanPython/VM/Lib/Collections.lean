@@ -22,7 +22,7 @@ def bump (r : U) (k : Value) : M Bool := do
     | { v := .int n, .. } => modDict r (·.setAt i (.int (n + 1)))
     -- adding may run a program, which may change the dict
     | e => dictSetH r h k (← binop .add e.v (.int 1))
-  | none => modDict r (·.push h k (.int 1))
+  | none => dictRoom r; modDict r (·.push h k (.int 1))
   return true
 
 namespace Deque
@@ -101,12 +101,13 @@ def initDeque : BaseIO Unit := do
   let dq (v : Value) : M (Cell Deque) := payload Deque v
   let isDq (v : Value) : BaseIO Bool := isSubclassRaw (typeOf v) dequeT
   let changed {α : Type} : M α := raise "RuntimeError" "deque mutated during iteration"
+  let room (c : Cell Deque) : M Unit := do let d ← c.get; arrayRoom d.back; arrayRoom d.front
   let extend (c : Cell Deque) (it : Value) (left : Bool) : M Unit := do
     -- the queue itself is copied first
     let it ← match it with
       | .obj _ _ (.opq u) => if (← isDq it) && u.addr == c.ref.addr then Value.tuple <$> toArr it else pure it
       | _ => pure it
-    forEach it fun x => do c.modify (if left then (·.pushFront x) else (·.pushBack x)); return true
+    forEach it fun x => do room c; c.modify (if left then (·.pushFront x) else (·.pushBack x)); return true
   regStatic dequeT "__new__" fun a _ => do mkInst a[0]! ({} : Deque)
   let sg := parseSig "iterable=, maxlen="
   reg dequeT "__init__" fun a kw => do
@@ -122,8 +123,8 @@ def initDeque : BaseIO Unit := do
     c.modify fun d => { d with front := #[], back := #[], max, ver := d.ver + 1 }
     if !(b[0]! matches .unbound) then extend c b[0]! false
     return .none
-  regS dequeT "append" "item, /" fun v a => do (← dq v).modify (·.pushBack a[0]!); return .none
-  regS dequeT "appendleft" "item, /" fun v a => do (← dq v).modify (·.pushFront a[0]!); return .none
+  regS dequeT "append" "item, /" fun v a => do let c ← dq v; room c; c.modify (·.pushBack a[0]!); return .none
+  regS dequeT "appendleft" "item, /" fun v a => do let c ← dq v; room c; c.modify (·.pushFront a[0]!); return .none
   regS dequeT "pop" "" fun v _ => do
     match ← (← dq v).modifyGet (·.popBack) with | some x => return x | none => indexError "pop from an empty deque"
   regS dequeT "popleft" "" fun v _ => do

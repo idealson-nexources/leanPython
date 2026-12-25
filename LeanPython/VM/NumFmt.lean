@@ -561,10 +561,14 @@ def strRepr (s : String) (ascii : Bool := false) : String :=
   let q := if s.contains '\'' && !s.contains '"' then '"' else '\''
   s.foldl (fun acc c => acc ++ escChar q ascii c) q.toString |>.push q
 
+/-- About how many bytes `repr` makes of a text, given as UTF-8, or of bytes. -/
+def escapedSize (b : ByteArray) (bytes : Bool := false) : Nat :=
+  b.foldl (fun n x => n + (if x < 32 || x == 127 || (bytes && x > 126) then 4 else if x == 39 || x == 92 then 2 else 1)) 3
+
 def bytesRepr (b : ByteArray) : String :=
-  let has (n : UInt8) := b.data.contains n
+  let has (n : UInt8) := b.foldl (fun h x => h || x == n) false
   let q := if has 39 && !has 34 then '"' else '\''
-  b.data.foldl (fun acc x =>
+  b.foldl (fun acc x =>
     let c := Char.ofNat x.toNat
     acc ++ (if x.toNat > 126 then "\\x" ++ hexPad x.toNat 2 else escChar q true c)) ("b" ++ q.toString) |>.push q
 

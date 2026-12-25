@@ -80,6 +80,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **Odoo's `website` no longer crashes, and no longer fits.** After 38 minutes the server is over the 2,560 MB that Odoo allows. Being measured, with CPython beside it, before anything is changed.
 - **macOS on Apple processors** (pull request 1, written on a Mac). The same sources, with the numbers, structures and constants of each system; Homebrew's CPython is the reference there. It also corrects things for Linux: two reads outside a block when C objects are freed, signals at the end of the program, the last bits of `math.gamma` and `math.lgamma`.
 - **What the check of the port on Linux found**: `PyObject_CallFunctionObjArgs` gave back an address of the stack, because of a `return` between parentheses, in the branch that a Mac never takes. A conformance program showed it at the first run. The same mistake, older and ours, made the `repr` of a date with a time zone lose its `fold=1`. `tests/reads.py` refuses it from now on.
+- **Two failures that nobody could make again** (`test_put`, `test_wait` of `multiprocessing`, once each, during that check; 500 runs of each without one since): our own mistake. Runs started twice were to be stopped by a shell function that goes down the tree of processes; its loop variable was not local, so that it signalled the children and left the tests themselves running. A child of `test_put` or of `test_wait` that receives SIGTERM gives the same failure with CPython.
 
 ## Decisions that still hold
 

@@ -1,0 +1,1 @@
+accountant,ai_agentic,appointment,approvals,documents,equity,esg,frontdesk,helpdesk,hr_appraisal,hr_payroll,hr_referral,knowledge,marketing_automation,mrp_plm,planning,planning_field_service,quality_control,room,sale_renting,sale_subscription,sign,stock_barcode,timesheet_grid,web_studio

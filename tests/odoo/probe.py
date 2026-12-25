@@ -43,19 +43,25 @@ last = {}
 def tell(*_):
     """What it needs must not be refused by Odoo's limit of addresses, which is lifted meanwhile; and nothing is raised in the test that the signal interrupts."""
     p = f"{os.environ['PROBE']}.{os.getpid()}"; old = resource.getrlimit(resource.RLIMIT_AS); r = {"at": time.time(), "stats before": gc.get_stats(), "count before": gc.get_count(), "threshold": gc.get_threshold()}
-    def blocks(when):  # CENSUS: the directory tests/speed/census: every block of memory (LeanPython only)
+
+    def write():
+        with open(p + ".tmp", "w") as f: f.write(json.dumps(r))
+        os.rename(p + ".tmp", p + ".part")
+
+    def blocks():  # CENSUS: the directory tests/speed/census: every block of memory (LeanPython only)
         if where := os.environ.get("CENSUS"):
-            sys.path.insert(0, where); import census; r["blocks " + when] = census.dump(f"{p}.census-{when}"); sys.path.remove(where)
+            sys.path.insert(0, where); import census, ctypes; usual = ctypes.CDLL; ctypes.CDLL = ctypes.PyDLL  # keeps the turn: a thread that allocates meanwhile crashes the process
+            try: r["blocks"] = census.dump(p + ".census")
+            finally: ctypes.CDLL = usual; sys.path.remove(where)
     try:
-        resource.setrlimit(resource.RLIMIT_AS, (old[1], old[1])); r["before"] = count(); blocks("before"); r["collected"], r["seconds"] = [], []
+        resource.setrlimit(resource.RLIMIT_AS, (old[1], old[1])); r["before"] = count(); r["collected"], r["seconds"] = [], []
         for _ in range(3): t = time.time(); r["collected"].append(gc.collect()); r["seconds"].append(time.time() - t)
-        r["after"] = count(); r |= {"garbage": len(gc.garbage), "stats": gc.get_stats(), "caches": caches()}; blocks("after"); now = r["after"]["types"]
+        r["after"] = count(); r |= {"garbage": len(gc.garbage), "stats": gc.get_stats(), "caches": caches()}; write(); blocks(); now = r["after"]["types"]
         if last: r["held"] = holders(sorted(now, key=lambda k: last.get(k, 0) - now[k])[:6], {id(last), id(now), id(r)})
         last.clear(); last.update(now)
     except BaseException as e: r["error"] = traceback.format_exc()
     finally: resource.setrlimit(resource.RLIMIT_AS, old)
-    with open(p + ".tmp", "w") as f: f.write(json.dumps(r))
-    os.rename(p + ".tmp", p)
+    write(); os.rename(p + ".part", p)
 
 
 signal.signal(signal.SIGRTMIN + 3, tell)

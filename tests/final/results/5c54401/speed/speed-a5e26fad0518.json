@@ -1,0 +1,925 @@
+{
+ "instr": {
+  "load": [
+   1.15966796875,
+   1.18408203125
+  ],
+  "result": {
+   "ours": {
+    "json.dumps": 14371484,
+    "json.loads": 18399033,
+    "json.indent": 33797615,
+    "pickle.dumps": 5269245,
+    "pickle.loads": 4992292,
+    "pickle._dumps": 33373705,
+    "pickle._loads": 24577720,
+    "tokenize": 169606722,
+    "ast.parse": 60723123,
+    "ast.dump": 263508932,
+    "ast.unparse": 295732294,
+    "ast.walk": 262964373,
+    "compile": 50384421,
+    "deepcopy": 25921059,
+    "re.sub": 29607567,
+    "re.findall": 1601192,
+    "re.compile": 2684050,
+    "gc.collect": 30092998,
+    "gc.small": 8377762,
+    "textwrap": 69688840,
+    "counter": 66655665,
+    "split.join": 3820959,
+    "replace": 1317428,
+    "struct": 6246363,
+    "decimal": 14337500,
+    "bigint": 249530,
+    "str(bigint)": 1184803,
+    "int(str)": 974011,
+    "random": 13213471,
+    "sort": 6536523,
+    "sort.key": 9798375,
+    "shuffle": 20160420,
+    "heapq": 40398849,
+    "set": 21329523,
+    "dataclass": 2908613,
+    "namedtuple": 408091,
+    "enum": 1232807,
+    "class": 38182,
+    "csv": 24101443,
+    "datetime": 22335090,
+    "strftime": 30692987,
+    "difflib": 6354376,
+    "fstring": 32677524,
+    "percent": 16672201,
+    "format": 28639612,
+    "bytes": 466170,
+    "base64": 3881505,
+    "sha256": 57921262,
+    "encode": 1074284,
+    "lines": 5213715,
+    "readlines": 7312000,
+    "open.iter": 15928898,
+    "chain": 5302449,
+    "product": 23064460,
+    "groupby": 11598968,
+    "lru": 32148272,
+    "matmul": 87311282,
+    "nqueens": 7197865,
+    "str+=": 8064561,
+    "slice": 9930215,
+    "listdel": 38638037,
+    "dictiter": 4338591,
+    "inspect": 871735,
+    "exec": 179455
+   },
+   "cpy": {
+    "json.dumps": 5059360,
+    "json.loads": 4256513,
+    "json.indent": 6074271,
+    "pickle.dumps": 2058845,
+    "pickle.loads": 2553774,
+    "pickle._dumps": 6057071,
+    "pickle._loads": 4414025,
+    "tokenize": 57687759,
+    "ast.parse": 49824405,
+    "ast.dump": 61472288,
+    "ast.unparse": 66543989,
+    "ast.walk": 38261409,
+    "compile": 43651334,
+    "deepcopy": 4621641,
+    "re.sub": 55882663,
+    "re.findall": 8330206,
+    "re.compile": 456771,
+    "gc.collect": 36070407,
+    "gc.small": 8170251,
+    "textwrap": 27673205,
+    "counter": 25154751,
+    "split.join": 3061957,
+    "replace": 1015266,
+    "struct": 2341061,
+    "decimal": 2391122,
+    "bigint": 1649428,
+    "str(bigint)": 1459172,
+    "int(str)": 907524,
+    "random": 4201381,
+    "sort": 11980017,
+    "sort.key": 6288577,
+    "shuffle": 4785080,
+    "heapq": 8945826,
+    "set": 6592613,
+    "dataclass": 1528387,
+    "namedtuple": 294037,
+    "enum": 369745,
+    "class": 51507,
+    "csv": 5823592,
+    "datetime": 5901327,
+    "strftime": 8839056,
+    "difflib": 2684929,
+    "fstring": 11314000,
+    "percent": 8432529,
+    "format": 7225556,
+    "bytes": 329734,
+    "base64": 1402417,
+    "sha256": 16844960,
+    "encode": 444810,
+    "lines": 1539754,
+    "readlines": 1822051,
+    "open.iter": 3229690,
+    "chain": 1362480,
+    "product": 4374606,
+    "groupby": 4622951,
+    "lru": 8332452,
+    "matmul": 24330527,
+    "nqueens": 1824757,
+    "str+=": 4828799,
+    "slice": 5764058,
+    "listdel": 33784152,
+    "dictiter": 1846455,
+    "inspect": 186558,
+    "exec": 189179
+   }
+  }
+ },
+ "gen": {
+  "load": [
+   1.18408203125,
+   2.04638671875
+  ],
+  "result": {
+   "a loop over a generator": {
+    "ours": 1926.2255,
+    "cpy": 385.5845
+   },
+   "a generator that waits inside `with`": {
+    "ours": 1928.7635,
+    "cpy": 392.3465
+   },
+   "`send`": {
+    "ours": 5278.0545,
+    "cpy": 619.7805
+   },
+   "`yield from`, three deep": {
+    "ours": 5362.171,
+    "cpy": 799.7485
+   },
+   "a generator expression": {
+    "ours": 1784.1045,
+    "cpy": 453.246
+   },
+   "making a generator and its first value": {
+    "ours": 5254.934,
+    "cpy": 3148.101
+   },
+   "`await` of a coroutine": {
+    "ours": 6802.5425,
+    "cpy": 1121.284
+   }
+  }
+ },
+ "start": {
+  "load": [
+   2.04638671875,
+   0.6748046875
+  ],
+  "result": {
+   "instructions": {
+    "empty": {
+     "ours": 59769700,
+     "cpy": 34327786
+    },
+    "asyncio": {
+     "ours": 689269269,
+     "cpy": 228673844
+    }
+   },
+   "empty": {
+    "cpy": [
+     [
+      0.015254999999982033,
+      0.011522000000006472,
+      0.016979000000009847
+     ],
+     [
+      0.0158695519999128,
+      0.012257297999894945,
+      0.01753430799999478
+     ]
+    ],
+    "ours": [
+     [
+      0.02104299999999526,
+      0.017154999999991816,
+      0.02501600000001858
+     ],
+     [
+      0.021819148000304267,
+      0.01753382300012163,
+      0.02567944800011901
+     ]
+    ]
+   },
+   "asyncio": {
+    "cpy": [
+     [
+      0.09103499999997311,
+      0.06862699999993538,
+      0.1049739999999808
+     ],
+     [
+      0.09317922099990028,
+      0.06968588300014744,
+      0.10572021300004053
+     ]
+    ],
+    "ours": [
+     [
+      0.19303799999999072,
+      0.14590100000003758,
+      0.23235500000002673
+     ],
+     [
+      0.1960717779998049,
+      0.14670660999991014,
+      0.23888759800001935
+     ]
+    ]
+   }
+  }
+ },
+ "time64": {
+  "load": [
+   0.6748046875,
+   0.7255859375
+  ],
+  "result": {
+   "ours": {
+    "json.dumps": 0.0026489650833333342,
+    "json.loads": 0.0023291823846153846,
+    "json.indent": 0.004378998125000005,
+    "pickle.dumps": 0.0008070786530612249,
+    "pickle.loads": 0.0008109373499999989,
+    "pickle._dumps": 0.005433973600000019,
+    "pickle._loads": 0.005077670285714296,
+    "tokenize": 0.03794254100000005,
+    "ast.parse": 0.01524608450000009,
+    "ast.dump": 0.04802940499999986,
+    "ast.unparse": 0.06692217300000003,
+    "ast.walk": 0.05740334899999988,
+    "compile": 0.009115988333333233,
+    "deepcopy": 0.005227329166666683,
+    "re.sub": 0.0031703371000000313,
+    "re.findall": 0.00018403020588235209,
+    "re.compile": 0.0007614562941176433,
+    "gc.collect": 0.002585169833333308,
+    "gc.small": 0.0015512189999999692,
+    "textwrap": 0.009830249499999999,
+    "counter": 0.0077105392,
+    "split.join": 0.0005473558392857157,
+    "replace": 0.00012155908396946505,
+    "struct": 0.0006446668679245302,
+    "decimal": 0.0029463946666666483,
+    "bigint": 4.7386654304636185e-05,
+    "str(bigint)": 0.00017630677058823497,
+    "int(str)": 0.0001321789748953964,
+    "random": 0.0013662563636363584,
+    "sort": 0.0021788007857142916,
+    "sort.key": 0.0012983134761904765,
+    "shuffle": 0.002640556333333303,
+    "heapq": 0.004958822750000036,
+    "set": 0.0018546747058823892,
+    "dataclass": 0.0010086211290322418,
+    "namedtuple": 8.453370807453465e-05,
+    "enum": 0.00019129968229166425,
+    "class": 3.3225100347873753e-06,
+    "csv": 0.004312387571428441,
+    "datetime": 0.004680616125000148,
+    "strftime": 0.005432620333333323,
+    "difflib": 0.0012103306071428652,
+    "fstring": 0.006194843000000105,
+    "percent": 0.0029791689999999382,
+    "format": 0.005212969666666585,
+    "bytes": 5.743638259441594e-05,
+    "base64": 0.00045503140000000995,
+    "sha256": 0.006040461000000145,
+    "encode": 0.00011896647602739903,
+    "lines": 0.000884109631578963,
+    "readlines": 0.0013819402857143089,
+    "open.iter": 0.003002788909090852,
+    "chain": 0.0007437062142856766,
+    "product": 0.0035504931111110714,
+    "groupby": 0.0019948955333333627,
+    "lru": 0.006357175000000126,
+    "matmul": 0.014247972333333673,
+    "nqueens": 0.0015478476500000228,
+    "str+=": 0.0012687485416666977,
+    "slice": 0.0018163133333333784,
+    "listdel": 0.001324545291666664,
+    "dictiter": 0.0006941604600000062,
+    "inspect": 0.0001885819157303359,
+    "exec": 3.442491547861504e-05
+   },
+   "cpy": {
+    "json.dumps": 0.00035591830952381006,
+    "json.loads": 0.00030258316822429906,
+    "json.indent": 0.0006434589090909094,
+    "pickle.dumps": 0.00025113890845070483,
+    "pickle.loads": 0.00033450877358490747,
+    "pickle._dumps": 0.0009442966874999986,
+    "pickle._loads": 0.0006407458823529448,
+    "tokenize": 0.009617407500000008,
+    "ast.parse": 0.00959937675,
+    "ast.dump": 0.010831877333333276,
+    "ast.unparse": 0.008068403500000043,
+    "ast.walk": 0.0037598596000000483,
+    "compile": 0.006709271333333285,
+    "deepcopy": 0.00040259144578313365,
+    "re.sub": 0.003984580555555567,
+    "re.findall": 0.0006849590784313728,
+    "re.compile": 7.509259578544067e-05,
+    "gc.collect": 0.008732472666666583,
+    "gc.small": 0.00306980281818178,
+    "textwrap": 0.002586310000000006,
+    "counter": 0.0029466302727272557,
+    "split.join": 0.0005257764246575404,
+    "replace": 0.00018259831216931098,
+    "struct": 0.00015048786627907192,
+    "decimal": 0.0001848213208556138,
+    "bigint": 0.00015738707619047652,
+    "str(bigint)": 0.00024851178048780316,
+    "int(str)": 0.00010087400643086834,
+    "random": 0.0004573040923076951,
+    "sort": 0.0036069252222222423,
+    "sort.key": 0.0008856839199999911,
+    "shuffle": 0.0003749905824175787,
+    "heapq": 0.0008463354687500146,
+    "set": 0.0006137905230769155,
+    "dataclass": 0.0003747659354838675,
+    "namedtuple": 4.910897450425108e-05,
+    "enum": 6.833083666061757e-05,
+    "class": 7.291132512520781e-06,
+    "csv": 0.0007547010714285884,
+    "datetime": 0.000892411735294144,
+    "strftime": 0.0014561387500000578,
+    "difflib": 0.00029150737499999464,
+    "fstring": 0.0018263575238095307,
+    "percent": 0.001309490461538464,
+    "format": 0.0010561187096774388,
+    "bytes": 3.147544346289762e-05,
+    "base64": 0.00013464168075116699,
+    "sha256": 0.0004819903623188414,
+    "encode": 4.728937327823808e-05,
+    "lines": 0.00021841256603773531,
+    "readlines": 0.0002622035000000043,
+    "open.iter": 0.00033741196938776003,
+    "chain": 9.724177419354789e-05,
+    "product": 0.00027435139316238664,
+    "groupby": 0.0007455025588235324,
+    "lru": 0.0007202568723403932,
+    "matmul": 0.0018211675999999955,
+    "nqueens": 0.00029452190598290513,
+    "str+=": 0.0005903353636363498,
+    "slice": 0.0009103239761904868,
+    "listdel": 0.0005398491147540771,
+    "dictiter": 0.00014955450420168454,
+    "inspect": 3.0437365535247582e-05,
+    "exec": 2.521688664812231e-05
+   }
+  }
+ },
+ "venv": {
+  "load": [
+   0.7255859375,
+   0.72802734375
+  ],
+  "result": {
+   "cpy": [
+    [
+     3.071541000000064,
+     2.808878000000064,
+     3.209076000000028
+    ],
+    [
+     3.078936813999917,
+     2.812930231000337,
+     3.226183778000177
+    ],
+    [
+     4.561213000000073,
+     3.6480410000000134,
+     4.788108999999881
+    ],
+    [
+     4.623155033999865,
+     3.762479127000006,
+     4.9654183349998675
+    ],
+    [
+     0.5591419999999374,
+     0.46667600000012044,
+     0.6057960000000229
+    ],
+    [
+     0.588056546000189,
+     0.5270147950000137,
+     0.6716669100001127
+    ]
+   ],
+   "ours": [
+    [
+     2.7637479999999712,
+     2.2462510000000755,
+     2.9503709999999863
+    ],
+    [
+     2.783700387999943,
+     2.2442886620001445,
+     2.97074524799973
+    ],
+    [
+     12.465567000000007,
+     10.287421000000094,
+     13.440195999999993
+    ],
+    [
+     12.477609739999934,
+     10.349839596000038,
+     13.581349978000162
+    ],
+    [
+     1.6135249999999566,
+     1.5713689999999119,
+     1.7632579999999614
+    ],
+    [
+     1.6726302799997939,
+     1.6139304170001196,
+     1.8218525760003104
+    ]
+   ]
+  }
+ },
+ "pass": {
+  "load": [
+   0.72802734375,
+   0.6962890625
+  ],
+  "result": {
+   "cpy": [
+    [
+     20.373616000142647,
+     15.434577000178251,
+     21.955606000119587
+    ],
+    [
+     51.24526899999182,
+     40.42936899986671,
+     54.50694299997849
+    ]
+   ],
+   "ours": [
+    [
+     39.365700999951514,
+     25.4834740003389,
+     42.96546500017939
+    ],
+    [
+     45.16819300033603,
+     44.03538099995785,
+     55.27942199978497
+    ]
+   ]
+  }
+ },
+ "alloc": {
+  "load": [
+   0.6962890625,
+   0.65478515625
+  ],
+  "result": {
+   "start": {
+    "cpy": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      10.7578125,
+      10.70703125,
+      10.79296875
+     ]
+    ],
+    "ours": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      47.05859375,
+      46.94140625,
+      47.23828125
+     ]
+    ]
+   },
+   "churn": {
+    "cpy": [
+     [
+      1.8113940000000213,
+      1.3801970000000239,
+      2.388320999999884
+     ],
+     [
+      1.8391610359999504,
+      1.3823276369998894,
+      2.3904151490000913
+     ],
+     [
+      66.33984375,
+      66.21875,
+      66.43359375
+     ]
+    ],
+    "ours, slow mode": [
+     [
+      4.525074000000046,
+      3.7512279999998626,
+      6.113024000000038
+     ],
+     [
+      4.544736854999883,
+      3.7551972159999423,
+      6.116276937999828
+     ],
+     [
+      154.87890625,
+      150.14453125,
+      155.5
+     ]
+    ],
+    "ours": [
+     [
+      3.8555819999999414,
+      3.5715629999999052,
+      5.4645539999999855
+     ],
+     [
+      3.8657133219999196,
+      3.5757057549999445,
+      5.479950507000012
+     ],
+     [
+      155.10546875,
+      154.58203125,
+      155.4921875
+     ]
+    ]
+   },
+   "small": {
+    "cpy": [
+     [
+      0.2912960000000595,
+      0.18281700000004975,
+      0.3173839999999757
+     ],
+     [
+      0.294340352999825,
+      0.18359421400009523,
+      0.3182182600003216
+     ],
+     [
+      14.01171875,
+      13.95703125,
+      14.08203125
+     ]
+    ],
+    "ours, slow mode": [
+     [
+      0.6879429999999829,
+      0.6147659999999746,
+      1.0213510000000667
+     ],
+     [
+      0.6893405729997539,
+      0.6162053999996715,
+      1.0220987759998934
+     ],
+     [
+      53.1953125,
+      51.11328125,
+      53.65625
+     ]
+    ],
+    "ours": [
+     [
+      0.7909210000000826,
+      0.5769679999999369,
+      0.9960480000001155
+     ],
+     [
+      0.7921898330000658,
+      0.5820010229999752,
+      1.0072601709998708
+     ],
+     [
+      53.32421875,
+      52.9765625,
+      53.58984375
+     ]
+    ]
+   },
+   "threads": {
+    "cpy": [
+     [
+      0.3938580000000229,
+      0.39262600000004255,
+      0.44522200000005796
+     ],
+     [
+      0.3908104789998106,
+      0.3886565550001251,
+      0.4406097090000003
+     ],
+     [
+      24.38671875,
+      19.26953125,
+      34.8828125
+     ]
+    ],
+    "ours, slow mode": [
+     [
+      1.3567990000000734,
+      1.2434790000000007,
+      1.4041569999999481
+     ],
+     [
+      1.367701618999945,
+      1.2562094079999042,
+      1.4192473530001735
+     ],
+     [
+      96.43359375,
+      87.4375,
+      98.03125
+     ]
+    ],
+    "ours": [
+     [
+      1.3788690000000372,
+      1.2260599999999968,
+      1.4101359999999943
+     ],
+     [
+      1.3871031840003525,
+      1.2379649059998883,
+      1.419752722999874
+     ],
+     [
+      93.99609375,
+      87.03515625,
+      95.66796875
+     ]
+    ]
+   }
+  }
+ },
+ "misc": {
+  "load": [
+   0.65478515625,
+   0.70556640625
+  ],
+  "result": {
+   "collection with asyncio, unittest and json loaded: the first, one more (ms)": {
+    "cpy": [
+     [
+      4.5522860000346554,
+      4.524280999703478,
+      6.241943000077299
+     ],
+     [
+      1.8747811999674013,
+      1.8122626000149467,
+      2.687250200051494
+     ]
+    ],
+    "ours": [
+     [
+      35.34149200004322,
+      29.58563200036224,
+      43.439823999960936
+     ],
+     [
+      1.641148399994563,
+      1.167063200045959,
+      1.8123785999705433
+     ]
+    ]
+   },
+   "numpy a + a: 3 elements, a million (ms)": {
+    "cpy": [
+     [
+      0.0007421584998610342,
+      0.00040942250006992253,
+      0.0007947675001105381
+     ],
+     [
+      0.6359155499922053,
+      0.6075734499972896,
+      0.6472777999988466
+     ]
+    ],
+    "ours": [
+     [
+      0.0036380814999574795,
+      0.003615490499896623,
+      0.004165723499909291
+     ],
+     [
+      0.8309720000170273,
+      0.7703619000039907,
+      0.8974658000170166
+     ]
+    ]
+   },
+   "an instance of a Python subclass of a class in C, greenlet (ms)": {
+    "cpy": [
+     [
+      0.00031430750004801666,
+      0.00018348949993196584,
+      0.0003217114999642945
+     ]
+    ],
+    "ours": [
+     [
+      0.0036114534998432646,
+      0.0034430084999712562,
+      0.005990558000121382
+     ]
+    ]
+   },
+   "an interpreter made, that imports asyncio, and ended (ms)": {
+    "cpy": [
+     [
+      56.14165199995114,
+      52.10094099993512,
+      78.71472099986931
+     ]
+    ],
+    "ours": [
+     [
+      133.86897800000952,
+      130.14223900017896,
+      189.93840999974054
+     ]
+    ]
+   }
+  }
+ },
+ "spec": {
+  "load": [
+   0.70556640625,
+   0.7919921875
+  ],
+  "result": {
+   "types, replacements": {
+    "ours": [
+     {
+      "cpu": 1.0143369999999763,
+      "real": 1.0184999749999406,
+      "last line": "==== 722 passed in 0.80s ===="
+     }
+    ]
+   },
+   "replacements": {
+    "ours": [
+     {
+      "cpu": 68.53046899999993,
+      "real": 68.78493505400002,
+      "last line": "==== 11 passed in 68.61s ===="
+     }
+    ]
+   },
+   "no numba": {
+    "ours": [
+     {
+      "cpu": 156.678669,
+      "real": 156.80804304000003,
+      "last line": "11 passed, 1 warning in 152.72s (0:02:32)"
+     }
+    ],
+    "cpy": [
+     {
+      "cpu": 12.071123000000021,
+      "real": 11.703138795000086,
+      "last line": "11 passed, 1 warning in 10.76s"
+     }
+    ]
+   },
+   "numba, first": {
+    "ours": [
+     {
+      "failed": "  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 387 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 333 in wrap_session\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 380 in pytest_cmdline_main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_execution.py\", line 147 in _multicall\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_manager.py\", line 183 in _hookexec\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_caller.py\", line 197 in __call__\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 262 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 231 in main\n  File \"<string>\", line 1 in <module>\n\nExtension modules: hypothesis._native, pydantic_core._pydantic_core, numpy._core._multiarray_umath, numpy.linalg._umath_linalg, yaml._yaml, numba.core.typeconv._typeconv, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._pcg64, numpy.random._generator, numpy.random._mt19937, numpy.random._philox, numpy.random._sfc64, numpy.random.mtrand, numba._helperlib, numba._dynfunc, numba._devicearray, numba._dispatcher, numba.core.runtime._nrt_python, numba.np.ufunc._internal, numba.experimental.jitclass._box, _cffi_backend, cryptography.hazmat.bindings._rust (total: 24)\n"
+     },
+     {
+      "failed": "  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 387 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 333 in wrap_session\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 380 in pytest_cmdline_main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_execution.py\", line 147 in _multicall\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_manager.py\", line 183 in _hookexec\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_caller.py\", line 197 in __call__\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 262 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 231 in main\n  File \"<string>\", line 1 in <module>\n\nExtension modules: hypothesis._native, pydantic_core._pydantic_core, numpy._core._multiarray_umath, numpy.linalg._umath_linalg, yaml._yaml, numba.core.typeconv._typeconv, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._pcg64, numpy.random._generator, numpy.random._mt19937, numpy.random._philox, numpy.random._sfc64, numpy.random.mtrand, numba._helperlib, numba._dynfunc, numba._devicearray, numba._dispatcher, numba.core.runtime._nrt_python, numba.np.ufunc._internal, numba.experimental.jitclass._box, _cffi_backend, cryptography.hazmat.bindings._rust (total: 24)\n"
+     },
+     {
+      "failed": "  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 387 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 333 in wrap_session\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 380 in pytest_cmdline_main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_execution.py\", line 147 in _multicall\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_manager.py\", line 183 in _hookexec\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_caller.py\", line 197 in __call__\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 262 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 231 in main\n  File \"<string>\", line 1 in <module>\n\nExtension modules: hypothesis._native, pydantic_core._pydantic_core, numpy._core._multiarray_umath, numpy.linalg._umath_linalg, yaml._yaml, numba.core.typeconv._typeconv, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._pcg64, numpy.random._generator, numpy.random._mt19937, numpy.random._philox, numpy.random._sfc64, numpy.random.mtrand, numba._helperlib, numba._dynfunc, numba._devicearray, numba._dispatcher, numba.core.runtime._nrt_python, numba.np.ufunc._internal, numba.experimental.jitclass._box, _cffi_backend, cryptography.hazmat.bindings._rust (total: 24)\n"
+     }
+    ],
+    "cpy": [
+     {
+      "cpu": 9.980451000000102,
+      "real": 10.386390995000056,
+      "last line": "11 passed, 1 warning in 8.48s"
+     },
+     {
+      "cpu": 9.07609699999984,
+      "real": 8.73093695999978,
+      "last line": "11 passed, 1 warning in 7.27s"
+     },
+     {
+      "cpu": 10.35357599999984,
+      "real": 9.977621932999682,
+      "last line": "11 passed, 1 warning in 8.06s"
+     }
+    ]
+   },
+   "numba, again": {
+    "ours": [
+     {
+      "failed": "  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 387 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 333 in wrap_session\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 380 in pytest_cmdline_main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_execution.py\", line 147 in _multicall\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_manager.py\", line 183 in _hookexec\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_caller.py\", line 197 in __call__\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 262 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 231 in main\n  File \"<string>\", line 1 in <module>\n\nExtension modules: hypothesis._native, pydantic_core._pydantic_core, numpy._core._multiarray_umath, numpy.linalg._umath_linalg, yaml._yaml, numba.core.typeconv._typeconv, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._pcg64, numpy.random._generator, numpy.random._mt19937, numpy.random._philox, numpy.random._sfc64, numpy.random.mtrand, numba._helperlib, numba._dynfunc, numba._devicearray, numba._dispatcher, numba.core.runtime._nrt_python, numba.np.ufunc._internal, numba.experimental.jitclass._box, _cffi_backend, cryptography.hazmat.bindings._rust (total: 24)\n"
+     },
+     {
+      "failed": "  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 387 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 333 in wrap_session\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 380 in pytest_cmdline_main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_execution.py\", line 147 in _multicall\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_manager.py\", line 183 in _hookexec\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_caller.py\", line 197 in __call__\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 262 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 231 in main\n  File \"<string>\", line 1 in <module>\n\nExtension modules: hypothesis._native, pydantic_core._pydantic_core, numpy._core._multiarray_umath, numpy.linalg._umath_linalg, yaml._yaml, numba.core.typeconv._typeconv, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._pcg64, numpy.random._generator, numpy.random._mt19937, numpy.random._philox, numpy.random._sfc64, numpy.random.mtrand, numba._helperlib, numba._dynfunc, numba._devicearray, numba._dispatcher, numba.core.runtime._nrt_python, numba.np.ufunc._internal, numba.experimental.jitclass._box, _cffi_backend, cryptography.hazmat.bindings._rust (total: 24)\n"
+     },
+     {
+      "failed": "  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 387 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 333 in wrap_session\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 380 in pytest_cmdline_main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_execution.py\", line 147 in _multicall\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_manager.py\", line 183 in _hookexec\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_caller.py\", line 197 in __call__\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 262 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 231 in main\n  File \"<string>\", line 1 in <module>\n\nExtension modules: hypothesis._native, pydantic_core._pydantic_core, numpy._core._multiarray_umath, numpy.linalg._umath_linalg, yaml._yaml, numba.core.typeconv._typeconv, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._pcg64, numpy.random._generator, numpy.random._mt19937, numpy.random._philox, numpy.random._sfc64, numpy.random.mtrand, numba._helperlib, numba._dynfunc, numba._devicearray, numba._dispatcher, numba.core.runtime._nrt_python, numba.np.ufunc._internal, numba.experimental.jitclass._box, _cffi_backend, cryptography.hazmat.bindings._rust (total: 24)\n"
+     }
+    ],
+    "cpy": [
+     {
+      "cpu": 3.7496249999999876,
+      "real": 3.464943205000054,
+      "last line": "11 passed, 1 warning in 2.03s"
+     },
+     {
+      "cpu": 4.06240400000015,
+      "real": 3.6815922069999942,
+      "last line": "11 passed, 1 warning in 1.97s"
+     },
+     {
+      "cpu": 4.532806000000058,
+      "real": 4.154469606999555,
+      "last line": "11 passed, 1 warning in 2.62s"
+     }
+    ]
+   },
+   "types": {
+    "ours": [
+     {
+      "cpu": 10.976954999999947,
+      "real": 10.619842028999756,
+      "last line": "722 passed, 1 warning in 4.59s"
+     },
+     {
+      "cpu": 10.751313999999986,
+      "real": 10.393056845000501,
+      "last line": "722 passed, 1 warning in 4.58s"
+     },
+     {
+      "cpu": 10.391584999999864,
+      "real": 10.074432653999793,
+      "last line": "722 passed, 1 warning in 4.37s"
+     }
+    ],
+    "cpy": [
+     {
+      "cpu": 2.683985000000135,
+      "real": 2.3017365229998177,
+      "last line": "722 passed, 1 warning in 0.79s"
+     },
+     {
+      "cpu": 2.928351000000106,
+      "real": 2.546639562000564,
+      "last line": "722 passed, 1 warning in 0.86s"
+     },
+     {
+      "cpu": 2.7960630000000535,
+      "real": 2.414002879999316,
+      "last line": "722 passed, 1 warning in 0.84s"
+     }
+    ]
+   }
+  }
+ }
+}

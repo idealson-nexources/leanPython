@@ -1,0 +1,4 @@
+5c544017a4ebbacc9446e4bbc0e3b648811c11b8 2026-12-25 08:34:11 +0000 Linux: the objects of a va_list are given to the function that wants them; repr of a date with a time zone keeps fold=1
+fd0afda5fb2fac8ea7d79cbaa27d893bc17264f5448912b88a9cdf700fa60081
+Python 3.12.16 (tags/v3.12.16:2c2462a, Dec 24 2026, 20:00:14) [GCC 13.3.0]
+Ubuntu 24.04.5 LTS, 6.18.44-fc-v5705, 4 processors, 15Gi, Intel(R) Xeon(R) Processor @ 2.10GHz

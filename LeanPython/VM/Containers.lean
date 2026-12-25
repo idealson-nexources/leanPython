@@ -425,7 +425,10 @@ def initSets : BaseIO Unit := do
           let some x ← next? it | break
           if (← PSet.locateIn s (← hashV x) x eqv).1 then return .bool false
         return .bool true
-    regS t "copy" "" fun v _ => do if v matches .fset _ then return v else mk (← rdSet (← sref v)).copy
+    regS t "copy" "" fun v _ => do if v matches .fset _ then return v else
+      let s ← rdSet (← sref v)
+      sizeOk s.tab.size 8
+      mk s.copy
     regS t "__reduce__" "" fun v _ => do
       -- a list of what the object itself says that it holds: a subclass may have an order
       let xs ← mkList (← toArr v)

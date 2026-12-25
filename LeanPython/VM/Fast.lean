@@ -142,6 +142,11 @@ private opaque skipPrim (b t : @& ByteArray) (i : USize) (x : UInt8) : USize
 private opaque backPrim (b t : @& ByteArray) (i : USize) (x : UInt8) : USize
 @[noinline] private def skipU (b t : @& ByteArray) (i : USize) (x : UInt8) : USize := skipPrim b t i x
 @[noinline] private def backU (b t : @& ByteArray) (i : USize) (x : UInt8) : USize := backPrim b t i x
+@[extern c inline "({ const uint8_t* p_ = lean_sarray_cptr(#1); const uint8_t* t_ = lean_sarray_cptr(#2); size_t n_ = lean_sarray_size(#1), k_ = 0; uint8_t w_ = 1; \
+  for (size_t i_ = 0; i_ < n_; i_++) { uint8_t x_ = t_[p_[i_]]; k_ += #3 ? w_ & (x_ ^ 1) : x_; w_ = x_; } k_; })"]
+private opaque countPrim (b t : @& ByteArray) (runs : Bool) : USize
+/-- How many bytes of the class `t` there are, or how many runs of others. -/
+@[noinline] def countClass (b t : @& ByteArray) (runs : Bool) : Nat := (countPrim b t runs).toNat
 /-- First place from `i` on whose entry in the table is not `x`, or the end. -/
 def skipClass (b t : ByteArray) (i : Nat) (x : UInt8 := 1) : Nat := (skipU b t i.toUSize x).toNat
 /-- Least `k` such that all from `k` to `e` have the entry `x`. -/

@@ -2,7 +2,7 @@
 
 What still differs from CPython 3.12.16 in the language, the built-in types and the modules: the work list of whoever goes on with them. Speed and memory have their own page (`speed.md`).
 
-- Each program was run on both on 24 December 2026, at commit `802f330`. The outputs are written by a script: `python3 tests/gaps.py CPYTHON LEANPYTHON [word of a title]` runs the programs and writes them again. ` / ` stands for a new line; of a traceback only the last line is kept.
+- Each program was run on both on 25 December 2026, on the version that joins the lots on memory (`e66a31d`) and on what changes during a call. The outputs are written by a script: `python3 tests/gaps.py CPYTHON LEANPYTHON [word of a title]` runs the programs and writes them again. ` / ` stands for a new line; of a traceback only the last line is kept.
 - The order: first what a real program can meet, then extensions in C, then what is short to correct, then the limits of the design.
 - When a program gives CPython's output: put it in `tests/conformance/`, remove the entry here, and take the matching lines out of `README.md` ("Known limitations") and `tests/cpython/known.txt`. Add what you find.
 - Files are those of `LeanPython/VM/`. Causes were read in the code unless "a guess" is said; none of the corrections below was tried unless it says so.
@@ -181,7 +181,7 @@ print(deepest(lambda n: "(" * n + ")" * n))
 
 ```text
 CPython: (5968, 'MemoryError', 'Parser stack overflowed - Python source too ') / (2984, 'MemoryError', 'Parser stack overflowed - Python source too ') / (5965, 'MemoryError', 'Parser stack overflowed - Python source too ') / (2984, 'MemoryError', 'Parser stack overflowed - Python source too ') / (200, 'SyntaxError', 'too many nested parentheses (s, line 1)')
-here:    (2000, 'SyntaxError', 'invalid syntax (s, line 1)') / (2000, 'SyntaxError', 'invalid syntax (s, line 1)') / (2000, 'SyntaxError', 'invalid syntax (s, line 2002)') / (2000, 'SyntaxError', 'invalid syntax (s, line 1)') / (200, 'SyntaxError', 'too many nested parentheses (s, line 1)')
+here:    (1999, 'SyntaxError', 'invalid syntax (s, line 1)') / (1999, 'SyntaxError', 'invalid syntax (s, line 1)') / (1999, 'SyntaxError', 'invalid syntax (s, line 2001)') / (1999, 'SyntaxError', 'invalid syntax (s, line 1)') / (200, 'SyntaxError', 'too many nested parentheses (s, line 1)')
 ```
 
 Programs written by programs have long chains of `elif`. `deeper` in `Parse.lean` stops at 2,000; `Grammar.lean`, which then looks for the message, goes to 6,000 as CPython does, finds nothing wrong, and so the message is `invalid syntax`. Raise the first bound once the stack is known to hold, in a thread too, and read a chain of `elif` in a loop.
@@ -226,21 +226,24 @@ A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.le
 | Watchers of dicts, functions and code objects | `NotImplementedError` | `Capi/Dict.lean` (`noWatch`), `Capi/Frame.lean` (`noWatchers`); model: `Capi/Watch.lean`; draft, never compiled as a whole: branch `watchers` |
 | PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`) | refused; `torch.compile` and debuggers use it | `docs/language.md`, point 6 |
 | `PyFunction_SetVectorcall` | `NotImplementedError` | `Capi/Frame.lean` |
-| Capsules `datetime.datetime_CAPI`, `_socket.CAPI`, `pyexpat.expat_CAPI`, `_curses._C_API` | absent until the first extension is loaded (3.1) | `Capi/Datetime.lean` and its neighbours |
+| `pyexpat.expat_CAPI` | absent (1.6) | `Lib/Expat.lean` |
+| `_PyObject_GenericGetAttrWithDict` with a dict of the caller and `suppress` | an `AttributeError` raised by the `__get__` of a descriptor comes out; CPython forgets it and returns NULL without an exception | `genericGetAttrWithDict`, `Capi/TypeApi.lean` |
+| An instance of a type of C whose `tp_alloc` fails | the exception is written to the standard error, and the instance is made without its block of C; CPython raises | `Capi/Type.lean`, where the block of a new instance is made |
+| `PyType_FromSpec` and its kind, when `PyType_Ready` fails | the block of the type is not given back: a leak each time | `fromSpec`, `Capi/TypeApi.lean` |
 | A class that C code has seen | never ends (3 KB each) | `Capi/Type.lean` |
 | Suites of packages: `greenlet` 1 test, `gevent` 3, `multidict` 13, `pandas` 6 | fail here and not with CPython | `tests/packages/suites.txt`, last column |
 | Embedding: `pyvenv.cfg` beside the program | not read, `test_embed.test_init_pyvenv_cfg` | `Interpreter/Embed.lean` |
 | `id()` of a class is not the address of its type, `id()` of a text or number no address at all | `ctypes` code that writes the slots of a built-in type ends the process (`forbiddenfruit`: `curse(int, "__add__", f)`) | `Capi/Type.lean`; the branch `stay` changes the first |
 | `_PyRuntime`, private functions of the parser, version tags of dicts and types, `PyUnstable_GC_VisitObjects`, writing into a tuple that the program holds, the hash seed in `PyConfig` | absent, or not as in CPython | one line for each in `tests/cpython/known.txt` |
 
-`docs/c-api.md`, "Not done", has the causes and the order.
+`docs/c-api.md`, "Not done", has the causes and the order. The three lines on `suppress`, `tp_alloc` and `PyType_Ready` come from reading the code (25 December 2026): write the extension that shows each one first.
 
 ## 3. Short corrections
 
 ### 3.1 Attributes and types
 
 ```python
-import types, weakref, sqlite3, posix, _datetime
+import types, weakref, sqlite3
 def t(f):
     try: return f()
     except Exception as e: return type(e).__name__
@@ -250,18 +253,16 @@ n = N()
 print("divmod of a proxy:", t(lambda: divmod(weakref.proxy(n), 1)))
 print("GeneratorType[int]:", t(lambda: types.GeneratorType[int]), "reversed[int]:", t(lambda: reversed[int]))
 print("enable_load_extension:", hasattr(sqlite3.Connection, "enable_load_extension"))
-print("names of posix:", [n for n in dir(posix) if n == "$"], "datetime_CAPI:", hasattr(_datetime, "datetime_CAPI"))
 ```
 
 ```text
-CPython: divmod of a proxy: divmod / GeneratorType[int]: TypeError reversed[int]: TypeError / enable_load_extension: False / names of posix: [] datetime_CAPI: True
-here:    divmod of a proxy: TypeError / GeneratorType[int]: generator[int] reversed[int]: reversed[int] / enable_load_extension: True / names of posix: ['$'] datetime_CAPI: False
+CPython: divmod of a proxy: divmod / GeneratorType[int]: TypeError reversed[int]: TypeError / enable_load_extension: False
+here:    divmod of a proxy: TypeError / GeneratorType[int]: generator[int] reversed[int]: reversed[int] / enable_load_extension: True
 ```
 
 - `__divmod__` is missing in `ProxyType` and `CallableProxyType`.
 - `__class_getitem__` is too much in generators, coroutines, `reversed` and the wrapper of `lru_cache`.
 - CPython has `enable_load_extension` only when built with `--enable-loadable-sqlite-extensions`, as distributions do: keep it.
-- The name `$` comes from a place kept in the list of `Lib/Posix.lean`.
 
 ### 3.2 Members that a class inherits instead of having them
 
@@ -360,15 +361,10 @@ unicodedata.normalize = lambda *a: "%"
 print("normalize:", ast.parse("\u03d5 = 1").body[0].targets[0].id)
 p = "a = b'abc'; b = (b'abc', 1); print(a is b[0])"
 print("bytes:", subprocess.run([sys.executable, "-X", "adaptive", "-c", p], capture_output=True, text=True).stdout.strip())
-class K:
-    def __hash__(self): return hash("attr")
-    def __eq__(self, o): print("key compared"); return NotImplemented
-class C: pass
-c = C(); c.__dict__[K()] = 1; print(hasattr(c, "attr"))
 ```
 
 ```text
-CPython: constant of a tree: True / normalize: % / bytes: True / key compared / False
+CPython: constant of a tree: True / normalize: % / bytes: True
 here:    constant of a tree: False / normalize: φ / bytes: False
 ```
 

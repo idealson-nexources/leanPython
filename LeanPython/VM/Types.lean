@@ -159,6 +159,7 @@ def sref (v : Value) : M U := do
 /-- `PyDict_Copy`: a class that redefines `__iter__` is asked for its keys. -/
 def dictCopy (v : Value) : M Value := do
   let d ← rdDict (← dref v)
+  sizeOk d.entries.size 40
   if d.live == 0 || (← plainDict? v).isSome then return ← mkDict d.copy
   let r ← mkU Dict.empty
   dictUpdate r v
@@ -218,7 +219,9 @@ def bytesFrom (v enc errs : Value) (arr : Bool := false) : M ByteArray := do
   | .int n => return ← count n
   | _ => pure ()
   if let some n ← (try index? v catch e => if ← isExc e "TypeError" then pure none else throw e) then return ← count n
-  if let some b ← bytesAny? v then return b
+  if let some b ← bytesAny? v then
+    sizeOk b.size
+    return b
   let it ← iterOr v (return s!"cannot convert '{← typeName v}' object to {if arr then "bytearray" else "bytes"}")
   if !arr then discard <| askLength v (most := 0x7FFFFFFFFFFFFFFF - 33)
   let mut out := ByteArray.empty
@@ -226,6 +229,7 @@ def bytesFrom (v enc errs : Value) (arr : Bool := false) : M ByteArray := do
     let some x ← next? it | break
     let n ← index x
     if n < 0 || n > 255 then valueError (if arr then "byte must be in range(0, 256)" else "bytes must be in range(0, 256)")
+    bytesRoom out 1
     out := out.push n.toNat.toUInt8
   return out
 
@@ -253,8 +257,8 @@ def initProtocols : BaseIO Unit := do
         return .str (← withReprGuard a[0]! s!"{n}(...)" <| recurse (units := 2) " while getting the repr of an object" do
           if (← pyLen a[0]!.prim) == 0 then return s!"{n}()"
           -- a list of what the object itself says that it holds
-          let es ← (← toArr a[0]!).mapM reprV
-          return s!"{n}(\{" ++ ", ".intercalate es.toList ++ "})")
+          let es ← (← toArr a[0]!).mapM fun x => do memoryLeft; reprV x
+          listed s!"{n}(\{" es "})")
     if isCls t bytearrayT then
       reg t "__repr__" fun a _ => do
         let s ← reprV a[0]!.prim

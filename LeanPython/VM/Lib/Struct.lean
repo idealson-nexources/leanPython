@@ -347,8 +347,9 @@ def arrExtend (a : Arr) (v : Value) (made := false) : M Unit := do
       let mut out := ByteArray.empty
       for x in xs do
         match ← (arrPack a.tc x).toBaseIO with
-        | .ok b => out := out ++ b
+        | .ok b => bytesRoom out b.size; out := out ++ b
         | .error e => a.grow out; throw e
+      sizeOk (2 * ((← a.bytes).size + out.size))
       return ← a.grow out
     let it ← getIter v
     repeat

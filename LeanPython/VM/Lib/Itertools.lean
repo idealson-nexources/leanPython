@@ -536,73 +536,56 @@ def initItertools : BaseIO Unit := do
   reduce "zip_longest" fun v s => return .tuple #[typeOf v, .tuple ((arr s[0]!).map fun i => if i matches .none then .tuple #[] else i), s[1]!]
   setstate "zip_longest" fun st x => st.modify (·.set! 1 x)
 
-  -- tee: iterators over a shared chain of links; a link is a list, empty until read, then value and next link;
-  -- of three elements while the source is asked for the value (`tdo->running`), when another thread may come
+  -- tee: iterators over a shared chain of blocks (`_tee_dataobject`): the source, up to 57 of its values, the next block, and whether the source is
+  -- being asked for a value (`running`), when it may come back here, or another thread
   let isTee (v : Value) : Bool := isCls (typeOf v) (iterT "_tee")
   -- an object of its own, for weak references
   let weakly (v : Value) : M Value := return .obj (iterT "_tee") (← mkU Dict.empty) v
-  -- for copies through pickle, the links are grouped by 57: a data object holds the source, the first link of the group and the next group
-  let dataOf (src link : Value) : M Value := mkInst teeDataT #[src, link, Value.none]
-  let teeOf (src link data : Value) (i : Value) : M Value := do weakly <| ← mk (iterT "_tee") "_tee" #[src, link, data, i] fun st => do
-    let s ← do
-      let s ← st.get
-      if !(s[3]! matches .int 57) then pure s else
-        let d ← payload (Array Value) s[2]!
-        if (← d.get)[2]! matches .none then d.modify (·.set! 2 (← dataOf s[0]! s[1]!))
-        pure #[s[0]!, s[1]!, (← d.get)[2]!, .int 0]
-    let .list l := s[1]! | return none
-    let link := l.ref (Array Value)
-    let i := Value.int (match s[3]! with | .int i => i + 1 | _ => 0)
-    match ← rdList l with
-    | #[x, nx] => st.set #[s[0]!, nx, s[2]!, i]; return some x
-    | #[] =>
-      link.set #[.none, .none, .none]
-      match ← (try next? s[0]! catch e => link.set #[]; throw e) with
-      | some x =>
-        let nx ← mkList #[]
-        link.set #[x, nx]
-        st.set #[s[0]!, nx, s[2]!, i]
-        return some x
-      | none => link.set #[]; return none
-    | _ => raise "RuntimeError" "cannot re-enter the tee iterator"
-  let teeNew (src : Value) : M Value := do let l ← mkList #[]; teeOf src l (← dataOf src l) (.int 0)
+  let blockOf (src : Value) : M Value := do mkInst teeDataT #[src, ← mkList #[], Value.none, Value.bool false]
+  let teeOf (block i : Value) : M Value := do weakly <| ← mk (iterT "_tee") "_tee" #[block, i] fun st => do
+    if (← st.get)[1]! matches .int 57 then
+      let c ← payload (Array Value) (← st.get)[0]!
+      if (← c.get)[2]! matches .none then
+        let b ← blockOf (← c.get)[0]!
+        c.modify (·.set! 2 b)
+      st.set #[(← c.get)[2]!, .int 0]
+    let s ← st.get
+    let i := match s[1]! with | .int i => i.toNat | _ => 0
+    let c ← payload (Array Value) s[0]!
+    let .list l := (← c.get)[1]! | return none
+    if i < (← rdList l).size then
+      let x := (← rdList l)[i]!
+      st.set #[s[0]!, .int (i + 1 : Nat)]
+      return some x
+    if (← c.get)[3]! matches .bool true then raise "RuntimeError" "cannot re-enter the tee iterator"
+    c.modify (·.set! 3 (.bool true))
+    let r ← try next? (← c.get)[0]! catch e => c.modify (·.set! 3 (.bool false)); throw e
+    c.modify (·.set! 3 (.bool false))
+    if let some x := r then
+      listPush l x
+      st.set #[s[0]!, .int (i + 1 : Nat)]
+    return r
   regNew (iterT "_tee") "iterable, /" fun _ a => do
     let it ← getIter a[0]!
-    if isTee it then callMeth it "__copy__" #[] else teeNew it
-  regS (iterT "_tee") "__copy__" "" fun v _ => do let s ← (← itState v).get; teeOf s[0]! s[1]! s[2]! s[3]!
-  reduce "_tee" fun v s => return .tuple #[typeOf v, .tuple #[.tuple #[]], .tuple #[s[2]!, s[3]!]]
+    if isTee it then callMeth it "__copy__" #[] else teeOf (← blockOf it) (.int 0)
+  regS (iterT "_tee") "__copy__" "" fun v _ => do let s ← (← itState v).get; teeOf s[0]! s[1]!
+  reduce "_tee" fun v s => return .tuple #[typeOf v, .tuple #[.tuple #[]], .tuple #[s[0]!, s[1]!]]
   setstate "_tee" fun st x => do
     let .tuple #[d, i] := x | typeError "state is not a 2-tuple"
     if !isCls (typeOf d) teeDataT then typeError s!"argument 1 must be itertools._tee_dataobject, not {← typeName d}"
     let i ← cInt i
     if i < 0 || i > 57 then valueError "Index out of range"
-    let a ← (← payload (Array Value) d).get
-    let mut link := a[1]!
-    for _ in [0:i.toNat] do
-      let .list l := link | valueError "Index out of range"
-      match ← rdList l with
-      | #[_, nx] => link := nx
-      | _ => valueError "Index out of range"
-    st.set #[a[0]!, link, d, .int i]
+    st.set #[d, .int i]
   regNew teeDataT "iterable, values, next, /" fun _ a => do
     let .list l := a[1]!.prim | typeError s!"_tee_dataobject() argument 2 must be list, not {← typeName a[1]!}"
     let xs ← rdList l
     let next := a[2]!
     if xs.size > 57 || (!(next matches .none) && (xs.size < 57 || !isCls (typeOf next) teeDataT)) then valueError "Invalid arguments"
-    let mut link ← if next matches .none then mkList #[] else pure (← (← payload (Array Value) next).get)[1]!
-    for x in xs.reverse do link ← mkList #[x, link]
-    mkInst teeDataT #[a[0]!, link, next]
+    mkInst teeDataT #[a[0]!, ← mkList xs, next, .bool false]
   regS teeDataT "__reduce__" "" fun v _ => do
     issue "DeprecationWarning" "Pickle, copy, and deepcopy support will be removed from itertools in Python 3.14."
     let a ← (← payload (Array Value) v).get
-    let mut xs := #[]
-    let mut link := a[1]!
-    for _ in [0:57] do
-      let .list l := link | break
-      match ← rdList l with
-      | #[x, nx] => xs := xs.push x; link := nx
-      | _ => break
-    return .tuple #[typeOf v, .tuple #[a[0]!, ← mkList xs, a[2]!]]
+    return .tuple #[typeOf v, .tuple #[a[0]!, ← mkList (← toArr a[1]!), a[2]!]]
   setFlags (iterT "_tee") (weak := true)
   for k in ["accumulate", "batched", "chain", "combinations", "combinations_with_replacement", "compress", "count", "cycle", "dropwhile", "filterfalse",
       "groupby", "_grouper", "islice", "pairwise", "permutations", "product", "repeat", "starmap", "takewhile", "_tee", "zip_longest"] do
@@ -622,7 +605,7 @@ def initItertools : BaseIO Unit := do
         let it ← getIter a[0]!
         let first ← match ← tryAttr it "__copy__" with
           | some _ => pure it
-          | none => teeNew it
+          | none => teeOf (← blockOf it) (.int 0)
         let mut out := #[first]
         if first.is it then out := #[← callMeth first "__copy__" #[]]
         for _ in [1:n.toNat] do out := out.push (← callMeth first "__copy__" #[])
