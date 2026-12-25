@@ -2,6 +2,26 @@
 
 Commit `85c881c` (code of `ed43d48`). To be completed after each step.
 
+## d8b80c6 (code of b13c388): only what its corrections touch
+
+Results in `d8b80c6/`. Everything else keeps its figures of 7234f46, below. No regression.
+
+| Step | 7234f46 | d8b80c6 |
+|---|---|---|
+| `gevent-stream-cycles`, 100,000 requests, no `gc.collect()` | grows to 1,185 MB and never comes down | at most 542 MB, 309 at the end (CPython 36) |
+| `gevent-pywsgi-cycles`, the same | at most 793 MB, 497 at the end; came down once | at most 490 MB, 302 at the end (CPython 37) |
+| `gevent-stream`, `gevent-pywsgi`, 300,000 requests | 104 and 114 MB, flat | at most 106 and 116 MB, flat |
+| `socketserver`, 400,000 requests | (100,000: 88 to 104 MB) | between 80 and 92 MB after each round, at most 95: no growth |
+| psycopg2 pool, 400,000 requests | (100,000: 106 to 153 MB) | between 129 and 157 MB after each round, at most 177: no growth |
+| suite of greenlet | 172 run, 2 fail | 1 fails; the other passes by chance: a greenlet dropped after its thread's end still keeps 440 to 595 bytes |
+| suite of gevent | 133 of 135 files | the same |
+| `leaks.py`, gevent and greenlet | no loss | 8 operations, no loss |
+| `threads.sh`; wheels of the ten native packages | 6 of 6; 10 of 10 | the same |
+| pandas, the 3 files that differ | 7 fail, 4 more skipped | the same; the 414 others were not run again |
+
+With gevent's `StreamServer`, CPython prints 47 to 129 `ConnectionResetError`, we 0 or 1: clients that leave without waiting for the answer. The number changes from
+one run of CPython to the next, so it is most likely a matter of time (a faster server has answered already when the client closes); this was not proved.
+
 ## The measure of 7234f46, against that of 85c881c
 
 | Step | 85c881c | 7234f46 |
