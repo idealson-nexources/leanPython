@@ -354,20 +354,12 @@ The tree and `normalize`: `docs/language.md`, point 2. `bytes` with `-X adaptive
 
 ### 3.8 Texts of errors
 
-`docs/programs/argument_errors.py` asks many constructors and methods with wrong arguments; `.out` is what CPython 3.12.16 prints. 29 lines differ on `e30da26`, most by the order of the checks (the type of an argument before the number of arguments, or the reverse).
+`python3 tests/arguments/compare.py CPYTHON LEANPYTHON` calls every function and method of the modules in C with 0 to 6 plain objects and with a keyword, and prints what the two answer differently, by kind: 575 calls of 27,426, in 10 seconds. How each function counts its arguments, where it is not the usual way, is in `argForms` (`Obj.lean`). What is left, the most frequent first:
 
-```python
-for f in (lambda: enumerate()), :
-    try: f()
-    except TypeError as e: print(e)
-```
-
-```text
-CPython: enumerate() missing required argument 'iterable'
-here:    enumerate() missing required argument 'iterable' (pos 1)
-```
-
-The one left of those that the tests of 24 December 2026 compared.
+- which check comes first, on an object that is closed or of an abstract class of `io` and `mmap`: `m.write()` says that the map is closed, not that an argument is missing;
+- names that CPython gives to a constructor in C and not to the class: `sha3_224()` for each of `sha3_*` and `shake_*`, `make_encoder()`, `lru_cache()`, `teedataobject`;
+- "an integer is required" where C does not ask for `__index__`: `__setstate__` of iterators, `os.major`, `os.minor`, `os.makedev`;
+- a path that is refused: "expected str, bytes or os.PathLike object" or "open: path should be string, bytes or os.PathLike", function by function.
 
 ### 3.9 A buffer that is written only at the end
 

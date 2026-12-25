@@ -12,9 +12,12 @@ structure Sig where
   npos : Nat := 0
   /-- Number of arguments up to the last required one. -/
   least : Nat := 0
+  /-- Which are C `int`s, converted before the next argument is looked for (`PyArg_ParseTupleAndKeywords`). -/
+  ints : Array Bool := #[]
 deriving Inhabited
 
-/-- `"a, b=, /, c=, *, d="`: `=` marks optional parameters; a default after it is only for the reader. -/
+/-- `"a, b=, /, c=, *, d="`: `=` marks optional parameters; a default after it is only for the reader. A name that ends with `:i` is that of a C `int`
+in a function that reads one argument after the other: the type of the first is then told before the absence of the second. -/
 def parseSig (s : String) : Sig := Id.run do
   let mut r : Sig := {}
   let mut star := false
@@ -24,10 +27,18 @@ def parseSig (s : String) : Sig := Id.run do
     if p == "/" then r := { r with posonly := r.names.size }
     else if p == "*" then r := { r with npos := r.names.size }; star := true
     else
-      r := { r with names := r.names.push ((p.splitOn "=").headD p), req := r.req.push !(p.contains '=') }
+      let name := (p.splitOn "=").headD p
+      let int := name.endsWith ":i"
+      r := { r with names := r.names.push (if int then (name.splitOn ":").headD name else name), req := r.req.push !(p.contains '='), ints := r.ints.push int }
       if r.req.back! then r := { r with least := r.names.size }
   if !star then r := { r with npos := r.names.size }
   return r
+
+def cInt (v : Value) : M Int := do
+  let n ← index v
+  if n > 0x7FFFFFFF then raise "OverflowError" "signed integer is greater than maximum"
+  if n < -0x80000000 then raise "OverflowError" "signed integer is less than minimum"
+  return n
 
 def pl (n : Nat) : String := if n == 1 then "" else "s"
 
@@ -37,7 +48,11 @@ def bindSigS (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array
   let n := g.names.size
   let d := if fn == "function" then fn else fn ++ "()"
   let minPos := (g.req.extract 0 g.npos).foldl (fun k b => if b then k + 1 else k) 0
+  let mut key := false
   if g.posonly == n then
+    formArgs qual fn minPos n a.size kw.size
+    key := argForms[qual]? == some .key
+  if g.posonly == n && !key then
     if fn.startsWith "__" && (!kw.isEmpty || a.size < minPos || a.size > n) then
       slotArgs (".".intercalate (qual.splitOn ".").dropLast) fn a.size !kw.isEmpty
     if !kw.isEmpty then typeError s!"{qual}() takes no keyword arguments"
@@ -45,6 +60,7 @@ def bindSigS (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array
       if n == 0 then typeError s!"{qual}() takes no arguments ({a.size} given)"
       if n == 1 && minPos == 1 then typeError s!"{qual}() takes exactly one argument ({a.size} given)"
       let k := if a.size < minPos then minPos else n
+      if fn == "function" then typeError s!"function takes {if minPos == n then "exactly" else if a.size < minPos then "at least" else "at most"} {k} argument{pl k} ({a.size} given)"
       -- those of texts and bytes, and `deque.index`, use `PyArg_ParseTuple`
       if n == 3 && ["find", "rfind", "index", "rindex", "count", "startswith", "endswith"].contains fn && !qual.startsWith "list." && !qual.startsWith "tuple." then
         typeError s!"{fn}() takes at {if a.size < minPos then "least" else "most"} {k} argument{pl k} ({a.size} given)"
@@ -54,7 +70,7 @@ def bindSigS (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array
     typeError s!"{d} takes at most {n} {if a.isEmpty then "keyword " else ""}argument{pl n} ({a.size + kw.size} given)"
   if a.size > g.npos then
     if g.npos == 0 then typeError s!"{d} takes no positional arguments"
-    typeError s!"{d} takes {if minPos < n then "at most" else "exactly"} {g.npos} positional argument{pl g.npos} ({a.size} given)"
+    typeError s!"{d} takes {if minPos < g.npos then "at most" else "exactly"} {g.npos} positional argument{pl g.npos} ({a.size} given)"
   let minOnly := (g.req.extract 0 g.posonly).foldl (fun k b => if b then k + 1 else k) 0
   if a.size < minOnly then
     typeError s!"{d} takes {if minOnly < g.npos then "at least" else "exactly"} {minOnly} positional argument{pl minOnly} ({a.size} given)"
@@ -70,6 +86,12 @@ def bindSigS (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array
       -- see `namedOnce`
       else if r[i]! matches .unbound then r := r.set! i v else typeError s!"invalid keyword argument for {if fn == "function" then "this function" else d}"
     | none => unknown := unknown <|> some k
+  if g.ints.contains true && (twice.isSome || unknown.isSome || (Array.range n).any fun i => g.req[i]! && (r[i]! matches .unbound)) then
+    -- not in a call that is right, where the function converts them
+    for i in [0:n] do
+      if r[i]! matches .unbound then
+        if g.req[i]! then break
+      else if g.ints[i]! then discard <| cInt r[i]!
   for i in [0:n] do
     if g.req[i]! && (r[i]! matches .unbound) then typeError s!"{d} missing required argument '{g.names[i]!}' (pos {i + 1})"
   if let some (k, i) := twice then typeError s!"argument for {d} given by name ('{k}') and position ({i + 1})"
@@ -179,11 +201,6 @@ def asSsize (v : Value) : M Int := do
   let n ← index v
   if n > 0x7FFFFFFFFFFFFFFF || n < -0x8000000000000000 then raise "OverflowError" s!"cannot fit '{← typeName v}' into an index-sized integer"
   return n
-def cInt (v : Value) : M Int := do
-  let n ← index v
-  if n > 0x7FFFFFFF then raise "OverflowError" "signed integer is greater than maximum"
-  if n < -0x80000000 then raise "OverflowError" "signed integer is less than minimum"
-  return n
 
 /-- A capsule that no C code made: its name, and bytes that live as long as it does. It holds no pointer for `PyCapsule_GetPointer`. -/
 structure Cap where
@@ -233,9 +250,11 @@ def mkStructSeq (module name : String) (fields : List String) (visible : Nat) (u
   regStatic t "__new__" fun a kw => do
     if noNew then typeError s!"cannot create '{if module == "builtins" then "" else module ++ "."}{name}' instances"
     let q := if module == "builtins" then name else s!"{module}.{name}"
-    onlyNamed kw s!"{name}()" ["sequence", "dict"]
+    let given := a.size - 1 + kw.size
+    if given > 2 then typeError s!"structseq() takes at most 2 {if a.size == 1 then "keyword " else ""}arguments ({given} given)"
     let s := argOr a kw 1 "sequence" .unbound
-    if s matches .unbound then typeError s!"{name}() missing required argument 'sequence' (pos 1)"
+    if s matches .unbound then typeError "structseq() missing required argument 'sequence' (pos 1)"
+    onlyNamed kw "structseq()" ["sequence", "dict"]
     let xs ← fastOr s (return "constructor requires a sequence")
     let extra := argOr a kw 2 "dict" .unbound
     if !(extra matches .unbound) && !(extra.prim matches .dict _) then typeError s!"{q}() takes a dict as second arg, if any"

@@ -492,6 +492,7 @@ def initIters : BaseIO Unit := do
   regStatic zipT "__new__" fun a kw => do
     let mut strict := false
     namedOnce kw "zip()"
+    if kw.size > 1 then typeError s!"zip() takes at most 1 keyword argument ({kw.size} given)"
     for (k, v) in kw do
       if k != "strict" then typeError s!"'{k}' is an invalid keyword argument for zip()"
       strict ← truthy v
@@ -511,9 +512,22 @@ def initIters : BaseIO Unit := do
     let .iter _ r := v.prim | return .none
     if let .zip its _ last ← (r.ref Iter).get then (r.ref Iter).set (.zip its (← truthy a[0]!) last)
     return .none
-  regNew enumT "iterable, start=0" fun cls a => do
-    let it ← getIter a[0]!
-    wrapAs cls enumT (← mkIter "enumerate" (.enum it (← if a[1]! matches .unbound then pure 0 else index a[1]!) (← mkCell #[])))
+  let mkEnum (cls : Value) (a : Array Value) : M Value := do
+    let start ← if a[1]! matches .unbound then pure 0 else index a[1]!
+    wrapAs cls enumT (← mkIter "enumerate" (.enum (← getIter a[0]!) start (← mkCell #[])))
+  regNew enumT "iterable, start=0" mkEnum
+  -- the class itself, called, looks at its arguments in its own way (`enumerate_vectorcall`)
+  let new ← lookupMro enumT "__new__"
+  if let some (.bi _ _ r) := new then
+    let f := (← rdFn r).fn
+    (r.ref NFn).modify ({ · with fn := fun a kw => do
+      let n := a.size - 1
+      if n + kw.size > 0 && n + kw.size < 3 && kw.isEmpty || !(a[0]?.any (isCls · enumT)) then return ← f a kw
+      if n + kw.size > 2 then typeError (if n == 0 then "enumerate() missing required argument 'iterable'" else s!"enumerate() takes at most 2 arguments ({n + kw.size} given)")
+      if n + kw.size == 0 then typeError "enumerate() missing required argument 'iterable'"
+      let known := if n == 1 then ["start"] else if kw.size == 1 then ["iterable"] else if kw[0]!.1 == "start" then ["start", "iterable"] else ["iterable", "start"]
+      for ((k, _), w) in kw.toList.zip known do if k != w then typeError s!"'{k}' is an invalid keyword argument for enumerate()"
+      f a kw })
   for t in [enumT, reversedT] do regClass t "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
   regNew reversedT "sequence, /" fun cls a => do
     let v := a[0]!

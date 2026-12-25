@@ -423,10 +423,10 @@ def ctime (x : DT) : String :=
   let d := toString x.d
   s!"{dayNames[(weekday x.y x.mo x.d).toNat]!} {monNames[(x.mo - 1).toNat]!} {if d.length < 2 then " " ++ d else d} {pad 2 x.h}:{pad 2 x.mi}:{pad 2 x.s} {pad 4 x.y}"
 def dateText (x : DT) : String := s!"{pad 4 x.y}-{pad 2 x.mo}-{pad 2 x.d}"
-def clockText (x : DT) (spec : Value) : M String := do
+def clockText (x : DT) (spec : Value) (nth : Nat) : M String := do
   let sp ← match spec.prim with
     | .str s => pure s
-    | _ => if spec matches .unbound then pure "auto" else typeError s!"isoformat() argument 'timespec' must be str, not {← nameOf spec}"
+    | _ => if spec matches .unbound then pure "auto" else typeError s!"isoformat() argument {nth} must be str, not {← nameOf spec}"
   let base := s!"{pad 2 x.h}:{pad 2 x.mi}:{pad 2 x.s}"
   match if sp == "auto" then (if x.us == 0 then "seconds" else "microseconds") else sp with
   | "hours" => return pad 2 x.h
@@ -710,7 +710,7 @@ def intOr (v : Value) (d : Int) : M Int := do if v matches .unbound then return 
 
 def initDate : BaseIO Unit := do
   let t := dateT
-  let sig := parseSig "year, month, day"
+  let sig := parseSig "year:i, month:i, day:i"
   regStatic t "__new__" fun a kw => do
     let some cls := a[0]? | typeError "date.__new__(): not enough arguments"
     let a := a.extract 1 a.size
@@ -768,7 +768,7 @@ def initDate : BaseIO Unit := do
     if b.size != 7 && b.size != 8 && b.size != 10 then badIso a[0]!
     let some (y, m, d) := parseDate b b.size | badIso a[0]!
     dateOf cls y m d
-  regSClass t "fromisocalendar" "year, week, day" fun cls a => do
+  regSClass t "fromisocalendar" "year:i, week:i, day:i" fun cls a => do
     let g (v : Value) : M Int := do try cInt v catch e => if ← isExc e "OverflowError" then valueError "ISO calendar component out of range" else throw e
     let y ← g a[0]!
     let w ← g a[1]!
@@ -804,7 +804,7 @@ def initDate : BaseIO Unit := do
   regS t "isoweekday" "" fun v _ => do let x ← dt v; return .int (weekday x.y x.mo x.d + 1)
   regS t "weekday" "" fun v _ => do let x ← dt v; return .int (weekday x.y x.mo x.d)
   regS t "toordinal" "" fun v _ => do let x ← dt v; return .int (toOrd x.y x.mo x.d)
-  regS t "replace" "year=, month=, day=" fun v a => do
+  regS t "replace" "year:i=, month:i=, day:i=" fun v a => do
     let x ← dt v
     dateOf (typeOf v) (← intOr a[0]! x.y) (← intOr a[1]! x.mo) (← intOr a[2]! x.d)
   regS t "__reduce__" "" fun v _ => do return .tuple #[typeOf v, .tuple #[.bytes ((data (← dt v) false).extract 0 4)]]
@@ -904,7 +904,7 @@ def reprTail (x : DT) : M (Array String) := do
 
 def initTime : BaseIO Unit := do
   let t := timeT
-  let sig := parseSig "hour=, minute=, second=, microsecond=, tzinfo=, *, fold="
+  let sig := parseSig "hour:i=, minute:i=, second:i=, microsecond:i=, tzinfo=, *, fold:i="
   regStatic t "__new__" fun a kw => do
     let some cls := a[0]? | typeError "time.__new__(): not enough arguments"
     let a := a.extract 1 a.size
@@ -946,7 +946,7 @@ def initTime : BaseIO Unit := do
   reg t "__str__" fun a _ => callMeth a[0]! "isoformat" #[]
   regS t "isoformat" "timespec=" fun v a => do
     let x ← dt v
-    return .str ((← clockText x a[0]!) ++ (← offsetText x.tz .none ":"))
+    return .str ((← clockText x a[0]! 1) ++ (← offsetText x.tz .none ":"))
   regS t "strftime" "format" fun v a => do
     let f ← strArg' a[0]! "strftime"
     let x ← dt v
@@ -955,7 +955,7 @@ def initTime : BaseIO Unit := do
     let f ← strArg' a[0]! "__format__"
     if f.isEmpty then return .str (← strV v)
     callMeth v "strftime" #[a[0]!]
-  regS t "replace" "hour=, minute=, second=, microsecond=, tzinfo=, *, fold=" fun v a => do
+  regS t "replace" "hour:i=, minute:i=, second:i=, microsecond:i=, tzinfo=, *, fold:i=" fun v a => do
     let x ← dt v
     timeOf (typeOf v) { x with h := ← intOr a[0]! x.h, mi := ← intOr a[1]! x.mi, s := ← intOr a[2]! x.s, us := ← intOr a[3]! x.us, tz := dUnb a[4]! x.tz, fold := ← foldArg a[5]! x.fold }
   regSClass t "fromisoformat" "string, /" fun cls a => do
@@ -966,7 +966,7 @@ def initTime : BaseIO Unit := do
 
 def initDatetime : BaseIO Unit := do
   let t := dtT
-  let names := "year, month, day, hour=, minute=, second=, microsecond=, tzinfo=, *, fold="
+  let names := "year:i, month:i, day:i, hour:i=, minute:i=, second:i=, microsecond:i=, tzinfo=, *, fold:i="
   let sig := parseSig names
   regStatic t "__new__" fun a kw => do
     let some cls := a[0]? | typeError "datetime.__new__(): not enough arguments"
@@ -1002,7 +1002,7 @@ def initDatetime : BaseIO Unit := do
       | .str s => match s.toList with | [ch] => pure ch | _ => typeError "isoformat() argument 1 must be a unicode character, not str"
       | _ => if a[0]! matches .unbound then pure 'T' else typeError s!"isoformat() argument 1 must be a unicode character, not {← nameOf a[0]!}"
     let x ← dt v
-    return .str ((dateText x).push sep ++ (← clockText x a[1]!) ++ (← offsetText x.tz v ":"))
+    return .str ((dateText x).push sep ++ (← clockText x a[1]! 2) ++ (← offsetText x.tz v ":"))
   regSClass t "now" "tz=" fun cls a => do
     let tz := dUnb a[0]! .none
     checkTz tz
@@ -1023,8 +1023,11 @@ def initDatetime : BaseIO Unit := do
     for h : i in [0:a.size] do
       if !(a[i].prim matches .str _) then typeError s!"strptime() argument {i + 1} must be str, not {← nameOf a[i]}"
     callMeth (← importModule "_strptime") "_strptime_datetime" #[cls, a[0]!, a[1]!]
-  regSClass t "combine" "date, time, tzinfo=" fun cls a => do
+  regSClass t "combine" "date=, time=, tzinfo=" fun cls a => do
+    -- one after the other, as `PyArg_ParseTupleAndKeywords` does
+    if a[0]! matches .unbound then typeError "combine() missing required argument 'date' (pos 1)"
     if !(← isA a[0]! dateT) then typeError s!"combine() argument 1 must be datetime.date, not {← nameOf a[0]!}"
+    if a[1]! matches .unbound then typeError "combine() missing required argument 'time' (pos 2)"
     if !(← isA a[1]! timeT) then typeError s!"combine() argument 2 must be datetime.time, not {← nameOf a[1]!}"
     let d ← dt a[0]!
     let x ← dt a[1]!

@@ -154,27 +154,31 @@ def flagsArg (v : Value) : M UInt32 := do
 
 def dictOnly (v : Value) : M UInt32 := do if ← isSig v then sigVal v else dictFlags v
 
+/-- An attribute of a context that is a number: `PyLong_AsSsize_t`, which does not ask for `__index__`. -/
+def ctxInt (v : Value) : M Int := do
+  if !(v.prim matches .int _ | .bool _) then typeError "an integer is required"
+  ssize v
 /-- Attributes of a context: name and setter. -/
 def setters : List (String × (Cell DCtx → Value → M Unit)) := [
   ("prec", fun c v => do
-    let n ← ssize v
+    let n ← ctxInt v
     if n < 1 || n > Dec.maxPrec then valueError "valid range for prec is [1, MAX_PREC]"
     c.modify ({ · with prec := n.toNat })),
   ("rounding", fun c v => do let r ← getRound v; c.modify ({ · with round := r })),
   ("Emin", fun c v => do
-    let n ← ssize v
+    let n ← ctxInt v
     if n > 0 || n < Dec.minEmin then valueError "valid range for Emin is [MIN_EMIN, 0]"
     c.modify ({ · with emin := n })),
   ("Emax", fun c v => do
-    let n ← ssize v
+    let n ← ctxInt v
     if n < 0 || n > Dec.maxEmax then valueError "valid range for Emax is [0, MAX_EMAX]"
     c.modify ({ · with emax := n })),
   ("capitals", fun c v => do
-    let n ← ssize v
+    let n ← ctxInt v
     if n != 0 && n != 1 then valueError "valid values for capitals are 0 or 1"
     c.modify ({ · with caps := n == 1 })),
   ("clamp", fun c v => do
-    let n ← ssize v
+    let n ← ctxInt v
     if n != 0 && n != 1 then valueError "valid values for clamp are 0 or 1"
     c.modify ({ · with clamp := n == 1 })),
   ("flags", fun c v => do let f ← dictOnly v; c.modify ({ · with status := f })),
@@ -337,7 +341,8 @@ def sameQuantum (a b : Num) : Bool := if a.isFin && b.isFin then a.e == b.e else
 /-- Method taking arguments by position or by name, with the messages of an unnamed `PyArg_ParseTupleAndKeywords`. -/
 def va (t : Value) (name sg : String) (f : Value → Array Value → M Value) : BaseIO Unit := do
   let g := Thunk.mk fun _ => parseSig sg
-  reg t name fun a kw => do f a[0]! (← bindSig "function" "function" g.get (a.extract 1 a.size) kw)
+  let q := s!"{← clsName t}.{name}"
+  reg t name fun a kw => do f a[0]! (← bindSig "function" q g.get (a.extract 1 a.size) kw)
 /-- Method of a context with `n` positional arguments. -/
 def pos (name : String) (n : Nat) (f : Value → Array Value → M Value) : BaseIO Unit :=
   reg ctxT name fun a kw => do
@@ -482,7 +487,7 @@ def initDec : BaseIO Unit := do
   regS t "__reduce__" "" fun v _ => do return .tuple #[typeOf v, .tuple #[.str (← text v)]]
   regS t "__copy__" "" fun v _ => return v
   regS t "__deepcopy__" "memo, /" fun v _ => return v
-  reg t "__format__" fun a kw => do fmt a[0]! (← bindSig "function" "function" (parseSig "fmt, override=, /") (a.extract 1 a.size) kw)
+  regRaw t "__format__" fun a kw => do fmt a[0]! (← bindSig "function" "Decimal.__format__" (parseSig "fmt, override=, /") (a.extract 1 a.size) kw)
   regS t "__sizeof__" "" fun v _ => do let x ← rd v; return .int (104 + (if x.n > 76 then (x.n + 18) / 19 * 8 else 0) : Nat)
   regGet t "real" fun v => return v
   regGet t "imag" fun _ => mkDec (Dec.mk false 0 0)

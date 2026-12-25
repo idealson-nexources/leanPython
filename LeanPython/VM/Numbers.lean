@@ -22,7 +22,8 @@ def powMod3 (b e m : Int) : M Int := do
     pure (powMod (s0 % (md : Int)).toNat e.natAbs md)
   return if m < 0 && r != 0 then (r : Int) + m else r
 
-def order (v : Value) : M Bool := do
+def order (fn : String) (v : Value) : M Bool := do
+  if !(v.prim matches .str _) then typeError s!"{fn}() argument 'byteorder' must be str, not {← argTypeName v}"
   match v.prim with
   | .str "big" => return true
   | .str "little" => return false
@@ -214,13 +215,13 @@ initialize do
     return .int ((← sizesOf (typeOf v)).1 + 4 * (if n == 0 then 1 else n.log2 / 30 + 1) : Nat)
   regS intT "to_bytes" "length=1, byteorder='big', *, signed=False" fun v a => do
     let len ← optInt a[0]! 1
-    let o ← order (dUnb a[1]! (.str "big"))
+    let o ← order "to_bytes" (dUnb a[1]! (.str "big"))
     let sg ← optBool a[2]! false
     if len < 0 then valueError "length argument must be non-negative"
     return .bytes (← intToBytes (← index v.prim) len.toNat o sg)
   regSClass intT "from_bytes" "bytes, byteorder='big', *, signed=False" fun cls a => do
     let v := a[0]!
-    let o ← order (dUnb a[1]! (.str "big"))
+    let o ← order "from_bytes" (dUnb a[1]! (.str "big"))
     let sg ← optBool a[2]! false
     let b ← match (← if v matches .obj .. then special v "__bytes__" else pure none) with
       | some f => match (← call f #[v]).prim with

@@ -943,9 +943,11 @@ def initFuncs : BaseIO Unit := do
   let pr (v : Value) : M (Cell PropData) := do match v.prim with | .prop r => return r.ref PropData | _ => typeError "expected a property"
   regStatic propT "__new__" fun a _ => do newObj a[0]! (.prop (← mkU ({} : PropData)))
   reg propT "__init__" fun a kw => do
-    if a.size > 5 then typeError s!"property expected at most 4 arguments, got {a.size - 1}"
-    for (k, _) in kw do if !["fget", "fset", "fdel", "doc"].contains k then typeError s!"property() got an unexpected keyword argument '{k}'"
-    namedOnce kw "property()"
+    let n := a.size - 1
+    if n + kw.size > 4 then typeError s!"property() takes at most 4 {if n == 0 then "keyword " else ""}arguments ({n + kw.size} given)"
+    let names := ["fget", "fset", "fdel", "doc"]
+    for (k, _) in kw do if let some i := names.idxOf? k then if i < n then typeError s!"argument for property() given by name ('{k}') and position ({i + 1})"
+    onlyNamed kw "property()" names
     let g := argOr a kw 1 "fget" .none
     let mut d : PropData := { get := g, set := argOr a kw 2 "fset" .none, del := argOr a kw 3 "fdel" .none, doc := argOr a kw 4 "doc" .none }
     if d.doc matches .none then

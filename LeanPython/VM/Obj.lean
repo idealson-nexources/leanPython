@@ -451,6 +451,57 @@ def slotArgs (cls name : String) (count : Nat) (kw : Bool) : M Unit := do
       || name == "__buffer__" || name == "__release_buffer__"
     typeError s!"{if hi == 2 || byIndex then " " else ""}expected {if lo == hi then "" else if count < lo then "at least " else "at most "}{k} argument{if k == 1 then "" else "s"}, got {count}"
 
+/-- How CPython reads the arguments of a function, where its errors are not those of the usual ways (`argForms`). -/
+inductive ArgForm where
+  /-- As if keywords could be given: Argument Clinic, for a method that asks for its class (`METH_METHOD`). -/
+  | key
+  /-- `PyArg_ParseTuple`. -/
+  | parse
+  /-- The same, in a function called without a vector (`METH_VARARGS`): it does not tell its module or class when it refuses keywords. -/
+  | parse0
+  /-- `PyArg_UnpackTuple` in such a function. -/
+  | unpack0
+deriving BEq
+/-- Functions as `module.name` or `class.name`, those of `builtins` without a module. The lists come from calls of every function and method of the
+modules in C, by CPython 3.12.16. -/
+def argForms : Std.HashMap String ArgForm := Std.HashMap.ofList (
+  let l (f : ArgForm) (s : String) := (s.splitOn " ").map (·, f)
+  l .key "Compress.__copy__ Compress.__deepcopy__ Compress.compress Compress.copy Compress.flush Decompress.__copy__ Decompress.__deepcopy__ Decompress.copy Decompress.flush \
+Element.__copy__ Element.__setstate__ Element.append Element.extend Element.itertext Element.makeelement BufferedRandom.truncate BufferedReader.truncate BufferedWriter.truncate \
+BytesIO.getbuffer FileIO.close FileIO.read FileIO.readinto FileIO.truncate FileIO.write _BufferedIOBase.detach _BufferedIOBase.read _BufferedIOBase.read1 _BufferedIOBase.write \
+_IOBase.fileno _IOBase.seek _IOBase.truncate _TextIOBase.detach _TextIOBase.read _TextIOBase.readline _TextIOBase.write Connection.create_collation \
+Connection.create_window_function Connection.blobopen Connection.create_function Future.exception Future.get_loop Future.remove_done_callback Future.set_exception Future.set_result \
+Pickler.dump Unpickler.find_class Unpickler.load SHA256Type.copy SHA512Type.copy md5.copy sha1.copy SimpleQueue.get_nowait ZoneInfo._unpickle ZoneInfo.dst ZoneInfo.tzname \
+ZoneInfo.utcoffset array.__reduce_ex__ array.extend array.fromfile array.tofile arrayiterator.__reduce__ xmlparser.ExternalEntityParserCreate xmlparser.Parse xmlparser.ParseFile \
+xmlparser.SetAllocTrackerActivationThreshold xmlparser.SetAllocTrackerMaximumAmplification xmlparser.SetBillionLaughsAttackProtectionActivationThreshold \
+xmlparser.SetBillionLaughsAttackProtectionMaximumAmplification xmlparser.UseForeignDTD _csv.field_size_limit SRE_Scanner.match SRE_Scanner.search DirEntry.is_junction DirEntry.is_symlink"
+  ++ l .parse "RLock._acquire_restore SemLock._rebuild _curses.tparm date.__format__ time.__format__ datetime.__reduce_ex__ time.__reduce_ex__ deque.insert posix.kill posix.killpg \
+posix.sched_setaffinity posix.sched_setparam posix.sched_setscheduler posix.setpgid posix.tcsetpgrp posix.waitid posix.waitpid socket.getsockopt socket.listen socket.recv \
+socket.recvfrom socket.recvmsg socket.recvmsg_into socket.send socket.sendall socket.sendmsg"
+  ++ l .parse0 "_ctypes.PyObj_FromPtr _json.scanstring _socket.CMSG_LEN _socket.CMSG_SPACE _socket.gethostbyaddr _socket.gethostbyname _socket.gethostbyname_ex _socket.getnameinfo \
+_socket.getprotobyname _socket.getservbyname _socket.getservbyport _socket.htons _socket.inet_aton _socket.inet_ntoa _socket.inet_ntop _socket.inet_pton _socket.ntohs \
+_socket.socketpair _socket.sethostname _socket.if_nametoindex _thread.stack_size date.fromordinal datetime.strptime datetime.utcfromtimestamp faulthandler.unregister ossaudiodev.open time.clock_getres time.clock_gettime \
+time.clock_gettime_ns time.clock_settime time.clock_settime_ns time.ctime time.get_clock_info time.gmtime time.localtime time.pthread_getcpuclockid time.strftime"
+  ++ l .unpack0 "_functools.reduce time.asctime")
+/-- The error of the function `qual`, whose last name is `name`, that takes `lo` to `hi` arguments and was called with `n` and `kw` keywords, when it
+is one of `argForms`. -/
+def formArgs (qual name : String) (lo hi n kw : Nat) : M Unit := do
+  let some f := argForms[qual]? | return
+  let s (n : Nat) : String := if n == 1 then "" else "s"
+  let few := n < lo
+  let k := if few then lo else hi
+  match f with
+  | .key =>
+    if hi == 0 then typeError s!"{name}() takes no arguments"
+    if n + kw > hi then typeError s!"{name}() takes at most {hi} {if n == 0 then "keyword " else ""}argument{s hi} ({n + kw} given)"
+    if few then typeError s!"{name}() takes {if lo < hi then "at least" else "exactly"} {lo} positional argument{s lo} ({n} given)"
+  | .parse | .parse0 =>
+    if kw > 0 then typeError s!"{if f == .parse then qual else name}() takes no keyword arguments"
+    if few || n > hi then typeError s!"{name}() takes {if lo == hi then "exactly" else if few then "at least" else "at most"} {k} argument{s k} ({n} given)"
+  | .unpack0 =>
+    if kw > 0 then typeError s!"{name}() takes no keyword arguments"
+    if few || n > hi then typeError s!"{name} expected {if lo == hi then "" else if few then "at least " else "at most "}{k} argument{s k}, got {n}"
+
 /-- Is `f` the method `name` of `object`? -/
 def isObjectFn (f : Value) (name : String) : BaseIO Bool := do
   match f with
@@ -492,20 +543,21 @@ def fromSlot (c : Value) (name : String) : BaseIO Bool := do
 def regRaw (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
   regV c name (.bi name (if ← fromSlot c name then 2 else 1) (← mkU ({ fn := f, owner := c } : NFn)))
 /-- A method of `c` that takes `hi` arguments at most was called with `n`, which are too few or too many, or with keywords. -/
-@[noinline] def badCount (c : Value) (name : String) (hi n : Nat) (kw : Bool) : M Value := do
+@[noinline] def badCount (c : Value) (name : String) (lo hi n kw : Nat) : M Value := do
   let cls ← match c with | .cls r => (·.name) <$> rdCls r | _ => pure ""
-  slotArgs cls name n kw
-  if kw then typeError s!"{cls}.{name}() takes no keyword arguments"
+  formArgs s!"{cls}.{name}" name lo hi n kw
+  slotArgs cls name n (kw > 0)
+  if kw > 0 then typeError s!"{cls}.{name}() takes no keyword arguments"
   typeError (if hi == 0 then s!"{cls}.{name}() takes no arguments ({n} given)" else s!"{cls}.{name}() takes exactly one argument ({n} given)")
 /-- `taking` for the usual numbers: these closures hold little, and little is counted at each call. -/
-private def taking0 (bad : Nat → Bool → M Value) (f : Fn) : Fn := fun a kw => if a.size == 1 && kw.isEmpty then f a kw else bad (a.size - 1) (!kw.isEmpty)
-private def taking1 (bad : Nat → Bool → M Value) (f : Fn) : Fn := fun a kw => if a.size == 2 && kw.isEmpty then f a kw else bad (a.size - 1) (!kw.isEmpty)
+private def taking0 (bad : Nat → Nat → M Value) (f : Fn) : Fn := fun a kw => if a.size == 1 && kw.isEmpty then f a kw else bad (a.size - 1) kw.size
+private def taking1 (bad : Nat → Nat → M Value) (f : Fn) : Fn := fun a kw => if a.size == 2 && kw.isEmpty then f a kw else bad (a.size - 1) kw.size
 /-- `f`, which may then read its arguments without counting them: `self` and `lo` to `hi` others. -/
 @[noinline] def taking (c : Value) (name : String) (lo hi : Nat) (f : Fn) : BaseIO Fn := do
-  let bad := badCount c name hi
+  let bad := badCount c name lo hi
   if hi == 0 then return taking0 bad f
   if lo == 1 && hi == 1 then return taking1 bad f
-  return fun a kw => if lo < a.size && a.size ≤ hi + 1 && kw.isEmpty then f a kw else bad (a.size - 1) (!kw.isEmpty)
+  return fun a kw => if lo < a.size && a.size ≤ hi + 1 && kw.isEmpty then f a kw else bad (a.size - 1) kw.size
 /-- The special method `name` with a check of its arguments, where the name says how many it takes. An action: a function would look for the name
 at each call of the method. -/
 def countedAs (c : Value) (name : String) (f : Fn) : BaseIO Fn := do

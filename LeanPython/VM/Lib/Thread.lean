@@ -223,7 +223,7 @@ def timeoutMax : Nat := 9223372036
 
 /-- Time limit from the arguments of `acquire`. -/
 def acquireArgs (a : Array Value) : M (Option Nat) := do
-  let block ← match a[0]! with | .unbound => pure true | v => match v.prim with | .bool b => pure b | _ => do pure ((← cInt v) != 0)
+  let block ← match a[0]! with | .unbound => pure true | v => match v.prim with | .bool b => pure b | _ => truthy v
   let t := a[1]!
   let neg ← match t with
     | .unbound => pure true

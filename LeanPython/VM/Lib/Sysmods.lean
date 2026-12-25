@@ -752,7 +752,8 @@ def initSmall : BaseIO Unit := do
           return false
         return .none,
       ← f "get_debug" "" fun _ => return .int (← dbg.get),
-      ("set_threshold", ← fnV "set_threshold" fun a _ => do
+      ("set_threshold", ← fnV "set_threshold" fun a kw => do
+        if !kw.isEmpty then typeError "set_threshold() takes no keyword arguments"
         let .tuple o ← thr.get | return .none
         thr.set (.tuple #[a[0]?.getD o[0]!, a[1]?.getD o[1]!, a[2]?.getD o[2]!])
         let n ← index (a[0]?.getD (.int 0))
@@ -800,13 +801,15 @@ def initSmall : BaseIO Unit := do
           if h == 0 then return g == 2
           let old ← Gc.isOld h
           return g == (if !old then 0 else if middle.contains h then 1 else 2)).map cellV),
-      ("get_referrers", ← fnV "get_referrers" fun a _ => do
+      ("get_referrers", ← fnV "get_referrers" fun a kw => do
+        if !kw.isEmpty then typeError "get_referrers() takes no keyword arguments"
         audit "gc.get_referrers" #[.tuple a]
         let mut out := #[]
         for v in ← liveObjects do
           if (← allReferents v).any fun x => a.any (·.is x) then out := out.push (cellV v)
         mkList out),
-      ("get_referents", ← fnV "get_referents" fun a _ => do
+      ("get_referents", ← fnV "get_referents" fun a kw => do
+        if !kw.isEmpty then typeError "get_referents() takes no keyword arguments"
         audit "gc.get_referents" #[.tuple a]
         let mut out := #[]
         for v in a do
@@ -814,9 +817,11 @@ def initSmall : BaseIO Unit := do
             if let .dict d := x then handOut d
             if !(x matches .unbound | .dummy) then out := out.push (cellV x)
         mkList out)]
-  let sf (n : String) (m v : Nat) : BaseIO (String × Value) := fnS "_stat" n "mode, /" fun a => return .bool ((← index a[0]!).toNat &&& m == v)
+  -- `PyLong_AsUnsignedLong` does not ask for `__index__`
+  let modeArg (v : Value) : M Int := do if v.prim matches .int _ | .bool _ then index v else typeError "an integer is required"
+  let sf (n : String) (m v : Nat) : BaseIO (String × Value) := fnS "_stat" n "mode, /" fun a => return .bool ((← modeArg a[0]!).toNat &&& m == v)
   defMod "_stat" do
-    let never (n : String) : BaseIO (String × Value) := fnS "_stat" n "mode, /" fun _ => return .bool false
+    let never (n : String) : BaseIO (String × Value) := fnS "_stat" n "mode, /" fun a => do discard <| modeArg a[0]!; return .bool false
     let mode (m : Nat) : String := Id.run do
       let k := match m &&& 0o170000 with
         | 0o100000 => "-" | 0o040000 => "d" | 0o120000 => "l" | 0o060000 => "b" | 0o020000 => "c" | 0o010000 => "p" | 0o140000 => "s" | _ => "?"
@@ -827,9 +832,9 @@ def initSmall : BaseIO Unit := do
       ← sf "S_ISDIR" 0o170000 0o040000, ← sf "S_ISCHR" 0o170000 0o020000, ← sf "S_ISBLK" 0o170000 0o060000, ← sf "S_ISREG" 0o170000 0o100000,
       ← sf "S_ISFIFO" 0o170000 0o010000, ← sf "S_ISLNK" 0o170000 0o120000, ← sf "S_ISSOCK" 0o170000 0o140000,
       ← never "S_ISDOOR", ← never "S_ISPORT", ← never "S_ISWHT",
-      ← fnS "_stat" "S_IMODE" "mode, /" fun a => return .int ((← index a[0]!).toNat &&& 0o7777 : Nat),
-      ← fnS "_stat" "S_IFMT" "mode, /" fun a => return .int ((← index a[0]!).toNat &&& 0o170000 : Nat),
-      ← fnS "_stat" "filemode" "mode, /" fun a => return .str (mode (← index a[0]!).toNat)]
+      ← fnS "_stat" "S_IMODE" "mode, /" fun a => return .int ((← modeArg a[0]!).toNat &&& 0o7777 : Nat),
+      ← fnS "_stat" "S_IFMT" "mode, /" fun a => return .int ((← modeArg a[0]!).toNat &&& 0o170000 : Nat),
+      ← fnS "_stat" "filemode" "mode, /" fun a => return .str (mode (← modeArg a[0]!).toNat)]
 where
   /-- `(literal, field, spec, conversion)` items of a format string. -/
   fmtParse (s : String) : M (Array Value) := do

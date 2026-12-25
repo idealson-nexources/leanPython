@@ -204,9 +204,13 @@ def bytesFrom (v enc errs : Value) (arr : Bool := false) : M ByteArray := do
     if given enc then typeError "encoding without a string argument"
     if given errs then typeError "errors without a string argument"
     return .empty
+  let named (v : Value) (n : String) : M String := do
+    match v.prim with
+    | .str s => return s
+    | _ => typeError s!"{if arr then "bytearray" else "bytes"}() argument '{n}' must be str, not {← argTypeName v}"
   if let .str s := v.prim then
     if !given enc then typeError "string argument without an encoding"
-    return ← encodeS s (← strArg enc "encoding") (← strArg (if given errs then errs else .str "strict") "errors")
+    return ← encodeS s (← named enc "encoding") (← if given errs then named errs "errors" else pure "strict")
   if given enc then typeError "encoding without a string argument"
   if given errs then typeError "errors without a string argument"
   let count (n : Int) : M ByteArray := do

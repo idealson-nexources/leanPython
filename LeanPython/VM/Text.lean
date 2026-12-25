@@ -34,6 +34,8 @@ def regN (c : Value) (name : String) (lo hi : Nat) (f : Array Value → M Value)
 def opt (a : Array Value) (i : Nat) (d : Value := .none) : Value :=
   match a[i]? with | none | some .unbound => d | some v => v
 
+/-- The type of a wrong argument, as `_PyArg_BadArgument` says it. -/
+def argTypeName (v : Value) : BaseIO String := do if v matches .none then return "None" else typeName v
 def strArg (v : Value) (what : String) : M String := do
   match v.prim with
   | .str s => return s
