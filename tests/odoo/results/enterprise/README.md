@@ -38,3 +38,15 @@ Left aside in the comparison: the time of the answer, durations counted up to no
 - on the first database, a meeting room is free with ours and taken with CPython: a booking ended at noon, between the two runs.
 
 Both refuse the same requests with the same messages (the wrong password asked on purpose, some questions that the script puts badly, and five exports of accounting reports: three PDF that need the patched `wkhtmltopdf`, which this machine has not, and the PDF and XLSX of the journal report, which fail in SQL). No `MemoryError`, under Odoo's own limits.
+
+## A real browser
+
+Chromium: the login, the 41 applications of the home menu each opened with its first record, then what a user does: a customer and an order typed in, five accounting reports opened and unfolded, the Gantt chart of the planning and a new slot, documents, dashboards, a spreadsheet whose formula is computed, a ticket moved to another stage, a subscription, Studio opened and left. 58 steps, the list of the applications counted as one. The script is private.
+
+| Interpreter, database made by | steps that succeed | seen as with CPython | time |
+| --- | --- | --- | --- |
+| CPython, CPython | 58 of 58 | | 260 s |
+| LeanPython, CPython | 58 of 58 | 58 of 58 | 382 s |
+| LeanPython, LeanPython | 58 of 58 | 57 of 58 | 384 s |
+
+The step that differs opens the first subscription of a list sorted by the next invoice: three have the same date, and PostgreSQL gives them in another order from one database to the next; the control made by CPython has the order of ours. The only errors of the pages are resources from the Internet, which is cut. LeanPython was being built, and dependencies installed, beside these runs: the times are not a measure of speed.
