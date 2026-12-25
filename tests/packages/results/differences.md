@@ -2,6 +2,25 @@
 
 Commit `85c881c` (code of `ed43d48`). To be completed after each step.
 
+
+## e30da26, the last version: each thing once
+
+Hash after `strip -s` 174ebbf9…, results in `e30da26/`, script `final2.sh`. No crash but without memory, no wrong value.
+
+| | e30da26 | before |
+| --- | --- | --- |
+| tests/capi | 38 of 38 | 33 of 33 on e1ccb72 |
+| pip.sh | 10 of 10, `pip check` good | the same |
+| many.txt, warnings compared | 133 of 133 | the same |
+| gevent | 133 files of 135: test__core_timer (fails in CPython's reference only), test__socket (test_sendall_timeout, too slow) | the same |
+| greenlet | 1 failure of 172, the known one | 2 on 18f0acb: the second comes by chance |
+| uvloop | 2 errors of 532, IPv6 only; test_call_at passed in this one pass | 3 |
+| msgspec 0.23.0 | 13 failures of 7,469 (8 `getrefcount` of a text, 5 `id` of equal texts), the 2 errors of CPython too | 17 on 5c6d27e |
+| thread programs | 980 runs of 980 good | the same |
+| collect.py | level at 80 MB; without `gc.collect()` 118 MB | the same |
+| c-dict-tuple | **0 classes stay: corrected** | 100 of 100 |
+| limit.py | 46 of 60 good (5 of them with MemoryError), 14 end with status -6: 13 `INTERNAL PANIC: out of memory`, 1 `std::bad_alloc` | 41 of 60 on 69fc463; CPython 60 |
+
 ## 18f0acb (the code of `main` 07244e1)
 
 Under way; results in `18f0acb/`. 69fc463, the freeze before it, crashed in uvloop's suite at every run (`uvloop-cell.py`, `69fc463/uvloop-stack.txt`: a class emptied by a collection was read by `settleCells`); corrected here.
