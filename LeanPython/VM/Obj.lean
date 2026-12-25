@@ -1447,6 +1447,10 @@ initialize closeHook : Cell (Value → M Unit) ← mkCell fun _ => pure ()
 initialize tracing : Cell Bool ← mkCell false
 /-- Calls of `PyThreadState_EnterTracing` that were not undone yet. -/
 initialize untraced : Cell Nat ← mkCell 0
+/-- C code put an allocator in the place of that of objects or of `PyMem_Malloc` (`PyMem_SetAllocator`); `attention` is set meanwhile. -/
+initialize otherAlloc : Cell Bool ← mkCell false
+/-- Asks it for the block of an object, and for one more if it has attributes, and gives them back: `MemoryError` if there is none. -/
+initialize allocHook : Cell (Bool → M Unit) ← mkCell fun _ => pure ()
 /-- `tracemalloc` is on, and what it does with the values that the evaluator gets; `attention` is set meanwhile. -/
 initialize memOn : Cell Bool ← mkCell false
 initialize memSeen : Cell (Value → BaseIO Unit) ← mkCell fun _ => pure ()
@@ -1876,7 +1880,7 @@ partial def runPending : BaseIO Unit := do
     (← releaseRefs.get)
   let objs ← deadObjs.modifyGet fun a => (a, #[])
   let keys ← deadKeys.modifyGet fun a => (a, #[])
-  attention.set ((← tracing.get) || (← memOn.get) || (← owed.get))
+  attention.set ((← tracing.get) || (← memOn.get) || (← owed.get) || (← otherAlloc.get))
   if ← signalled then attention.set true
   if objs.isEmpty && keys.isEmpty then return
   let savedPos ← curPos.get

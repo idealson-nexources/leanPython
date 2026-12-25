@@ -181,6 +181,11 @@ def varSizeOf (ty n : USize) : BaseIO USize := do
     memcpy t a 40
     -- back to ours: nothing between a call and its function
     if (← peek (a + 8)) == (← symAddr (if domain == 2 then "PyLean_ctx_omalloc" else "PyLean_ctx_malloc")) then for i in [0:5] do poke (t + 8 * i.toUSize) 0
+    let own ← symAddr "PyLean_trace_malloc"
+    let other (d : USize) : BaseIO Bool := do let f ← peek (allocTable + 40 * d + 8); return f != 0 && f != own
+    let others ← other 1 <||> other 2
+    otherAlloc.set others
+    if others then attention.set true
 @[export PyLean_PyObject_New] def objNew (ty : USize) : BaseIO USize := do objInit (← objMalloc (← peek (ty + Off.ty.tp_basicsize))) ty
 @[export PyLean_PyObject_NewVar] def objNewVar (ty n : USize) : BaseIO USize := do objInitVar (← objMalloc (← varSizeOf ty n)) ty n
 @[export PyLean_PyObject_GC_New] def gcNew (ty : USize) : BaseIO USize := do objInit (← leanGcAlloc (← peek (ty + Off.ty.tp_basicsize))) ty

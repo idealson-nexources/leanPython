@@ -18,7 +18,6 @@ test_code\.\S*test_interned_string_with_null | limit | numbers and strings compa
 test_class\.\S*testSetattrWrapperNameIntern | limit | numbers and strings compare by value with `is`
 test_dict\.DictTest\.test_splittable | limit | dicts have one form of table: `sys.getsizeof` does not change with it
 test_dict_version\.\S*test_setitem_same_value | limit | `ma_version_tag` changes too when the value written is the same one
-test_capi\.test_watchers\.TestTypeWatchers\.test_event_aggregation | limit | version tags of types are not kept as CPython keeps them
 test_operator\.\S*test_is(_not)?$ | limit | numbers and strings compare by value with `is`
 test_slice\.\S*test_pickle$ | limit | numbers and strings compare by value with `is`
 test_sys\.\S*test_subinterp_intern_dynamically_allocated | limit | numbers and strings compare by value with `is`
@@ -28,7 +27,6 @@ test_unicode\.\S*test_codecs$ | limit | surrogates are kept as private character
 test_capi\.test_tuple\.\S*test_tuple_set_item | limit | C code that writes into a tuple that the program holds changes only what C sees
 test_capi\.test_misc\.\S*test_c_subclass\S*modifying_dunder_class_only_decrefs_once | limit | `Py_REFCNT` in C counts the references of C only: it is not what `sys.getrefcount` says of the class
 test_capi\.test_misc\.\S*test_gc_visit_objects_basic | limit | `PyUnstable_GC_VisitObjects` does not see a list that only C holds
-test_exceptions\.\S*(test_memory_error_in_PyErr_PrintEx|test_recursion_normalizing_with_no_memory)|test_repl\.\S*test_no_memory | limit | an allocator made to fail does not reach the memory of Lean's values
 test_pickle\.SizeofTests | limit | `sys.getsizeof` of picklers and unpicklers is that of this interpreter
 test_subprocess\.\S*test_pass_fds_redirected | limit | the runtime opens descriptors of its own before the program
 # On acc1534: passes only when the file comes from its `.pyc` and the cache of compiled code (LEANPYTHON_CACHE) has no tree of it; fails in all other cases, whatever the version.

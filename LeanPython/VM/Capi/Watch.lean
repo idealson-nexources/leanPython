@@ -17,15 +17,23 @@ initialize perInterp typeWatchers (Array.replicate 8 0)
 initialize lastTag : Cell UInt32 ← mkCell 0xFFFF
 initialize fixedTag : Cell UInt32 ← mkCell 0
 
+/-- Types that are watched and have no tag since they changed: whoever looks something up in them gives them one. -/
+initialize untold : Cell (Array USize) ← mkCell #[]
+
 /-- The end of `PyType_Modified`: the tags of the type and its subclasses are void, and those who watch them are told.
-CPython tells once until the next search in the type; here each change is told. -/
+They are told once until the next search in the type, which gives it a tag again (`sought`). -/
 partial def touched (r : U) : BaseIO Unit := do
   for s in ← subclassesOf r do if let .cls s := s then touched s
   if (← rdCls r).vtag != 0 then modCls r ({ · with vtag := 0 })
   let t ← mirrorGet r.raw
   if t == 0 then return
+  if (← peek (t + ty.tp_flags)) &&& fValidTag == 0 then return
   let bits ← peek8 (t + tpWatched)
   if bits != 0 then
+    -- what is remembered of the classes counts no more: the next search shows
+    untold.modify (·.push t)
+    clsGrew
+    askSought true
     for i in [0:8] do
       if (bits >>> i.toUInt8) &&& 1 == 1 then
         let f := (← typeWatchers.get)[i]!
@@ -59,6 +67,14 @@ partial def assignTag (t : USize) : BaseIO Bool := do
     for b in (← rdCls r).bases do if !(← assignTag (← typeC b)) then return false
   poke (t + ty.tp_flags) ((← peek (t + ty.tp_flags)) ||| fValidTag)
   return true
+initialize classSought.set fun c => do
+  for k in (← rdCls c).mro do
+    if let .cls r := k then
+      let t ← mirrorGet r.raw
+      if t != 0 && (← untold.get).contains t then
+        untold.modify (·.filter (· != t))
+        discard <| assignTag t
+  if (← untold.get).isEmpty then askSought false
 /-- The version of a class, given if it has none; 0 if it cannot have one. A class that C code does not see gets no block for it: that would
 keep the class for ever. -/
 partial def tagOf (c : Value) : BaseIO Nat := do

@@ -65,4 +65,20 @@ initialize startHooks.modify (·.push do
   Tracemalloc.whenC.set turn
   if ← memOn.get then turn true)
 
+-- The values of Lean are not in what an allocator of C code gives, but it is asked where CPython always needs new memory: for an instance of a class
+-- written in Python, and to compile. If it refuses, `MemoryError` is raised.
+initialize allocHook.set fun attrs => do
+  -- the object, then its attributes, from the domain of `PyMem_Malloc`
+  let mut held := #[]
+  let mut refused := false
+  for d in if attrs then #[2, 1] else #[2] do
+    let t := allocTable + 40 * d
+    let f ← peek (t + 8)
+    if f == 0 || refused then continue
+    let ctx ← peek t
+    let p ← callRaw f ctx 64 0
+    if p == 0 then refused := true else held := held.push (← peek (t + 32), ctx, p)
+  for (free, ctx, p) in held do discard <| callRaw free ctx p 0
+  if refused then outOfMemory
+
 end LeanPython.VM.Capi
