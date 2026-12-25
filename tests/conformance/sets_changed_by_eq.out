@@ -1,0 +1,776 @@
+in; replaced; 1; False; set 100 101 102 103 104 105 106 107; 1=1
+in; replaced; 2; False; set 100 101 102 103 104 105 106 107; 1=2
+in; replaced; 3; False; set 100 101 102 103 104 105 106 107; 1=3
+in; replaced; 4; False; set 100 101 102 103 104 105 106 107; 1=4
+in; emptied; 1; False; set ; 1=1
+in; emptied; 2; False; set ; 1=2
+in; emptied; 3; False; set ; 1=3
+in; emptied; 4; False; set ; 1=4
+in; smaller; 1; False; set 2 3; 1=1; 2=1; 3=1
+in; smaller; 2; True; set 2 3; 1=2; 2=2
+in; smaller; 3; True; set 2 3; 1=3; 2=3; 3=3
+in; smaller; 4; False; set 2 3; 1=4; 2=4; 3=4
+in; larger; 1; True; 33; 1=1; 1=1
+in; larger; 2; True; 33; 1=2; 1=2; 2=2
+in; larger; 3; True; 33; 1=3; 1=3; 2=3; 3=3
+in; larger; 4; False; 33; 1=4; 1=4; 2=4; 3=4
+in; one more; 1; True; set 1 2 3 7; 1=1
+in; one more; 2; True; set 1 2 3 7; 1=2; 2=2
+in; one more; 3; True; set 1 2 3 7; 1=3; 2=3; 3=3
+in; one more; 4; False; set 1 2 3 7; 1=4; 2=4; 3=4
+in; again; 1; True; set 1 2 3; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1
+in; again; 2; True; set 1 2 3; 1=2; 2=1; 2=3; 1=3; 2=2
+in; again; 3; True; set 1 2 3; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+in; again; 4; False; set 1 2 3; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4
+add; replaced; 1; None; set 100 101 102 103 104 105 106 107; 1=1
+add; replaced; 2; None; set 100 101 102 103 104 105 106 107 2; 1=2
+add; replaced; 3; None; set 100 101 102 103 104 105 106 107 3; 1=3
+add; replaced; 4; None; set 100 101 102 103 104 105 106 107 4; 1=4
+add; emptied; 1; None; set ; 1=1
+add; emptied; 2; None; set 2; 1=2
+add; emptied; 3; None; set 3; 1=3
+add; emptied; 4; None; set 4; 1=4
+add; smaller; 1; None; set 2 3; 1=1
+add; smaller; 2; None; set 2 3; 1=2; 2=2
+add; smaller; 3; None; set 2 3; 1=3; 2=3; 3=3
+add; smaller; 4; None; set 2 3 4; 1=4; 2=4; 3=4
+add; larger; 1; None; 33; 1=1
+add; larger; 2; None; 33; 1=2; 1=2; 2=2
+add; larger; 3; None; 33; 1=3; 1=3; 2=3; 3=3
+add; larger; 4; None; 34; 1=4; 1=4; 2=4; 3=4
+add; one more; 1; None; set 1 2 3 7; 1=1
+add; one more; 2; None; set 1 2 3 7; 1=2; 2=2
+add; one more; 3; None; set 1 2 3 7; 1=3; 2=3; 3=3
+add; one more; 4; None; set 1 2 3 4 7; 1=4; 2=4; 3=4
+add; again; 1; None; set 1 2 3; 1=1; 2=1; 2=3; 1=3
+add; again; 2; None; set 1 2 3; 1=2; 2=1; 2=3; 1=3; 2=2
+add; again; 3; None; set 1 2 3; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+add; again; 4; None; set 1 2 3 4; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4
+discard; replaced; 1; None; set 100 101 102 103 104 105 106 107; 1=1
+discard; replaced; 2; None; set 100 101 102 103 104 105 106 107; 1=2
+discard; replaced; 3; None; set 100 101 102 103 104 105 106 107; 1=3
+discard; replaced; 4; None; set 100 101 102 103 104 105 106 107; 1=4
+discard; emptied; 1; None; set ; 1=1
+discard; emptied; 2; None; set ; 1=2
+discard; emptied; 3; None; set ; 1=3
+discard; emptied; 4; None; set ; 1=4
+discard; smaller; 1; None; set 2 3; 1=1; 2=1; 3=1
+discard; smaller; 2; None; set 3; 1=2; 2=2
+discard; smaller; 3; None; set 2; 1=3; 2=3; 3=3
+discard; smaller; 4; None; set 2 3; 1=4; 2=4; 3=4
+discard; larger; 1; None; 32; 1=1; 1=1
+discard; larger; 2; None; 32; 1=2; 1=2; 2=2
+discard; larger; 3; None; 32; 1=3; 1=3; 2=3; 3=3
+discard; larger; 4; None; 33; 1=4; 1=4; 2=4; 3=4
+discard; one more; 1; None; set 2 3 7; 1=1
+discard; one more; 2; None; set 1 3 7; 1=2; 2=2
+discard; one more; 3; None; set 1 2 7; 1=3; 2=3; 3=3
+discard; one more; 4; None; set 1 2 3 7; 1=4; 2=4; 3=4
+discard; again; 1; None; set 2 3; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1
+discard; again; 2; None; set 1 3; 1=2; 2=1; 2=3; 1=3; 2=2
+discard; again; 3; None; set 1 2; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+discard; again; 4; None; set 1 2 3; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4
+remove; replaced; 1; KeyError 1; set 100 101 102 103 104 105 106 107; 1=1
+remove; replaced; 2; KeyError 2; set 100 101 102 103 104 105 106 107; 1=2
+remove; replaced; 3; KeyError 3; set 100 101 102 103 104 105 106 107; 1=3
+remove; replaced; 4; KeyError 4; set 100 101 102 103 104 105 106 107; 1=4
+remove; emptied; 1; KeyError 1; set ; 1=1
+remove; emptied; 2; KeyError 2; set ; 1=2
+remove; emptied; 3; KeyError 3; set ; 1=3
+remove; emptied; 4; KeyError 4; set ; 1=4
+remove; smaller; 1; KeyError 1; set 2 3; 1=1; 2=1; 3=1
+remove; smaller; 2; None; set 3; 1=2; 2=2
+remove; smaller; 3; None; set 2; 1=3; 2=3; 3=3
+remove; smaller; 4; KeyError 4; set 2 3; 1=4; 2=4; 3=4
+remove; larger; 1; None; 32; 1=1; 1=1
+remove; larger; 2; None; 32; 1=2; 1=2; 2=2
+remove; larger; 3; None; 32; 1=3; 1=3; 2=3; 3=3
+remove; larger; 4; KeyError 4; 33; 1=4; 1=4; 2=4; 3=4
+remove; one more; 1; None; set 2 3 7; 1=1
+remove; one more; 2; None; set 1 3 7; 1=2; 2=2
+remove; one more; 3; None; set 1 2 7; 1=3; 2=3; 3=3
+remove; one more; 4; KeyError 4; set 1 2 3 7; 1=4; 2=4; 3=4
+remove; again; 1; None; set 2 3; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1
+remove; again; 2; None; set 1 3; 1=2; 2=1; 2=3; 1=3; 2=2
+remove; again; 3; None; set 1 2; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+remove; again; 4; KeyError 4; set 1 2 3; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4
+|=; replaced; 1; True; set 100 101 102 103 104 105 106 107; 1=1
+|=; replaced; 2; True; set 100 101 102 103 104 105 106 107 2; 1=2
+|=; replaced; 3; True; set 100 101 102 103 104 105 106 107 3; 1=3
+|=; replaced; 4; True; set 100 101 102 103 104 105 106 107 4; 1=4
+|=; emptied; 1; True; set ; 1=1
+|=; emptied; 2; True; set 2; 1=2
+|=; emptied; 3; True; set 3; 1=3
+|=; emptied; 4; True; set 4; 1=4
+|=; smaller; 1; True; set 2 3; 1=1
+|=; smaller; 2; True; set 2 3; 1=2; 2=2
+|=; smaller; 3; True; set 2 3; 1=3; 2=3; 3=3
+|=; smaller; 4; True; set 2 3 4; 1=4; 2=4; 3=4
+|=; larger; 1; True; 33; 1=1
+|=; larger; 2; True; 33; 1=2; 1=2; 2=2
+|=; larger; 3; True; 33; 1=3; 1=3; 2=3; 3=3
+|=; larger; 4; True; 34; 1=4; 1=4; 2=4; 3=4
+|=; one more; 1; True; set 1 2 3 7; 1=1
+|=; one more; 2; True; set 1 2 3 7; 1=2; 2=2
+|=; one more; 3; True; set 1 2 3 7; 1=3; 2=3; 3=3
+|=; one more; 4; True; set 1 2 3 4 7; 1=4; 2=4; 3=4
+|=; again; 1; True; set 1 2 3; 1=1; 2=1; 2=3; 1=3
+|=; again; 2; True; set 1 2 3; 1=2; 2=1; 2=3; 1=3; 2=2
+|=; again; 3; True; set 1 2 3; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+|=; again; 4; True; set 1 2 3 4; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4
+-=; replaced; 1; True; set 100 101 102 103 104 105 106 107; 1=1
+-=; replaced; 2; True; set 100 101 102 103 104 105 106 107; 1=2
+-=; replaced; 3; True; set 100 101 102 103 104 105 106 107; 1=3
+-=; replaced; 4; True; set 100 101 102 103 104 105 106 107; 1=4
+-=; emptied; 1; True; set ; 1=1
+-=; emptied; 2; True; set ; 1=2
+-=; emptied; 3; True; set ; 1=3
+-=; emptied; 4; True; set ; 1=4
+-=; smaller; 1; True; set 2 3; 1=1; 2=1; 3=1
+-=; smaller; 2; True; set 3; 1=2; 2=2
+-=; smaller; 3; True; set 2; 1=3; 2=3; 3=3
+-=; smaller; 4; True; set 2 3; 1=4; 2=4; 3=4
+-=; larger; 1; True; 32; 1=1; 1=1
+-=; larger; 2; True; 32; 1=2; 1=2; 2=2
+-=; larger; 3; True; 32; 1=3; 1=3; 2=3; 3=3
+-=; larger; 4; True; 33; 1=4; 1=4; 2=4; 3=4
+-=; one more; 1; True; set 2 3 7; 1=1
+-=; one more; 2; True; set 1 3 7; 1=2; 2=2
+-=; one more; 3; True; set 1 2 7; 1=3; 2=3; 3=3
+-=; one more; 4; True; set 1 2 3 7; 1=4; 2=4; 3=4
+-=; again; 1; True; set 2 3; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1
+-=; again; 2; True; set 1 3; 1=2; 2=1; 2=3; 1=3; 2=2
+-=; again; 3; True; set 1 2; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+-=; again; 4; True; set 1 2 3; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4
+&=; replaced; 1; True; set ; 1=1
+&=; replaced; 2; True; set ; 1=2
+&=; replaced; 3; True; set ; 1=3
+&=; replaced; 4; True; set ; 1=4
+&=; emptied; 1; True; set ; 1=1
+&=; emptied; 2; True; set ; 1=2
+&=; emptied; 3; True; set ; 1=3
+&=; emptied; 4; True; set ; 1=4
+&=; smaller; 1; True; set ; 1=1; 2=1; 3=1
+&=; smaller; 2; True; set 2; 1=2; 2=2
+&=; smaller; 3; True; set 3; 1=3; 2=3; 3=3
+&=; smaller; 4; True; set ; 1=4; 2=4; 3=4
+&=; larger; 1; True; set 1; 1=1; 1=1
+&=; larger; 2; True; set 2; 1=2; 1=2; 2=2
+&=; larger; 3; True; set 3; 1=3; 1=3; 2=3; 3=3
+&=; larger; 4; True; set ; 1=4; 1=4; 2=4; 3=4
+&=; one more; 1; True; set 1; 1=1
+&=; one more; 2; True; set 2; 1=2; 2=2
+&=; one more; 3; True; set 3; 1=3; 2=3; 3=3
+&=; one more; 4; True; set ; 1=4; 2=4; 3=4
+&=; again; 1; True; set 1; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1
+&=; again; 2; True; set 2; 1=2; 2=1; 2=3; 1=3; 2=2
+&=; again; 3; True; set 3; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+&=; again; 4; True; set ; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4
+^=; replaced; 1; True; set 1 100 101 102 103 104 105 106 107; 1=1
+^=; replaced; 2; True; set 100 101 102 103 104 105 106 107 2; 1=2
+^=; replaced; 3; True; set 100 101 102 103 104 105 106 107 3; 1=3
+^=; replaced; 4; True; set 100 101 102 103 104 105 106 107 4; 1=4
+^=; emptied; 1; True; set 1; 1=1
+^=; emptied; 2; True; set 2; 1=2
+^=; emptied; 3; True; set 3; 1=3
+^=; emptied; 4; True; set 4; 1=4
+^=; smaller; 1; True; set 1 2 3; 1=1; 2=1; 3=1; 2=1; 3=1
+^=; smaller; 2; True; set 3; 1=2; 2=2
+^=; smaller; 3; True; set 2; 1=3; 2=3; 3=3
+^=; smaller; 4; True; set 2 3 4; 1=4; 2=4; 3=4; 2=4; 3=4
+^=; larger; 1; True; 32; 1=1; 1=1
+^=; larger; 2; True; 32; 1=2; 1=2; 2=2
+^=; larger; 3; True; 32; 1=3; 1=3; 2=3; 3=3
+^=; larger; 4; True; 34; 1=4; 1=4; 2=4; 3=4; 1=4; 2=4; 3=4
+^=; one more; 1; True; set 2 3 7; 1=1
+^=; one more; 2; True; set 1 3 7; 1=2; 2=2
+^=; one more; 3; True; set 1 2 7; 1=3; 2=3; 3=3
+^=; one more; 4; True; set 1 2 3 4 7; 1=4; 2=4; 3=4; 1=4; 2=4; 3=4
+^=; again; 1; True; set 2 3; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1
+^=; again; 2; True; set 1 3; 1=2; 2=1; 2=3; 1=3; 2=2
+^=; again; 3; True; set 1 2; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+^=; again; 4; True; set 1 2 3 4; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4; 2=4; 1=4; 3=4
+|; replaced; 1; set 1 2 3; set 100 101 102 103 104 105 106 107; 1=1
+|; replaced; 2; set 1 2 3; set 100 101 102 103 104 105 106 107; 1=2; 2=2
+|; replaced; 3; set 1 2 3; set 100 101 102 103 104 105 106 107; 1=3; 2=3; 3=3
+|; replaced; 4; set 1 2 3 4; set 100 101 102 103 104 105 106 107; 1=4; 2=4; 3=4
+|; emptied; 1; set 1 2 3; set ; 1=1
+|; emptied; 2; set 1 2 3; set ; 1=2; 2=2
+|; emptied; 3; set 1 2 3; set ; 1=3; 2=3; 3=3
+|; emptied; 4; set 1 2 3 4; set ; 1=4; 2=4; 3=4
+|; smaller; 1; set 1 2 3; set 2 3; 1=1
+|; smaller; 2; set 1 2 3; set 2 3; 1=2; 2=2
+|; smaller; 3; set 1 2 3; set 2 3; 1=3; 2=3; 3=3
+|; smaller; 4; set 1 2 3 4; set 2 3; 1=4; 2=4; 3=4
+|; larger; 1; set 1 2 3; 33; 1=1
+|; larger; 2; set 1 2 3; 33; 1=2; 2=2
+|; larger; 3; set 1 2 3; 33; 1=3; 2=3; 3=3
+|; larger; 4; set 1 2 3 4; 33; 1=4; 2=4; 3=4
+|; one more; 1; set 1 2 3; set 1 2 3 7; 1=1
+|; one more; 2; set 1 2 3; set 1 2 3 7; 1=2; 2=2
+|; one more; 3; set 1 2 3; set 1 2 3 7; 1=3; 2=3; 3=3
+|; one more; 4; set 1 2 3 4; set 1 2 3 7; 1=4; 2=4; 3=4
+|; again; 1; set 1 2 3; set 1 2 3; 1=1; 2=1; 2=3; 1=3
+|; again; 2; set 1 2 3; set 1 2 3; 1=2; 2=1; 2=3; 1=3; 2=2
+|; again; 3; set 1 2 3; set 1 2 3; 1=3; 2=1; 2=3; 1=3; 2=3; 3=3
+|; again; 4; set 1 2 3 4; set 1 2 3; 1=4; 2=1; 2=3; 1=3; 2=4; 3=4
+-; replaced; 1; set 100 101 102 103 104 105 106 107; set 100 101 102 103 104 105 106 107; 1=1
+-; replaced; 2; set 1 100 101 102 103 104 105 106 107; set 100 101 102 103 104 105 106 107; 2=1
+-; replaced; 3; set 1 100 101 102 103 104 105 106 107; set 100 101 102 103 104 105 106 107; 3=1
+-; replaced; 4; set 1 100 101 102 103 104 105 106 107; set 100 101 102 103 104 105 106 107; 4=1
+-; emptied; 1; set ; set ; 1=1
+-; emptied; 2; set 1; set ; 2=1
+-; emptied; 3; set 1; set ; 3=1
+-; emptied; 4; set 1; set ; 4=1
+-; smaller; 1; set 2 3; set 2 3; 1=1; 1=2; 1=3; 2=3
+-; smaller; 2; set 1 3; set 2 3; 2=1; 2=2; 2=3; 1=3
+-; smaller; 3; set 1 2; set 2 3; 3=1; 3=2; 1=2; 3=3
+-; smaller; 4; set 1 2 3; set 2 3; 4=1; 4=2; 1=2; 4=3; 1=3; 2=3
+-; larger; 1; set 2 3 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79; 33; 1=1; 1=2; 1=3; 2=3
+-; larger; 2; set 1 3 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79; 33; 2=1; 2=2; 2=3; 1=3
+-; larger; 3; set 1 2 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79; 33; 3=1; 3=2; 1=2; 3=3
+-; larger; 4; set 1 2 3 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79; 33; 4=1; 4=2; 1=2; 4=3; 1=3; 2=3
+-; one more; 1; set 2 3 7; set 1 2 3 7; 1=1; 1=2; 1=3; 2=3
+-; one more; 2; set 1 3 7; set 1 2 3 7; 2=1; 2=2; 2=3; 1=3
+-; one more; 3; set 1 2 7; set 1 2 3 7; 3=1; 3=2; 1=2; 3=3
+-; one more; 4; set 1 2 3 7; set 1 2 3 7; 4=1; 4=2; 1=2; 4=3; 1=3; 2=3
+-; again; 1; set 3; set 1 2 3; 1=1; 2=1; 2=3; 1=3; 1=1; 1=3
+-; again; 2; set 1 3; set 1 2 3; 2=1; 2=1; 2=3; 1=3; 2=1; 1=1; 2=3; 1=3
+-; again; 3; set 1; set 1 2 3; 3=1; 2=1; 2=3; 1=3; 3=1; 1=1; 3=3
+-; again; 4; set 1 3; set 1 2 3; 4=1; 2=1; 2=3; 1=3; 4=1; 1=1; 4=3; 1=3
+&; replaced; 1; set ; set 100 101 102 103 104 105 106 107; 1=1
+&; replaced; 2; set ; set 100 101 102 103 104 105 106 107; 1=2
+&; replaced; 3; set ; set 100 101 102 103 104 105 106 107; 1=3
+&; replaced; 4; set ; set 100 101 102 103 104 105 106 107; 1=4
+&; emptied; 1; set ; set ; 1=1
+&; emptied; 2; set ; set ; 1=2
+&; emptied; 3; set ; set ; 1=3
+&; emptied; 4; set ; set ; 1=4
+&; smaller; 1; set ; set 2 3; 1=1; 2=1; 3=1
+&; smaller; 2; set 2; set 2 3; 1=2; 2=2
+&; smaller; 3; set 3; set 2 3; 1=3; 2=3; 3=3
+&; smaller; 4; set ; set 2 3; 1=4; 2=4; 3=4
+&; larger; 1; set 1; 33; 1=1; 1=1
+&; larger; 2; set 2; 33; 1=2; 1=2; 2=2
+&; larger; 3; set 3; 33; 1=3; 1=3; 2=3; 3=3
+&; larger; 4; set ; 33; 1=4; 1=4; 2=4; 3=4
+&; one more; 1; set 1; set 1 2 3 7; 1=1
+&; one more; 2; set 2; set 1 2 3 7; 1=2; 2=2
+&; one more; 3; set 3; set 1 2 3 7; 1=3; 2=3; 3=3
+&; one more; 4; set ; set 1 2 3 7; 1=4; 2=4; 3=4
+&; again; 1; set 1; set 1 2 3; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1
+&; again; 2; set 2; set 1 2 3; 1=2; 2=1; 2=3; 1=3; 2=2
+&; again; 3; set 3; set 1 2 3; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+&; again; 4; set ; set 1 2 3; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4
+^; replaced; 1; set 100 101 102 103 104 105 106 107; set 100 101 102 103 104 105 106 107; 1=1
+^; replaced; 2; set 1 100 101 102 103 104 105 106 107 2; set 100 101 102 103 104 105 106 107; 2=1; 2=1
+^; replaced; 3; set 1 100 101 102 103 104 105 106 107 3; set 100 101 102 103 104 105 106 107; 3=1; 3=1
+^; replaced; 4; set 1 100 101 102 103 104 105 106 107 4; set 100 101 102 103 104 105 106 107; 4=1; 4=1
+^; emptied; 1; set ; set ; 1=1
+^; emptied; 2; set 1 2; set ; 2=1; 2=1
+^; emptied; 3; set 1 3; set ; 3=1; 3=1
+^; emptied; 4; set 1 4; set ; 4=1; 4=1
+^; smaller; 1; set 2 3; set 2 3; 1=1; 2=3; 2=3
+^; smaller; 2; set 1 3; set 2 3; 2=1; 2=1; 2=2; 1=3; 1=3
+^; smaller; 3; set 1 2; set 2 3; 3=1; 3=1; 3=2; 1=2; 3=2; 1=2; 3=3
+^; smaller; 4; set 1 2 3 4; set 2 3; 4=1; 4=1; 4=2; 1=2; 4=2; 1=2; 4=3; 1=3; 2=3; 4=3; 1=3; 2=3
+^; larger; 1; set 2 3 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79; 33; 1=1; 2=3; 2=3
+^; larger; 2; set 1 3 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79; 33; 2=1; 2=1; 2=2; 1=3; 1=3
+^; larger; 3; set 1 2 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79; 33; 3=1; 3=1; 3=2; 1=2; 3=2; 1=2; 3=3
+^; larger; 4; set 1 2 3 4 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79; 33; 4=1; 4=1; 4=2; 1=2; 4=2; 1=2; 4=3; 1=3; 2=3; 4=3; 1=3; 2=3
+^; one more; 1; set 2 3 7; set 1 2 3 7; 1=1; 2=3; 2=3
+^; one more; 2; set 1 3 7; set 1 2 3 7; 2=1; 2=1; 2=2; 1=3; 1=3
+^; one more; 3; set 1 2 7; set 1 2 3 7; 3=1; 3=1; 3=2; 1=2; 3=2; 1=2; 3=3
+^; one more; 4; set 1 2 3 4 7; set 1 2 3 7; 4=1; 4=1; 4=2; 1=2; 4=2; 1=2; 4=3; 1=3; 2=3; 4=3; 1=3; 2=3
+^; again; 1; set 1 3; set 1 2 3; 1=1; 2=1; 2=3; 1=3; 1=3; 1=3
+^; again; 2; set 2 3; set 1 2 3; 2=1; 2=1; 2=3; 1=3; 2=1; 2=1; 1=1; 2=3; 2=3
+^; again; 3; set ; set 1 2 3; 3=1; 2=1; 2=3; 1=3; 3=1; 3=1; 1=1; 3=3
+^; again; 4; set 3 4; set 1 2 3; 4=1; 2=1; 2=3; 1=3; 4=1; 4=1; 1=1; 4=3; 4=3
+- of the other; replaced; 1; set 1; set 100 101 102 103 104 105 106 107; 1=1
+- of the other; replaced; 2; set 2; set 100 101 102 103 104 105 106 107; 1=2
+- of the other; replaced; 3; set 3; set 100 101 102 103 104 105 106 107; 1=3
+- of the other; replaced; 4; set 4; set 100 101 102 103 104 105 106 107; 1=4
+- of the other; emptied; 1; set 1; set ; 1=1
+- of the other; emptied; 2; set 2; set ; 1=2
+- of the other; emptied; 3; set 3; set ; 1=3
+- of the other; emptied; 4; set 4; set ; 1=4
+- of the other; smaller; 1; set 1; set 2 3; 1=1; 2=1; 3=1
+- of the other; smaller; 2; set ; set 2 3; 1=2; 2=2
+- of the other; smaller; 3; set ; set 2 3; 1=3; 2=3; 3=3
+- of the other; smaller; 4; set 4; set 2 3; 1=4; 2=4; 3=4
+- of the other; larger; 1; set ; 33; 1=1; 1=1
+- of the other; larger; 2; set ; 33; 1=2; 1=2; 2=2
+- of the other; larger; 3; set ; 33; 1=3; 1=3; 2=3; 3=3
+- of the other; larger; 4; set 4; 33; 1=4; 1=4; 2=4; 3=4
+- of the other; one more; 1; set ; set 1 2 3 7; 1=1
+- of the other; one more; 2; set ; set 1 2 3 7; 1=2; 2=2
+- of the other; one more; 3; set ; set 1 2 3 7; 1=3; 2=3; 3=3
+- of the other; one more; 4; set 4; set 1 2 3 7; 1=4; 2=4; 3=4
+- of the other; again; 1; set ; set 1 2 3; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1
+- of the other; again; 2; set ; set 1 2 3; 1=2; 2=1; 2=3; 1=3; 2=2
+- of the other; again; 3; set ; set 1 2 3; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+- of the other; again; 4; set 4; set 1 2 3; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4
+- dict; replaced; 1; set 100 101 102 103 104 105 106 107; set 100 101 102 103 104 105 106 107; 1=1
+- dict; replaced; 2; set 1 100 101 102 103 104 105 106 107; set 100 101 102 103 104 105 106 107; 2=1
+- dict; replaced; 3; set 1 100 101 102 103 104 105 106 107; set 100 101 102 103 104 105 106 107; 3=1
+- dict; replaced; 4; set 1 100 101 102 103 104 105 106 107; set 100 101 102 103 104 105 106 107; 4=1
+- dict; emptied; 1; set ; set ; 1=1
+- dict; emptied; 2; set 1; set ; 2=1
+- dict; emptied; 3; set 1; set ; 3=1
+- dict; emptied; 4; set 1; set ; 4=1
+- dict; smaller; 1; set 2 3; set 2 3; 1=1; 1=2; 1=3; 2=3
+- dict; smaller; 2; set 1 3; set 2 3; 2=1; 2=2; 2=3; 1=3
+- dict; smaller; 3; set 1 2; set 2 3; 3=1; 3=2; 1=2; 3=3
+- dict; smaller; 4; set 1 2 3; set 2 3; 4=1; 4=2; 1=2; 4=3; 1=3; 2=3
+- dict; larger; 1; set 2 3 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79; 33; 1=1; 1=2; 1=3; 2=3
+- dict; larger; 2; set 1 3 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79; 33; 2=1; 2=2; 2=3; 1=3
+- dict; larger; 3; set 1 2 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79; 33; 3=1; 3=2; 1=2; 3=3
+- dict; larger; 4; set 1 2 3 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79; 33; 4=1; 4=2; 1=2; 4=3; 1=3; 2=3
+- dict; one more; 1; set 2 3 7; set 1 2 3 7; 1=1; 1=2; 1=3; 2=3
+- dict; one more; 2; set 1 3 7; set 1 2 3 7; 2=1; 2=2; 2=3; 1=3
+- dict; one more; 3; set 1 2 7; set 1 2 3 7; 3=1; 3=2; 1=2; 3=3
+- dict; one more; 4; set 1 2 3 7; set 1 2 3 7; 4=1; 4=2; 1=2; 4=3; 1=3; 2=3
+- dict; again; 1; set 3; set 1 2 3; 1=1; 2=1; 2=3; 1=3; 1=1; 1=3
+- dict; again; 2; set 1 3; set 1 2 3; 2=1; 2=1; 2=3; 1=3; 2=1; 1=1; 2=3; 1=3
+- dict; again; 3; set 1; set 1 2 3; 3=1; 2=1; 2=3; 1=3; 3=1; 1=1; 3=3
+- dict; again; 4; set 1 3; set 1 2 3; 4=1; 2=1; 2=3; 1=3; 4=1; 1=1; 4=3; 1=3
+- list; replaced; 1; set 2 3; set 100 101 102 103 104 105 106 107; 1=1
+- list; replaced; 2; set 1 3; set 100 101 102 103 104 105 106 107; 1=2; 2=2
+- list; replaced; 3; set 1 2; set 100 101 102 103 104 105 106 107; 1=3; 2=3; 3=3
+- list; replaced; 4; set 1 2 3; set 100 101 102 103 104 105 106 107; 1=4; 2=4; 3=4
+- list; emptied; 1; set 2 3; set ; 1=1
+- list; emptied; 2; set 1 3; set ; 1=2; 2=2
+- list; emptied; 3; set 1 2; set ; 1=3; 2=3; 3=3
+- list; emptied; 4; set 1 2 3; set ; 1=4; 2=4; 3=4
+- list; smaller; 1; set 2 3; set 2 3; 1=1
+- list; smaller; 2; set 1 3; set 2 3; 1=2; 2=2
+- list; smaller; 3; set 1 2; set 2 3; 1=3; 2=3; 3=3
+- list; smaller; 4; set 1 2 3; set 2 3; 1=4; 2=4; 3=4
+- list; larger; 1; set 2 3; 33; 1=1
+- list; larger; 2; set 1 3; 33; 1=2; 2=2
+- list; larger; 3; set 1 2; 33; 1=3; 2=3; 3=3
+- list; larger; 4; set 1 2 3; 33; 1=4; 2=4; 3=4
+- list; one more; 1; set 2 3; set 1 2 3 7; 1=1
+- list; one more; 2; set 1 3; set 1 2 3 7; 1=2; 2=2
+- list; one more; 3; set 1 2; set 1 2 3 7; 1=3; 2=3; 3=3
+- list; one more; 4; set 1 2 3; set 1 2 3 7; 1=4; 2=4; 3=4
+- list; again; 1; set 2 3; set 1 2 3; 1=1; 2=1; 2=3; 1=3
+- list; again; 2; set 1 3; set 1 2 3; 1=2; 2=1; 2=3; 1=3; 2=2
+- list; again; 3; set 1 2; set 1 2 3; 1=3; 2=1; 2=3; 1=3; 2=3; 3=3
+- list; again; 4; set 1 2 3; set 1 2 3; 1=4; 2=1; 2=3; 1=3; 2=4; 3=4
+- of many; replaced; 1; set 10 11 12 13 14 15 16 17 18 19 2 3 4 5 6 7 8 9; set 100 101 102 103 104 105 106 107; 1=1
+- of many; replaced; 2; set 10 11 12 13 14 15 16 17 18 19 2 2 3 4 5 6 7 8 9; set 100 101 102 103 104 105 106 107; 2=1
+- of many; replaced; 3; set 10 11 12 13 14 15 16 17 18 19 2 3 3 4 5 6 7 8 9; set 100 101 102 103 104 105 106 107; 3=1
+- of many; replaced; 4; set 10 11 12 13 14 15 16 17 18 19 2 3 4 4 5 6 7 8 9; set 100 101 102 103 104 105 106 107; 4=1
+- of many; emptied; 1; set 10 11 12 13 14 15 16 17 18 19 2 3 4 5 6 7 8 9; set ; 1=1
+- of many; emptied; 2; set 10 11 12 13 14 15 16 17 18 19 2 2 3 4 5 6 7 8 9; set ; 2=1
+- of many; emptied; 3; set 10 11 12 13 14 15 16 17 18 19 2 3 3 4 5 6 7 8 9; set ; 3=1
+- of many; emptied; 4; set 10 11 12 13 14 15 16 17 18 19 2 3 4 4 5 6 7 8 9; set ; 4=1
+- of many; smaller; 1; set 10 11 12 13 14 15 16 17 18 19 2 3 4 5 6 7 8 9; set 2 3; 1=1
+- of many; smaller; 2; set 10 11 12 13 14 15 16 17 18 19 2 3 4 5 6 7 8 9; set 2 3; 2=1; 2=2
+- of many; smaller; 3; set 10 11 12 13 14 15 16 17 18 19 2 3 4 5 6 7 8 9; set 2 3; 3=1; 3=2; 3=3
+- of many; smaller; 4; set 10 11 12 13 14 15 16 17 18 19 2 3 4 4 5 6 7 8 9; set 2 3; 4=1; 4=2; 4=3
+- of many; larger; 1; set 10 11 12 13 14 15 16 17 18 19 2 3 4 5 6 7 8 9; 33; 1=1
+- of many; larger; 2; set 10 11 12 13 14 15 16 17 18 19 2 3 4 5 6 7 8 9; 33; 2=1; 2=2
+- of many; larger; 3; set 10 11 12 13 14 15 16 17 18 19 2 3 4 5 6 7 8 9; 33; 3=1; 3=2; 3=3
+- of many; larger; 4; set 10 11 12 13 14 15 16 17 18 19 2 3 4 4 5 6 7 8 9; 33; 4=1; 4=2; 4=3
+- of many; one more; 1; set 10 11 12 13 14 15 16 17 18 19 2 3 4 5 6 8 9; set 1 2 3 7; 1=1
+- of many; one more; 2; set 10 11 12 13 14 15 16 17 18 19 2 3 4 5 6 8 9; set 1 2 3 7; 2=1; 2=2
+- of many; one more; 3; set 10 11 12 13 14 15 16 17 18 19 2 3 4 5 6 8 9; set 1 2 3 7; 3=1; 3=2; 3=3
+- of many; one more; 4; set 10 11 12 13 14 15 16 17 18 19 2 3 4 4 5 6 8 9; set 1 2 3 7; 4=1; 4=2; 4=3
+- of many; again; 1; set 10 11 12 13 14 15 16 17 18 19 2 3 4 5 6 7 8 9; set 1 2 3; 1=1; 2=1; 2=3; 1=3
+- of many; again; 2; set 10 11 12 13 14 15 16 17 18 19 2 2 3 4 5 6 7 8 9; set 1 2 3; 2=1; 2=1; 2=3; 1=3; 2=1; 2=3
+- of many; again; 3; set 10 11 12 13 14 15 16 17 18 19 2 3 4 5 6 7 8 9; set 1 2 3; 3=1; 2=1; 2=3; 1=3; 3=1; 3=3
+- of many; again; 4; set 10 11 12 13 14 15 16 17 18 19 2 3 4 4 5 6 7 8 9; set 1 2 3; 4=1; 2=1; 2=3; 1=3; 4=1; 4=3
+& list; replaced; 1; set ; set 100 101 102 103 104 105 106 107; 1=1
+& list; replaced; 2; set ; set 100 101 102 103 104 105 106 107; 1=2
+& list; replaced; 3; set ; set 100 101 102 103 104 105 106 107; 1=3
+& list; replaced; 4; set ; set 100 101 102 103 104 105 106 107; 1=4
+& list; emptied; 1; set ; set ; 1=1
+& list; emptied; 2; set ; set ; 1=2
+& list; emptied; 3; set ; set ; 1=3
+& list; emptied; 4; set ; set ; 1=4
+& list; smaller; 1; set ; set 2 3; 1=1; 2=1; 3=1
+& list; smaller; 2; set 2; set 2 3; 1=2; 2=2
+& list; smaller; 3; set 3; set 2 3; 1=3; 2=3; 3=3
+& list; smaller; 4; set ; set 2 3; 1=4; 2=4; 3=4
+& list; larger; 1; set 1; 33; 1=1; 1=1
+& list; larger; 2; set 2; 33; 1=2; 1=2; 2=2
+& list; larger; 3; set 3; 33; 1=3; 1=3; 2=3; 3=3
+& list; larger; 4; set ; 33; 1=4; 1=4; 2=4; 3=4
+& list; one more; 1; set 1; set 1 2 3 7; 1=1
+& list; one more; 2; set 2; set 1 2 3 7; 1=2; 2=2
+& list; one more; 3; set 3; set 1 2 3 7; 1=3; 2=3; 3=3
+& list; one more; 4; set ; set 1 2 3 7; 1=4; 2=4; 3=4
+& list; again; 1; set 1; set 1 2 3; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1
+& list; again; 2; set 2; set 1 2 3; 1=2; 2=1; 2=3; 1=3; 2=2
+& list; again; 3; set 3; set 1 2 3; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+& list; again; 4; set ; set 1 2 3; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4
+& two; replaced; 1; set ; set 100 101 102 103 104 105 106 107; 1=1
+& two; replaced; 2; set ; set 100 101 102 103 104 105 106 107; 1=2
+& two; replaced; 3; set ; set 100 101 102 103 104 105 106 107; 1=3
+& two; replaced; 4; set ; set 100 101 102 103 104 105 106 107; 1=4
+& two; emptied; 1; set ; set ; 1=1
+& two; emptied; 2; set ; set ; 1=2
+& two; emptied; 3; set ; set ; 1=3
+& two; emptied; 4; set ; set ; 1=4
+& two; smaller; 1; set ; set 2 3; 1=1; 2=1; 3=1
+& two; smaller; 2; set 2; set 2 3; 1=2; 2=2
+& two; smaller; 3; set 3; set 2 3; 1=3; 2=3; 3=3
+& two; smaller; 4; set ; set 2 3; 1=4; 2=4; 3=4
+& two; larger; 1; set 1; 33; 1=1; 1=1
+& two; larger; 2; set 2; 33; 1=2; 1=2; 2=2
+& two; larger; 3; set 3; 33; 1=3; 1=3; 2=3; 3=3
+& two; larger; 4; set ; 33; 1=4; 1=4; 2=4; 3=4
+& two; one more; 1; set 1; set 1 2 3 7; 1=1
+& two; one more; 2; set 2; set 1 2 3 7; 1=2; 2=2
+& two; one more; 3; set 3; set 1 2 3 7; 1=3; 2=3; 3=3
+& two; one more; 4; set ; set 1 2 3 7; 1=4; 2=4; 3=4
+& two; again; 1; set 1; set 1 2 3; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1
+& two; again; 2; set 2; set 1 2 3; 1=2; 2=1; 2=3; 1=3; 2=2
+& two; again; 3; set 3; set 1 2 3; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+& two; again; 4; set ; set 1 2 3; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4
+^ list; replaced; 1; set 100 101 102 103 104 105 106 107; set 100 101 102 103 104 105 106 107; 1=1
+^ list; replaced; 2; set 1 100 101 102 103 104 105 106 107 2; set 100 101 102 103 104 105 106 107; 2=1; 2=1
+^ list; replaced; 3; set 1 100 101 102 103 104 105 106 107 3; set 100 101 102 103 104 105 106 107; 3=1; 3=1
+^ list; replaced; 4; set 1 100 101 102 103 104 105 106 107 4; set 100 101 102 103 104 105 106 107; 4=1; 4=1
+^ list; emptied; 1; set ; set ; 1=1
+^ list; emptied; 2; set 1 2; set ; 2=1; 2=1
+^ list; emptied; 3; set 1 3; set ; 3=1; 3=1
+^ list; emptied; 4; set 1 4; set ; 4=1; 4=1
+^ list; smaller; 1; set 2 3; set 2 3; 1=1; 2=3; 2=3
+^ list; smaller; 2; set 1 3; set 2 3; 2=1; 2=1; 2=2; 1=3; 1=3
+^ list; smaller; 3; set 1 2; set 2 3; 3=1; 3=1; 3=2; 1=2; 3=2; 1=2; 3=3
+^ list; smaller; 4; set 1 2 3 4; set 2 3; 4=1; 4=1; 4=2; 1=2; 4=2; 1=2; 4=3; 1=3; 2=3; 4=3; 1=3; 2=3
+^ list; larger; 1; set 2 3 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79; 33; 1=1; 2=3; 2=3
+^ list; larger; 2; set 1 3 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79; 33; 2=1; 2=1; 2=2; 1=3; 1=3
+^ list; larger; 3; set 1 2 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79; 33; 3=1; 3=1; 3=2; 1=2; 3=2; 1=2; 3=3
+^ list; larger; 4; set 1 2 3 4 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79; 33; 4=1; 4=1; 4=2; 1=2; 4=2; 1=2; 4=3; 1=3; 2=3; 4=3; 1=3; 2=3
+^ list; one more; 1; set 2 3 7; set 1 2 3 7; 1=1; 2=3; 2=3
+^ list; one more; 2; set 1 3 7; set 1 2 3 7; 2=1; 2=1; 2=2; 1=3; 1=3
+^ list; one more; 3; set 1 2 7; set 1 2 3 7; 3=1; 3=1; 3=2; 1=2; 3=2; 1=2; 3=3
+^ list; one more; 4; set 1 2 3 4 7; set 1 2 3 7; 4=1; 4=1; 4=2; 1=2; 4=2; 1=2; 4=3; 1=3; 2=3; 4=3; 1=3; 2=3
+^ list; again; 1; set 1 3; set 1 2 3; 1=1; 2=1; 2=3; 1=3; 1=3; 1=3
+^ list; again; 2; set 2 3; set 1 2 3; 2=1; 2=1; 2=3; 1=3; 2=1; 2=1; 1=1; 2=3; 2=3
+^ list; again; 3; set ; set 1 2 3; 3=1; 2=1; 2=3; 1=3; 3=1; 3=1; 1=1; 3=3
+^ list; again; 4; set 3 4; set 1 2 3; 4=1; 2=1; 2=3; 1=3; 4=1; 4=1; 1=1; 4=3; 4=3
+isdisjoint; replaced; 1; True; set 100 101 102 103 104 105 106 107; 1=1
+isdisjoint; replaced; 2; True; set 100 101 102 103 104 105 106 107; 1=2
+isdisjoint; replaced; 3; True; set 100 101 102 103 104 105 106 107; 1=3
+isdisjoint; replaced; 4; True; set 100 101 102 103 104 105 106 107; 1=4
+isdisjoint; emptied; 1; True; set ; 1=1
+isdisjoint; emptied; 2; True; set ; 1=2
+isdisjoint; emptied; 3; True; set ; 1=3
+isdisjoint; emptied; 4; True; set ; 1=4
+isdisjoint; smaller; 1; True; set 2 3; 1=1; 2=1; 3=1
+isdisjoint; smaller; 2; False; set 2 3; 1=2; 2=2
+isdisjoint; smaller; 3; False; set 2 3; 1=3; 2=3; 3=3
+isdisjoint; smaller; 4; True; set 2 3; 1=4; 2=4; 3=4
+isdisjoint; larger; 1; False; 33; 1=1; 1=1
+isdisjoint; larger; 2; False; 33; 1=2; 1=2; 2=2
+isdisjoint; larger; 3; False; 33; 1=3; 1=3; 2=3; 3=3
+isdisjoint; larger; 4; True; 33; 1=4; 1=4; 2=4; 3=4
+isdisjoint; one more; 1; False; set 1 2 3 7; 1=1
+isdisjoint; one more; 2; False; set 1 2 3 7; 1=2; 2=2
+isdisjoint; one more; 3; False; set 1 2 3 7; 1=3; 2=3; 3=3
+isdisjoint; one more; 4; True; set 1 2 3 7; 1=4; 2=4; 3=4
+isdisjoint; again; 1; False; set 1 2 3; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1
+isdisjoint; again; 2; False; set 1 2 3; 1=2; 2=1; 2=3; 1=3; 2=2
+isdisjoint; again; 3; False; set 1 2 3; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+isdisjoint; again; 4; True; set 1 2 3; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4
+isdisjoint list; replaced; 1; True; set 100 101 102 103 104 105 106 107; 1=1
+isdisjoint list; replaced; 2; True; set 100 101 102 103 104 105 106 107; 1=2
+isdisjoint list; replaced; 3; True; set 100 101 102 103 104 105 106 107; 1=3
+isdisjoint list; replaced; 4; True; set 100 101 102 103 104 105 106 107; 1=4
+isdisjoint list; emptied; 1; True; set ; 1=1
+isdisjoint list; emptied; 2; True; set ; 1=2
+isdisjoint list; emptied; 3; True; set ; 1=3
+isdisjoint list; emptied; 4; True; set ; 1=4
+isdisjoint list; smaller; 1; True; set 2 3; 1=1; 2=1; 3=1
+isdisjoint list; smaller; 2; False; set 2 3; 1=2; 2=2
+isdisjoint list; smaller; 3; False; set 2 3; 1=3; 2=3; 3=3
+isdisjoint list; smaller; 4; True; set 2 3; 1=4; 2=4; 3=4
+isdisjoint list; larger; 1; False; 33; 1=1; 1=1
+isdisjoint list; larger; 2; False; 33; 1=2; 1=2; 2=2
+isdisjoint list; larger; 3; False; 33; 1=3; 1=3; 2=3; 3=3
+isdisjoint list; larger; 4; True; 33; 1=4; 1=4; 2=4; 3=4
+isdisjoint list; one more; 1; False; set 1 2 3 7; 1=1
+isdisjoint list; one more; 2; False; set 1 2 3 7; 1=2; 2=2
+isdisjoint list; one more; 3; False; set 1 2 3 7; 1=3; 2=3; 3=3
+isdisjoint list; one more; 4; True; set 1 2 3 7; 1=4; 2=4; 3=4
+isdisjoint list; again; 1; False; set 1 2 3; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1
+isdisjoint list; again; 2; False; set 1 2 3; 1=2; 2=1; 2=3; 1=3; 2=2
+isdisjoint list; again; 3; False; set 1 2 3; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+isdisjoint list; again; 4; True; set 1 2 3; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4
+issubset; replaced; 1; False; set 100 101 102 103 104 105 106 107; 1=1
+issubset; replaced; 2; False; set 100 101 102 103 104 105 106 107; 1=2
+issubset; replaced; 3; False; set 100 101 102 103 104 105 106 107; 1=3
+issubset; replaced; 4; False; set 100 101 102 103 104 105 106 107; 1=4
+issubset; emptied; 1; False; set ; 1=1
+issubset; emptied; 2; False; set ; 1=2
+issubset; emptied; 3; False; set ; 1=3
+issubset; emptied; 4; False; set ; 1=4
+issubset; smaller; 1; False; set 2 3; 1=1; 2=1; 3=1
+issubset; smaller; 2; True; set 2 3; 1=2; 2=2
+issubset; smaller; 3; True; set 2 3; 1=3; 2=3; 3=3
+issubset; smaller; 4; False; set 2 3; 1=4; 2=4; 3=4
+issubset; larger; 1; True; 33; 1=1; 1=1
+issubset; larger; 2; True; 33; 1=2; 1=2; 2=2
+issubset; larger; 3; True; 33; 1=3; 1=3; 2=3; 3=3
+issubset; larger; 4; False; 33; 1=4; 1=4; 2=4; 3=4
+issubset; one more; 1; True; set 1 2 3 7; 1=1
+issubset; one more; 2; True; set 1 2 3 7; 1=2; 2=2
+issubset; one more; 3; True; set 1 2 3 7; 1=3; 2=3; 3=3
+issubset; one more; 4; False; set 1 2 3 7; 1=4; 2=4; 3=4
+issubset; again; 1; True; set 1 2 3; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1
+issubset; again; 2; True; set 1 2 3; 1=2; 2=1; 2=3; 1=3; 2=2
+issubset; again; 3; True; set 1 2 3; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+issubset; again; 4; False; set 1 2 3; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4
+issubset list; replaced; 1; True; set 100 101 102 103 104 105 106 107; 1=1
+issubset list; replaced; 2; True; set 100 101 102 103 104 105 106 107; 2=1; 2=2
+issubset list; replaced; 3; True; set 100 101 102 103 104 105 106 107; 3=1; 3=2; 3=3
+issubset list; replaced; 4; False; set 100 101 102 103 104 105 106 107; 4=1; 4=2; 4=3
+issubset list; emptied; 1; True; set ; 1=1
+issubset list; emptied; 2; True; set ; 2=1; 2=2
+issubset list; emptied; 3; True; set ; 3=1; 3=2; 3=3
+issubset list; emptied; 4; False; set ; 4=1; 4=2; 4=3
+issubset list; smaller; 1; True; set 2 3; 1=1
+issubset list; smaller; 2; True; set 2 3; 2=1; 2=2
+issubset list; smaller; 3; True; set 2 3; 3=1; 3=2; 3=3
+issubset list; smaller; 4; False; set 2 3; 4=1; 4=2; 4=3
+issubset list; larger; 1; True; 33; 1=1
+issubset list; larger; 2; True; 33; 2=1; 2=2
+issubset list; larger; 3; True; 33; 3=1; 3=2; 3=3
+issubset list; larger; 4; False; 33; 4=1; 4=2; 4=3
+issubset list; one more; 1; True; set 1 2 3 7; 1=1
+issubset list; one more; 2; True; set 1 2 3 7; 2=1; 2=2
+issubset list; one more; 3; True; set 1 2 3 7; 3=1; 3=2; 3=3
+issubset list; one more; 4; False; set 1 2 3 7; 4=1; 4=2; 4=3
+issubset list; again; 1; True; set 1 2 3; 1=1; 2=1; 2=3; 1=3
+issubset list; again; 2; True; set 1 2 3; 2=1; 2=1; 2=3; 1=3; 2=2
+issubset list; again; 3; True; set 1 2 3; 3=1; 2=1; 2=3; 1=3; 3=2; 3=3
+issubset list; again; 4; False; set 1 2 3; 4=1; 2=1; 2=3; 1=3; 4=2; 4=3
+issuperset; replaced; 1; False; set 100 101 102 103 104 105 106 107; 1=1
+issuperset; replaced; 2; False; set 100 101 102 103 104 105 106 107; 1=2
+issuperset; replaced; 3; False; set 100 101 102 103 104 105 106 107; 1=3
+issuperset; replaced; 4; False; set 100 101 102 103 104 105 106 107; 1=4
+issuperset; emptied; 1; False; set ; 1=1
+issuperset; emptied; 2; False; set ; 1=2
+issuperset; emptied; 3; False; set ; 1=3
+issuperset; emptied; 4; False; set ; 1=4
+issuperset; smaller; 1; False; set 2 3; 1=1; 2=1; 3=1
+issuperset; smaller; 2; True; set 2 3; 1=2; 2=2
+issuperset; smaller; 3; True; set 2 3; 1=3; 2=3; 3=3
+issuperset; smaller; 4; False; set 2 3; 1=4; 2=4; 3=4
+issuperset; larger; 1; True; 33; 1=1; 1=1
+issuperset; larger; 2; True; 33; 1=2; 1=2; 2=2
+issuperset; larger; 3; True; 33; 1=3; 1=3; 2=3; 3=3
+issuperset; larger; 4; False; 33; 1=4; 1=4; 2=4; 3=4
+issuperset; one more; 1; True; set 1 2 3 7; 1=1
+issuperset; one more; 2; True; set 1 2 3 7; 1=2; 2=2
+issuperset; one more; 3; True; set 1 2 3 7; 1=3; 2=3; 3=3
+issuperset; one more; 4; False; set 1 2 3 7; 1=4; 2=4; 3=4
+issuperset; again; 1; True; set 1 2 3; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1
+issuperset; again; 2; True; set 1 2 3; 1=2; 2=1; 2=3; 1=3; 2=2
+issuperset; again; 3; True; set 1 2 3; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+issuperset; again; 4; False; set 1 2 3; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4
+issuperset list; replaced; 1; False; set 100 101 102 103 104 105 106 107; 1=1
+issuperset list; replaced; 2; False; set 100 101 102 103 104 105 106 107; 1=2
+issuperset list; replaced; 3; False; set 100 101 102 103 104 105 106 107; 1=3
+issuperset list; replaced; 4; False; set 100 101 102 103 104 105 106 107; 1=4
+issuperset list; emptied; 1; False; set ; 1=1
+issuperset list; emptied; 2; False; set ; 1=2
+issuperset list; emptied; 3; False; set ; 1=3
+issuperset list; emptied; 4; False; set ; 1=4
+issuperset list; smaller; 1; False; set 2 3; 1=1; 2=1; 3=1
+issuperset list; smaller; 2; True; set 2 3; 1=2; 2=2
+issuperset list; smaller; 3; True; set 2 3; 1=3; 2=3; 3=3
+issuperset list; smaller; 4; False; set 2 3; 1=4; 2=4; 3=4
+issuperset list; larger; 1; True; 33; 1=1; 1=1
+issuperset list; larger; 2; True; 33; 1=2; 1=2; 2=2
+issuperset list; larger; 3; True; 33; 1=3; 1=3; 2=3; 3=3
+issuperset list; larger; 4; False; 33; 1=4; 1=4; 2=4; 3=4
+issuperset list; one more; 1; True; set 1 2 3 7; 1=1
+issuperset list; one more; 2; True; set 1 2 3 7; 1=2; 2=2
+issuperset list; one more; 3; True; set 1 2 3 7; 1=3; 2=3; 3=3
+issuperset list; one more; 4; False; set 1 2 3 7; 1=4; 2=4; 3=4
+issuperset list; again; 1; True; set 1 2 3; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1
+issuperset list; again; 2; True; set 1 2 3; 1=2; 2=1; 2=3; 1=3; 2=2
+issuperset list; again; 3; True; set 1 2 3; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+issuperset list; again; 4; False; set 1 2 3; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4
+==; replaced; 1; False; set 100 101 102 103 104 105 106 107; 1=1; 1=3
+==; replaced; 2; False; set 100 101 102 103 104 105 106 107; 2=1; 2=3; 1=3
+==; replaced; 3; False; set 100 101 102 103 104 105 106 107; 3=1; 3=3
+==; replaced; 4; False; set 100 101 102 103 104 105 106 107; 4=1; 4=3; 1=3
+==; emptied; 1; False; set ; 1=1; 1=3
+==; emptied; 2; False; set ; 2=1; 2=3; 1=3
+==; emptied; 3; False; set ; 3=1; 3=3
+==; emptied; 4; False; set ; 4=1; 4=3; 1=3
+==; smaller; 1; False; set 2 3; 1=1; 1=3; 1=2; 3=2
+==; smaller; 2; False; set 2 3; 2=1; 2=3; 1=3
+==; smaller; 3; False; set 2 3; 3=1; 3=3; 3=2; 1=2
+==; smaller; 4; False; set 2 3; 4=1; 4=3; 1=3
+==; larger; 1; False; 33; 1=1; 1=3
+==; larger; 2; False; 33; 2=1; 2=3; 1=3
+==; larger; 3; False; 33; 3=1; 3=3
+==; larger; 4; False; 33; 4=1; 4=3; 1=3
+==; one more; 1; False; set 1 2 3 7; 1=1; 1=3
+==; one more; 2; False; set 1 2 3 7; 2=1; 2=3; 1=3
+==; one more; 3; False; set 1 2 3 7; 3=1; 3=3
+==; one more; 4; False; set 1 2 3 7; 4=1; 4=3; 1=3
+==; again; 1; False; set 1 2 3; 1=1; 2=1; 2=3; 1=3; 1=3
+==; again; 2; True; set 1 2 3; 2=1; 2=1; 2=3; 1=3; 2=3; 1=3; 2=2; 2=1; 1=1; 2=3; 1=3; 3=3
+==; again; 3; False; set 1 2 3; 3=1; 2=1; 2=3; 1=3; 3=3
+==; again; 4; False; set 1 2 3; 4=1; 2=1; 2=3; 1=3; 4=3; 1=3; 4=2; 1=2; 3=2
+<; replaced; 1; False; set 100 101 102 103 104 105 106 107; 1=1
+<; replaced; 2; False; set 100 101 102 103 104 105 106 107; 1=2
+<; replaced; 3; False; set 100 101 102 103 104 105 106 107; 1=3
+<; replaced; 4; False; set 100 101 102 103 104 105 106 107; 1=4
+<; emptied; 1; False; set ; 1=1
+<; emptied; 2; False; set ; 1=2
+<; emptied; 3; False; set ; 1=3
+<; emptied; 4; False; set ; 1=4
+<; smaller; 1; False; set 2 3; 1=1; 2=1; 3=1
+<; smaller; 2; True; set 2 3; 1=2; 2=2
+<; smaller; 3; True; set 2 3; 1=3; 2=3; 3=3
+<; smaller; 4; False; set 2 3; 1=4; 2=4; 3=4
+<; larger; 1; True; 33; 1=1; 1=1
+<; larger; 2; True; 33; 1=2; 1=2; 2=2
+<; larger; 3; True; 33; 1=3; 1=3; 2=3; 3=3
+<; larger; 4; False; 33; 1=4; 1=4; 2=4; 3=4
+<; one more; 1; True; set 1 2 3 7; 1=1
+<; one more; 2; True; set 1 2 3 7; 1=2; 2=2
+<; one more; 3; True; set 1 2 3 7; 1=3; 2=3; 3=3
+<; one more; 4; False; set 1 2 3 7; 1=4; 2=4; 3=4
+<; again; 1; True; set 1 2 3; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1
+<; again; 2; True; set 1 2 3; 1=2; 2=1; 2=3; 1=3; 2=2
+<; again; 3; True; set 1 2 3; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+<; again; 4; False; set 1 2 3; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4
+update; replaced; 1; None; set 1 100 101 102 103 104 105 106 107; 1=1
+update; replaced; 2; None; set 100 101 102 103 104 105 106 107 2; 1=2
+update; replaced; 3; None; set 100 101 102 103 104 105 106 107 3; 1=3
+update; replaced; 4; None; set 100 101 102 103 104 105 106 107 4; 1=4
+update; emptied; 1; None; set 1; 1=1
+update; emptied; 2; None; set 2; 1=2
+update; emptied; 3; None; set 3; 1=3
+update; emptied; 4; None; set 4; 1=4
+update; smaller; 1; None; set 1 2 3; 1=1; 2=1; 3=1
+update; smaller; 2; None; set 2 3; 1=2; 2=2; 2=2
+update; smaller; 3; None; set 2 3; 1=3; 2=3; 3=3; 2=3; 3=3
+update; smaller; 4; None; set 2 3 4; 1=4; 2=4; 3=4
+update; larger; 1; None; 33; 1=1; 1=1
+update; larger; 2; None; 33; 1=2; 1=2; 2=2; 1=2; 2=2
+update; larger; 3; None; 33; 1=3; 1=3; 2=3; 3=3; 1=3; 2=3; 3=3
+update; larger; 4; None; 34; 1=4; 1=4; 2=4; 3=4; 1=4; 2=4; 3=4
+update; one more; 1; None; set 1 2 3 7; 1=1; 1=1
+update; one more; 2; None; set 1 2 3 7; 1=2; 2=2; 1=2; 2=2
+update; one more; 3; None; set 1 2 3 7; 1=3; 2=3; 3=3; 1=3; 2=3; 3=3
+update; one more; 4; None; set 1 2 3 4 7; 1=4; 2=4; 3=4; 1=4
+update; again; 1; None; set 1 2 3; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1
+update; again; 2; None; set 1 2 3; 1=2; 2=1; 2=3; 1=3; 2=2; 2=2
+update; again; 3; None; set 1 2 3; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3; 2=3; 1=3; 3=3
+update; again; 4; None; set 1 2 3 4; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4; 2=4
+difference_update; replaced; 1; None; set 100 101 102 103 104 105 106 107; 1=1
+difference_update; replaced; 2; None; set 100 101 102 103 104 105 106 107; 1=2
+difference_update; replaced; 3; None; set 100 101 102 103 104 105 106 107; 1=3
+difference_update; replaced; 4; None; set 100 101 102 103 104 105 106 107; 1=4
+difference_update; emptied; 1; None; set ; 1=1
+difference_update; emptied; 2; None; set ; 1=2
+difference_update; emptied; 3; None; set ; 1=3
+difference_update; emptied; 4; None; set ; 1=4
+difference_update; smaller; 1; None; set 2 3; 1=1; 2=1; 3=1; 2=1; 3=1
+difference_update; smaller; 2; None; set 3; 1=2; 2=2; 3=2
+difference_update; smaller; 3; None; set 2; 1=3; 2=3; 3=3; 2=3
+difference_update; smaller; 4; None; set 2 3; 1=4; 2=4; 3=4; 2=4; 3=4
+difference_update; larger; 1; None; 32; 1=1; 1=1; 2=1; 3=1
+difference_update; larger; 2; None; 32; 1=2; 1=2; 2=2; 1=2; 3=2
+difference_update; larger; 3; None; 32; 1=3; 1=3; 2=3; 3=3; 1=3; 2=3
+difference_update; larger; 4; None; 33; 1=4; 1=4; 2=4; 3=4; 1=4; 2=4; 3=4
+difference_update; one more; 1; None; set 2 3 7; 1=1; 2=1; 3=1
+difference_update; one more; 2; None; set 1 3 7; 1=2; 2=2; 1=2; 3=2
+difference_update; one more; 3; None; set 1 2 7; 1=3; 2=3; 3=3; 1=3; 2=3
+difference_update; one more; 4; None; set 1 2 3 7; 1=4; 2=4; 3=4; 1=4; 2=4; 3=4
+difference_update; again; 1; None; set 2 3; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1; 2=1; 3=1
+difference_update; again; 2; None; set 1 3; 1=2; 2=1; 2=3; 1=3; 2=2; 1=2; 3=2
+difference_update; again; 3; None; set 1 2; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3; 2=3; 1=3
+difference_update; again; 4; None; set 1 2 3; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4; 2=4; 1=4; 3=4
+intersection_update; replaced; 1; None; set ; 1=1
+intersection_update; replaced; 2; None; set ; 1=2
+intersection_update; replaced; 3; None; set ; 1=3
+intersection_update; replaced; 4; None; set ; 1=4
+intersection_update; emptied; 1; None; set ; 1=1
+intersection_update; emptied; 2; None; set ; 1=2
+intersection_update; emptied; 3; None; set ; 1=3
+intersection_update; emptied; 4; None; set ; 1=4
+intersection_update; smaller; 1; None; set ; 1=1; 2=1; 3=1
+intersection_update; smaller; 2; None; set 2; 1=2; 2=2
+intersection_update; smaller; 3; None; set 3; 1=3; 2=3; 3=3
+intersection_update; smaller; 4; None; set ; 1=4; 2=4; 3=4
+intersection_update; larger; 1; None; set 1; 1=1; 1=1
+intersection_update; larger; 2; None; set 2; 1=2; 1=2; 2=2
+intersection_update; larger; 3; None; set 3; 1=3; 1=3; 2=3; 3=3
+intersection_update; larger; 4; None; set ; 1=4; 1=4; 2=4; 3=4
+intersection_update; one more; 1; None; set 1; 1=1
+intersection_update; one more; 2; None; set 2; 1=2; 2=2
+intersection_update; one more; 3; None; set 3; 1=3; 2=3; 3=3
+intersection_update; one more; 4; None; set ; 1=4; 2=4; 3=4
+intersection_update; again; 1; None; set 1; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1
+intersection_update; again; 2; None; set 2; 1=2; 2=1; 2=3; 1=3; 2=2
+intersection_update; again; 3; None; set 3; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+intersection_update; again; 4; None; set ; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4
+symmetric_difference_update; replaced; 1; None; set 1 100 101 102 103 104 105 106 107; 1=1
+symmetric_difference_update; replaced; 2; None; set 100 101 102 103 104 105 106 107 2; 1=2
+symmetric_difference_update; replaced; 3; None; set 100 101 102 103 104 105 106 107 3; 1=3
+symmetric_difference_update; replaced; 4; None; set 100 101 102 103 104 105 106 107 4; 1=4
+symmetric_difference_update; emptied; 1; None; set 1; 1=1
+symmetric_difference_update; emptied; 2; None; set 2; 1=2
+symmetric_difference_update; emptied; 3; None; set 3; 1=3
+symmetric_difference_update; emptied; 4; None; set 4; 1=4
+symmetric_difference_update; smaller; 1; None; set 1 2 3; 1=1; 2=1; 3=1; 2=1; 3=1
+symmetric_difference_update; smaller; 2; None; set 3; 1=2; 2=2
+symmetric_difference_update; smaller; 3; None; set 2; 1=3; 2=3; 3=3
+symmetric_difference_update; smaller; 4; None; set 2 3 4; 1=4; 2=4; 3=4; 2=4; 3=4
+symmetric_difference_update; larger; 1; None; 32; 1=1; 1=1
+symmetric_difference_update; larger; 2; None; 32; 1=2; 1=2; 2=2
+symmetric_difference_update; larger; 3; None; 32; 1=3; 1=3; 2=3; 3=3
+symmetric_difference_update; larger; 4; None; 34; 1=4; 1=4; 2=4; 3=4; 1=4; 2=4; 3=4
+symmetric_difference_update; one more; 1; None; set 2 3 7; 1=1
+symmetric_difference_update; one more; 2; None; set 1 3 7; 1=2; 2=2
+symmetric_difference_update; one more; 3; None; set 1 2 7; 1=3; 2=3; 3=3
+symmetric_difference_update; one more; 4; None; set 1 2 3 4 7; 1=4; 2=4; 3=4; 1=4; 2=4; 3=4
+symmetric_difference_update; again; 1; None; set 2 3; 1=1; 2=1; 2=3; 1=3; 2=1; 1=1
+symmetric_difference_update; again; 2; None; set 1 3; 1=2; 2=1; 2=3; 1=3; 2=2
+symmetric_difference_update; again; 3; None; set 1 2; 1=3; 2=1; 2=3; 1=3; 2=3; 1=3; 3=3
+symmetric_difference_update; again; 4; None; set 1 2 3 4; 1=4; 2=1; 2=3; 1=3; 2=4; 1=4; 3=4; 2=4; 1=4; 3=4
+union; set; set 1 2 3; set 1 2 3; set 9; 1=1
+union; frozenset; set 1 2 3; set 1 2 3; set 9; 1=1; 1=2; 3=2; 2=2; 1=3; 3=3
+union; list; set 1 2 3; set 1 2 3; set 9; 1=1; 1=2; 3=2; 2=2; 1=3; 3=3
+intersection; set; set 1; set 1 2 3; set 9; 1=1
+intersection; frozenset; set 1 2 3; set 1 2 3; set 9; 1=1; 1=2; 3=2; 2=2; 1=2; 1=3; 3=3; 1=3; 2=3
+intersection; list; set 1 2 3; set 1 2 3; set 9; 1=1; 1=2; 3=2; 2=2; 1=2; 1=3; 3=3; 1=3; 2=3
+difference; set; set 1 2 3; set 1 2 3; set 9; 1=1; 9=1; 9=3; 1=3; 9=2; 1=2; 3=2
+difference; frozenset; set ; set 1 2 3; set 9; 1=1; 1=3; 2=3; 3=3; 1=2; 2=2
+difference; list; set ; set 1 2 3; set 9; 1=1; 3=2; 2=2; 3=3
+symmetric_difference; set; set ; set 1 2 3; set 9; 1=1; 2=3; 3=3; 2=2
+symmetric_difference; frozenset; set ; set 1 2 3; set 9; 1=1; 2=3; 3=3; 2=2
+symmetric_difference; list; set ; set 1 2 3; set 9; 1=2; 1=3; 2=3; 1=1; 2=3; 3=3; 2=2
+update; set; None; set 1 2 3; set 9; 1=1
+update; frozenset; None; set 1 2 3; set 9; 1=1; 1=2; 3=2; 2=2; 1=3; 3=3
+update; list; None; set 1 2 3; set 9; 1=1; 1=2; 3=2; 2=2; 1=3; 3=3
+difference_update; set; None; set 2 3; set 9; 1=1
+difference_update; frozenset; None; set ; set 9; 1=1; 3=2; 2=2; 3=3
+difference_update; list; None; set ; set 9; 1=1; 3=2; 2=2; 3=3
+issubset; set; False; set 1 2 3; set 9; 1=1; 9=1
+issubset; frozenset; True; set 1 2 3; set 9; 1=1; 1=3; 2=3; 3=3; 1=2; 2=2
+issubset; list; True; set 1 2 3; set 9; 1=1; 1=2; 3=2; 2=2; 1=2; 1=3; 3=3; 1=3; 2=3
+isdisjoint; set; False; set 1 2 3; set 9; 1=1
+isdisjoint; frozenset; False; set 1 2 3; set 9; 1=1
+isdisjoint; list; False; set 1 2 3; set 9; 1=1
+True
+None
+None
+TypeError: unhashable type: 'set'
+TypeError: unhashable type: 'set'
+TypeError: unhashable type: 'set'
+TypeError: unhashable type: 'set'
+False True ['a', 'b', 'x'] set() True

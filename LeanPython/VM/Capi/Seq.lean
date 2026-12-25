@@ -445,11 +445,11 @@ def setIn (o : USize) (frozen : Bool := true) : M U := do
   poke (o + Off.set.used) (← rdSet r).used.toUSize
 @[export PySet_Contains] def setHasC (o k : USize) : BaseIO USize := bool0 do
   let k ← fromC k
-  return (← (← rdSet (← setIn o)).locate (← hashV k) k eqv).1
+  return (← PSet.locateIn ((← setIn o).ref PSet) (← hashV k) k eqv).1
 @[export PySet_Discard] def setDiscardC (o k : USize) : BaseIO USize := bool0 do
   let r ← setIn o false
   let k ← fromC k
-  let (found, i) ← (← rdSet r).locate (← hashV k) k eqv
+  let (found, i) ← PSet.locateIn (r.ref PSet) (← hashV k) k eqv
   if found then (r.ref PSet).modify (·.eraseAt i)
   return found
 def setSelf (o : USize) : M Value := return .set (← setIn o false)

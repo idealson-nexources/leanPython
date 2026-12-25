@@ -207,8 +207,7 @@ def viewAnd (a b : Value) : M PSet := do
   let (v, o) := if isView a then (a, b) else (b, a)
   let n ← size v
   if let .set r := o then
-    let s ← rdSet r
-    if n ≤ s.used then return ← setAnd s v
+    if n ≤ (← rdSet r).used then return ← setAnd (r.ref PSet) v
   let (v, o) := if isView o && (← size o) > n then (o, v) else (v, o)
   let it ← getIter o
   let mut s := PSet.empty
@@ -331,9 +330,9 @@ def moreOps (op : BinOp) (a b : Value) : M (Option Value) := do
       let isView : Value → Bool | .dview k _ => k % 4 != 1 | _ => false
       match a, b with
       | .set r, .set q | .set r, .fset q | .fset r, .set q | .fset r, .fset q =>
-        let x ← rdSet r
+        let x := r.ref PSet
         let same := r.addr == q.addr
-        let s ← match op with | .bitOr => setOr x b same | .bitAnd => setAnd x b same | .sub => setSub x b | _ => setXor x b
+        let s ← match op with | .bitOr => setOr (← x.get) b same | .bitAnd => setAnd x b same | .sub => setSub x b | _ => setXor x b
         if a matches .fset _ then return some (.fset (← mkU s))
         return some (← newSet s)
       | _, _ =>

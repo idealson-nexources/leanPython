@@ -924,32 +924,73 @@ private def resize (s : PSet) (minused : Nat) : PSet :=
 /-- The same when a table is too full, or has too many of these marks. -/
 private def rebuild (s : PSet) : PSet := resize s (if s.used > 50000 then s.used * 2 else s.used * 4)
 
-/-- `locate` as one number: twice the position, plus 1 when `k` is there. -/
-private partial def place (s : PSet) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M Nat :=
+/-- Where `k` is, as long as nothing has to be asked: twice the position, plus 1 when `k` is there; 0 if only an `__eq__` can tell, else one more. -/
+private partial def quick (s : PSet) (h : UInt64) (k : Value) : Nat :=
   go (h &&& mask) h 0
 where
   mask : UInt64 := UInt64.ofNat (s.tab.size - 1)
   next (j p : UInt64) : UInt64 := (j * 5 + 1 + p) &&& mask
   /-- Look at place `i` of a run that ends at `lim`; `j` is where it started, `p` what remains of the hash, `free` the last mark of a deleted
   element on the way, plus 1. -/
-  run (i lim : Nat) (j p : UInt64) (free : Nat) : M Nat := do
+  run (i lim : Nat) (j p : UInt64) (free : Nat) : Nat :=
+    let e := s.tab[i]!
+    match e.k with
+    | .unbound => 2 * (if free == 0 then i else free - 1) + 1
+    | .dummy => if i < lim then run (i + 1) lim j p (i + 1) else go (next j (p >>> 5)) (p >>> 5) (i + 1)
+    | ek =>
+      let on (_ : Unit) := if i < lim then run (i + 1) lim j p free else go (next j (p >>> 5)) (p >>> 5) free
+      if e.h == h then
+        match keyEqFast ek k with
+        | some true => 2 * i + 2
+        | some false => on ()
+        | Option.none => 0
+      else on ()
+  go (i p : UInt64) (free : Nat) : Nat :=
+    let j := i.toNat
+    run j (if j + 9 ≤ s.tab.size - 1 then j + 9 else j) i p free
+/-- The same search with `eq` to ask; the answer has no 1 more. What `eq` does to the set in the cell `r` counts, as in `set_lookkey`: the search goes
+on in the table as it is then, or starts again if this is another one, or if the key that was compared left its place. To add an element (`add`), an
+equal key is enough, whatever became of it (`set_add_entry`). -/
+private partial def slow (s : PSet) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) (r : Option (Cell PSet)) (add : Bool) : M Nat :=
+  go s (h &&& mask s) h 0
+where
+  mask (s : PSet) : UInt64 := UInt64.ofNat (s.tab.size - 1)
+  next (s : PSet) (j p : UInt64) : UInt64 := (j * 5 + 1 + p) &&& mask s
+  run (s : PSet) (i lim : Nat) (j p : UInt64) (free : Nat) : M Nat := do
+    let on (s : PSet) (free : Nat) : M Nat :=
+      if i < lim then run s (i + 1) lim j p free else go s (next s j (p >>> 5)) (p >>> 5) free
     let e := s.tab[i]!
     match e.k with
     | .unbound => return 2 * (if free == 0 then i else free - 1)
-    | .dummy => if i < lim then run (i + 1) lim j p (i + 1) else go (next j (p >>> 5)) (p >>> 5) (i + 1)
+    | .dummy => on s (i + 1)
     | ek =>
-      if e.h == h then
-        let same ← match keyEqFast ek k with
-          | some b => pure b
-          | Option.none => eq ek k
-        if same then return 2 * i + 1
-      if i < lim then run (i + 1) lim j p free else go (next j (p >>> 5)) (p >>> 5) free
-  go (i p : UInt64) (free : Nat) : M Nat :=
+      if e.h != h then return ← on s free
+      match keyEqFast ek k with
+      | some true => return 2 * i + 1
+      | some false => on s free
+      | Option.none =>
+        let same ← eq ek k
+        if same && add then return 2 * i + 1
+        let some c := r | if same then return 2 * i + 1 else on s free
+        let now ← c.get
+        if now.tab.size != s.tab.size || !sameObj now.tab[i]!.k ek then slow now h k eq r add
+        else if same then return 2 * i + 1
+        else on now free
+  go (s : PSet) (i p : UInt64) (free : Nat) : M Nat :=
     let j := i.toNat
-    run j (if j + 9 ≤ s.tab.size - 1 then j + 9 else j) i p free
-/-- Table position of `k`, or where `set_add_entry` puts it: the last mark of a deleted element that is met before a free place, or this place. -/
+    run s j (if j + 9 ≤ s.tab.size - 1 then j + 9 else j) i p free
+/-- Table position of `k`, or where `set_add_entry` puts it: the last mark of a deleted element that is met before a free place, or this place. For a
+set that nothing else can see, or that cannot change. -/
 @[inline] def locate (s : PSet) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Bool × Nat) := do
-  let n ← s.place h k eq
+  let n := s.quick h k
+  if n != 0 then return (n % 2 == 0, (n - 1) / 2)
+  let n ← s.slow h k eq none false
+  return (n % 2 == 1, n / 2)
+/-- `locate` in the set of a cell. The position is right for the set as it is after the search. -/
+@[inline] def locateIn (c : Cell PSet) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) (add : Bool := false) : M (Bool × Nat) := do
+  let n := (← c.get).quick h k
+  if n != 0 then return (n % 2 == 0, (n - 1) / 2)
+  let n ← (← c.get).slow h k eq (some c) add
   return (n % 2 == 1, n / 2)
 
 /-- Put a new element where `locate` says. In the place of a deleted one it takes no more room. -/
@@ -968,6 +1009,9 @@ def eraseAt (s : PSet) (i : Nat) : PSet :=
 def elems (s : PSet) : Array Value :=
   s.tab.filterMap fun e => match e.k with | .unbound | .dummy => Option.none | k => some k
 def live (s : PSet) : Array SEntry := s.tab.filter SEntry.isLive
+/-- `set_next`: the first element from place `i` on, after the place that follows its own. -/
+partial def next? (s : PSet) (i : Nat) : Option (Nat × SEntry) :=
+  if h : i < s.tab.size then if s.tab[i].isLive then some (i + 1, s.tab[i]) else next? s (i + 1) else none
 
 /-- Make room before `n` elements are added, as `set_update_internal` does. -/
 def reserve (s : PSet) (n : Nat) : PSet :=

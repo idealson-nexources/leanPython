@@ -1004,11 +1004,11 @@ partial def primCmp (op : CmpOp) (a b : Value) : M (Option Bool) := do
     let sx ← rdSet x
     let sy ← rdSet y
     match op with
-    | .eq | .notEq => return some ((← onlyIf (sx.used == sy.used) (subset sx sy)) == (op == .eq))
-    | .ltE => return some (← onlyIf (sx.used ≤ sy.used) (subset sx sy))
-    | .lt => return some (← onlyIf (sx.used < sy.used) (subset sx sy))
-    | .gtE => return some (← onlyIf (sy.used ≤ sx.used) (subset sy sx))
-    | .gt => return some (← onlyIf (sy.used < sx.used) (subset sy sx))
+    | .eq | .notEq => return some ((← onlyIf (sx.used == sy.used) (subset x y)) == (op == .eq))
+    | .ltE => return some (← onlyIf (sx.used ≤ sy.used) (subset x y))
+    | .lt => return some (← onlyIf (sx.used < sy.used) (subset x y))
+    | .gtE => return some (← onlyIf (sy.used ≤ sx.used) (subset y x))
+    | .gt => return some (← onlyIf (sy.used < sx.used) (subset y x))
     | _ => return none
   | .range a b s, .range c d t =>
     let n := rangeLen a b s
@@ -1086,10 +1086,15 @@ where
       | o => y == 0 && x.isFinite && cmpIntFloat (intOf o) x == .eq
     return some (e == (op == .eq))
 
-partial def subset (a b : PSet) : M Bool := do
-  for e in a.live do
-    if !(← b.locate e.h e.k eqv).1 then return false
-  return true
+/-- `set_issubset` once the sizes are compared. -/
+partial def subset (a b : U) : M Bool := do
+  let mut all := true
+  let mut i := 0
+  repeat do
+    let some (j, e) := (← (a.ref PSet).get).next? i | break
+    if !(← PSet.locateIn (b.ref PSet) e.h e.k eqv).1 then all := false; break
+    i := j
+  return all
 
 partial def dictEq (x y : U) : M Bool := do
   if x.addr == y.addr then return true
@@ -1290,25 +1295,28 @@ end
 
 /-- Add an element to a set in place. A comparison may run code that changes the set: the search is made again, as CPython does. -/
 partial def setPut (r : Cell PSet) (h : UInt64) (k : Value) : M Unit := do
-  let size := (← r.get).tab.size
-  let (found, i) ← (← r.get).locate h k eqv
-  let s ← r.get
-  if s.tab.size != size then drop s; return ← setPut r h k
+  let (found, i) ← PSet.locateIn r h k eqv true
   if found then return
-  match s.tab[i]!.k with
-  | .unbound | .dummy => drop s; r.modify (·.insertAt i h k)
-  | _ => drop s; setPut r h k
-where drop (_ : PSet) : M Unit := pure ()
+  -- the place of a deleted element, seen before the last comparison, may have been taken since
+  if (← r.get).tab[i]!.isLive then setPut r h k else r.modify (·.insertAt i h k)
 
-/-- Position of an element; an unhashable set stands for the frozenset with the same elements. -/
-def setFind (s : PSet) (x : @& Value) : M (Bool × Nat) := do
+/-- What `look` says of an element; an unhashable set stands for the frozenset with the same elements. -/
+@[inline] private def lookFor (look : UInt64 → Value → M (Bool × Nat)) (x : @& Value) : M (Bool × Nat) := do
   let h ← try hashV x catch e =>
     let .set y := x.prim | throw e
     if !(← isExc e "TypeError") then throw e
     let x := Value.fset (← mkU { (← rdSet y) with guard := none })
-    return ← s.locate (← hashV x) x eqv
-  s.locate h x eqv
+    return ← look (← hashV x) x
+  look h x
+/-- Position of an element in a set that nothing else can see. -/
+def setFind (s : PSet) (x : @& Value) : M (Bool × Nat) := lookFor (fun h k => s.locate h k eqv) x
 def setHas (s : PSet) (x : @& Value) : M Bool := do return (← setFind s x).1
+/-- Position of an element in the set of a cell, as it is after the search. -/
+def setFindIn (c : Cell PSet) (x : @& Value) : M (Bool × Nat) := lookFor (fun h k => PSet.locateIn c h k eqv) x
+/-- `f` for each element that comes from place `i` on, until it answers false: `set_next`, which sees what the set becomes meanwhile. -/
+@[specialize] partial def eachOf (c : Cell PSet) (f : SEntry → M Bool) (i : Nat := 0) : M Unit := do
+  let some (j, e) := (← c.get).next? i | return
+  if ← f e then eachOf c f j
 /-
 What follows is `setobject.c`, for what decides the order of the elements: programs print sets, and those of numbers come in the same order each
 time. New sets, which nothing else can see, are values that grow; the operations that change a set work on its cell, element by element, since a
@@ -1318,10 +1326,10 @@ comparison may run code that looks at the set. `same` says that both operands ar
 @[inline] private def setAddH (s : PSet) (h : UInt64) (k : Value) : M PSet := do
   let (found, i) ← s.locate h k eqv
   return if found then s else s.insertAt i h k
-/-- `set_discard_entry`: was it there? The comparison may have changed the set. -/
+/-- `set_discard_entry`: was it there? -/
 def setDrop (r : Cell PSet) (h : UInt64) (k : Value) : M Bool := do
-  let (found, i) ← (← r.get).locate h k eqv
-  if found then r.modify fun s => if s.tab[i]?.any (·.isLive) then s.eraseAt i else s
+  let (found, i) ← PSet.locateIn r h k eqv
+  if found then r.modify (·.eraseAt i)
   return found
 
 /-- `set_update_internal` for a set that nothing else can see. -/
@@ -1367,7 +1375,7 @@ def setUpdate (c : Cell PSet) (v : Value) (same : Bool := false) : M Unit := do
   | .set r | .fset r =>
     let o ← rdSet r
     if ← c.modifyGet (·.absorb o) then return
-    for e in o.tab do if e.isLive then setPut c e.h e.k
+    eachOf (r.ref PSet) fun e => do setPut c e.h e.k; return true
   | _ => match v with
     | .dict r =>
       let d ← rdDict r
@@ -1387,15 +1395,18 @@ def setUpdate (c : Cell PSet) (v : Value) (same : Bool := false) : M Unit := do
 def setOr (a : PSet) (o : Value) (same : Bool := false) : M PSet := if same then pure a.copy else setJoin a.copy o
 
 /-- `set_intersection`: goes through the smaller of two sets, and no further than needed through something else. -/
-def setAnd (a : PSet) (o : Value) (same : Bool := false) : M PSet := do
-  if same then return a.copy
+def setAnd (a : Cell PSet) (o : Value) (same : Bool := false) : M PSet := do
+  if same then return (← a.get).copy
   let mut s := PSet.empty
   match o.prim with
   | .set r | .fset r =>
-    let b ← rdSet r
-    let (a, b) := if b.used > a.used then (b, a) else (a, b)
-    for e in b.tab do
-      if e.isLive then if (← a.locate e.h e.k eqv).1 then s ← setAddH s e.h e.k
+    let b := r.ref PSet
+    let (a, b) := if (← b.get).used > (← a.get).used then (b, a) else (a, b)
+    let mut i := 0
+    repeat do
+      let some (j, e) := (← b.get).next? i | break
+      if (← PSet.locateIn a e.h e.k eqv).1 then s ← setAddH s e.h e.k
+      i := j
   | _ =>
     let it ← getIter o
     repeat do
@@ -1403,9 +1414,9 @@ def setAnd (a : PSet) (o : Value) (same : Bool := false) : M PSet := do
       | .unbound => break
       | k =>
         let h ← hashV k
-        if (← a.locate h k eqv).1 then
+        if (← PSet.locateIn a h k eqv).1 then
           s ← setAddH s h k
-          if s.used ≥ a.used then break
+          if s.used ≥ (← a.get).used then break
   return s
 
 /-- `set_difference_update_internal`. -/
@@ -1413,30 +1424,30 @@ def setMinus (c : Cell PSet) (o : Value) (same : Bool := false) : M Unit := do
   if same then c.modify (·.clear); return
   match o.prim with
   | .set r | .fset r =>
-    let b ← rdSet r
-    let n := (← c.get).used
-    let b ← if b.used / 8 > n then setAnd (← c.get) o else pure b
-    for e in b.tab do if e.isLive then discard <| setDrop c e.h e.k
+    let b ← if (← rdSet r).used / 8 > (← c.get).used then mkCell (← setAnd c o) else pure (r.ref PSet)
+    eachOf b fun e => do discard <| setDrop c e.h e.k; return true
   | _ => forEach o fun k => do discard <| setDrop c (← hashV k) k; return true
   c.modify (·.purge)
 /-- `set_difference`. -/
-def setSub (a : PSet) (o : Value) : M PSet := do
+def setSub (a : Cell PSet) (o : Value) : M PSet := do
+  let n := (← a.get).used
   let after : M PSet := do
-    let c ← mkCell a.copy
+    let c ← mkCell (← a.get).copy
     setMinus c o
     c.get
   let keep (has : UInt64 → Value → M Bool) : M PSet := do
     let mut s := PSet.empty
-    for e in a.tab do
-      if e.isLive then if !(← has e.h e.k) then s ← setAddH s e.h e.k
+    let mut i := 0
+    repeat do
+      let some (j, e) := (← a.get).next? i | break
+      if !(← has e.h e.k) then s ← setAddH s e.h e.k
+      i := j
     return s
   match o.prim, o with
   | .set r, _ | .fset r, _ =>
-    let b ← rdSet r
-    if a.used / 4 > b.used then after else keep fun h k => return (← b.locate h k eqv).1
+    if n / 4 > (← rdSet r).used then after else keep fun h k => return (← PSet.locateIn (r.ref PSet) h k eqv).1
   | _, .dict r =>
-    let d ← rdDict r
-    if a.used / 4 > d.live then after else keep fun h k => return (← d.find h k eqv).isSome
+    if n / 4 > (← rdDict r).live then after else keep fun h k => return (← Dict.findIn r h k eqv).isSome
   | _, _ => after
 
 private def setFlip (c : Cell PSet) (h : UInt64) (k : Value) : M Unit := do if !(← setDrop c h k) then setPut c h k
@@ -1444,13 +1455,13 @@ private def setFlip (c : Cell PSet) (h : UInt64) (k : Value) : M Unit := do if !
 def setXorUpdate (c : Cell PSet) (o : Value) (same : Bool := false) : M Unit := do
   if same then c.modify (·.clear); return
   match o.prim, o with
-  | .set r, _ | .fset r, _ => for e in (← rdSet r).tab do if e.isLive then setFlip c e.h e.k
+  | .set r, _ | .fset r, _ => eachOf (r.ref PSet) fun e => do setFlip c e.h e.k; return true
   | _, .dict r => for e in (← rdDict r).entries do if !(e.k matches .unbound) then setFlip c e.h e.k
   | _, _ => for e in (← toSet o).tab do if e.isLive then setFlip c e.h e.k
 /-- `set_symmetric_difference`: starts from the other operand. -/
-def setXor (a : PSet) (o : Value) : M PSet := do
+def setXor (a : Cell PSet) (o : Value) : M PSet := do
   let c ← mkCell (← toSet o)
-  for e in a.tab do if e.isLive then setFlip c e.h e.k
+  eachOf a fun e => do setFlip c e.h e.k; return true
   c.get
 
 /-- `|=`, `&=`, `-=` and `^=` on the set `r`; false: not with this operand. -/
@@ -1462,7 +1473,7 @@ def setInPlace (op : BinOp) (r : U) (o : Value) : M Bool := do
   | .sub => setMinus c o same
   | .bitXor => setXorUpdate c o same
   | .bitAnd =>
-    let s ← setAnd (← c.get) o same
+    let s ← setAnd c o same
     c.modify fun old => { s with guard := old.guard, finger := old.finger }
   | _ => return false
   return true
@@ -2057,7 +2068,7 @@ partial def contains (o x : @& Value) : M Bool := do
       | some w => eqv w v
       | none => return false
     | _ => return false
-  | .set r | .fset r => setHas (← rdSet r) x
+  | .set r | .fset r => return (← setFindIn (r.ref PSet) x).1
   | .dview _ _ | .mview _ => iterHas
   | .str s => match x.prim with
     | .str p => return (findBytes s.toUTF8 p.toUTF8 0).isSome

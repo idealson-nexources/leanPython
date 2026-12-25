@@ -332,53 +332,60 @@ def initSets : BaseIO Unit := do
     | _ => wrapAs cls fsetT (.fset (← mkU (← toSet a[0]!)))
   for t in [setT, fsetT] do
     let mk (s : PSet) : M Value := do let r ← mkU { s with guard := none }; return if isCls t fsetT then .fset r else .set r
-    let many (n : String) (f : PSet → Array Value → (Value → Bool) → M PSet) : BaseIO Unit := do
+    let many (n : String) (f : Cell PSet → Array Value → (Value → Bool) → M PSet) : BaseIO Unit := do
       let cn ← clsName t
       reg t n fun a kw => do
         if !kw.isEmpty then typeError s!"{cn}.{n}() takes no keyword arguments"
-        let s ← rdSet (← sref a[0]!)
-        mk (← if a.size == 1 then pure s.copy else f s (a.extract 1 a.size) (same a[0]!))
+        let c ← setRef a[0]!
+        mk (← if a.size == 1 then do pure (← c.get).copy else f c (a.extract 1 a.size) (same a[0]!))
     many "union" fun s xs same => do
-      let c ← mkCell s.copy
+      let c ← mkCell (← s.get).copy
       for x in xs do setUpdate c x (same x)
       c.get
     many "intersection" fun s xs same => do
       let mut s ← setAnd s xs[0]! (same xs[0]!)
-      for x in xs.extract 1 xs.size do s ← setAnd s x
+      for x in xs.extract 1 xs.size do s ← setAnd (← mkCell s) x
       return s
     many "difference" fun s xs _ => do
       let c ← mkCell (← setSub s xs[0]!)
       for x in xs.extract 1 xs.size do setMinus c x
       c.get
-    regS t "symmetric_difference" "other, /" fun v a => do mk (← setXor (← rdSet (← sref v)) a[0]!)
+    regS t "symmetric_difference" "other, /" fun v a => do mk (← setXor (← setRef v) a[0]!)
     regS t "issubset" "other, /" fun v a => do
-      let s ← rdSet (← sref v)
+      let s ← sref v
       match a[0]!.prim with
-      | .set r | .fset r => let o ← rdSet r; return .bool (← onlyIf (s.used ≤ o.used) (subset s o))
-      | _ => return .bool ((← setAnd s a[0]!).used == s.used)
+      | .set r | .fset r => return .bool (← onlyIf ((← rdSet s).used ≤ (← rdSet r).used) (subset s r))
+      | _ =>
+        let n := (← setAnd (s.ref PSet) a[0]!).used
+        return .bool (n == (← rdSet s).used)
     regS t "issuperset" "other, /" fun v a => do
-      let s ← rdSet (← sref v)
+      let s ← sref v
       match a[0]!.prim with
-      | .set r | .fset r => let o ← rdSet r; return .bool (← onlyIf (o.used ≤ s.used) (subset o s))
+      | .set r | .fset r => return .bool (← onlyIf ((← rdSet r).used ≤ (← rdSet s).used) (subset r s))
       | _ =>
         let it ← getIter a[0]!
         repeat do
           let some x ← next? it | break
-          if !(← setHas s x) then return .bool false
+          if !(← PSet.locateIn (s.ref PSet) (← hashV x) x eqv).1 then return .bool false
         return .bool true
     regS t "isdisjoint" "other, /" fun v a => do
-      let s ← rdSet (← sref v)
-      match a[0]!.prim with
+      let s ← setRef v
+      if same v a[0]! then return .bool ((← s.get).used == 0)
+      match a[0]! with
       | .set r | .fset r =>
-        let o ← rdSet r
-        let (s, o) := if o.used > s.used then (o, s) else (s, o)
-        for e in o.live do if (← s.locate e.h e.k eqv).1 then return .bool false
+        let o := r.ref PSet
+        let (s, o) := if (← o.get).used > (← s.get).used then (o, s) else (s, o)
+        let mut i := 0
+        repeat do
+          let some (j, e) := (← o.get).next? i | break
+          if (← PSet.locateIn s e.h e.k eqv).1 then return .bool false
+          i := j
         return .bool true
       | _ =>
         let it ← getIter a[0]!
         repeat do
           let some x ← next? it | break
-          if (← s.locate (← hashV x) x eqv).1 then return .bool false
+          if (← PSet.locateIn s (← hashV x) x eqv).1 then return .bool false
         return .bool true
     regS t "copy" "" fun v _ => do if v matches .fset _ then return v else mk (← rdSet (← sref v)).copy
     regS t "__reduce__" "" fun v _ => do
@@ -396,9 +403,8 @@ def initSets : BaseIO Unit := do
     return .none
   let del (v x : Value) : M Bool := do
     let r ← setRef v
-    let (found, i) ← setFind (← r.get) x
-    -- the comparison may have changed the set
-    if found then r.modify fun s => if s.tab[i]?.any (·.isLive) then s.eraseAt i else s
+    let (found, i) ← setFindIn r x
+    if found then r.modify (·.eraseAt i)
     return found
   regS setT "discard" "object, /" fun v a => do discard <| del v a[0]!; return .none
   regS setT "remove" "object, /" fun v a => do if ← del v a[0]! then return .none else keyError a[0]!
@@ -416,11 +422,11 @@ def initSets : BaseIO Unit := do
     return .none
   inplace "update" fun c xs same => for x in xs do setUpdate c x (same x)
   inplace "intersection_update" fun c xs same => do
-    let mut s ← c.get
+    let mut s := PSet.empty
     if h : 0 < xs.size then
-      s ← setAnd s xs[0] (same xs[0])
-      for x in xs.extract 1 xs.size do s ← setAnd s x
-    else s := s.copy
+      s ← setAnd c xs[0] (same xs[0])
+      for x in xs.extract 1 xs.size do s ← setAnd (← mkCell s) x
+    else s := (← c.get).copy
     let new := s
     c.modify fun old => { new with guard := old.guard, finger := old.finger }
   inplace "difference_update" fun c xs same => for x in xs do setMinus c x (same x)
