@@ -44,3 +44,4 @@ cpy website: code 0, 1515 s, 458 tests, 0 fail, 0 error, 1 skipped, 0 other erro
 lp2 website: code -11, 1850 s, 322 tests, 0 fail, 0 error, 0 skipped, 0 other errors
 cpy point_of_sale: code 1, 1156 s, 407 tests, 6 fail, 6 error, 11 skipped, 6 other errors
 lp3 point_of_sale: code 1, 2879 s, 407 tests, 6 fail, 6 error, 11 skipped, 6 other errors
+cpy website_sale: code 1, 655 s, 380 tests, 2 fail, 0 error, 1 skipped, 2 other errors
