@@ -16,7 +16,7 @@ Odoo Community 20.0 (commit `67190f3f`, unmodified) on this interpreter and on C
 | `website`, `34b8a42` (the interpreter is the one of `ba0a921`) | under Odoo's limits the group did not finish: 2,560 MB of addresses reached after 38 minutes. With the limit lifted, 454 of 456, at most 1,667 MB resident (CPython 559). A leak of the C API holds part of it: a function that refers to itself by its closure, once given to a C extension, is never freed. Still to be run under the limits with the correction |
 | `website_sale`, `34b8a42`, within Odoo's limits | 378 of 378, 1,775 s against 655, at most 1,232 MB resident, no `MemoryError` |
 | The evented server (`evented.sh`), `d8b80c6` | 40,000 connections one after the other, none failed; the memory rises to 549 MB and stays there |
-| The web client in Chromium (`browser.sh`), `f3d8c52` | 33 steps of 40; what failed led to the fault of `itertools.tee` between threads (corrected in `209e9ba`), not run again since |
+| The web client in Chromium (`browser.sh`), `ed43d48` | the 40 steps as with CPython, none failed; 282 s against 204. An older version failed 7 of them, which led to the fault of `itertools.tee` between threads (corrected in `209e9ba`) |
 
 ## Odoo Enterprise
 

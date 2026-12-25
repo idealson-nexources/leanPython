@@ -1,0 +1,43 @@
+== lp
+base: 767 tests, 1 differ; 92 s, 243 s (2.6 times)
+    base.tests.test_ir_attachment:TestIrAttachment.test_17_text_file_index_memory_optimization
+        cpy: ok
+        lp: FAIL
+inherit: 20 tests, 0 differ; 37 s, 79 s (2.1 times)
+test_assetsbundle: 95 tests, 0 differ; 47 s, 86 s (1.8 times)
+test_http: 222 tests, 0 differ; 71 s, 179 s (2.5 times)
+test_translation: 49 tests, 0 differ; 38 s, 85 s (2.2 times)
+test_web: 221 tests, 0 differ; 51 s, 114 s (2.2 times)
+test_base: 1490 tests, 0 differ; 146 s, 423 s (2.9 times)
+web: 140 tests, 0 differ; 146 s, 269 s (1.8 times)
+mail: 507 tests, 0 differ; 806 s, 1404 s (1.7 times)
+test_mail: 635 tests, 0 differ; 296 s, 1210 s (4.1 times)
+product: 164 tests, 0 differ; 84 s, 234 s (2.8 times)
+account: 1227 tests, 0 differ; 858 s, 3053 s (3.6 times)
+stock: 723 tests, 0 differ; 272 s, 823 s (3.0 times)
+sale: 318 tests, 0 differ; 294 s, 932 s (3.2 times)
+6577 of 6578 tests alike
+== lp2
+crm: 138 tests, 0 differ; 113 s, 292 s (2.6 times)
+project: 304 tests, 0 differ; 163 s, 387 s (2.4 times)
+purchase: 135 tests, 0 differ; 130 s, 421 s (3.2 times)
+hr: 225 tests, 0 differ; 111 s, 286 s (2.6 times)
+hr_holidays: 475 tests, 0 differ; 217 s, 671 s (3.1 times)
+calendar: 219 tests, 0 differ; 77 s, 243 s (3.2 times)
+mrp: 465 tests, 0 differ; 446 s, 1605 s (3.6 times)
+1961 of 1961 tests alike
+== lp3
+point_of_sale: 405 tests, 0 differ; 1156 s, 2879 s (2.5 times)
+405 of 405 tests alike
+== lp4free
+website: 456 tests, 2 differ; 1515 s, 3422 s (2.3 times)
+    website.tests.test_ui:TestUi.test_website_seo_notification
+        cpy: ok
+        lp4free: FAIL
+    website.tests.test_ui:TestUiTranslate.test_snippet_translation
+        cpy: ok
+        lp4free: FAIL
+454 of 456 tests alike
+== lp4
+website_sale: 378 tests, 0 differ; 655 s, 1775 s (2.7 times)
+378 of 378 tests alike

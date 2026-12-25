@@ -1,1 +1,2 @@
-0 of 0 tests alike
+website_sale: 378 tests, 0 differ; 655 s, 1775 s (2.7 times)
+378 of 378 tests alike
