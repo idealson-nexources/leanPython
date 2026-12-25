@@ -145,12 +145,13 @@ def alert : BaseIO Unit := do owed.set true; attention.set true
 --   has freed enough.
 /-- 0: keep memory aside if there is a limit, from the system or, since the allocator never gives addresses back, from what is free there; 1: nothing is
 left: give some back, 1 if that was done; 2: 1 once after that; 3: keep aside again what was given back; 4: what this thread does from now on is no sign that
-nothing is left; 5: end of 4. -/
+nothing is left; 5: end of 4; 6: 3, then 1 if there is a limit and less than half
+of that is kept aside; 7: 3 after a collection: if half is, what was lacking before is forgotten. -/
 @[extern c inline "({ extern int getrlimit(int, void*); extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); extern lean_object* lp_low_memory(uint8_t, uint64_t, size_t); \
   static struct { void* at; int ours; } part_[8]; static size_t size_; static int parts_, given_, busy_, known_; static __thread int quiet_; uint8_t op_ = #1, r_ = 0; \
-  if (op_ >= 4) quiet_ = op_ == 4; \
+  if (op_ == 4 || op_ == 5) quiet_ = op_ == 4; \
   else if (op_ == 2) { if (given_) { given_ = 0; r_ = 1; } } \
-  else if (op_ == 3 ? !size_ || given_ || parts_ == 8 : op_ == 1 && (!parts_ || quiet_)) ; \
+  else if (op_ >= 3 ? !size_ || (given_ && op_ != 7) || parts_ == 8 : op_ == 1 && (!parts_ || quiet_)) ; \
   else if (!__atomic_exchange_n(&busy_, 1, __ATOMIC_ACQUIRE)) { int left_ = parts_; \
     if (op_ == 1) { void* p_ = mmap(0, size_ * 4, 3, 0x22, -1, 0); if (p_ != (void*)-1) munmap(p_, size_ * 4); else { left_ = parts_ / 2; given_ = r_ = 1; } } \
     if (op_ == 0) { size_t a_[2], b_[2]; if (getrlimit(9, a_)) a_[0] = -1; if (getrlimit(2, b_) == 0 && b_[0] < a_[0]) a_[0] = b_[0]; left_ = 0; \
@@ -160,7 +161,8 @@ nothing is left; 5: end of 4. -/
     if (op_ != 1 && size_) { while (parts_ < 8) { void* p_ = mmap(0, size_, 3, 0x4022, -1, 0); part_[parts_].ours = p_ != (void*)-1; if (!part_[parts_].ours && !(p_ = mi_malloc(size_))) break; part_[parts_++].at = p_; } \
       left_ = parts_ == 8 ? 8 : (left_ + parts_) / 2; } \
     while (parts_ > left_) { parts_--; if (part_[parts_].ours) munmap(part_[parts_].at, size_); else mi_free(part_[parts_].at); } \
-    __atomic_store_n(&busy_, 0, __ATOMIC_RELEASE); } r_; })"]
+    __atomic_store_n(&busy_, 0, __ATOMIC_RELEASE); } \
+  if (op_ == 6) r_ = size_ && parts_ < 4; else if (op_ == 7 && parts_ >= 4) given_ = 0; r_; })"]
 private opaque keepAsidePrim (op : UInt8) : BaseIO UInt8
 @[noinline, export lp_keep_aside] def keepAside (op : UInt8) : BaseIO UInt8 := keepAsidePrim op
 /-- Called by the allocator now and then, and when it finds nothing (`force`): nothing is allocated here. -/
