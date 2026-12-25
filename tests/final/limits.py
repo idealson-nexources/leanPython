@@ -21,6 +21,7 @@ WANT = {
     "numbers and strings compare by value with `is`": "Numbers, strings, ranges and slices compare by value with `is`",
     "slower: the server of the test waits 1 ms for the client (three times of four; run without root only)": "LeanPython is slower than CPython 3.12",
     "slower: generators nested 20,000 deep take 2 to 6 minutes before the `RecursionError` (CPython: 3 to 11 s)": "Generators nested 20,000 deep",
+    "slower: a million objects of C, one in the other, take 16 to 20 s: the delay of a test, on a loaded machine": "LeanPython is slower than CPython 3.12",
     "slower: 254 s on an M1 Pro, beyond a limit of 120 s for a test": "LeanPython is slower than CPython 3.12",
     "slower: 106 s alone on an M1 Pro, beyond a limit of 120 s when others run": "LeanPython is slower than CPython 3.12",
     "surrogates are kept as private characters": "exclude surrogates.*private characters",
