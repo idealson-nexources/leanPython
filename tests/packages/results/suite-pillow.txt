@@ -267,4 +267,4 @@ SKIPPED [1] Tests/test_webp_leaks.py:17: psutil not installed
 XFAIL Tests/test_image_resample.py::TestCoreResampleAlphaCorrect::test_levels_rgba - Current implementation isn't precise enough
 XFAIL Tests/test_image_resample.py::TestCoreResampleAlphaCorrect::test_levels_la - Current implementation isn't precise enough
 XFAIL Tests/test_imagedraw.py::test_line_h_s1_w2 - failing test
-5583 passed, 141 skipped, 3 xfailed, 27 warnings in 83.18s (0:01:23)
+5583 passed, 141 skipped, 3 xfailed, 27 warnings in 87.54s (0:01:27)

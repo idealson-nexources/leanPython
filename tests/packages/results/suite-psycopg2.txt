@@ -751,6 +751,6 @@ test_with_error (tests.test_with.WithCursorTestCase.test_with_error) ... ok
 test_with_ok (tests.test_with.WithCursorTestCase.test_with_ok) ... ok
 
 ----------------------------------------------------------------------
-Ran 749 tests in 23.843s
+Ran 749 tests in 24.157s
 
 OK (skipped=20)
