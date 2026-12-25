@@ -1,0 +1,4 @@
+cdict 300000 no 120 collections, MB: [79, 79, 79, 79, 79, 79, 79, 79] bytes each collection, second half: 0
+clist 300000 no 60 collections, MB: [70, 71, 71, 71, 71, 71, 71, 71, 71] bytes each collection, second half: 0
+pydict 300000 no 60 collections, MB: [64, 64, 64, 64, 64, 64, 64, 64, 64] bytes each collection, second half: 0
+cdict 30000 no 200 collections, MB: [56, 57, 57, 57, 57, 57, 57, 57] bytes each collection, second half: 0
