@@ -2321,12 +2321,15 @@ def plainSubclass (a c : Value) : M Bool := do
     if (← basesOf? c).isNone then typeError "issubclass() arg 2 must be a class, a tuple of classes, or a union"
     abstractSub a c
 
+/-- The answer of the special method `f` of `c`, which CPython calls as a bound method: `c` is borrowed, so that the caller's reference counts too. -/
+private def bound (f : Value) (c x : @& Value) : M Bool := do truthy (← call f #[c, x])
+
 partial def isSubclass (a c : Value) : M Bool := do
   match c with
   | .tuple cs => cs.anyM fun c => if c matches .tuple _ then recurse " in __subclasscheck__" (isSubclass a c) else isSubclass a c
   | _ =>
     match ← special c "__subclasscheck__" with
-    | some f => truthy (← call f #[c, a])
+    | some f => bound f c a
     | none => plainSubclass a c
 
 def instByClass (v c : Value) : M Bool := do
@@ -2351,10 +2354,10 @@ partial def isInstance (v c : Value) : M Bool := do
       -- proxies and mocks claim another class through a `__class__` property
       instByClass v c
     else match ← special c "__instancecheck__" with
-      | some f => truthy (← call f #[c, v])
+      | some f => bound f c v
       | none => isSubclassRaw (← typeOfM v) c
   | _ => match ← special c "__instancecheck__" with
-    | some f => truthy (← call f #[c, v])
+    | some f => bound f c v
     | none => do
       if (← basesOf? c).isNone then typeError "isinstance() arg 2 must be a type, a tuple of types, or a union"
       match ← tryAttr v "__class__" with | some k => abstractSub k c | none => return false

@@ -1,0 +1,240 @@
+references
+X.m()                        4 | 4 | 4 | 4 | 4 | 3 | 3
+X.m(**none)                  5 | 5 | 5 | 5 | 5 | 4 | 4
+X.m(**{})                    5 | 5 | 5 | 5 | 5 | 4 | 4
+X.m(**k1)                    5 | 5 | 5 | 5 | 5 | 4 | 4
+X.m(1, **k1)                 5 | 5 | 5 | 5 | 5 | 4 | 4
+X.m(*one, **k1)              5 | 5 | 5 | 5 | 5 | 4 | 4
+X.m(a=1, **k1)               5 | 5 | 5 | 5 | 5 | 4 | 4
+X.p(**k1)                    5 | 5 | 5 | 5 | 5 | 4 | 4
+X.p(3, **k1)                 5 | 5 | 5 | 5 | 5 | 4 | 4
+getattr(X, "m")(**k1)        5 | 5 | 5 | 5 | 5 | 4 | 4
+b = X.m; b(**k1)             5 | 5 | 5 | 5 | 5 | 4 | 4
+C.m(X, **k1)                 4 | 4 | 4 | 4 | 4 | 3 | 3
+X["k"] = 1                   5 | 5 | 5 | 5 | 5 | 4 | 4
+X["k"] += 1                  6 5 | 6 5 | 6 5 | 6 5 | 6 5 | 5 4 | 5 4
+X[1:2] += 1                  6 5 | 6 5 | 6 5 | 6 5 | 6 5 | 5 4 | 5 4
+X.y = 1                      5 | 5 | 5 | 5 | 5 | 4 | 4
+X.y += 1                     6 5 | 6 5 | 6 5 | 6 5 | 6 5 | 5 4 | 5 4
+X["k"]                       5 | 5 | 5 | 5 | 5 | 4 | 4
+X.y                          5 | 5 | 5 | 5 | 5 | 4 | 4
+isinstance(1, X)             6 | 6 | 6 | 6 | 6 | 5 | 5
+isinstance(1, (X,))          6 | 6 | 6 | 6 | 6 | 5 | 5
+issubclass(int, X)           6 | 6 | 6 | 6 | 6 | 5 | 5
+asynchronous(X, "for")       6 | 6 | 6 | 6 | 6 | 5 | 5
+asynchronous(X, "await")     6 | 6 | 6 | 6 | 6 | 5 | 5
+asynchronous(X, "with")      6 5 | 6 5 | 6 5 | 6 5 | 6 5 | 5 4 | 5 4
+called [4, 4, 4]
+instructions
+X[0]                           BINARY_SUBSCR
+X[0] = 1                       STORE_SUBSCR
+X[0] += 1                      BINARY_SUBSCR BINARY_OP STORE_SUBSCR
+X[0][1] += 1                   BINARY_SUBSCR BINARY_SUBSCR BINARY_OP STORE_SUBSCR
+X[1:2]                         BINARY_SLICE
+X[1:2] = 1                     STORE_SLICE
+X[1:2] += 1                    BINARY_SLICE BINARY_OP STORE_SLICE
+del X[0]                       DELETE_SUBSCR
+X.y                            LOAD_ATTR
+X.y = 1                        STORE_ATTR
+X.y += 1                       LOAD_ATTR BINARY_OP STORE_ATTR
+X.y.z += 1                     LOAD_ATTR LOAD_ATTR BINARY_OP STORE_ATTR
+del X.y                        DELETE_ATTR
+X()                            CALL
+X(1)                           CALL
+X[0](1)                        BINARY_SUBSCR CALL
+X.m()                          CALL
+X.m(1, 2)                      CALL
+X.m(a=1)                       CALL
+X.m(*one)                      CALL_FUNCTION_EX
+X.m(**k1)                      CALL_FUNCTION_EX
+X.m(1, *one, a=1, **k1)        CALL_FUNCTION_EX
+func()                         CALL
+func(1)                        CALL
+func(a=1)                      CALL
+func(*one, **none)             CALL_FUNCTION_EX
+func(X[0], X.y)                BINARY_SUBSCR LOAD_ATTR CALL
+X + 1                          BINARY_OP
+1 + X                          BINARY_OP
+X += 1                         BINARY_OP
+X == 1                         COMPARE_OP
+1 in X                         CONTAINS_OP
+not X                          UNARY_NOT
+X and 1                        POP_JUMP_IF_FALSE
+X or 1                         POP_JUMP_IF_TRUE
+1 if X else 2                  POP_JUMP_IF_FALSE
+-X                             UNARY_NEGATIVE
+f"{X}"                         FORMAT_VALUE
+f"{X:>3}"                      FORMAT_VALUE
+{X}                            BUILD_SET
+{X: 1}                         BUILD_MAP
+[*X]                           LIST_EXTEND
+(*X, 1)                        LIST_EXTEND
+if X: pass                     POP_JUMP_IF_FALSE
+if not X: pass                 POP_JUMP_IF_TRUE
+if X and X: pass               POP_JUMP_IF_FALSE POP_JUMP_IF_FALSE
+for y in X: pass               GET_ITER
+with X: pass                   BEFORE_WITH
+a, b = X                       UNPACK_SEQUENCE
+a, *b = X                      UNPACK_EX
+assert X                       POP_JUMP_IF_TRUE
+a = X[0] = X.y = 1             STORE_SUBSCR STORE_ATTR
+X[X[0]] = X.y                  LOAD_ATTR BINARY_SUBSCR STORE_SUBSCR
+func(func(1), *one)            CALL CALL_FUNCTION_EX
+places
+Value after * must be an iterable, not int: line 0, 7 marks
+Value after * must be an iterable, not int: line 0, 7 marks
+'int' object is not iterable: line 0, 7 marks
+Value after * must be an iterable, not int: line 0, 12 marks
+print() argument after * must be an iterable, not int: line 0, 9 marks
+Value after * must be an iterable, not int: line 0, 12 marks
+Value after * must be an iterable, not int: line 0, 20 marks
+Value after * must be an iterable, not int: line 0, 17 marks
+'int' object is not a mapping: line 0, 5 marks
+print() argument after ** must be a mapping, not int: line 0, 10 marks
+Value after * must be an iterable, not int: line 0, 5 marks
+Value after * must be an iterable, not int: line 0, 7 marks
+Value after * must be an iterable, not int: line 0, 1 marks
+ends
+ end call . end argument call 1 . end argument call 1 2 . end argument call 1 . end end argument call 1 . argument call 1 . end
+one call of __index__
+ index  97
+ index  [97, 7, 99, 100]
+ index index  [97, 8, 99, 100]
+ index index  99
+ index index  [[97, 7], [99, 100]]
+ index  IndexError: index out of bounds on dimension 1
+  IndexError: cannot fit 'int' into an index-sized integer
+ index  IndexError: cannot fit 'I' into an index-sized integer
+  IndexError: cannot fit 'int' into an index-sized integer
+  TypeError: memoryview: invalid slice key
+ index  NotImplementedError: multi-dimensional sub-views are not implemented
+  TypeError: memoryview: invalid slice key
+ index  NotImplementedError: multi-dimensional sub-views are not implemented
+  TypeError: cannot index 2-dimension view with 3-element tuple
+a method of two is missing
+S
+  AttributeError: __delitem__
+  True
+  AttributeError: __delitem__
+  True
+  AttributeError: __delitem__
+  True
+R
+  None
+  AttributeError: __setitem__
+  None
+  AttributeError: __setitem__
+  None
+  AttributeError: __setitem__
+L
+  None
+  True
+  TypeError: list indices must be integers or slices, not str
+  True
+  None
+  True
+T
+  AttributeError: __delitem__
+  True
+  AttributeError: __delitem__
+  True
+  AttributeError: __delitem__
+  True
+N
+  TypeError: 'N' object doesn't support item deletion
+  TypeError: 'N' object does not support item assignment
+  TypeError: 'N' object does not support item deletion
+  TypeError: 'N' object does not support item assignment
+  TypeError: 'N' object does not support item deletion
+  TypeError: 'N' object does not support item assignment
+object
+  TypeError: 'object' object does not support item deletion
+  TypeError: 'object' object does not support item assignment
+  TypeError: 'object' object does not support item deletion
+  TypeError: 'object' object does not support item assignment
+  TypeError: 'object' object does not support item deletion
+  TypeError: 'object' object does not support item assignment
+int
+  TypeError: 'int' object does not support item deletion
+  TypeError: 'int' object does not support item assignment
+  TypeError: 'int' object does not support item deletion
+  TypeError: 'int' object does not support item assignment
+  TypeError: 'int' object does not support item deletion
+  TypeError: 'int' object does not support item assignment
+NoneType
+  TypeError: 'NoneType' object does not support item deletion
+  TypeError: 'NoneType' object does not support item assignment
+  TypeError: 'NoneType' object does not support item deletion
+  TypeError: 'NoneType' object does not support item assignment
+  TypeError: 'NoneType' object does not support item deletion
+  TypeError: 'NoneType' object does not support item assignment
+tuple
+  TypeError: 'tuple' object doesn't support item deletion
+  TypeError: 'tuple' object does not support item assignment
+  TypeError: 'tuple' object does not support item deletion
+  TypeError: 'tuple' object does not support item assignment
+  TypeError: 'tuple' object does not support item deletion
+  TypeError: 'tuple' object does not support item assignment
+str
+  TypeError: 'str' object doesn't support item deletion
+  TypeError: 'str' object does not support item assignment
+  TypeError: 'str' object does not support item deletion
+  TypeError: 'str' object does not support item assignment
+  TypeError: 'str' object does not support item deletion
+  TypeError: 'str' object does not support item assignment
+bytes
+  TypeError: 'bytes' object doesn't support item deletion
+  TypeError: 'bytes' object does not support item assignment
+  TypeError: 'bytes' object does not support item deletion
+  TypeError: 'bytes' object does not support item assignment
+  TypeError: 'bytes' object does not support item deletion
+  TypeError: 'bytes' object does not support item assignment
+range
+  TypeError: 'range' object doesn't support item deletion
+  TypeError: 'range' object does not support item assignment
+  TypeError: 'range' object does not support item deletion
+  TypeError: 'range' object does not support item assignment
+  TypeError: 'range' object does not support item deletion
+  TypeError: 'range' object does not support item assignment
+frozenset
+  TypeError: 'frozenset' object doesn't support item deletion
+  TypeError: 'frozenset' object does not support item assignment
+  TypeError: 'frozenset' object does not support item deletion
+  TypeError: 'frozenset' object does not support item assignment
+  TypeError: 'frozenset' object does not support item deletion
+  TypeError: 'frozenset' object does not support item assignment
+dict_keys
+  TypeError: 'dict_keys' object doesn't support item deletion
+  TypeError: 'dict_keys' object does not support item assignment
+  TypeError: 'dict_keys' object does not support item deletion
+  TypeError: 'dict_keys' object does not support item assignment
+  TypeError: 'dict_keys' object does not support item deletion
+  TypeError: 'dict_keys' object does not support item assignment
+builtin_function_or_method
+  TypeError: 'builtin_function_or_method' object does not support item deletion
+  TypeError: 'builtin_function_or_method' object does not support item assignment
+  TypeError: 'builtin_function_or_method' object does not support item deletion
+  TypeError: 'builtin_function_or_method' object does not support item assignment
+  TypeError: 'builtin_function_or_method' object does not support item deletion
+  TypeError: 'builtin_function_or_method' object does not support item assignment
+type
+  TypeError: 'type' object does not support item deletion
+  TypeError: 'type' object does not support item assignment
+  TypeError: 'type' object does not support item deletion
+  TypeError: 'type' object does not support item assignment
+  TypeError: 'type' object does not support item deletion
+  TypeError: 'type' object does not support item assignment
+generator
+  TypeError: 'generator' object does not support item deletion
+  TypeError: 'generator' object does not support item assignment
+  TypeError: 'generator' object does not support item deletion
+  TypeError: 'generator' object does not support item assignment
+  TypeError: 'generator' object does not support item deletion
+  TypeError: 'generator' object does not support item assignment
+float
+  TypeError: 'float' object does not support item deletion
+  TypeError: 'float' object does not support item assignment
+  TypeError: 'float' object does not support item deletion
+  TypeError: 'float' object does not support item assignment
+  TypeError: 'float' object does not support item deletion
+  TypeError: 'float' object does not support item assignment

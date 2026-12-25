@@ -1432,12 +1432,13 @@ def setLine (f : Frame) (v : Value) : M Value := do
   jumpTo.set (some new)
   return .none
 
-/-- Code unit at a position of a code object (see `Bytecode/CodeType.lean`, which also has the attributes about bytecode). -/
-initialize codeUnit : Cell (Value → Nat → M Nat) ← mkCell fun _ _ => pure 0
-def posIndex (code : Value) (p : Nat) : M Nat := do (← codeUnit.get) code p
+/-- Code unit at a position of a code object (see `Bytecode/CodeType.lean`, which also has the attributes about bytecode): the first one there if `first`,
+else the one that runs something. -/
+initialize codeUnit : Cell (Value → Nat → Bool → M Nat) ← mkCell fun _ _ _ => pure 0
+def posIndex (code : Value) (p : Nat) (first : Bool := false) : M Nat := do (← codeUnit.get) code p first
 
 def initCode : BaseIO Unit := do
-  Mon.offsetHook.set fun c p => return 2 * (← match Mon.exact? p with | some i => pure (i : Int) | none => posIndex c p)
+  Mon.offsetHook.set fun c p => return 2 * (← match Mon.exact? p with | some i => pure (i : Int) | none => posIndex c p true)
   let get (n : String) (f : CodeInfo → Value) := regGet codeT n (fun v => return f (← codeOf v).info) none true
   get "co_name" fun i => .str i.name
   get "co_qualname" fun i => .str i.qual

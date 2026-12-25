@@ -425,6 +425,61 @@ here:    -1
 
 `find`, `rfind`, `index`, `rindex`, `count`, `startswith` and `endswith` of CPython's `bytearray` note where the bytes are and how many before they convert their arguments (`bytearrayobject.c:1125-1199`, `bytes_methods.c`), and hold no export: when `__index__` or `__buffer__` changes the size, they search the old memory. `b[i] = x` and `b[i:j] = x` can write there, and CPython 3.12.16 may end with a segmentation fault. The other methods (`split`, `replace`, `strip`, `translate`, `join`…) convert first, then read what is there. Here all of them do. Nothing to correct: a program of `tests/conformance` must not depend on it.
 
+### 3.11 Counts of references while a function written in C calls the object
+
+```python
+import functools, operator; from sys import getrefcount as rc
+seen = []
+class C:
+    def __call__(self, *a): seen.append(rc(self)); return 1
+    def m(self): seen.append(rc(self))
+    def __index__(self): seen.append(rc(self)); return 0
+    def __str__(self): seen.append(rc(self)); return ""
+c = C(); list(map(c, [1])); list(filter(c, [1])); functools.partial(c)(); sorted([1], key=c); max([1], key=c); operator.methodcaller("m")(c); "%s" % c; "{}".format(c); memoryview(b"a")[c]; print(*seen)
+```
+
+```text
+CPython: 4 4 4 4 5 6 4 7 4
+here:    5 6 5 6 6 4 8 7 5
+```
+
+One or two more here, or less, whatever holds the object: the operations of the language themselves are right (`tests/conformance/special_methods_refs.py`, `operations_seen.py`, and `docs/runtime.md` for what adds or loses one). No program is known that decides by these.
+
+### 3.12 The place of an error in a test that is only a name
+
+```python
+import traceback
+class X:
+    def __bool__(s): raise ValueError
+x = X()
+def f(): return 1 if x else 2
+try: f()
+except ValueError as e: print(traceback.format_tb(e.__traceback__.tb_next)[0].split(chr(10))[2].strip())
+```
+
+```text
+CPython: ^
+here:    ^^^^^^^^^^^^^^^^^^^^
+```
+
+When `__bool__` raises, a traceback marks the statement and not the name. The names of variables have no position in the tree (`E.loc`, `Code.lean`), and `evalCond` sets none: that would cost something in every loop. `f_lasti` is then the first instruction of the line that may run code. Outside of tracing, it is the call itself where CPython has moved to the last cache entry of `CALL`, once the function that runs is one of Python; and -1 for a frame made by `PyFrame_New`, where CPython gives the instruction `RESUME`.
+
+### 3.13 `sys.exit` in `sitecustomize`
+
+```python
+import os, subprocess, sys
+open("sitecustomize.py", "w").write("import sys; sys.exit(4)")
+r = subprocess.run([sys.executable, "-c", "print('ran')"], env=dict(os.environ, PYTHONPATH="."), capture_output=True, text=True)
+print(r.returncode, r.stderr.splitlines()[-1:])
+```
+
+```text
+CPython: 1 ['SystemExit: 4']
+here:    4 []
+```
+
+CPython writes the traceback of `init_import_site` and ends with status 1; here the status is that of `sys.exit`, without a traceback. `Interpreter/Core.lean` imports `site`; `usercustomize` was not tried.
+
 ## 4. Limits of the design
 
 Correct one only if a program needs it.
