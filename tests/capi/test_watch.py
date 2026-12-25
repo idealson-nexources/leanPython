@@ -1,4 +1,4 @@
-import gc, sys, types, weakref
+import collections, gc, sys, types, weakref
 import watch
 
 DICT, FUNC, CODE = range(3)
@@ -212,6 +212,21 @@ d = new({"a": 1, "w": 0})
 d["b"] = 1; step("writes while a key is added"); print(d)
 d["b"] = 2; step("while a value changes"); print(d)
 del d["b"]; step("while a key goes"); print(d)
+
+# classes derived from `dict`: the watcher gets the object itself
+class D(dict): pass
+class Slots(dict): __slots__ = ("x",)
+
+
+def on_own(event, d, key, value):
+    events.append(f"{names[event]}({'' if event == 5 else type(d).__name__ if d is own else d!r}, {key!r}, {value!r})")
+
+
+watch.clear(DICT, 0); watch.add(DICT, 0, on_own)
+for own in D(), Slots(), collections.OrderedDict(), collections.defaultdict(list), collections.Counter():
+    watch.watch(0, own); own["a"] = 1; own["a"] = 2; own.update(b=3); own |= {"c": 4}; del own["a"]; step("a class of its own")
+    own.clear(); own |= {"a": 1, "b": 2}; own.clear(); own.update(collections.OrderedDict(a=1, b=2)); step("a copy")
+events.clear(); own = None; step("its end")
 
 # CPython breaks its dict here: only what it should give is compared
 ours = "LeanPython" in sys.version

@@ -1444,9 +1444,11 @@ def dictUpdate (r : U) (v : Value) : M Unit := do
     let d ← rdDict r
     if d.live == 0 && n == es.size && d.fwd.isNone && d.slots.isEmpty then
       if n == 0 then return
-      tellDict r v
-      let c := (← rdDict s).copy
-      return ← modDict r fun d => { c with guard := d.guard }
+      -- those who watch the dict are told of each item of an `OrderedDict`, which CPython does not copy
+      if ← if (← rdDict s).slots.isEmpty then pure true else (·.isNone) <$> dictWatch.get then
+        tellDict r v
+        let c := (← rdDict s).copy
+        return ← modDict r fun d => { c with guard := d.guard }
     for e in es do
       if !(e.k matches .unbound) then
         dictSetH r e.h e.k e.v

@@ -203,7 +203,7 @@ def attach (v : Value) (s : Seen) : M USize := do
   let key ← keyOf v
   -- one that ended without having been told of may have been there
   if let some old := (← followedBy.get)[key]? then claim old
-  let ref ← mkWeak weakT own (← fnV "ended" fun _ _ => do ended k; return .none) 3
+  let ref ← mkWeak weakT own (← fnV "ended" fun _ _ => do ended k; return .none) 3 true
   followed.modify (·.insert k { s with key, id := ← pyId v, ref })
   followedBy.modify (·.insert key k)
   return k
@@ -265,7 +265,7 @@ def watchersOf (cell : USize) : BaseIO (Option (USize × Seen)) := do
 def tellChange (s : Seen) (event : Nat) (k v : Value) : BaseIO Unit := do
   let r ← getU s.cell
   -- an instance of a class derived from `dict`
-  let d ← match s.ref with
+  let d ← match s.ref.prim with
     | .weak w => if s.key == s.cell then pure none else weakGet (← (w.ref WeakData).get)
     | _ => pure none
   let d := d.getD (.dict r)
