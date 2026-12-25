@@ -11,7 +11,6 @@
 # For commit acc1534 (24 December 2026), Linux x86-64, run as root, with the suite's modules in C built and without `.pyc` files.
 # The lines were tried on earlier versions before that; the measure of this very commit says whether each is still needed.
 
-test_importlib\.frozen|test_frozen\b | limit | modules of the library are never frozen
 test_dict\.DictTest\.test_str_nonstr | limit | numbers and strings compare by value with `is`
 test_marshal\.(InstancingTestCase\.test(Int|Str|Float|Bytes)|InterningTestCase\.testNoIntern) | limit | numbers and strings compare by value with `is`
 test_code\.\S*test_interned_string_with_null | limit | numbers and strings compare by value with `is`
@@ -35,11 +34,9 @@ test_subprocess\.\S*test_pass_fds_redirected | limit | the runtime opens descrip
 # On f28e1f6 (which commit changed it was not looked for): the whole file, run at once, passes it (19 runs of 19, with the cache and without) unless the path of the
 # suite contains `/lib/python3.12/` (it fails, 2 of 2, and 7 of 7 on 7919a77): `isTracer` (Compile.lean) takes files there for the library's, which begin no tracing.
 test_sys_settrace\.TraceOpcodesTestCase\.test_09 | limit | no `opcode` events in a function that ran already when tracing began
-test_cmd_line\.\S*test_xoption_frozen_modules|test_ctypes\.\S*test_frozentable | limit | modules of the library are never frozen
 test_int\.\S*test_pylong_misbehavior | limit | conversions of integers do not go through `_pylong`
 test_ast\.\S*test_stdlib_validates | cpython | our library is not in the directory of the tests
 test_pydoc\.\S*(test_mixed_case_module_names|test_synopsis_sourceless) | cpython | the library of the run is not an installed one, and compiled code is kept elsewhere
-test_import\.\S*test_(isolated_config|python_compat) | limit | the loader of the library in the binary is not one of CPython's
 test_unicodedata\.\S*test_(function|method)_checksum | limit | surrogates are kept as private characters
 test_genexps\. | limit | the memory of an object that ended is not given at once to the next one: `id()` does not repeat
 test_gc\.\S*test_function_tp_clear | limit | garbage is emptied in another order than by `tp_clear`

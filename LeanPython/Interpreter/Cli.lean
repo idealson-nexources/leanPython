@@ -123,7 +123,9 @@ def settle (exe : String) (cf : Config) : IO (Except String Config) := do
       | none => fromEnv }
   if cf.pythonPath.isNone then cf := { cf with pythonPath := ← env "PYTHONPATH" }
   match x "frozen_modules" with
-  | none | some (some "on") | some (some "") | some none => pure ()
+  -- the library is read from directories: nothing of it is frozen, as in CPython where it was built
+  | none => if !((← IO.getEnv "LEANPYTHON_LIB").getD "").isEmpty then cf := { cf with noFrozen := true }
+  | some (some "on") | some (some "") | some none => pure ()
   | some (some "off") => cf := { cf with noFrozen := true }
   | some _ => return .error "PyConfig_Read: bad value for option -X frozen_modules (expected \"on\" or \"off\")\nPython runtime state: preinitialized"
   if !cf.forceRandom && !cf.given.contains "use_hash_seed" then if let some s ← env "PYTHONHASHSEED" then
