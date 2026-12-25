@@ -1,0 +1,57 @@
+repr ('KeyError', '<__main__.Key object at 0x>')
+copy ('KeyError', '<__main__.Key object at 0x>')
+items ('KeyError', '<__main__.Key object at 0x>')
+values ('KeyError', '<__main__.Key object at 0x>')
+keys ('KeyError', '<__main__.Key object at 0x>')
+popitem 10
+popitem first 0
+pop ('KeyError', '<__main__.Key object at 0x>')
+move ('KeyError', '<__main__.Key object at 0x>')
+== ('KeyError', '<__main__.Key object at 0x>')
+reversed ('KeyError', '<__main__.Key object at 0x>')
+reversed items ('KeyError', '<__main__.Key object at 0x>')
+del ('KeyError', '<__main__.Key object at 0x>')
+dict ('KeyError', '<__main__.Key object at 0x>')
+** ('KeyError', '<__main__.Key object at 0x>')
+clear None
+keys
+getitem a
+getitem b
+sub Sub({'a': 1, 'b': 2})
+keys
+getitem a
+getitem b
+sub {'a': 1, 'b': 2}
+keys
+getitem a
+getitem b
+sub {'a': 1, 'b': 2}
+getitem a
+getitem b
+keys
+getitem a
+getitem b
+sub Sub({'a': 1, 'b': 2})
+sub True
+keys
+getitem a
+getitem b
+sub OrderedDict({'a': 1, 'b': 2})
+keys
+getitem a
+getitem b
+keys
+getitem a
+getitem b
+sub Sub({'a': 1, 'b': 2})
+keys
+getitem a
+getitem b
+keys
+getitem a
+getitem b
+sub Sub({'a': 1, 'b': 2})
+keys
+getitem a
+getitem b
+sub {'a': 1, 'b': 2}

@@ -1,0 +1,197 @@
+OrderedDict ended 3
+OrderedDict ended 3
+OrderedDict ended 3
+OrderedDict ended 3
+(<built-in function iter>, ([],)) 7
+OrderedDict ended 3
+OrderedDict ended 3
+OrderedDict ended 3
+OrderedDict ended 3
+(<built-in function iter>, ([],)) 7
+OrderedDict ended 3
+OrderedDict ended 3
+OrderedDict ended 3
+OrderedDict ended 3
+(<built-in function iter>, ([],)) 7
+OrderedDict ended 3
+OrderedDict ended 3
+OrderedDict ended 3
+OrderedDict ended 3
+(<built-in function iter>, ([],)) 7
+dict dictionary changed size during iteration 3
+dict dictionary changed size during iteration 3
+dict dictionary changed size during iteration 3
+dict dictionary keys changed during iteration 3
+(<built-in function iter>, ([],)) 0
+dict dictionary changed size during iteration 3
+dict dictionary changed size during iteration 3
+dict dictionary changed size during iteration 3
+dict ended 3
+(<built-in function iter>, ([],)) 0
+dict dictionary changed size during iteration 3
+dict dictionary changed size during iteration 3
+dict dictionary changed size during iteration 3
+dict dictionary keys changed during iteration 3
+(<built-in function iter>, ([],)) 0
+dict dictionary changed size during iteration 3
+dict dictionary changed size during iteration 3
+dict dictionary changed size during iteration 3
+dict ended 3
+(<built-in function iter>, ([],)) 0
+<class 'odict_iterator'> odict_iterator c
+red (<built-in function iter>, (['b', 'a'],))
+copy ['b', 'a']
+['b', 'a'] []
+hint 0
+c
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+c
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+c
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+c
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+c
+changed ['b', 'a']
+again []
+c
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+empty []
+empty 2 []
+empty 3 []
+<class 'odict_iterator'> odict_iterator c
+red (<built-in function iter>, (['b', 'a'],))
+copy ['b', 'a']
+['b', 'a'] []
+hint 0
+c
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+c
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+c
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+c
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+c
+changed ['b', 'a']
+again []
+c
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+empty []
+empty 2 []
+empty 3 []
+<class 'odict_iterator'> odict_iterator 3
+red (<built-in function iter>, ([2, 1],))
+copy [2, 1]
+[2, 1] []
+hint 0
+3
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+3
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+3
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+3
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+3
+changed [2, 9]
+again []
+3
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+empty []
+empty 2 []
+empty 3 []
+<class 'odict_iterator'> odict_iterator ('c', 3)
+red (<built-in function iter>, ([('b', 2), ('a', 1)],))
+copy [('b', 2), ('a', 1)]
+[('b', 2), ('a', 1)] []
+hint 0
+('c', 3)
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+('c', 3)
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+('c', 3)
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+('c', 3)
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+('c', 3)
+changed [('b', 2), ('a', 9)]
+again []
+('c', 3)
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+empty []
+empty 2 []
+empty 3 []
+<class 'odict_iterator'> odict_iterator a
+red (<built-in function iter>, (['b', 'c'],))
+copy ['b', 'c']
+['b', 'c'] []
+hint 0
+a
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+a
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+a
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+a
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+a
+changed ['b', 'c']
+again []
+a
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+empty []
+empty 2 []
+empty 3 []
+<class 'odict_iterator'> odict_iterator ('a', 1)
+red (<built-in function iter>, ([('b', 2), ('c', 3)],))
+copy [('b', 2), ('c', 3)]
+[('b', 2), ('c', 3)] []
+hint 0
+('a', 1)
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+('a', 1)
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+('a', 1)
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+('a', 1)
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+('a', 1)
+changed [('b', 2), ('c', 3)]
+again []
+('a', 1)
+changed ('RuntimeError', 'OrderedDict mutated during iteration')
+again []
+empty []
+empty 2 []
+empty 3 []
+['b', 'a'] [('a', 1)]

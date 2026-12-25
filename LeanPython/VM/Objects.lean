@@ -1247,7 +1247,8 @@ where
       | .iter "reversed" _ => return .tuple #[← b "reversed", .tuple #[.tuple #[]]]
       | .iter "list_iterator" _ => it (← mkList #[]) none
       | .iter "str_iterator" _ | .iter "str_ascii_iterator" _ => it (.str "") none
-      | _ => it (.tuple #[]) none
+      | .iter "memory_iterator" _ => typeError "cannot pickle 'memory_iterator' object"
+      | _ => if kind.startsWith "dict_" || kind == "set_iterator" || kind == "odict_iterator" then it (← mkList #[]) none else it (.tuple #[]) none
     | .arr a i =>
       let bs : ByteArray := ⟨a.map fun | .int n => n.toNat.toUInt8 | _ => 0⟩
       match v with
@@ -1270,7 +1271,7 @@ where
     | .filter f i => return .tuple #[typeOf v, .tuple #[f, i]]
     | .zip its strict _ => return .tuple (#[typeOf v, .tuple its] ++ (if strict then #[.bool true] else #[]))
     | .enum i n _ => return .tuple #[typeOf v, .tuple #[i, .int n]]
-    | .getitem o i => it o (some i)
+    | .getitem o i => if kind == "memory_iterator" then typeError "cannot pickle 'memory_iterator' object" else it o (some i)
     | .call f s => return .tuple #[← b "iter", .tuple #[f, s]]
     | .fn .. | .via .. | .agen .. | .coro _ | .held .. => typeError s!"cannot pickle '{← typeName v}' object"
 

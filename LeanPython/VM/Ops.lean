@@ -585,9 +585,17 @@ def odState (d : Dict) : Nat :=
     | some (Value.int n) => n.toNat
     | _ => 0
   d.entries.size + moves * 2 ^ 32
+/-- Is it a key whose hash is always the same? An `OrderedDict` looks for the others again when it gives its keys. -/
+def fixedHash : Value → Bool
+  | .unbound | .str _ | .int _ | .bool _ | .bytes _ | .float _ | .none => true
+  | _ => false
 /-- A method of `dict` has removed `k`. -/
 def odLost (r : U) (k : Value) : BaseIO Unit := do
   if (← rdDict r).slots.size > 0 then modDict r fun d => { d with slots := d.slots.push k }
+/-- The iterator of the dict of an `OrderedDict`; `k`: 6 keys, 7 values, 8 items, and from the end 9, 10, 11. That of an empty one is at its end already. -/
+def odictIter (r : U) (k : Nat) : BaseIO Value := do
+  let d ← rdDict r
+  mkIter "odict_iterator" (if d.live == 0 then .done else .dict k r 0 d.live (odState d))
 
 partial def iterOpt (v : @& Value) : M (Option Value) := do
   match v with
@@ -597,11 +605,11 @@ partial def iterOpt (v : @& Value) : M (Option Value) := do
   | .range a b s => return some (← mkIter (rangeIterName (let n := rangeLen a b s; #[a, b, s, n] ++ if n == 0 then #[] else #[if s > 0 then b + s - 1 else b + s + 1])) (.range a s (rangeLen a b s)))
   | .dict r => do
     let d ← rdDict r
-    if d.slots.size > 0 then return some (← mkIter "odict_iterator" (.dict 6 r 0 d.live (odState d)))
+    if d.slots.size > 0 then return some (← odictIter r 6)
     return some (← mkIter "dict_keyiterator" (.dict 0 r 0 d.live d.live))
   | .dview k r => do
     let d ← rdDict r
-    if d.slots.size > 0 then return some (← mkIter "odict_iterator" (.dict (6 + k % 4) r 0 d.live (odState d)))
+    if d.slots.size > 0 then return some (← odictIter r (6 + k % 4))
     let k := k % 4
     return some (← mkIter (if k == 0 then "dict_keyiterator" else if k == 1 then "dict_valueiterator" else "dict_itemiterator") (.dict k r 0 d.live d.live))
   | .set r | .fset r => return some (← mkIter "set_iterator" (.set r 0 (← rdSet r).used))
@@ -689,6 +697,24 @@ def lend (last : Cell (Array Value)) (n : Nat) : BaseIO (Array Value × Bool) :=
   last.set a
   return (Array.replicate n .none, false)
 
+/-- The step of `odictIter`: the iterator knows the key that comes next, so that it is at its end once it has given the last one, whatever happens to the
+dict afterwards. -/
+def odictNext (c : Cell Iter) (k : Nat) (r : U) (i live state : Nat) : M (Option Value) := do
+  let d ← rdDict r
+  if d.live != live || odState d != state then
+    c.set .done
+    raise "RuntimeError" "OrderedDict mutated during iteration"
+  let from_ (i : Nat) := if k < 9 then nextEntry d i else prevEntry d i
+  let some (i, e) := from_ i | c.set .done; return none
+  -- the key is looked up, its value too
+  if !fixedHash e.k then
+    let h ← try (← hashHook.get) e.k catch x => c.set .done; throw x
+    if h != e.h then
+      c.set .done
+      keyError e.k
+  c.set (if (from_ (i + 1)).isNone then .done else .dict k r (i + 1) live state)
+  return some (if k % 3 == 0 then e.k else if k % 3 == 1 then e.v else .tuple #[e.k, e.v])
+
 /-- Next item, or `none` at the end. -/
 partial def next? (it : @& Value) : M (Option Value) := do
   match it with
@@ -715,20 +741,16 @@ partial def next? (it : @& Value) : M (Option Value) := do
       | 0 => return none
       | n + 1 => c.set (.range (x + st) st n); return some (.int x)
     | .dict k d i live left =>
+      if k ≥ 6 then return ← odictNext c k d i live left
       let dd ← rdDict d
       if dd.live != live then
         c.set (.dict k d i 0xFFFFFFFFFFFFFFFF left)
-        raise "RuntimeError" (if k ≥ 6 then "OrderedDict mutated during iteration" else "dictionary changed size during iteration")
-      if k ≥ 6 && left != odState dd then
-        c.set (.dict k d i 0xFFFFFFFFFFFFFFFF left)
-        raise "RuntimeError" "OrderedDict mutated during iteration"
-      match if k < 3 || k ≥ 6 then nextEntry dd i else prevEntry dd i with
+        raise "RuntimeError" "dictionary changed size during iteration"
+      match if k < 3 then nextEntry dd i else prevEntry dd i with
       | none => c.set .done; return none
       | some (i, e) =>
         if left == 0 then raise "RuntimeError" "dictionary keys changed during iteration"
-        c.set (.dict k d (i + 1) live (if k ≥ 6 then left else left - 1))
-        -- values are looked up by their keys
-        if k ≥ 7 then if (← (← hashHook.get) e.k) != e.h then keyError e.k
+        c.set (.dict k d (i + 1) live (left - 1))
         let k := k % 3
         return some (if k == 0 then e.k else if k == 1 then e.v else .tuple #[e.k, e.v])
     | .revSeq o xs i =>
@@ -901,8 +923,8 @@ def toArr (v : @& Value) (held : Nat := 0) : M (Array Value) := do
   | .dview k r => do
     let d ← rdDict r
     let k := k % 4
-    if k != 0 && d.slots.size > 0 then
-      for e in d.entries do if !(e.k matches .unbound) then if (← (← hashHook.get) e.k) != e.h then keyError e.k
+    if d.slots.size > 0 then
+      for e in d.entries do if !(e.k matches .unbound) && !fixedHash e.k then if (← (← hashHook.get) e.k) != e.h then keyError e.k
     return if k == 0 then d.keys else if k == 1 then d.values else d.items.map fun (k, v) => .tuple #[k, v]
   | .set r | .fset r => return (← rdSet r).elems
   | .range a b s =>

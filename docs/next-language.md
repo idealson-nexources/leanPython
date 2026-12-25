@@ -144,7 +144,7 @@ CPython: True <class 'PyCapsule'>
 here:    False <class 'PyCapsule'>
 ```
 
-`_socket.CAPI`, `_curses._C_API` and `datetime.datetime_CAPI` are there from the start, and get what C code asks for when the C API starts (`capsules`, `Mod.lean`; `offer`, `Capi/Capsule.lean`). `unicodedata._ucnhash_CAPI` has only its name: `PyCapsule_Import` refuses it. `pyexpat.expat_CAPI` is absent; only `_elementtree` of CPython uses it. The other names and constants of the modules in C were compared with CPython's on Linux (Ubuntu 24.04) on 25 December 2026: none is missing.
+`_socket.CAPI`, `_curses._C_API` and `datetime.datetime_CAPI` are there from the start, and get what C code asks for when the C API starts (`capsules`, `Mod.lean`; `offer`, `Capi/Capsule.lean`). `unicodedata._ucnhash_CAPI` has only its name: `PyCapsule_Import` refuses it. `pyexpat.expat_CAPI` is absent: it is a table of the functions of the expat library, and the parser here is written in Lean. In CPython only `_elementtree` uses it; an extension of someone else that asks for it (`PyCapsule_Import("pyexpat.expat_CAPI", 0)`, `PyExpat_CAPSULE_NAME` of `pyexpat.h`) gets an `AttributeError` when it is imported. The other names and constants of the modules in C were compared with CPython's on Linux (Ubuntu 24.04) on 25 December 2026: none is missing.
 
 ### 1.7 Functions without a signature
 
@@ -412,6 +412,8 @@ here:    'in\r\n1,S\r\n' / bytearray(b'....')
 Two threads that share `enumerate(o)`, `iter(o)` or `reversed(o)`, whose items come from Python code, may get an item twice, in CPython as here: the place is read before the item is made and written after it.
 
 `OrderedDict`, `Counter` and `lru_cache` ask a key for its hash less often than CPython does: only a program that counts the calls of `__hash__` sees it.
+
+A program that uses the methods of `dict` on an `OrderedDict` (`dict.__delitem__(od, k)`, `dict.popitem(od)`, `dict.__setitem__(od, k, v)`) breaks the list of keys that CPython keeps beside the table: iterating then raises `KeyError`, gives a key that is gone or leaves out one that is there, depending on the place of the key in the table. Here only `repr` raises for a key that is gone, and the rest follows the table.
 
 ### 3.10 A bytearray changed by an argument of the method that searches it
 

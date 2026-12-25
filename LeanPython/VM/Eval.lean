@@ -1374,13 +1374,15 @@ def isStock (v : Value) (name : String) : M Bool := do
   let f ← lookupMro c name
   return f matches some (.bi ..)
 /-- The dict whose items CPython reads directly for `v`: it iterates as `dict` does, whatever else its class redefines. The iterator of an `OrderedDict`
-is another one: there, the methods that a class redefines are asked. -/
+is another one: there, the methods that a class redefines are asked, and keys whose hash may have changed are looked up. -/
 def plainDict? (v : Value) : M (Option U) := do
   match v with
   | .dict r => return some r
   | .obj _ _ (.dict r) =>
     if !(← isStock v "__iter__") then return none
-    if (← rdDict r).slots.size > 0 then
+    let d ← rdDict r
+    if d.slots.size > 0 then
+      if !d.entries.all (fixedHash ·.k) then return none
       if !(← isStock v "keys") then return none
       if !(← isStock v "__getitem__") then return none
     return some r

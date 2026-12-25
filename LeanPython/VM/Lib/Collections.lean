@@ -443,10 +443,7 @@ def initDicts : BaseIO Unit := do
     let t ← mkCls "builtins" s!"odict_{n}" base (final := true)
     regS odictT n "" fun v _ => Containers.ownView k t v
     regS t "__repr__" "" fun v _ => do let s ← reprV v.prim; return .str (if s.startsWith "dict_" then "o" ++ s else s)
-  regS odictT "__reversed__" "" fun v _ => do
-    let r ← dOf v
-    let ks := (← rdDict r).keys.reverse
-    heldIter v (← mkIter "odict_iterator" (.arr ks 0))
+  regS odictT "__reversed__" "" fun v _ => do heldIter v (← odictIter (← dOf v) 9)
   regS odictT "__sizeof__" "" fun v _ => do
     let d ← rdDict (← dOf v)
     let (n, slots) := tableSize d
@@ -456,19 +453,16 @@ def initDicts : BaseIO Unit := do
     | .dict y =>
       if !(← recurse " in comparison" do dictEq (← dOf v) y) then return .bool false
       if ← isOd a[0]! then
-        let x := (← rdDict (← dOf v)).keys
-        let y := (← rdDict y).keys
         let dx ← dOf v
-        let dy ← match a[0]!.prim with | .dict y => pure y | _ => pure dx
-        let same (r : U) (ks : Array Value) : M Unit := do
-          let now := (← rdDict r).keys
-          if now.size != ks.size || !(now.zip ks).all fun (a, b) => a.is b then raise "RuntimeError" "OrderedDict mutated during iteration"
-        for u in x, w in y do
+        let state (r : U) : BaseIO (Nat × Nat) := do let d ← rdDict r; return (odState d, d.live)
+        let (sx, sy) := (← state dx, ← state y)
+        let ky := (← rdDict y).keys
+        let kx := (← rdDict dx).keys
+        for u in kx, w in ky do
           let eq ← eqv u w
-          same dx x
-          same dy y
+          if (← state dx) != sx || (← state y) != sy then raise "RuntimeError" "OrderedDict mutated during iteration"
           if !eq then return .bool false
-        return .bool (x.size == y.size)
+        return .bool (kx.size == ky.size)
       return .bool true
     | _ => return .notImpl
   regS odictT "__ne__" "other, /" fun v a => do

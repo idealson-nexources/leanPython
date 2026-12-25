@@ -219,7 +219,7 @@ initialize iterTypes : Std.HashMap String Value ← do
   for n in ["accumulate", "batched", "chain", "combinations", "combinations_with_replacement", "compress", "count", "cycle", "dropwhile", "filterfalse",
       "groupby", "_grouper", "islice", "pairwise", "permutations", "product", "repeat", "starmap", "takewhile", "_tee", "zip_longest"] do
     m := m.insert n (← newT n "itertools")
-  for (n, md) in [("_deque_iterator", "_collections"), ("_deque_reverse_iterator", "_collections"), ("unpack_iterator", "_struct"), ("arrayiterator", "array"),
+  for (n, md) in [("_deque_iterator", "collections"), ("_deque_reverse_iterator", "collections"), ("unpack_iterator", "_struct"), ("arrayiterator", "array"),
       ("callable_iterator_", "builtins"), ("odict_iterator", "builtins"), ("_element_iterator", "_elementtree")] do m := m.insert n (← newT n md)
   return m
 def iterT (k : String) : Value := iterTypes[k]?.getD objectT
