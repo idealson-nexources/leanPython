@@ -81,7 +81,9 @@ def truthy (v : @& Value) : M Bool := do
   | .cls _ => match ← special v "__bool__" with
     | some f => truthy' (← call f #[v])
     | none => return true
-  | .obj .. => match ← special v "__bool__" with
+  | .obj _ _ p =>
+    if let .owned g _ := p then if g.block != 0 then if let some b ← (← nativeTruth.get) v then return b
+    match ← special v "__bool__" with
     | some f => truthy' (← call f #[v])
     | none =>
       if ← isNoneSlot v "__bool__" then typeError "'NoneType' object is not callable"

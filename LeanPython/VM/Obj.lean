@@ -1177,6 +1177,8 @@ initialize nativeCall : Cell (Value → Array Value → Kw → M (Option Value))
 initialize nativeItem : Cell (Value → Nat → M (Option Value)) ← mkCell fun _ _ => pure none
 /-- What the slot `sq_contains` of an object of C answers for an item; `none` if its class has none, or the function of Python there. -/
 initialize nativeHas : Cell (Value → Value → M (Option Bool)) ← mkCell fun _ _ => pure none
+/-- Is an object of C true, by the slots of its type? `none` when a method in Python answers. -/
+initialize nativeTruth : Cell (Value → M (Option Bool)) ← mkCell fun _ => pure none
 /-- What the slots `tp_iter` and `tp_iternext` of an object of C give; `none` if its class has the functions of Python there. The next item is
 `unbound` at the end; with `true`, a `StopIteration` that C set is raised, for its value. -/
 initialize nativeIter : Cell (Value → M (Option Value)) ← mkCell fun _ => pure none

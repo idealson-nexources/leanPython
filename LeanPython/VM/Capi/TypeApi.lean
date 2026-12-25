@@ -447,8 +447,10 @@ def slotsAbove (b p visit arg : USize) : BaseIO USize := do
 def objectMethod (name : String) (args : Array Value) : M Value := do
   let some f ← lookupMro objectT name | badCall
   callKw f args #[]
-@[export PyObject_GenericGetAttr] def genericGetAttr (p name : USize) : BaseIO USize := obj do
-  objectMethod "__getattribute__" #[← fromC p, ← fromC name]
+@[export PyObject_GenericGetAttr] def genericGetAttr (p name : USize) : BaseIO USize := do
+  let r ← directGet p name true
+  if r != noWay then return r
+  obj do objectMethod "__getattribute__" #[← fromC p, ← fromC name]
 @[export PyObject_GenericSetAttr] def genericSetAttr (p name v : USize) : BaseIO USize := int0 do
   let (o, n) := (← fromC p, ← fromC name)
   -- `object.__setattr__` refuses a class, not this function, which the `tp_setattro` of a metaclass may call

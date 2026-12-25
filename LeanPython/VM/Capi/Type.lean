@@ -655,6 +655,10 @@ initialize nativeIter.set fun v => do
         typeError s!"iter() returned non-iterator of type '{← typeName r}'"
     let r ← result r (return "__iter__")
     return some r
+initialize nativeTruth.set fun v => withC v fun p => do
+  let r ← inC (directTrue p)
+  if r == noWay then return none
+  return some ((← intRes (if r == 2 then 1 else r)) != 0)
 initialize nativeHas.set fun v x => do
   let p ← nativeOf v
   if p == 0 then return none
