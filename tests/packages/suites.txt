@@ -1,7 +1,7 @@
 # name | source archive of PyPI that has the tests | what pip installs beside them | what is expected
 # For final.sh and setup.sh. The versions are those that CPython's results were made with: after a change, make them again (suite.py says how).
 multidict | multidict==7.3.0 | multidict==7.3.0 pytest==9.2.0 hypothesis==6.177.3 objgraph==3.7.0 psutil==7.2.2 | 4819 pass, 197 skipped; 13 fail that pass with CPython (12: names of keyword arguments; 1: count of references)
-greenlet | | greenlet==3.5.6 objgraph==3.7.0 psutil==7.2.2 | 172 run, 1 fails: the main greenlet of a finished thread is kept
+greenlet | | greenlet==3.5.6 objgraph==3.7.0 psutil==7.2.2 | 172 run, 1 fails: the main greenlet of a finished thread is kept; a second, test_untracked_memory_doesnt_increase_unfinished_thread_dealloc_in_main, fails or passes by chance (PACKAGES.md)
 cffi | cffi==2.1.1 | cffi==2.1.1 setuptools pytest==9.2.0 | 1958 pass, 103 skipped, none fails
 lxml | lxml==6.2.1 | lxml==6.2.1 | 2036 run, none fails
 pillow | pillow==13.0.0 | pillow==13.0.0 numpy==2.5.5 pytest==9.2.0 | 5583 pass, 141 skipped, none fails, as CPython on the same machine; without Tk no test runs (see results/differences.md)

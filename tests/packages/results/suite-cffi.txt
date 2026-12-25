@@ -29,7 +29,7 @@ s.............ss........................................sssssss......... [ 69%]
 ........s...s....s...s.ss.......................                         [100%]
 =============================== warnings summary ===============================
 src/c/test_c.py::test_callback_return_type
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae8abfd20>, trying to convert the result back to C: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x055bb344a490>, trying to convert the result back to C: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
@@ -41,7 +41,7 @@ src/c/test_c.py::test_callback_return_type
     warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
 
 src/c/test_c.py::test_callback_return_type
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae8aba3b0>, trying to convert the result back to C: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x055bb34cdb40>, trying to convert the result back to C: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
@@ -53,7 +53,7 @@ src/c/test_c.py::test_callback_return_type
     warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
 
 src/c/test_c.py::test_callback_return_type
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae8abc700>, trying to convert the result back to C: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x055bb344a450>, trying to convert the result back to C: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
@@ -65,7 +65,7 @@ src/c/test_c.py::test_callback_return_type
     warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
 
 src/c/test_c.py::test_callback_return_type
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae8abb180>, trying to convert the result back to C: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x055bb34ca5f0>, trying to convert the result back to C: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
@@ -77,7 +77,7 @@ src/c/test_c.py::test_callback_return_type
     warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
 
 src/c/test_c.py::test_callback_return_type
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae8ab3a20>, trying to convert the result back to C: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x055bb344a8c0>, trying to convert the result back to C: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
@@ -89,7 +89,7 @@ src/c/test_c.py::test_callback_return_type
     warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
 
 src/c/test_c.py::test_callback_return_type
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae8ab8cb0>, trying to convert the result back to C: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x055bb34cc5e0>, trying to convert the result back to C: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
@@ -101,7 +101,7 @@ src/c/test_c.py::test_callback_return_type
     warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
 
 src/c/test_c.py::test_callback_return_type
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae8abfea0>, trying to convert the result back to C: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x055bb3449380>, trying to convert the result back to C: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
@@ -113,7 +113,7 @@ src/c/test_c.py::test_callback_return_type
     warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
 
 src/c/test_c.py::test_callback_return_type
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae8ab3c20>, trying to convert the result back to C: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x055bb34cb2f0>, trying to convert the result back to C: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
@@ -125,7 +125,7 @@ src/c/test_c.py::test_callback_return_type
     warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
 
 src/c/test_c.py::test_callback_return_type
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae6cfa110>, trying to convert the result back to C: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x055bb344aa00>, trying to convert the result back to C: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
@@ -137,7 +137,7 @@ src/c/test_c.py::test_callback_return_type
     warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
 
 src/c/test_c.py::test_callback_return_type
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae70e5130>, trying to convert the result back to C: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x055bb34cf750>, trying to convert the result back to C: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
@@ -149,7 +149,7 @@ src/c/test_c.py::test_callback_return_type
     warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
 
 src/c/test_c.py::test_callback_returning_wchar_t
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_returning_wchar_t.<locals>.cb at 0x045ae4bf2570>: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_returning_wchar_t.<locals>.cb at 0x055bb40b3a20>: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1774, in cb
@@ -160,7 +160,7 @@ src/c/test_c.py::test_callback_returning_wchar_t
     warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
 
 testing/cffi0/test_ffi_backend.py::TestFFI::test_callback_crash
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function BackendTests.test_callback_crash.<locals>.cb at 0x045ae8976e50>: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function BackendTests.test_callback_crash.<locals>.cb at 0x055bb35d6330>: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/src/cffi/testing/cffi0/backend_tests.py", line 858, in cb
@@ -171,7 +171,7 @@ testing/cffi0/test_ffi_backend.py::TestFFI::test_callback_crash
     warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
 
 testing/cffi0/test_ffi_backend.py::TestFFI::test_callback_decorator
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function BackendTests.test_callback_decorator.<locals>.cb at 0x045aebc75680>, trying to convert the result back to C: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function BackendTests.test_callback_decorator.<locals>.cb at 0x055bb351ca20>, trying to convert the result back to C: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/src/cffi/testing/cffi0/backend_tests.py", line 1400, in test_callback_decorator
@@ -187,7 +187,7 @@ testing/cffi0/test_parsing.py::test_missing_newline_bug
     warnings.warn(
 
 testing/cffi1/test_ffi_obj.py::test_ffi_callback
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_ffi_callback.<locals>.<lambda> at 0x045aeeaa7af0>: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_ffi_callback.<locals>.<lambda> at 0x055bb5d17af0>: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/src/cffi/testing/cffi1/test_ffi_obj.py", line 132, in <lambda>
@@ -199,7 +199,7 @@ testing/cffi1/test_ffi_obj.py::test_ffi_callback
     warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
 
 testing/cffi1/test_ffi_obj.py::test_ffi_callback
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_ffi_callback.<locals>.<lambda> at 0x045aef45c680>: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_ffi_callback.<locals>.<lambda> at 0x055bb5d1b000>: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/src/cffi/testing/cffi1/test_ffi_obj.py", line 131, in <lambda>
@@ -211,7 +211,7 @@ testing/cffi1/test_ffi_obj.py::test_ffi_callback
     warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
 
 testing/cffi1/test_ffi_obj.py::test_ffi_callback_decorator
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_ffi_callback_decorator.<locals>.<lambda> at 0x045aeeaa2430>: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_ffi_callback_decorator.<locals>.<lambda> at 0x055bb5d1fd00>: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/src/cffi/testing/cffi1/test_ffi_obj.py", line 138, in <lambda>
@@ -223,7 +223,7 @@ testing/cffi1/test_ffi_obj.py::test_ffi_callback_decorator
     warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
 
 testing/cffi1/test_new_ffi_1.py::TestNewFFI1::test_callback_crash
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function TestNewFFI1.test_callback_crash.<locals>.cb at 0x045aef79a970>: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function TestNewFFI1.test_callback_crash.<locals>.cb at 0x055bb561f8f0>: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/src/cffi/testing/cffi1/test_new_ffi_1.py", line 863, in cb
@@ -234,7 +234,7 @@ testing/cffi1/test_new_ffi_1.py::TestNewFFI1::test_callback_crash
     warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
 
 testing/cffi1/test_new_ffi_1.py::TestNewFFI1::test_callback_decorator
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function TestNewFFI1.test_callback_decorator.<locals>.cb at 0x045aef9847b0>, trying to convert the result back to C: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function TestNewFFI1.test_callback_decorator.<locals>.cb at 0x055bc0448550>, trying to convert the result back to C: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/src/cffi/testing/cffi1/test_new_ffi_1.py", line 1341, in test_callback_decorator
@@ -246,7 +246,7 @@ testing/cffi1/test_new_ffi_1.py::TestNewFFI1::test_callback_decorator
     warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
 
 testing/cffi1/test_recompiler.py::test_macro_var_callback
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_macro_var_callback.<locals>.get_my_value at 0x045aef952310>, trying to convert the result back to C: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_macro_var_callback.<locals>.get_my_value at 0x055bb55b3ec0>, trying to convert the result back to C: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/raises.py", line 277, in raises
@@ -257,7 +257,7 @@ testing/cffi1/test_recompiler.py::test_macro_var_callback
     warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
 
 testing/cffi1/test_recompiler.py::test_macro_var_callback
-  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_macro_var_callback.<locals>.get_my_value at 0x045aef954f70>: None
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_macro_var_callback.<locals>.get_my_value at 0x055bb55b2790>: None
   
   Traceback (most recent call last):
     File "/home/user/leanPython/.lake/final/src/cffi/testing/cffi1/test_recompiler.py", line 1269, in get_my_value
@@ -268,4 +268,4 @@ testing/cffi1/test_recompiler.py::test_macro_var_callback
     warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-1958 passed, 103 skipped, 4 xfailed, 21 warnings in 375.61s (0:06:15)
+1958 passed, 103 skipped, 4 xfailed, 21 warnings in 302.64s (0:05:02)

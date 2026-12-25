@@ -30,6 +30,6 @@ TESTED VERSION: 6.2.1
 <doctest lxml.tests.selftest2.find[25]>:1: FutureWarning: This search incorrectly ignores the root element, and will be fixed in a future version.  If you rely on the current behaviour, change it to './tag'
   summarize_list(ElementTree.ElementTree(elem).findall("/tag"))
 ----------------------------------------------------------------------
-Ran 2036 tests in 21.294s
+Ran 2036 tests in 20.786s
 
 OK
