@@ -1,6 +1,6 @@
 """Runs odoo-bin; at SIGRTMIN+3 (Odoo has SIGUSR1 and 2) the process writes to $PROBE.PID what it holds: resident memory, objects known to the collector by type, before and after gc.collect().
 Stands in the place of odoo-bin (evented.py with PROBE set), because the server starts its evented process with the same program; Odoo's sources are left alone."""
-import collections, gc, json, os, re, runpy, signal, sys, time
+import collections, gc, json, os, re, signal, sys, time
 
 
 def count():
@@ -13,4 +13,6 @@ def tell(*_):
     p = f"{os.environ['PROBE']}.{os.getpid()}"; open(p + ".tmp", "w").write(json.dumps(r)); os.rename(p + ".tmp", p)
 
 
-signal.signal(signal.SIGRTMIN + 3, tell); root = os.environ["ODOO"]; sys.path.insert(0, root); runpy.run_path(root + "/odoo-bin", run_name="__main__")
+signal.signal(signal.SIGRTMIN + 3, tell); sys.path.insert(0, os.environ["ODOO"])
+import odoo.cli  # what odoo-bin does; sys.argv[0] stays this file, which the server starts again for its evented process
+odoo.cli.main()
