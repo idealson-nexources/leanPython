@@ -3207,8 +3207,12 @@ partial def runBody (fr : @& Frame) : M Value := do
     return v
 
 /-- `runBody` for code that may have events of its own, or be called by such code. -/
-partial def runSeen (fr : @& Frame) (func : Value := .unbound) : M Value := do
+partial def runSeen (fr : @& Frame) : M Value := do
   if !(← Mon.watching.get) then return ← runBody fr
+  runOther fr .unbound
+
+/-- `runSeen` of a frame of the function `func`, while `Mon.watching` is set. -/
+@[noinline] partial def runOther (fr : @& Frame) (func : Value) : M Value := do
   if (← frameEval.get) != 0 then
     return ← evaluated { fr, func, run := fun | none => runWatched fr | some e => throw e }
   runWatched fr
@@ -3310,13 +3314,16 @@ partial def callFuncS (r : U) (fd : FuncData) (args : Array Value) (kw : Kw) : M
     let back ← curFrame.get
     let callPos ← curPos.get
     let fr : Frame := { locals, globals := fd.globals, ns := if i.useNs then fd.ns else none, code := fd.code, back, callPos, builtins := fd.builtins }
-    finished fr (← if ← Mon.watching.get then runSeen fr (.func r) else runBody fr)
+    finished fr (← if ← Mon.watching.get then runOther fr (.func r) else runBody fr)
   | k =>
     let fr : Frame := { locals, globals := fd.globals, ns := if i.useNs then fd.ns else none, code := fd.code, callPos := ← curPos.get, builtins := fd.builtins }
-    if (← frameEval.get) != 0 then
-      modDict (← frameDict fr) (·.setStr "$func" (.func r))
-      return ← evaluated { fr, func := .func r, run := fun | none => makeGen fd k fr | some e => throw e }
-    makeGen fd k fr
+    if ← Mon.watching.get then genOther r fd k fr else makeGen fd k fr
+
+/-- `makeGen` for a call of the function `r`, while `Mon.watching` is set. -/
+@[noinline] partial def genOther (r : U) (fd : FuncData) (k : CodeKind) (fr : Frame) : M Value := do
+  if (← frameEval.get) == 0 then return ← makeGen fd k fr
+  modDict (← frameDict fr) (·.setStr "$func" (.func r))
+  evaluated { fr, func := .func r, run := fun | none => makeGen fd k fr | some e => throw e }
 
 /-- The generator or coroutine that a call returns. -/
 partial def makeGen (fd : FuncData) (k : CodeKind) (fr : Frame) : M Value := do
@@ -4295,6 +4302,11 @@ def sharedCode (src file : String) (optimize : Nat) : M Code := do
   if (← mine warned).isNone then if ← writesPyc then try Tree.share c src optimize catch _ => pure ()
   return c
 
+/-- The coroutine that a body with `await` outside of a function is. -/
+@[noinline] def coroOf (fr : Frame) : M Value := do
+  let code := fr.code
+  return .gen 1 (← mkU ({ frame := { fr with back := none }, stack := [.block code.body 0], status := .created, name := code.info.name, qual := code.info.qual } : GenState))
+
 /-- Run module-level code in `globals`, with local variables in `ns`. The globals were given as `obj`. -/
 def runModule (code : Code) (globals : U) (ns : Option U := none) (nsObj : Value := .unbound) (caps : Array Value := #[]) (obj : Value := .unbound) : M Value := do
   let main := code.info.tracer && ((← rdDict globals).getStr? "__name__" matches some (.str "__main__"))
@@ -4303,9 +4315,9 @@ def runModule (code : Code) (globals : U) (ns : Option U := none) (nsObj : Value
   let locals ← mkLocals code.info #[] caps
   let fr : Frame := { locals := ← mkCell locals, globals, ns, nsObj, code, back := ← curFrame.get, callPos := ← curPos.get, builtins := ← builtinsFor globals obj }
   if code.info.kind == .coro then
-    let make : M Value := return .gen 1 (← mkU ({ frame := { fr with back := none }, stack := [.block code.body 0], status := .created, name := code.info.name, qual := code.info.qual } : GenState))
-    if (← frameEval.get) != 0 then return ← evaluated { fr, run := fun | none => make | some e => throw e }
-    return ← make
+    if ← Mon.watching.get then if (← frameEval.get) != 0 then
+      return ← evaluated { fr, run := fun | none => coroOf fr | some e => throw e }
+    return ← coroOf fr
   runSeen fr
 
 -- ============================================================
