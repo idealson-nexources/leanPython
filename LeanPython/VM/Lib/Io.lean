@@ -1901,6 +1901,7 @@ def stdStream (fd : Nat) (enc errors : String) (unbuffered : Bool := false) : M 
   return t
 
 def initIoMod : BaseIO Unit := do
+  fileClasses.set #[textBaseT, bufBaseT, rawBaseT]
   regStatic bufCommonT "__new__" fun _ _ => typeError "abstract"
   let (_, open_) ← fnS "_io" "open" "file, mode=, buffering=, encoding=, errors=, newline=, closefd=, opener=" pyOpen
   modDict builtinsD (·.setStr "open" open_)
