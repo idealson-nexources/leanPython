@@ -91,7 +91,7 @@ Odoo's server (`tests/odoo/drive.sh`, all pages), resident MB, side by side:
 Living blocks 436 → about 365 MB, compiled code 187 → about 133. Packing the sources took 0.2 s at each start and 1 s at the first one; now the cache keeps them packed: ready after 12.0 s of processor with an empty cache (13.2 before the lot, 14.1 with it), and with a full one 5.9 and 5.5 s (5.4 and 5.95; 6.3 and 6.4). It takes 4 MB more, and the cache 63 MB in place of 50.
 The 64 programs, instructions, without the profile: 0.997 on the mean, at most 1.009 (`pickle._dumps`), least 0.970 (`json.loads`). The code object, its bytecode and what `marshal` writes are the same (686 modules of the library).
 
-- `Origin.source`: the source of a code object, which only bytecode, `marshal` and comparisons read, is packed (LZ77 in C, `packText` in `Fast.lean`) after the first 4 MB: 38 → 16 MB. Not dropped, though the file has it: a file may have changed.
+- `Origin.source`: the source of a code object, which only bytecode, `marshal` and comparisons read, is packed (LZ77, `packText` in `Fast.lean`) after the first 4 MB: 38 → 16 MB. Not dropped, though the file has it: a file may have changed.
 - What waits to be decoded kept the texts and constants of its module too, two fifths of the bytes (`Tree.decode`): 40.6 → 24.7 MB.
 - One `Nm` for all occurrences of a name (`shareNm`), not only one text: 560,000 → 248,000 nodes.
 - Code that was just compiled is read again from the bytes written for the cache (`Tree.again`). Nothing changes when nothing is written: `-B`, no cache, a source that warns.
@@ -134,6 +134,15 @@ A prototype with 24 more pieces of C gave 27 MB instead of 17, on the state of t
 - What a dict asks for when it grows is three pieces, each with a time of its own (`dictGrowth`): counted as one, the program stopped at some limits of memory in place of `MemoryError` (`tests/conformance/memory_calls`).
 - Tried and left: adding a key in place to arrays that others have, which look at their own part only. As fast, and not one byte better; but what a value is would have changed under those who hold it.
 - What is left there: keys of 1 to 3 names in plain dicts (4 MB on Odoo's server), room not filled in the arrays (5 MB).
+
+## Two pieces of C written in Lean (26 December)
+Line 2 of [priorities.md](priorities.md): what runs is what is written, and it can be reasoned about. The limit was 10 % of what each does.
+- **The reader of JSON** (`Lib/Json.lean`): six expressions of C are gone, that read bytes, spaces, digits, runs of a string. `past` goes through a text and ends (`termination_by`), every byte that is read is
+  proved to be in the text (`below`). `json.loads` in instructions, against the C: a small object 1.012, rows 1.035, long strings 1.08, escapes 1.02, indented 1.01, integers 1.01. A position is an offset in the text itself: with
+  its bytes in an array, each call of `raw_decode(s, i)` in a loop would copy the whole text. 40,000 texts drawn at random, whole and broken, give what CPython gives: values, messages, places.
+- **The packing of sources** (`Pack`, `Fast.lean`): two expressions of C and their static tables are gone. The first compilation of 705 files of CPython's library, with nothing in the cache, takes 1.06 of the instructions (1.12 as first
+  written: a pair and a structure made for each byte); the bytes are the same ones in all 717 files that the cache got. `marshal.dumps` of 20 modules whose sources are packed: 1.05.
+- Not done: a proof that `unpackText (packText s) = s`. The functions are `partial`, which says nothing to the kernel; `LeanPythonTest/Packed.lean` tries it on texts.
 
 ## The order of finalizers (26 December), what it costs
 `VM/Order.lean`; the reasons are in [runtime.md](runtime.md). Nothing without at least two objects with a finalizer among the garbage. 200,000 instances with `__del__` in cycles: 0.4 s for 0.29. **A cycle with few finalizers and very many other objects**, such as an asyncio loop dropped with 100,000 calls waiting: 1.6 µs a call for 1.1. The search notes what everything leads to that the owners lead to. The remedy, not written: walk from each owner to the next ones and note only these, and take the way of today when that visits too much.
