@@ -28,6 +28,10 @@ Compared test by test with CPython 3.12.16 (`tests/packages/pure.py`). Defects o
 | sqlalchemy, test_memusage (2) | b780162 | a weak reference with a callback that ends before its object: the callback | freed at once | freed by the next collection | told to « langage » |
 | pylint, test_self | b780162 | the order in which a collection finishes the objects of a cycle: a file in it (`tests/final/finalizers.py`) | what was written is there | lost, 0 bytes | told to the pilot |
 | pylint, test_functional | b780162 | the warning for `'\8'` | invalid escape sequence | invalid octal escape sequence | told to « langage » |
+| celery, test_redis (too slow) | c4d76ce | a thread that takes a lock again at once, while others wait (`tests/final/starve.py`) | they get it | never | corrected: the lock is handed over |
+| beside it | c4d76ce | Ctrl-C at the end of the body of a `with lock` | the lock is free | sometimes taken for ever | corrected |
+| mypy, teststubtest (1) | c4d76ce | `"__new__" in vars(re.Match)`, and of 59 other classes (`tests/final/special.py`) | False | True | told to « langage » |
+| sphinx, autodoc signatures (3) | c4d76ce | `def f[T](): pass`: `f.__type_params__[0].__module__` | `typing` | the module of the program | told to « langage » |
 
 pylint, the 26 others: 11 are the names in the folder of the library (ours has `_dev`, `_repl`… and no `msilib`, `test`); 14 fail with the CPython used here because it runs
 from the folder where it was built: astroid opens no extension (`math`…) outside the standard library, seen with `--unsafe-load-any-extension=y`, checked on `math.nan` only
@@ -35,6 +39,11 @@ from the folder where it was built: astroid opens no extension (`math`…) outsi
 
 sqlalchemy: 46 tests more failed at first and pass alone; files that run at once share a database of sqlite there. coverage: 30 tests fail with CPython and pass here,
 the cause was not looked for.
+
+c4d76ce (locks and signals of `with` corrected there): celery, trio, dulwich, jinja2, django, sympy, pygments, aiohttp have no test that differs. sqlalchemy, `test_proxied_attribute`, is
+left of the two: `gc.collect()` returns 85 where CPython returns 77 and the test allows 79, as on b780162; the content of an object of a
+subclass of `dict`, `set`, `list`, `frozenset`, and of `defaultdict` and `OrderedDict`, is counted and kept in `gc.garbage` as one object more (`tests/final/counted.py`); told to « langage ». 4 tests of sqlalchemy end the process with signal 11, with CPython too when they run alone or in the first run; the cause was not looked for.
+pylint: the two of ours are gone; the 26 left are the names of the library and those that fail with the CPython used here.
 
 Not a defect to correct: tornado asks for `gc.DEBUG_STATS` (NotImplementedError, on purpose).
 

@@ -174,7 +174,11 @@ def sizeC (o : USize) : BaseIO USize := do
 @[export PyObject_LengthHint] def objectHint (o dflt : USize) : BaseIO USize := size0 do lengthHint (← fromC o) (toI dflt)
 @[export PyLean_PyObject_HasLen] def hasLen (o : USize) : BaseIO USize := test do has (← fromC o) "__len__"
 @[export PyObject_GetItem] def getItemC (o k : USize) : BaseIO USize := obj do getitem (← fromC o) (← fromC k)
-@[export PyObject_SetItem] def setItemC (o k v : USize) : BaseIO USize := int0 do setitem (← fromC o) (← fromC k) (← fromC v)
+@[export PyObject_SetItem] def setItemC (o k v : USize) : BaseIO USize := int0 do
+  let d ← fromC o
+  -- the key itself, as `PyDict_SetItem`
+  if let .dict r := d then if (← rdDict r).begun then modDict r (·.own)
+  setitem d (← fromC k) (← fromC v)
 @[export PyObject_DelItem] def delItemC (o k : USize) : BaseIO USize := int0 do delitem (← fromC o) (← fromC k)
 @[export PyObject_DelItemString] def delItemS (o k : USize) : BaseIO USize := int0 do delitem (← fromC o) (.str (← textAt k))
 @[export PyObject_GetIter] def getIterC (o : USize) : BaseIO USize := obj do getIter (← fromC o)

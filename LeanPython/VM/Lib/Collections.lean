@@ -14,14 +14,16 @@ structure Deque where
   ver : Nat := 0
 instance : Inhabited Deque := ⟨{}⟩
 
+/-- The entry `i`, read before what follows. -/
+@[noinline] def entryOf (d : Dict) (i : Nat) : BaseIO Entry := return d.at! i
 /-- Add 1 to the count of `k`. -/
 def bump (r : U) (k : Value) : M Bool := do
   let h ← hashV k
   match ← (← rdDict r).find h k eqv with
-  | some i => match ← readAt (← rdDict r).entries i with
-    | { v := .int n, .. } => modDict r (·.setAt i (.int (n + 1)))
+  | some i => match (← rdDict r).valAt i.toUSize with
+    | .int n => modDict r (·.setAt i (.int (n + 1)))
     -- adding may run a program, which may change the dict
-    | e => dictSetH r h k (← binop .add e.v (.int 1))
+    | v => dictSetH r h k (← binop .add v (.int 1))
   | none => dictRoom r; modDict r (·.push h k (.int 1))
   return true
 
@@ -396,7 +398,7 @@ def initDicts : BaseIO Unit := do
     if (← x.k.is k) then return .none
     let some i ← Dict.findIn r (← hashV k) k eqv | keyError k
     let d ← rdDict r
-    let e ← readAt d.entries i
+    let e ← entryOf d i
     if let some (_, x) := edge d then if x.h == e.h && (← x.k.is e.k) then return .none
     if toEnd then modDict r fun d => (d.eraseAt i).push e.h e.k e.v
     else modDict r fun d =>
@@ -409,7 +411,7 @@ def initDicts : BaseIO Unit := do
     let d ← rdDict r
     if d.live == 0 then keyError (.str "dictionary is empty")
     let some (i, e) := if last then prevEntry d 0 else nextEntry d 0 | return .none
-    modDict r fun d => if last then d.dropLast (d.entries.size - 1 - i) else d.dropFirst i
+    modDict r fun d => if last then d.dropLast (d.size - 1 - i) else d.dropFirst i
     return .tuple #[e.k, e.v]
   regS odictT "__delitem__" "key, /" fun v a => do
     if (← dictDel (← dOf v) a[0]!).isNone then keyError a[0]!
@@ -427,7 +429,7 @@ def initDicts : BaseIO Unit := do
     return x
   regS odictT "clear" "" fun v _ => do
     let r ← dOf v
-    if (← rdDict r).entries.size > 0 then tellDict r .unbound
+    if (← rdDict r).size > 0 then tellDict r .unbound
     modDict r fun d => { Dict.empty with slots := #[.int (odState d / 2 ^ 32 + 1)], guard := d.guard }
     return .none
   regS odictT "copy" "" fun v _ => do

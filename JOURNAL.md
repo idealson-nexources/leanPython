@@ -194,12 +194,16 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **After `gc.collect()` the next collection comes within 8,000 objects** on both systems, but for a big heap; **under a limit of memory**, the collector asks for its room again only once the process has grown
   (688 searches instead of 135 in `memory_collect.py` with the first form, 137 now).
 - **The profile of `f08735f` was not that of its code**: made before the last join, clang threw away the counts of 17 functions, the evaluator among them (0.8 % on the 64 programs, which had been taken for the price of `is`).
-  Made again on `5a970a7`, last; `make.py --check` now fails on such a function.
+  Made again on `1b3eb5f`, last; `make.py --check` now fails on such a function.
 
 ## 26 December: aims in order, texts and objects of C
 
 - **Texts, believed and proved**: nine functions behind positions and searches in texts say in their types what is believed of C; parts, `find`, `startswith`, `endswith`, `count` and `split` are proved above them (`VM/Ref.lean`).
 - **Objects of built-in types in memory of C code** (static, or `PyObject_Init` in a block of `malloc`) are known by their address, and the words before them are left alone: until now they were read as ours, a wrong value without an error.
+- **Dicts in columns, whose keys the instances of a class share** (`Dict` in `VM/Value.lean` says what must hold): an instance with six attributes takes 277 bytes instead of 597, Odoo's server 485 MB instead of 503. Price: `json.dumps` and
+  the creation of a class, 5 to 6 % more instructions before the profile was made again.
+- **`lzma` writes the very bytes of liblzma**, as `zlib` does of zlib. Price: level 6 on 200 KB takes 365 ms instead of 44 (CPython 63); being reduced.
+- **A long text made longer when memory ends**, by `+=` or in an f-string, raises `MemoryError`; the process ended.
 
 ## Decisions that still hold
 
@@ -207,7 +211,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 | --- | --- |
 | The library is inside the binary | one file to install |
 | Bytecode is not what runs in normal use | the tree is three to five times faster here |
-| Numbers and texts compare by value with `is` | they are Lean's values, without an address of their own |
+| `is` compares the address of the object in Lean, as an action | proofs then speak of identity without assuming anything of equal values ([docs/identity.md](docs/identity.md)) |
 | All interpreters of a process share one lock | Lean's heap is common to them |
 | The former engine stays in the repository | asked for by the owner |
 | Speed and the last differences go on after the closing | asked for by the owner |

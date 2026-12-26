@@ -15,6 +15,14 @@ batched {3}
 set comprehension {3}
 dict comprehension {3}
 dicts in a list {3}
++ True True
++= a little True True
++= True True
++= of an attribute True True
++= of an item True True
++= of bytes True True
++= of a list True True
++= of a tuple True True
 sort True True
 sorted, two kinds True True
 sorted, reverse True True

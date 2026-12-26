@@ -99,6 +99,51 @@ The 64 programs, instructions, without the profile: 0.997 on the mean, at most 1
 
 What is left there: the tree of the functions that ran (19 MB), the bytes that wait (25), `CodeInfo` and its lists (19). Then come dicts and instances, 87 MB: see "Memory", 4 and 5.
 
+## The fifth lot of the speed session (26 December): dicts in columns, keys shared by instances
+
+Row 12 of the table below, and points 4 and 5 of "Memory". In [priorities.md](priorities.md) it is line 6 (speed and memory), by "fewer allocations that serve nothing" and "reuse of a structure whose uniqueness is established".
+
+A dict had an object for each entry. It has now three arrays, all of Lean: values, keys, and bytes with the table and the hashes (`Dict` in `VM/Value.lean`). Several dicts may have the same array of keys and the same bytes: a dict looks no further than its own values. **Nobody writes into an array that several dicts have**: who adds or erases something else gets its own. So a dict is a value like any other, and sharing cannot be seen.
+
+Everything but the search of a name, and the writing of the table, is written in Lean: C stands where it stood before, with two reads of bytes more (`widthPrim`, `hashPrim`). A first version had 24 pieces of C more, for adding, sharing and comparing: they are gone.
+
+Keys are shared in four ways, each a cache; what is wrong in one of them costs time, never a result, for each key is compared before it is taken (`nextIs`):
+
+- `ClassData.keys`: what the instances of a class got last, in its order. A new instance begins with it (`newAttrsOf`, `putAttr`, `learn`).
+- `Dict.shapes`: what a dict display, the keywords of `**`, an object of JSON or of pickle had last.
+- `Dict.known`: by a number made of the hashes, for the dicts of `update`, and instances that left the keys of their class (deleted an attribute, got them in another order).
+- `Dict.copy`.
+
+Only texts are shared, 30 at most, 4 at least in `known`, where neither an `OrderedDict` nor a dict that C code has a block for takes part: `PyDict_Next` gave addresses of its keys, which must stay good (`tests/capi/firm.c`, which ended with a segmentation fault before that). For the same reason a dict gets the very key that C code puts into it (`pushOwn`).
+
+Measured (742227f joined with 1019404 and 1a7a196, without and with; the profile was not used; instructions for the programs, three runs for Odoo):
+
+| | before | now |
+| --- | --- | --- |
+| bytes for an instance with 6 attributes, for a dict of 3 | 597, 189 | 277, 111 |
+| Odoo's server after all pages, MB | 502, 503, 504 | 485, 489, 485 |
+| processor time of its last phase, s | 6.79, 6.40, 6.28 | 5.98, 5.95, 5.99 (another hour) |
+| 64 programs, mean | 1 | 0.997 |
+| the start of the interpreter | 41.4 M instructions | 44.2 |
+
+A prototype with 24 more pieces of C gave 27 MB instead of 17, on the state of the morning; the difference was the room left in arrays and the names that `o.__dict__.pop(…)` erased. Both are done here (`pushTight`, `eraseAt`), as far as Lean goes: it cannot cut an array to its size without copying it.
+
+- **A key is taken from another dict only if it is the very same object** (`sameStr`): a program can ask which one a dict has, with `is`. This is an action, so `push` and `setStr`, which are functions, never do it: only `putAttr`, `dictSet`, `dictFill` and `Dict.putStr` do. This costs nothing on Odoo: the names of attributes and the constants of code are one object each.
+- An erased entry of a small dict keeps its key: to write there would copy an array that others have. Odoo does this for each field.
+- Programs above 1.01: `json.dumps` 1.064, a class that is made 1.049, an enum 1.030, `pickle._loads`, `deepcopy`, `difflib` 1.016, `random`, `inspect` 1.013, a dataclass 1.012. A small dict made for a moment has three blocks to begin with, and an entry is read in two arrays. Below 0.99: `pickle.loads` 0.84, `ast.parse` 0.87, `json.loads` 0.93, `pickle.dumps` 0.94, the small collections 0.95, `lru_cache` 0.98.
+- What a dict asks for when it grows is three pieces, each with a time of its own (`dictGrowth`): counted as one, the program stopped at some limits of memory in place of `MemoryError` (`tests/conformance/memory_calls`).
+- Tried and left: adding a key in place to arrays that others have, which look at their own part only. As fast, and not one byte better; but what a value is would have changed under those who hold it.
+- What is left there: keys of 1 to 3 names in plain dicts (4 MB on Odoo's server), room not filled in the arrays (5 MB).
+
+## The order of finalizers (26 December), what it costs
+`VM/Order.lean`; the reasons are in [runtime.md](runtime.md). Nothing without at least two objects with a finalizer among the garbage. 200,000 instances with `__del__` in cycles: 0.4 s for 0.29. **A cycle with few finalizers and very many other objects**, such as an asyncio loop dropped with 100,000 calls waiting: 1.6 µs a call for 1.1. The search notes what everything leads to that the owners lead to. The remedy, not written: walk from each owner to the next ones and note only these, and take the way of today when that visits too much.
+
+## Known, and left (26 December)
+- `contextvars.copy_context()` copies the variables: `v.set(i)` and a copy take 0.6 µs up to 160 variables, 16 at 10,240 (CPython: 0.3, a tree that both share).
+- `del b[:1]` on a bytearray moves the rest: 64,000 times on 64,000 bytes, 29 ms (CPython: 2). An array of bytes of Lean cannot begin later; 75 places read a bytearray.
+- A `bytes` given to C is copied once (`Capi`): 0.38 s for 500 MB. gevent's `test_sendall_timeout` fails for this.
+
+
 ## In order
 
 | | Subject | Expected gain | Work | Risk |
@@ -114,7 +159,7 @@ What is left there: the tree of the functions that ran (19 MB), the bytes that w
 | 9 | Generators | at most their share of Odoo, 4 to 5 % | medium | medium |
 | 10 | Numbers: `fractions`, subclasses of `int` and `float` | `math` test_sumprod_stress is 8 to 12 times CPython | medium | low |
 | 11 | Collections in a program that starts | at most their share of first pages, 7 to 11 % | not studied | |
-| 12 | Instances with keys shared by the class | −30 to −35 MB, faster attributes | large | high |
+| 12 | ~~Instances with keys shared by the class~~ | done (fifth lot): 503 → 486 MB for Odoo's server | | |
 | 13 | The test of the stack: its first part in a function of its own | about 30 instructions for each call | small | low |
 | 14 | The profile: clang told what the program does | done: 0.88 of the time; to be made again before each version | 10 minutes | low |
 
@@ -206,8 +251,8 @@ Compiled code: 64 lists of codes, one for each decoded body, of which 45 never f
 1. **Each body keeps only the codes that it refers to**, not the list of its whole module (`Tree.decode`, `codeAt`): −64 MB on a server that was restarted, −42 when everything has just been compiled. No change of speed. First thing to do.
 2. **Names and short texts shared by all code** when it is decoded: done, the texts in pull request 3, their nodes in the fourth lot.
 3. **Source text**: packed, 38 → 16 MB (fourth lot).
-4. **Instances with keys that belong to the class**, an array of values instead of a dict: −30 to −35 MB and faster to make and read. Large: attributes, `__dict__`, collector, C API.
-5. **Dicts with keys and values in one array**, no object for each entry: −20 MB, and −13 for the nodes of keys (nearly free after 2).
+4. **Instances with keys that belong to the class**: done, fifth lot.
+5. **Dicts without an object for each entry**: done, fifth lot.
 6. **Views of sleeping objects given back sooner**: done in `a0f324c`. `sweepSleepers` goes through the table of these views, not through the heap, at each full collection, at another one when a quarter of them are new, and when there are twice as many as were left the last time (20,000 at least); the table gets smaller, and free memory goes back to the system. What it brought to Odoo's server was not measured again.
 7. **Programs that go on after `MemoryError` under a limit of addresses** (`tests/packages/limit.py`, 60 cases): 47 on `c38151e`, 41 on `69fc463`, and no segmentation fault any more, where 11 of the 19 bad ones were. The 13 others end with `INTERNAL PANIC: out of memory`, or `lxml` with an `XMLSyntaxError`: `numpy` 100000/20 and 300000/20, `lxml` 20000/20 and 100000/20, `pillow` 100000/50 and 300000/50, `pandas` 20000/20, 100000/20, 300000/20 and 300000/50, `psycopg2` 300000/20, /50 and /100 (objects alive / MB left). The cases that fail change a little from run to run. Where a stack was read, all that was kept aside (`keepAside`) had been used up by a program that catches the exception and frees nothing: the search of a collection has no room, and the next allocation, whatever it is, ends the process. Tried: raising the exception again at each statement until a part is back, 53 cases in place of 52 on the same binary, not kept. To look at: room for that search kept apart from the rest. Beside it, the addresses that a million objects of C need: `test_capi.test_misc`'s `test_trashcan_python_class2` passes under 1,150 MB on `5c54401`, 1,280 on `c9c3b39`, 1,320 on `e30da26`, and CPython asks for about 500; the same objects without C did not change (549 MB). Below, it ends in `MyList_new` of `_testcapi`, which does not look at what `tp_new` gave (CPython 3.12.16 ends there too, under 300 and 400 MB).
 

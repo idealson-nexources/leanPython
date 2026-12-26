@@ -115,20 +115,6 @@ here:    False <class 'PyCapsule'>
 
 `_socket.CAPI`, `_curses._C_API` and `datetime.datetime_CAPI` are there from the start, and get what C code asks for when the C API starts (`capsules`, `Mod.lean`; `offer`, `Capi/Capsule.lean`). `unicodedata._ucnhash_CAPI` has only its name: `PyCapsule_Import` refuses it. `pyexpat.expat_CAPI` is absent: it is a table of the functions of the expat library, and the parser here is written in Lean. In CPython only `_elementtree` uses it; an extension of someone else that asks for it (`PyCapsule_Import("pyexpat.expat_CAPI", 0)`, `PyExpat_CAPSULE_NAME` of `pyexpat.h`) gets an `AttributeError` when it is imported. The other names and constants of the modules in C were compared with CPython's on Linux (Ubuntu 24.04) on 25 December 2026: none is missing.
 
-### 1.7 The bytes of `lzma` from preset 4 on
-
-```python
-import lzma
-print(len(lzma.compress(b"".join(b"line %d of a text, with words\n" % (i * 7919 % 1000) for i in range(3000)))))
-```
-
-```text
-CPython: 1268
-here:    1348
-```
-
-What is written is valid and reads back, but for the presets 4 to 9 (6 is the one that a program gets when it names none) it is not what liblzma writes, and a little longer. The search for matches is that of its fast mode for every preset (`Enc`, `Lzma.lean`); the normal mode (`lzma_encoder_optimum_normal.c`: prices of the symbols, the cheapest way through the next 4096 bytes) and its trees (`bt4`) are to be ported. The presets 0 to 3 give the same bytes, `bz2` too, and `zlib` whatever its options (`tests/conformance/deflate_bytes.py`).
-
 ## 2. Extensions in C
 
 | Subject | What happens | Where |

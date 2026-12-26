@@ -1,0 +1,22 @@
+151c151
+< L | random.sample(X,1) => list [8] ['len', 'iter', 'len']
+---
+> L | random.sample(X,1) => list [7] ['len', 'iter', 'len']
+381,382c381,382
+< L0 | random.choice(X) => int 8 ['len', 'len', 'get']
+< L0 | random.sample(X,1) => list [8] ['len', 'iter', 'len']
+---
+> L0 | random.choice(X) => int 7 ['len', 'len', 'get']
+> L0 | random.sample(X,1) => list [7] ['len', 'iter', 'len']
+1527c1527
+< St | ast.literal_eval(X) => ValueError malformed node or string on line 1: <ast.Name object at 0x7fa80ce9e8d0> []
+---
+> St | ast.literal_eval(X) => ValueError malformed node or string on line 1: <ast.Name object at 0x36b3b833960> []
+1536c1536
+< St | random.choice(X) => str 'b' ['len', 'len']
+---
+> St | random.choice(X) => str 'a' ['len', 'len']
+1580c1580
+< St | socket.gethostbyname(X) => gaierror [Errno -2] Name or service not known ['len', 'len']
+---
+> St | socket.gethostbyname(X) => gaierror [Errno -2] Name or service not known []

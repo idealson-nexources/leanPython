@@ -1,0 +1,12 @@
+celery==5.7.0 | 120 | 7 exit 2, 21 failed, 4354 passed, 78 skipped, 2 xfailed | 7 exit 2, 21 failed, 4354 passed, 78 skipped, 2 xfailed | 0 | 0 | 236 s
+trio==0.35.0 | 52 | 2 exit 2, 7 failed, 781 passed, 70 skipped, 2 xfailed | 2 exit 2, 7 failed, 781 passed, 70 skipped, 2 xfailed | 0 | 0 | 40 s
+jinja2==3.1.6 | 22 | 909 passed | 909 passed | 0 | 0 | 16 s
+mypy==2.5.0 | 43 | 3 exit 2, 6 failed, 12381 passed, 364 skipped, 10 xfailed | 3 exit 2, 7 failed, 12380 passed, 364 skipped, 10 xfailed | 1 | 0 | 2301 s
+django==6.1.4 | 208 | 19 error, 15 failed, 18211 passed, 1525 skipped, 8 xfailed, 1 xpassed | 19 error, 15 failed, 18211 passed, 1525 skipped, 8 xfailed, 1 xpassed | 0 | 0 | 416 s
+sphinx==9.1.1 | 144 | 2 failed, 2391 passed, 35 skipped | 5 failed, 2388 passed, 35 skipped | 3 | 0 | 312 s
+sympy==1.14.0 | 108 | 2 failed, 4197 passed, 161 skipped, 28 xfailed | 2 failed, 4197 passed, 161 skipped, 28 xfailed | 0 | 0 | 844 s
+dulwich==1.2.22 | 123 | 42 failed, 4194 passed, 203 skipped, 1 xfailed | 42 failed, 4194 passed, 203 skipped, 1 xfailed | 0 | 0 | 186 s
+sqlalchemy==2.1.10 | 227 | 3 crash -11, 73 error, 2 exit 2, 13 failed, 28034 passed, 1077 skipped | 4 crash -11, 84 error, 2 exit 2, 69 failed, 27966 passed, 1077 skipped | 1 | 67 | 620 s
+pylint==4.2.1 | 59 | 4 error, 1 exit 2, 19 failed, 1838 passed, 278 skipped, 1 xfailed | 4 error, 1 exit 2, 4 failed, 1853 passed, 285 skipped, 1 xfailed | 26 | 0 | 534 s
+pygments==2.21.1 | 36 | 1 exit 2, 3840 passed, 610 skipped | 1 exit 2, 3840 passed, 610 skipped | 0 | 0 | 38 s
+aiohttp==3.14.5 | 79 | 1 error, 19 failed, 4711 passed, 528 skipped, 3 xfailed | 1 error, 19 failed, 4711 passed, 528 skipped, 3 xfailed | 0 | 0 | 192 s
