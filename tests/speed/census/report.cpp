@@ -219,6 +219,19 @@ static void texts() {
   puts("\nTEXTS, by what refers to them; on the right, those that another block holds already"); int n = 0;
   for (auto &x : sorted(t, 1)) if (n++ < 12) printf("%9.2f MB %8lu, again %8.2f MB %8lu  %s\n", mb(x.second[1]), x.second[0], mb(x.second[3]), x.second[2], x.first.c_str());
 }
+/// The texts that several blocks hold: which ones, and through what.
+static void repeated() {
+  map<string, Row> t; map<string, Row> by; int str = type("Str"), key = type("KStr");
+  for (size_t i = 0; i < blocks.size(); i++) if ((kind[i] == str || kind[i] == key) && from[i] != NONE && group[i] != CODE) {
+    auto &x = t[text(blocks[i].at)]; x[0]++; if (x[0] == 1) continue; x[1] += blocks[i].size;
+    string way; uint32_t j = from[i]; for (int d = 0; d < 6 && j != NONE; d++, j = from[j]) way += (d ? " <- " : "") + types[kind[j]].name;
+    auto &y = by[way]; y[0]++; y[1] += blocks[i].size;
+  }
+  puts("\nTEXTS HELD SEVERAL TIMES outside of code: number, bytes of all but the first"); int n = 0;
+  for (auto &x : sorted(t, 1)) if (n++ < 30) { string s = x.first.substr(0, 90); for (char &c : s) if (c < 32) c = '.'; printf("%9.2f MB %8lu  %lu bytes  %s\n", mb(x.second[1]), x.second[0], x.first.size(), s.c_str()); }
+  puts("through:"); n = 0;
+  for (auto &x : sorted(by, 1)) if (n++ < 16) printf("%9.2f MB %8lu  %s\n", mb(x.second[1]), x.second[0], x.first.c_str());
+}
 static void dicts() {
   puts("\nDICTS       number  entries      arrays, not filled         tables");
   for (string k : {"DictInst", "DictCls", "DictMod", "DictFn", "DictPlain"}) {
@@ -280,5 +293,5 @@ int main(int argc, char **argv) {
   kind.assign(blocks.size(), -1); from.assign(blocks.size(), NONE); spread();
   u64 all = 0, known = 0, pages = 0; for (size_t i = 0; i < blocks.size(); i++) { all += blocks[i].size; if (kind[i] >= 0) known += blocks[i].size; } for (auto &a : areas) pages += a[2];
   printf("%zu blocks of mimalloc, %.1f MB, of which %.1f identified; %.1f MB of room between them\n", blocks.size(), mb(all), mb(known), mb(pages - all));
-  groups(); code(); texts(); dicts(); arrays(); instances(); unknown();
+  groups(); code(); texts(); repeated(); dicts(); arrays(); instances(); unknown();
 }
