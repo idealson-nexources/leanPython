@@ -175,7 +175,7 @@ CPython: {'x': 1} ['str', 'str', 'function', 'code']
 here:    1 ['str', 'str', 'code']
 ```
 
-It follows `tp_traverse` (`visits`, `Lib/Sysmods.lean`; `tests/conformance/gc_referents.py`), but for the `__dict__` of an instance once it was asked for, the function of a generator, and the types that `visits` does not name (`itertools`, `lru_cache`, `io`…), which show what the collector finds here, in its order. `gc.get_referrers` says which object holds the value here: a function for its defaults, where CPython names the tuple.
+It follows `tp_traverse` (`visits`, `Lib/Sysmods.lean`; `tests/conformance/gc_referents.py`, `gc_referents_library.py`), but for the `__dict__` of an instance once it was asked for, the function of a generator, and what stands in the state in Lean of `lru_cache`, `cmp_to_key`, `methodcaller`, `tee`, the iterators of `deque`, `io` and `memoryview`. `gc.get_referrers` says which object holds the value here: a function for its defaults, where CPython names the tuple.
 
 ### 3.8 Texts of errors
 
