@@ -1,0 +1,8 @@
+Lock      0 got 100 of 100, turns of the other 26, 0.28 s
+Lock    100 got 100 of 100, turns of the other 26, 0.28 s
+Lock   1000 got 100 of 100, turns of the other 26, 0.28 s
+Lock  10000 got 100 of 100, turns of the other 26, 0.29 s
+RLock      0 got 100 of 100, turns of the other 26, 0.28 s
+RLock    100 got 100 of 100, turns of the other 26, 0.28 s
+RLock   1000 got 100 of 100, turns of the other 26, 0.28 s
+RLock  10000 got 100 of 100, turns of the other 26, 0.28 s
