@@ -15,6 +15,7 @@ The 24 groups of tests are done to the end, each with one version of ours. Not d
 | `tests.txt`, `tests-run.txt`, `tests/` | Odoo's own tests: the comparison, the runs, the state of each test. `lp` is `ed43d48`; `lp2` is `7234f46` (code `1a99570`; after `strip -s`: `9cb91b21c20daca10ad8d0e92996e199595341300177e2992b11b092011a087c`) |
 | `tests-82c36f9.txt`, `evented-82c36f9.txt` | ten groups and the evented server once more, on 26 December: 4,992 of 4,994 tests alike |
 | `drive-82c36f9.txt` | `../drive.sh` on the same database (`cpy`), four runs in turn of CPython 3.12.3, `e30da26` and `82c36f9`, the first to fill the caches: processor time, memory and addresses after each phase |
+| `profile-46ead32.txt` | the server's time by function (`perf`): alone, with what the allocator does for it, and with all it calls |
 | `evented-INTERPRETER.txt` | the evented server. `lp`, the frozen version, stopped after 14,404 connections (`RecursionError`); its processes were then killed by hand, which gives the last three lines |
 | `evented-probe-lp2.txt` | what the evented process holds after 15,000 messages, then after 5,000 connections |
 | `tests/lp2/website.json.xz` | not complete: the interpreter crashed (segmentation fault) after 322 tests; `../gclimit.py` shows the cause |
