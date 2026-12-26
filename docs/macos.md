@@ -135,23 +135,26 @@ recorded from CPython on macOS and should be the same on Linux: if CPython 3.12.
 `unexplained.py` is new. On Linux too, look at what it names before anything is added to `known.txt`: a failure that has no line there is a fault until CPython, on the same machine, says otherwise.
 `main` has since changed the collector (`VM/Gc.lean`, `VM/Value.lean`); the merge has no conflict, but the two were never run together: build and run the tests once more after it.
 
-## To do on a Mac: `_PyRuntime`
-On Linux C code finds CPython's structure `_PyRuntime` (`fillRuntime`, `VM/Capi/Core.lean`). It is absent on macOS because its locks have another size there, which moves
-what follows them, and nobody measured it. Without it `tests/capi/pegen.c`, `test_peg_generator.test_c_parser` and two tests of `test_embed` fail.
-1. Measure, with the headers of Homebrew's CPython 3.12.16 (`gcc` is clang there): the offsets are the lines `rt.*` and `expr.*`, the sizes `rtSize` and `interpSize`.
+## `main` of 26 December, checked on a Mac
 
-   ```bash
-   inc=$(python3.12 -c 'import sysconfig; print(sysconfig.get_path("include"))')
-   python3 tools/capi_data.py "$inc" "$inc" | grep -E '^abbrev (rt|expr)\.|^abbrev (rtSize|interpSize) '
-   ```
+`b780162` was built and run on a Mac, five lots after the last check. What was found:
 
-2. `tools/capi_data.py` writes `VM/Capi/Data.lean`, for both systems: put the numbers of macOS there as a table, and print each `rt.*` and `rtSize` that differs as
-   `Ffi.plat linux mac` (`Data.lean` then imports `LeanPython.VM.Ffi`). Give `_PyRuntime` its room in the text `mac` too, as one more group: `(["_PyRuntime"], size, 0, 16)`.
-   `interpRoom` (`Core.lean`) must stay larger than `interpSize`.
-3. In `Core.lean`: the two `%:ifdef __APPLE__` of `runtimeP` and `inRuntimePrim`, `if Ffi.isMac` in `writePre`, `if !Ffi.isMac` before `fillRuntime`.
-4. Check: `tests/capi/run.sh python3.12 pegen`, `./test_cpython.sh test_peg_generator.test_c_parser` (it is skipped unless `Tools`, `Parser` and `Python` of CPython's sources
-   stand beside the library of the run, in `.lake/cpython-tests`), `test_embed`. Then take the line `macOS: the structure …` out of `tests/cpython/known.txt` and `tests/final/limits.py`,
-   and what the README says of it.
+- **A write in freed memory, on Linux too.** When `PyType_FromSpec` or its kind cannot make a type, `dropType` (`VM/Capi/TypeApi.lean`) freed the block of the type and then its
+  `mro`, whose first item is the type itself: its references were counted in a block that was given back. macOS takes the page away, and `tests/capi/test_faults.py` stopped with a
+  segmentation fault, 9 times of 12; Linux says nothing. The type now leaves its `mro` first.
+- **`_PyRuntime`** is there. Its locks have another size than on Linux and move what follows them: `tools/capi_data.py` has both numbers (`LOCKED`), and measures again those of the
+  system where it runs.
+- **A program that embeds the interpreter** and gives no path looked for `python3` in `PATH`, and could take another Python for itself. macOS tells a program its path
+  (`_NSGetExecutablePath`), and CPython does not search then: `test_embed.test_init_setpath` and `test_init_setpythonhome`.
+- `tests/capi/test_hasslot.py` never ended, with CPython either: a signal each millisecond ends each wait for the GIL (5 ms) before its time on macOS, so the main thread never asks
+  for it. One signal each 20 ms there.
+- Outputs of macOS: `docs_signatures` and `library_copies` name functions of Linux; `fork_warnings` needs none of its own any more.
+
+Then, on this Mac: `tests/capi` 49 of 49 (`faults` 40 times more), conformance 204 of 204, also with `LEANPYTHON_GCCHECK=1`, 7 more for Linux only; `lake test`, the checks of the source,
+`tests/embed.sh`, leanSpec's scripts and its own tests (2,792 pass, 29 want the native prover), nine of the ten packages of `tests/packages/pip.sh`
+(no PostgreSQL server for `psycopg2`). CPython's suite: 41,922 tests, 56 fail,
+each with its reason; it was run before the correction of the path of a program that embeds. With CPython's sources beside: `test_peg_generator` passes, 3 of the 71 tests of `test_embed` fail,
+as on Linux. To run the suite in the background, give SIGINT its default action first.
 
 ## Differences left
 
