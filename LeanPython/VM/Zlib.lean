@@ -15,6 +15,14 @@ def codeOrder : Array Nat := #[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]
 private opaque adlerPrim (s : @& ByteArray) (v : UInt32) : UInt32
 @[noinline] def adler32 (s : @& ByteArray) (v : UInt32) : UInt32 := adlerPrim s v
 
+theorem inside {n : Nat} {i : USize} (h : i < n.toUSize) : i.toNat < n := Nat.lt_of_lt_of_le (USize.lt_iff_toNat_lt.mp h) (Nat.mod_le ..)
+-- Reads and writes with places that are machine words, tried against the size like the others: 0 outside, and nothing written.
+@[inline] def byteU (b : @& ByteArray) (i : USize) : UInt8 := if h : i < b.size.toUSize then b.uget i (inside h) else 0
+@[inline] def get32 (a : @& Array UInt32) (i : USize) : UInt32 := if h : i < a.size.toUSize then a.uget i (inside h) else 0
+@[inline] def getU (a : @& Array Nat) (i : USize) : USize := if h : i < a.size.toUSize then (a.uget i (inside h)).toUSize else 0
+@[inline] def set32 (a : Array UInt32) (i : USize) (v : UInt32) : Array UInt32 := if h : i < a.size.toUSize then a.uset i v (inside h) else a
+@[inline] def setU (a : Array Nat) (i v : USize) : Array Nat := if h : i < a.size.toUSize then a.uset i v.toNat (inside h) else a
+
 def crcTab : Array UInt32 := (Array.range 256).map fun n =>
   (List.range 8).foldl (fun (c : UInt32) _ => if c &&& 1 == 1 then (0xEDB88320 : UInt32) ^^^ (c >>> 1) else c >>> 1) n.toUInt32
 @[extern c inline "({ static uint32_t t_[8][256]; static _Atomic int made_; const uint8_t* p_ = lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#1); uint32_t c_ = ~#2; \
@@ -532,25 +540,37 @@ structure Search where
   deriving Inhabited
 
 /-- `longest_match`, from the place `c`: `length * 65536 + place`. The window ends with the text, so nothing is matched after it. -/
-partial def longest (win : ByteArray) (prev : Array Nat) (mask limit nice i c k best at_ : Nat) : Nat :=
-  if i + best ≥ win.size then best * 65536 + at_ else
-  let l := if win.get! (c + best) == win.get! (i + best) then matchLen win c i else 0
+partial def longestU (win : @& ByteArray) (prev : @& Array Nat) (mask limit nice i c k best at_ : USize) : USize :=
+  if i + best ≥ win.size.toUSize then best * 65536 + at_ else
+  let l := if byteU win (c + best) == byteU win (i + best) then matchLenPrim win c i else 0
   if l > best && l ≥ nice then l * 65536 + c else
-  let best' := if l > best then l else best
   let at_ := if l > best then c else at_
-  let c := prev[c &&& mask]!
-  if c ≤ limit || k ≤ 1 then best' * 65536 + at_ else longest win prev mask limit nice i c (k - 1) best' at_
+  let best := if l > best then l else best
+  let c := getU prev (c &&& mask)
+  if c ≤ limit || k ≤ 1 then best * 65536 + at_ else longestU win prev mask limit nice i c (k - 1) best at_
+@[inline] def longest (win : @& ByteArray) (prev : @& Array Nat) (mask limit nice i c k best at_ : Nat) : Nat :=
+  (longestU win prev mask.toUSize limit.toUSize nice.toUSize i.toUSize c.toUSize k.toUSize best.toUSize at_.toUSize).toNat
 
 /-- The places that begin with the same three bytes: the last one in `head`, the one before in `prev`, which grows up to the size of the window. -/
 @[inline] def setPrev (prev : Array Nat) (k v : Nat) : Array Nat :=
   if k < prev.size then prev.set! k v else if k == prev.size then prev.push v else (prev ++ Array.replicate (k - prev.size) 0).push v
 
 /-- Remember the places from `i` to `stop`. -/
-partial def insert (c : Search) (win : ByteArray) (head prev : Array Nat) (h i stop : Nat) : Array Nat × Array Nat × Nat :=
-  if i ≥ stop then (head, prev, h) else
-  let h := ((h <<< c.shift) ^^^ (win.get! (i + 2)).toNat) &&& c.hmask
-  let p := head[h]!
-  insert c win (head.set! h i) (setPrev prev (i &&& (c.wsize - 1)) p) h (i + 1) stop
+partial def insertU (win : @& ByteArray) (shift hmask mask : USize) (head prev : Array Nat) (h i stop : USize) : Array Nat × Array Nat × Nat :=
+  if i ≥ stop then (head, prev, h.toNat) else
+  let h := ((h <<< shift) ^^^ (byteU win (i + 2)).toUSize) &&& hmask
+  let p := getU head h
+  let k := i &&& mask
+  insertU win shift hmask mask (setU head h i) (if k < prev.size.toUSize then setU prev k p else setPrev prev k.toNat p.toNat) h (i + 1) stop
+@[inline] def insert (c : Search) (win : @& ByteArray) (head prev : Array Nat) (h i stop : Nat) : Array Nat × Array Nat × Nat :=
+  insertU win c.shift.toUSize c.hmask.toUSize (c.wsize - 1).toUSize head prev h.toUSize i.toUSize stop.toUSize
+
+/-- The places once the window has moved by `w`: those that went out of it are 0. -/
+partial def slideU (w : USize) (a : Array Nat) (i : USize) : Array Nat :=
+  if i < a.size.toUSize then
+    let m := getU a i
+    slideU w (setU a i (if m ≥ w then m - w else 0)) (i + 1)
+  else a
 
 /-- Why a search stopped: more text is wanted, or a block is full; then, with `lit`, its last symbol is the byte before the place, which is still to be passed. -/
 structure Found where
@@ -692,7 +712,7 @@ partial def Def.fill (d : Def) : Def :=
   let w := d.wsize
   let more := 2 * w - d.win.size
   let (d, more) := if d.i < 2 * w - 262 then (d, more) else
-    let slide (a : Array Nat) : Array Nat := a.map fun m => if m ≥ w then m - w else 0
+    let slide (a : Array Nat) : Array Nat := slideU w.toUSize a 0
     let { win, head, prev, .. } := d
     let d := { d with win := ByteArray.empty, head := #[], prev := #[] }
     ({ d with win := win.extract w win.size, head := slide head, prev := slide prev, start := d.start - w, i := d.i - w, block := d.block - w, late := min d.late (d.i - w) }, more + w)

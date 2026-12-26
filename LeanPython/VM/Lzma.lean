@@ -3,6 +3,7 @@ import LeanPython.VM.Zlib
 set_option autoImplicit false
 
 namespace LeanPython.VM.Lzma
+open Zlib (inside byteU get32 set32 getU setU)
 
 -- ============================================================
 -- Options and layout of the probabilities
@@ -552,13 +553,6 @@ structure Enc where
 
 def Opts.depthOf (o : Opts) : Nat := if o.depth != 0 then o.depth else if o.mf ≥ 0x10 then 16 + o.nice / 2 else 4 + o.nice / 4
 
-theorem inside {n : Nat} {i : USize} (h : i < n.toUSize) : i.toNat < n := Nat.lt_of_lt_of_le (USize.lt_iff_toNat_lt.mp h) (Nat.mod_le ..)
--- Reads and writes with places that are machine words, tried against the size like the others: 0 outside, and nothing written.
-@[inline] def byteU (b : @& ByteArray) (i : USize) : UInt8 := if h : i < b.size.toUSize then b.uget i (inside h) else 0
-@[inline] def get32 (a : @& Array UInt32) (i : USize) : UInt32 := if h : i < a.size.toUSize then a.uget i (inside h) else 0
-@[inline] def getU (a : @& Array Nat) (i : USize) : USize := if h : i < a.size.toUSize then (a.uget i (inside h)).toUSize else 0
-@[inline] def set32 (a : Array UInt32) (i : USize) (v : UInt32) : Array UInt32 := if h : i < a.size.toUSize then a.uset i v (inside h) else a
-@[inline] def setU (a : Array Nat) (i v : USize) : Array Nat := if h : i < a.size.toUSize then a.uset i v.toNat (inside h) else a
 /-- How far the bytes at `i` and `j` are the same, from `n` to `max`; `i` and `j` come with `n` added. -/
 partial def sameU (b : @& ByteArray) (i j n max : USize) : USize :=
   if n < max then
