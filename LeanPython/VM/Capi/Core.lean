@@ -903,14 +903,16 @@ abbrev Off.func.func_code : USize := 48
 abbrev Off.func.func_defaults : USize := 56
 abbrev Off.func.func_kwdefaults : USize := 64
 abbrev Off.func.func_closure : USize := 72
-/-- In the word of the sleeping block of a code object: it still owns its texts, which never change; of a function in Python: its two names, compared when
+abbrev Off.func.func_module : USize := 104
+abbrev Off.func.func_annotations : USize := 112
+/-- In the word of the sleeping block of a code object: it still owns its texts, which never change; of a function in Python: its names and that of its module, compared when
 it wakes. C code that calls functions in Python gives them back each time, and to fill these blocks again was most of the price of such a call. Nothing else
 is kept that way: these texts hold nothing. -/
 def codeRest : USize := (1 : USize) <<< 27
 def funcRest : USize := (1 : USize) <<< 28
 def restFields (w : USize) : List USize :=
   if w &&& codeRest != 0 then [Off.code.co_filename, Off.code.co_name, Off.code.co_qualname, Off.code.co_names]
-  else if w &&& funcRest != 0 then [Off.func.func_name, Off.func.func_qualname] else []
+  else if w &&& funcRest != 0 then [Off.func.func_name, Off.func.func_qualname, Off.func.func_module] else []
 /-- In the word of a sleeping block: it still has what C reads in it without a function (`staysFull`), and owns the object at 24, that at 32. -/
 def fullBit : USize := (1 : USize) <<< 24
 def held24 : USize := (1 : USize) <<< 25

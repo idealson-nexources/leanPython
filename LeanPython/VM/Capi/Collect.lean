@@ -42,8 +42,8 @@ private def moreOwned (v : Value) : BaseIO (List USize) := do
   | .bi _ 0 _ => return [Off.cfunc.m_self, Off.cfunc.m_module]
   | .meth _ (.bi _ k _) _ => return if k != 2 && k < 8 then [Off.cfunc.m_self, Off.cfunc.m_module] else []
   | .func _ => return [Off.func.func_globals, Off.func.func_builtins, Off.func.func_name, Off.func.func_qualname, Off.func.func_code,
-      Off.func.func_defaults, Off.func.func_kwdefaults, Off.func.func_closure]
-  | .obj c _ (.opq _) => return if isCls c cellT then [cellRef] else []
+      Off.func.func_defaults, Off.func.func_kwdefaults, Off.func.func_closure, Off.func.func_module, Off.func.func_annotations]
+  | .obj c _ (.opq _) => return if isCls c cellT then [cellRef] else if isCls c instanceMethodT then [Off.meth.im_func] else []
   | _ => return match v.prim with
     | .mview _ => [viewAt + Off.buf.obj]
     | .weak _ => [wrCallback]
