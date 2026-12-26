@@ -182,6 +182,14 @@ An example takes about 5 times CPython's time (lists of integers: 1.66 ms for 0.
 and then functions of 2 % and less. It is the ordinary price of Python code here, not a fault of one thing. Two small ones: the order of finalizers (`Order.walk`, `survived`), and the state of `random`, copied as 625 numbers at each
 `getstate` and `setstate`: 1 to 3 % each.
 
+## Where the work stopped (26 December), and what could come next
+None of these is begun. Largest for a program first.
+- `json.dumps` and a class that is made: 1.05 of what they cost before the dicts in columns (with the profile).
+- Attribute search (`mroStr`, `ownStr`, `dictStr`): about 12 % of Odoo's server. It is also the first line of hypothesis.
+- `lzma`: `Plan` in machine words. `zlib`: the tables of places in 16 bits.
+- The start: `site`, 22 M instructions of 53.
+- The order of finalizers with very many other objects (above), and the proof of `unpackText (packText s) = s`.
+
 ## In order
 
 | | Subject | Expected gain | Work | Risk |
