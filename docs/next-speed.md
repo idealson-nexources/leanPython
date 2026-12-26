@@ -196,7 +196,7 @@ None of these is begun. Largest for a program first.
 | --- | --- | --- | --- | --- |
 | 1 | ~~Memory: a body keeps only its own codes~~ | done (pull request 3): Odoo's shell on macOS 241 → 193 MB; Odoo's server on Linux to be measured | | |
 | 2 | ~~Cython methods called without a bound method~~ | done: `n.get` and `n.getparent` 0.4 to 0.45 times the instructions; views of C objects are what is left | medium | medium |
-| 3 | Records: `C(…)` with `__slots__`, `__new__`, `__init__` | 3 to 5 % of Odoo | medium | low |
+| 3 | ~~Records: `C(…)` with `__slots__`, `__new__`, `__init__`~~ | done (26 December), section 3 to 5; the frame of a call is what is left | | |
 | 4 | ~~Table of the MRO keeps the value~~ | tried on 26 December, not taken: 1.3 % of Odoo, not 4 to 5 (section 3 to 5) | | |
 | 5 | ~~Frames used again~~ | done (pull request 3): simple calls, attributes and `len` 0.69 times the instructions, −0.02 on the mean of the 64 programs on Linux | | |
 | 6 | ~~Source text, names, bytes that wait~~ | done (fourth lot): Odoo's server 560 → 493 MB | | |
@@ -270,8 +270,23 @@ Instructions of one turn (`compare.py CPYTHON BIN -c …`):
 | `raise` and `except` in a function | 2,485 | 6,196 | 2.5 |
 | `weakref.ref(o)` | 1,387 | 8,037 | 5.8 |
 
-- **Instances** (`instantiate`, `Eval.lean`): `C(a, b)` for a class with `__slots__` takes 1.3 µs against 0.2 to 0.35, with `__new__` and `__init__` 3.5 against 0.5. No fast way exists for a Python `__new__` that ends in `object.__new__(cls)`, nor for `super().__new__`. Look at the objects made with `objects.py`.
-- **Search along the MRO** (`attrOp`, table in `Value.lean`): the table holds the cell of the dict and the place of the name, and reads the value again each time. **That it keeps the value itself was written, measured and left aside** (26 December): the function went from 8.0 to 6.7 % of 8,200 samples of Odoo's server, the processor seconds of its phases did not move beyond their noise (4 %), the mean of the 64 programs stayed at 1.0000. Against that, whoever writes into the dict of a class, from Lean, from C or in the collector, would have to void the table *before* the old value goes, and one who forgets reads freed memory: too much for 1.3 %. What was learnt, counted on the whole run (108 million searches): the table answers 96 % of them, 2.9 million classes are searched after a miss; 68 of the 108 million ask a class alone (`mroStr`), 26 an instance (`ownStr`). No caller stands out (the first has 0.3 % of the samples), and within the function the reads of the line itself, of the class and of the dict of the instance are what is left. So attributes are no longer a subject of their own: what remains is to search less often, one operation at a time (section 3).
+- **Instances and the calls around them** (26 December). Instructions of one turn (a loop of 5,000 turns less one of 1,000, valgrind, without the profile):
+
+  | | CPython | before | now |
+  | --- | --- | --- | --- |
+  | `C(1, 2)`, two `__slots__` set in `__init__` | 1,652 | 5,034 | 4,555 |
+  | the same, with `__new__(cls, *a, **kw)` that calls `super().__new__(cls)` | 3,827 | 12,609 | 10,313 |
+  | `__new__` alone, with `super().__new__(cls)` | 2,367 | 11,165 | 6,735 |
+  | a metaclass whose `__call__` calls `super().__call__` | 3,080 | 13,340 | 8,781 |
+  | `not record`, whose `__bool__` calls `bool(self._ids)` | 968 | 4,848 | 2,638 |
+  | `bool(x)`; `type(x)` | 410; 363 | 3,092; 1,208 | 883; 785 |
+  | `C.x`; `C.__name__`; `C.m(1)` | 296; 415; 571 | 1,119; 1,452; 2,067 | 821; 1,079; 1,770 |
+  | `f(1)` with two defaults left out; `f(*a)` | 611; 791 | 2,156; 2,876 | 1,633; 2,254 |
+  | `o.m(k=1)` | 731 | 3,857 | 2,864 |
+
+  How: `callFuncB` takes the short way for every function that `plainCall` allows, also with stars, defaults, keywords and cells (`bindArgs` puts the arguments in their places); `instantiate` calls a Python `__new__` and `__init__` that way; `super()` with a class for its object finds the method without making a bound one (`superOfCls`); an attribute of a class is read by `fetchCls` when its metaclass has no data descriptor of that name; an instance has the room of its `__slots__` from the start (`newSlotsOf`). Nothing is kept from one call to the next, so nothing can be out of date. Odoo's server, processor seconds of the pages after the start, three runs by turns: 107.0 before, 103.4 after, which is hardly more than the noise; same memory. The 64 programs: 0.996 on the mean, at most 1.007 (`split.join`), least 0.937 (`enum`).
+  Tried and left aside: putting named arguments straight into the places of the frame, 60 lines for 3 to 7 % of such a call.
+- **Search along the MRO** (`attrOp`, table in `Value.lean`): the table holds the cell of the dict and the place of the name, and reads the value again each time. **That it keeps the value itself was written, measured and left aside** (26 December): the function went from 8.0 to 6.7 % of 8,200 samples of Odoo's server, the processor seconds of its phases did not move beyond their noise (4 %), the mean of the 64 programs stayed at 1.0000. Against that, whoever writes into the dict of a class, from Lean, from C or in the collector, would have to void the table *before* the old value goes, and one who forgets reads freed memory: too much for 1.3 %. What was learnt, counted on the whole run (101 million searches): the table answers 96 % of them, the others go through 4.3 classes each; 68 of the 101 million ask a class alone (`mroStr`), 26 an instance (`ownStr`). No caller stands out (the first has 0.3 % of the samples), and within the function the reads of the line itself, of the class and of the dict of the instance are what is left. So attributes are no longer a subject of their own: what remains is to search less often, one operation at a time (section 3).
 - **Frames** (`callFuncB`, `callFuncS`, `runBody`, `genGo` in `Eval.lean`): a call makes 5 objects, of which `Frame`, its `Cell` and its `Array` could serve the next call when nobody else holds them. Touches tracing, generators, finalizers and the order in which variables are released (`lightEnd`). Nothing begun. Agree with whoever works on the language.
 - `f(1, 2, d=3)` with `*c, **k`: 789 ns against 117.
 - **`d.get(k)` with a key that is no text** (`dictGetR`, `Ops.lean`): an `__eq__` may change the dict meanwhile, so it looks among the usual keys first (`findFast`) and then once more, in the dict of the cell, when it has to ask (`findIn`). For classes used as keys that is two searches: `copy.deepcopy` takes 1.5 % more instructions than before this correction.
