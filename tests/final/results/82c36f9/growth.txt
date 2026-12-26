@@ -1,5 +1,3 @@
-/home/user/leanPython/tests/final/growth.py:176: SyntaxWarning: invalid escape sequence '\w'
-  p.sub('',s[:9]); p.match(s,i).end() ## import re;s='\u00e9'*n;p=re.compile('\w?')
 d.popitem() ## d=dict.fromkeys(range(n))
     CPython  n=16000: 0.0013 s, 4 n: 0.0049 s
     ours     n=8000: 0.0522 s, 4 n: 0.7808 s
@@ -48,11 +46,11 @@ v.set(i); contextvars.copy_context() ## import contextvars;v=contextvars.Context
 p.sub('',s[:9]); p.match(s,i).end() ## import re;s='é'*n;p=re.compile('\w?')
     CPython  n=16000: 0.0235 s, 4 n: 0.0913 s
     ours     n=2000: 0.0373 s, 4 n: 0.6491 s
+the lines after, run apart:
 wrong line: next(r) ## import csv,io;r=csv.reader(io.StringIO('é,b StringIO('é,b
                                            ^
 SyntaxError: unterminated string literal (detected at line 1)
-Traceback (most recent call last):
-  File "/home/user/leanPython/tests/final/growth.py", line 206, in <module>
-    for op, before in ops:
-        ^^^^^^^^^^
-ValueError: not enough values to unpack (expected 2, got 1)
+r.append([i,[i]]) ## r=[[j] for j in range(n)]
+    CPython  n=16000: 0.0087 s, 4 n: 0.0255 s
+    ours     n=16000: 0.0024 s, 4 n: 0.0366 s
+27 loops, 1 grow otherwise

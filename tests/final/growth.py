@@ -173,9 +173,9 @@ l[0]+='a' ## l=['']
 s=s+'a'+'b' ## s=''
 s='%s%s'%(s[-5:],'a') ## s=''
 next(p).group() ## import re;p=re.finditer('.','\u00e9a'*n)
-p.sub('',s[:9]); p.match(s,i).end() ## import re;s='\u00e9'*n;p=re.compile('\w?')
+p.sub('',s[:9]); p.match(s,i).end() ## import re;s='\u00e9'*n;p=re.compile('\\w?')
 next(r) ## import csv;r=csv.reader(['a,b']*n)
-next(r) ## import csv,io;r=csv.reader(io.StringIO('\u00e9,b\n'*n))
+next(r) ## import csv,io;r=csv.reader(io.StringIO('\u00e9,b\\n'*n))
 c.fetchone() ## import sqlite3;c=sqlite3.connect(':memory:').execute('with recursive c(x) as (select 1 union all select x+1 from c) select x from c')
 j.scan_once('[1]',0); next(it) ## import json;j=json.JSONDecoder();it=json.JSONEncoder().iterencode(range(0) or list(range(2*n)))
 log.info('a') ## import logging,io;log=logging.getLogger('x');log.setLevel(10);log.addHandler(logging.StreamHandler(io.StringIO()))
