@@ -2475,9 +2475,15 @@ reference that the block had, and Lean ends it. This comes before the items: tho
   let key ← peek (keyAt p)
   if key != 0 then discard <| table 0 2 key p
   if (← peek (heldAt p)) != 0 then discard <| heldFreed 1
+  -- its node leaves the cell, which is still there; what C wrote last is for nobody
+  if ty == listTyP () then dropNode p
   poke (wordAt p) 0
   dropWord w
-  if ty == tupleTyP () then dropItems (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size)).toNat
+  if ty == listTyP () then
+    let its ← peek (p + Off.list.ob_item)
+    dropItems its (← peek (p + Off.var.ob_size)).toNat
+    cfree its
+  else if ty == tupleTyP () then dropItems (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size)).toNat
   else if (← peek32 (p + Off.ascii.state)) &&& 0x40 == 0 then cfree (← peek (p + Off.compact.utf8))
   -- as in `blockFree`
   poke (p + 8) 0xDDDDDDDDDDDDDDDD
@@ -2508,7 +2514,7 @@ reference that the block had, and Lean ends it. This comes before the items: tho
     cfree (p - prefixSize)
     decRef ty
     return
-  if ty == strTyP () || ty == tupleTyP () then if ← shortEnd p ty then return
+  if ty == strTyP () || ty == tupleTyP () || ty == listTyP () then if ← shortEnd p ty then return
   if fl &&& fType != 0 then typeGone
   -- an object that C++ made with `new` has no prefix, and its type says so
   let prefixed := fl &&& (fMirror ||| fPayload ||| fAttrs) != 0
@@ -2555,7 +2561,7 @@ reference that the block had, and Lean ends it. This comes before the items: tho
       | _ => dropNode p
     if fl &&& fList != 0 then
       let its ← peek (p + Off.list.ob_item)
-      if its != 0 then for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (its + i.toUSize * 8))
+      dropItems its (← peek (p + Off.var.ob_size)).toNat
       cfree its
   else if fl &&& fStr != 0 then
     let st ← peek32 (p + Off.ascii.state)
