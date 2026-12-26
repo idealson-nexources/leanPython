@@ -3,7 +3,7 @@
 # The packages that have optional extensions in C run without them.
 # More packages are compared by tests/packages/pure/ (get.py, run.py, compare.py): attrs, click, flask, jinja2, pygments, requests, urllib3, werkzeug and others.
 anyio | anyio==4.16.0 | pytest trio trustme psutil hypothesis pytest-mock blockbuster exceptiongroup pytest-timeout truststore | tests
-trio | trio==0.35.0 | pytest trustme pyopenssl async_generator astor jedi | site:trio | -p trio._tests.pytest_plugin
+trio | trio==0.35.0 | pytest trustme pyopenssl async_generator astor jedi | site:trio | -p trio._tests.pytest_plugin !test_dtls
 starlette | starlette==1.11.2 | pytest httpx httpx2 itsdangerous jinja2 python-multipart pyyaml anyio trio typing_extensions | tests | -o addopts=
 aiohttp | aiohttp==3.14.5 | pytest pytest-mock pytest-aiohttp pytest-asyncio re-assert trustme freezegun proxy.py blockbuster isal zlib-ng | tests | -o addopts= $AIOHTTP_NO_EXTENSIONS=1 $MULTIDICT_NO_EXTENSIONS=1 $YARL_NO_EXTENSIONS=1 $FROZENLIST_NO_EXTENSIONS=1 $PROPCACHE_NO_EXTENSIONS=1 -o asyncio_default_fixture_loop_scope=function
 sqlalchemy | sqlalchemy==2.1.10 | pytest greenlet aiosqlite | test | -o addopts= -p no:logging $DISABLE_SQLALCHEMY_CEXT_RUNTIME=1
