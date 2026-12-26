@@ -424,10 +424,12 @@ partial def plainList (j : Job) (r : U) (i k : Nat) (w : Out) : M Out := do
 
 /-- The items of a dict of `n`, from the entry `i` on. -/
 partial def plainDict (j : Job) (r : U) (n i k : Nat) (w : Out) : M Out := do
-  match nextEntry (← rdDict r) i with
-  | none => same (w.push 0x75)
-  | some (q, e) =>
-    let w ← plain j e.v (← plain j e.k w)
+  let d ← rdDict r
+  let q := (d.skip i.toUSize).toNat
+  if q ≥ d.size then same (w.push 0x75)
+  else
+    let v := d.valAt q.toUSize
+    let w ← plain j v (← plain j (d.keyAt q.toUSize) w)
     if k < 999 then plainDict j r n (q + 1) (k + 1) w
     else plainDict j r n (q + 1) 0 ((← same (w.push 0x75)).push 0x28)
 where

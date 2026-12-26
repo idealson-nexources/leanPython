@@ -166,7 +166,7 @@ def initFunctools : BaseIO Unit := do
     let o ← mkInst c ({ fn := a[0]!, max, typed := ← truthy a[2]!, infoT := a[3]! } : LruCache)
     if let some (.dict d) ← tryAttr a[0]! "__dict__" then
       let d ← rdDict d
-      if let .obj _ od _ := o then modDict od fun x => { d with slots := x.slots, guard := x.guard, fwd := none }
+      if d.size != 0 then if let .obj _ od _ := o then modDict od fun x => { d with slots := x.slots, guard := x.guard, fwd := none }
     return o
   reg lruT "__call__" fun a kw => do lruCall (← ld a[0]!) (a.extract 1 a.size) kw
   if let .cls r := lruT then lruClass.set r.addr

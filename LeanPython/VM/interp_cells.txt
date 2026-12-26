@@ -91,3 +91,4 @@ otherAlloc
 
 keys for the next dicts, texts alone, looked at only to compare them
 Dict.shapes
+Dict.known

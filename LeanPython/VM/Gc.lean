@@ -64,7 +64,7 @@ holds it, and a changed copy otherwise.
   keys: beyond the entries of these, which do not look there, and a text only, which leads to no cell.
 - `pushAtPrim`, `nextPrim` (`Value.lean`): a new entry in a dictionary on loan that nothing else has; they answer whether they did it. Only `push` and `setStr`, `dictSet`,
   which have the dictionary for themselves, may call them, and go on with the changed one. For the keys: as `addKeyPrim`.
-- `widenPrim` (`Value.lean`): the same values and keys, in arrays with more room.
+- `widenPrim`, `exactPrim` (`Value.lean`): the same values and keys, in arrays with more room, or with none left.
 - `copyBackPrim` (`Zlib.lean`): bytes added at the end.
 - `walkInPrim` (`Capi/Core.lean`): the size of the bytes of a bytearray, which C code changed in its mirror; their place stays.
 - `openPrim` (`Code.lean`): the arguments of a call become the variables of its frame: the rest of the array is filled with 0.

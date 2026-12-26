@@ -1444,6 +1444,7 @@ def dictUpdate (r : U) (v : Value) (onlyMap : Bool := false) : M Unit := do
         let c := (← rdDict s).copy
         return ← modDict r fun d => { c with guard := d.guard }
     discard <| allEntries s true fun e => do dictSetH r e.h e.k e.v; return true
+    Dict.shareIn r
   if let some s ← plainDict? v then return ← merge s
   if let some ks ← tryAttr v "keys" then
     for k in ← keysOf v ks do dictSetR r k (← getitem v k)

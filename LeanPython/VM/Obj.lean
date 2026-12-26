@@ -131,7 +131,9 @@ def newAttrsOf (c : U) : BaseIO U := do
 /-- An instance of the class `c` got its attributes: the next ones begin with their names. -/
 def knownAttrs (c d : U) : BaseIO Unit := do if ← moreKeys c d then keepKeys c d
 /-- Instance of a built-in class around a payload. -/
-def mkObj (c prim : Value) : BaseIO Value := return .obj c (← newAttrs) prim
+def mkObj (c prim : Value) : BaseIO Value := do
+  if let .cls r := c then return .obj c (← newAttrsOf r) prim
+  return .obj c (← newAttrs) prim
 
 /-- The dicts of the classes made here, by their addresses. -/
 initialize builtinNs : Cell (Std.HashSet USize) ← mkCell {}
