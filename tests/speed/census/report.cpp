@@ -252,8 +252,9 @@ static void dicts() {
   for (string k : {"DictInst", "DictCls", "DictMod", "DictFn", "DictPlain"}) {
     u64 n = 0, len = 0, arr = 0, empty = 0, tab = 0; int t = type(k);
     for (size_t i = 0; i < blocks.size(); i++) if (kind[i] == t) {
-      Object o = object(i); long e = number(o.word(1)), x = number(o.word(2)); n++;
-      if (e >= 0) { u64 m = object(e).word(1); len += m; arr += blocks[e].size; empty += blocks[e].size - 24 - 8 * m; }
+      Object o = object(i); if (o.tag() || o.fields() != 7) continue;
+      long e = number(o.word(1)), x = number(o.word(2)); n++;
+      if (e >= 0 && object(e).tag() == ARRAY) { u64 m = object(e).word(1); len += m; arr += blocks[e].size; empty += blocks[e].size - 24 - 8 * m; }
       if (x >= 0) tab += blocks[x].size;
     }
     printf("%-10s %7lu %8lu %8.2f MB %8.2f MB %11.2f MB\n", k.c_str(), n, len, mb(arr), mb(empty), mb(tab));
@@ -272,7 +273,8 @@ static void instances() {
     string name = "?"; if (c >= 0 && object(c).tag() == 20) { long k = number(object(c).word(1)); uint8_t *d = k >= 0 ? look(object(k).word(1)) : 0; if (d) name = text(((u64 *)d)[1]); }
     auto &x = t[name]; x[0]++; u64 s = blocks[i].size + blocks[r].size; long d = number(object(r).word(1));
     if (d >= 0) {
-      Object D = object(d); s += blocks[d].size + size(D.word(1)) + size(D.word(4)); if (number(D.word(7)) >= 0 && once.insert(number(D.word(7))).second) s += size(D.word(2)) + size(D.word(7));
+      Object D = object(d); if (long v = number(D.word(1)); v >= 0 && object(v).tag() == ARRAY) x[2] += object(v).word(1);
+      s += blocks[d].size + size(D.word(1)) + size(D.word(4)); if (number(D.word(7)) >= 0 && once.insert(number(D.word(7))).second) s += size(D.word(2)) + size(D.word(7));
     }
     x[1] += s;
   }
