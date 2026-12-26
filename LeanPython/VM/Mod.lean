@@ -274,17 +274,20 @@ def mkStructSeq (module name : String) (fields : List String) (visible : Nat) (u
       hidden := hidden.push (← match extra.prim with
         | .dict r => do pure (((← rdDict r).getStr? f).getD .none)
         | _ => pure .none)
+    if unnamed > 0 then
+      -- `statresult_new`: the times in floating point are the whole seconds when they are not given
+      for i in [0:unnamed] do if hidden[i]! matches .none then hidden := hidden.set! i xs[visible - unnamed + i]!
     return .obj t (← mkU { Dict.empty with slots := hidden }) (.tuple (xs.extract 0 visible))
   reg t "__repr__" fun a _ => recurse " while getting the repr of an object" do
     let mut out := #[]
     for (f, i) in (fields.take visible).zipIdx do
-      out := out.push s!"{if f.startsWith "$" then "?" else f}={← reprV (← get a[0]! i)}"
+      -- CPython takes the names one after the other, those without a name left aside: `st_atime` for the seventh item of `os.stat_result`
+      out := out.push s!"{if f.startsWith "$" then (named[i]?.getD "?") else f}={← reprV (← get a[0]! i)}"
     return .str s!"{if module == "builtins" then "" else module ++ "."}{name}({", ".intercalate out.toList})"
   reg t "__reduce__" fun a _ => do
     let mut d := Dict.empty
     for (f, i) in fields.zipIdx do if i ≥ visible then d := d.setStr f (← get a[0]! i)
     return .tuple #[t, .tuple #[a[0]!.prim, ← mkDict d]]
-  let _ := named
   return t
 /-- Instance of a struct sequence class with `visible` items. -/
 def structSeq (t : Value) (visible : Nat) (xs : Array Value) : BaseIO Value := do

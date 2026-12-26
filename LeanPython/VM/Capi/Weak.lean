@@ -89,7 +89,7 @@ def weakData (p : USize) : M WeakData := do
     if let .weak r := (← fromC p).prim then
       let key := (← (r.ref WeakData).get).key
       weakTab.modify fun t => t.modify key (·.filter (·.raw != r.raw))
-      (r.ref WeakData).modify ({ · with alive := false, cls := .none, prim := .unbound, callback := .none, native := 0 }) : M Unit).toBaseIO
+      (r.ref WeakData).modify ({ · with alive := false, cls := .none, prim := .unbound, callback := .none, called := false, native := 0 }) : M Unit).toBaseIO
 /-- `head` is what stands at `tp_weaklistoffset`. -/
 @[export PyLean_PyWeakref_GetWeakrefCount] def weakrefCount (head : USize) : BaseIO USize := do
   if head == 0 then return 0
@@ -107,7 +107,8 @@ initialize
     | .weak r =>
       let d ← (r.ref WeakData).get
       poke (p + wrObject) (if d.alive && d.native != 0 then d.native else noneC)
-      if !(d.callback matches .none) then poke (p + wrCallback) (← toC d.callback)
+      let f ← weakCallback d
+      if !(f matches .none) then poke (p + wrCallback) (← toC f)
       poke (p + 32) (0 - 1)
     | _ => pure ()
   moreFree.also 4 fun _ p => do decRef? (← peek (p + wrCallback))

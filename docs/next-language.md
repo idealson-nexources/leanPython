@@ -99,7 +99,7 @@ CPython: called / end
 here:    end
 ```
 
-All that a container holds is released before the first finalizer or callback runs, so the reference is gone too.
+All that a container holds is released before the first finalizer or callback runs, so the reference is gone too. The same for an object that holds the reference to itself: `x.r = weakref.ref(x, f); del x` calls `f` in CPython, not here (`weakref.finalize` is held elsewhere, and is as in CPython). A way: give each reference with a callback a guard of its own, whose key comes after that of the object when both end together; it would cost memory and time for each entry of a `WeakValueDictionary`.
 
 ### 1.6 Capsules that hold no pointer
 
@@ -178,40 +178,19 @@ here:    enable_load_extension: True
 
 CPython has it only when built with `--enable-loadable-sqlite-extensions`, as distributions do: keep it.
 
-### 3.2 Members that a class inherits instead of having them
+### 3.2 Members that a class has here and not in CPython
 
 ```python
-import io, _asyncio, types, collections, functools
-def own(c, *names): return [n for n in names if n not in vars(c)]
-print(own(super, "__repr__"), own(ValueError, "__new__"), own(UnicodeDecodeError, "start", "object"), own(_asyncio.Task, "result", "done", "__await__"), own(types.MethodType, "__eq__", "__hash__", "__repr__"), own(collections.OrderedDict, "__iter__", "__setitem__"), own(functools.partial, "__setattr__"))
-print("encoding" in dir(UnicodeError), "__format__" in vars(list), "__sizeof__" in vars(tuple))
+import ssl, types, ctypes
+print("__del__" in vars(_ssl._SSLContext), "__sizeof__" in vars(tuple), "__reduce__" in vars(types.ClassMethodDescriptorType), "__new__" in vars(type(__import__("_socket").CAPI)))
 ```
 
 ```text
-CPython: [] [] [] [] [] [] [] / False False False
-here:    [] [] [] ['result', 'done', '__await__'] [] ['__iter__', '__setitem__'] ['__setattr__'] / False False True
+CPython: False False False False
+here:    True True True True
 ```
 
-A class that nobody may call (`_thread.lock`, `_csv.reader`, `_ssl.SSLSession`…) has a `__new__` of its own here, which refuses: `inspect.signature(cls)` raises `ValueError` where CPython answers `()`. A dozen classes with a finalizer have `__del__`. The text and the signature of what a class has here by itself are those of the base in CPython (`docIn`, `Objects.lean`). Seen by programs that read `vars(cls)` (`inspect.classify_class_attrs`, `pydoc`). For a full list, compare `vars` of all classes of all modules on both.
-
-### 3.5 `__getattr__` given to the class while a property fails
-
-```python
-class C:
-    @property
-    def x(self):
-        C.__getattr__ = lambda self, name: "from __getattr__"
-        raise AttributeError("no x")
-try: print(C().x)
-except AttributeError as e: print("AttributeError", e)
-```
-
-```text
-CPython: AttributeError no x
-here:    from __getattr__
-```
-
-CPython chose the slot of the type before the property ran; `getattr?` (`Obj.lean`) and `fetchLast` (`Eval.lean`) look for `__getattr__` after.
+A class that nobody may call (`_thread.lock`, `_csv.reader`, `_ssl.SSLSession`…) has a `__new__` of its own here, which refuses: `inspect.signature(cls)` raises `ValueError` where CPython answers `()`. A dozen classes with a finalizer have `__del__`; about seven have a `__reduce__` that refuses. The text and the signature of what a class has here by itself are those of the base in CPython (`docIn`, `Objects.lean`). Seen by programs that read `vars(cls)` (`inspect.classify_class_attrs`, `pydoc`). What CPython has and the class does not need here is given to it in `Lib/Vars.lean` (methods filled by a slot, kinds of descriptors, no `__module__` for static types; `tests/conformance/class_dicts.py`).
 
 ### 3.7 The rest of the tests that name an exact object
 
@@ -415,12 +394,11 @@ What a statement of several lines makes is counted at its first line. `perf` wou
 
 - `contextvars.copy_context()` copies the variables, so that it takes a time that grows with their number (4,000 variables: 25 ms, 4 in CPython, whose tree shares its parts). A program has a few.
 - `gc.get_referents` of `functools.partial`, `deque`, `SimpleNamespace`, `types.GenericAlias` and functions does not give all that CPython gives.
-- `vars` of built-in types: 35 have a `__getattribute__` of their own here or not where CPython has one; `__buffer__` of the types of `ctypes`, `__weakref__` of exceptions, `__sizeof__` of `bytes`, `tuple` and `memoryview` differ too. No program is known that sees it other than by reading `vars`.
+- `socket.sendall` with a timeout through an extension (gevent's `test_sendall_timeout`, 0.21 s asked, 0.35 to 0.42 here): `bytes` given to C code are copied to a block of C, 0.18 s for the 500 MB of the test. The same for each big `bytes` that C code reads.
 - An error in a source given as bytes to `eval`, or for a single statement, shows its line with an end of line that CPython leaves out; bytes that are wrong and indented give `IndentationError` in CPython.
 - A `super` made for an instance or a class (`super(A, x)`, `super()`) keeps them: `__init__` called on it again with others raises `NotImplementedError`. One made for another value, or of a subclass, takes them as in CPython.
 - `hashlib.new` knows the hashes that CPython lists and all their names in OpenSSL 3, not the two others that OpenSSL answers to (`null`, `KECCAK-KMAC-128`).
 
-- To correct: `(5).to_bytes(10**29)` and `round(1, -10**29)` end the process; CPython raises `OverflowError`, and counts without end.
 
 ## 5. No longer different
 

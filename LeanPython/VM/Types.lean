@@ -102,6 +102,8 @@ def roundFloat (f : Float) (nd : Int) : Float :=
 
 def roundInt (n nd : Int) : Int :=
   if nd ≥ 0 then n else
+  -- more than twice the number, whose power need not be made
+  if (-nd).toNat ≥ n.natAbs.log2 + 2 then 0 else
     let p := 10 ^ (-nd).toNat
     let q : Int := divRound n.natAbs p * p
     if n < 0 then -q else q
@@ -143,6 +145,7 @@ def intToBytes (n : Int) (len : Nat) (big signed : Bool) : M ByteArray := do
     | .ofNat m => m.log2 < bits
     | .negSucc m => len > 0 && (m == 0 || m.log2 < bits)
   if !fits then raise "OverflowError" "int too big to convert"
+  sizeOk len
   return putNat (if n < 0 then (n + 2 ^ (8 * len)).toNat else n.toNat) len big (ByteArray.emptyWithCapacity len)
 
 def bytesToInt (b : ByteArray) (big signed : Bool) : Int :=
