@@ -191,6 +191,11 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **A lock let go is handed to the thread that has waited for 1 ms**: before, a thread that took a lock again at once kept it for ever from the others (found by the tests of celery, `tests/final/starve.py`). A Ctrl-C at the end of a `with` no longer leaves the lock taken.
 - **`time.time()` took 8.5 µs**, for the nanoseconds of today have more than 53 bits: 0.2 µs now.
 
+## 26 December: aims in order, texts and objects of C
+
+- **Texts, believed and proved**: ten functions behind positions and searches in texts say in their types what is believed of C; `strPart`, `strFind`, `startswith` and `endswith` are proved above them (`VM/Ref.lean`).
+- **Objects of built-in types in memory of C code** (static, or `PyObject_Init` in a block of `malloc`) are known by their address, and the words before them are left alone: until now they were read as ours, a wrong value without an error.
+
 ## Decisions that still hold
 
 | Decision | Reason |
