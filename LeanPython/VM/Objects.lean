@@ -926,6 +926,8 @@ def initFuncs : BaseIO Unit := do
       match f.owner with
       -- the module of C calls itself `decimal`
       | .str m => return ((← rdDict sysModules).getStr? (if m == "decimal" then "_decimal" else m)).getD .none
+      -- a static method (`str.maketrans`): `PyCFunction_GET_SELF` hides the class that it was made with
+      | .cls c => return if v matches .bi "__new__" .. then .cls c else .none
       | o => return o
     return s
   regGet mwrapT "__self__" fun v => return (← nf v).2.2.2

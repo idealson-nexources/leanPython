@@ -18,7 +18,7 @@ def static : List String := ("collections.OrderedDict _contextvars.Context _cont
   "datetime.timedelta datetime.timezone datetime.tzinfo pickle.PickleBuffer weakref.CallableProxyType weakref.ProxyType weakref.ReferenceType " ++
   "_ctypes.PyCArrayType _ctypes.PyCFuncPtrType _ctypes.PyCPointerType _ctypes.PyCSimpleType _ctypes.PyCStructType _ctypes.UnionType " ++
   "datetime.IsoCalendarDate decimal.ContextManager decimal.SignalDictMixin ossaudiodev.oss_audio_device ossaudiodev.oss_mixer_device sys.flags " ++
-  "sys.float_info sys.hash_info sys.int_info sys.thread_info sys.version_info types.GenericAlias types.SimpleNamespace types.UnionType").splitOn " "
+  "sys.float_info sys.hash_info sys.int_info sys.thread_info sys.version_info Token.MISSING types.GenericAlias types.SimpleNamespace types.UnionType").splitOn " "
 
 /-- Methods that a type has by itself, though they do what those of its base do: one slot of C stands for several names (`tp_richcompare`), or is filled with the
 function of `object`. -/

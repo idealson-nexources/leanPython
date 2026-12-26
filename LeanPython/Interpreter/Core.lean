@@ -50,9 +50,29 @@ def libPath : BaseIO (Array String) := do
 initialize libraryPath : Cell (Array String) ← mkCell #[]
 /-- What stands before it because of the way the program was started; a sub-interpreter has it too. -/
 initialize programPath : Cell (Option String) ← mkCell none
+/-- The names of `builtins` in the order in which CPython stores them: a list of them has it, and the name that is proposed after a `NameError` is
+the first of the nearest ones. -/
+def builtinNames : List String := (" ".intercalate [
+  "__name__ __doc__ __package__ __loader__ __spec__ __build_class__ __import__ abs all any ascii bin breakpoint callable chr compile delattr dir divmod",
+  "eval exec format getattr globals hasattr hash hex id input isinstance issubclass iter aiter len locals max min next anext oct ord pow print repr round",
+  "setattr sorted sum vars None Ellipsis NotImplemented False True bool memoryview bytearray bytes classmethod complex dict enumerate filter float",
+  "frozenset property int list map object range reversed set slice staticmethod str super tuple type zip __debug__ BaseException BaseExceptionGroup",
+  "Exception GeneratorExit KeyboardInterrupt SystemExit ArithmeticError AssertionError AttributeError BufferError EOFError ImportError LookupError",
+  "MemoryError NameError OSError ReferenceError RuntimeError StopAsyncIteration StopIteration SyntaxError SystemError TypeError ValueError Warning",
+  "FloatingPointError OverflowError ZeroDivisionError BytesWarning DeprecationWarning EncodingWarning FutureWarning ImportWarning",
+  "PendingDeprecationWarning ResourceWarning RuntimeWarning SyntaxWarning UnicodeWarning UserWarning BlockingIOError ChildProcessError ConnectionError",
+  "FileExistsError FileNotFoundError InterruptedError IsADirectoryError NotADirectoryError PermissionError ProcessLookupError TimeoutError",
+  "IndentationError IndexError KeyError ModuleNotFoundError NotImplementedError RecursionError UnboundLocalError UnicodeError BrokenPipeError",
+  "ConnectionAbortedError ConnectionRefusedError ConnectionResetError TabError UnicodeDecodeError UnicodeEncodeError UnicodeTranslateError ExceptionGroup",
+  "EnvironmentError IOError open"]).splitOn " "
+def orderBuiltins : BaseIO Unit := modDict builtinsD fun d =>
+  let d := d.setStr "__package__" (.str "")
+  let first := builtinNames.foldl (init := Dict.empty) fun o n => o.setStr n ((d.getStr? n).getD .none)
+  d.items.foldl (init := first) fun o (k, v) => match k with | .str n => if (first.getStr? n).isSome then o else o.setStr n v | _ => o
 /-- `sys` and the built-in names: enough to run code that imports nothing (`_init_main = 0`). -/
 def startCore (path : Array String) : M Unit := do
   reset
+  orderBuiltins
   builtinsNew.set (← rdDict builtinsD)
   libraryPath.set path
   givenTable.set none

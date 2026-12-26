@@ -94,7 +94,10 @@ def ioMe : BaseIO Nat := do return (← ioForks.get) <<< 48 + ((← ioThread.get
 
 def initIOBase : BaseIO Unit := do
   afterForkChild.modify fun old => do old; ioForks.modify (· + 1)
-  regV ioBaseT "__dict__" (← ((← dictDescr.get) ioBaseT).1)
+  -- as those of a type written in C: it has no text
+  let dict ← ((← dictDescr.get) ioBaseT).1
+  if let .desc _ d := dict then (d.ref DescData).modify ({ · with doc := .none })
+  regV ioBaseT "__dict__" dict
   let t := ioBaseT
   let un (c : Value) (n sig msg : String) : BaseIO Unit := regS c n sig fun _ _ => unsup msg
   regS t "seek" "offset, whence=, /" fun _ a => do
@@ -446,7 +449,7 @@ def initFileIO : BaseIO Unit := do
   regGet t "closed" fun v => return .bool ((← (← fileSt v).get).fd < 0)
   regGet t "closefd" fun v => return .bool (← (← fileSt v).get).closefd
   regGet t "mode" fun v => return .str (← (← fileSt v).get).mode
-  regGet t "_blksize" (fun v => return .int (← (← fileSt v).get).blksize) (some fun v x => do let n ← index x; (← fileSt v).modify ({ · with blksize := n.toNat }))
+  regGet t "_blksize" (fun v => return .int (← (← fileSt v).get).blksize) (some fun v x => do let n ← index x; (← fileSt v).modify ({ · with blksize := n.toNat })) true
   regS t "__repr__" "" fun v _ => do
     let s ← (← fileSt v).get
     if s.fd < 0 then return .str "<_io.FileIO [closed]>"
@@ -1150,9 +1153,9 @@ def initBuffered : BaseIO Unit := do
       try discard <| rawTell a[0]! catch e => if ← isExc e "Exception" then pure () else throw e
       return .none
     -- shared
-    regGet t "raw" fun v => do
+    regGet t "raw" (fun v => do
       let s ← (← payload BufSt v).get
-      return s.raw
+      return s.raw) (member := true)
     regGet t "closed" fun v => return .bool (← rawClosed (← bufSt v).2.raw)
     regGet t "name" fun v => do getattr (← bufSt v).2.raw "name"
     regGet t "mode" fun v => do getattr (← bufSt v).2.raw "mode"
@@ -1806,11 +1809,12 @@ def initTextIO : BaseIO Unit := do
     let s ← (← payload TextSt v).get
     if !s.ok && !s.detached then valueError "I/O operation on uninitialized object"
     return f s
-  g "encoding" fun s => .str s.encoding
   g "errors" fun s => .str s.errors
-  g "line_buffering" fun s => .bool s.lineBuf
-  g "write_through" fun s => .bool s.writeThrough
-  regGet t "buffer" fun v => return (← (← payload TextSt v).get).buffer
+  let m (n : String) (f : TextSt → Value) : BaseIO Unit := regGet t n (fun v => return f (← (← payload TextSt v).get)) (member := true)
+  m "encoding" fun s => if s.ok || s.detached then .str s.encoding else .none
+  m "line_buffering" fun s => .bool s.lineBuf
+  m "write_through" fun s => .bool s.writeThrough
+  regGet t "buffer" (fun v => return (← (← payload TextSt v).get).buffer) (member := true)
   regGet t "name" fun v => do getattr (← textSt v).2.buffer "name"
   regGet t "closed" fun v => do getattr (← textSt v).2.buffer "closed"
   regGet t "newlines" fun v => do

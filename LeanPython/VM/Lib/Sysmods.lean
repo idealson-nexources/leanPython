@@ -523,7 +523,7 @@ structure CTok where
   old : Value
   used : Bool := false
 instance : Nonempty CTok := ⟨⟨.none, .none, .none, false⟩⟩
-initialize ctxMissing : Value ← do mkObj (← mkCls "_contextvars" "_token_missing") .unbound
+initialize ctxMissing : Value ← do mkObj (← mkCls "Token" "MISSING") .unbound
 
 def ctxData (v : Value) : M (Cell Ctx) := do
   if !isCls (typeOf v) contextT then typeError "an instance of Context was expected"
