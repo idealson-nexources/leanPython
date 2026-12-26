@@ -4181,6 +4181,8 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
     -- nobody else has the list while it is filled
     if isCls c listT then return ← mkList (← toArr args[0]!)
     if isCls c boolT then return .ofBool (← truthy args[0]!)
+    -- what its `__new__` does (`initWeak`); its `__init__` has nothing to do then
+    if isCls c weakT then return ← mkWeak c args[0]! .none 1
   -- `list()`, `dict()`, `set()`, as factories above all
   if args.isEmpty && kw.isEmpty then
     if isCls c listT then return ← mkList #[]
@@ -4296,7 +4298,7 @@ where
       held f
       held f'
       return r
-    | some g => recurse " while calling a Python object" (callKw g (#[f] ++ args) kw)
+    | some g => recurse " while calling a Python object" (callKw g (consArr f args) kw)
     | none =>
       -- a module that holds what has its name
       if let .module d := f then if let some (.str n) := (← rdDict d).getStr? "__name__" then

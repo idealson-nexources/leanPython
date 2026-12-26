@@ -1378,6 +1378,14 @@ partial def hashItems (a : @& Array Value) (i : Nat) (acc : UInt64) : M UInt64 :
     | .int n => hashItems a (i + 1) (tupleStep acc (hashInt n))
     | v => hashItems a (i + 1) (tupleStep acc (← hashV v))
   else return tupleEnd acc a.size
+/-- `weakref.__hash__`: the hash of the object, asked once and kept in `WeakData.hash`, as it must not change; it outlives the object. -/
+partial def hashWeak (w : U) : M UInt64 := do
+  let d ← (w.ref WeakData).get
+  if let some h := d.hash then return h
+  let some x ← weakGet d | typeError "weak object has gone away"
+  let h ← hashV x
+  (w.ref WeakData).modify ({ · with hash := some h })
+  return h
 partial def hashV (v : @& Value) : M UInt64 := do
   match v with
   | .str s => return hashStr s
@@ -1410,7 +1418,9 @@ partial def hashV (v : @& Value) : M UInt64 := do
     hashV (.tuple #[.int n, if n == 0 then .none else .int a, if n ≤ 1 then .none else .int s])
   | .obj .. | .cls _ => match ← lookupMro (← typeOfM v) "__hash__" with
     | some (.bi "__hash__" k r) =>
-      if (isCls (← rdFn r).owner objectT) then if !(v.prim matches .float _) then return ← ofId v
+      let owner := (← rdFn r).owner
+      if isCls owner objectT then if !(v.prim matches .float _) then return ← ofId v
+      if isCls owner weakT then if let .weak w := v.prim then askRoom; return ← hashWeak w
       hashBy (.bi "__hash__" k r)
     | some .none | none => typeError s!"unhashable type: '{← typeName v}'"
     | some f => hashBy f

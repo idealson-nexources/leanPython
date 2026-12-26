@@ -2333,10 +2333,9 @@ def addWeak (key : USize) (r : U) : BaseIO Unit := do
 /-- `weakref.ref(v, callback)` as an instance of `cls`; `basic` as in `WeakData`. -/
 def mkWeak (cls v callback : Value) (basic : Nat := 0) (any := false) : M Value := do
   let w ← weakOf v any
-  if basic != 0 && w.alive then
-    for r in ← weakList w.key do
-      let d ← (r.ref WeakData).get
-      if d.basic == basic then return ← weakSelf d r
+  -- those of the interpreter (3) are made each time: some have no object of their own (`ownWeak`)
+  if (basic == 1 || basic == 2) && w.alive then
+    if let some r ← held (((← weakTab.get)[w.key]?).getD #[]) 0 then return ← weakSelf (← (r.ref WeakData).get) r
   let attrs ← newAttrs
   let r ← mkU { w with self := attrs.raw, selfCls := cls, basic }
   if w.alive then addWeak w.key r
@@ -2350,6 +2349,13 @@ def mkWeak (cls v callback : Value) (basic : Nat := 0) (any := false) : M Value 
     modDict attrs ({ · with slots := #[callback] })
     (r.ref WeakData).modify ({ · with called := true })
   return .obj cls attrs (.weak r)
+where
+  /-- The shared reference, or the shared proxy, that something else than the table still holds: there is one at most, as it is given again. -/
+  held (ws : Array U) (i : Nat) : BaseIO (Option U) := do
+    if h : i < ws.size then
+      if elemRefs ws i.toUSize > 1 then if (← (ws[i].ref WeakData).get).basic == basic then return some ws[i]
+      held ws (i + 1)
+    else return none
 
 /-- A reference for the interpreter's own use, that Python code does not see; read it with `weakGet`. -/
 def ownWeak (v : Value) : M U := do
@@ -2501,8 +2507,8 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     let bd ← rdCls br
     if bd.mro.isEmpty then typeError s!"Cannot extend an incomplete type '{bd.name}'"
     if bd.final then typeError s!"type '{← if bd.native then pure bd.fullName else qname bd}' is not an acceptable base type"
-    if (bases.extract 0 i).any (isCls b ·) then typeError s!"duplicate base class {bd.name}"
-    mros := mros ++ [bd.mro.toList]
+    if i > 0 && (bases.extract 0 i).any (isCls b ·) then typeError s!"duplicate base class {bd.name}"
+    if bases.size > 1 then mros := mros ++ [bd.mro.toList]
     cd := { cd with mixed := cd.mixed || bd.mixed, hadNew := cd.hadNew || bd.hadNew, ownEq := cd.ownEq || bd.ownEq, hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasGetattr := cd.hasGetattr || bd.hasGetattr, hasSetattr := cd.hasSetattr || bd.hasSetattr
                     seqMap := (if cd.seqMap == 0 then bd.seqMap else cd.seqMap), hasDel := cd.hasDel || bd.hasDel, hasDict := cd.hasDict || bd.hasDict, hasWeak := cd.hasWeak || bd.hasWeak }
     if layout matches .unbound then
@@ -2610,10 +2616,12 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     -- from now on what the class has: no more the mapping of `__prepare__`
     | some u => (u.ref Value).set (.dict ns)
     | none => typeError s!"__classdictcell__ must be a nonlocal cell, not {← clsText (← typeOfM dictcell)}"
-  let std ← c3 (mros ++ [bases.toList])
+  -- of a class with one base: what `c3` gives, without a search (`mro_implementation`); `mros` is empty then
+  let std ← if bases.size == 1 then do pure (← rdCls bestR).mro
+    else List.toArray <$> c3 (mros ++ [bases.toList])
   match ← customMro c mcls with
   | some l => modCls r fun cd => { cd with mro := l }
-  | none => modCls r fun cd => { cd with mro := #[c] ++ std.toArray }
+  | none => modCls r fun cd => { cd with mro := #[c] ++ std }
   clsGrew
   let key ← guardKey c
   -- every class is a cycle, and takes the place of ten small objects
