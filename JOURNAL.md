@@ -211,6 +211,13 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **The reader of JSON and the packing of sources are Lean**, no C reads their bytes; the encoders of `lzma` and `zlib` count places in machine words.
 - **A program starts with 22 % fewer instructions** (67.9 M to 53.0 M in its session; here 52 M, CPython 38 to 47 M by its installation): tables written out and checked by `#guard`, or made at their first use.
 - **`count` and `split` are proved**, and each belief about the C of texts can be refuted: 24 falsified versions, all found (`tests/mutants.py`).
+- **The 25 tests of CPython's suite that failed here only** were gone through (`docs/tests-left.md`): 5 mended, 8 were the machine or the place of the suite, 1 was decided before, 11 are left with what each would take.
+  A program that embeds may choose the seed of the hashes in `PyConfig`: `libpython` starts Lean with the interpreter, no longer when it is loaded; what C calls before waits in a queue (`tests/early.py`).
+  `PyObj_FromPtr(id(text))` gives the text; a function that waits for one of its file which begins to trace has its `opcode` events.
+- **Examples of CPython's documentation, and 78,000 programs with a fault** (`tests/documentation.py`): paths in `OSError`, slices of `range`, order and members of `builtins`, places of syntax errors; 3 of the 78,000 differ still.
+  `gc.collect()` counts instances of subclasses rightly, `__code__.replace(co_firstlineno=…)` is followed by tracebacks.
+- **Decided by the owner**: texts with surrogates get a form of their own, from 29 December (`docs/tests-left.md`, 1).
+- **`5ead612` checked on a Mac** (pull request 8): static objects of extension modules were not found in Mach-O files; `tests/capi/test_guest.py` stopped half-way, on Linux too. 26 tests of 41,922 fail there.
 - **The seed of the hashes may come from `PyConfig`**: `libpython` starts Lean with the interpreter, not when it is loaded. What C may call before works on the memory of C alone, or is kept and done at the start (`tests/early.py`). `test_embed` has no failure left on Linux.
 - **`PyObj_FromPtr(id(text))` gives the text**, and `ValueError` when it is gone, where CPython reads freed memory. In that function alone: other entries of C still take no `id()` of a text.
 
