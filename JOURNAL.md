@@ -151,6 +151,9 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   Before, it was asked for when the program had used up what the limit left: refused for good, no collection any more, and `INTERNAL PANIC: out of memory` after some `MemoryError`.
   `bulky` then compares with the addresses that are left (`leeway`), not only with the memory in use. `tests/packages/limit.py`, 48 cases: 37 to 39 before, 42 and 43 after; `pandas` 300000/50 ends well without
   any `MemoryError`. `pandas` 300000/20 still ends badly: 1.6 million blocks, whose search takes 20 MB, all that the limit leaves. That it once ended by a `MemoryError` was the second one from the `except`, corrected since.
+- **A watcher in C (`PyFunction_AddWatcher`, `PyCode_AddWatcher`) was sometimes told of an end at an address that it did not know** (`tests/capi/watch`, 1 in 750). Two faults, each shown by a program, now
+  `tests/capi/told`: 633 ends of 24,000 were lost, none now. The block of an object whose end was told still slept under its key, and was taken for that of the next object at the same place (`attach` ends it now). And an object that
+  the collector found, still whole when that is told, was thought gone if something else had once had its place: `whole` looked at what else stood there. The collector says it now (`intact`, `VM/Value.lean`).
 - **A third join, 26 December**: memory of compiled code (sources kept packed, one `Nm` for each name, code read again from the bytes of the cache: Odoo's server 560 -> 493 MB after all pages, measured by its session),
   the third lot of the language (subclasses of iterators, slices with a step on millions of elements, methods of built-in types), `PySequence_Contains`. 179 files of CPython's suite as before.
 - **zlib lost the last byte** of a stored block when the output is asked for in small pieces (`decompressobj().decompress(x, 1)`; found with tornado): the byte read ahead to see the end of the stream is

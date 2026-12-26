@@ -92,15 +92,17 @@ def holdBlock (k p : USize) : BaseIO Unit := do
   poke (keyAt p) 0
   numAsleep.modify (· - 1)
   followed.modify (·.modify k ({ · with block := p }))
-/-- Keep the block that this object left, if it ended and something else may come to its place. -/
+/-- Keep the block that this object left: it ended, and something else may have come to its place. -/
 def claim (k : USize) : BaseIO Unit := do
   let some s := (← followed.get)[k]? | return
   if s.block != 0 then return
   let p ← mirrorAt s.key
   if p == 0 then return
   if !(← asleep p) then return
-  if ← stillThere s.key then return
   if !(← ofKind s.kind p) then return
+  -- What has the place of a function or of a code object, and a block with the same key, got that one after `holds` was asked for this one. The attributes
+  -- of an object, whose own block has another key, are a dict that may have taken this block as it was (`blockFor`).
+  if s.kind == .dict then if ← stillThere s.key then return
   discard <| table 0 2 s.key 0
   holdBlock k p
 def holds (p : USize) : BaseIO Bool := do
@@ -154,19 +156,16 @@ def withId (v : Value) (n : Nat) (act : BaseIO Unit) : BaseIO Unit := do
 
 /-- What has the guard of an object. -/
 def ownerOf (v : Value) : Value := match v with | .dict r => .module r | v => v
-/-- An object that the collector found to be garbage is still whole when its weak references are told. -/
+/-- An object that the collector found to be garbage is still whole when its weak references are told (`intact`). -/
 def whole (k : USize) (s : Seen) : M (Option Value) := do
   if s.block != 0 || (← followedBy.get)[s.key]? != some k then return none
   let p ← mirrorAt s.key
   if p == 0 then return none
   if !(← ofKind s.kind p) then return none
   if ← asleep p then
+    -- otherwise the cell is gone, or is one of something else, which may not have the type of this one
+    if !(← intact.get).contains k then return none
     if !(← stillThere s.key) then return none
-    -- the block that sleeps may be that of another object at the same place; the cells of dicts and of the attributes of objects have the same type
-    if s.kind != .dict then
-      for o in [0, 2, 4] do
-        let key := (s.key &&& ~~~7) + o
-        if key != s.key then if (← mirrorAt key) != 0 then return none
   let v ← fromC p
   return if (← guardKey (ownerOf v) true) == k then some v else none
 
@@ -183,7 +182,7 @@ def tellEnd (s : Seen) (v : Value) : BaseIO Unit := do
         callC f 1 p[0]!
 /-- The object with this guard has ended. -/
 def ended (k : USize) : M Unit := do
-  claim k
+  if !(← intact.get).contains k then claim k
   let some s := (← followed.get)[k]? | return
   let was ← whole k s
   forget k s
@@ -203,6 +202,11 @@ def attach (v : Value) (s : Seen) : M USize := do
   let key ← keyOf v
   -- one that ended without having been told of may have been there
   if let some old := (← followedBy.get)[key]? then claim old
+  -- or one whose end was told, and whose block still sleeps: `holds` would take it for the block of `v`, once that one is made
+  let p ← mirrorAt key
+  if p != 0 then if ← asleep p then if !(← stillThere key) then
+    discard <| table 0 2 key 0
+    endSleeper p
   let ref ← mkWeak weakT own (← fnV "ended" fun _ _ => do ended k; return .none) 3 true
   followed.modify (·.insert k { s with key, id := ← pyId v, ref })
   followedBy.modify (·.insert key k)
