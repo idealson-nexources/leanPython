@@ -181,6 +181,7 @@ where
 
 def padStr (s : String) (w : Nat) (fill : Char) (mode : Char) : String :=
   let n := w - s.length
+  if n == 0 then s else
   match mode with
   | '<' => s ++ rep fill n
   | '>' => rep fill n ++ s
@@ -199,14 +200,16 @@ def asciiText (s : String) : String :=
   s.foldl (fun a c => if c.toNat < 127 then a.push c else a ++ let n := ordC c; if n < 256 then "\\x" ++ hexPad n 2 else if n < 65536 then "\\u" ++ hexPad n 4 else "\\U" ++ hexPad n 8) ""
 def asciiV (v : Value) : M String := return asciiText (← reprV v)
 
+/-- `a ++ b`, or the one that is not empty: a text made of one other text alone is that text, as with `_PyUnicodeWriter`. -/
+@[inline] def addText (a b : String) : String := if b.isEmpty then a else if a.isEmpty then b else a ++ b
 /-- The usual conversions of strings, small integers and floats; `none` when there is anything else. `b` holds the bytes of `fmt`. -/
 partial def percentQuick (fmt : @& String) (b : @& ByteArray) (xs : @& Array Value) (i k st : Nat) (out : String) : Option String :=
-  if i ≥ b.size then (if k == xs.size then some (out ++ String.Pos.Raw.extract fmt ⟨st⟩ ⟨i⟩) else none)
+  if i ≥ b.size then (if k == xs.size then some (if st == 0 then fmt else addText out (String.Pos.Raw.extract fmt ⟨st⟩ ⟨i⟩)) else none)
   else if b.get! i != 37 then percentQuick fmt b xs (i + 1) k st out
   else if i + 1 ≥ b.size then none
   else
     let c := b.get! (i + 1)
-    let out := if st == i then out else out ++ String.Pos.Raw.extract fmt ⟨st⟩ ⟨i⟩
+    let out := if st == i then out else addText out (String.Pos.Raw.extract fmt ⟨st⟩ ⟨i⟩)
     if c == 37 then percentQuick fmt b xs (i + 2) k (i + 2) (out.push '%')
     else if c < 97 then
       -- [-0][width][.precision]
@@ -223,7 +226,8 @@ partial def percentQuick (fmt : @& String) (b : @& ByteArray) (xs : @& Array Val
       let c := b.get! i
       let pad (neg : Bool) (t : String) : String :=
         let n := (if neg then 1 else 0) + t.length
-        if left then (if neg then out.push '-' else out) ++ (t.pushn ' ' (width - n))
+        if width ≤ n && !neg then addText out t
+        else if left then (if neg then out.push '-' else out) ++ (t.pushn ' ' (width - n))
         else if zero then ((if neg then out.push '-' else out).pushn '0' (width - n)) ++ t
         else (let o := out.pushn ' ' (width - n); if neg then o.push '-' else o) ++ t
       match xs[k]? with
@@ -234,7 +238,7 @@ partial def percentQuick (fmt : @& String) (b : @& ByteArray) (xs : @& Array Val
     else match xs[k]? with
       | some (.float f) => if (c == 101 || c == 102 || c == 103) && f.isFinite then percentQuick fmt b xs (i + 2) (k + 1) (i + 2) ((if isNegF f then out.push '-' else out) ++ printf f.abs c 6) else none
       | some (.int n) => if (c == 100 || c == 115) && n.natAbs < 1000000000000000000 then percentQuick fmt b xs (i + 2) (k + 1) (i + 2) (out ++ toString n) else none
-      | some (.str s) => if c == 115 then percentQuick fmt b xs (i + 2) (k + 1) (i + 2) (out ++ s) else none
+      | some (.str s) => if c == 115 then percentQuick fmt b xs (i + 2) (k + 1) (i + 2) (addText out s) else none
       | _ => none
 
 /-- `fmt % args` on text; `bytes` formatting goes through Latin-1. -/
@@ -407,12 +411,12 @@ partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String 
     let size := sign.length + pre.length + body.length
     let pad := width - size
     if body.utf8ByteSize > 0x40000 then textRoom out (body.utf8ByteSize + pad + 8)
-    if pad == 0 then out := out ++ sign ++ pre ++ body
+    if pad == 0 then out := addText (addText (addText out sign) pre) body
     else if left then out := out ++ sign ++ pre ++ body ++ rep ' ' pad
     else if num && zero then out := out ++ sign ++ pre ++ rep '0' pad ++ body
     else out := out ++ rep ' ' pad ++ sign ++ pre ++ body
   if idx < len && !isMap then typeError s!"not all arguments converted during {if bytesMode then "bytes" else "string"} formatting"
-  return out
+  return if hasChar fmt '%' then out else fmt
 where
   bad {α : Type} (c : Char) (i : Nat) : M α :=
     valueError s!"unsupported format character '{if 31 ≤ c.toNat && c.toNat ≤ 126 then c else '?'}' (0x{natBase c.toNat 16}) at index {i}"
@@ -563,7 +567,7 @@ where
     while Nat.blt i cs.size do
       let (it, j) ← fmtNext cs i
       i := j
-      acc := acc ++ it.lit
+      acc := addText acc it.lit
       let some (name, conv, spec) := it.field | continue
       let v ← field auto name
       let v ← match conv with
@@ -573,7 +577,7 @@ where
         | some 'a' => pure (.str (← asciiV v))
         | some c => valueError s!"Unknown conversion specifier {if c.toNat > 32 && c.toNat < 127 then c.toString else "\\x" ++ String.ofList (Nat.toDigits 16 c.toNat)}"
       let spec ← if it.nested then go auto (depth - 1) spec else pure spec
-      acc := acc ++ (← formatV v spec)
+      acc := addText acc (← formatV v spec)
     return acc
 
 -- ============================================================

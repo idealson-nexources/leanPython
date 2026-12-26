@@ -115,38 +115,6 @@ here:    False <class 'PyCapsule'>
 
 `_socket.CAPI`, `_curses._C_API` and `datetime.datetime_CAPI` are there from the start, and get what C code asks for when the C API starts (`capsules`, `Mod.lean`; `offer`, `Capi/Capsule.lean`). `unicodedata._ucnhash_CAPI` has only its name: `PyCapsule_Import` refuses it. `pyexpat.expat_CAPI` is absent: it is a table of the functions of the expat library, and the parser here is written in Lean. In CPython only `_elementtree` uses it; an extension of someone else that asks for it (`PyCapsule_Import("pyexpat.expat_CAPI", 0)`, `PyExpat_CAPSULE_NAME` of `pyexpat.h`) gets an `AttributeError` when it is imported. The other names and constants of the modules in C were compared with CPython's on Linux (Ubuntu 24.04) on 25 December 2026: none is missing.
 
-### 1.9 A slice nested very deep, compared with itself
-
-```python
-s = None
-for _ in range(100000): s = slice(s)
-try: print([s] == [s])
-except RecursionError as e: print(e)
-```
-
-```text
-CPython: True
-here:    maximum recursion depth exceeded in comparison
-```
-
-CPython asks first whether two items are the same object. A slice has no address of its own here (1.10), so that `Ops.lean` goes down. In a thread, `hash` of data nested as deep raises `RecursionError` here, where CPython uses the stack of C until it crashes: nothing to correct.
-
-### 1.10 Numbers, texts, ranges and slices have no identity
-
-```python
-a = float("nan"); print(a is float("nan"))
-x = "".join(["mis", "sing"]); print(x is "".join(["mis", "sing"]))
-print(len({id(v): v for v in [float("1.5"), float("1.5")]}))
-import sys; big = 12345; print(sys.getrefcount(big) < 100)
-```
-
-```text
-CPython: False / False / 2 / True
-here:    True / True / 1 / False
-```
-
-A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.lean`). Texts and floats used as marks ("nothing given") are the case that a program can meet; 6 tests of pandas ask for it, and the tests of CPython's suite that `known.txt` marks so. [identity.md](identity.md) studies what an identity would take: the address of the object of Lean costs nothing that can be measured; not decided. Since 26 December, identity comes before speed ([priorities.md](priorities.md)): the cost is to be measured, texts and floats first.
-
 ## 2. Extensions in C
 
 | Subject | What happens | Where |
@@ -192,20 +160,19 @@ here:    True True True True
 
 A class that nobody may call (`_thread.lock`, `_csv.reader`, `_ssl.SSLSession`…) has a `__new__` of its own here, which refuses: `inspect.signature(cls)` raises `ValueError` where CPython answers `()`. A dozen classes with a finalizer have `__del__`; about seven have a `__reduce__` that refuses. The text and the signature of what a class has here by itself are those of the base in CPython (`docIn`, `Objects.lean`). Seen by programs that read `vars(cls)` (`inspect.classify_class_attrs`, `pydoc`). What CPython has and the class does not need here is given to it in `Lib/Vars.lean` (methods filled by a slot, kinds of descriptors, no `__module__` for static types; `tests/conformance/class_dicts.py`).
 
-### 3.7 The rest of the tests that name an exact object
+### 3.7 `gc.get_referents` in the order of CPython
 
 ```python
-import subprocess, sys
-p = "a = b'abc'; b = (b'abc', 1); print(a is b[0])"
-print("bytes:", subprocess.run([sys.executable, "-X", "adaptive", "-c", p], capture_output=True, text=True).stdout.strip())
+import gc, collections, functools
+print(gc.get_referents([4, 5, 6]), gc.get_referents({"a": 1, "b": 2}), gc.get_referents(collections.deque([1, 2]))[1:], gc.get_referents(functools.partial(len, 1))[1:])
 ```
 
 ```text
-CPython: bytes: True
-here:    bytes: False
+CPython: [6, 5, 4] [1, 2] [1, 2] [<built-in function len>, (1,), {}]
+here:    [4, 5, 6] ['a', 1, 'b', 2] [] []
 ```
 
-`docs/language.md`, point 4.
+What `tp_traverse` visits, type by type: lists and tuples from their end, no keys for a dict of texts, the attributes before the class; functions, generators, exceptions, bound methods and `property` differ too. Found with `dill` (`test_detect.py::test_parent` takes the first integer of a list).
 
 ### 3.8 Texts of errors
 

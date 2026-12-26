@@ -214,7 +214,7 @@ def seqIndex (a b : Value) (count : Bool) : M Value := do
     | none => typeError s!"argument of type '{← typeName a}' is not iterable"
   repeat
     let some x ← next? it | break
-    if ← if x.is b then pure true else eqv x b then
+    if ← if (← x.is b) then pure true else eqv x b then
       if !count then return .int i
       n := n + 1
     i := i + 1
@@ -295,8 +295,8 @@ def initOperator : BaseIO Unit := do
     return out ++ [
       ← one "neg" (unop .uSub), ← one "pos" (unop .uAdd), ← one "invert" (unop .invert), ← one "inv" (unop .invert), ← one "not_" fun v => return .bool !(← truthy v),
       ← one "truth" fun v => return .bool (← truthy v), ← one "abs" fun v => do call (← getattr (.module builtinsD) "abs") #[v],
-      ← one "index" fun v => return .int (← index v),
-      ← two "is_" fun a b => return .bool (a.is b), ← two "is_not" fun a b => return .bool !(a.is b),
+      ← one "index" fun v => do if v matches .int _ then return v else return .int (← index v),
+      ← two "is_" fun a b => return .bool ((← a.is b)), ← two "is_not" fun a b => return .bool !((← a.is b)),
       ← two "getitem" getitem, ← fnS "_operator" "setitem" "a, b, c, /" fun a => do setitem a[0]! a[1]! a[2]!; return .none,
       ← two "delitem" fun a b => do delitem a b; return .none,
       ← two "contains" fun a b => return .bool (← contains a b),

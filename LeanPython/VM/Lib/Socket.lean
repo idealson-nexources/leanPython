@@ -837,7 +837,7 @@ initialize do
       discard <| c "if_freenameindex" #[.i p]
       mkList out,
     ← fnS "_socket" "if_nametoindex" "oname, /" fun a => do
-      let n ← pathOf a[0]! "if_nametoindex"
+      let n ← fsPath a[0]!
       let r ← ci "if_nametoindex" #[z n.b]
       if r == 0 then oserr "no interface with this name"
       return .int r,

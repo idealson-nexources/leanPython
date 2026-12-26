@@ -30,7 +30,7 @@ def init1 (t : Value) (f : Value → Value → M Unit) : BaseIO Unit := do
       if isCls t setT || a[0]?.any (fun v => isCls (typeOf v) t) || a.size == 0 then typeError s!"{cn}() takes no keyword arguments"
       -- a subclass with its own `__new__` may take any
       let base ← lookupMro t "__new__"
-      if (← lookupMro (typeOf a[0]!) "__new__").any (fun f => base.any (·.is f)) then typeError s!"{cn}() takes no keyword arguments"
+      if let some f ← lookupMro (typeOf a[0]!) "__new__" then if let some b := base then if ← b.is f then typeError s!"{cn}() takes no keyword arguments"
     if a.size > 2 then typeError s!"{cn} expected at most 1 argument, got {a.size - 1}"
     f a[0]! (a[1]?.getD .unbound)
     return .none
@@ -111,7 +111,7 @@ def initSeqs : BaseIO Unit := do
     let put (ys : Array Value) : M Bool := do
       -- keys that are finalized now may still change the list
       if ← attending then runPending
-      let touched := !sameArr (← r.get) mark || mark.size > 0
+      let touched := !(← sameArr (← r.get) mark).1 || mark.size > 0
       r.set ys
       return touched
     let (ys, failed) ← try sortKeyed xs (dUnb a[0]! .none) rev catch e => discard <| put xs; throw e
@@ -623,7 +623,7 @@ def initText : BaseIO Unit := do
   regS bytearrayT "__reduce_ex__" "proto=0, /" fun v a => do baReduce v (← optInt a[0]! 0)
   regS bytesT "__bytes__" "" fun v _ => do anew v (.bytes (← selfB #[v.prim]))
   for t in [bytesT, tupleT] do regS t "__getitem__" "key, /" fun v a => do anew v (← getitem v.prim a[0]!)
-  regS strT "__getnewargs__" "" fun v _ => return .tuple #[v.prim]
+  regS strT "__getnewargs__" "" fun v _ => do match v.prim with | .str s => return .tuple #[.str (← newText s)] | x => return .tuple #[x]
   regS bytesT "__getnewargs__" "" fun v _ => do let b ← selfB #[v.prim]; return .tuple #[.bytes (b.extract 0 b.size)]
   regS strT "__sizeof__" "" fun v _ => do
     let .str s := v.prim | return .none

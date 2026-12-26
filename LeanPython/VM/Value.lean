@@ -331,10 +331,10 @@ private opaque revivePrim (a : USize) : BaseIO U
 /-- Reference count of an array element, the array itself included. -/
 @[noinline] def elemRefs (a : @& Array U) (i : USize) : USize := elemRefsPrim a i
 
-unsafe def bytesAddrImpl (a : ByteArray) : USize := ptrAddrUnsafe a
-@[implemented_by bytesAddrImpl] opaque bytesAddr (a : ByteArray) : USize
-unsafe def arrAddrImpl {α : Type} (a : Array α) : USize := ptrAddrUnsafe a
-@[implemented_by arrAddrImpl] opaque arrAddr {α : Type} (a : Array α) : USize
+-- Actions, as all that asks where a value stands: equal ones may stand in two places.
+@[extern c inline "((size_t)#1)"] opaque strAddr (a : @& String) : BaseIO USize
+@[extern c inline "((size_t)#1)"] opaque bytesAddr (a : @& ByteArray) : BaseIO USize
+@[extern c inline "((size_t)#2)"] opaque arrAddr {α : Type} (a : @& Array α) : BaseIO USize
 
 inductive Value where
   /-- Unassigned local slot / deleted dict entry. Never visible to Python code. -/
@@ -646,16 +646,43 @@ structure Nm where
   s : String
   h : UInt64
   deriving Inhabited
--- The names met last, by their hash: 65,536 places, which keep them. All occurrences of a name are then one text in memory, compared by its address, and one `Nm`:
--- the code of a large program names 130,000 things in 560,000 places of its modules.
-@[extern c inline "({ static lean_object* tab_[65536]; lean_object* s_ = #1; uint64_t h_ = #2; lean_object* r_ = 0; lean_object** p_ = 0; \
-  if (lean_string_size(s_) <= 65) { p_ = &tab_[(h_ ^ (h_ >> 16) ^ (h_ >> 32)) & 65535]; lean_object* o_ = *p_; \
-    if (o_ && lean_ctor_get_uint64(o_, sizeof(void*)) == h_ && lean_string_eq(lean_ctor_get(o_, 0), s_)) { lean_inc(o_); lean_dec(s_); r_ = o_; } } \
-  if (!r_) { r_ = lean_alloc_ctor(0, 1, 8); lean_ctor_set(r_, 0, s_); lean_ctor_set_uint64(r_, sizeof(void*), h_); if (p_) { lean_object* o_ = *p_; lean_inc(r_); *p_ = r_; if (o_) lean_dec(o_); } } r_; })"]
-private opaque shareNmPrim (s : String) (h : UInt64) : { n : Nm // n = ⟨s, h⟩ } := ⟨⟨s, h⟩, rfl⟩
-/-- The one object that stands for this name if it is not long. In one place only: the table is a static variable of this expression. -/
-@[noinline] def shareNm (s : String) (h : UInt64) : Nm := (shareNmPrim s h).1
+-- The interned texts, as in CPython: all names of programs, the constants made of the characters of names, and what `sys.intern` is given. Whoever asks for a
+-- text has the one object that stands for it, a `Nm`, whose text is one block. The code of a large program names 130,000 things in 560,000 places of its modules.
+-- A table of hashes and objects, half full at most. When it is, or when long texts came for 4 MB, those that nothing else refers to are let go, which no
+-- program can see, and it gets the room that the others need. Reference counts tell: 0 is an object that never ends, below 0 one that threads share.
+@[extern c inline "({ static uint64_t* tab_; static size_t cap_, num_, big_; extern void *calloc(size_t, size_t), free(void*); \
+  lean_object* s_ = #1; uint64_t h_ = #2; lean_object* r_ = 0; size_t i_ = 0; \
+  if (cap_) { i_ = (h_ ^ (h_ >> 16) ^ (h_ >> 32)) & (cap_ - 1); \
+    for (; tab_[2 * i_ + 1]; i_ = (i_ + 1) & (cap_ - 1)) if (tab_[2 * i_] == h_) { lean_object* o_ = (lean_object*)tab_[2 * i_ + 1]; if (lean_string_eq(lean_ctor_get(o_, 0), s_)) { r_ = o_; break; } } } \
+  if (r_) { lean_inc(r_); lean_dec(s_); } \
+  else if (#3) { r_ = lean_alloc_ctor(0, 1, 8); lean_ctor_set(r_, 0, lean_mk_string_unchecked(lean_string_cstr(s_), lean_string_size(s_) - 1, lean_string_len(s_))); lean_ctor_set_uint64(r_, sizeof(void*), h_); lean_dec(s_); } \
+  else { \
+    if (num_ * 2 >= cap_ || big_ > 4194304) { \
+      size_t n_ = 0; for (size_t j_ = 0; j_ < cap_; j_++) { lean_object* o_ = (lean_object*)tab_[2 * j_ + 1]; if (o_ && !(o_->m_rc == 1 && lean_ctor_get(o_, 0)->m_rc == 1)) n_++; } \
+      size_t c_ = 32768; while (c_ < 4 * n_) c_ *= 2; \
+      uint64_t* t_ = (uint64_t*)calloc(c_, 16); \
+      if (t_) { \
+        for (size_t j_ = 0; j_ < cap_; j_++) { lean_object* o_ = (lean_object*)tab_[2 * j_ + 1]; if (!o_) continue; \
+          if (o_->m_rc == 1 && lean_ctor_get(o_, 0)->m_rc == 1) { lean_dec(o_); continue; } \
+          uint64_t g_ = tab_[2 * j_]; size_t k_ = (g_ ^ (g_ >> 16) ^ (g_ >> 32)) & (c_ - 1); while (t_[2 * k_ + 1]) k_ = (k_ + 1) & (c_ - 1); \
+          t_[2 * k_] = g_; t_[2 * k_ + 1] = (uint64_t)o_; } \
+        free(tab_); tab_ = t_; cap_ = c_; num_ = n_; big_ = 0; } \
+      else if (num_ + 1 >= cap_) lean_internal_panic_out_of_memory(); \
+      i_ = (h_ ^ (h_ >> 16) ^ (h_ >> 32)) & (cap_ - 1); while (tab_[2 * i_ + 1]) i_ = (i_ + 1) & (cap_ - 1); } \
+    r_ = lean_alloc_ctor(0, 1, 8); lean_ctor_set(r_, 0, s_); lean_ctor_set_uint64(r_, sizeof(void*), h_); lean_inc(r_); \
+    tab_[2 * i_] = h_; tab_[2 * i_ + 1] = (uint64_t)r_; num_++; if (lean_string_size(s_) > 256) big_ += lean_string_size(s_); } r_; })"]
+private opaque shareNmPrim (s : String) (h : UInt64) (look : Bool) : { n : Nm // n = ⟨s, h⟩ } := ⟨⟨s, h⟩, rfl⟩
+/-- The one object that stands for this name; if `look` and there is none, a copy that the table does not have. In one place only: the table is a static
+variable of this expression. -/
+@[noinline] private def shareNm' (s : String) (h : UInt64) (look : Bool) : Nm := (shareNmPrim s h look).1
+@[inline] def shareNm (s : String) (h : UInt64) : Nm := shareNm' s h false
 def Nm.of (s : String) : Nm := shareNm s (hashStr s)
+/-- A text with its hash, as it is: for the key of a dict that is not to be interned (`f(**d)`, `json.loads`). -/
+def Nm.plain (s : String) : Nm := ⟨s, hashStr s⟩
+/-- `sys.intern`: the one text equal to this one. -/
+def interned (s : String) : String := (Nm.of s).s
+/-- Are these the characters of a name (`all_name_chars`)? Constants made of them are interned. -/
+def nameChars (s : String) : Bool := s.toUTF8.data.all fun c => (c ≥ 97 && c ≤ 122) || (c ≥ 65 && c ≤ 90) || c == 95 || (c ≥ 48 && c ≤ 57)
 instance : Coe Nm String := ⟨Nm.s⟩
 instance : Coe String Nm := ⟨Nm.of⟩
 instance : BEq Nm := ⟨fun a b => a.s == b.s⟩
@@ -670,30 +697,24 @@ def tupleSeed : UInt64 := 2870177450012600261
   let acc := acc + ((UInt64.ofNat n) ^^^ (2870177450012600261 ^^^ 3527539))
   if acc == 0xFFFFFFFFFFFFFFFF then 1546275796 else acc
 
-/- Comparisons of addresses. To the logic they are unknown functions of which one thing is known: the same address means the same value. Nothing
-can be proved from `false`: equal values may have two addresses. Each type has its own, since the rule does not hold for a type that has
-propositions or types inside: they are erased, and all have the same address. (`native_decide` would still find two answers for equal
-arguments, as with every function of this kind: it is not used, see `LeanPythonTest/Logic.lean`.) -/
-private unsafe def sameObjImpl (a b : Value) : { r : Bool // r = true → a = b } := ⟨ptrAddrUnsafe a == ptrAddrUnsafe b, lcProof⟩
-@[implemented_by sameObjImpl] private opaque sameObjPrim (a b : Value) : { r : Bool // r = true → a = b } := ⟨false, nofun⟩
-/-- The same object in memory (only used for NaNs, which have no other identity). -/
-def sameObj (a b : Value) : Bool := (sameObjPrim a b).1
-theorem eq_of_sameObj {a b : Value} (h : sameObj a b = true) : a = b := (sameObjPrim a b).2 h
-
-private unsafe def sameArrImpl (a b : Array Value) : { r : Bool // r = true → a = b } := ⟨ptrAddrUnsafe a == ptrAddrUnsafe b, lcProof⟩
-@[implemented_by sameArrImpl] private opaque sameArrPrim (a b : Array Value) : { r : Bool // r = true → a = b } := ⟨false, nofun⟩
+/- Comparisons of addresses. Each is an action, not a function: equal values may stand at two addresses, so nothing may follow from `a = b`. What the
+logic knows of an answer is the other direction: the same address means the same value. Each type has its own, since the rule does not hold for a
+type that has propositions or types inside: they are erased, and all have the same address. -/
+@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameObjPrim (a b : @& Value) : BaseIO { r : Bool // r = true → a = b } := pure ⟨false, nofun⟩
+/-- Is it the same block of memory? `Value.is` says whether it is the same object. -/
+@[inline] def sameObj (a b : @& Value) : BaseIO { r : Bool // r = true → a = b } := sameObjPrim a b
+@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameArrPrim (a b : @& Array Value) : BaseIO { r : Bool // r = true → a = b } := pure ⟨false, nofun⟩
 /-- Are these the same array in memory? -/
-def sameArr (a b : Array Value) : Bool := (sameArrPrim a b).1
-theorem eq_of_sameArr {a b : Array Value} (h : sameArr a b = true) : a = b := (sameArrPrim a b).2 h
-
-private unsafe def sameStrImpl (a b : String) : { r : Bool // r = true → a = b } := ⟨ptrAddrUnsafe a == ptrAddrUnsafe b, lcProof⟩
-@[implemented_by sameStrImpl] private opaque sameStrPrim (a b : String) : { r : Bool // r = true → a = b } := ⟨false, nofun⟩
-/-- Are these the same text in memory? See `sameObj` for what the logic knows of it. -/
-def sameStr (a b : String) : Bool := (sameStrPrim a b).1
-theorem eq_of_sameStr {a b : String} (h : sameStr a b = true) : a = b := (sameStrPrim a b).2 h
-private unsafe def sameBytesImpl (a b : ByteArray) : { r : Bool // r = true → a = b } := ⟨ptrAddrUnsafe a == ptrAddrUnsafe b, lcProof⟩
-@[implemented_by sameBytesImpl] private opaque sameBytesPrim (a b : ByteArray) : { r : Bool // r = true → a = b } := ⟨false, nofun⟩
-def sameBytes (a b : ByteArray) : Bool := (sameBytesPrim a b).1
+@[inline] def sameArr (a b : @& Array Value) : BaseIO { r : Bool // r = true → a = b } := sameArrPrim a b
+@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameStrPrim (a b : @& String) : BaseIO { r : Bool // r = true → a = b } := pure ⟨false, nofun⟩
+/-- Are these the same text in memory? -/
+@[inline] def sameStr (a b : @& String) : BaseIO { r : Bool // r = true → a = b } := sameStrPrim a b
+@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameBytesPrim (a b : @& ByteArray) : BaseIO { r : Bool // r = true → a = b } := pure ⟨false, nofun⟩
+/-- Is this very text the interned one? -/
+def isInterned (s : String) : BaseIO Bool := return (← sameStr (shareNm' s (hashStr s) true).s s).1
+@[inline] def sameBytes (a b : @& ByteArray) : BaseIO { r : Bool // r = true → a = b } := sameBytesPrim a b
+@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameCellPrim (a b : @& U) : BaseIO { r : Bool // r = true → a = b } := pure ⟨false, nofun⟩
+@[inline] def sameCell (a b : @& U) : BaseIO { r : Bool // r = true → a = b } := sameCellPrim a b
 
 /-- Key equality decidable without running Python code; `none` if user code may be needed. -/
 @[inline] def keyEqFast : Value → Value → Option Bool
@@ -702,7 +723,8 @@ def sameBytes (a b : ByteArray) : Bool := (sameBytesPrim a b).1
   | .none, .none => some true
   | .bytes a, .bytes b => some (a == b)
   | .str _, .int _ | .int _, .str _ => some false
-  | a@(.float x), b@(.float y) => some (x == y || (x.isNaN && y.isNaN && sameObj a b))
+  -- a number that is not equal to itself: only the identity tells (`eqv`)
+  | .float x, .float y => if x == y then some true else if x.isNaN && y.isNaN then Option.none else some false
   | _, _ => Option.none
 
 -- ============================================================
@@ -918,13 +940,13 @@ initialize ofClass : U ← mkU ()
 @[extern c inline "({ extern lean_object* lp_class_grew(void); lp_class_grew(); (lean_object*)#1; })"] private opaque grown (fwd : Option U) : Option U
 /-- Is this very text `s`, whose hash is `h`, the key that comes next in those that the dict began with? They are texts, all different, so it is not in the dict then. An equal
 text that is another object is not taken for it: a program may ask which one the dict has (`is`). -/
-@[noinline] def nextIs (d : @& Dict) (h : UInt64) (s : @& String) : Bool :=
+@[noinline] def nextIs (d : @& Dict) (h : UInt64) (s : @& String) : BaseIO Bool := do
   let n := d.vals.size
   if _ : n < d.ks.size then
     match d.ks[n] with
-    | .str t => sameStr t s && d.hashAt n.toUSize == h
-    | _ => false
-  else false
+    | .str t => if (← sameStr t s).1 then return d.hashAt n.toUSize == h else return false
+    | _ => return false
+  else return false
 /-- `a.push x`. The array grows by half at the sizes 4, 6, 9, 14, 21, 32 and 48, where `Array.push` would double its room: most dicts stay small, and get nothing more once
 they are made. -/
 @[inline] private def pushTight (a : Array Value) (x : Value) : Array Value :=
@@ -936,8 +958,8 @@ where
   let ⟨vs, tab, live, sl, fw, g, ks⟩ := d
   let fw := if fw.isSome then grown fw else fw
   ⟨vs.push v, tab, live + 1, sl, fw, g, ks⟩
-/-- `push` for a key that is not the next one of another dict. -/
-@[noinline] private def pushNew (d : Dict) (h : UInt64) (k v : Value) : Dict :=
+/-- Append a key known to be absent. Whoever has found that it is the next one of another dict (`nextIs`) says `fill`. -/
+@[noinline] def push (d : Dict) (h : UInt64) (k v : Value) : Dict :=
   let w := d.width
   let n := d.vals.size
   -- at most half of the slots are taken
@@ -946,12 +968,6 @@ where
   let fw := if fw.isSome then grown fw else fw
   let tab := addHashPrim tab vs h vs.usize
   ⟨pushTight vs v, tab, live + 1, sl, fw, g, pushTight ks k⟩
-/-- Append a key known to be absent. -/
-def push (d : Dict) (h : UInt64) (k v : Value) : Dict :=
-  if d.begun then match k with
-    | .str s => if d.nextIs h s then d.fill v else pushNew d h k v
-    | _ => pushNew d h k v
-  else pushNew d h k v
 /-- The same dict without the keys that it began with and has not. -/
 def own (d : Dict) : Dict := if d.begun then rebuild d else d
 /-- `push` for C code: the dict gets this very key, not an equal one that it began with, since C may give up its reference and go on with the address. -/
@@ -1036,10 +1052,13 @@ where
   | Option.none => Option.none
 
 def setStr (d : Dict) (n : Nm) (v : Value) : Dict :=
-  if d.nextIs n.h n.s then d.fill v else
   match d.findStr n.h n.s with
   | some i => d.setAt i v
   | Option.none => d.push n.h (.str n.s) v
+
+/-- `setStr` for a dict that may have begun with the keys of another one. -/
+def putStr (d : Dict) (n : Nm) (v : Value) : BaseIO Dict := do
+  if ← d.nextIs n.h n.s then return d.fill v else return d.setStr n v
 
 def eraseStr (d : Dict) (n : Nm) : Dict :=
   match d.findStr n.h n.s with
@@ -1076,7 +1095,7 @@ def begin (h : UInt64) (n : Nat) : BaseIO Dict := do
 /-- `d` was begun with `h` and `n`, and is complete: the next one has its keys. -/
 def finish (d : Dict) (h : UInt64) (n : Nat) : BaseIO Unit := do
   let i := shapeAt h n
-  if !sameArr d.ks (← shapes.get)[i]!.ks && d.common then shapes.modify (·.set! i d.keysOnly)
+  if !(← sameArr d.ks (← shapes.get)[i]!.ks).1 && d.common then shapes.modify (·.set! i d.keysOnly)
 
 /-- A place in `known`, made of the hashes of the entries. -/
 @[noinline] private def sum (d : @& Dict) : Nat := go 0 d.vals.size.toUInt64
@@ -1085,14 +1104,14 @@ where
     if i < d.vals.size then go (i + 1) ((r ^^^ d.hashAt i.toUSize) * 0x9E3779B97F4A7C15) else (r >>> 54).toNat
   termination_by d.vals.size - i
 /-- Does `t` begin with the keys of `d`, these very texts, in the same order? -/
-@[noinline] private def same (d t : @& Dict) : Bool := d.width == t.width && d.vals.size ≤ t.ks.size && go 0
+@[noinline] private def same (d t : @& Dict) : BaseIO Bool := if d.width == t.width && d.vals.size ≤ t.ks.size then go 0 else return false
 where
-  go (i : Nat) : Bool :=
+  go (i : Nat) : BaseIO Bool := do
     if i < d.vals.size then
       match d.ks[i]!, t.ks[i]! with
-      | .str a, .str b => sameStr a b && go (i + 1)
-      | _, _ => false
-    else true
+      | .str a, .str b => if (← sameStr a b).1 then go (i + 1) else return false
+      | _, _ => return false
+    else return true
   termination_by d.vals.size - i
 /-- Keys that dicts have, by their hashes: for those that got theirs from another dict (`dictUpdate`) or left those of the class (`putAttr`).
 What is kept, when it is true and what ends it: as for `shapes`; `same` compares all the keys before they are taken. -/
@@ -1103,8 +1122,8 @@ private def share (d : Dict) : BaseIO Dict := do
   if !d.common then return d
   let i := d.sum
   let t := (← known.get)[i]!
-  if sameArr d.ks t.ks then return d
-  if d.same t then return { d with tab := t.tab, ks := t.ks }
+  if (← sameArr d.ks t.ks).1 then return d
+  if ← d.same t then return { d with tab := t.tab, ks := t.ks }
   known.modify (·.set! i d.keysOnly)
   return d
 /-- 4 entries at least and 30 at most, in a plain dict that has not the keys of another one. -/
@@ -1126,12 +1145,12 @@ initialize eqHook : Cell (Value → Value → M Bool) ← mkCell fun _ _ => retu
 
 namespace Dict
 /-- Position of this very key, with hash `h`. -/
-partial def placeOf (d : Dict) (h : UInt64) (k : Value) : Option Nat := go (d.seek h nowhere)
+partial def placeOf (d : Dict) (h : UInt64) (k : Value) : BaseIO (Option Nat) := go (d.seek h nowhere)
 where
-  go (i : USize) : Option Nat :=
-    if i == nowhere then Option.none else
+  go (i : USize) : BaseIO (Option Nat) := do
+    if i == nowhere then return Option.none
     let p := (entryPrim d i).toNat
-    if sameObj (d.keyAt p.toUSize) k then some p else go (d.seek h i)
+    if (← sameObj (d.keyAt p.toUSize) k).1 then return some p else go (d.seek h i)
 
 /-- Position of the key `k` in the dict of a cell. As in CPython, the search starts again when the `__eq__` of a key changed the dict under it. -/
 partial def findIn (r : U) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Option Nat) := do
@@ -1149,13 +1168,13 @@ where
     | Option.none =>
       let same ← eq ek k
       let now ← (r.ref Dict).get
-      let there := now.width == d.width && p < now.size && (d.width == 0 || (entryPrim now i).toNat == p) && sameObj (now.keyAt p.toUSize) ek
+      let there ← if now.width == d.width && p < now.size && (d.width == 0 || (entryPrim now i).toNat == p) then (·.1) <$> sameObj (now.keyAt p.toUSize) ek else pure false
       if !there then if now.slots.isEmpty then findIn r h k eq else moved now ek same
       else if same then return some p
       else go now (now.seek h i)
   /-- The same, for an `OrderedDict`: a key put elsewhere meanwhile (`move_to_end`) has not left the table of CPython, which goes on. -/
   moved (now : Dict) (ek : Value) (same : Bool) : M (Option Nat) := do
-    match now.placeOf h ek with
+    match ← now.placeOf h ek with
     | Option.none => findIn r h k eq
     | some p => if same then return some p else past now (now.seek h nowhere) #[ek]
   /-- Search that leaves aside the keys compared already. -/
@@ -1163,13 +1182,13 @@ where
     if i == nowhere then return Option.none
     let p := (entryPrim d i).toNat
     let ek := d.keyAt p.toUSize
-    if seen.any (sameObj · ek) then return ← past d (d.seek h i) seen
+    if ← seen.anyM fun x => (·.1) <$> sameObj x ek then return ← past d (d.seek h i) seen
     let same ← match keyEqFast ek k with
       | some b => pure b
       | Option.none => eq ek k
     let now ← (r.ref Dict).get
     if same then
-      match now.placeOf h ek with
+      match ← now.placeOf h ek with
       | some p => return some p
       | Option.none => findIn r h k eq
     else past now (now.seek h nowhere) (seen.push ek)
@@ -1321,7 +1340,7 @@ where
         if same && add then return 2 * i + 1
         let some c := r | if same then return 2 * i + 1 else on s free
         let now ← c.get
-        if now.tab.size != s.tab.size || !sameObj now.tab[i]!.k ek then slow now h k eq r add
+        if ← if now.tab.size != s.tab.size then pure true else (!·.1) <$> sameObj now.tab[i]!.k ek then slow now h k eq r add
         else if same then return 2 * i + 1
         else on now free
   go (s : PSet) (i p : UInt64) (free : Nat) : M Nat :=
@@ -1457,14 +1476,14 @@ was erased, are its own, as in CPython. `false`: they are other keys. -/
 def learn (c d : U) : BaseIO Bool := do
   let t := (← (c.ref ClassData).get).keys
   let x ← (d.ref Dict).get
-  if sameArr x.ks t.ks then return true
+  if (← sameArr x.ks t.ks).1 then return true
   if x.size ≤ t.ks.size || !x.common then return false
   (c.ref ClassData).modify fun cd => { cd with keys := x.keysOnly }
   return true
 /-- `putStr` for an attribute of an instance of the class `c`. -/
 def putAttr (c d : U) (n : Nm) (v : Value) : M Unit := do
   -- mostly the instance gets the name that comes next in its class
-  if (← (d.ref Dict).get).nextIs n.h n.s then return ← (d.ref Dict).modify (·.fill v)
+  if ← (← (d.ref Dict).get).nextIs n.h n.s then return ← (d.ref Dict).modify (·.fill v)
   .withNum (putAt d n.h n.s v) fun i => do
   if i == (0 : USize) - 3 then return
   else if i == Dict.nowhere then
@@ -1507,9 +1526,8 @@ private opaque becomePrim (v like : @& Value) (c p : Value) : BaseIO Bool
   | .obj _ _ p => p
   | v => v
 
-unsafe def Value.rawImpl (v : Value) : USize := ptrAddrUnsafe v
 /-- Address of the value itself, which identifies those that are no handle of something. -/
-@[implemented_by Value.rawImpl] opaque Value.raw (v : Value) : USize
+@[extern c inline "((size_t)#1)"] opaque Value.raw (v : @& Value) : BaseIO USize
 
 /-- Handle identifying a heap object, for `is` and `id()`. -/
 @[inline] def Value.handle? : Value → Option U
@@ -1519,18 +1537,59 @@ unsafe def Value.rawImpl (v : Value) : USize := ptrAddrUnsafe v
 
 def Value.addr (v : Value) : USize := match v.handle? with | some u => u.addr | _ => 0
 
-partial def Value.is : Value → Value → Bool
-  | .none, .none | .ellipsis, .ellipsis | .notImpl, .notImpl => true
-  | .bool a, .bool b => a == b
-  | .int a, .int b => a == b
-  | .float a, .float b => a.toBits == b.toBits
-  | .str a, .str b => a == b
-  | .bytes a, .bytes b => a.size ≤ 1 && a == b || sameBytes a b
-  | .tuple a, .tuple b => a.isEmpty && b.isEmpty || sameArr a b
-  | .complex a b, .complex c d => a.toBits == c.toBits && b.toBits == d.toBits
-  | .slice a b c, .slice d e f => a.is d && b.is e && c.is f
-  | .range a b c, .range d e f => a == d && b == e && c == f
-  | a, b => let x := a.addr; x != 0 && x == b.addr || sameObj a b
+/-- One object for all its uses in CPython: an integer from -5 to 256, a text of one character up to U+00FF or of none. -/
+@[inline] def oneInt (n : Int) : Bool := -5 ≤ n && n ≤ 256
+@[inline] def oneText (s : String) : Bool := s.utf8ByteSize ≤ 2 && (s.utf8ByteSize < 2 || s.length == 1 && s.front.toNat < 256)
+
+/-- A new number, where the compiler would find that the one there is as good. -/
+@[noinline] def freshInt (n : Int) : Value := .int n
+@[noinline] def freshFloat (f : Float) : Value := .float f
+
+/-- What two references to one object have in common: they are the same value, or have the same cell. -/
+def OneObject (a b : Value) : Prop := a = b ∨ ∃ u, a.handle? = some u ∧ b.handle? = some u
+
+private abbrev Same (a b : Value) := BaseIO { r : Bool // r = true → OneObject a b }
+@[inline] private def isEqual {α : Type} [DecidableEq α] (f : α → Value) (one : α → Bool) (x y : α) : Same (f x) (f y) :=
+  return if h : one x = true ∧ x = y then ⟨true, fun _ => .inl (congrArg f h.2)⟩ else ⟨false, nofun⟩
+@[inline] private def isBlock {α : Type} [DecidableEq α] (f : α → Value) (one : α → Bool) (x y : α) (same : BaseIO { r : Bool // r = true → x = y }) : Same (f x) (f y) := do
+  let ⟨r, h⟩ ← same
+  if r then return ⟨r, fun t => .inl (congrArg f (h t))⟩ else isEqual f one x y
+@[inline] private def isCell {a b : Value} (x y : @& U) (hx : a.handle? = some x) (hy : b.handle? = some y) : Same a b := do
+  let ⟨r, h⟩ ← sameCell x y
+  return ⟨r, fun t => .inr ⟨x, hx, h t ▸ hy⟩⟩
+
+/-- `Value.is` where the two are not one block, and no constant. The attributes of an object, or of a module, have its cell and are another object. -/
+@[noinline] private def isOther (a b : @& Value) : Same a b :=
+  match a, b with
+  | .str x, .str y => isBlock .str oneText x y (sameStr x y)
+  | .int x, .int y => isEqual .int oneInt x y
+  | .bool x, .bool y => isEqual .bool (fun _ => true) x y
+  | .tuple x, .tuple y => do
+    let ⟨r, h⟩ ← sameArr x y
+    if r then return ⟨r, fun t => .inl (congrArg Value.tuple (h t))⟩
+    return if h : x.size = 0 ∧ y.size = 0 then ⟨true, fun _ => .inl (congrArg Value.tuple (by rw [Array.eq_empty_of_size_eq_zero h.1, Array.eq_empty_of_size_eq_zero h.2]))⟩ else ⟨false, nofun⟩
+  | .bytes x, .bytes y => isBlock .bytes (·.size ≤ 1) x y (sameBytes x y)
+  | .obj _ x _, .obj _ y _ | .list x, .list y | .dict x, .dict y | .set x, .set y | .fset x, .fset y | .bytearray x, .bytearray y | .cls x, .cls y
+  | .func x, .func y | .mview x, .mview y | .bi _ _ x, .bi _ _ y | .iter _ x, .iter _ y | .gen _ x, .gen _ y | .module x, .module y | .cell x, .cell y
+  | .desc _ x, .desc _ y => isCell x y rfl rfl
+  | _, _ => return ⟨false, nofun⟩
+
+@[extern c inline "((uint8_t)(lean_is_scalar(#1) || lean_is_scalar(#2)))"] private opaque anyConst (a b : @& Value) : BaseIO Bool
+/-- `a is b`: one object? An action, since equal values may be two objects. What is known of the answer: one object has one value, or one cell. What is not:
+that a value that is passed on stays the same object. That is for the compiler of Lean to keep, and for `tests/conformance/identity_*.py` to tell. -/
+@[inline] def Value.isSame (a b : @& Value) : BaseIO { r : Bool // r = true → OneObject a b } := do
+  let ⟨r, h⟩ ← sameObj a b
+  if r then return ⟨r, fun t => .inl (h t)⟩
+  -- `None`, `...`, `NotImplemented` and the marks are no blocks
+  if ← anyConst a b then return ⟨false, nofun⟩
+  isOther a b
+@[inline] def Value.is (a b : @& Value) : BaseIO Bool := return (← a.isSame b).1
+/-- Is it one of these objects? -/
+def Value.isIn (v : @& Value) (a : @& Array Value) : BaseIO Bool := a.anyM (·.is v)
+/-- The place of this object among others. -/
+def Value.placeIn (v : @& Value) (a : @& Array Value) : BaseIO (Option Nat) := do
+  for h : i in [0:a.size] do if ← a[i].is v then return some i
+  return Option.none
 
 -- ============================================================
 -- Payloads

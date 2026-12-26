@@ -392,8 +392,20 @@ def initMath : BaseIO Unit := do
       if x.isInf || y.isInf then return .bool false
       let d := (y - x).abs
       return .bool (d ≤ (rt * y).abs || d ≤ (rt * x).abs || d ≤ at_),
-    ← varFold "gcd" fun a => return .int (← a.foldlM (fun g x => return Nat.gcd g (← index x).natAbs) 0),
-    ← varFold "lcm" fun a => return .int (← a.foldlM (fun g x => return Nat.lcm g (← index x).natAbs) 1),
+    ← varFold "gcd" fun a => do
+      -- the number itself where CPython gives it: the only one, or a long one that divides the others
+      let mut (r, g) := (Value.int 0, 0)
+      for x in a do
+        let v ← if x matches .int _ then pure x else do pure (.int (← index x))
+        let .int n := v | break
+        let k := Nat.gcd g n.natAbs
+        if n ≥ 0 && k == n.natAbs && (a.size == 1 || k ≥ 0x1000000000000000) then r := v
+        else if k != g || k < 0x1000000000000000 then r := .int k
+        g := k
+      return r,
+    ← varFold "lcm" fun a => do
+      if h : a.size = 1 then if let .int n := a[0] then if n ≥ 0 then return a[0]
+      return .int (← a.foldlM (fun g x => return Nat.lcm g (← index x).natAbs) 1),
     ← fnS "math" "isqrt" "n, /" fun a => return .int (isqrtN (← natOf a[0]! "isqrt() argument must be nonnegative")),
     ← fnS "math" "factorial" "n, /" fun a => do
       let n ← natOf a[0]! "factorial() not defined for negative values"

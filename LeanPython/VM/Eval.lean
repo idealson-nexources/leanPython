@@ -119,13 +119,13 @@ def framePos (fr : Frame) : BaseIO Nat := do
 /-- Record `ctx` as the exception being handled when `e` is raised. -/
 partial def setContext (e ctx : Value) : BaseIO Unit := do
   if ctx matches .none then return
-  if e.is ctx then return
+  if (← e.is ctx) then return
   -- avoid cycles
   let rec cut (v : Value) (fuel : Nat) : BaseIO Unit := do
     if let .exc r := v.prim then
       let c := (← rdExc r).context
       if c matches .none || fuel == 0 then return
-      if c.is e then modExc r ({ · with context := .none }) else cut c (fuel - 1)
+      if (← c.is e) then modExc r ({ · with context := .none }) else cut c (fuel - 1)
   cut ctx 10000
   if let .exc r := e.prim then modExc r ({ · with context := ctx })
 
@@ -207,7 +207,7 @@ def storeLocals (fr : Frame) : M Unit := do
     let raw := (← fr.locals.get)[i]!
     let old ← match raw with | .cell c => (c.ref Value).get | v => pure v
     let v := (← d.ask names[i]).getD .unbound
-    if v.is old || (v matches .unbound) && (old matches .unbound) then continue
+    if (← v.is old) || (v matches .unbound) && (old matches .unbound) then continue
     let v ← if v matches .unbound then do
         issue "RuntimeWarning" s!"assigning None to unbound local '{names[i]}'"
         pure .none
@@ -395,16 +395,16 @@ def traceLine (fr : Frame) (p : Nat) (again : Bool := false) (onlyTrace : Bool :
     if !onlyTrace && !fr.code.info.coded then if ← Mon.wants Mon.jump then modDict (← frameDict fr) (·.setStr "$line" (.int (posLine p)))
     return
   let u ← frameDict fr
-  let l := Value.int (posLine p)
+  let l := posLine p
   let d ← rdDict u
-  if !again && (d.getStr? "$line").any (·.is l) then return
-  modDict u (·.setStr "$line" l)
+  if !again then if let some (.int k) := d.getStr? "$line" then if k == l then return
+  modDict u (·.setStr "$line" (.int l))
   if own then if !(d.getStr? "f_trace_lines" matches some (.bool false)) then
     setPos p
     traceLocal fr "line" .none
   if told && (← tracedFrame.get).isNone then
     setPos p
-    Mon.fire (monCall fr) fr.code.self Mon.line (← monAt fr Mon.line (again := again)) (pure #[l])
+    Mon.fire (monCall fr) fr.code.self Mon.line (← monAt fr Mon.line (again := again)) (pure #[.int l])
 /-- A native function is called or left. -/
 def traceNative (fr : Frame) (event : String) (f : Value) : M Unit := do
   if ← tracing.get then
@@ -426,7 +426,7 @@ def traceIn (fr : Frame) (p : Nat) : M Unit := do
 def jumpOf (fr : Frame) (e : Value) : BaseIO (Option Nat) := do
   let some (x, l) ← midJump.get | return none
   midJump.set none
-  if !x.is e then return none
+  if !(← x.is e) then return none
   tbDone.set false
   modDict (← frameDict fr) (·.setStr "$line" (.int l))
   return some l
@@ -515,14 +515,14 @@ def caughtAt (fr : Frame) (e : Value) : BaseIO Unit := do
   let pos ← curPos.get
   markPos fr pos
   let ctx ← curExc.get
-  let ctx := if d.tb matches .none && d.context matches .none && !(ctx.is e) then ctx else d.context
+  let ctx := if d.tb matches .none && d.context matches .none && !((← ctx.is e)) then ctx else d.context
   -- a generator that keeps an exception it has caught must still end when it is dropped
   let own ← if fr.gen matches .dview .. then (do return { ← looseFrame fr with back := none } : BaseIO Frame) else pure fr
   let tb ← mkObj tracebackT (.opq (← mkU ({ frame := own, pos, next := d.tb } : TbData)))
   let _ := d
   modExc r ({ · with tb, context := ctx })
   if ← tracing.get then
-    if (← midJump.get).any (·.1.is e) then return
+    if let some (x, _) ← midJump.get then if ← x.is e then return
     match ← (traceExc fr e).toBaseIO with
     | .ok _ => pure ()
     | .error e2 => traceErr.set (some e2)
@@ -734,9 +734,7 @@ private opaque parkPrim (r : @& U) (stack : @& List K) (target : @& Option T) (s
 @[noinline] def park (r : @& U) (stack : @& List K) (target : @& Option T) (sub : @& Option Value) (pos : @& Nat) : BaseIO Unit := do
   if !(← parkPrim r stack target sub pos) then (r.ref GenState).modify ({ · with stack, target, sub, pos })
 
-@[extern c inline "(#2 == #3)"] opaque samePtr {α : Type} (a b : @& α) : Bool
-def sameTarget (a b : Option T) : Bool := match a, b with | some a, some b => samePtr a b | none, none => true | _, _ => false
-def sameSub (a b : Option Value) : Bool := match a, b with | some a, some b => samePtr a b || a.is b | none, none => true | _, _ => false
+@[extern c inline "(#2 == #3)"] opaque samePtr {α : Type} (a b : @& α) : BaseIO Bool
 
 initialize
   -- the layout that `putStatus` relies on
@@ -968,7 +966,7 @@ partial def placeKw (fd : @& FuncData) (i : @& CodeInfo) (kw : @& Kw) (own : Boo
       placeKw fd i kw own (j + 1) (a.set! q v) extra
     else if i.hasKw then
       if own then placeKw fd i kw own (j + 1) a (← dictSet extra (← argKey k) v)
-      else placeKw fd i kw own (j + 1) a (extra.setStr k v)
+      else placeKw fd i kw own (j + 1) a (extra.setStr (.plain k) v)
     else unexpectedKw fd kw k
   else return (a, extra)
 
@@ -1668,14 +1666,14 @@ def finishStar (orig rest : Value) (raised : Array Value) : M (Option Value) := 
           | some (.list a), some (.list b) => do
             let a ← rdList a
             let b ← rdList b
-            pure (a.size == b.size && (a.zip b).all fun (x, y) => x.is y)
+            if a.size != b.size then pure false else (a.zip b).allM fun (x, y) => x.is y
           | _, _ => pure false
-        pure (sn && d.tb.is od.tb && d.cause.is od.cause && d.context.is od.context)
+        pure (sn && (← d.tb.is od.tb) && (← d.cause.is od.cause) && (← d.context.is od.context))
       | none => pure false
     if same then mine := mine.push x else other := other.push x
   let proj ← if mine.isEmpty then pure Value.none else do
     let leaves := (← mine.mapM excLeaves).flatten
-    pure (← splitExc orig fun x => do if ← isGroup x then return false else return leaves.any (·.is x)).1
+    pure (← splitExc orig fun x => do if ← isGroup x then return false else x.isIn leaves).1
   if other.isEmpty then return some proj
   let all := if proj matches .none then other else other.push proj
   if all.size == 1 && proj matches .none then
@@ -1719,7 +1717,7 @@ initialize genOuter : Cell Value ← mkCell .none
 def enterHandler (e : Value) : BaseIO Value := do
   let old ← curExc.get
   curExc.set e
-  if old.is (← genOuter.get) then return .unbound else return old
+  if (← old.is (← genOuter.get)) then return .unbound else return old
 def leaveHandler (saved : Value) : BaseIO Unit := do
   match saved with
   | .unbound => curExc.set (← genOuter.get)
@@ -1831,7 +1829,7 @@ def mapValues (v : Value) (keys : Array Value) : M (Option (Array Value)) := do
     let x ← match v with
       | .dict r => pure ((← dictGetR r k).getD miss)
       | _ => call get #[k, miss]
-    if x.is miss then return none
+    if (← x.is miss) then return none
     vals := vals.push x
   return some vals
 
@@ -2012,8 +2010,8 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
       let x ← quick evalB fr a
       let y ← quick evalB fr b
       match op, x, y with
-      | .is_, _, _ => return .ofBool (x.is y)
-      | .isNot, _, _ => return .ofBool (!x.is y)
+      | .is_, _, _ => return .ofBool ((← x.is y))
+      | .isNot, _, _ => return .ofBool (!(← x.is y))
       | .lt, .int x, .int y => return .ofBool (x < y)
       | .gt, .int x, .int y => return .ofBool (y < x)
       | .eq, .int x, .int y => return .ofBool (x == y)
@@ -2108,8 +2106,8 @@ partial def evalCond (fr : @& Frame) (e : @& E) : M Bool := do
       let x ← quick evalB fr a
       let y ← quick evalB fr b
       match op, x, y with
-      | .is_, _, _ => return x.is y
-      | .isNot, _, _ => return !x.is y
+      | .is_, _, _ => return (← x.is y)
+      | .isNot, _, _ => return !(← x.is y)
       | .lt, .int x, .int y => return x < y
       | .ltE, .int x, .int y => return x ≤ y
       | .gt, .int x, .int y => return y < x
@@ -2241,13 +2239,15 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
   | .star _ e => eval fr e
   | .fstr ps => do
     let mut s := ""
+    -- a text that is made of several is another object than each of them, even if the others are empty
+    let mut one := false
     for p in ps do
       match ← eval fr p with
       | .str t =>
         if t.utf8ByteSize > 0x40000 then textRoom s t.utf8ByteSize
-        s := if s.isEmpty then t else s ++ t
+        if s.isEmpty then s := t; one := true else if !t.isEmpty then s := s ++ t; one := false
       | _ => pure ()
-    return .str s
+    return .str (← if one && ps.size > 1 then newText s else pure s)
   | .fmt p e conv spec => do
     let v ← eval fr e
     setPos p
@@ -2270,7 +2270,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
   | .super0 p c s => do
     let f ← lookupGlobal fr (.of "super") p
     setPos p
-    if !f.is superT then return ← call f #[]
+    if (!isCls f superT) then return ← call f #[]
     let some s := s | raise "RuntimeError" "super(): no arguments"
     let self ← rawLoc fr s
     if self matches .unbound then raise "RuntimeError" "super(): arg[0] deleted"
@@ -2288,7 +2288,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     if kwd.any (·.isSome) then
       let mut d := Dict.empty
       for h : j in [0:kwd.size] do
-        if let some e := kwd[j] then d := d.setStr i.params[i.npos + j]! (← eval fr e)
+        if let some e := kwd[j] then d := d.setStr (.plain i.params[i.npos + j]!) (← eval fr e)
       kd := .dict (← mkU d)
     let an ← match ann with
       | some a => eval fr a
@@ -2347,7 +2347,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
   | .cls code p bases kw => evalClass fr code p bases kw
   | .annDict items => do
     let mut d := Dict.empty
-    for (n, e) in items do d := d.setStr n (← eval fr e)
+    for (n, e) in items do d := d.setStr (.plain n) (← eval fr e)
     newDict d
   | .intr p op args => do
     let a ← args.mapM (eval fr ·)
@@ -2614,7 +2614,7 @@ partial def buildClass (code : Code) (caps : Array Value) (globals builtins : U)
       if c matches .cls _ then
         match ← (u.ref Value).get with
         | .unbound => raise "RuntimeError" s!"__class__ not set defining {strRepr name} as {← reprV c}. Was __classcell__ propagated to type.__new__?"
-        | v => if !v.is c then typeError s!"__class__ set to {← reprV v} defining {strRepr name} as {← reprV c}"
+        | v => if !(← v.is c) then typeError s!"__class__ set to {← reprV v} defining {strRepr name} as {← reprV c}"
   return c
 
 partial def assign (fr : @& Frame) (t : @& T) (v : Value) : M Unit := do
@@ -2905,9 +2905,11 @@ partial def execB (fr : @& Frame) (s : @& S) : M Flow := do
     | .sub, .int a, .int b => setInt fr i (a - b)
     | .add, .float a, .float b => setLoc fr i (.float (a + b))
     | .add, .str a, .str b =>
-      -- drop the slot's reference first, so appending can happen in place
-      setLoc fr i .none
-      setLoc fr i (.str (a ++ b))
+      -- one of the two itself if the other is empty
+      if b.isEmpty then setLoc fr i x else if a.isEmpty then setLoc fr i y else
+        -- drop the slot's reference first, so appending can happen in place
+        setLoc fr i .none
+        setLoc fr i (.str (a ++ b))
       if ← attending then seenLoc fr i
     | _, _, _ =>
       setPos p
@@ -3179,7 +3181,7 @@ partial def matchP (fr : @& Frame) (binds : Cell (Array (T × Value))) (p : @& P
   match p with
   | .wild => return true
   | .val e => match ← eval fr e with
-    | x@.none | x@(.bool _) => if e matches .const _ then return v.is x else eqv v x
+    | x@.none | x@(.bool _) => if e matches .const _ then return (← v.is x) else eqv v x
     | x => eqv v x
   | .cap t q => do
     if let some q := q then if !(← matchP fr binds q v) then return false
@@ -3707,7 +3709,7 @@ partial def delegate (fr : @& Frame) (stack : List K) (t : Option T) (sub : Valu
     -- a `StopIteration` thrown into an iterator without `throw` ends it
     if ← (do if inp matches .error _ then isExc e "StopIteration" else pure false : M Bool) then pure (.ok (.inr (← excField e "value")))
     else
-      if inp matches .error _ then caughtThrown fr e (if mine.is (← genOuter.get) then .none else mine) else caughtAt fr e
+      if inp matches .error _ then caughtThrown fr e (if (← mine.is (← genOuter.get)) then .none else mine) else caughtAt fr e
       pure (.error e)
   setPos p
   match r with
@@ -4059,7 +4061,7 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
     if let .bi _ 0 f := nw then
       if (← rdFn f).keeps then
         if let some (.bi _ _ g) := ini then
-          if samePtr (← rdFn g).fn (← excInit.get) then return ← newObj c (.exc (← mkU ({ args } : ExcData)))
+          if ← samePtr (← rdFn g).fn (← excInit.get) then return ← newObj c (.exc (← mkU ({ args } : ExcData)))
   -- the common case: `object.__new__` and an `__init__` written in Python
   if plain && !(← isAbstract c) then
     if ← attending then askBlocks c
@@ -4067,7 +4069,7 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
     if args.isEmpty && kw.isEmpty then if let some i@(.bi ..) := ini then if let .cls r := c then
       if ← isObjectFn i "__init__" then
         let cd ← rdCls r
-        if !cd.builtin && !cd.hasDel && (cd.layout.is objectT || cd.layout.is c) then return ← newObj c .unbound
+        if !cd.builtin && !cd.hasDel && ((isCls cd.layout objectT) || (← cd.layout.is c)) then return ← newObj c .unbound
     if let some f@(.func _) := ini then
       let o ← newObj c .unbound
       finish (← callKw f (consArr o args) kw)
@@ -4091,7 +4093,7 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
   | none => pure ()
   | some f@(.bi _ _ _) =>
     -- the one of `object` has nothing to do, and takes any arguments where `__new__` is another one
-    if ← isObjectFn f "__init__" then if (args.isEmpty && kw.isEmpty) || (!plain && t.is c) then return o
+    if ← isObjectFn f "__init__" then if (args.isEmpty && kw.isEmpty) || (!plain && (← t.is c)) then return o
     match f with
     | .bi _ 1 _ | .bi _ 2 _ => finish (← callKw f (consArr o args) kw)
     | _ => finish (← callKw (← bind f o c) args kw)
@@ -4120,7 +4122,7 @@ def callAny (f : Value) (args : Array Value) (kw : Kw) : M Value := do
       if args.size == 1 && kw.isEmpty && isCls f typeT then typeOfM args[0]! else make r
     | m => match ← lookupMro m "__call__" with
       | some g@(.bi "__call__" 2 u) =>
-        if (← rdFn u).owner.is typeT then make r
+        if (isCls (← rdFn u).owner typeT) then make r
         -- a metaclass written in C that has a `tp_call`
         else match ← recurse " while calling a Python object" ((← nativeCall.get) f args kw) with
           | some v => return v

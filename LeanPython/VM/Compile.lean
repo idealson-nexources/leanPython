@@ -60,7 +60,7 @@ structure St where
   codeNo : Nat := 0
   /-- `_co_code_adaptive` or an argument `adaptive=` was met. -/
   adaptive : Bool := false
-  /-- The tuples and the bytes among the constants of the module, by `shapeHash`: equal ones are one object. -/
+  /-- The constants of the module, by `shapeHash`: equal ones are one object. -/
   tuples : Std.HashMap UInt64 (List Value) := {}
 
 structure Env where
@@ -76,8 +76,8 @@ structure Env where
   origin : Option Origin := none
   /-- Keep the code objects in `St.codes`. -/
   collect : Bool := false
-  /-- See `Options.given`. -/
-  given : Array (Constant × Value) := #[]
+  /-- See `Options.given`; by `shapeHash`, the first ones first. -/
+  given : Std.HashMap UInt64 (List (Constant × Value)) := {}
 
 abbrev CM := ReaderT Env (EIO Err)
 
@@ -144,11 +144,14 @@ partial def sameShape : Value → Value → Bool
   | .none, .none | .ellipsis, .ellipsis => true
   | .tuple a, .tuple b => a.size == b.size && (Array.range a.size).all fun i => sameShape a[i]! b[i]!
   | _, _ => false
-/-- The tuple or the bytes of the module that equal this constant, the same for the items of a tuple. -/
+/-- The constant of the module that equals this one, as `merge_const_one` gives it, the same for the items of a tuple. -/
 partial def shared (v : Value) : CM Value := do
   let v ← match v with
     | .tuple xs => if xs.isEmpty then return v else pure (Value.tuple (← xs.mapM shared))
     | .bytes b => if b.size ≤ 1 then return v else pure v
+    | .str s => if nameChars s then return .str (interned s) else pure v
+    | .int n => if oneInt n then return v else pure v
+    | .float _ | .complex .. => pure v
     | _ => return v
   let h := shapeHash v
   let l := (← getSt).tuples.getD h []
@@ -590,10 +593,16 @@ partial def display (es : List Expr) (whole : Sp) : CM (Array E) := do
   if xs.all isConstE then discard <| constE (.tuple (xs.map constOf))
   return xs
 
+/-- The object that the tree of a program has for this constant. -/
+partial def givenAs (c : Constant) : CM (Option Value) := do
+  let g := (← read).given
+  if g.isEmpty then return none
+  return ((g.getD (shapeHash (constV c)) []).find? (·.1.same c)).map (·.2)
+
 /-- A constant with frozen sets, built once per evaluation: such constants only come from hand-made trees. -/
 partial def deepConst (c : Constant) : CM E := do
   let rec sets : Constant → Bool | .frozenset _ => true | .tuple cs => cs.any sets | _ => false
-  if let some (_, v) := (← read).given.find? (·.1.same c) then return ← constE v true
+  if let some v ← givenAs c then return ← constE v true
   match c with
   | .frozenset cs => return .call 0 (← constE fsetT) #[.tuple (← cs.toArray.mapM deepConst)]
   | .tuple cs => if sets c then return .tuple (← cs.toArray.mapM deepConst) else constE (constV c)
@@ -605,8 +614,9 @@ partial def expr1 (e : Expr) : CM E := do
   match e with
   | .name n p => loadName n p
   | .constant c _ => match c with
-    | .frozenset _ | .tuple _ => deepConst c
-    | c => constE (constV c)
+    | .none_ | .true_ | .false_ | .ellipsis => constE (constV c)
+    | .string .. | .int _ => constE ((← givenAs c).getD (constV c))
+    | c => deepConst c
   | .binOp a op b p => do
     let x ← expr a
     let y ← expr b
@@ -1730,7 +1740,7 @@ def program (body : List Stmt ⊕ Expr) (o : Options) : EIO Err (Code × Array (
   let ss := match body with | .inl ss => ss | .inr e => [.expr e e.p]
   let table ← Symtab.build ss fut.annotations (← stackRoom 256)
   if let some r := o.table then r.set (some table)
-  let env : Env := { table, file := o.file, future := fut, st := ← mkCell {}, optimize := o.optimize, interactive := o.interactive, topAwait := o.topAwait, origin := o.origin, given := o.given, collect := o.codes.isSome }
+  let env : Env := { table, file := o.file, future := fut, st := ← mkCell {}, optimize := o.optimize, interactive := o.interactive, topAwait := o.topAwait, origin := o.origin, given := o.given.foldr (fun (c, v) m => let h := shapeHash (constV c); m.insert h ((c, v) :: m.getD h [])) {}, collect := o.codes.isSome }
   let go : CM Code := do
     let (b, u) ← withUnit 0 "<module>" "<module>" #[] false false do
       match body with

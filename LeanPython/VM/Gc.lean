@@ -243,16 +243,16 @@ private opaque visitPrim (arg : USize) : BaseIO Unit
 private opaque countPrim : BaseIO USize
 /-- Of 256 blocks of 16 bytes, how many were cells in the last search. -/
 initialize share : Cell USize ← mkCell 256
-/-- Under a limit of addresses: is there room for a search, on the desk, and for what the program makes until this is asked again? `visit` and `listRoom` need 8 bytes
-for each block and 8 for each cell at the least; they have an eighth more, for what comes meanwhile. `extra`: what the graph of the objects of C takes (`CWorld.size`), and
-the table of the weak references (`weakSize`). -/
-@[noinline] def room (extra : USize) : BaseIO Bool := do
+/-- Have a desk that is large enough for a search of the heap as it is, and an eighth more; false if the system refuses. `visit` and `listRoom` need 8 bytes
+for each block and 8 for each cell at the least. `extra`: what the graph of the objects of C takes (`CWorld.size`), and the table of the weak references (`weakSize`). -/
+@[noinline] def deskFor (extra : USize) : BaseIO Bool := do
   let c ← countPrim
   let cells ← share.get
   let small : USize := c >>> 32
   let n := 8 * (c &&& 0xFFFFFFFF) + small * (cells + (256 - cells) / 4) / 32
-  if (← desk 0 (n + n / 8 + extra + 0x100000)) == 0 then return false
-  roomPrim
+  return (← desk 0 (n + n / 8 + extra + 0x100000)) != 0
+/-- Under a limit of addresses: is there room for a search, on the desk, and for what the program makes until this is asked again? -/
+def room (extra : USize) : BaseIO Bool := do if ← deskFor extra then roomPrim else return false
 /-- No limit any more: the desk goes. -/
 def noDesk : BaseIO Unit := discard <| desk 0 0
 
@@ -1611,6 +1611,11 @@ def remind : BaseIO Unit := setDue
   if (#1) { long u_[40] = {0}; if (getrusage(0, u_) == 0) k_ = (size_t)u_[4] / 1024; } else { /* TASK_VM_INFO, phys_footprint */ uint32_t t_[100]; unsigned c_ = 38; if (task_info(mach_task_self_, 22, t_, &c_) == 0) k_ = *(uint64_t*)(t_ + 36) / 1024; } k_;\n%:else\n extern int getrusage(int, void*); extern int open(const char*, int, ...); extern long read(int, void*, size_t); extern int close(int); extern long sysconf(int); size_t k_ = 0; if (#1) { long u_[40] = {0}; if (getrusage(0, u_) == 0) k_ = u_[4]; } else { char b_[100]; int f_ = open(\"/proc/self/statm\", 02000000); if (f_ >= 0) { long n_ = read(f_, b_, 99); close(f_); if (n_ > 0) { b_[n_] = 0; char* p_ = b_; while (*p_ && *p_ != ' ') p_++; while (*p_ == ' ') p_++; while (*p_ >= '0' && *p_ <= '9') k_ = 10 * k_ + (*p_++ - '0'); k_ *= sysconf(30) / 1024; } } } k_; \n%:endif\n})"]
 private opaque memoryPrim (most : Bool) : BaseIO USize
 @[noinline] def memory (most : Bool) : BaseIO Nat := return (← memoryPrim most).toNat
+/-- Addresses that the process has, in KB; 0 if the system does not tell (macOS, which has no limit of them either). -/
+@[extern c inline "({ size_t k_ = 0;\n%:ifndef __APPLE__\nextern int open(const char*, int, ...); extern long read(int, void*, size_t); extern int close(int); extern long sysconf(int); char b_[32]; \
+  int f_ = open(\"/proc/self/statm\", 02000000); if (f_ >= 0) { long n_ = read(f_, b_, 31); close(f_); for (long i_ = 0; i_ < n_ && b_[i_] >= '0' && b_[i_] <= '9'; i_++) k_ = 10 * k_ + (b_[i_] - '0'); k_ *= sysconf(30) / 1024; }\n%:endif\n k_; })"]
+private opaque addressesPrim : BaseIO USize
+@[noinline] def addresses : BaseIO Nat := return (← addressesPrim).toNat
 /-- Processor time of the process, in microseconds. -/
 @[extern c inline "({ extern int clock_gettime(int, void*); long t_[2] = {0}; clock_gettime(\n%:ifdef __APPLE__\n12\n%:else\n2\n%:endif\n, t_); (size_t)(t_[0] * 1000000 + t_[1] / 1000); })"]
 private opaque cpuPrim : BaseIO USize

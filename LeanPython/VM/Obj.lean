@@ -303,6 +303,8 @@ def excInitFields (kind : String) (a : Array Value) : Dict :=
   let g (i : Nat) := a[i]?.getD .none
   match kind with
   | "StopIteration" => Dict.ofStrs [("value", g 0)]
+  | "UnicodeEncodeError" | "UnicodeDecodeError" => if a.size == 5 then Dict.ofStrs [("encoding", g 0), ("object", g 1), ("start", g 2), ("end", g 3), ("reason", g 4)] else Dict.empty
+  | "UnicodeTranslateError" => if a.size == 4 then Dict.ofStrs [("object", g 0), ("start", g 1), ("end", g 2), ("reason", g 3)] else Dict.empty
   | "SystemExit" => Dict.ofStrs [("code", if a.size > 1 then .tuple a else g 0)]
   | "ImportError" => Dict.ofStrs (if a.size == 1 then [("msg", g 0)] else [])
   | "OSError" => if 2 ≤ a.size && a.size ≤ 5 then
@@ -520,7 +522,7 @@ def formArgs (qual name : String) (lo hi n kw : Nat) : M Unit := do
 /-- Is `f` the method `name` of `object`? -/
 def isObjectFn (f : Value) (name : String) : BaseIO Bool := do
   match f with
-  | .bi n _ r => return n == name && (← rdFn r).owner.is objectT
+  | .bi n _ r => return n == name && (isCls (← rdFn r).owner objectT)
   | _ => return false
 
 /-- Does creating an instance of `c` go through a `__new__` written in Python? A built-in one found in the namespace
@@ -623,6 +625,8 @@ initialize ownNames : Cell (Array (String × Value)) ← mkCell #[]
 /-- Is there one? -/
 initialize anyOwn : Cell Bool ← mkCell false
 @[extern c inline "lean_mk_string_unchecked(lean_string_cstr(#1), lean_string_size(#1) - 1, lean_string_len(#1))"] private opaque newTextPrim (s : @& String) : BaseIO String
+/-- Another text, equal to this one. -/
+@[noinline] def newText (s : @& String) : BaseIO String := newTextPrim s
 /-- Is the text of the `i`th pair held by the pair alone? -/
 @[extern c inline "({ int r_ = lean_ctor_get(lean_array_get_core(#1, #2), 0)->m_rc; (uint8_t)(r_ == 1 || r_ == -1); })"] private opaque lastTextPrim (a : @& Array (String × Value)) (i : USize) : BaseIO Bool
 def forgetNames : BaseIO Unit := do
@@ -646,7 +650,7 @@ def argName (k : Value) : M String := do
     return s
 /-- The key that the name of an argument was made from. -/
 def argKey (n : String) : BaseIO Value := do
-  if ← anyOwn.get then if let some (_, k) := (← ownNames.get).find? fun (s, _) => sameStr s n then return k
+  if ← anyOwn.get then for (s, k) in ← ownNames.get do if (← sameStr s n).1 then return k
   return .str n
 /-- A call with names that `argName` made: they are forgotten when it is over. -/
 @[inline] def withNames {α : Type} (x : M α) : M α := do
@@ -1053,7 +1057,7 @@ initialize nothingGot : Cell Value ← mkCell .none
 /-- Attribute or `none`, also swallowing AttributeError raised on the way. -/
 def tryAttr (v : @& Value) (name : Nm) : M (Option Value) := do
   try getattr? v name
-  catch e => if ← isExc e "AttributeError" then return none else if e.is (← nothingGot.get) then nothingGot.set .none; return none else throw e
+  catch e => if ← isExc e "AttributeError" then return none else if (← e.is (← nothingGot.get)) then nothingGot.set .none; return none else throw e
 
 def ClassData.qualname (c : ClassData) : String := if c.qual.isEmpty then c.name else c.qual
 /-- The full name of a class, as `type.__repr__` shows it: `tp_name` where the module is no text or `builtins`. A static type of C (`native` and `builtin`) is
@@ -1344,7 +1348,7 @@ def setattr (v : @& Value) (name : Nm) (x : Value) : M Unit := do
       let s ← lookupMro c m
       let stock ← match s with
         | none => pure true
-        | some (.bi _ _ r) => do let o := (← rdFn r).owner; pure (o.is objectT || o.is typeT)
+        | some (.bi _ _ r) => do let o := (← rdFn r).owner; pure ((isCls o objectT) || (isCls o typeT))
         | _ => pure false
       if !stock then if let some s := s then
         discard <| call (← bind s v c) (if x matches .unbound then #[.str name] else #[.str name, x])
@@ -1451,7 +1455,7 @@ def weakOf (v : Value) (any := false) : M WeakData := do
   | .fset r => return mk 5 r
   | .gen k r => return mk (10 + k) r
   | .bi n k r => return { mk (20 + k) r with cls := .str n }
-  | .meth .. => return { kind := 7, addr := v.raw, alive := true, key }
+  | .meth .. => return { kind := 7, addr := ← v.raw, alive := true, key }
   | _ => return { alive := false, key }
 
 /-- The referenced object, or `none` if it is gone. -/
@@ -1610,6 +1614,26 @@ ended. What is new costs about 20 times more for its size, but once, whenever it
 initialize lookCost : Cell (Nat × Nat) ← mkCell (0, 0)
 /-- The limits of `Gc.limit` that were seen last. -/
 initialize limits : Cell (Nat × Nat) ← mkCell (0, 0)
+/-- What a search needs besides its lists: the graph of the objects of C and the table of the weak references. -/
+def searchExtra : BaseIO USize := return (← match ← Gc.cWorld.get with | some w => w.size | none => pure 0) + Gc.weakSize * (← weakTab.get).size.toUSize
+/-- When there was room for the desk as the limit was set: how many KB of addresses were left then, or after the last collection, besides the desk and what is kept aside. `bulky` looks
+before a quarter of them is used up. 0 otherwise: nothing is known, and an early look would only take addresses that the program needs. -/
+initialize leeway : Cell Nat ← mkCell 0
+def leewayNow : BaseIO Unit := do
+  let most ← Gc.limit true
+  if most != 0 then leeway.set (max 1 (most - (← Gc.addresses)))
+/-- A limit was set or taken away. The desk comes first, while there is room: asked for later, when the program has used up what the limit leaves, it was refused for good, no collection
+came any more, and the program went from one `MemoryError` to the next until nothing was left. But not when less than half of what is kept aside would find room besides, or when less than 4 MB would be left
+to the program: with a margin of 1 to 3 MB, the desk took the addresses that the next failure needed, and the program was stopped (4 times in 6,080). -/
+def limitSet : BaseIO Unit := do
+  if (← Gc.limit true) != 0 then discard <| Gc.deskFor (← searchExtra) else Gc.noDesk
+  discard <| keepAside 0
+  leewayNow
+  if (← Gc.limit true) == 0 then leeway.set 0 else if (← keepAside 6) != 0 || (← leeway.get) < 4096 then
+    Gc.noDesk
+    discard <| keepAside 0
+    leeway.set 0
+
 /-- Has the memory of the process grown so much since the last collection that it is time for another, whatever the number of objects? A cycle may hold a big buffer:
 200,000 exceptions, each with the variables of a function that read a file; and in a big heap, garbage of several times its size comes before there are four objects made
 for one gone through. Asked every 1024 objects (`Gc.due`). It is time:
@@ -1631,13 +1655,14 @@ def bulky : BaseIO Bool := do
   if addresses != was || n == 1 then
     limits.set (addresses, ← if n == 1 then Gc.limit false else pure group)
     if addresses != was then
-      discard <| keepAside 0
-      if addresses == 0 then Gc.noDesk
+      limitSet
   let (_, group) ← limits.get
   let bound := 2 * least + 262144
   let soon := max 262144 (least + least / 4 + 65536)
   let limit := if addresses == 0 then group else if group == 0 then addresses else min addresses group
-  let near := if limit == 0 then soon else min soon (least + max 8192 (min (least / 16 + 16384) ((limit - least) / 4)))
+  let known ← leeway.get
+  let left := if addresses == 0 || known == 0 then limit else known / 4
+  let near := if limit == 0 then soon else min soon (least + max 8192 (min (least / 16 + 16384) (min ((limit - least) / 4) left)))
   leastRoom.set (least, n + 1)
   if n &&& (n - 1) != 0 then
     let most ← Gc.memory true
@@ -1655,7 +1680,7 @@ def bulky : BaseIO Bool := do
   if now > soon && time ≥ 50 * lost then return true
   if limit == 0 || (time < 10 * lost && 4 * now ≤ 5 * least) then return false
   if group != 0 && now + now / 3 + 65536 > group then return true
-  if addresses != 0 then return !(← Gc.room ((← match ← Gc.cWorld.get with | some w => w.size | none => pure 0) + Gc.weakSize * (← weakTab.get).size.toUSize))
+  if addresses != 0 then return !(← Gc.room (← searchExtra))
   return false
 /-- After how many objects a program that calls the collector may see it come by itself: soon, for it may wait for what the next collection does (10,000 lists at most
 in CPython's tests). But not before there was an object made for each cell that this one goes through, less 50,000, which take some milliseconds: with a big heap, each call of
@@ -1887,7 +1912,7 @@ initialize showGarbage : Cell (Option (Array Value → BaseIO Bool)) ← mkCell 
       let d ← rdCls r
       if !d.builtin then
         n := n + 3
-        for (_, x) in (← rdDict d.ns).items do if (typeOf x).is getsetT || (typeOf x).is memberT then n := n + 1
+        for (_, x) in (← rdDict d.ns).items do if (isCls (typeOf x) getsetT) || (isCls (typeOf x) memberT) then n := n + 1
     | _ => pure ()
   return (n, ← match ← showGarbage.get with | some show_ => show_ vs | none => pure false)
 
@@ -2074,6 +2099,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     let (was, _) ← leastRoom.get
     let ended ← Gc.cpu
     let limited := (← limits.get).1 != 0
+    if (← leeway.get) != 0 then leewayNow
     leastRoom.set (← if n == 0 || now ≤ 262144 && !limited then pure now else if 4 * now ≤ 5 * was then pure (min was now) else do Gc.giveBack; Gc.memory false, 1)
     lookCost.modify fun (cost, _) => (cost, ended)
     (← gcTell.get) false gen n left
@@ -2298,7 +2324,7 @@ def checkNew (c s : Value) : M Unit := do
     b ← baseOf b
     f ← newOf b
   if let (some x, some y) := (f, ← newOf c) then
-    if !x.is y then typeError s!"{← tpName c}.__new__({← tpName s}) is not safe, use {← tpName b}.__new__()"
+    if !(← x.is y) then typeError s!"{← tpName c}.__new__({← tpName s}) is not safe, use {← tpName b}.__new__()"
 
 /-- Descriptor of a slot, the `j`-th of those that `owner` adds and the `i`-th slot value of an instance; there are `n` with those of the bases, and the
 first one that is set makes room for all. In an instance that is a block of C, the value stands there. -/
@@ -2358,7 +2384,7 @@ def plainCls (c : Value) : BaseIO Bool := do
   (← rdCls r).mro.allM fun k => do
     let .cls k := k | return false
     let d ← rdCls k
-    return !d.native && (!d.builtin || d.layout.is objectT || (Value.cls k).is objectT)
+    return !d.native && (!d.builtin || (isCls d.layout objectT) || (isCls (Value.cls k) objectT))
 /-- `type.__new__(meta, name, bases, ns, **kw)`; `ns` is taken over by the class. -/
 def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw : Kw) : M Value := do
   let bases := if bases.isEmpty then #[objectT] else bases

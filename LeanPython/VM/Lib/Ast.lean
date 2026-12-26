@@ -594,7 +594,7 @@ end
 /-- The tuples and frozen sets among the constants. -/
 partial def given (out : Array (Constant × Value)) : Nd → M (Array (Constant × Value))
   | .node "Constant" fs _ => match fs.getD 0 .none with
-    | .val v => do if v matches .tuple _ | .fset _ then return out.push (← constant v, v) else return out
+    | .val v => do if v matches .tuple _ | .fset _ | .int _ | .float _ | .complex .. | .str _ | .bytes _ then return out.push (← constant v, v) else return out
     | _ => return out
   | .node _ xs _ | .list xs => xs.foldlM given out
   | _ => return out

@@ -57,7 +57,7 @@ partial def deepEl (v memo : Value) (m : U) : M Value := do
   askRoom
   let deep (x : Value) : M Value := do
     if x matches .none | .str _ then return x
-    if isCls (typeOf x) elemT then return ← match ← dictGet? (← rdDict m) (.int (idOf x)) with | some y => pure y | none => deepEl x memo m
+    if isCls (typeOf x) elemT then return ← match ← dictGet? (← rdDict m) (.int (← idOf x)) with | some y => pure y | none => deepEl x memo m
     callMeth (← (← importHook.get) "copy") "deepcopy" #[x, memo]
   let e ← (← el v).get
   let tag ← deep e.tag
@@ -71,7 +71,7 @@ partial def deepEl (v memo : Value) (m : U) : M Value := do
     let some k := (← (← el v).get).kids[i]? | break
     addKid r (← deep k)
     i := i + 1
-  dictSetR m (.int (idOf v)) n
+  dictSetR m (.int (← idOf v)) n
   return n
 
 /-- `PyDict_Copy`: a subclass of `dict` that is not empty in memory is asked for its keys. -/
@@ -128,7 +128,7 @@ partial def nextKid (r : Cell El) (tag : Value) (i : Nat) : M (Option (Nat × Va
   let some k := (← r.get).kids[i]? | return none
   if ← sameOrEq (← (← el k).get).tag tag then return some (i, k)
   nextKid r tag (i + 1)
-where sameOrEq (a b : Value) : M Bool := do if a.is b then return true else eqv a b
+where sameOrEq (a b : Value) : M Bool := do if (← a.is b) then return true else eqv a b
 
 partial def allKids (r : Cell El) (tag : Value) (i : Nat) (out : Array Value) : M (Array Value) := do
   match ← nextKid r tag i with
@@ -148,7 +148,7 @@ partial def walk (st : Cell (Array Value)) : M (Option Value) := do
     let x ← (← el e).get
     if texts then return ← text x.text
     if wanted matches .none then return some e
-    if ← (if x.tag.is wanted then pure true else eqv x.tag wanted) then return some e
+    if ← (if (← x.tag.is wanted) then pure true else eqv x.tag wanted) then return some e
     walk st
   if s.size == 3 then
     if s[2]! matches .unbound then return none
@@ -500,7 +500,7 @@ initialize do
     let mut found := false
     while !found do
       let some k := (← r.get).kids[i]? | break
-      if ← (if k.is a[0]! then pure true else eqv k a[0]!) then found := true else i := i + 1
+      if ← (if (← k.is a[0]!) then pure true else eqv k a[0]!) then found := true else i := i + 1
     if !found then valueError "list.remove(x): x not in list"
     r.modify fun e => { e with kids := e.kids.eraseIdxIfInBounds i }
     return .none
@@ -509,7 +509,7 @@ initialize do
     let e ← (← el v).get
     let s ← withReprGuard v "" (reprV e.tag)
     if s.isEmpty then raise "RuntimeError" s!"reentrant call inside {← qualName (typeOf v)}.__repr__"
-    return .str s!"<Element {s} at {addrText v}>"
+    return .str s!"<Element {s} at {← addrText v}>"
   regS t "__copy__" "" fun v _ => do
     let e ← (← el v).get
     let n ← mkEl e.tag e.attrib

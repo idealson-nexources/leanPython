@@ -384,7 +384,7 @@ def objAt (p : USize) (own : Bool := false) : M Value := do
   for v in [Value.none, .bool true, .bool false, .ellipsis, .notImpl] do if (← pyId v) == id then return v
   if let some r := ← (← classAt.get) p then return .cls r
   -- the address may come from `id()`
-  for v in ← toArr (← callMeth (← importModule "gc") "get_objects" #[]) do if idOf v == id then return v
+  for v in ← toArr (← callMeth (← importModule "gc") "get_objects" #[]) do if (← idOf v) == id then return v
   raise "ValueError" s!"no known Python object at address 0x{hex id}"
 
 -- ============================================================
@@ -613,7 +613,7 @@ partial def store (t : Value) (set : Option Acc) (v : Value) (size : Nat) (p : U
       let some p1 ← stgOf? v | bad
       let p1 ← p1.get
       let p2 ← (← stg t).get
-      if !p1.proto.is p2.proto then bad
+      if !(← p1.proto.is p2.proto) then bad
       poke64 p (← (← src.get).loc.at)
       return .tuple #[← kept v, v]
     bad
@@ -1219,10 +1219,10 @@ def refTo (w : Value) : BaseIO (Option Value) := do
   match w with | .obj _ _ (.weak r) => weakGet (← (r.ref WeakData).get) | _ => return none
 def arrayOf (t : Value) (n : Int) : M Value := do
   if n < 0 then valueError s!"Array length must be >= 0, not {n}"
-  let key := (idOf t, n.toNat)
+  let key := ((← idOf t), n.toNat)
   if let some w := (← arrayCache.get)[key]? then
     if let some r ← refTo w then
-      if let some s ← stg? r then if (← s.get).proto.is t then return r
+      if let some s ← stg? r then if (← (← s.get).proto.is t) then return r
   if !(t matches .cls _) then typeError "Expected a type object"
   if (← arrayCache.get).size % 256 == 255 then
     let mut m := {}
@@ -1402,7 +1402,7 @@ def castTo (p : USize) (src t : Value) : M Value := do
       c.modify ({ · with objects := .dict d })
     let o := (← c.get).objects
     rc.modify ({ · with objects := o })
-    if let .dict d := o then dictSetR d (.int (idOf src)) src
+    if let .dict d := o then dictSetR d (.int (← idOf src)) src
   else if src.prim matches .bytes _ then
     let b ← copyAt p
     if b.size != 0 then rc.modify ({ · with keep := b })
@@ -1676,7 +1676,7 @@ def funcCall (v : Value) (args : Array Value) (kw : Kw) : M Value := do
   if !(f.errcheck matches .unbound) then
     let ca := Value.tuple as
     let x ← call f.errcheck #[r, v, ca]
-    let same ← match x with | .tuple b => (do return b.size == as.size && idOf x == idOf ca) | _ => pure false
+    let same ← match x with | .tuple b => (do return b.size == as.size && (← idOf x) == (← idOf ca)) | _ => pure false
     if !same then return x
   if rets.isEmpty then return r
   let out ← (rets.filter (·.1 < 32)).mapM fun (i, both) => do
@@ -1730,7 +1730,7 @@ def argRepr (v : Value) : M Value := do
     | 'z' | 'Z' | 'P' => do pure s!"0x{hex (← peek p).toNat}"
     | ch => do
       touch1 a.val
-      return .str (if lit ch.toNat then s!"<cparam '{ch}' at {addrText v}>" else s!"<cparam 0x{hx ch.toNat} at {addrText v}>")
+      return .str s!"<cparam {if lit ch.toNat then s!"'{ch}'" else "0x" ++ hx ch.toNat} at {← addrText v}>"
   touch1 a.val
   return .str s!"<cparam '{a.tag}' ({r})>"
 
@@ -1820,7 +1820,7 @@ def functions : BaseIO (Array (String × Value)) := do
       refs.modify (·.push a[0]!)
       return a[0]!,
     ← f "Py_DECREF" "obj, /" fun a => do
-      if let some i := (← refs.get).findIdx? (·.is a[0]!) then refs.modify fun r => r.extract 0 i ++ r.extract (i + 1) r.size
+      if let some i ← a[0]!.placeIn (← refs.get) then refs.modify fun r => r.extract 0 i ++ r.extract (i + 1) r.size
       return a[0]!]
 where
   refs : Cell (Array Value) := leaked
@@ -1940,7 +1940,7 @@ def initTypes : BaseIO Unit := do
     return .bool ((← memRead (← d.loc.at) (min 16 d.size)).data.any (· != 0))
   reg simpleT "__repr__" fun a _ => do
     let v := a[0]!
-    if !isCls (← tpBase (typeOf v)) simpleT then return .str s!"<{← typeName v} object at {addrText v}>"
+    if !isCls (← tpBase (typeOf v)) simpleT then return .str s!"<{← typeName v} object at {← addrText v}>"
     return .str s!"{← typeName v}({← reprV (← value v)})"
   -- pointers
   regStatic pointerT "__new__" fun a _ => do
@@ -1964,7 +1964,7 @@ def initTypes : BaseIO Unit := do
   reg funcT "__init__" fun _ _ => return .none
   reg funcT "__call__" fun a kw => funcCall a[0]! (a.extract 1 a.size) kw
   reg funcT "__bool__" fun a _ => do return .bool ((← peek (← adr a[0]!)) != 0)
-  reg funcT "__repr__" fun a _ => do return .str s!"<{← typeName a[0]!} object at {addrText a[0]!}>"
+  reg funcT "__repr__" fun a _ => do return .str s!"<{← typeName a[0]!} object at {← addrText a[0]!}>"
   let fn (v : Value) : M FnState := do return (← (← cdata v).get).fn
   let modFn (v : Value) (g : FnState → FnState) : M Unit := do (← cdata v).modify fun d => { d with fn := g d.fn }
   regGet funcT "errcheck" (fun v => do return opt (← fn v).errcheck) (some fun v x => do

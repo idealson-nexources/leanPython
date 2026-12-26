@@ -104,7 +104,7 @@ def settleTag (o : USize) (d : Dict) (tag : UInt64) (moved := false) (late := fa
   let mirror := (← flagsOf (← tyOf q)) &&& fMirror != 0
   let is (now : Value) : BaseIO Bool := do
     if !mirror then (· == q) <$> nativeOf now
-    else if w == 0 then pure !(now matches .unbound) else pure (sameObj (← getV w) now)
+    else if w == 0 then pure !(now matches .unbound) else (·.1) <$> sameObj (← getV w) now
   let mut kept ← is now
   if !kept && moved && !(now matches .unbound && (tag / 2).toNat < d.size) then
     kept ← d.entries.anyM fun x => is (if tag &&& 1 == 1 then x.v else x.k)

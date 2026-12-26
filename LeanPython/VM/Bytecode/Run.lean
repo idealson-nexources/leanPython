@@ -361,7 +361,7 @@ def superArgs (fr : Frame) : M (Array Value) := do
 /-- A call; what the stack holds below the arguments is `a`, `b`: a method with its object, or NULL and what is called. -/
 def callOn (fr : Frame) (a b : Value) (args : Array Value) (kw : Kw) : M Value := do
   let (f, args) := match a with | .unbound | .dummy => (b, args) | _ => (a, #[b] ++ args)
-  if args.isEmpty && kw.isEmpty && f.is superT then return ← callSuper fr (← superArgs fr)
+  if args.isEmpty && kw.isEmpty && (isCls f superT) then return ← callSuper fr (← superArgs fr)
   callT fr f args kw (a matches .dummy)
 
 def intrinsic1 (fr : Frame) (k : Nat) (x : Value) : M Value := do
@@ -566,13 +566,13 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
     let a ← m.popN 3
     let some n := p.names[arg / 4]? | raise "SystemError" "bad name index"
     let s ← if arg &&& 2 != 0 then callT fr a[0]! #[a[1]!, a[2]!] #[]
-      else if a[0]!.is superT then callSuper fr #[a[1]!, a[2]!] else callT fr a[0]! #[] #[]
+      else if (isCls a[0]! superT) then callSuper fr #[a[1]!, a[2]!] else callT fr a[0]! #[] #[]
     let v ← getattr s n.s
     if arg &&& 1 != 0 then
       -- the specialized form does not bind the method
       let direct ← match p.sites with | some c => pure ((← c.get)[i]!.form == 67) | none => pure false
       match v with
-      | .meth o f@(.func _) _ => if direct && o.is a[2]! then m.push f; m.push o; return
+      | .meth o f@(.func _) _ => if direct && (← o.is a[2]!) then m.push f; m.push o; return
       | _ => pure ()
       m.push .unbound
     m.push v
@@ -723,7 +723,7 @@ initialize codeJump.set jump
   | 95 =>
     let some n := p.names[arg]? | return
     Spec.pass sites i (Spec.storeAttrHolds (top 1) n) (Spec.storeAttr (top 1) n)
-    let t := idOf (typeOf (top 1))
+    let t := (typeOf (top 1)).addr.toNat
     if (← sites.get)[i]!.a != t then sites.modify (·.modify i ({ · with a := t }))
   | 116 =>
     let some n := p.names[arg / 2]? | return
@@ -744,7 +744,7 @@ initialize codeJump.set jump
       if (p.ops[i + 2]?.getD 0) != 125 then return false
       match (← fr.locals.get)[p.args[i + 2]!]? with
       | some (.cell _) | none => return false
-      | some v => return v.is a
+      | some v => return (← v.is a)
     Spec.simple sites i (return (← Spec.binaryOp arg a (top 1) into, 0))
   | 107 => Spec.simple sites i (return (Spec.compare arg (top 2) (top 1), 0))
   | 25 => Spec.simple sites i (Spec.subscr (top 2) (top 1))
@@ -752,7 +752,7 @@ initialize codeJump.set jump
   | 92 => Spec.simple sites i (return (← Spec.unpackSeq (top 1) arg, 0))
   | 93 => Spec.simple sites i (return (Spec.forIter (top 1), 0))
   | 123 => Spec.simple sites i (return (if top 2 matches .gen 0 _ | .gen 1 _ then 168 else 0, 0))
-  | 141 => Spec.simple sites i (return (if (top 3).is superT && top 2 matches .cls _ then if arg &&& 1 != 0 then 67 else 66 else 0, 0))
+  | 141 => Spec.simple sites i (return (if (isCls (top 3) superT) && top 2 matches .cls _ then if arg &&& 1 != 0 then 67 else 66 else 0, 0))
   | _ => return
 
 /-- Run instructions from `i` on, until the frame is left or an exception is raised (`m.pc` then tells where). -/
@@ -805,8 +805,8 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
         match v with
         | .meth s f@(.func _) _ =>
           -- only objects that look up attributes in the general way give the function itself
-          if s.is o && !(o matches .cls _) then m.push f; m.push s else m.push .unbound; m.push v
-        | .meth s _ _ => m.push (if s.is o then .dummy else .unbound); m.push v
+          if (← s.is o) && !(o matches .cls _) then m.push f; m.push s else m.push .unbound; m.push v
+        | .meth s _ _ => m.push (if (← s.is o) then .dummy else .unbound); m.push v
         | _ => m.push .unbound; m.push v
       else m.push v
       go fr m p (nx + 9)
@@ -886,7 +886,7 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
         go fr m p (nx + 1 + arg + 1)
     | 117 => do -- IS_OP
       let b ← m.pop
-      m.push (.bool ((← m.pop).is b != (arg == 1)))
+      m.push (.bool ((← (← m.pop).is b) != (arg == 1)))
       go fr m p nx
     | 118 => do -- CONTAINS_OP
       let b ← m.pop
