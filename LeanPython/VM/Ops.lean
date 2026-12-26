@@ -81,7 +81,9 @@ def truthy (v : @& Value) : M Bool := do
   | .cls _ => match ← special v "__bool__" with
     | some f => truthy' (← call f #[v])
     | none => return true
-  | .obj .. => match ← special v "__bool__" with
+  | .obj _ _ p =>
+    if let .owned g _ := p then if g.block != 0 then if let some b ← (← nativeTruth.get) v then return b
+    match ← special v "__bool__" with
     | some f => truthy' (← call f #[v])
     | none =>
       if ← isNoneSlot v "__bool__" then typeError "'NoneType' object is not callable"
@@ -2367,7 +2369,10 @@ partial def contains (o x : @& Value) : M Bool := do
     | none => match ← bytesOf? x with
       | some p => return (findBytes (← whole) p 0).isSome
       | none => typeError s!"a bytes-like object is required, not '{← typeName x}'"
-  | _ => match ← special o "__contains__" with
+  | _ =>
+    if let .obj _ _ (.owned g _) := o then if g.block != 0 then
+      if let some r ← (← nativeHas.get) o x then return r
+    match ← special o "__contains__" with
     | some f => truthy (← call f #[o, x])
     | none => if ← isNoneSlot o "__contains__" then typeError s!"'{← typeName o}' object is not a container" else iterHas
 where

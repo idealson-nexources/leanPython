@@ -1176,6 +1176,10 @@ initialize nativeSet : Cell (Value → Nm → Value → M Bool) ← mkCell fun _
 initialize nativeCall : Cell (Value → Array Value → Kw → M (Option Value)) ← mkCell fun _ _ _ => pure none
 /-- Item of a sequence of C by its position (`sq_item`), which iteration uses, whatever `__getitem__` does. -/
 initialize nativeItem : Cell (Value → Nat → M (Option Value)) ← mkCell fun _ _ => pure none
+/-- What the slot `sq_contains` of an object of C answers for an item; `none` if its class has none, or the function of Python there. -/
+initialize nativeHas : Cell (Value → Value → M (Option Bool)) ← mkCell fun _ _ => pure none
+/-- Is an object of C true, by the slots of its type? `none` when a method in Python answers. -/
+initialize nativeTruth : Cell (Value → M (Option Bool)) ← mkCell fun _ => pure none
 /-- What the slots `tp_iter` and `tp_iternext` of an object of C give; `none` if its class has the functions of Python there. The next item is
 `unbound` at the end; with `true`, a `StopIteration` that C set is raised, for its value. -/
 initialize nativeIter : Cell (Value → M (Option Value)) ← mkCell fun _ => pure none
@@ -1636,7 +1640,7 @@ where
     hasRoom n.toUSize
 
 /-- Within a loop of a built-in function that may go on for long: raise `MemoryError` once the allocator has found nothing more. -/
-@[inline] def memoryLeft : M Unit := do if ← attention.get then ended
+@[inline] def memoryLeft : M Unit := do if ← attending then ended
 where @[noinline] ended : M Unit := do if (← keepAside 2) != 0 then outOfMemory
 
 -- What the runtime asks for at once, in bytes, when something that is full gets a larger place. Small places come out of what is kept aside.
@@ -1863,6 +1867,12 @@ know, and calls `tp_del` each time. -/
   run v
   if (← ownedRefs v) == was then disarm g
 
+/-- Give back the references to objects of C that wait: the end of one may be that of others. -/
+@[noinline] def freeRefs : BaseIO Unit := do
+  repeat
+    if (← deadRefs.get) == 0 then break
+    (← releaseRefs.get)
+
 mutual
 /-- Deliver the consequences of objects released since the last call. -/
 partial def runPending : BaseIO Unit := do
@@ -1875,10 +1885,7 @@ partial def runPending : BaseIO Unit := do
       -- a program that wants none is counted too
       else if (← gcEvery.get).any (· ≥ gcNever) then pure ()
       else if ← pure now <||> bulky then discard <| collect 2 false
-  -- the end of one may be that of others
-  repeat
-    if (← deadRefs.get) == 0 then break
-    (← releaseRefs.get)
+  freeRefs
   let objs ← deadObjs.modifyGet fun a => (a, #[])
   let keys ← deadKeys.modifyGet fun a => (a, #[])
   attention.set ((← tracing.get) || (← memOn.get) || (← owed.get) || (← otherAlloc.get))
@@ -2085,7 +2092,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
   done n left
 end
 @[inline] def pending : BaseIO Unit := do
-  if ← attention.get then runPending
+  if ← attending then runPending
 
 /-- The weak references of a key in `weakTab`, without those that nothing else holds any more. A reference that another one refers to stays: `weakGet`
 reads its address. -/

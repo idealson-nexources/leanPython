@@ -107,7 +107,7 @@ def initSeqs : BaseIO Unit := do
     r.set mark
     let put (ys : Array Value) : M Bool := do
       -- keys that are finalized now may still change the list
-      if ← attention.get then runPending
+      if ← attending then runPending
       let touched := !sameArr (← r.get) mark || mark.size > 0
       r.set ys
       return touched

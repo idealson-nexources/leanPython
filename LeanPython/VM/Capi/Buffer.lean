@@ -581,8 +581,7 @@ def oldBuffer (p out len : USize) (flags : UInt32) : M Unit := do
   return if r matches .ok _ then 1 else 0
 
 initialize
-  let old ← moreFill.get
-  moreFill.set fun v pay p => do
+  moreFill.also 3 fun _ pay p => do
     match pay with
     | .mview r =>
       let m ← (r.ref MView).get
@@ -598,19 +597,17 @@ initialize
         lookSoon.modify (·.push 0)
       | .error _ => poke32 (p + 40) 1
       poke32 (p + 40) ((if m.cContig then 2 else 0) ||| (if m.fContig then 4 else 0) ||| (if m.shape.isEmpty then 8 else 0))
-    | _ => old v pay p
-  let old ← moreFree.get
-  moreFree.set fun v p => do
-    if v.prim matches .mview _ then
-      if (← viewsNew.get).size > 0 then viewsNew.modify (·.filter (·.1 != p))
-      dropLoan (p + viewAt)
-      decRef? (← peek (p + viewAt + buf.obj))
-    else
+    | _ => pure ()
+  moreFree.also 3 fun _ p => do
+    if (← viewsNew.get).size > 0 then viewsNew.modify (·.filter (·.1 != p))
+    dropLoan (p + viewAt)
+    decRef? (← peek (p + viewAt + buf.obj))
+  for kind in [2, 4] do moreFree.also kind fun v p => do
+    if v matches .obj .. then
       let w ← mirrorAt (p + 5)
-      if w != 0 && (v matches .obj ..) then
+      if w != 0 then
         discard <| table 0 2 (p + 5) 0
         dropLoan w
         cfree w
-      old v p
 
 end LeanPython.VM.Capi
