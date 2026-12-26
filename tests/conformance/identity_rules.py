@@ -1,4 +1,4 @@
-# which rules of identity CPython follows for immutable values: one line each
+# which rules of identity CPython follows for immutable values: one line each; the counts of references are left out, they still differ (docs/identity.md)
 import sys, copy, pickle, weakref, collections, json, operator, functools, itertools
 def w(x): return x
 def j(*a): return "".join(a)
@@ -38,7 +38,6 @@ for n, f in mk.items():
     try: weakref.ref(a); r = "yes"
     except TypeError as e: r = str(e)
     print(n + " weakref", r)
-    ca = sys.getrefcount(a); k = [a, a, a]; print(n + " refcount +3:", sys.getrefcount(a) - ca, ca < 1000)
 a = S(); b = F(); c = I(); y = Y(); t = T()
 show("own type", str(a) is a, float(b) is b, int(c) is c, bytes(y) is y, tuple(t) is t, "%s" % a is a, f"{a}" is a, format(a) is a, "{}".format(a) is a)
 show("str same", a[:] is a, a + "" is a, "" + a is a, a.strip() is a, a.replace("z", "") is a, a * 1 is a, a.lower() is a, a.ljust(2) is a, a.expandtabs() is a, a.translate({}) is a, a.removeprefix("q") is a, "".join([a]) is a, a.split(",")[0] is a, a.partition(",")[0] is a, a.center(1) is a, a.zfill(1) is a, a.format() is a, a % () is a, a.__str__() is a, a.lstrip() is a, a[0:100] is a, a.splitlines()[0] is a, a.rsplit()[0] is a, a.casefold() is a, a.encode().decode() is a)

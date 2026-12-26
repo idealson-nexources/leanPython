@@ -214,11 +214,11 @@ def tooChained (e : Value) : M Bool := do
   let mut e := e
   let mut seen : Std.HashSet Nat := {}
   for _ in [0:4999] do
-    seen := seen.insert (idOf e)
+    seen := seen.insert (← idOf e)
     let next ← match (← tryAttr e "__cause__").getD .none with
       | .none => if ← truthy ((← tryAttr e "__suppress_context__").getD .none) then return false else pure ((← tryAttr e "__context__").getD .none)
       | c => pure c
-    if next matches .none || seen.contains (idOf next) then return false
+    if next matches .none || seen.contains (← idOf next) then return false
     e := next
   return true
 
@@ -233,7 +233,7 @@ def showExc (e : Value) (file : Value) : M Unit := do
     let n ← match (← rdDict sysD).getStr? "getrefcount" with
       | some f => strV (← call f #[e])
       | none => pure "1"
-    writeErr s!"object address  : 0x{natBase (idOf e) 16}\nobject refcount : {n}\nobject type     : 0x{natBase (← pyId (typeOf e)) 16}\nobject type name: {← typeName e}\nobject repr     : {r}\nlost sys.stderr\n"
+    writeErr s!"object address  : 0x{natBase (← idOf e) 16}\nobject refcount : {n}\nobject type     : 0x{natBase (← pyId (typeOf e)) 16}\nobject type name: {← typeName e}\nobject repr     : {r}\nlost sys.stderr\n"
     return
   let act : M Unit := do
     let pr ← getattr (← importModule "_excprint") "print_exception"
@@ -540,7 +540,7 @@ def initSys (path : Array String) : M Unit := do
     Compile.libDirs.set dirs
   if cf.xopts.any (·.1 == "adaptive") || (!cf.ignoreEnv && !((← IO.getEnv "LEANPYTHON_ADAPTIVE").getD "").isEmpty) then Compile.observing.set 3
   let d := Dict.ofStrs [
-    ("__name__", .str "sys"), ("__doc__", docOf "sys"),
+    ("__name__", .str (← newText "sys")), ("__doc__", docOf "sys"),
     ("__package__", .str ""), ("__loader__", .none), ("__spec__", .none),
     ("modules", .dict sysModules), ("path", ← lst path), ("argv", ← lst cf.argv), ("orig_argv", ← lst cf.origArgv),
     ("version", .str (pyVersion ++ s!" (main, Jan  1 2026, 00:00:00) [LeanPython, Lean {Lean.versionString}]")), ("version_info", vi), ("hexversion", hexv), ("api_version", .int 1013),
@@ -573,8 +573,8 @@ def initSys (path : Array String) : M Unit := do
       return .none,
     ← f "intern" "string, /" fun a => do
       if !(a[0]!.prim matches .str _) then typeError s!"intern() argument must be str, not {← typeName a[0]!}"
-      if !(a[0]! matches .str _) then typeError s!"can't intern {← typeName a[0]!}"
-      return a[0]!,
+      let .str s := a[0]! | typeError s!"can't intern {← typeName a[0]!}"
+      return .str (interned s),
     ← f "getsizeof" "object, default=" fun a => do
       try sizeOf a[0]! catch e => if !(a[1]! matches .unbound) && (← isExc e "TypeError") then return a[1]! else throw e,
     ← f "getrefcount" "object, /" fun a => do

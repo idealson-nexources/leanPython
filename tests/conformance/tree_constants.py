@@ -46,3 +46,7 @@ unicodedata.normalize = bad
 print(attempt("ﬁ = 1"))
 unicodedata.normalize = old
 print(attempt("ﬁ = 1"))
+
+# also those that no name could be
+for value in 12345, 10 ** 20, "a b", "".join(["a", " c"]), float("nan"), complex("1+2j"), (1000, "x y"):
+    print(value, back(value) is value, back(value, "eval") is value)

@@ -146,6 +146,9 @@ def countOpt (v : Value) : M (Option Nat) := do
 
 /-- A piece of a text, cut between characters. -/
 def ofUtf (b : ByteArray) : Value := .str (textAt b 0 b.size)
+/-- The pieces of `s`: if there is one, which is all of it, that is `s` itself. -/
+def pieces (s : String) (a : Array Value) : BaseIO Value :=
+  mkList (match a with | #[.str t] => if t.utf8ByteSize == s.utf8ByteSize then #[.str s] else a | _ => a)
 def needStr (v : Value) (msg : String := "must be str") : M String := do
   match v.prim with
   | .str s => return s
@@ -216,20 +219,20 @@ def initStr : BaseIO Unit := do
         sizeOk s.utf8ByteSize
         piecesOk s.toUTF8 (match v with | .str p => some p.toUTF8 | _ => none) spaceSet (k := k)
       if v matches .unbound || v matches .none then
-        if k.isNone then if let some a := asciiWords s then return ← mkList a
+        if k.isNone then if let some a := asciiWords s then return ← pieces s a
         -- the separators 0x1c to 0x1f are white space in text only
-        if plainAscii s then return ← mkList ((words s.toUTF8 k right).map ofUtf)
-        if right && k.isSome then return ← strs ((splitWs s.toList.reverse k).reverse.map fun w => String.ofList w.toList.reverse)
-        return ← strs (splitWs s.toList k)
+        if plainAscii s then return ← pieces s ((words s.toUTF8 k right).map ofUtf)
+        if right && k.isSome then return ← pieces s ((splitWs s.toList.reverse k).reverse.map fun w => Value.str (String.ofList w.toList.reverse)).toArray
+        return ← pieces s ((splitWs s.toList k).map Value.str).toArray
       let .str p := v | typeError s!"must be str or None, not {← typeName a[0]!}"
       if p.isEmpty then valueError "empty separator"
-      if k.isNone && !right && p.utf8ByteSize ≤ 16 then return ← mkList (splitAll s p)
-      mkList ((cuts s.toUTF8 p.toUTF8 k right).map ofUtf)
+      if k.isNone && !right && p.utf8ByteSize ≤ 16 then return ← pieces s (splitAll s p)
+      pieces s ((cuts s.toUTF8 p.toUTF8 k right).map ofUtf)
   m "splitlines" "keepends=" fun s a => do
     let keep ← optBool a[0]! false
     sizeOk s.utf8ByteSize
     piecesOk s.toUTF8 none endSet (runs := false)
-    mkList (linesS s.toUTF8 keep 0 0 #[])
+    pieces s (linesS s.toUTF8 keep 0 0 #[])
   for (n, right) in [("partition", false), ("rpartition", true)] do
     m n "sep, /" fun s a => do
       let p ← needStr a[0]!
@@ -257,13 +260,16 @@ def initStr : BaseIO Unit := do
     let new ← needStr a[1]! "replace() argument 2 must be str"
     let k ← if a[2]! matches .unbound then pure (-1) else ssize a[2]!
     if s.utf8ByteSize > 0x400000 then sizeOk s.utf8ByteSize
+    -- nothing to replace: the text itself
+    if k == 0 || s.isEmpty && !old.isEmpty || (old.isEmpty && new.isEmpty) || (← sameStr old new).1 then return .str s
     if old.isEmpty then
       replaceOk s.toUTF8 .empty new.toUTF8 k 3
       if s.utf8ByteSize > 0x40000 then sizeOk s.length 32
       return .str (replaceS s old new k)
     let (b, old, new) := (s.toUTF8, old.toUTF8, new.toUTF8)
     replaceOk b old new k 3
-    return ofUtf (replaceB b old new k)
+    let r := replaceB b old new k
+    return if (← sameBytes r b).1 then .str s else ofUtf r
   regS strT "join" "iterable, /" fun v a => do
     let s := self v
     let xs ← fastOr a[0]! (return "can only join an iterable")
@@ -287,15 +293,17 @@ def initStr : BaseIO Unit := do
   m "zfill" "width, /" fun s a => do
     let n := (← ssize a[0]!).toNat - s.length
     sizeOk n 5
+    if n == 0 then return .str s
     return .str (if s.startsWith "-" || s.startsWith "+" then (s.take 1).toString ++ rep '0' n ++ (s.drop 1).toString else rep '0' n ++ s)
   m "removeprefix" "prefix, /" fun s a => do
     let p ← needStr a[0]! "removeprefix() argument must be str"
-    return .str (if p.isPrefixOf s then (s.drop p.length).toString else s)
+    return .str (if !p.isEmpty && p.isPrefixOf s then (s.drop p.length).toString else s)
   m "removesuffix" "suffix, /" fun s a => do
     let p ← needStr a[0]! "removesuffix() argument must be str"
-    return .str (if s.endsWith p then (s.dropEnd p.length).toString else s)
+    return .str (if !p.isEmpty && s.endsWith p then (s.dropEnd p.length).toString else s)
   m "expandtabs" "tabsize=" fun s a => do
     let n := (← if a[0]! matches .unbound then pure 8 else cInt a[0]!).toNat
+    if !hasChar s '\t' then return .str s
     let (size, _) := s.foldl (fun (k, c) ch => if ch == '\t' then if n == 0 then (k, c) else (k + (n - c % n), c + (n - c % n)) else (k + 1, if ch == '\n' || ch == '\r' then 0 else c + 1)) (0, 0)
     if size > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "new string is too long"
     sizeOk size 3

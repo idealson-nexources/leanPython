@@ -529,7 +529,9 @@ def fmtStr (sp : Spec) (s : String) (tn : String := "str") : Except String Strin
   if sp.noNeg then throw "Negative zero coercion (z) not allowed in string format specifier"
   if sp.alt then throw "Alternate form (#) not allowed in string format specifier"
   if sp.align == some '=' then throw "'=' alignment not allowed in string format specifier"
-  return padTo sp '<' "" (match sp.prec with | some p => (s.take p).toString | none => s)
+  -- the text itself when it is neither cut nor filled
+  let t := match sp.prec with | some p => if p ≥ s.length then s else (s.take p).toString | none => s
+  return if sp.width ≤ t.length then t else padTo sp '<' "" t
 
 def fmtComplex (sp : Spec) (a b : Float) (l : NumLocale := {}) : Except String String := do
   if sp.fill == '0' then throw "Zero padding is not allowed in complex format specifier"

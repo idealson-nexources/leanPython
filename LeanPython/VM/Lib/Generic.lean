@@ -67,14 +67,14 @@ def aliasItem (v : Value) : M String := do
   | some (.str "builtins") => strV q
   | some m => return s!"{← strV m}.{← strV q}"
 
-def addNew (a : Array Value) (x : Value) : Array Value := if a.any (·.is x) then a else a.push x
+def addNew (a : Array Value) (x : Value) : BaseIO (Array Value) := return if ← x.isIn a then a else a.push x
 
 def makeParams (args : Array Value) : M (Array Value) := do
   let mut out := #[]
   for t in args do
     if t matches .cls _ then continue
-    if (← tryAttr t "__typing_subst__").isSome then out := addNew out t
-    else if let some (.tuple ps) ← tryAttr t "__parameters__" then for p in ps do out := addNew out p
+    if (← tryAttr t "__typing_subst__").isSome then out ← addNew out t
+    else if let some (.tuple ps) ← tryAttr t "__parameters__" then for p in ps do out ← addNew out p
   return out
 
 def subsTvars (obj : Value) (params items : Array Value) : M Value := do
@@ -83,7 +83,7 @@ def subsTvars (obj : Value) (params items : Array Value) : M Value := do
     if sub.isEmpty then return obj
     let mut out := #[]
     for p in sub do
-      match params.findIdx? (·.is p) with
+      match ← p.placeIn params with
       | some i =>
         let a := items[i]?.getD .none
         if let .tuple xs := a then
@@ -116,7 +116,7 @@ def subsParams (self : Value) (args params : Array Value) (item : Value) : M (Ar
     if a matches .cls _ then out := out.push a; continue
     let unpack ← match ← tryAttr a "__typing_is_unpacked_typevartuple__" with | some b => truthy b | none => pure false
     let r ← match ← tryAttr a "__typing_subst__" with
-      | some f => call f #[items[(params.findIdx? (·.is a)).getD 0]!]
+      | some f => call f #[items[(← a.placeIn params).getD 0]!]
       | none => subsTvars a params items
     if unpack then out := out ++ (match r with | .tuple t => t | r => #[r])
     else out := out.push r
@@ -146,7 +146,7 @@ def unionOf (a b : Value) : M Value := do
   for y in ← parts b do
     let mut dup := false
     for x in out do
-      if ← (if x.is y then pure true else do if (← isAlias x) && (← isAlias y) then eqv x y else pure false) then dup := true; break
+      if ← (if (← x.is y) then pure true else do if (← isAlias x) && (← isAlias y) then eqv x y else pure false) then dup := true; break
     if !dup then out := out.push y
   if out.size == 1 then return a
   mkUnion out

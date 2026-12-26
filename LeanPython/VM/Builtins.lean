@@ -92,8 +92,14 @@ partial def pySum (v start : Value) : M Value := do
   go it start
 where
   go (it acc : Value) : M Value := do
+    let rest : M Value := do
+      let x ← nextV it
+      if x matches .unbound then return acc
+      go it (← binop .add acc x)
     match acc with
     | .int a =>
+      -- more than a C `long`: added one by one
+      if a.natAbs ≥ 0x8000000000000000 then return ← rest
       let (a, x) ← sumInts it a
       if x matches .unbound then return .int a
       go it (← binop .add (.int a) x)
@@ -101,10 +107,7 @@ where
       let (f, x) ← sumFloats it f 0
       if x matches .unbound then return .float f
       sumRest it (← binop .add (.float f) x)
-    | _ =>
-      let x ← nextV it
-      if x matches .unbound then return acc
-      go it (← binop .add acc x)
+    | _ => rest
 
 partial def minMaxLoop (it : Value) (op : CmpOp) (key best bk : Value) : M Value := do
   match ← nextV it with
@@ -557,7 +560,7 @@ def initBuiltins : BaseIO Unit := do
     if s.utf8ByteSize == s.length then return r else return .str (asciiText s)
   b "abs" 1 1 fun a => do
     match a[0]! with
-    | .int n => return .int n.natAbs
+    | v@(.int n) => return if n ≥ 0 then v else .int n.natAbs
     | v => match ← special v "__abs__" with
       | some f => call f #[v]
       | none => typeError s!"bad operand type for abs(): '{← typeName v}'"

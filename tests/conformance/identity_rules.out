@@ -1,0 +1,160 @@
+F made twice .
+F itself T T T
+F kept T T T T T T T T
+F passed T T T T T T T T
+F generator T T
+F closure T
+F iterated T T T T T T T T T T T
+F key T T T T T T T
+F copy T T T
+F pickle . .
+F id T . T T T
+F or/if T T T T T T
+F deque T T T T T T T
+F unpack T T T
+F match T
+F exception T
+F weakref cannot create weak reference to 'float' object
+I made twice .
+I itself T T T
+I kept T T T T T T T T
+I passed T T T T T T T T
+I generator T T
+I closure T
+I iterated T T T T T T T T T T T
+I key T T T T T T T
+I copy T T T
+I pickle . .
+I id T . T T T
+I or/if T T T T T T
+I deque T T T T T T T
+I unpack T T T
+I match T
+I exception T
+I weakref cannot create weak reference to 'int' object
+B made twice .
+B itself T T T
+B kept T T T T T T T T
+B passed T T T T T T T T
+B generator T T
+B closure T
+B iterated T T T T T T T T T T T
+B key T T T T T T T
+B copy T T T
+B pickle . .
+B id T . T T T
+B or/if T T T T T T
+B deque T T T T T T T
+B unpack T T T
+B match T
+B exception T
+B weakref cannot create weak reference to 'int' object
+S made twice .
+S itself T T T
+S kept T T T T T T T T
+S passed T T T T T T T T
+S generator T T
+S closure T
+S iterated T T T T T T T T T T T
+S key T T T T T T T
+S copy T T T
+S pickle . T
+S id T . T T T
+S or/if T T T T T T
+S deque T T T T T T T
+S unpack T T T
+S match T
+S exception T
+S weakref cannot create weak reference to 'str' object
+C made twice .
+C itself T T T
+C kept T T T T T T T T
+C passed T T T T T T T T
+C generator T T
+C closure T
+C iterated T T T T T T T T T T T
+C key T T T T T T T
+C copy T T T
+C pickle . T
+C id T . T T T
+C or/if T T T T T T
+C deque T T T T T T T
+C unpack T T T
+C match T
+C exception T
+C weakref cannot create weak reference to 'complex' object
+R made twice .
+R itself T T T
+R kept T T T T T T T T
+R passed T T T T T T T T
+R generator T T
+R closure T
+R iterated T T T T T T T T T T T
+R key T T T T T T T
+R copy T T T
+R pickle . T
+R id T . T T T
+R or/if T T T T T T
+R deque T T T T T T T
+R unpack T T T
+R match T
+R exception T
+R weakref cannot create weak reference to 'range' object
+L made twice .
+L itself T T T
+L kept T T T T T T T T
+L passed T T T T T T T T
+L generator T T
+L closure T
+L iterated T T T T T T T T T T T
+L copy T . .
+L pickle . T
+L id T . T T T
+L or/if T T T T T T
+L deque T T T T T T T
+L unpack T T T
+L match T
+L exception T
+L weakref cannot create weak reference to 'slice' object
+Y made twice .
+Y itself T T T
+Y kept T T T T T T T T
+Y passed T T T T T T T T
+Y generator T T
+Y closure T
+Y iterated T T T T T T T T T T T
+Y key T T T T T T T
+Y copy T T T
+Y pickle . T
+Y id T . T T T
+Y or/if T T T T T T
+Y deque T T T T T T T
+Y unpack T T T
+Y match T
+Y exception T
+Y weakref cannot create weak reference to 'bytes' object
+T made twice .
+T itself T T T
+T kept T T T T T T T T
+T passed T T T T T T T T
+T generator T T
+T closure T
+T iterated T T T T T T T T T T T
+T key T T T T T T T
+T copy T T T
+T pickle . T
+T id T . T T T
+T or/if T T T T T T
+T deque T T T T T T T
+T unpack T T T
+T match T
+T exception T
+T weakref cannot create weak reference to 'tuple' object
+own type T T T T T T T T T
+str same T T T T T T . T T . T T T T T T T T T T T T T . .
+bytes same T T T T T T T T T
+tuple same T T T T
+num same T . . . T T T T T T T . . . . T T .
+float same T . . T T T .
+small ints . T T T . T . T
+chars T T . T T T T T T T

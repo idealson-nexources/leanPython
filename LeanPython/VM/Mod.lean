@@ -132,7 +132,7 @@ def regSStatic (c : Value) (name sig : String) (f : Array Value → M Value) : B
 def otherInit (s c : Value) : BaseIO Bool := do
   if isCls s c then return false
   match ← lookupMro s "__init__", ← lookupMro c "__init__" with
-  | some x, some y => return !(x.is y)
+  | some x, some y => return !((← x.is y))
   | _, _ => return false
 /-- Constructor: `f cls args`. `shown`: the name in messages, "function" where the source in C gives none. -/
 def regNew (c : Value) (sig : String) (f : Value → Array Value → M Value) (shown : String := "") : BaseIO Unit := do
@@ -151,7 +151,7 @@ def regNew (c : Value) (sig : String) (f : Value → Array Value → M Value) (s
     if !isCls c l then if let .cls lr := l then
       if (← rdCls lr).builtin then
         match ← lookupMro l "__new__", ← lookupMro c "__new__" with
-        | some x, some y => if !(x.is y) then if !(← wasFromC) then checkNew c s
+        | some x, some y => if !((← x.is y)) then if !(← wasFromC) then checkNew c s
         | _, _ => pure ()
     let args := restArr a
     let gs := g.get
@@ -216,7 +216,7 @@ structure Cap where
   deriving Inhabited
 initialize capsuleT : Value ← mkCls "builtins" "PyCapsule" (final := true)
 def capsule (name : String) (bytes : ByteArray := .empty) : BaseIO Value := mkInst0 capsuleT ({ name, bytes } : Cap)
-def capsuleRepr (v : Value) : M Value := do return .str s!"<capsule object \"{(← (← payload Cap v).get).name}\" at {addrText v}>"
+def capsuleRepr (v : Value) : M Value := do return .str s!"<capsule object \"{(← (← payload Cap v).get).name}\" at {← addrText v}>"
 initialize regS capsuleT "__repr__" "" fun v _ => capsuleRepr v
 /-- Capsules that modules hold for C code, by module; `Capi.offer` puts those that C can use in their place when the C API starts. -/
 initialize capsules : Cell (List (String × String × Value)) ← do

@@ -140,7 +140,7 @@ def abcSubclass (self sub : Value) : M Bool := do
   | .bool false => return ← no
   | .notImpl => pure ()
   | _ => raise "AssertionError" "__subclasshook__ must return either False, True, or NotImplemented"
-  if (← rdCls sr).mro.any (·.is self) then return ← yes
+  if ← self.isIn (← rdCls sr).mro then return ← yes
   if ← inSet (← d.get).registry sub then return ← yes
   for r in ← liveRefs (← d.get).registry do if ← isSubclass sub r then return ← yes
   let subs ← callMeth self "__subclasses__" #[]
@@ -179,7 +179,7 @@ def initAbc : BaseIO Unit := do
         let d ← abcData self
         if ← inSet (← d.get).cache sub then return .bool true
         let t ← typeOfM x
-        if t.is sub then
+        if (← t.is sub) then
           if (← d.get).ver == (← abcCounter.get) then if ← inSet (← d.get).neg sub then return .bool false
           return ← callMeth self "__subclasscheck__" #[sub]
         let r ← callMeth self "__subclasscheck__" #[sub]
@@ -451,8 +451,8 @@ def initWeakref : BaseIO Unit := do
     regS t "__repr__" "" fun v _ => do
       try
         let x ← proxied v
-        return .str s!"<weakproxy at {addrText v} to {← typeName x} at {← idText x}>"
-      catch _ => return .str s!"<weakproxy at {addrText v} to NoneType at 0x0>"
+        return .str s!"<weakproxy at {← addrText v} to {← typeName x} at {← idText x}>"
+      catch _ => return .str s!"<weakproxy at {← addrText v} to NoneType at 0x0>"
     regS t "__bool__" "" fun v _ => do return .bool (← truthy (← proxied v))
     regS t "__len__" "" fun v _ => do return .int (← pyLen (← proxied v))
     regS t "__iter__" "" fun v _ => do getIter (← proxied v)
@@ -461,11 +461,11 @@ def initWeakref : BaseIO Unit := do
       if (← special x "__next__").isNone then typeError "Weakref proxy referenced a non-iterator '{}' object" |> fun (_ : M Value) => do typeError s!"Weakref proxy referenced a non-iterator '{← typeName x}' object"
       callMeth x "__next__" #[]
     regS t "__getitem__" "key, /" fun v a => do getitem (← proxied v) a[0]!
-    if t.is proxyT then regS t "__reversed__" "" fun v _ => do callMeth (← proxied v) "__reversed__" #[]
+    if (isCls t proxyT) then regS t "__reversed__" "" fun v _ => do callMeth (← proxied v) "__reversed__" #[]
     regS t "__setitem__" "key, value, /" fun v a => do setitem (← proxied v) a[0]! a[1]!; return .none
     regS t "__delitem__" "key, /" fun v a => do delitem (← proxied v) a[0]!; return .none
     regS t "__contains__" "key, /" fun v a => do return .bool (← contains (← proxied v) a[0]!)
-    if t.is proxyT then regS t "__bytes__" "" fun v _ => do callMeth (← proxied v) "__bytes__" #[]
+    if (isCls t proxyT) then regS t "__bytes__" "" fun v _ => do callMeth (← proxied v) "__bytes__" #[]
     regV t "__hash__" .none
     for n in ["__int__", "__float__", "__index__"] do regS t n "" fun v _ => do callMeth (← proxied v) n #[]
     for (n, op) in cmpOps do regS t n "other, /" fun v a => do compareOp op (← proxied v) (← proxied a[0]!)
@@ -603,22 +603,22 @@ def initContext : BaseIO Unit := do
     let c ← payload CTok a[0]!
     let t ← c.get
     if t.used then raise "RuntimeError" s!"{← reprV a[0]!} has already been used once"
-    if !t.var.is v then valueError s!"{← reprV a[0]!} was created by a different ContextVar"
-    if !t.ctx.is (← curCtx.get) then valueError s!"{← reprV a[0]!} was created in a different Context"
+    if !(← t.var.is v) then valueError s!"{← reprV a[0]!} was created by a different ContextVar"
+    if !(← t.ctx.is (← curCtx.get)) then valueError s!"{← reprV a[0]!} was created in a different Context"
     c.modify ({ · with used := true })
     setV v t.old
     return .none
   regS contextVarT "__repr__" "" fun v _ => do
     let d ← vd v
-    let df ← if d.default matches .unbound then pure "" else return .str s!"<ContextVar name={← reprV d.name} default={← reprV d.default} at {addrText v}>"
-    return .str s!"<ContextVar name={← reprV d.name}{df} at {addrText v}>"
+    let df ← if d.default matches .unbound then pure "" else return .str s!"<ContextVar name={← reprV d.name} default={← reprV d.default} at {← addrText v}>"
+    return .str s!"<ContextVar name={← reprV d.name}{df} at {← addrText v}>"
   regStatic ctxTokenT "__new__" fun _ _ => raise "RuntimeError" "Tokens can only be created by ContextVars"
   regV ctxTokenT "MISSING" ctxMissing
   regGet ctxTokenT "var" (fun v => return (← (← payload CTok v).get).var)
   regGet ctxTokenT "old_value" (fun v => return dUnb (← (← payload CTok v).get).old ctxMissing)
   regS ctxTokenT "__repr__" "" fun v _ => do
     let t ← (← payload CTok v).get
-    return .str s!"<Token{if t.used then " used" else ""} var={← reprV t.var} at {addrText v}>"
+    return .str s!"<Token{if t.used then " used" else ""} var={← reprV t.var} at {← addrText v}>"
   regV ctxTokenT "__hash__" .none
   defMod "_contextvars" do
     return [("Context", contextT), ("ContextVar", contextVarT), ("Token", ctxTokenT), ← fnS "_contextvars" "copy_context" "" fun _ => do copy (← curCtx.get)]
@@ -647,7 +647,7 @@ partial def tracked (v : Value) : M Bool := do
     if p matches .owned .. then if let some b ← (← nativeTracked.get) v then return b
     if let some b ← (← gcClass.get) r then return b
     if (← rdCls r).builtin then if let some (.int f) ← tryAttr (.cls r) "__flags__" then return f.toNat &&& 0x4000 != 0
-    return !(p matches .unbound) || !(Value.cls r).is objectT
+    return !(p matches .unbound) || !(isCls (Value.cls r) objectT)
   | .int _ | .float _ | .str _ | .bytes _ | .none | .bool _ | .complex .. | .ellipsis | .notImpl | .bytearray _ | .range .. => return false
   | _ => return true
 where
@@ -691,7 +691,7 @@ def initSmall : BaseIO Unit := do
     gcHeard.set do match ← (toArr cbs : M _).toBaseIO with | .ok fs => return !fs.isEmpty | _ => return false
     followHook.set fun v => do match ← (tracked v).toBaseIO with | .ok b => return b | _ => return false
     let say (what : String) (v : Value) : BaseIO Unit := do
-      discard <| (do (← IO.getStderr).putStr s!"gc: {what} <{← typeName v} {addrText v}>\n" : IO Unit).toBaseIO
+      discard <| (do (← IO.getStderr).putStr s!"gc: {what} <{← typeName v} {← addrText v}>\n" : IO Unit).toBaseIO
     legacyKeep.set fun vs => do
       let bad ← vs.filterM isLegacy
       if bad.isEmpty then return 0
@@ -777,14 +777,14 @@ def initSmall : BaseIO Unit := do
           return .dict (← mkU (Dict.ofStrs [("collections", .int a), ("collected", .int b), ("uncollectable", .int c)]))),
       -- frozen objects are examined all the same: only their number is known
       ← f "freeze" "" fun _ => do
-        let ids := (← liveObjects).map idOf
+        let ids ← (← liveObjects).mapM fun v => idOf v
         frozen.modify (·.insertMany ids)
         return .none,
       ← f "unfreeze" "" fun _ => do frozen.set {}; return .none,
       ← f "get_freeze_count" "" fun _ => do
         let s ← frozen.get
         if s.isEmpty then return .int 0
-        return .int ((← liveObjects).filter fun v => s.contains (idOf v)).size,
+        return .int (← (← liveObjects).filterM fun v => return s.contains (← idOf v)).size,
       ← f "is_tracked" "obj, /" fun a => return .bool (← tracked a[0]!),
       ← f "is_finalized" "obj, /" fun a => do
         -- objects with a finalizer are marked until it has run
@@ -809,7 +809,7 @@ def initSmall : BaseIO Unit := do
         audit "gc.get_referrers" #[.tuple a]
         let mut out := #[]
         for v in ← liveObjects do
-          if (← allReferents v).any fun x => a.any (·.is x) then out := out.push (cellV v)
+          if ← (← allReferents v).anyM (·.isIn a) then out := out.push (cellV v)
         mkList out),
       ("get_referents", ← fnV "get_referents" fun a kw => do
         if !kw.isEmpty then typeError "get_referents() takes no keyword arguments"

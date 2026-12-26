@@ -230,7 +230,7 @@ def lnotab (rs : Array Run) (first : Int) : ByteArray := Id.run do
 -- ============================================================
 
 partial def sameConst (a b : Value) : M Bool := do
-  if a.is b then return true
+  if (← a.is b) then return true
   if isCode a || !isCls (typeOf a) (typeOf b) then return false
   match a, b with
   | .tuple xs, .tuple ys =>
@@ -548,7 +548,7 @@ initialize do
   let key (c : VM.Code) : Value := let i := c.info; .tuple #[.str i.name, .int i.npos, .int i.nposonly, .int i.nkw, .int i.flags, .int i.line]
   let names (c : VM.Code) : Value := let i := c.info; .tuple #[strs i.names, strs (free i), strs (cellN i), strs i.slotNames]
   let eq (a b : Value) : M Bool := do
-    if a.is b then return true
+    if (← a.is b) then return true
     let x ← codeOf a
     let y ← codeOf b
     if !(← eqv (key x) (key y)) then return false
