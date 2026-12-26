@@ -17,6 +17,11 @@ Compared test by test with CPython 3.12.16 (`tests/packages/pure.py`). Defects o
 | beside it | 82c36f9 | `compile(b"\xff", "f", "exec")`: end_offset of the error | -1 | 2 | told to « langage » |
 | django, forms_tests | 82c36f9 | `json.dumps` of a subclass of `list` or `tuple` that redefines `__iter__` | what `__iter__` gives | what the list holds: `[]` for the errors of a form | told to « langage » |
 | `tests/final/subclasses.py`, beside it | 82c36f9 | `array.array`, `complex`, `b"%s" %`, `Element(…, attrib)`, `str.maketrans`, `S("a") % ()`, `x[0:1] = x` with subclasses | | | told to « langage » |
+| trio, test_asyncgen | b780162 | `id(agen)` in the two hooks of `sys.set_asyncgen_hooks` | the same | two values | told to « langage » |
+| beside it | b780162 | the object of `async for`, `async with`, `[… async for …]` once it is over | freed at once | freed when the function ends | told to « langage » |
+| anyio, test_pytest_plugin (hypothesis) | b780162 | code after a callback of `sys.monitoring` gave `DISABLE` (`tests/final/tracing.py`) | at full speed | 10 to 50 times slower | told to the pilot |
+| pytest, test_faulthandler | b780162 | a second `faulthandler.enable(file)`: where the line « Fatal Python error » goes | the new file | the old one | told to the pilot |
+| beside it | b780162 | `os.kill(os.getpid(), 11)`, the same with 7 | the process ends | goes on | told to the pilot |
 
 Not a defect to correct: tornado asks for `gc.DEBUG_STATS` (NotImplementedError, on purpose).
 
