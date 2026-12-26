@@ -273,8 +273,9 @@ def note (s : Inf) (a : Nat) : Inf :=
   let b := s.out.extract a s.out.size
   { s with total := s.total + b.size, check := match s.wrap with | .zlib => adler32 b s.check | .gzip => crc32 b s.check | _ => s.check }
 
-/-- Decode until the end of the stream, of the input, or until `want` bytes are ready. -/
-partial def run (s : Inf) (want : Nat) : Inf × Stop := Id.run do
+/-- Decode until the end of the stream, of the input, or until `want` bytes are ready. With `ahead`, the last of these is only there to see the end of the
+stream: it is not taken from a stored block, for the input would then be used up before the output is. -/
+partial def run (s : Inf) (want : Nat) (ahead := false) : Inf × Stop := Id.run do
   let mut s := s
   if s.taken > 0x20000 then
     let drop := min s.taken (s.out.size - 0x8000)
@@ -295,7 +296,8 @@ partial def run (s : Inf) (want : Nat) : Inf × Stop := Id.run do
       | st => return (s, st)
     | _ =>
       let a := s.out.size
-      match step limit s with
+      let stored := s.phase matches .stored (_ + 1)
+      match step (if ahead && stored then limit - 1 else limit) s with
       | .ok ((), t) => s := note t a
       | .error e => return (s, e)
   return (s, .eob)
@@ -412,14 +414,14 @@ partial def tokens (s : ByteArray) (window chain : Nat) (lazy : Bool) (head prev
   if i < skip then
     let (head, prev) := pass s head prev i (min skip (s.size - 2))
     tokens s window chain lazy head prev toks skip pend pendD skip
-  else if i + 2 < s.size then
-    let h := (hash3 s i.toUSize).toNat
-    let c := head[h]!
-    let m := if chain > 0 then longest s prev window i c chain 0 0 else 0
-    next (head.set! h (i + 1)) (prev.set! i c) m
-  else next head prev 0
-where
-  @[inline] next (head prev : Array Nat) (m : Nat) : Array Nat :=
+  else
+    -- one function and not two that call each other: that is no loop for the compiler, and took the stack of a thread
+    let (head, prev, m) := if i + 2 < s.size then
+        let h := (hash3 s i.toUSize).toNat
+        let c := head[h]!
+        let m := if chain > 0 then longest s prev window i c chain 0 0 else 0
+        (head.set! h (i + 1), prev.set! i c, m)
+      else (head, prev, 0)
     let best := m >>> 16
     let dist := m &&& 65535
     let best := if best < 3 || (best == 3 && dist > 4096) then 0 else best

@@ -351,6 +351,11 @@ where
     if f.1 == 0 then raise "OSError" (toString e)
     osError f.1.toNat ((f.2.map Value.str).getD .none)
 
+/-- `types.MethodType(f, x)` for a function `f` written in C is a method, not a function in C bound to `x`: its kind says so, with 8 added. -/
+def methodOf (s f : Value) : Value := .meth s (match f with | .bi n k r => if k < 8 then .bi n (k + 8) r else f | _ => f)
+/-- The function of a bound method, as the program gave it. -/
+def boundFn (f : Value) : Value := match f with | .bi n k r => if k < 8 then f else .bi n (k - 8) r | _ => f
+
 def typeOf : Value → Value
   | .obj c _ _ => c
   | .int _ => intT | .str _ => strT | .bool _ => boolT | .float _ => floatT | .none => noneT
@@ -359,7 +364,7 @@ def typeOf : Value → Value
   | .ellipsis => ellipsisT | .notImpl => notImplT | .slice .. => sliceT | .range .. => rangeT
   | .func _ => funcT
   | .bi _ k _ => if k == 0 then biT else if k == 1 then mdescT else if k == 2 then wdescT else cdescT
-  | .meth _ (.bi _ k _) _ => if k == 2 then mwrapT else biT
+  | .meth _ (.bi _ k _) _ => if k == 2 then mwrapT else if k < 8 then biT else methT
   | .meth .. => methT | .module _ => moduleT
   | .prop .. => propT | .staticm _ => staticT | .classm _ => classmT | .super .. => superT
   | .gen k _ => if k == 0 then genT else if k == 1 then coroT else agenT
@@ -412,8 +417,8 @@ def isSubclassRaw (a b : Value) : BaseIO Bool := do
     inMro x y
   | _, _ => return false
 
-/-- The constructor and the initializer of `BaseException`. -/
-initialize excFns : Cell (Fn × Fn) ← mkCell (default, default)
+/-- The initializer of `BaseException`. -/
+initialize excInit : Cell Fn ← mkCell default
 
 def isExc (v : Value) (name : String) : BaseIO Bool := isSubclassRaw (typeOf v) (excT name)
 
@@ -526,6 +531,7 @@ partial def pyNew (c : Value) : BaseIO Bool := do
   if cd.builtin then return false
   for k in cd.mro do
     let .cls kr := k | continue
+    if (← rdCls kr).hadNew then return true
     match (← rdDict (← rdCls kr).ns).getStr? "__new__" with
     | none => continue
     | some (.bi ..) => if (← rdCls kr).builtin then return false else if kr.addr == r.addr then break else return ← pyNew k
@@ -782,8 +788,8 @@ def wrapped (attr c : Value) : BaseIO Value := do
   | .obj ac _ (.classm r) =>
     if !exactly ac classmT then return .unbound
     match ← (r.ref Value).get with
-    | .obj .. | .unbound => return .unbound
-    | f => return .meth c f
+    | .obj .. | .unbound | .bi _ 1 _ | .bi _ 2 _ | .bi _ 3 _ => return .unbound
+    | f => return methodOf c f
   | _ => return .unbound
 
 /-- Bind a class attribute found through instance `v` of class `c`. -/
@@ -931,6 +937,9 @@ def tellAttr (v : Value) (name : String) (e : Value) : M Unit := do
       setExcField e "name" (.str name)
       setExcField e "obj" v
 
+/-- An attribute of the function written in C that a method has. -/
+@[noinline] def ofNative (f : @& Value) (name : Nm) : M (Option Value) := objAttr (boundFn f) name
+
 mutual
 partial def superAttr (c self : Value) (name : Nm) : M (Option Value) := do
   -- inside a metaclass, `self` is a class used as an instance
@@ -985,7 +994,8 @@ partial def getattr? (v : @& Value) (name : Nm) : M (Option Value) := do
   | .meth _ f _ =>
     if let some x ← objAttr v name then return some x
     match f with
-    | .func _ | .bi .. => objAttr f name
+    | .func _ => objAttr f name
+    | .bi .. => ofNative f name
     | f => getattr? f name
   | _ =>
     let c ← typeOfM v
@@ -1018,7 +1028,14 @@ end
 def getattr (v : @& Value) (name : Nm) : M Value := do
   match ← getattr? v name with
   | some x => return x
-  | none => noAttr v name
+  | none => if v matches .meth .. then ofFn v name else noAttr v name
+where
+  @[noinline] ofFn (v : @& Value) (name : String) : M Value := noAttr (asked v) name
+  /-- A method asks its function, whose error it is. -/
+  @[noinline] asked (v : Value) : Value := go 100 v
+  go : Nat → Value → Value
+    | n + 1, v@(.meth _ f _) => if isCls (typeOf v) methT then go n (boundFn f) else v
+    | _, v => v
 
 /-- The error made for a function of an attribute, in C, that gave neither a value nor an exception: where CPython asks if there is an attribute
 (`getattr` with a default, `hasattr`), it takes that for a no (protobuf's `_concrete_class`). -/
@@ -1211,6 +1228,11 @@ where
     modCls r f
     for u in ← subsOf r do go f u
 
+/-- `hadNew`, for a class and those made from it. -/
+partial def keepNew (r : U) : BaseIO Unit := do
+  modCls r ({ · with hadNew := true })
+  for u in ← subsOf r do keepNew u
+
 /-- Thread that has the turn, 0 when it was given. -/
 initialize Ffi.holder : Cell Nat ← mkCell 0
 /-- What a cell common to all holds for each thread, by the thread: what is put there and taken out again around something that may give the turn
@@ -1290,6 +1312,7 @@ def clsSetattr (r : U) (name : Nm) (x : Value) : M Unit := do
   let was := match ← askStr cd.ns name with | .unbound => none | v => some v
   if cd.builtin && !cd.native then
     if !(← patched.get).any fun (c, n, _) => c.addr == r.addr && n.s == name.s then patched.modify (·.push (r, name, was.getD .unbound))
+  if name.s == "__new__" && !cd.builtin && (x matches .unbound | .bi ..) && !((was.getD .unbound) matches .unbound | .bi ..) then keepNew r
   if x matches .unbound then
     if was.isNone then notThere v name
     discard <| dropStr cd.ns name
@@ -1684,7 +1707,8 @@ private opaque widen (a : Array Value) : Array Value
 @[inline] def listPush (r : U) (v : Value) : M Unit := do
   let c := r.ref (Array Value)
   let a ← c.take
-  if a.usize < 0x40000 then c.set (a.push v) else long c a v
+  -- the next array is twice as large: from 2 MB on it is tried (`sizeOk`)
+  if a.usize < 0x20000 then c.set (a.push v) else long c a v
 where
   @[noinline] long (c : Cell (Array Value)) (a : Array Value) (v : Value) : M Unit := do
     if !isFull a then c.set (a.push v)
@@ -1962,6 +1986,9 @@ is `asked` for, or told to `gc.callbacks`; the number of cells otherwise, which 
 partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
   if (← collecting.get) || (← hosted.get) then return 0
   collecting.set true
+  -- what the collection itself lacks is not for the program to hear: its next statement would raise `MemoryError`, often the first one of the `except` that
+  -- handles another
+  let short := (← keepAside 10) != 0
   -- what is allocated on the way, small things, may not fail
   Gc.lacking.set ((← keepAside 6) != 0)
   (← gcTell.get) true gen 0 0
@@ -2006,6 +2033,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     leastRoom.set (← if n == 0 || now ≤ 262144 && !limited then pure now else if 4 * now ≤ 5 * was then pure (min was now) else do Gc.giveBack; Gc.memory false, 1)
     lookCost.modify fun (cost, _) => (cost, ended)
     (← gcTell.get) false gen n left
+    if !short then discard <| keepAside 2
     collecting.set false
     return n + left
   if ← Gc.lacking.get then return ← done 0
@@ -2291,7 +2319,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     if bd.final then typeError s!"type '{← if bd.native then pure bd.fullName else qname bd}' is not an acceptable base type"
     if (bases.extract 0 i).any (isCls b ·) then typeError s!"duplicate base class {bd.name}"
     mros := mros ++ [bd.mro.toList]
-    cd := { cd with mixed := cd.mixed || bd.mixed, ownEq := cd.ownEq || bd.ownEq, hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasSetattr := cd.hasSetattr || bd.hasSetattr
+    cd := { cd with mixed := cd.mixed || bd.mixed, hadNew := cd.hadNew || bd.hadNew, ownEq := cd.ownEq || bd.ownEq, hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasSetattr := cd.hasSetattr || bd.hasSetattr
                     seqMap := (if cd.seqMap == 0 then bd.seqMap else cd.seqMap), hasDel := cd.hasDel || bd.hasDel, hasDict := cd.hasDict || bd.hasDict, hasWeak := cd.hasWeak || bd.hasWeak }
     if layout matches .unbound then
       layout := bd.layout
@@ -2449,7 +2477,7 @@ def referents (v : Value) : BaseIO (Array Value) := do
     | .module r => return #[.dict r]
     | .set r | .fset r => return (← rdSet r).tab.filterMap fun e => if e.k matches .unbound | .dummy then none else some e.k
     | .slice a b c => return #[a, b, c]
-    | .meth a b _ => return #[a, b]
+    | .meth a b _ => return if b matches .bi _ 0 _ | .bi _ 1 _ | .bi _ 2 _ | .bi _ 3 _ then #[a] else #[boundFn b, a]
     | .mproxy a => return #[a]
     | .cell r | .staticm r | .classm r => return #[← (r.ref Value).get]
     | .cls r => do
@@ -2478,9 +2506,35 @@ initialize nativeTracked : Cell (Value → BaseIO (Option Bool)) ← mkCell fun 
 /-- The objects that C code gave to the collector. -/
 initialize blocksOfC : Cell (BaseIO (Array Value)) ← mkCell (pure #[])
 /-- `referents`, for `gc.get_referents` and `gc.get_referrers`. -/
-def allReferents (v : Value) : BaseIO (Array Value) := do
+partial def allReferents (v : Value) : BaseIO (Array Value) := do
   let r ← referents v
+  let iter (u : U) : BaseIO (Array Value) := do
+    match ← (u.ref Iter).get with
+    | .done | .str .. | .range .. => return #[]
+    | .arr a _ => return #[.tuple a]
+    | .list l _ | .revList l _ => return #[.list l]
+    | .dict _ d .. => return #[.dict d]
+    | .set s .. => return #[.set s]
+    | .revSeq o .. | .getitem o _ | .held o _ | .coro o => return #[o]
+    | .map f its => return its.push f
+    | .filter f it => return #[f, it]
+    | .zip its _ last => return #[.tuple its, .tuple (← last.get)]
+    | .enum it _ last => return #[it, .tuple (← last.get)]
+    | .call f s => return #[f, s]
+    | .agen g _ v => return #[g, v]
+    | .fn _ s | .via _ s => s.get
   match v with
+  | .iter _ u =>
+    -- the types of `itertools` are made at run time: their objects hold them
+    let c := typeOf v
+    let own ← match c with | .cls r => pure ((← rdCls r).module == "itertools") | _ => pure false
+    return (if own then #[c] else #[]) ++ (← iter u)
+  | .dview _ d => return #[.dict d]
+  | .super c s => return #[s, c, typeOf s]
+  | .obj _ _ (.iter _ u) => return r ++ (← iter u)
+  | .obj _ _ (.prop u) =>
+    let p ← (u.ref PropData).get
+    return r ++ #[p.get, p.set, p.del, p.doc].filter fun x => !(x matches .none)
   | .obj _ _ (.owned g _) => if g.block == 0 then return r else return r ++ (← (← blockRefs.get) g.block)
   | _ => return r
 

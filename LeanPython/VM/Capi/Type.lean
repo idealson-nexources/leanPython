@@ -711,6 +711,7 @@ initialize nativeAttr.set fun name c => do
   let num (o : USize) : M (Option Value) := return some (.int (toI (← peek (t + o))))
   if !(← isNative t) then
     -- the instances of a metaclass are types, with more fields if it is written in C
+    if d.native && name == "__flags__" then return some (.int ((← flagsOf t) &&& 0xFFFFFFFF).toNat)
     if d.native && name == "__basicsize__" then return ← num ty.tp_basicsize
     if d.native && name == "__itemsize__" then return ← num ty.tp_itemsize
     if !(d.native && name == "__text_signature__") then return none

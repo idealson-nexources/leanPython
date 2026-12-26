@@ -252,6 +252,7 @@ partial def unesc (u : UniFns) (isBytes : Bool) (cs : List Char) (pos : Nat) (ou
         | '{' :: r' =>
           let (nm, rest) := r'.span (· != '}')
           if rest.isEmpty then throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos}-{pos + 2 + nm.length}: malformed \\N character escape"
+          if nm.isEmpty then throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos}-{pos + 2}: malformed \\N character escape"
           if !u.names then throw "(unicode error) \\N escapes not supported (can't load unicodedata module)"
           match u.lookup (String.ofList nm) with
           | some s => unesc u isBytes (rest.drop 1) (pos + 4 + nm.length) (out ++ s) bad
@@ -325,7 +326,9 @@ partial def fBody (q : Char) (tri raw spec : Bool) (depth : Nat) (start : Sp) (i
     let t := buf ++ (← text a j)
     if t.isEmpty then return parts
     let p ← spanTo p0 j
-    return parts.push (.lit (← cook t raw false p p0) p)
+    -- a wrong escape is told at the end of the f-string, unless something else is wrong before
+    try return parts.push (.lit (← cook t raw false p p0) p) catch e => if spec then throw e else return parts.push (.bad e)
+  let good (parts : Array FPart) := parts.filter fun | .bad _ => false | _ => true
   try
     repeat do
       if j ≥ (← size) then
@@ -348,7 +351,10 @@ partial def fBody (q : Char) (tri raw spec : Bool) (depth : Nat) (start : Sp) (i
         if spec then
           let e : Err := ⟨"f-string: expecting '}', or format specs", ← spanTo (← here j) (if tri then j + 3 else j + 1), (← get).line⟩
           return ((← flush parts buf a j p0).push (.bad e), j)
-        return (← flush parts buf a j p0, j)
+        parts ← flush parts buf a j p0
+        if let some e := parts.findSome? fun | .bad e => some e | _ => none then
+          return ((good parts).push (.bad { e with p := ← spanTo (← here j) (if tri then j + 3 else j + 1) }), j)
+        return (parts, j)
       else if c == '\n' then
         if !tri then
           if spec then return (← flush parts buf a j p0, j)
@@ -366,7 +372,7 @@ partial def fBody (q : Char) (tri raw spec : Bool) (depth : Nat) (start : Sp) (i
           if depth ≥ 3 && spec then fail "f-string: expressions nested too deeply" (← here (j - 1))
           let (ps, k) ← fExpr q tri raw depth start j
           parts := parts ++ ps
-          if ps.back? matches some (.bad _) then return (parts, k)
+          if let some (.bad e) := ps.back? then return ((good parts).push (.bad e), k)
           j := k
           a := j
           p0 ← here j
@@ -378,7 +384,7 @@ partial def fBody (q : Char) (tri raw spec : Bool) (depth : Nat) (start : Sp) (i
           a := j
         else fail "f-string: single '}' is not allowed" (← here j)
       else j := j + 1
-  catch e => parts := parts.push (.bad e)
+  catch e => parts := (good parts).push (.bad e)
   return (parts, j)
 
 /-- A replacement field whose `{` is at `i`. -/
@@ -542,7 +548,7 @@ partial def string (i j : Nat) : L Unit := do
     if pre.contains 'b' then
       if t.utf8ByteSize != t.length then fail "bytes can only contain ASCII literal characters" p
       push (.bytes ⟨((← cook t raw true p base).foldl (fun (a : Array UInt8) c => a.push c.toNat.toUInt8) #[])⟩) p
-    else push (.str (← cook t raw false p base) (pre == "u")) p
+    else push (.str (← cook t raw false p base) (pre == "u" && (← byte i) == 'u')) p
     modify ({ · with i := e })
 
 /-- One token at the current position, blanks already skipped. -/

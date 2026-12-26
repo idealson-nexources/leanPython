@@ -72,7 +72,10 @@ def lruCall (cell : Cell LruCache) (args : Array Value) (kw : Kw) : M Value := d
       -- the table may have changed while keys were compared
       if c.max.isNone || c.tab.size ≤ i || c.tab.hashAt i.toUSize != h then c
       else if i + 1 == c.tab.size then c
-      else { c with tab := (c.tab.eraseAt i).push h key v }
+      else
+        let tab := c.tab
+        let c := { c with tab := Dict.empty }
+        { c with tab := (tab.eraseAt i).push h key v }
     return v
   | none =>
     cell.modify fun c => { c with misses := c.misses + 1 }
@@ -81,8 +84,10 @@ def lruCall (cell : Cell LruCache) (args : Array Value) (kw : Kw) : M Value := d
     let t := (← cell.get).tab
     if (← t.find h key eqv).isNone then
       cell.modify fun c =>
-        let full := c.max.any (c.tab.live ≥ ·)
-        let tab := if full then match nextEntry c.tab 0 with | some (i, _) => c.tab.eraseAt i | none => c.tab else c.tab
+        -- taken out of `c`, which would have it copied
+        let tab := c.tab
+        let c := { c with tab := Dict.empty }
+        let tab := if c.max.any (tab.live ≥ ·) then match nextEntry tab 0 with | some (i, _) => tab.dropFirst i | none => tab else tab
         { c with tab := tab.push h key v }
     return v
 

@@ -45,11 +45,17 @@ def newCode (argc posonly kwonly nlocals stack flags : UInt32) (code consts name
     (code consts names varnames freevars cellvars filename name qualname : USize) (first : UInt32) (lines excs : USize) : BaseIO USize :=
   obj (newCode argc 0 kwonly nlocals stack flags code consts names varnames freevars cellvars filename name qualname first lines excs)
 
+/-- What `emptyCode` made for a file, a name and a line: extensions ask for the same places again, one code object for each line of a traceback. -/
+initialize emptyCodes : Cell (Std.HashMap (String × String × Int) (CodeInfo × Block)) ← mkCell {}
 /-- Code that raises an `AssertionError` if it runs. -/
 def emptyCode (file name : String) (line : Int) : M Value := do
+  if let some (info, body) := (← emptyCodes.get)[(file, name, line)]? then return (← Compile.mkCode info body).self
   let e := Value.tuple #[]
   let zero := Value.int 0
-  call codeT #[zero, zero, zero, zero, .int 1, zero, .bytes ⟨#[151, 0, 74, 0, 130, 1]⟩, e, e, e, .str file, .str name, .str name, .int line, .bytes ⟨#[0xEA, 0]⟩, .bytes .empty, e, e]
+  let v ← call codeT #[zero, zero, zero, zero, .int 1, zero, .bytes ⟨#[151, 0, 74, 0, 130, 1]⟩, e, e, e, .str file, .str name, .str name, .int line, .bytes ⟨#[0xEA, 0]⟩, .bytes .empty, e, e]
+  let c ← codeOf v
+  emptyCodes.modify fun m => (if m.size < 1024 then m else {}).insert (file, name, line) (c.info, c.body)
+  return v
 @[export PyCode_NewEmpty] def codeNewEmpty (file name : USize) (line : UInt32) : BaseIO USize := obj do
   let .str f ← utf8At file | badCall
   let .str n ← utf8At name | badCall
@@ -653,7 +659,7 @@ initialize vectorHook.set fun g f args kw => do
   withC f fun p => do result (← vecCall (fun v a b c d => callC v a b c d) g p args kw) name
 
 @[export PyMethod_Function] def methodFunction (p : USize) : BaseIO USize := leaf 0 do
-  match ← fromC p with | .meth _ f _ => lend p 1 f | _ => badCall
+  match ← fromC p with | .meth _ f _ => lend p 1 (boundFn f) | _ => badCall
 @[export PyMethod_Self] def methodSelf (p : USize) : BaseIO USize := leaf 0 do
   match ← fromC p with | .meth s _ _ => lend p 2 s | _ => badCall
 

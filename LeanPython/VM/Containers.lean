@@ -292,7 +292,7 @@ def initDicts : BaseIO Unit := do
     let r ← dref d
     match prevEntry (← rdDict r) 0 with
     | some (i, e) =>
-      modDict r fun d => d.eraseAt (d.size - 1 - i)
+      modDict r fun d => d.dropLast (d.size - 1 - i)
       odLost r e.k
       return .tuple #[e.k, e.v]
     | none => keyError (.str "popitem(): dictionary is empty")

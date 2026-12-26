@@ -60,10 +60,10 @@ holds it, and a changed copy otherwise.
 - `erasePrim`, `insertPrim`, `splicePrim`, `spliceBPrim` (`Fast.lean`), `padPrim`, `consPrim`, `restPrim` (`Value.lean`), `widen` (`Obj.lean`): items of an
   array, or bytes.
 - `dropKeyPrim` (`Value.lean`): 0 in place of the key of an entry that was erased.
-- `addHashPrim`, `addKeyPrim` (`Value.lean`): the hash and the key of a new entry, and its position in the table. They may write where other dictionaries have the same
-  keys: beyond the entries of these, which do not look there, and a text only, which leads to no cell.
+- `addHashPrim`, `addKeyPrim` (`Value.lean`): the hash and the key of a new entry, and its position in the table. `placePrim`: the hash and the position of one that goes to a free
+  place. `hintPrim`: a number in the place of an erased key, if nothing else has the keys; without it a search is slower, no more.
 - `pushAtPrim`, `nextPrim` (`Value.lean`): a new entry in a dictionary on loan that nothing else has; they answer whether they did it. Only `push` and `setStr`, `dictSet`,
-  which have the dictionary for themselves, may call them, and go on with the changed one. For the keys: as `addKeyPrim`.
+  which have the dictionary for themselves, may call them, and go on with the changed one. The keys and the table change only if nothing else has them.
 - `widenPrim`, `exactPrim` (`Value.lean`): the same values and keys, in arrays with more room, or with none left.
 - `copyBackPrim` (`Zlib.lean`): bytes added at the end.
 - `walkInPrim` (`Capi/Core.lean`): the size of the bytes of a bytearray, which C code changed in its mirror; their place stays.
@@ -109,8 +109,11 @@ namespace LeanPython.VM.Gc
 @[extern c inline "({ *(uint32_t*)#1 = #2; lean_box(0); })"] private opaque wr32 (a : USize) (v : UInt32) : BaseIO Unit
 -- Raw memory comes from the C library. When the system has no more addresses to give, it comes from the allocator, which has those of the garbage that was
 -- freed: each piece in a heap of its own, for the search goes through the blocks of the common one, and any thread may destroy a heap at once.
+-- What a thread keeps of a heap (`mi_heap_theap`: its first two fields are the thread and the heap) may be missing when there is no memory, and the last one asked for is
+-- remembered, even that of a heap which is gone: a new heap at the same address got it, and an allocation there read address 0x10. So the main heap is asked for
+-- before a heap is made, and the two fields are looked at after. `keepAside` takes the same care.
 @[extern c inline "({ extern void *malloc(size_t), *calloc(size_t, size_t); extern uint8_t lp_keep_aside(uint8_t); size_t n_ = #1, r_ = (size_t)(#2 ? calloc(n_, 1) : malloc(n_)); \
-  if (!r_ && #3) { lp_keep_aside(4); mi_heap_t* h_ = mi_heap_new(); if (h_ && !(r_ = (size_t)(#2 ? mi_heap_zalloc(h_, n_) : mi_heap_malloc(h_, n_)))) mi_heap_destroy(h_); lp_keep_aside(5); } r_; })"]
+  if (!r_ && #3) { lp_keep_aside(4); mi_heap_theap(mi_heap_main()); mi_heap_t* h_ = mi_heap_new(); void** t_ = h_ ? (void**)mi_heap_theap(h_) : 0; if (h_ && (!t_[0] || t_[1] != h_ || !(r_ = (size_t)(#2 ? mi_heap_zalloc(h_, n_) : mi_heap_malloc(h_, n_))))) mi_heap_destroy(h_); lp_keep_aside(5); } r_; })"]
 private opaque takePrim (n : USize) (zero : Bool) (anywhere : Bool) : BaseIO USize
 @[noinline] private def take' (n : USize) (zero anywhere : Bool) : BaseIO USize := takePrim n zero anywhere
 @[inline] private def callocPrim (n : USize) : BaseIO USize := take' n true true
@@ -132,8 +135,10 @@ there was if the system refuses; is that enough? 1: a piece of `n` bytes, all 0,
 private opaque deskPrim (op : UInt8) (n : USize) : BaseIO USize
 @[noinline] private def desk (op : UInt8) (n : USize) : BaseIO USize := deskPrim op n
 @[noinline] private def freePrim (a : USize) : BaseIO Unit := do if (← desk 2 a) == 0 then freePrim' a
-/-- `a` with room for `n` bytes, of which `used` are to be kept; 0 if there is no memory: `a` stays then. A piece of the desk is only made smaller. -/
-@[extern c inline "({ extern void* realloc(void*, size_t); void* a_ = (void*)#1; size_t n_ = #2; mi_heap_t* h_ = a_ ? mi_heap_of(a_) : 0; (size_t)(h_ ? mi_heap_realloc(h_, a_, n_) : realloc(a_, n_)); })"]
+/-- `a` with room for `n` bytes, of which `used` are to be kept; 0 if there is no memory: `a` stays then, and that is no sign of the end of the memory (`keepAside` 4): even to
+make a piece smaller the allocator copies it, and the program got a `MemoryError` for it, often the second one, in the `except` of the first. A piece of the desk is only made smaller. -/
+@[extern c inline "({ extern void* realloc(void*, size_t); extern uint8_t lp_keep_aside(uint8_t); void* a_ = (void*)#1; size_t n_ = #2, r_ = 0; mi_heap_t* h_ = a_ ? mi_heap_of(a_) : 0; \
+  if (!h_) r_ = (size_t)realloc(a_, n_); else { lp_keep_aside(4); void** t_ = (void**)mi_heap_theap(h_); if (t_[0] && t_[1] == h_) r_ = (size_t)mi_heap_realloc(h_, a_, n_); lp_keep_aside(5); } r_; })"]
 private opaque reallocPrim' (a n : USize) : BaseIO USize
 @[extern c inline "({ __builtin_memcpy((void*)#1, (void*)#2, #3); lean_box(0); })"] private opaque copyPrim (to a n : USize) : BaseIO Unit
 @[noinline] private def reallocPrim (a n used : USize) : BaseIO USize := do

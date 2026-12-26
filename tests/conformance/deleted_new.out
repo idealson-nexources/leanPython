@@ -1,0 +1,29 @@
+<class '__main__.B'>
+TypeError object.__new__() takes exactly one argument (the type to instantiate)
+<class '__main__.B'>
+TypeError object.__new__() takes exactly one argument (the type to instantiate)
+TypeError object.__new__() takes exactly one argument (the type to instantiate)
+TypeError object.__new__() takes exactly one argument (the type to instantiate)
+TypeError object.__new__() takes exactly one argument (the type to instantiate)
+TypeError D() takes no arguments
+<class '__main__.D'>
+TypeError D.__init__() takes exactly one argument (the instance to initialize)
+TypeError C() takes no arguments
+TypeError E() takes no arguments
+TypeError E.__init__() takes exactly one argument (the instance to initialize)
+TypeError object() takes no arguments
+TypeError E() takes no arguments
+TypeError object.__init__() takes exactly one argument (the instance to initialize)
+<class '__main__.E'>
+<class 'NoneType'>
+TypeError object.__new__() takes exactly one argument (the type to instantiate)
+<class '__main__.E'>
+TypeError object.__new__() takes exactly one argument (the type to instantiate)
+TypeError object.__new__() takes exactly one argument (the type to instantiate)
+TypeError F() takes no arguments
+TypeError F() takes no arguments
+5
+TypeError int() can't convert non-string with explicit base
+7
+[1]
+TypeError list expected at most 1 argument, got 2

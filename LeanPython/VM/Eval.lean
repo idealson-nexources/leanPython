@@ -1573,10 +1573,10 @@ def seqConcat (inplace : Bool) (a b : Value) : M Value := do
 
 def isGroup (e : Value) : BaseIO Bool := isExc e "BaseExceptionGroup"
 
-/-- Same traceback, cause, context and notes as `src`, on a group derived from it. -/
+/-- The traceback, the cause, the context and the notes of a group, for a part of it. To set a cause, even none, hides the context (`PyException_SetCause`). -/
 def copyMeta (src dst : Value) : M Unit := do
   if let some d ← excData? src then
-    if let .exc r := dst.prim then modExc r fun x => { x with tb := d.tb, cause := d.cause, context := d.context, suppress := d.suppress }
+    if let .exc r := dst.prim then modExc r fun x => { x with tb := d.tb, cause := d.cause, context := d.context, suppress := true }
   if let .obj _ a _ := src then
     if let some n := (← rdDict a).getStr? "__notes__" then
       -- anything but a sequence is left out
@@ -3745,7 +3745,8 @@ partial def delegateOf (fr : @& Frame) (v : Value) (aw : Bool) : M Value := do
   if aw then return ← awaitIter v
   match v with
   | .gen 1 _ =>
-    if fr.code.info.flags &&& 0x180 == 0 then typeError "cannot 'yield from' a coroutine object in a non-coroutine generator"
+    -- in an asynchronous generator (0x200), this is what `__anext__` gave to `async for`
+    if fr.code.info.flags &&& 0x380 == 0 then typeError "cannot 'yield from' a coroutine object in a non-coroutine generator"
     return v
   | _ => getIter v
 
@@ -4006,10 +4007,9 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
   let ini ← if plain || nw matches .bi _ 0 _ then lookupMro c "__init__" else pure none
   if kw.isEmpty && !plain then
     if let .bi _ 0 f := nw then
-      let (fn, fi) ← excFns.get
-      if samePtr (← rdFn f).fn fn then
+      if (← rdFn f).keeps then
         if let some (.bi _ _ g) := ini then
-          if samePtr (← rdFn g).fn fi then return ← newObj c (.exc (← mkU ({ args } : ExcData)))
+          if samePtr (← rdFn g).fn (← excInit.get) then return ← newObj c (.exc (← mkU ({ args } : ExcData)))
   -- the common case: `object.__new__` and an `__init__` written in Python
   if plain && !(← isAbstract c) then
     if ← attending then askBlocks c
@@ -4058,7 +4058,7 @@ where
     match ← lookupMro ac "__get__" with
       | some g => call g #[f, .none, c]
       | none => return f
-  isAbstract (c : Value) : BaseIO Bool := do match c with | .cls r => return (← rdCls r).abstract | _ => return false
+  isAbstract (c : Value) : BaseIO Bool := do match c with | .cls r => return let d := (← rdCls r); d.abstract || d.hadNew | _ => return false
   finish (r : Value) : M Unit := do
     if !(r matches .none) then typeError s!"__init__() should return None, not '{← typeName r}'"
 
@@ -4674,7 +4674,7 @@ partial def importModule (name : String) : M Value := do
           modDict d (·.setStr "__cached__" (.str place))
           if let some (_, ours) := ← devLib.get then if ours.any (fun d => path.startsWith d) then
             audit "open" #[.str path, .str "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
-            let src ← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
+            let src ← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path true
             return ← finish (← load (do libCode (completed name src) path (← optLevel.get)))
           match ← readPyc path place head with
           | .code c => return ← finish (← load (pure c))
@@ -4683,7 +4683,7 @@ partial def importModule (name : String) : M Value := do
             return ← importModule name
           | .none =>
             audit "open" #[.str path, .str "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
-            let src ← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
+            let src ← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path true
             return ← finish (← load do
               let c ← compiled src path
               if ← writesPyc then writePyc c path place head
@@ -4692,7 +4692,7 @@ partial def importModule (name : String) : M Value := do
         | some n => pure ((← embedded.get)[n]?.getD "")
         | none => do
           audit "open" #[.str path, .str "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
-          (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
+          (← decodeHook.get) (← io (IO.FS.readBinFile path)) path true
       load (if ours.isSome then (do libCode (completed name src) path (← optLevel.get)) else compiled src path)
     | none =>
       if spaces.isEmpty then notFoundErr name

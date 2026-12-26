@@ -1,5 +1,7 @@
 # Speed and memory: what remains (24 December 2026)
 
+**Before anything here: [priorities.md](priorities.md).** Speed comes last of six aims; the objects stay in Lean; it says what is allowed.
+
 For whoever takes up this work: what each subject costs today, the idea, the files, the risk, what was tried. How the parts hold together and what must not be broken: `speed.md`. How to measure: the end of this page.
 
 **Where things stand.** Geometric mean over the 64 programs, on a machine that does nothing else: 2.30 times CPython's instructions and 2.8 times its processor time on `e30da26` (25 December 2026; 2.32 and 2.9 on `5c54401`). Large programs are worse than the mean: Odoo's server 4 to 9 times, and 2.4 times the memory.
@@ -74,7 +76,7 @@ The 64 programs hardly change, they use none of this: 0.9996 on the mean without
 
 What is left in the C API, by what one call takes: `iter(e.attrib)` 10 times CPython (a list made by C and read by Lean, `listIn`), a compiled XPath 10.8 (76,351: four functions of Lean called through their slots, 4,800 each, `PyDict_Contains` 3,800 each, `PyEval_RestoreThread` 4,400 each), `html.fromstring` 8.4. `tests/speed/tree.py` shows such paths.
 
-Found on the way, not touched: a class whose `__new__` in Python was deleted says `B() takes no arguments`, CPython `object.__new__() takes exactly one argument (the type to instantiate)` (its slot stays the one of a class with `__new__`); `PySequence_Contains` gives 1 where a slot answers another number above 0, CPython gives that number.
+Found on the way, not touched: a class whose `__new__` in Python was deleted says `B() takes no arguments`, CPython `object.__new__() takes exactly one argument (the type to instantiate)` (its slot stays the one of a class with `__new__`).
 
 ## The fourth lot of the speed session (26 December): memory of compiled code
 

@@ -1,0 +1,280 @@
+S -> (True, 4)
+c_int -> (True, 4)
+c_int_Array_2 -> (True, 8)
+LP_c_int -> (True, 8)
+generator -> (True, None)
+coroutine -> (True, None)
+async_generator -> (True, None)
+vals__contains__ -> False
+vals__eq__ -> True
+vals__reduce__ -> True
+vals__setstate__ -> False
+vals__length_hint__ -> False
+vals__sizeof__ -> True
+vals__reversed__ -> True
+vals pickle -> TypeError: cannot pickle 'dict_values' object
+vals copy -> TypeError: cannot pickle 'dict_values' object
+vals eq -> (True, False, NotImplemented, NotImplemented)
+vals contains -> False
+mv__contains__ -> False
+mv__eq__ -> True
+mv__reduce__ -> True
+mv__setstate__ -> False
+mv__length_hint__ -> False
+mv__sizeof__ -> True
+mv__reversed__ -> False
+mv pickle -> TypeError: cannot pickle memoryview objects
+mv copy -> TypeError: cannot pickle memoryview objects
+mv eq -> (True, False, NotImplemented, NotImplemented)
+mv contains -> False
+getset__contains__ -> False
+getset__eq__ -> True
+getset__reduce__ -> True
+getset__setstate__ -> False
+getset__length_hint__ -> False
+getset__sizeof__ -> True
+getset__reversed__ -> False
+getset pickle -> TypeError: cannot pickle 'getset_descriptor' object
+getset copy -> TypeError: cannot pickle 'getset_descriptor' object
+getset eq -> (True, False, NotImplemented, NotImplemented)
+getset contains -> TypeError: argument of type 'getset_descriptor' is not iterable
+cmd__contains__ -> False
+cmd__eq__ -> True
+cmd__reduce__ -> True
+cmd__setstate__ -> False
+cmd__length_hint__ -> False
+cmd__sizeof__ -> True
+cmd__reversed__ -> False
+cmd pickle -> TypeError: cannot pickle 'classmethod_descriptor' object
+cmd copy -> TypeError: cannot pickle 'classmethod_descriptor' object
+cmd eq -> (True, False, NotImplemented, NotImplemented)
+cmd contains -> TypeError: argument of type 'classmethod_descriptor' is not iterable
+mem__contains__ -> False
+mem__eq__ -> True
+mem__reduce__ -> True
+mem__setstate__ -> False
+mem__length_hint__ -> False
+mem__sizeof__ -> True
+mem__reversed__ -> False
+mem pickle -> PicklingError: Can't pickle <class 'function'>: attribute lookup function on builtins failed
+mem copy -> <class 'member_descriptor'>
+mem eq -> (True, False, NotImplemented, NotImplemented)
+mem contains -> TypeError: argument of type 'member_descriptor' is not iterable
+mvi__contains__ -> False
+mvi__eq__ -> True
+mvi__reduce__ -> True
+mvi__setstate__ -> False
+mvi__length_hint__ -> False
+mvi__sizeof__ -> True
+mvi__reversed__ -> False
+mvi pickle -> TypeError: cannot pickle 'memory_iterator' object
+mvi copy -> TypeError: cannot pickle 'memory_iterator' object
+mvi eq -> (True, False, NotImplemented, NotImplemented)
+mvi contains -> False
+di__contains__ -> False
+di__eq__ -> True
+di__reduce__ -> True
+di__setstate__ -> False
+di__length_hint__ -> True
+di__sizeof__ -> True
+di__reversed__ -> False
+di pickle -> True
+di copy -> <class 'list_iterator'>
+di eq -> (True, False, NotImplemented, NotImplemented)
+di contains -> True
+si__contains__ -> False
+si__eq__ -> True
+si__reduce__ -> True
+si__setstate__ -> False
+si__length_hint__ -> True
+si__sizeof__ -> True
+si__reversed__ -> False
+si pickle -> True
+si copy -> <class 'list_iterator'>
+si eq -> (True, False, NotImplemented, NotImplemented)
+si contains -> True
+lines__contains__ -> False
+lines__eq__ -> True
+lines__reduce__ -> True
+lines__setstate__ -> False
+lines__length_hint__ -> False
+lines__sizeof__ -> True
+lines__reversed__ -> False
+lines pickle -> TypeError: cannot pickle 'line_iterator' object
+lines copy -> TypeError: cannot pickle 'line_iterator' object
+lines eq -> (True, False, NotImplemented, NotImplemented)
+lines contains -> False
+pos__contains__ -> False
+pos__eq__ -> True
+pos__reduce__ -> True
+pos__setstate__ -> False
+pos__length_hint__ -> False
+pos__sizeof__ -> True
+pos__reversed__ -> False
+pos pickle -> TypeError: cannot pickle 'positions_iterator' object
+pos copy -> TypeError: cannot pickle 'positions_iterator' object
+pos eq -> (True, False, NotImplemented, NotImplemented)
+pos contains -> False
+ai__contains__ -> False
+ai__eq__ -> True
+ai__reduce__ -> True
+ai__setstate__ -> True
+ai__length_hint__ -> False
+ai__sizeof__ -> True
+ai__reversed__ -> False
+ai pickle -> True
+ai copy -> <class 'array.arrayiterator'>
+ai eq -> (True, False, NotImplemented, NotImplemented)
+ai contains -> False
+ode__contains__ -> True
+ode__eq__ -> True
+ode__reduce__ -> True
+ode__setstate__ -> False
+ode__length_hint__ -> False
+ode__sizeof__ -> True
+ode__reversed__ -> True
+ode pickle -> TypeError: cannot pickle 'odict_keys' object
+ode copy -> TypeError: cannot pickle 'odict_keys' object
+ode eq -> (True, False, NotImplemented, False)
+ode contains -> False
+ref__contains__ -> False
+ref__eq__ -> True
+ref__reduce__ -> True
+ref__setstate__ -> False
+ref__length_hint__ -> False
+ref__sizeof__ -> True
+ref__reversed__ -> False
+ref pickle -> TypeError: cannot pickle 'weakref.ReferenceType' object
+ref copy -> <class 'weakref.ReferenceType'>
+ref eq -> (True, False, NotImplemented, NotImplemented)
+ref contains -> TypeError: argument of type 'weakref.ReferenceType' is not iterable
+code__contains__ -> False
+code__eq__ -> True
+code__reduce__ -> True
+code__setstate__ -> False
+code__length_hint__ -> False
+code__sizeof__ -> True
+code__reversed__ -> False
+code pickle -> TypeError: cannot pickle code objects
+code copy -> <class 'code'>
+code eq -> (True, False, NotImplemented, NotImplemented)
+code contains -> TypeError: argument of type 'code' is not iterable
+Exception -> (True, True, Exception('a', [ValueError()]))
+KeyError -> (False, True, KeyError('a', [ValueError()]))
+OSError -> (True, True, OSError('a', [ValueError()]))
+UnicodeDecodeError -> (True, True, UnicodeDecodeError('a', [ValueError()]))
+E -> (5,)
+builtin_function_or_method__eq__ -> (True, True)
+builtin_function_or_method__ne__ -> (True, False)
+builtin_function_or_method__lt__ -> (True, NotImplemented)
+builtin_function_or_method__hash__ -> (True, True)
+builtin_function_or_method__eq__ -> (True, True)
+builtin_function_or_method__ne__ -> (True, False)
+builtin_function_or_method__lt__ -> (True, NotImplemented)
+builtin_function_or_method__hash__ -> (True, True)
+method-wrapper__eq__ -> (True, True)
+method-wrapper__ne__ -> (True, False)
+method-wrapper__lt__ -> (True, NotImplemented)
+method-wrapper__hash__ -> (True, True)
+wrapper_descriptor__eq__ -> KeyError: '__eq__'
+wrapper_descriptor__ne__ -> KeyError: '__ne__'
+wrapper_descriptor__lt__ -> KeyError: '__lt__'
+wrapper_descriptor__hash__ -> KeyError: '__hash__'
+builtin_function_or_method__eq__ -> (True, True)
+builtin_function_or_method__ne__ -> (True, False)
+builtin_function_or_method__lt__ -> (True, NotImplemented)
+builtin_function_or_method__hash__ -> (True, True)
+method__eq__ -> (True, True)
+method__ne__ -> (True, False)
+method__lt__ -> (True, NotImplemented)
+method__hash__ -> (True, True)
+mdesc -> True
+vals hash -> False
+keys hash -> TypeError: unhashable type: 'dict_keys'
+ctxhash -> TypeError: unhashable type: '_contextvars.Context'
+zoo -> ['__get__']
+NotImplementedType ['NotImplemented', 'NotImplemented', 'NotImplemented', 'NotImplemented', 'NotImplemented', 'True', 'NotImplemented']
+ellipsis ['Ellipsis', 'Ellipsis', 'Ellipsis', 'Ellipsis', 'Ellipsis', "AttributeError 'ellipsis' object has no attribute '__bool__'", 'Ellipsis']
+NoneType ['None', 'None', 'None', 'None', '0', 'False', 'None']
+bool ['True', 'True', 'True', 'True', '0', 'True', 'True']
+int ['5', '5', '5', '5', '0', 'True', '5']
+float ['1.5', '1.5', '1.5', '1.5', '0', 'True', '1.5']
+complex ['2j', '2j', '2j', '2j', '0', 'True', '2j']
+str ["'a'", "'a'", 'a', 'a', '0', "AttributeError 'str' object has no attribute '__bool__'", "'a'"]
+bytes ["b'b'", "b'b'", "b'b'", "b'b'", '0', "AttributeError 'bytes' object has no attribute '__bool__'", "b'b'"]
+bytearray ["bytearray(b'c')", "bytearray(b'c')", "bytearray(b'c')", "bytearray(b'c')", '0', "AttributeError 'bytearray' object has no attribute '__bool__'", "bytearray(b'c')"]
+list ['[1]', '[1]', '[1]', '[1]', '0', "AttributeError 'list' object has no attribute '__bool__'", '[1]']
+tuple ['(1,)', '(1,)', '(1,)', '(1,)', '0', "AttributeError 'tuple' object has no attribute '__bool__'", '(1,)']
+dict ['{1: 2}', '{1: 2}', '{1: 2}', '{1: 2}', '0', "AttributeError 'dict' object has no attribute '__bool__'", '{1: 2}']
+set ['{1}', '{1}', '{1}', '{1}', '0', "AttributeError 'set' object has no attribute '__bool__'", '{1}']
+frozenset ['frozenset({1})', 'frozenset({1})', 'frozenset({1})', 'frozenset({1})', '0', "AttributeError 'frozenset' object has no attribute '__bool__'", 'frozenset({1})']
+range ['range(0, 3)', 'range(0, 3)', 'range(0, 3)', 'range(0, 3)', '0', 'True', 'range(0, 3)']
+slice ['slice(None, 1, None)', 'slice(None, 1, None)', 'slice(None, 1, None)', 'slice(None, 1, None)', '0', "AttributeError 'slice' object has no attribute '__bool__'", 'slice(None, 1, None)']
+memoryview ['<memory at 0x>', '<memory at 0x>', '<memory at 0x>', '<memory at 0x>', '0', "AttributeError 'memoryview' object has no attribute '__bool__'", '<memory at 0x>']
+type ["TypeError descriptor '__repr__' of 'int' object needs an argument", "<class 'int'>", "TypeError descriptor '__str__' of 'object' object needs an argument", "TypeError descriptor '__format__' for 'int' objects doesn't apply to a 'str' object", '0', "TypeError descriptor '__bool__' of 'int' object needs an argument", "<class 'int'>"]
+builtin_function_or_method ['<built-in function len>', '<built-in function len>', '<built-in function len>', '<built-in function len>', '0', "AttributeError 'builtin_function_or_method' object has no attribute '__bool__'", '<built-in function len>']
+builtin_function_or_method ['<built-in method append of list object at 0x>', '<built-in method append of list object at 0x>', '<built-in method append of list object at 0x>', '<built-in method append of list object at 0x>', '0', "AttributeError 'builtin_function_or_method' object has no attribute '__bool__'", '<built-in method append of list object at 0x>']
+method_descriptor ["<method 'join' of 'str' objects>", "<method 'join' of 'str' objects>", "<method 'join' of 'str' objects>", "<method 'join' of 'str' objects>", '0', "AttributeError 'method_descriptor' object has no attribute '__bool__'", "<method 'join' of 'str' objects>"]
+wrapper_descriptor ["<slot wrapper '__add__' of 'str' objects>", "<slot wrapper '__add__' of 'str' objects>", "<slot wrapper '__add__' of 'str' objects>", "<slot wrapper '__add__' of 'str' objects>", '0', "AttributeError 'wrapper_descriptor' object has no attribute '__bool__'", "<slot wrapper '__add__' of 'str' objects>"]
+method-wrapper ["<method-wrapper '__add__' of str object at 0x>", "<method-wrapper '__add__' of str object at 0x>", "<method-wrapper '__add__' of str object at 0x>", "<method-wrapper '__add__' of str object at 0x>", '0', "AttributeError 'method-wrapper' object has no attribute '__bool__'", "<method-wrapper '__add__' of str object at 0x>"]
+SimpleNamespace ['namespace(a=1)', 'namespace(a=1)', 'namespace(a=1)', 'namespace(a=1)', '0', "AttributeError 'types.SimpleNamespace' object has no attribute '__bool__'", 'namespace(a=1)']
+GenericAlias ["TypeError descriptor '__repr__' of 'list' object needs an argument", 'list[int]', "TypeError descriptor '__str__' of 'object' object needs an argument", 'TypeError object.__format__() takes exactly one argument (0 given)', '0', "AttributeError type object 'list' has no attribute '__bool__'", 'list[int]']
+UnionType ['int | str', 'int | str', 'int | str', 'int | str', '0', "AttributeError 'types.UnionType' object has no attribute '__bool__'", 'int | str']
+property ['<property object at 0x>', '<property object at 0x>', '<property object at 0x>', '<property object at 0x>', '0', "AttributeError 'property' object has no attribute '__bool__'", "KeyError '__repr__'"]
+staticmethod ['<staticmethod(<built-in function len>)>', '<staticmethod(<built-in function len>)>', '<staticmethod(<built-in function len>)>', '<staticmethod(<built-in function len>)>', '0', "AttributeError 'staticmethod' object has no attribute '__bool__'", '<staticmethod(<built-in function len>)>']
+classmethod ['<classmethod(<built-in function len>)>', '<classmethod(<built-in function len>)>', '<classmethod(<built-in function len>)>', '<classmethod(<built-in function len>)>', '0', "AttributeError 'classmethod' object has no attribute '__bool__'", '<classmethod(<built-in function len>)>']
+type ["TypeError descriptor '__repr__' of 'object' object needs an argument", "<class '__main__.X'>", "TypeError descriptor '__str__' of 'object' object needs an argument", 'TypeError object.__format__() takes exactly one argument (0 given)', '0', "AttributeError type object 'X' has no attribute '__bool__'", "<class '__main__.X'>"]
+Exception ["Exception('e')", "Exception('e')", 'e', 'e', '0', "AttributeError 'Exception' object has no attribute '__bool__'", "KeyError '__repr__'"]
+dict_keys ['dict_keys([])', 'dict_keys([])', 'dict_keys([])', 'dict_keys([])', '0', "AttributeError 'dict_keys' object has no attribute '__bool__'", 'dict_keys([])']
+dict_values ['dict_values([2])', 'dict_values([2])', 'dict_values([2])', 'dict_values([2])', '0', "AttributeError 'dict_values' object has no attribute '__bool__'", 'dict_values([2])']
+dict_items ['dict_items([(1, 2)])', 'dict_items([(1, 2)])', 'dict_items([(1, 2)])', 'dict_items([(1, 2)])', '0', "AttributeError 'dict_items' object has no attribute '__bool__'", 'dict_items([(1, 2)])']
+mappingproxy ['mappingproxy({})', 'mappingproxy({})', '{}', '{}', '0', "AttributeError 'mappingproxy' object has no attribute '__bool__'", 'mappingproxy({})']
+zip ['<zip object at 0x>', '<zip object at 0x>', '<zip object at 0x>', '<zip object at 0x>', '0', "AttributeError 'zip' object has no attribute '__bool__'", "KeyError '__repr__'"]
+map ['<map object at 0x>', '<map object at 0x>', '<map object at 0x>', '<map object at 0x>', '0', "AttributeError 'map' object has no attribute '__bool__'", "KeyError '__repr__'"]
+enumerate ['<enumerate object at 0x>', '<enumerate object at 0x>', '<enumerate object at 0x>', '<enumerate object at 0x>', '0', "AttributeError 'enumerate' object has no attribute '__bool__'", "KeyError '__repr__'"]
+list_iterator ['<list_iterator object at 0x>', '<list_iterator object at 0x>', '<list_iterator object at 0x>', '<list_iterator object at 0x>', '0', "AttributeError 'list_iterator' object has no attribute '__bool__'", "KeyError '__repr__'"]
+generator ['<generator object <genexpr> at 0x>', '<generator object <genexpr> at 0x>', '<generator object <genexpr> at 0x>', '<generator object <genexpr> at 0x>', '0', "AttributeError 'generator' object has no attribute '__bool__'", '<generator object <genexpr> at 0x>']
+super ['<int object at 0x>', "<super: <class 'int'>, <int object>>", '5', '5', '0', "AttributeError 'super' object has no attribute '__bool__'", "<super: <class 'int'>, <int object>>"]
+getset_descriptor ["<attribute '__name__' of 'type' objects>", "<attribute '__name__' of 'type' objects>", "<attribute '__name__' of 'type' objects>", "<attribute '__name__' of 'type' objects>", '0', "AttributeError 'getset_descriptor' object has no attribute '__bool__'", "<attribute '__name__' of 'type' objects>"]
+getset_descriptor ["<attribute '__mro__' of 'type' objects>", "<attribute '__mro__' of 'type' objects>", "<attribute '__mro__' of 'type' objects>", "<attribute '__mro__' of 'type' objects>", '0', "AttributeError 'getset_descriptor' object has no attribute '__bool__'", "<attribute '__mro__' of 'type' objects>"]
+function ['<function <lambda> at 0x>', '<function <lambda> at 0x>', '<function <lambda> at 0x>', '<function <lambda> at 0x>', '0', "AttributeError 'function' object has no attribute '__bool__'", '<function <lambda> at 0x>']
+cell ['<cell at 0x: int object at 0x>', '<cell at 0x: int object at 0x>', '<cell at 0x: int object at 0x>', '<cell at 0x: int object at 0x>', '0', "AttributeError 'cell' object has no attribute '__bool__'", '<cell at 0x: int object at 0x>']
+object ['<object object at 0x>', '<object object at 0x>', '<object object at 0x>', '<object object at 0x>', '0', "AttributeError 'object' object has no attribute '__bool__'", '<object object at 0x>']
+<module 'mm'> <module 'mm'> <module 'mm'> <module 'k'>
+<super: <class 'int'>, <int object>> <super: <class 'int'>, <int object>>
+<built-in method append of list object at 0x> True True
+<built-in method join of str object at 0x> True True
+<method-wrapper '__init__' of MM object at 0x> True True
+<function <lambda> at 0x> True True
+<method-wrapper '__repr__' of object object at 0x> True True
+<built-in method from_bytes of type object at 0x> True True
+<built-in method fromkeys of type object at 0x> True True
+<built-in method maketrans of type object at 0x> True True
+[] [] [] [] TypeError unsupported format string passed to list.__format__ TypeError unsupported format string passed to list.__format__ TypeError unsupported format string passed to list.__format__ TypeError unsupported format string passed to list.__format__ TypeError unsupported format string passed to list.__format__ TypeError unsupported format string passed to list.__format__ TypeError unsupported format string passed to list.__format__ TypeError unsupported format string passed to list.__format__ 
+() () () () TypeError unsupported format string passed to tuple.__format__ TypeError unsupported format string passed to tuple.__format__ TypeError unsupported format string passed to tuple.__format__ TypeError unsupported format string passed to tuple.__format__ TypeError unsupported format string passed to tuple.__format__ TypeError unsupported format string passed to tuple.__format__ TypeError unsupported format string passed to tuple.__format__ TypeError unsupported format string passed to tuple.__format__ 
+{} {} {} {} TypeError unsupported format string passed to dict.__format__ TypeError unsupported format string passed to dict.__format__ TypeError unsupported format string passed to dict.__format__ TypeError unsupported format string passed to dict.__format__ TypeError unsupported format string passed to dict.__format__ TypeError unsupported format string passed to dict.__format__ TypeError unsupported format string passed to dict.__format__ TypeError unsupported format string passed to dict.__format__ 
+set() set() set() set() TypeError unsupported format string passed to set.__format__ TypeError unsupported format string passed to set.__format__ TypeError unsupported format string passed to set.__format__ TypeError unsupported format string passed to set.__format__ TypeError unsupported format string passed to set.__format__ TypeError unsupported format string passed to set.__format__ TypeError unsupported format string passed to set.__format__ TypeError unsupported format string passed to set.__format__ 
+b'' b'' b'' b'' TypeError unsupported format string passed to bytes.__format__ TypeError unsupported format string passed to bytes.__format__ TypeError unsupported format string passed to bytes.__format__ TypeError unsupported format string passed to bytes.__format__ TypeError unsupported format string passed to bytes.__format__ TypeError unsupported format string passed to bytes.__format__ TypeError unsupported format string passed to bytes.__format__ TypeError unsupported format string passed to bytes.__format__ 
+bytearray(b'') bytearray(b'') bytearray(b'') bytearray(b'') TypeError unsupported format string passed to bytearray.__format__ TypeError unsupported format string passed to bytearray.__format__ TypeError unsupported format string passed to bytearray.__format__ TypeError unsupported format string passed to bytearray.__format__ TypeError unsupported format string passed to bytearray.__format__ TypeError unsupported format string passed to bytearray.__format__ TypeError unsupported format string passed to bytearray.__format__ TypeError unsupported format string passed to bytearray.__format__ 
+range(0, 2) range(0, 2) range(0, 2) range(0, 2) TypeError unsupported format string passed to range.__format__ TypeError unsupported format string passed to range.__format__ TypeError unsupported format string passed to range.__format__ TypeError unsupported format string passed to range.__format__ TypeError unsupported format string passed to range.__format__ TypeError unsupported format string passed to range.__format__ TypeError unsupported format string passed to range.__format__ TypeError unsupported format string passed to range.__format__ 
+None None None None TypeError unsupported format string passed to NoneType.__format__ TypeError unsupported format string passed to NoneType.__format__ TypeError unsupported format string passed to NoneType.__format__ TypeError unsupported format string passed to NoneType.__format__ TypeError unsupported format string passed to NoneType.__format__ TypeError unsupported format string passed to NoneType.__format__ TypeError unsupported format string passed to NoneType.__format__ TypeError unsupported format string passed to NoneType.__format__ 
+Ellipsis Ellipsis Ellipsis Ellipsis TypeError unsupported format string passed to ellipsis.__format__ TypeError unsupported format string passed to ellipsis.__format__ TypeError unsupported format string passed to ellipsis.__format__ TypeError unsupported format string passed to ellipsis.__format__ TypeError unsupported format string passed to ellipsis.__format__ TypeError unsupported format string passed to ellipsis.__format__ TypeError unsupported format string passed to ellipsis.__format__ TypeError unsupported format string passed to ellipsis.__format__ 
+<built-in function len> <built-in function len> <built-in function len> <built-in function len> TypeError unsupported format string passed to builtin_function_or_method.__format__ TypeError unsupported format string passed to builtin_function_or_method.__format__ TypeError unsupported format string passed to builtin_function_or_method.__format__ TypeError unsupported format string passed to builtin_function_or_method.__format__ TypeError unsupported format string passed to builtin_function_or_method.__format__ TypeError unsupported format string passed to builtin_function_or_method.__format__ TypeError unsupported format string passed to builtin_function_or_method.__format__ TypeError unsupported format string passed to builtin_function_or_method.__format__ 
+<memory at > <memory at > <memory at > <memory at > TypeError unsupported format string passed to memoryview.__format__ TypeError unsupported format string passed to memoryview.__format__ TypeError unsupported format string passed to memoryview.__format__ TypeError unsupported format string passed to memoryview.__format__ TypeError unsupported format string passed to memoryview.__format__ TypeError unsupported format string passed to memoryview.__format__ TypeError unsupported format string passed to memoryview.__format__ TypeError unsupported format string passed to memoryview.__format__ 
+dict_keys([]) dict_keys([]) dict_keys([]) dict_keys([]) TypeError unsupported format string passed to dict_keys.__format__ TypeError unsupported format string passed to dict_keys.__format__ TypeError unsupported format string passed to dict_keys.__format__ TypeError unsupported format string passed to dict_keys.__format__ TypeError unsupported format string passed to dict_keys.__format__ TypeError unsupported format string passed to dict_keys.__format__ TypeError unsupported format string passed to dict_keys.__format__ TypeError unsupported format string passed to dict_keys.__format__ 
+slice(None, 1, None) slice(None, 1, None) slice(None, 1, None) slice(None, 1, None) TypeError unsupported format string passed to slice.__format__ TypeError unsupported format string passed to slice.__format__ TypeError unsupported format string passed to slice.__format__ TypeError unsupported format string passed to slice.__format__ TypeError unsupported format string passed to slice.__format__ TypeError unsupported format string passed to slice.__format__ TypeError unsupported format string passed to slice.__format__ TypeError unsupported format string passed to slice.__format__ 
+<class 'type'> 0 <class 'type'> <class 'type'> TypeError unsupported format string passed to type.__format__ 0 TypeError unsupported format string passed to type.__format__ TypeError unsupported format string passed to type.__format__ TypeError unsupported format string passed to type.__format__ 0 TypeError unsupported format string passed to type.__format__ TypeError unsupported format string passed to type.__format__ 
+<module 'mm'> <module 'mm'> <module 'mm'> <module 'mm'> TypeError unsupported format string passed to MM.__format__ TypeError unsupported format string passed to MM.__format__ TypeError unsupported format string passed to MM.__format__ TypeError unsupported format string passed to MM.__format__ TypeError unsupported format string passed to MM.__format__ TypeError unsupported format string passed to MM.__format__ TypeError unsupported format string passed to MM.__format__ TypeError unsupported format string passed to MM.__format__ 
+mine mine mine mine
+listiter ['list'] True
+rev ['list'] True
+enum ['list_iterator', 'tuple'] False
+tupleiter ['tuple'] False
+zip ['tuple', 'tuple'] False
+dictiter ['dict'] False
+values ['dict'] False
+view ['dict'] False
+setiter ['set'] False
+slice ['NoneType', 'list', 'NoneType'] True
+callable_iter ['function', 'int'] False
+super ['int', 'type', 'type'] False

@@ -1,0 +1,42 @@
+test_capi.test_watchers 1 s, 0 s
+   1 [51, 1, 0, 0] -> 0 [51, 0, 0, 0]
+   only in the first  test.test_capi.test_watchers.TestTypeWatchers.test_event_aggregation: AssertionError: Lists differ: [<cla[80 chars]>.C'>, <class 'test.test_capi.test_watchers.Te[46 chars].C'>] != [<cla[80 chars]>.C'>]
+test_cmd_line 5 s, 3 s
+   1 [55, 3, 0, 2] -> 0 [55, 0, 0, 2]
+   only in the first  test.test_cmd_line.CmdLineTest.test_xoption_frozen_modules: AssertionError: Regex didn't match: 'FrozenImporter' not found in '<_frozen_importlib_external.SourceFileLoader object at 0x4f9f4469d40>'
+test_ctypes.test_values 0 s, 0 s
+   1 [5, 0, 1, 0] -> 0 [5, 0, 0, 0]
+   only in the first  test.test_ctypes.test_values.PythonValuesTestCase.test_frozentable: ValueError: /home/user/leanPython/.lake/final/measure-6f32f0c/our/leanPython-34fd40226701e766: undefined symbol: _PyImport_FrozenBootstrap
+test_dict_version 0 s, 0 s
+   1 [22, 2, 0, 0] -> 0 [22, 0, 0, 0]
+   only in the first  test.test_dict_version.DictSubtypeVersionTests.test_setitem_same_value: AssertionError: 71168 != 70912 : version changed
+   only in the first  test.test_dict_version.DictVersionTests.test_setitem_same_value: AssertionError: 80128 != 79872 : version changed
+test_exceptions 4 s, 5 s
+   1 [101, 2, 0, 2] -> 0 [101, 0, 0, 2]
+   only in the first  test.test_exceptions.ExceptionTests.test_memory_error_in_PyErr_PrintEx: AssertionError: Process return code is 0
+   only in the first  test.test_exceptions.ExceptionTests.test_recursion_normalizing_with_no_memory: AssertionError: Process return code is 0
+test_frame 0 s, 0 s
+   1 [20, 1, 0, 0] -> 0 [20, 0, 0, 0]
+   only in the first  test.test_frame.TestIncompleteFrameAreInvisible.test_sneaky_frame_object: AssertionError: <frame at 0x39e3a175340, file '/home/user/leanPython/.lake/final/measure-6f32f0c/our/suite-34fd40226701e766/Lib/test/test_frame.py', line 293, code f> is not None
+test_import 3 s, 3 s
+   1 [104, 0, 2, 3] -> 0 [104, 0, 0, 3]
+   only in the first  test.test_import.SubinterpImportTests.test_isolated_config: KeyError: <class '_embedded._make.<locals>.EmbeddedLoader'>
+   only in the first  test.test_import.SubinterpImportTests.test_python_compat: KeyError: <class '_embedded._make.<locals>.EmbeddedLoader'>
+test_int 1 s, 1 s
+   1 [45, 2, 0, 4] -> 0 [45, 0, 0, 4]
+   only in the first  test.test_int.PyLongModuleTests.test_pylong_misbehavior_error_path_from_str: AssertionError: TypeError not raised
+   only in the first  test.test_int.PyLongModuleTests.test_pylong_misbehavior_error_path_to_str: AssertionError: TypeError not raised
+test_pickle 18 s, 20 s
+   1 [860, 2, 0, 41] -> 0 [860, 0, 0, 41]
+   only in the first  test.test_pickle.SizeofTests.test_pickler: AssertionError: 168 != 4457 : wrong size for <class '_pickle.Pickler'>: got 168, expected 4457
+   only in the first  test.test_pickle.SizeofTests.test_unpickler: AssertionError: 288 != 557 : wrong size for <class '_pickle.Unpickler'>: got 288, expected 557
+test_repl 1 s, 1 s
+   1 [6, 1, 0, 0] -> 0 [6, 0, 0, 0]
+   only in the first  test.test_repl.TestInteractiveInterpreter.test_no_memory: AssertionError: 0 not found in (1, 120)
+test_subprocess 27 s, 22 s
+   1 [341, 1, 0, 38] -> 0 [341, 0, 0, 38]
+   only in the first  test.test_subprocess.POSIXProcessTestCase.test_pass_fds_redirected: AssertionError: Items in the first set but not the second:
+test_sysconfig 1 s, 1 s
+   0 [28, 0, 0, 2] -> 1 [28, 1, 0, 2]
+   only in the second test.test_sysconfig.TestSysConfig.test_user_similar: AssertionError: '/root/.local/lib/python3.12' != '/home/user/v-82c36f9/PythonLib/cpython'
+669 parts in both, 657 the same; seconds: 2073 and 1716

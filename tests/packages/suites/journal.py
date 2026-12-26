@@ -11,7 +11,9 @@ def name(n): return n.encode("ascii", "backslashreplace").decode().replace("\t",
 
 
 def pytest_collection_modifyitems(config, items):
-    done = {l.split("\t")[1] for l in open(P) if l[0] in "RX"} if os.path.exists(P) else set()
+    done = set()
+    if os.path.exists(P):
+        with open(P) as h: done = {l.split("\t")[1] for l in h if l[0] in "RX"}  # closed: some suites look for files left open
     items[:] = [i for i in items if name(i.nodeid) not in done]
 
 

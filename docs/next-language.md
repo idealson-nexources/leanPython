@@ -145,7 +145,7 @@ CPython: False / False / 2 / True
 here:    True / True / 1 / False
 ```
 
-A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.lean`). Texts and floats used as marks ("nothing given") are the case that a program can meet; 6 tests of pandas ask for it, and the tests of CPython's suite that `known.txt` marks so. An identity for all of them costs a cell for each number: do not try without measuring first.
+A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.lean`). Texts and floats used as marks ("nothing given") are the case that a program can meet; 6 tests of pandas ask for it, and the tests of CPython's suite that `known.txt` marks so. An identity for all of them costs a cell for each number: do not try without measuring first. Since 26 December, identity comes before speed ([priorities.md](priorities.md)): the cost is to be measured, texts and floats first.
 
 ## 2. Extensions in C
 
@@ -194,20 +194,6 @@ here:    ['__repr__'] ['__new__'] [] ['result', 'done', '__await__'] ['__eq__', 
 
 A class that nobody may call (`_thread.lock`, `_csv.reader`, `_ssl.SSLSession`…) has a `__new__` of its own here, which refuses: `inspect.signature(cls)` raises `ValueError` where CPython answers `()`. A dozen classes with a finalizer have `__del__`. The text and the signature of what a class has here by itself are those of the base in CPython (`docIn`, `Objects.lean`). Seen by programs that read `vars(cls)` (`inspect.classify_class_attrs`, `pydoc`). For a full list, compare `vars` of all classes of all modules on both.
 
-### 3.3 `classmethod(len)` and `types.MethodType(len, x)`
-
-```python
-import types
-m = types.MethodType(len, [1, 2]); print(type(m).__name__, m(), getattr(m, "__func__", None))
-```
-
-```text
-CPython: method 2 <built-in function len>
-here:    builtin_function_or_method 2 None
-```
-
-A bound built-in function is kept as `.meth _ (.bi _ 0 _)`; `typeOf` (`Obj.lean`) takes it for a built-in method. Do not mix it up with the functions that modules in C bind to themselves.
-
 ### 3.4 A subclass of `super` with its own `__init__`
 
 ```python
@@ -246,23 +232,6 @@ here:    from __getattr__
 ```
 
 CPython chose the slot of the type before the property ran; `getattr?` (`Obj.lean`) and `fetchLast` (`Eval.lean`) look for `__getattr__` after.
-
-### 3.6 `1 << n` when `n` is huge
-
-```python
-import resource
-resource.setrlimit(resource.RLIMIT_AS, (4 << 30, 4 << 30))
-for f in (lambda: 1 << 10**11), (lambda: 1 << 10**20):
-    try: f()
-    except (MemoryError, OverflowError) as e: print(type(e).__name__, e)
-```
-
-```text
-CPython: MemoryError  / OverflowError too many digits in integer
-here:    OverflowError too many digits in integer / OverflowError too many digits in integer
-```
-
-`.lShift` in `Ops.lean` raises above 2^34; CPython refuses only what cannot be counted (`10**20`), and otherwise asks for the memory.
 
 ### 3.7 The rest of the tests that name an exact object
 
@@ -464,6 +433,11 @@ What a statement of several lines makes is counted at its first line. `perf` wou
 - A function watcher (`PyFunction_AddWatcher`) that fails while the program ends goes on for ever: writing its error makes functions, whose end calls it again. CPython ends. To be corrected.
 - `tests/capi/test_watch.py` fails now and then (25 times of 150 on e30da26): the address that C noted for an object is not the one given at its end. To be understood.
 
+- `contextvars.copy_context()` copies the variables, so that it takes a time that grows with their number (4,000 variables: 25 ms, 4 in CPython, whose tree shares its parts). A program has a few.
+- `gc.get_referents` of `functools.partial`, `deque`, `SimpleNamespace`, `types.GenericAlias` and functions does not give all that CPython gives.
+- `vars` of built-in types: 35 have a `__getattribute__` of their own here or not where CPython has one; `__buffer__` of the types of `ctypes`, `__weakref__` of exceptions, `__sizeof__` of `bytes`, `tuple` and `memoryview` differ too. No program is known that sees it other than by reading `vars`.
+- An error in a source given as bytes to `eval`, or for a single statement, shows its line with an end of line that CPython leaves out; bytes that are wrong and indented give `IndentationError` in CPython.
+
 ## 5. No longer different
 
 Named in older lists; a program for each gave the same on both on 24 December 2026: `line_iterator` and `positions_iterator` that can be made, `_ssl._SSLContext` with an unknown keyword, `opcode` events in a function that names `settrace`.
@@ -472,4 +446,5 @@ Named in older lists; a program for each gave the same on both on 24 December 20
 
 1. The failures of the measure: `tests/final/results/`, and the reasons `limit` and `todo` of `tests/cpython/known.txt`, one by one.
 2. The same program on both, for every function and method of a module: names, `vars` of classes, signatures, wrong numbers and types of arguments, empty and huge values. CPython 3.12.16 comes from `tests/final/setup.sh python`.
-3. The suites of packages (`tests/packages/`): a difference there is one that a user meets.
+3. The suites of packages (`tests/packages/`): a difference there is one that a user meets. Those in pure Python: `tests/packages/pure/`.
+4. Each program of `tests/conformance` imported as a module, twice, with `LEANPYTHON_CACHE=`: the second time it comes from its `.pyc` and runs as bytecode (`Bytecode/Run.lean`), another way than the first. `tests/conformance/pyc_same.py` has what differed.
