@@ -129,10 +129,6 @@ here:    1348
 
 What is written is valid and reads back, but for the presets 4 to 9 (6 is the one that a program gets when it names none) it is not what liblzma writes, and a little longer. The search for matches is that of its fast mode for every preset (`Enc`, `Lzma.lean`); the normal mode (`lzma_encoder_optimum_normal.c`: prices of the symbols, the cheapest way through the next 4096 bytes) and its trees (`bt4`) are to be ported. The presets 0 to 3 give the same bytes, `bz2` too, and `zlib` whatever its options (`tests/conformance/deflate_bytes.py`).
 
-### 1.8 A built-in function whose C pointer is replaced
-
-`time-machine` writes a function of its own in `ml_meth` of the `PyMethodDef` of `time.time`, `datetime.now`, `time.strftime`…, reached by `PyCFunctionObject.m_ml`. Here the write is accepted and changes nothing: the function in Lean goes on being called, so the clock is not moved (43 tests of `structlog`).
-
 ## 2. Extensions in C
 
 | Subject | What happens | Where |

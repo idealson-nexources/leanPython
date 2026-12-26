@@ -122,13 +122,15 @@ structure MethodDef where
   doc : USize
 def readDef (p : USize) : BaseIO MethodDef := do
   return { addr := p, name := ← cstr (← peek p), fn := ← peek (p + 8), flags := (← peek32 (p + 16)).toNat, doc := ← peek (p + 24) }
+/-- The function that the definition holds at the time of a call: C code may put another one there. -/
+@[inline] def MethodDef.now (d : MethodDef) : BaseIO USize := peek (d.addr + 8)
 /-- Function of a module, or bound to some object. -/
 def cfunction (d : MethodDef) (self : Value) (module : Option String) : M Value := do
   let (doc, sig) ← if d.doc == 0 then pure (Value.none, Value.none) else pure (splitDoc d.name (← cstr d.doc))
   let full : BaseIO String := return match module with | some m => m ++ "." ++ d.name | none => d.name
   let fn : Fn := fun a kw => do
     let s ← if self matches .unbound then pure 0 else toC self
-    let r ← (callDef d.fn d.flags full s 0 a kw).toBaseIO
+    let r ← (callDef (← d.now) d.flags full s 0 a kw).toBaseIO
     decRef? s
     match r with
     | .ok v => return v

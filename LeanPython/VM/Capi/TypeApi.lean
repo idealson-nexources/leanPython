@@ -2,6 +2,7 @@
 import LeanPython.VM.Capi.Type
 import LeanPython.VM.Capi.Mem
 import LeanPython.VM.Lib.Generic
+import LeanPython.VM.Bytecode.Spec
 set_option autoImplicit false
 
 namespace LeanPython.VM.Capi
@@ -465,6 +466,11 @@ def objectMethod (name : String) (args : Array Value) : M Value := do
     discard <| callKw f args #[]
     return
   if v == 0 then discard <| objectMethod "__delattr__" #[o, n] else discard <| objectMethod "__setattr__" #[o, n, ← fromC v]
+def tupleOf (p : USize) : M (Array Value) := do
+  if p == 0 then return #[]
+  match (← fromC p).prim with
+  | .tuple a => return a
+  | v => typeError s!"argument list must be a tuple, not {← typeName v}"
 def kwOf (p : USize) : M Kw := do
   if p == 0 then return #[]
   let .dict r := (← fromC p).prim | badCall
@@ -673,7 +679,9 @@ def newCFunc (d self module cls : USize) : M Value := do
         | .cls r => pure s!"{(← rdCls r).qualname}.{m.name}"
         | _ => pure m.name
     return if modStr.isEmpty || modStr == "builtins" then q else s!"{modStr}.{q}"
-  let fn : Fn := fun a kw => if self == 0 then callDef m.fn m.flags what 0 cls a kw else withC me fun s => callDef m.fn m.flags what s cls a kw
+  let fn : Fn := fun a kw => do
+    let g ← m.now
+    if self == 0 then callDef g m.flags what 0 cls a kw else withC me fun s => callDef g m.flags what s cls a kw
   if cls != 0 then incRef cls
   return .bi m.name 0 (← mkU ({ fn, owner := modName, doc := m.text, sig := m.sig, self := me, cdef := d } : NFn))
 @[export PyCMethod_New] def cMethodNew (d self module cls : USize) : BaseIO USize := obj (newCFunc d self module cls)
@@ -688,15 +696,31 @@ initialize readBound.set fun p => do
   -- the class has changed since
   newCFunc d o 0 0
 
-/-- The C function that stands for a function of Lean: `METH_FASTCALL | METH_KEYWORDS`. -/
-def fastStub (f : U) (method : Bool) : M USize := do
-  mkStub fun self args n names _ => api 0 do
+/-- `ml_flags` of a function of Lean: those that it has in CPython, for C code that calls `ml_meth` itself or puts another function there.
+One that is not in the table takes `METH_FASTCALL | METH_KEYWORDS`. -/
+def flagsFor (name : String) (kind : Nat) (f : U) : BaseIO USize := do
+  let conv : USize := match (← Bytecode.Spec.wayOf.anyWay name f none).toUpper with
+    | 'N' => 4 | 'O' => 8 | 'F' => 0x80 | 'V' => 1 | 'W' => 3 | 'M' => 0x282 | _ => 0x82
+  let owner := (← rdFn f).owner
+  return conv ||| (if kind == 3 then (0x10 : USize) else if kind == 0 && (owner matches .cls _) then 0x20 else 0)
+
+/-- The C function that stands for a function of Lean, which takes its arguments as `flags` says. -/
+def fastStub (fn : Fn) (method : Bool) (flags : USize) : M USize := do
+  let conv := flags &&& 0x28F
+  mkStub fun self x y z w => api 0 do
     let mut a := #[]
     if method then a := a.push (← fromC self)
-    let n := (n &&& 0x7FFFFFFFFFFFFFFF).toNat
-    for i in [0:n] do a := a.push (← fromC (← peek (args + i.toUSize * 8)))
-    let kw ← kwAfter args n names
-    toC (← (← rdFn f).fn a kw)
+    let mut kw : Kw := #[]
+    if conv == 8 then a := a.push (← fromC x)
+    else if conv == 1 || conv == 3 then
+      if x != 0 then a := a ++ (← tupleOf x)
+      if conv == 3 then kw ← kwOf y
+    else if conv != 4 then
+      let (args, n, names) := if conv == 0x282 then (y, z, w) else (x, y, if conv == 0x82 then z else 0)
+      let n := (n &&& 0x7FFFFFFFFFFFFFFF).toNat
+      for i in [0:n] do a := a.push (← fromC (← peek (args + i.toUSize * 8)))
+      kw ← kwAfter args n names
+    toC (← fn a kw)
 where
   kwAfter (args : USize) (n : Nat) (names : USize) : M Kw := do
     if names == 0 then return #[]
@@ -714,9 +738,27 @@ def defFor (name : String) (kind : Nat) (f : U) : M USize := do
   if let some d := (← madeDefs.get)[f.addr]? then return d
   let d ← calloc mlSize
   poke (d + ml.ml_name) (← cdup name)
-  poke (d + ml.ml_meth) (← fastStub f (kind != 0))
-  poke32 (d + ml.ml_flags) (0x82 ||| (if kind == 3 then 0x10 else 0))
-  if let .str s := (← rdFn f).doc then poke (d + ml.ml_doc) (← cdup s)
+  let flags ← flagsFor name kind f
+  let own ← rdFn f
+  let stub ← fastStub own.fn (kind != 0) flags
+  poke (d + ml.ml_meth) stub
+  poke32 (d + ml.ml_flags) flags.toUInt32
+  if let .str s := own.doc then poke (d + ml.ml_doc) (← cdup s)
+  -- from now on C code can put another function there, which is then the one to call (`time-machine` does)
+  let other (g : USize) (a : Array Value) (kw : Kw) : M Value := do
+    let full : BaseIO String := do match own.owner with
+      | .cls r => return s!"{(← rdCls r).qualname}.{name}"
+      | .str m => return if m == "builtins" then name else s!"{m}.{name}"
+      | _ => return name
+    if kind == 0 then
+      if own.self matches .unbound then callDef g flags.toNat full 0 0 a kw else withC own.self fun s => callDef g flags.toNat full s 0 a kw
+    else if h : 0 < a.size then withC a[0] fun s => callDef g flags.toNat full s 0 a kw 1
+    else own.fn a kw
+  let now : BaseIO USize := peek (d + ml.ml_meth)
+  (f.ref NFn).modify ({ · with
+    fn := fun a kw => do let g ← now; if g == stub then own.fn a kw else other g a kw,
+    one := own.one.map fun f x => do let g ← now; if g == stub then f x else other g #[x] #[],
+    two := own.two.map fun f x y => do let g ← now; if g == stub then f x y else other g #[x, y] #[] })
   madeDefs.modify (·.insert f.addr d)
   return d
 
@@ -797,11 +839,6 @@ initialize
 -- Calls
 -- ============================================================
 
-def tupleOf (p : USize) : M (Array Value) := do
-  if p == 0 then return #[]
-  match (← fromC p).prim with
-  | .tuple a => return a
-  | v => typeError s!"argument list must be a tuple, not {← typeName v}"
 def argArr (a : USize) (n : Nat) : M (Array Value) := do
   let mut out := Array.mkEmpty n
   for i in [0:n] do out := out.push (← fromC (← peek (a + i.toUSize * 8)))

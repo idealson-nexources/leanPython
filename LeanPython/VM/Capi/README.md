@@ -123,6 +123,9 @@ Nothing is done before the first load of a .so (`start`).
   (`VM/Lib/Thread.lean`), which `load` exchanges first; its comment says where each field of `PyThreadState` is. The number of the interpreter stands in the high 16 bits of the words of owners and of the keys of weak references: what
   ends while another one runs waits for its own. Built-in types and the classes of modules written in Lean are common to all. `PyInterpreterState_New` alone raises: an
   interpreter is made and ended whole. A thread that calls `PyThreadState_Swap` may not have the lock: it looks at its own state (`current`), never at `tstate`.
+- `ml_meth` is read at each call, for functions of extensions and for those of Lean that C was given (`defFor`, `TypeApi.lean`): C code may put another function there, as `time-machine`
+  does with `time.time`. The `PyMethodDef` made for a function of Lean has the `ml_flags` of CPython (`Bytecode/method_flags.txt`), and its `ml_meth` can be called by hand as they say.
+  What the evaluator does without a call (`list.append`, `Eval.lean`) does not see the replacement, no more than CPython's specialized instructions do.
 - The collector and several interpreters: `worlds` (`Obj.lean`) is the root of the cells that it remembers. It holds `sys.modules`, `sys` and `builtins` of the
   interpreter that runs, what the running frames hold during a search (`Gc.inFrames`), and one cell with those three for each of the other interpreters,
   which `enterInterp` fills when it leaves one: what is known of their objects so stays true while they do not run.
