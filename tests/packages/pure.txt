@@ -1,5 +1,5 @@
 # name | source archive of PyPI | installed beside it | folders or files of the tests (folder:pattern; `site:` in the installed package) | options
-# Options: $NAME=VALUE environment, @FOLDER where pytest runs, !PATTERN files left aside, all others are of pytest. Versions: those of PyPI on 2026-12-26.
+# Options: $NAME=VALUE environment, @FOLDER where pytest runs, !PATTERN files left aside, +SCRIPT,ARGUMENT,… what runs the tests of unittest, given the name of a folder, all others are of pytest. Versions: those of PyPI on 2026-12-26.
 # The packages that have optional extensions in C run without them.
 # More packages are compared by tests/packages/pure/ (get.py, run.py, compare.py): attrs, click, flask, jinja2, pygments, requests, urllib3, werkzeug and others.
 anyio | anyio==4.16.0 | pytest trio trustme psutil hypothesis pytest-mock blockbuster exceptiongroup pytest-timeout truststore | tests
@@ -45,3 +45,4 @@ pycodestyle | pycodestyle==2.15.0 | pytest | tests
 pyflakes | pyflakes==4.1.0 | pytest | pyflakes/test
 isort | isort==9.0.2 | pytest hypothesis colorama natsort | tests/unit | -o addopts=
 dulwich | dulwich==1.2.22 | pytest urllib3 fastimport merge3 paramiko | tests
+django | django==6.1.4 | asgiref sqlparse jinja2 pillow pyyaml docutils tblib numpy aiosmtpd geoip2 argon2-cffi bcrypt selenium pywatchman redis pymemcache | tests | +tests/runtests.py,--parallel=1,--verbosity=1,--noinput,--settings=test_sqlite !gis_tests

@@ -5,7 +5,7 @@
 
 The packages are the lines of pure.txt. For each: the source archive of PyPI (it has the tests), its checksum verified; one folder of installed packages, read
 by both interpreters, so that both run the same files; a copy of the source for each; pytest on each file of tests, in a process of its own, with the plugin
-suites/journal.py. After a crash or the limit, the tests not run yet go on without the one that was under way. Files whose results differ are then run again,
+suites/journal.py (or the script of the package, with suites/unittest_journal.py). After a crash or the limit, the tests not run yet go on without the one that was under way. Files whose results differ are then run again,
 alone, with both: a difference counts only if it is there both times (`differs`); the others are in `unsteady`.
 Results: OUT/NAME/{ours,cpython}.txt (each test and its result), OUT/NAME/differs, OUT/NAME/log-*; OUT/table, one line a package. What is done is not done again:
 delete OUT/NAME/done for that."""
@@ -51,6 +51,7 @@ def run(p, who, f, tag=""):
     tmp = f"/tmp/pure/{hashlib.md5(base.encode()).hexdigest()[:8]}"; shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp)  # short: the path of a socket has 107 bytes at most
     env = BASE | p["env"] | {"PYTHONPATH": os.path.join(H, "suites"), "JOURNAL": journal, "PYTHONPYCACHEPREFIX": f"{d}/pyc-{who}", "TMPDIR": tmp, "HOME": tmp, "PATH": f"{d}/env-{who}/bin:" + BASE["PATH"]}
     cmd = [f"{d}/env-{who}/bin/python", "-m", "pytest", "-q", "-p", "journal", "-p", "no:cacheprovider", "--tb=short", "-rfE", *p["options"], f]
+    if p["script"]: cmd = [f"{d}/env-{who}/bin/python", H + "/suites/unittest_journal.py", *p["script"].split(","), f]
     for _ in range(40):
         with open(log, "ab") as h:
             q = subprocess.Popen(cmd, cwd=f"{d}/src-{who}/{p['cwd']}", env=env, stdin=subprocess.DEVNULL, stdout=h, stderr=h, start_new_session=True)
@@ -78,8 +79,8 @@ def package(line):
     name, req, needs, paths, options = (x.strip() for x in (line.split("|") + ["", ""])[:5]); d = f"{OUT}/{name}"
     if os.path.exists(d + "/done"): return
     start = time.time(); os.makedirs(d, exist_ok=True)
-    words = shlex.split(options); env = dict(w[1:].split("=", 1) for w in words if w[0] == "$"); at = [w[1:] for w in words if w[0] == "@"]; skip = [w[1:] for w in words if w[0] == "!"]
-    p = {"dir": d, "env": env, "cwd": at[0] if at else ".", "options": [w for w in words if w[0] not in "$@!"]}
+    words = shlex.split(options); env = dict(w[1:].split("=", 1) for w in words if w[0] == "$"); at = [w[1:] for w in words if w[0] == "@"]; skip = [w[1:] for w in words if w[0] == "!"]; script = [w[1:] for w in words if w[0] == "+"]
+    p = {"dir": d, "env": env, "cwd": at[0] if at else ".", "options": [w for w in words if w[0] not in "$@!+"], "script": script[0] if script else ""}
     site = d + "/site"
     if not os.path.exists(d + "/ready"):
         for x in os.listdir(d): shutil.rmtree(f"{d}/{x}", ignore_errors=True)
@@ -98,6 +99,8 @@ def package(line):
     for x in paths.split():
         x, _, glob = x.partition(":"); pats = glob.split(",") if glob else ["test_*.py", "*_test.py"]
         if os.path.isfile(f"{root}/{x}"): files.append(x); continue
+        if p["script"]:  # the names that the script of the package takes: the folders that hold tests
+            files += sorted(e for e in os.listdir(f"{root}/{x}") if os.path.isdir(f"{root}/{x}/{e}") and any(g.startswith("test") for g in os.listdir(f"{root}/{x}/{e}"))); continue
         files += sorted(os.path.relpath(os.path.join(b, f), root) for b, _, fs in os.walk(f"{root}/{x}") for f in fs if any(fnmatch.fnmatch(f, g) for g in pats))
     files = [(f"{site}/{f}" if root == site else f) for f in files if not any(fnmatch.fnmatch(f, s) for s in skip)]
     got = {w: {} for w in WHO}; per = {}
