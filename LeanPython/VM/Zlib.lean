@@ -570,9 +570,11 @@ def Def.add (d : Def) (b : ByteArray) : Def := Id.run do
   let mut i := 0
   while i < b.size do
     let k := min (b.size - i) (65536 - min 65535 (d.buf.size - d.done))
+    -- asked of the new buffer, its size would be that of a second copy, made for it
+    let full := d.buf.size + k - d.done ≥ 65536
     d := { d with buf := d.buf ++ b.extract i (i + k) }
     i := i + k
-    if d.buf.size - d.done ≥ 65536 then d := d.emit false
+    if full then d := d.emit false
   return d
 
 /-- Flush modes of zlib: 1 partial, 2 sync, 3 full, 4 finish, 5 block. -/

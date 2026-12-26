@@ -175,16 +175,17 @@ instance : Nonempty On := ⟨{}⟩
 /-- Set while fatal signals are reported. -/
 initialize on : Cell (Option On) ← mkCell none
 /-- 0: report the signal `s` to `fd` from now on; 1: put back the action that was in place; 2: the same in the handler, then the first line of the report:
-false within another report; 3: the end of it, by the signal itself. All this is in C, with memory of its own: a fault in what follows must kill. -/
+false within another report; 3: the end of it, by the signal itself; 4: another `fd`. All this is in C, with memory of its own: a fault in what follows must kill. -/
 @[extern c inline "({\n%:ifdef __APPLE__\n%:define LP_BUS 10\n%:define LP_ACT 0x11\nstruct act_ { void* f_; unsigned mask_; int flags_; };\n%:else\n%:define LP_BUS 7\n%:define LP_ACT 0x48000000\nstruct act_ { void* f_; char mask_[128]; int flags_; void* r_; };\n%:endif\n static struct act_ was_[32]; static uint32_t set_; static int fd_, busy_; extern int sigaction(int, const void*, void*); extern int raise(int); \
   extern long write(int, const void*, size_t); extern uint32_t lp_fault_signal(uint32_t); uint8_t op_ = #1, r_ = 0; int s_ = (int)#2 & 31; \
   if (op_ == 0) { struct act_ a_ = {(void*)lp_fault_signal}; a_.flags_ = LP_ACT; r_ = sigaction(s_, &a_, &was_[s_]) == 0; if (r_) { set_ |= 1u << s_; fd_ = (int)#3; } } \
+  else if (op_ == 4) { fd_ = (int)#3; r_ = 1; } \
   else if (op_ == 3) { __atomic_store_n(&busy_, 0, __ATOMIC_SEQ_CST); raise(s_); raise(s_); } \
   else if (set_ >> s_ & 1) { set_ &= ~(1u << s_); sigaction(s_, &was_[s_], 0); r_ = 1; \
     if (op_ == 2) { char b_[80]; const char* p_[3] = {\"Fatal Python error: \", s_ == LP_BUS ? \"Bus error\" : s_ == 4 ? \"Illegal instruction\" : s_ == 8 ? \"Floating-point exception\" : s_ == 6 ? \"Aborted\" : \"Segmentation fault\", \"\\n\\n\"}; \
       int k_ = 0; for (int i_ = 0; i_ < 3; i_++) for (const char* q_ = p_[i_]; *q_; q_++) b_[k_++] = *q_; long w_ = write(fd_, b_, k_); (void)w_; r_ = !__atomic_exchange_n(&busy_, 1, __ATOMIC_SEQ_CST); } } r_; })"]
 private opaque actPrim (op : UInt8) (s fd : UInt32) : BaseIO Bool
--- the runtime's handler of SIGSEGV returns when the stack is not at fault, leaving the default action: hence the second `raise`
+-- the handler of SIGSEGV that is in place (`segvPrim`, Lib/Time.lean) ends the process when it returns: the second `raise` is for one that a program has put there
 @[noinline] def act (op : UInt8) (s : UInt32) (fd : UInt32 := 0) : BaseIO Bool := actPrim op s fd
 def fatal : List Nat := [plat 7 10, 4, 8, 6, 11]
 /-- The alternate stack. -/
@@ -213,7 +214,9 @@ def disable : BaseIO Unit := do
 def enable (o : On) : M Unit := do
   let was ← on.get
   on.set (some o)
-  if was.isSome then return
+  if was.isSome then
+    discard <| act 4 0 o.fd
+    return
   -- the report needs room even when the stack is exhausted
   let p := usz (← c "malloc" #[.i 0x100000])
   if p != 0 then

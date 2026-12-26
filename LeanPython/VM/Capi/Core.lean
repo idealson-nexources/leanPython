@@ -263,15 +263,6 @@ def blockFree (p : USize) : BaseIO Unit := do
 
 def immortal : USize := 0xFFFFFFFF
 def sleepBit : USize := (1 : USize) <<< 61
-/-- Does this mirror sleep? The block of an object that has a cell stays where it is when C gives its last reference back and Lean still has the object:
-C code relies on addresses that do not change. It holds nothing but its type then, has a reference count of one, and wakes up when C gets the object
-again (`mirror`) or uses an address that it kept (`rouse`). The word is 0, or this bit and the kind of value (`sleepKind`). -/
-def asleep (p : USize) : BaseIO Bool := return (← peek (workAt p)) &&& sleepBit != 0
-/-- Mirror of the value with this key, or 0 if C has no reference to it. -/
-def mirrorGet (key : USize) : BaseIO USize := do
-  let p ← mirrorAt key
-  if p == 0 then return 0
-  return if ← asleep p then 0 else p
 initialize numAsleep : Cell Nat ← mkCell 0
 /-- How many were left by the last `sweepSleepers`. -/
 initialize sweptAt : Cell Nat ← mkCell 0
@@ -304,6 +295,22 @@ def fStr : USize := (1 : USize) <<< 28
 def fDict : USize := (1 : USize) <<< 29
 def fExc : USize := (1 : USize) <<< 30
 def fType : USize := (1 : USize) <<< 31
+/-- Does this mirror sleep? The block of an object that has a cell stays where it is when C gives its last reference back and Lean still has the object:
+C code relies on addresses that do not change. It holds nothing but its type then, has a reference count of one, and wakes up when C gets the object
+again (`mirror`) or uses an address that it kept (`rouse`). The word is 0, or this bit and the kind of value (`sleepKind`).
+A type never sleeps, and one that C code made (a static one, or in memory of its own as those of numpy) has no words of ours before it: what is read there is the end
+of something else, any number. -/
+def asleep (p : USize) : BaseIO Bool := do
+  if (← peek (workAt p)) &&& sleepBit == 0 then return false
+  let ty ← tyOf p
+  -- a type that is not ready may have none
+  if ty == 0 then return false
+  return (← flagsOf ty) &&& fType == 0
+/-- Mirror of the value with this key, or 0 if C has no reference to it. -/
+def mirrorGet (key : USize) : BaseIO USize := do
+  let p ← mirrorAt key
+  if p == 0 then return 0
+  return if ← asleep p then 0 else p
 
 -- Calls of C functions, with as many arguments as they are given (at most 8).
 @[extern c inline "((size_t(*)(size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t))#1)(#2,#3,#4,#5,#6,#7,#8,#9)"]
@@ -758,6 +765,8 @@ def readStr (p : USize) : BaseIO String := do
   if state &&& 0x40 != 0 then return (String.fromUTF8? (← getBytes data n)).getD ""
   wideStr data kind n
 
+/-- Is this the function of a function in C bound to an object? Not of a `method` made from it (`methodOf`). -/
+def cBound (f : Value) : Bool := match f with | .bi _ k _ => k < 8 | _ => false
 /-- Payloads whose blocks other files know how to fill: room needed, and what fills a block given its value. -/
 initialize moreFill : Cell (Array (Value → Value → USize → BaseIO Unit)) ← mkCell (Array.replicate 5 fun _ _ _ => pure ())
 /-- Which of `moreFill`, `moreFree` and `moreRest` a value is for, 5 if there is none: 0 functions in Python, 1 those in C and their descriptors, 2 what only its
@@ -934,8 +943,7 @@ def sweepSleepers : BaseIO Unit := do
     let key ← tableOp 0 5 i 0
     let p ← tableOp 0 6 i 0
     i ← tableOp 0 3 (i + 1) 0
-    -- a type may be of an extension, without words before it: what stands there says nothing
-    if (← flagsOf (← tyOf p)) &&& fType == 0 then if ← asleep p then
+    if ← asleep p then
       found := found + 1
       if !(← stillThere key) then gone := gone.push key
   if Gc.gcCheck then if found != (← numAsleep.get) then
@@ -1208,7 +1216,7 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
   | .dview _ r => poke (p + 16) (← toC (.dict r))
   | .mproxy m => poke (p + 16) (← partC m)
   | .slice a b c => poke (p + Off.slice.start) (← partC a); poke (p + Off.slice.stop) (← partC b); poke (p + Off.slice.step) (← partC c)
-  | .meth s f _ => if !(f matches .bi ..) then poke (p + Off.meth.im_func) (← partC f); poke (p + Off.meth.im_self) (← partC s)
+  | .meth s f _ => if !cBound f then poke (p + Off.meth.im_func) (← partC (boundFn f)); poke (p + Off.meth.im_self) (← partC s)
   | .exc r => fillExc p r
   | _ => pure ()
   fillMore v pay p
@@ -1838,7 +1846,8 @@ def namesC (kw : Kw) : BaseIO USize := do
 /-- Value of a reference that is given to us. Rows of a table, and what C code returns in general, are new lists, tuples, texts and numbers that
 nobody else has: their blocks end here, one after the other, and no table ever knows them. -/
 partial def takeC (p : USize) : M Value := .of do
-  if p != 0 then if ← untouchedPrim p then
+  -- an object that C made with `malloc`, as cffi does, has no prefix, and its type says so
+  if p != 0 then if (← flagsOf (← tyOf p)) &&& fMirror != 0 then if ← untouchedPrim p then
     let ty ← tyOf p
     if ty == (← strTy) then
       if (← peek32 (p + Off.ascii.state)) &&& 0x60 == 0x60 then
@@ -1985,9 +1994,10 @@ private def poolDead (q : USize) : BaseIO Bool := do
   if (← peek p) != 1 then return false
   let ty ← tyOf p
   let fl ← flagsOf ty
+  if fl &&& fMirror == 0 then return false
   let key ← peek (keyAt p)
   let w ← peek (wordAt p)
-  if w == 0 || key == 0 || fl &&& fMirror == 0 then return false
+  if w == 0 || key == 0 then return false
   if fl &&& (fStr ||| fBytes ||| fTuple) == 0 then
     if ← isMeth w then return key == w && (← sharedPrim w 1) == 0
     -- for other values the key does not say who has them
@@ -2378,7 +2388,7 @@ def ownedFields (fl : USize) (v : Value) : List USize :=
   if fl &&& fExc != 0 then [Off.exc.args, Off.exc.traceback, Off.exc.context, Off.exc.cause] else
   match v.prim with
   | .slice .. => [Off.slice.start, Off.slice.stop, Off.slice.step]
-  | .meth _ f _ => if f matches .bi .. then [] else [Off.meth.im_func, Off.meth.im_self]
+  | .meth _ f _ => if cBound f then [] else [Off.meth.im_func, Off.meth.im_self]
   | .dview .. | .mproxy _ => [16]
   | _ => []
 /-- The same for the blocks that other files fill. -/

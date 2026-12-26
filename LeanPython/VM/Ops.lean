@@ -224,6 +224,11 @@ def cpow (a b : Float × Float) : Option (Float × Float) :=
 
 def zeroDiv {α : Type} (m : String) : M α := raise "ZeroDivisionError" m
 
+/-- `a << b` for a `b` so large that the result has no place: CPython counts the digits of 30 bits that it would take, then asks for them. -/
+@[noinline] def hugeShift (a b : Int) : M (Option Value) := do
+  if (a.natAbs.log2 / 30 + 2 : Int) + b / 30 > 2305843009213693945 then raise "OverflowError" "too many digits in integer"
+  outOfMemory
+
 def intOp (op : BinOp) (a b : Int) : M (Option Value) := do
   match op with
   | .add => return some (.int (a + b))
@@ -244,7 +249,7 @@ def intOp (op : BinOp) (a b : Int) : M (Option Value) := do
     if a == 0 then zeroDiv "0.0 cannot be raised to a negative power"
     if (intToFloat a).isInf then raise "OverflowError" "int too large to convert to float"
     return some (.float (Float.pow (intToFloat a) (intToFloat b)))
-  | .lShift => if b < 0 then valueError "negative shift count" else if a == 0 then return some (.int 0) else if b > 0x400000000 then raise "OverflowError" "too many digits in integer" else do sizeOk (3 * b.toNat / 8); match a with
+  | .lShift => if b < 0 then valueError "negative shift count" else if a == 0 then return some (.int 0) else if b > 0x400000000 then hugeShift a b else do sizeOk (3 * b.toNat / 8); match a with
     | .ofNat x => return some (.int (.ofNat (x <<< b.toNat)))
     | _ => return some (.int (a * (1 <<< b.toNat : Nat)))
   | .rShift => if b < 0 then valueError "negative shift count" else if b > a.natAbs.log2 then return some (.int (if a < 0 then -1 else 0)) else match a with
@@ -660,23 +665,9 @@ initialize getitemHook : Cell (Value → Value → M Value) ← mkCell fun _ _ =
 initialize lineHook : Cell (Value → U → M Value) ← mkCell fun _ _ => pure .unbound
 initialize hashHook : Cell (Value → M UInt64) ← mkCell fun _ => pure 0
 
-def nextEntry (d : Dict) (i : Nat) : Option (Nat × Entry) :=
-  if h : i < d.entries.size then
-    match d.entries[i].k with
-    | .unbound => nextEntry d (i + 1)
-    | _ => some (i, d.entries[i])
-  else none
-termination_by d.entries.size - i
-
+def nextEntry (d : Dict) (i : Nat) : Option (Nat × Entry) := d.first i
 /-- Like `nextEntry` from the end; `i` counts the entries already passed. -/
-def prevEntry (d : Dict) (i : Nat) : Option (Nat × Entry) :=
-  if _h : i < d.entries.size then
-    let e := d.entries[d.entries.size - 1 - i]!
-    match e.k with
-    | .unbound => prevEntry d (i + 1)
-    | _ => some (i, e)
-  else none
-termination_by d.entries.size - i
+def prevEntry (d : Dict) (i : Nat) : Option (Nat × Entry) := d.last i
 
 def nextElem (s : PSet) (i : Nat) : Option (Nat × Value) :=
   if h : i < s.tab.size then
@@ -1842,13 +1833,11 @@ partial def reprV (v : @& Value) : M String := do
     return s!"<built-in function {n}>"
   | .meth s f _ =>
     match f with
-    | .bi n k _ =>
+    | .bi n k _ => if k ≥ 8 then methodText s (boundFn f) else
       let t ← typeName s
       let at_ ← idText s
       return if k == 2 then s!"<method-wrapper '{n}' of {t} object at {at_}>" else s!"<built-in method {n} of {t} object at {at_}>"
-    | _ =>
-      let q ← match ← getattr? f "__qualname__" with | some (.str q) => pure q | _ => match ← getattr? f "__name__" with | some (.str q) => pure q | _ => pure "?"
-      return s!"<bound method {q} of {← recurse " while getting the repr of an object" (reprV s)}>"
+    | _ => methodText s f
   | .module d => do
     -- as `importlib._bootstrap._module_repr`
     let d ← rdDict d
@@ -1890,6 +1879,9 @@ partial def reprV (v : @& Value) : M String := do
     return s!"<{if m then "member" else "attribute"} '{d.name}' of '{← tpName d.owner}' objects>"
   | _ => return s!"<{← typeName v} object at {addrText v}>"
 where
+  methodText (s f : Value) : M String := do
+    let q ← match ← getattr? f "__qualname__" with | some (.str q) => pure q | _ => match ← getattr? f "__name__" with | some (.str q) => pure q | _ => pure "?"
+    return s!"<bound method {q} of {← recurse " while getting the repr of an object" (reprV s)}>"
   strOf (r : Value) : M String := do
     match r.prim with
     | .str s => return s
@@ -2062,23 +2054,69 @@ def bytesPart (b : ByteArray) (sp : Int × Int × Nat) : ByteArray :=
 
 def isAsciiS (s : String) : Bool := s.length == s.utf8ByteSize
 
-/-- Characters of the last long non-ASCII string that was indexed. -/
-initialize lastChars : Cell (String × Array Char) ← mkCell ("", #[])
-def charsOf (s : String) : BaseIO (Array Char) := do
-  let (t, a) ← lastChars.get
-  if sameStr s t then return a
-  let a := s.foldl (·.push ·) (Array.mkEmpty s.length)
-  if a.size > 16 then lastChars.set (s, a)
-  return a
+/-- The last few long texts for which something was made, the newest first. The newest is always kept, the others only when they are not large. -/
+def recentPut {α : Type} (l : Array (String × α)) (s : String) (a : α) : Array (String × α) :=
+  #[(s, a)] ++ (l.filter fun (t, _) => t.utf8ByteSize ≤ 0x100000).extract 0 3
+/-- Texts that are not ASCII, with their `charPlaces`. A cache: programs cannot see it, but by the time.
+Invariant: in each entry `(s, p)`, `p = charPlaces s`. It is made so (`placesOf`, the only writer), and stays so: `s` is a value of Lean, and the entry has a reference to it, so
+that nothing changes it in place (what does asks first whether it is alone) and its address is not given to another text. An entry is used for `t` only when `sameStr s t`, which proves `s = t`.
+It ends when `recentPut` lets it go. -/
+initialize textPlaces : Cell (Array (String × ByteArray)) ← mkCell #[]
+/-- Which texts were asked for a place in their middle: their address and size. Nothing is true of a mark, whose text may be gone: it only decides whether a table is made now, never what is answered. -/
+initialize placesAsked : Cell (Array USize) ← mkCell (.replicate 16 0)
+@[extern c inline "((size_t)#1 ^ lean_string_size(#1) << 48)"] private opaque textMark (s : @& String) : USize
+/-- The table of a text that is asked for the second time: the first time is a walk, and does not keep the text. -/
+@[noinline] private def placesOf (s : String) : BaseIO (Option ByteArray) := do
+  let l ← textPlaces.get
+  if h : 0 < l.size then if sameStr s l[0].1 then return some l[0].2
+  if let some (_, p) := l.find? fun (t, _) => sameStr s t then return some p
+  let k := textMark s
+  let h := ((k >>> 4) ^^^ (k >>> 12)).toNat % 16
+  if (← placesAsked.get)[h]! != k then
+    placesAsked.modify (·.set! h k)
+    return none
+  -- no table when memory is short; nothing is said of it, since the walk does without
+  if s.length > 0x400000 then if (← keepAside 10) != 0 || !(← hasRoom (s.length / 4 + 64).toUSize) then return none
+  let p := charPlaces s
+  textPlaces.modify (recentPut · s p)
+  return some p
+/-- Offset of the character `i` in a text that is not ASCII, or its end. -/
+@[noinline] private def placeOf (s : String) (i : Nat) : BaseIO USize := do
+  let n := s.length
+  let z := s.utf8ByteSize.toUSize
+  if i ≥ n then return z
+  if i ≤ 128 then return charsForth s 0 i.toUSize
+  if n - i ≤ 128 then return charsBack s z (n - i).toUSize
+  match ← placesOf s with
+  | some p => return placeIn s p i.toUSize
+  | none => return if i ≤ n / 2 then charsForth s 0 i.toUSize else charsBack s z (n - i).toUSize
+/-- Offset of the character `i`, or the end of the text. -/
+@[inline] def offsetOf (s : String) (i : Nat) : BaseIO USize := do
+  if isAsciiS s then return (min i s.length).toUSize else placeOf s i
+/-- Offset of the character `n` further than `i`, which is at the offset `a`. -/
+def offsetPast (s : String) (i : Nat) (a : USize) (n : Nat) : BaseIO USize := do
+  if isAsciiS s then return (min (i + n) s.length).toUSize
+  if n ≤ 256 then return charsForth s a n.toUSize else placeOf s (i + n)
 
-def strAt (s : String) (i : Nat) : BaseIO Char := do
-  if isAsciiS s then return String.Pos.Raw.get s ⟨i⟩ else return (← charsOf s)[i]!
+def strAt (s : String) (i : Nat) : BaseIO Char := return String.Pos.Raw.get s ⟨(← offsetOf s i).toNat⟩
 
-def strSlice (s : String) (sp : Int × Int × Nat) : String :=
+/-- The characters from `lo` to `hi`, both at most the length. -/
+def strPart (s : String) (lo hi : Nat) : BaseIO String := do
+  if lo ≥ hi then return ""
+  let a ← offsetOf s lo
+  return textCut s a (← offsetPast s lo a (hi - lo)) (hi - lo).toUSize
+def strSlice (s : String) (sp : Int × Int × Nat) : BaseIO String := do
   let (st, step, n) := sp
-  if step == 1 then if isAsciiS s then String.Pos.Raw.extract s ⟨st.toNat⟩ ⟨st.toNat + n⟩ else charSlice s st.toNat n
-  else if isAsciiS s then latin1 (pickBytes s.toUTF8 st step n)
-  else (pick (s.foldl (·.push ·) (Array.mkEmpty s.length)) sp).foldl String.push ""
+  if n == 0 then return ""
+  if step == 1 then return ← strPart s st.toNat (st.toNat + n)
+  -- only what lies between the first and the last one
+  let last := st + step * (n - 1 : Nat)
+  let low := min st last
+  let high := (max st last).toNat + 1
+  let s ← if low == 0 && (high == s.length || s.utf8ByteSize < 64) then pure s else strPart s low.toNat high
+  let st := st - low
+  return if isAsciiS s then latin1 (pickBytes s.toUTF8 st step n)
+    else (pick (s.foldl (·.push ·) (Array.mkEmpty s.length)) (st, step, n)).foldl String.push ""
 
 /-- `PyIndex_Check`: runs nothing. -/
 def isIndex (v : @& Value) : M Bool := do
@@ -2127,7 +2165,7 @@ partial def getitem (o i : @& Value) : M Value := do
     | some v => return v
     | none => keyError i
   | .str s => match i with
-    | .slice x y z => return .str (strSlice s (← copySpan x y z s.length 1))
+    | .slice x y z => return .str (← strSlice s (← copySpan x y z s.length 1))
     | _ => return .str (← strAt s (← normIdx (← needIdx i "string") s.length "string")).toString
   | .bytes b => match i with
     | .slice x y z => return .bytes (bytesPart b (← copySpan x y z b.size 1))

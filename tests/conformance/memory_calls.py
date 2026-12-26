@@ -17,7 +17,7 @@ FREE = resource.getrlimit(KIND)
 
 def limit(more):
     size = int(re.search(r"VmSize:\s+(\d+)", open("/proc/self/status").read())[1]) << 10
-    resource.setrlimit(KIND, (size + more * MB, FREE[1]))
+    resource.setrlimit(KIND, (size + int(more * MB), FREE[1]))
 
 
 def ending(f, more):
@@ -62,6 +62,16 @@ endless = {
 for name, f in endless.items():
     # what takes little for each item takes long to fill the room
     print(name, {ending(f, more) for more in ((10, 30) if name in ("bytes", "tee") else (10, 40))})
+
+
+def dicts():
+    x = []
+    while True:
+        x.append({1: x})
+
+
+# the array of the list grows when next to nothing is left, for some of these margins
+print("dicts in a list", {ending(dicts, quarter / 4) for quarter in range(20, 80)})
 
 n = 400_000
 mixed = [i * 7919 % 400_009 for i in range(n)]

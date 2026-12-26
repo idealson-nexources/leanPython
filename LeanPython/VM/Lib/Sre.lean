@@ -55,16 +55,22 @@ initialize patternT : Value ← mkCls "re" "Pattern" (weak := true) (final := tr
 initialize matchT : Value ← mkCls "re" "Match" (final := true)
 initialize templateT : Value ← mkCls "_sre" "SRE_Template" (final := true)
 initialize scannerT : Value ← mkCls "_sre" "SRE_Scanner" (final := true)
-initialize lastSubj : Cell (Option (Value × Subj)) ← mkCell none
+/-- The last texts searched, as `re` reads them. Invariant: the second part is what `subject` makes of the first; both are values that nothing changes, and an entry is used for a text that is equal. A short one has its own place: a parser looks at such between two places of its long text. -/
+initialize lastSubj : Cell (Array (String × Subj)) ← mkCell #[]
+initialize lastShort : Cell (String × Subj) ← mkCell ("", .narrow .empty)
 
 /-- Characters of a string or buffer; whether it is bytes; what keeps the buffer in use. -/
 def subject (v : Value) : M (Subj × Bool × Option U) := do
   match v.prim with
   | .str s =>
-    if s.utf8ByteSize < 16 then if s.utf8ByteSize == s.length then return (.narrow s.toUTF8, false, none)
-    if let some (.str t, x) ← lastSubj.get then if t == s then return (x, false, none)
+    let short := s.utf8ByteSize < 128
+    if short then
+      if s.utf8ByteSize < 16 then if s.utf8ByteSize == s.length then return (.narrow s.toUTF8, false, none)
+      let (t, x) ← lastShort.get
+      if t == s then return (x, false, none)
+    else if let some (_, x) := (← lastSubj.get).find? fun (t, _) => t == s then return (x, false, none)
     let x := if s.utf8ByteSize == s.length then Subj.narrow s.toUTF8 else .wide (s.foldl (fun a c => a.push (ordC c)) (Array.mkEmpty s.length))
-    lastSubj.set (some (.str s, x))
+    if short then lastShort.set (s, x) else lastSubj.modify (recentPut · s x)
     return (x, false, none)
   | .bytes b => return (.narrow b, true, none)
   | _ => match ← bufPlain? v with

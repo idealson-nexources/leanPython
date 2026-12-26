@@ -47,7 +47,7 @@ def span (a : Array Value) (i n : Nat) : M (Nat × Nat) := do
   let (_, _, e) ← sliceSpan .none (opt a (i + 1)) .none n
   return (s.toNat, e)
 
-def subStr (s : String) (lo hi : Nat) : String := if lo == 0 && hi ≥ s.length then s else strSlice s (lo, 1, hi - lo)
+def subStr (s : String) (lo hi : Nat) : BaseIO String := if lo == 0 && hi ≥ s.length then return s else strPart s lo (min hi s.length)
 
 /-- Offset of the last occurrence of `p` in `s` starting at `i` or before. -/
 def rfindBytes (s p : ByteArray) (i : Nat) : Option Nat :=
@@ -62,17 +62,21 @@ def rfindBytes (s p : ByteArray) (i : Nat) : Option Nat :=
 private opaque strmem (s p : @& String) (lo hi : USize) : USize
 
 /-- Character index of `p` in `s[lo:hi]`. -/
-def strFind (s p : String) (lo hi : Nat) (right : Bool) : Option Nat :=
-  if lo > hi then none else
-  if !right && hi ≤ s.length && isAsciiS s then
-    let r := strmem s p lo.toUSize hi.toUSize
-    if r == (0 : USize) - 1 then none else some r.toNat
-  else
-  let t := subStr s lo hi
-  let tb := t.toUTF8
-  let r := if right then rfindBytes tb p.toUTF8 (tb.size - p.utf8ByteSize) else findBytes tb p.toUTF8 0
-  r.bind fun off => if p.utf8ByteSize > tb.size then none else
-    some (lo + if isAsciiS t then off else (charIndex t off.toUSize).toNat)
+def strFind (s p : String) (lo hi : Nat) (right : Bool) : BaseIO (Option Nat) := do
+  let hi := min hi s.length
+  if lo > hi then return none
+  let a ← offsetOf s lo
+  let b ← offsetPast s lo a (hi - lo)
+  let r := if !right then strmem s p a b else if p.utf8ByteSize ≤ 16 then textLast s p a b else
+    match rfindBytes (s.toUTF8.extract a.toNat b.toNat) p.toUTF8 (b - a).toNat with
+    | some r => a + r.toUSize
+    | none => (0 : USize) - 1
+  if r == (0 : USize) - 1 then return none
+  return some (if isAsciiS s then r.toNat else if right then hi - (charsIn s r b).toNat else lo + (charsIn s a r).toNat)
+
+/-- The offset where `s[lo:hi]` begins, and where it ends; behind that end when `lo > hi`. For `startswith` and `endswith`. -/
+@[inline] def spanFrom (s : String) (lo hi : Nat) : BaseIO USize := do if lo > hi then return 1 else if lo == 0 then return 0 else offsetOf s lo
+@[inline] def spanTo (s : String) (lo hi : Nat) (a : USize) : BaseIO USize := do if lo > hi then return 0 else if hi ≥ s.length then return s.utf8ByteSize.toUSize else offsetPast s lo a (hi - lo)
 
 partial def countSub (s p : ByteArray) (i acc : Nat) : Nat :=
   match findBytes s p i with
@@ -323,7 +327,7 @@ partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String 
     sizeOk width
     let zero := flags.contains '0'
     let alt := flags.contains '#'
-    let cut (s : String) := match prec with | some p => subStr s 0 p | none => s
+    let cut (s : String) := match prec with | some p => if p ≥ s.length then s else charSlice s 0 p | none => s
     -- sign, prefix, body, whether zeros may fill
     let mut sign := ""
     let mut pre := ""
@@ -615,7 +619,7 @@ def initStr : BaseIO Unit := do
       let s ← selfS a
       let p ← strArg a[1]! s!"{n}() argument 1"
       let (lo, hi) ← span a 2 s.length
-      match strFind s p lo hi right with
+      match ← strFind s p lo hi right with
       | some i => return .int i
       | none => if n == "find" || n == "rfind" then return .int (-1) else valueError "substring not found"
   regN strT "count" 1 3 fun a => do
@@ -623,15 +627,16 @@ def initStr : BaseIO Unit := do
     let p ← strArg a[1]! "count() argument 1"
     let (lo, hi) ← span a 2 s.length
     if p.isEmpty then return .int (if lo ≤ hi then hi - lo + 1 else 0)
-    return .int (countSub (subStr s lo hi).toUTF8 p.toUTF8 0 0)
+    return .int (countSub (← subStr s lo hi).toUTF8 p.toUTF8 0 0)
   for (n, pre) in [("startswith", true), ("endswith", false)] do
     regN strT n 1 3 fun a => do
       let s ← selfS a
       let (lo, hi) ← span a 2 s.length
-      let s := if a.size > 2 then (if lo > hi then none else some (subStr s lo hi)) else some s
+      let from_ ← spanFrom s lo hi
+      let to_ ← spanTo s lo hi from_
       let test (p : Value) : M Bool := do
         match p.prim with
-        | .str p => return s.any fun s => if pre then p.isPrefixOf s else s.endsWith p
+        | .str p => return if pre then textBegins s p from_ to_ else textEnds s p from_ to_
         | _ => typeError s!"{n} first arg must be str or a tuple of str, not {← typeName p}"
       match a[1]! with
       | .tuple ps => return .bool (← ps.anyM test)

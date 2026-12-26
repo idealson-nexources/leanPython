@@ -153,6 +153,15 @@ what follows them, and nobody measured it. Without it `tests/capi/pegen.c`, `tes
    stand beside the library of the run, in `.lake/cpython-tests`), `test_embed`. Then take the line `macOS: the structure …` out of `tests/cpython/known.txt` and `tests/final/limits.py`,
    and what the README says of it.
 
+## To do on a Mac: heaps when memory is short
+
+Written on Linux on 26 December, never built on a Mac. `VM/Value.lean` and `VM/Gc.lean` call `mi_heap_theap` (and `mi_heap_main`) and read the first two words of what it answers (the thread and the heap):
+a new heap whose words are not these is refused, since `mi_heap_malloc` would read address 0x10 in it.
+
+- Build: `lake build`; the link says whether Lean's `mimalloc` for macOS exports the two functions (`include/lean/mimalloc.h` declares them).
+- Check: `./test_conformance.sh memory_calls memory_heap text_positions`, then all of it with `LEANPYTHON_GCCHECK=1`. If the two words are elsewhere there, every heap is refused: the collector then
+  takes its memory from the general heap, and what is kept aside has only the system's parts. `memory_calls` says nothing on macOS (no `RLIMIT_AS`): look at the two words in a debugger once.
+
 ## Differences left
 
 - A thread made by C code has 512 KB of stack: Python stops there with `RecursionError` at about 400 calls, CPython after 800. Threads made by Python have the
