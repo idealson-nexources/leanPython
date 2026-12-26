@@ -38,3 +38,9 @@ run() { echo "== $*"; (cd /; "$tmp/embed" "$@") 2>&1; echo "= $?"; }
 } | sed '/^Could not find platform/d; s/^Python 3.12.*/Python 3.12/' > "$tmp/out"
 [ -n "$RECORD" ] && cp "$tmp/out" embed.out && exit
 ls -la "$tmp/embed" | awk '{print $5 " bytes"}'; diff embed.out "$tmp/out" && echo "ok: embedding ${2:-shared}"
+# a program linked with the static library finds the installation that it stands in, looking upwards; elsewhere it is its own
+if [ "$2" = static ]; then
+  tmp=$(realpath "$tmp"); mkdir -p "$tmp/inst/lib" "$tmp/inst/bin/sub/dir" && touch "$tmp/inst/lib/libleanshared.so" "$tmp/inst/bin/python3.12" && cp "$tmp/embed" "$tmp/inst/bin/sub/dir/"
+  got=$("$tmp/inst/bin/sub/dir/embed" -c 'import sys, json; print(sys.prefix, sys.exec_prefix, json.__file__)')
+  [ "$got" = "$tmp/inst $tmp/inst $tmp/inst/bin/python3.12/lib/python3.12/json/__init__.py" ] && echo "ok: static, in an installation" || echo "static, in an installation: $got"
+fi

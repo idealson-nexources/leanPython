@@ -444,7 +444,7 @@ def prepare (cf : Config) : IO (Array String) := do
   if cf.signals then sigSetup
   let exe := (← IO.appPath).toString
   let own ← match ← ownLibrary.get with
-    | some l => pure ("/".intercalate (l.splitOn "/").dropLast.dropLast ++ "/bin/python3.12")
+    | some l => if l == exe then installation exe else pure ("/".intercalate (l.splitOn "/").dropLast.dropLast ++ "/bin/python3.12")
     | none => pure exe
   realExecutable.set own
   hideReplacements
@@ -466,6 +466,16 @@ def prepare (cf : Config) : IO (Array String) := do
     return p.paths
   return cf.paths.getD (env ++ library)
 where
+  /-- For a program linked with `libpython3.12.a`: the interpreter of the installation that it stands in, looked for upwards as `getpath.py` does; else the
+  program itself. `libleanshared.so` tells our installations from those of CPython. -/
+  installation (exe : String) : IO String := do
+    let mut d := (exe.splitOn "/").dropLast
+    while !d.isEmpty do
+      let at_ := "/".intercalate d
+      if ← System.FilePath.pathExists (at_ ++ "/lib/libleanshared.so") then
+        if ← System.FilePath.pathExists (at_ ++ "/bin/python3.12") then return at_ ++ "/bin/python3.12"
+      d := d.dropLast
+    return exe
   /-- Where the shell would find this program; empty if nowhere. -/
   onPath (n : String) : IO String := do
     let explicit := n.contains '/'
