@@ -306,6 +306,8 @@ def getChar (r : R) : BaseIO Char := do return Char.ofNat (← getNat r)
 def getVal (r : R) : BaseIO Value := do return r.vals[← getNat r]!
 @[specialize] def getArray {α : Type} (f : R → BaseIO α) (r : R) : BaseIO (Array α) := do
   let n ← getNat r
+  -- the one empty array, no block for each
+  if n == 0 then return #[]
   let mut out := Array.mkEmpty n
   for _ in [0:n] do out := out.push (← f r)
   return out
@@ -489,7 +491,9 @@ def decode (b : ByteArray) (src : Option String) (file : String) (stamp : UInt64
   let origin := some { source := ← Packed.of (src.getD own), mode, optimize, topAwait, annotations, barry }
   -- the names of all modules are the same objects
   let mut r := { r with nms := ← getArray (fun r => return Nm.of (← getText r)) r }
-  for _ in [0:← getNat r] do
+  let n ← getNat r
+  r := { r with vals := Array.mkEmpty n }
+  for _ in [0:n] do
     let v ← constant r
     r := { r with vals := r.vals.push v }
   -- the bodies that are not read yet keep the bytes: without the texts and constants, two fifths of them

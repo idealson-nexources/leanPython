@@ -207,7 +207,7 @@ static void code() {
     if (k == "Str") k = "Str of " + (from[i] == NONE ? "?" : types[kind[from[i]]].name);
     auto &x = t[k]; x[0]++; x[1] += blocks[i].size;
   }
-  puts("\nCOMPILED CODE (ModBytes: files of the cache not decoded to the end; SrcStr: source texts)"); int n = 0;
+  puts("\nCOMPILED CODE (ModBytes: files of the cache not decoded to the end; SrcStr, PackedSrc: source texts)"); int n = 0;
   for (auto &x : sorted(t, 1)) if (n++ < 24) printf("%9.2f MB %9lu  %s\n", mb(x.second[1]), x.second[0], x.first.c_str());
 }
 static void texts() {
