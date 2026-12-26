@@ -41,8 +41,8 @@ sqlalchemy: 46 tests more failed at first and pass alone; files that run at once
 the cause was not looked for.
 
 c4d76ce (locks and signals of `with` corrected there): celery, trio, dulwich, jinja2, django, sympy, pygments have no test that differs. sqlalchemy, `test_proxied_attribute`, is
-left of the two: `gc.collect()` returns 85 where CPython returns 77 and the test allows 79, as on b780162; other sets and dicts are counted, the cause was not looked for, and it is
-not the weak reference of the line above. 4 tests of sqlalchemy end the process with signal 11, with CPython too when they run alone or in the first run; the cause was not looked for.
+left of the two: `gc.collect()` returns 85 where CPython returns 77 and the test allows 79, as on b780162; the content of an object of a
+subclass of `dict`, `set`, `list`, `frozenset`, and of `defaultdict` and `OrderedDict`, is counted and kept in `gc.garbage` as one object more (`tests/final/counted.py`); told to « langage ». 4 tests of sqlalchemy end the process with signal 11, with CPython too when they run alone or in the first run; the cause was not looked for.
 pylint: the two of ours are gone; the 26 left are the names of the library and those that fail with the CPython used here.
 
 Not a defect to correct: tornado asks for `gc.DEBUG_STATS` (NotImplementedError, on purpose).
