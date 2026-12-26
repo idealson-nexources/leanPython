@@ -354,10 +354,10 @@ inductive Ended where
   | more (fr : Frame)
 instance : Nonempty Ended := ⟨.clean⟩
 -- writes: the slots of frames are never anchored
-@[extern c inline "({ extern void* lp_pool_[8]; lean_object* f_ = #1; lean_object* e_ = lean_box(0); if (lean_is_exclusive(f_)) { lean_object* r_ = lean_ctor_get(f_, 0); unsigned k_ = 0; \
+@[extern c inline "({ extern void* lp_pool_[8]; extern lean_object* lp_let_go(lean_object*); lean_object* f_ = #1; lean_object* e_ = lean_box(0); if (lean_is_exclusive(f_)) { lean_object* r_ = lean_ctor_get(f_, 0); unsigned k_ = 0; \
   if (lean_is_exclusive(r_)) { lean_object* a_ = ((lean_ref_object*)r_)->m_value; if (a_ && lean_is_exclusive(a_)) { \
   size_t n_ = lean_array_size(a_); lean_object** p_ = lean_array_cptr(a_); size_t i_ = 0; for (; i_ < n_; i_++) { lean_object* x_ = p_[i_]; if (lean_is_scalar(x_)) continue; \
-  if (lean_is_exclusive(x_)) { p_[i_] = lean_box(0); lean_dec_ref_cold(x_); if (__builtin_expect(*(lean_object* volatile*)&((lean_ref_object*)#2)->m_value != lean_box(0), 0)) break; } else lean_dec_ref(x_); } \
+  if (lean_is_exclusive(x_)) { p_[i_] = lean_box(0); if (__builtin_expect(lp_pool_[6] != 0, 0) && (0xB203800u >> lean_ptr_tag(x_)) & 1) lp_let_go(x_); else lean_dec_ref_cold(x_); if (__builtin_expect(*(lean_object* volatile*)&((lean_ref_object*)#2)->m_value != lean_box(0), 0)) break; } else lean_dec_ref(x_); } \
   if (__builtin_expect(i_ < n_, 0)) { for (size_t j_ = 0; j_ < i_; j_++) p_[j_] = lean_box(0); e_ = lean_alloc_ctor(2, 1, 0); lean_ctor_set(e_, 0, f_); } \
   else { if (lean_array_capacity(a_) == 13) { if ((size_t)lp_pool_[5] < 64) { *(void**)a_ = lp_pool_[4]; lp_pool_[4] = a_; lp_pool_[5] = (void*)((size_t)lp_pool_[5] + 1); } else lean_free_object(a_); } else lean_free_object(a_); if ((size_t)lp_pool_[1] < 64) { *(void**)r_ = lp_pool_[0]; lp_pool_[0] = r_; lp_pool_[1] = (void*)((size_t)lp_pool_[1] + 1); } else lean_free_object(r_); k_ = 1; } } } \
   if (__builtin_expect(lean_is_scalar(e_), 1)) { for (; k_ < 9; k_++) lean_dec(lean_ctor_get(f_, k_)); if ((size_t)lp_pool_[3] < 64) { *(void**)f_ = lp_pool_[2]; lp_pool_[2] = f_; lp_pool_[3] = (void*)((size_t)lp_pool_[3] + 1); } else lean_free_object(f_); } } else lean_dec_ref(f_); \

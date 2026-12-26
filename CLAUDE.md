@@ -42,6 +42,7 @@ LeanPython/
     Symtab.lean      — symbol tables (port of symtable.c); Unparse.lean — ast_unparse.c
     Code.lean        — intermediate representation (IR); Compile.lean — tree → IR
     Tree.lean        — compiled code as bytes, and the cache directory that keeps it
+    Release.lean     — the end of a value, in the order of CPython
     Obj.lean         — interpreter state, built-in classes, exceptions, attribute access, calls, class creation, weak references
     Gc.lean, Order.lean — cyclic garbage collector; the order of the finalizers that it runs
     Ops.lean         — operators, protocols (iteration, hashing, comparison), repr/str

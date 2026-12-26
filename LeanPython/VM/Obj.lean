@@ -1,5 +1,6 @@
 /- Interpreter-wide state, built-in classes, exceptions, attribute access and calls. -/
 import LeanPython.VM.Code
+import LeanPython.VM.Release
 import LeanPython.VM.Gc
 import LeanPython.VM.NumFmt
 import Std.Data.HashMap
@@ -1211,9 +1212,6 @@ where
       attrError s!"'{← clsName (← typeOfM v)}' object attribute '{name}' is read-only"
     if !(← dropStr d name) then notThere v name
 
-/-- Weak references by guard key. -/
-initialize weakTab : Cell (Std.HashMap USize (Array U)) ← mkCell {}
-
 /-- The list of subclasses without those that ended. It is gone through when its size is a power of two, not for every class that is made. -/
 def tidySubs (l : Array (USize × USize)) : BaseIO (Array (USize × USize)) := do
   if l.size &&& (l.size - 1) != 0 && l.size > 64 then return l
@@ -2063,6 +2061,9 @@ partial def runPending : BaseIO Unit := do
   attention.set ((← tracing.get) || (← memOn.get) || (← owed.get) || (← otherAlloc.get))
   if ← signalled then attention.set true
   if objs.isEmpty && keys.isEmpty then return
+  let inOrder ← orderly
+  -- they stay until the last callback for what ended with them
+  let refs ← if inOrder then heldRefs.modifyGet fun a => (a, #[]) else pure #[]
   let savedPos ← curPos.get
   let savedDone ← tbDone.get
   let protect (x : M Unit) (msg : String) (what : Value) : BaseIO Unit := do
@@ -2091,8 +2092,15 @@ partial def runPending : BaseIO Unit := do
       intact.modify (·.insert g.key)
       tell (← loosen g.key #[])
     discard <| finalizeAgain v (.tuple #[v]) (← legacyEnd.get)
+  -- what a key brings is for its place among the objects, if all have one (`guardDead`)
+  let mut marks := 0
+  if inOrder then if !keys.isEmpty then for o in objs do if (← (o.ref.ref Value).get) matches .unbound then marks := marks + 1
+  let placed := inOrder && marks == keys.size
+  let mut told : Array (Array (Value × Value)) := #[]
   let mut cbs := #[]
-  for k in keys do cbs ← loosen k cbs
+  for k in keys do
+    let c ← loosen k #[]
+    if placed then told := told.push c else cbs := cbs ++ c
   -- an object that is gone may have held those that are to be finalized, not the contrary: its callbacks come first
   tell cbs
   -- a class of `lateClasses` frees what the other finalizers may still use
@@ -2104,7 +2112,7 @@ partial def runPending : BaseIO Unit := do
       | _ => return false
     let ls ← objs.filterM late
     if !ls.isEmpty then objs := (← objs.filterM fun o => return !(← late o)) ++ ls
-  for o in objs do
+  let finalize (o : Cell Unit) : BaseIO Unit := do
     match ← (o.ref.ref Value).get with
     | v@(.obj c d p) => do
       if let some g := (← rdDict d).guard then
@@ -2124,9 +2132,22 @@ partial def runPending : BaseIO Unit := do
     -- brought back by its `__del__`: what `tp_dealloc` does is left
     | .tuple #[v@(.obj (.cls r) ..), _] => free v (← rdCls r).ends
     | v => protect ((← closeHook.get) v) "Exception ignored in: " v
+  let many := objs.size
+  let mut next := 0
+  for o in objs, i in [0:many] do
+    if (← (o.ref.ref Value).get) matches .unbound then
+      tell (told[next]?.getD #[])
+      next := next + 1
+    else finalize o
+    -- what this one held ends before the next one is finalized; a collection has them all in hand
+    if inOrder then if !(← collecting.get) then
+      letEnd (← (o.ref.ref Value).take)
+      if i + 1 < many then if ← anyEnded then if !(← stackLow) then runPending
   curPos.set savedPos
   tbDone.set savedDone
-  runPending
+  if refs.isEmpty then runPending else
+    runPending
+    dropRefs refs
 
 /-- Free the objects that only refer to each other. Returns how many there were, with those that `gc.garbage` got: the number that CPython would give if it
 is `asked` for, or told to `gc.callbacks`; the number of cells otherwise, which costs nothing. `Gc.lacking`: there was no memory for it, or not to the end. -/
@@ -2342,6 +2363,7 @@ def mkWeak (cls v callback : Value) (basic : Nat := 0) (any := false) : M Value 
     if let some v ← (← nativeNew.get) cls (.weak r) then return v
     (r.ref WeakData).modify ({ · with callback := .none })
   if !(callback matches .none) then
+    beOrderly
     modDict attrs ({ · with slots := #[callback] })
     (r.ref WeakData).modify ({ · with called := true })
   return .obj cls attrs (.weak r)
@@ -2791,7 +2813,7 @@ def newObj (c prim : Value) : M Value := do
   let attrs ← newAttrsOf r
   if (← rdCls r).hasDel then
     if let some v ← (← nativeNew.get) c prim then return v
-    if !(← rdCls r).builtin then anyDel.set true
+    if !(← rdCls r).builtin then anyDel.set true; beOrderly
     -- the owner refers to the attributes, so they outlive the instance
     return .obj c attrs (.owned (← mkOwner (← mkU (Value.obj c attrs prim))) prim)
   return .obj c attrs prim

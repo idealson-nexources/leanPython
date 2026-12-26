@@ -249,10 +249,20 @@ initialize awayObjs : Cell (Array (USize × U)) ← mkCell #[]
 A key is here from then on until its guard is released, with the object. Nothing in memory tells the two cases apart: something else may stand at the place of
 an object that is gone. -/
 initialize intact : Cell (Std.HashSet USize) ← mkCell {}
+-- The place 6 of the pool, beside what the ends of frames read: does the order in which things end show?
+@[extern c inline "({ extern void* lp_pool_[8]; (uint8_t)(lp_pool_[6] != 0); })"] private opaque orderlyPrim (u : Unit) : BaseIO Bool
+@[extern c inline "({ extern void* lp_pool_[8]; lp_pool_[6] = (void*)1; lean_box(0); })"] private opaque beOrderlyPrim (u : Unit) : BaseIO Unit
+/-- Has there been an instance with `__del__`, or a weak reference with a callback? -/
+@[noinline] def orderly : BaseIO Bool := orderlyPrim ()
+@[noinline] def beOrderly : BaseIO Unit := beOrderlyPrim ()
 /-- The object with this key has ended. -/
 @[export lp_guard_dead] def guardDead (k : USize) : BaseIO Unit := do
   if !(← intact.get).isEmpty then intact.modify (·.erase k)
-  if k &&& placeBits == (← place.get) then deadKeys.modify (·.push k); attention.set true
+  if k &&& placeBits == (← place.get) then
+    deadKeys.modify (·.push k)
+    -- its place among those that wait for a finalizer: a cell that holds nothing (`unbound`, for a value)
+    if ← orderly then deadObjs.modify (·.push ⟨← mkU (), ⟨()⟩⟩)
+    attention.set true
   else awayKeys.modify (·.push k)
 @[export lp_guard_scan] private def guardScan (_ : USize) (_ : U) : BaseIO Unit := pure ()
 /-- Objects of C code that lost their last reference, and what gives them back: a chain of blocks, `noteDead` in `Capi/Core.lean`; the first one, or 0, and the last one. -/
@@ -274,6 +284,9 @@ def endedKeys : BaseIO (Std.HashSet USize) := return Std.HashSet.insertMany (Std
 def waitingObjs (k : USize) : BaseIO (Array U) := do
   if ← madeHere k then return (← deadObjs.get).map (·.ref)
   return (← awayObjs.get).map (·.2)
+
+/-- Has something ended here that was not dealt with yet? -/
+def anyEnded : BaseIO Bool := do return !(← deadObjs.get).isEmpty || !(← deadKeys.get).isEmpty
 
 /-- Fresh object reporting `k` in `deadKeys` when it is released; the running interpreter is in `k`. -/
 @[extern c inline "({ extern lean_object* lp_guard_dead(size_t); extern lean_object* lp_guard_scan(size_t, lean_object*); static lean_external_class* g_ = 0; if (!g_) g_ = lean_register_external_class((void(*)(void*))lp_guard_dead, (void(*)(void*, b_lean_obj_arg))lp_guard_scan); lean_alloc_external(g_, (void*)#1); })"]
@@ -1217,10 +1230,15 @@ private opaque strAtPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO USize
   match ← askAt d n with
   | some i => (d.ref Dict).modify (·.setAt i v)
   | none => (d.ref Dict).modify (·.push n.h (.str n.s) v)
+/-- `endOf` (`Release.lean`): the end of a value, in the order of CPython. -/
+@[extern "lp_let_go"] private opaque letGoPrim (v : Value) : BaseIO Unit
+/-- Let a value go. The caller must not hold it any more. -/
+@[noinline] def letEnd (v : Value) : BaseIO Unit := do if ← orderly then letGoPrim v
+
 -- The value of a name that is there, in place if nothing else has the dict, its entries or this one, and C does not look at it; else like `strAtPrim`.
-@[extern c inline "({ extern size_t lp_find_str(size_t, uint64_t, size_t); lean_object* c_ = (lean_object*)#1; lean_object* d_ = ((lean_ref_object*)c_)->m_value; size_t r_ = (size_t)-1; \
+@[extern c inline "({ extern void* lp_pool_[8]; extern lean_object* lp_let_go(lean_object*); extern size_t lp_find_str(size_t, uint64_t, size_t); lean_object* c_ = (lean_object*)#1; lean_object* d_ = ((lean_ref_object*)c_)->m_value; size_t r_ = (size_t)-1; \
   if (!lean_is_scalar(d_)) { r_ = lp_find_str((size_t)d_, #2, (size_t)#3); lean_object* es_ = lean_ctor_get(d_, 0); if (r_ < (size_t)-2 && !(c_->m_other & 131) && lean_is_exclusive(d_) && lean_is_exclusive(es_)) { \
-      lean_object* o_ = lean_array_get_core(es_, r_); if (c_->m_other & 8) c_->m_other ^= 24; lean_inc(#4); lean_to_array(es_)->m_data[r_] = #4; lean_dec(o_); r_ = (size_t)-3; } } r_; })"]
+      lean_object* o_ = lean_array_get_core(es_, r_); if (c_->m_other & 8) c_->m_other ^= 24; lean_inc(#4); lean_to_array(es_)->m_data[r_] = #4; if (!lean_is_scalar(o_)) { if (lean_is_exclusive(o_)) { if (__builtin_expect(lp_pool_[6] != 0, 0) && (0xB203800u >> lean_ptr_tag(o_)) & 1) lp_let_go(o_); else lean_dec_ref_cold(o_); } else lean_dec_ref(o_); } r_ = (size_t)-3; } } r_; })"]
 private opaque putAtPrim (d : @& U) (h : UInt64) (s : @& String) (v : @& Value) : BaseIO USize
 @[noinline] private def putAt (d : @& U) (h : UInt64) (s : @& String) (v : @& Value) : BaseIO USize := putAtPrim d h s v
 -- Reads only: the content of the dict, its entries, the value of one, whose address is compared.
@@ -1241,7 +1259,9 @@ def dropStr (d : U) (n : Nm) : M Bool := do
   .withNum (strAtPrim d n.h n.s) fun i => do
   if i == Dict.nowhere then return false
   let some i ← if i < Dict.unsure then pure (some i.toNat) else askAt d n | return false
+  let old ← if ← orderly then pure ((← (d.ref Dict).get).valAt i.toUSize) else pure .unbound
   (d.ref Dict).modify (·.eraseAt i)
+  letEnd old
   return true
 
 -- ============================================================
@@ -1749,7 +1769,7 @@ opaque slotGetPrim (c : @& U) (i : @& Nat) : BaseIO Value
 @[noinline] def slotGet (c : @& U) (i : @& Nat) : BaseIO Value := slotGetPrim c i
 
 -- writes: the slots of frames and the variables of closures are never anchored; C code may know a variable of a closure (2)
-@[extern c inline "({ lean_ref_object* r_ = (lean_ref_object*)#1; size_t i_ = lean_unbox(#2); lean_object* v_ = #3; if (i_ < lean_array_size(r_->m_value)) { lean_object* o_ = lean_array_get_core(r_->m_value, i_); if (!lean_is_scalar(o_) && lean_ptr_tag(o_) == 25) { lean_ref_object* t_ = (lean_ref_object*)lean_ctor_get(o_, 0); if (__builtin_expect(((lean_object*)t_)->m_other & 2, 0)) { extern lean_object* lp_lent_out(size_t); lp_lent_out((size_t)t_); } o_ = t_->m_value; t_->m_value = v_; } else { if (!lean_is_exclusive(r_->m_value)) { r_->m_value = lean_ensure_exclusive_array(r_->m_value); } o_ = lean_array_get_core(r_->m_value, i_); lean_to_array(r_->m_value)->m_data[i_] = v_; } v_ = o_; } if (!lean_is_scalar(v_)) { if (lean_is_exclusive(v_) && lean_ptr_tag(v_) == 4 && lean_is_scalar(lean_ctor_get(v_, 0))) lean_free_object(v_); else lean_dec_ref(v_); } lean_box(0); })"]
+@[extern c inline "({ extern void* lp_pool_[8]; extern lean_object* lp_let_go(lean_object*); lean_ref_object* r_ = (lean_ref_object*)#1; size_t i_ = lean_unbox(#2); lean_object* v_ = #3; if (i_ < lean_array_size(r_->m_value)) { lean_object* o_ = lean_array_get_core(r_->m_value, i_); if (!lean_is_scalar(o_) && lean_ptr_tag(o_) == 25) { lean_ref_object* t_ = (lean_ref_object*)lean_ctor_get(o_, 0); if (__builtin_expect(((lean_object*)t_)->m_other & 2, 0)) { extern lean_object* lp_lent_out(size_t); lp_lent_out((size_t)t_); } o_ = t_->m_value; t_->m_value = v_; } else { if (!lean_is_exclusive(r_->m_value)) { r_->m_value = lean_ensure_exclusive_array(r_->m_value); } o_ = lean_array_get_core(r_->m_value, i_); lean_to_array(r_->m_value)->m_data[i_] = v_; } v_ = o_; } if (!lean_is_scalar(v_)) { if (lean_is_exclusive(v_) && lean_ptr_tag(v_) == 4 && lean_is_scalar(lean_ctor_get(v_, 0))) lean_free_object(v_); else if (lean_is_exclusive(v_)) { if (__builtin_expect(lp_pool_[6] != 0, 0) && (0xB203800u >> lean_ptr_tag(v_)) & 1) lp_let_go(v_); else lean_dec_ref_cold(v_); } else lean_dec_ref(v_); } lean_box(0); })"]
 private opaque slotSetPrim (c : @& U) (i : @& Nat) (v : Value) : BaseIO Unit
 -- writes: a number
 @[extern c inline "({ lean_object* a_ = ((lean_ref_object*)#1)->m_value; size_t i_ = lean_unbox(#2); lean_object* n_ = #3; uint8_t r_ = 0; if (i_ < lean_array_size(a_) && lean_is_scalar(n_)) { lean_object* v_ = lean_array_get_core(a_, i_); \

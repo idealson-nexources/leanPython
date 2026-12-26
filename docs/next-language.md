@@ -68,38 +68,18 @@ What the last statement of a generator released is finalized once the generator 
 class A:
     def __init__(self, n): self.n = n
     def __del__(self): print(self.n, end=" ")
-d = {1: A("a"), 2: A("b")}; del d; print("dict")
-class O: pass
-o = O(); o.a = A("a"); o.b = A("b"); del o; print("attributes")
-def f(): a = A("a"); b = A("b"); raise ValueError
-try: f()
-except ValueError: pass
-print("function that raised")
-def g(): a = A("a"); b = A("b"); yield
-x = g(); next(x); x.close(); print("generator closed")
-x = g(); next(x); del x; print("generator dropped")
+l = [{1: A("a"), 2: A("b")}]; l[0] = 0; print("item")
+len({1: A("a"), 2: A("b")}); print("temporary")
 ```
 
 ```text
-CPython: a b dict / a b attributes / a b function that raised / a b generator closed / a b generator dropped
-here:    b a dict / b a attributes / b a function that raised / b a generator closed / b a generator dropped
+CPython: a b item / a b temporary
+here:    b a item / b a temporary
 ```
 
-Lists, tuples, and functions and generators that end normally are as in CPython. Lean frees the array of a dict or of a frame from its end. `Dict` (`Value.lean`), frames and `genFull` (`Eval.lean`).
+Lean frees an array from its end. Where a program lets a value go, `endOf` (`Release.lean`) takes it apart in CPython's order: ends of frames (`dropFramePrim`), variables and attributes that get another value or are deleted (`slotSetPrim`, `putAtPrim`, `dropStr`), exceptions whose handler ends, objects that were finalized (`runPending`). 6,000 values and calls drawn at random end as in CPython (`tests/conformance/finalizer_order_containers.py 0 6000`; 4,345 differed before). What remains is let go inside of functions in Lean: items of lists and dicts, results that nobody takes, what a generator handled. Each of these places would have to ask `orderly` and call `letEnd` instead of writing over the old value.
 
-```python
-import weakref
-class O: pass
-o = O(); l = [weakref.ref(o, lambda r: print("called")), o]; del o
-del l; print("end")
-```
-
-```text
-CPython: called / end
-here:    end
-```
-
-All that a container holds is released before the first finalizer or callback runs, so the reference is gone too. The same for an object that holds the reference to itself: `x.r = weakref.ref(x, f); del x` calls `f` in CPython, not here (`weakref.finalize` is held elsewhere, and is as in CPython). A way: give each reference with a callback a guard of its own, whose key comes after that of the object when both end together; it would cost memory and time for each entry of a `WeakValueDictionary`.
+What it costs: nothing is looked at before the program has an instance with `__del__` or a weak reference with a callback. From then on each container that ends is read once (`hidesPrim`).
 
 ### 1.6 Capsules that hold no pointer
 
@@ -321,22 +301,17 @@ A program that closes all its descriptors to become a daemon (`os.closerange(3, 
 ### 4.3 `tracemalloc` and `perf`
 
 ```python
-import sys, tracemalloc
-tracemalloc.start()
-a = [
-    b"x" * 100000,
-]
-print([x.traceback[0].lineno for x in tracemalloc.take_snapshot().statistics("lineno") if x.size > 90000])
+import sys
 try: sys.activate_stack_trampoline("perf"); print(sys.is_stack_trampoline_active())
 except ValueError as e: print("ValueError", e)
 ```
 
 ```text
-CPython: [4] / True
-here:    [3] / ValueError perf trampoline not available
+CPython: True
+here:    ValueError perf trampoline not available
 ```
 
-What a statement of several lines makes is counted at its first line. `perf` would need code of the machine made for each function, which a tree has not.
+The lines that `tracemalloc` gives within a statement are those of CPython for operations and calls (`tests/conformance/tracemalloc_statements.py`), not for each display. `perf` would need code of the machine made for each function, which a tree has not.
 
 ### 4.4 Others, without a program here
 
