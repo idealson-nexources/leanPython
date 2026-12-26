@@ -61,7 +61,11 @@ def ofStruct (at_ onStack : USize) (i : USize) : BaseIO USize := do if Ffi.isMac
 @[extern c inline "((double*)#1)[0]"] opaque peekF (p : USize) : BaseIO Float
 @[extern c inline "(((double*)#1)[0]=#2, lean_box(0))"] opaque pokeF (p : USize) (v : Float) : BaseIO Unit
 /-- Memory filled with zeros for what C code asks, 0 if there is none: whoever calls this says so. -/
-@[extern c inline "({ extern void* calloc(size_t, size_t); (size_t)calloc(1, #1); })"] opaque tryCalloc (n : USize) : BaseIO USize
+-- glibc keeps small blocks for each thread, which `malloc` takes and `calloc` does not before 2.41: up to the size of these, `malloc` and zeros. Without the `asm`,
+-- clang makes a `calloc` of the two again. The pages of a big block are zeros already: `calloc` knows it.
+@[extern c inline "({ extern void *malloc(size_t), *calloc(size_t, size_t); size_t n_ = #1; void* p_;\n%:ifndef __APPLE__\nif (n_ <= 1032) { p_ = malloc(n_); __asm__(\"\" : \"+r\"(p_)); if (p_) __builtin_memset(p_, 0, n_); } else\n%:endif\np_ = calloc(1, n_); (size_t)p_; })"]
+private opaque zeroedPrim (n : USize) : BaseIO USize
+@[export lp_zeroed, noinline] def tryCalloc (n : USize) : BaseIO USize := zeroedPrim n
 @[extern c inline "((size_t)mi_zalloc(#1))"] private opaque leanCalloc (n : USize) : BaseIO USize
 @[extern c inline "(lean_internal_panic_out_of_memory(), lean_box(0))"] private opaque endedPrim (u : Unit) : BaseIO Unit
 /-- Is there memory of Lean's allocator among what `cfree` gets? -/
@@ -149,7 +153,7 @@ def cstr (p : USize) : BaseIO String := do
 
 /-- Tables from words to words: 0 mirrors by the key of their value, 1 `CRef` by the address of their object.
 2 keys of the mirrors by their address, once asked for (`isMirror`).
-Operations: 0 look up, 1 set, which gives the word that was there, 2 remove, 3 first place from there on whose key is that of an object (`ofObject`), 4 number of
+Operations: 0 look up, 1 set, which gives the word that was there, 2 remove (only if the word is `v`, when that is not 0), 3 first place from there on whose key is that of an object (`ofObject`), 4 number of
 places, 5 key and 6 word of a place, 7 how many there are, 8 the first of `v` cells, whose addresses stand at `k`, that belongs to an object of the table
  or that has a node (see `keyOf`, `nodesOf`), or `v`; 9 before, for `v` cells in all: bits by the
  addresses in the table, which spare most of the looks at it when it is small beside them; 10 forgets the bits.
@@ -179,7 +183,7 @@ a page of macOS. -/
     while (t_[2 * i_] && t_[2 * i_] != k_) i_ = (i_ + 1) & m_; \
     if (op_ == 0) r_ = t_[2 * i_] ? t_[2 * i_ + 1] : 0; \
     else if (op_ == 1) { if (t_[2 * i_]) r_ = t_[2 * i_ + 1]; else num_[w_]++; t_[2 * i_] = k_; t_[2 * i_ + 1] = x_; } \
-    else if (t_[2 * i_]) { num_[w_]--; size_t hole_ = i_, j_ = i_; \
+    else if (t_[2 * i_] && (!x_ || t_[2 * i_ + 1] == x_)) { num_[w_]--; size_t hole_ = i_, j_ = i_; \
       for (;;) { j_ = (j_ + 1) & m_; if (!t_[2 * j_]) break; size_t h_ = (size_t)((t_[2 * j_] * 0x9E3779B97F4A7C15ULL) >> 32) & m_; \
         if (((j_ - h_) & m_) >= ((j_ - hole_) & m_)) { t_[2 * hole_] = t_[2 * j_]; t_[2 * hole_ + 1] = t_[2 * j_ + 1]; hole_ = j_; } } \
       t_[2 * hole_] = 0; } } \
@@ -194,6 +198,7 @@ initialize backOn : Cell Bool ← mkCell false
 @[noinline] def table (which op : UInt32) (k v : USize) : BaseIO USize := do
   if which == 0 && (op == 1 || op == 2) then if ofObject k then if ← backOn.get then
     let old ← tableOp 0 0 k 0
+    if op == 2 && v != 0 && old != v then return 0
     if old != 0 then discard <| tableOp 2 2 old 0
     if op == 1 then discard <| tableOp 2 1 v k
   tableOp which op k v
@@ -333,6 +338,12 @@ def decRef (p : USize) : BaseIO Unit := do
     poke p (n - 1)
     if n == 1 then dealloc p
 def decRef? (p : USize) : BaseIO Unit := do if p != 0 then decRef p
+/-- `decRef?` for `n` references that stand one after the other. -/
+@[noinline] def dropItems (at_ : USize) : Nat → BaseIO Unit
+  | 0 => pure ()
+  | n + 1 => do
+    decRef? (← peek at_)
+    dropItems (at_ + 8) n
 
 /-- Address of an exported symbol, which must exist. -/
 def symAddr (n : String) : BaseIO USize := return (← sym? n).getD 0
@@ -640,7 +651,7 @@ def newBlock (ty size : USize) : BaseIO USize := do
 @[noinline] def listTy : BaseIO USize := return listTyP ()
 @[noinline] def dictTy : BaseIO USize := return dictTyP ()
 @[noinline] def setTy : BaseIO USize := return setTyP ()
-@[extern c inline "({ extern void* calloc(size_t, size_t); size_t* q_ = (size_t*)calloc(1, #2 + 48); extern size_t lp_calloc(size_t); if (!q_) q_ = (size_t*)lp_calloc(#2 + 48); \
+@[extern c inline "({ extern size_t lp_zeroed(size_t); size_t* q_ = (size_t*)lp_zeroed(#2 + 48); extern size_t lp_calloc(size_t); if (!q_) q_ = (size_t*)lp_calloc(#2 + 48); \
   size_t* t_ = (size_t*)#1; q_[6] = 1; q_[7] = (size_t)t_; if ((int32_t)t_[0] >= 0) t_[0]++; (size_t)(q_ + 6); })"]
 private opaque quickNewPrim (ty size : USize) : BaseIO USize
 /-- `newBlock`, faster. -/
@@ -672,7 +683,7 @@ def fillInt (p : USize) (n : Int) : BaseIO Unit := do
   for d in ds do poke32 q d; q := q + 4
 /-- Block of an int of 60 bits at most, which is not one of the small ints, or 0. -/
 @[extern c inline "({ int64_t n_ = (int64_t)#1; uint64_t a_ = n_ < 0 ? -(uint64_t)n_ : (uint64_t)n_; size_t r_ = 0; \
-  if (a_ >> 60 == 0) { extern void* calloc(size_t, size_t); extern char PyLong_Type[]; size_t* q_ = (size_t*)calloc(1, 48 + 32); extern size_t lp_calloc(size_t); if (!q_) q_ = (size_t*)lp_calloc(48 + 32); \
+  if (a_ >> 60 == 0) { extern size_t lp_zeroed(size_t); extern char PyLong_Type[]; size_t* q_ = (size_t*)lp_zeroed(48 + 32); extern size_t lp_calloc(size_t); if (!q_) q_ = (size_t*)lp_calloc(48 + 32); \
     q_[6] = 1; q_[7] = (size_t)PyLong_Type; q_[8] = (a_ >> 30 ? 16 : 8) | (n_ < 0 ? 2 : 0); ((uint32_t*)q_)[18] = a_ & 0x3fffffff; ((uint32_t*)q_)[19] = a_ >> 30; r_ = (size_t)(q_ + 6); } r_; })"]
 private opaque intPrim (n : USize) : BaseIO USize
 /-- Value of an int that is not a big number for Lean, or 1 << 63. -/
@@ -2404,13 +2415,16 @@ def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
 @[export PyLean_noTraverse] def noTraverse (_p _visit _arg : USize) : BaseIO USize := return 0
 @[export PyLean_noClear] def noClear (_p : USize) : BaseIO USize := return 0
 
+/-- The frame that `poolDrop` has just taken out of `pool` and gives back, or 0. While it is set `pool` has no line for this block: a line owns a reference, and the
+block has none left when `claimFrame` runs. Set and cleared around one `decRef`; no other code runs in between when that one is the last. -/
+initialize leaving : Cell USize ← mkCell 0
 /-- The block of a frame goes to the pool of this stack. greenlet keeps the address of the frame where a stack stopped without a reference,
 and releases it as its own when that stack will not run again (its thread is over): the reference was the one of the pool of that stack. -/
 def claimFrame (p : USize) : BaseIO Unit := do
   let now ← stackNo.get
   match (← framePool.get)[p]? with
   | some n =>
-    if n == now then if (← pool.get).any (poolBlock · == p) then return
+    if (← leaving.get) != p then if n == now then if (← pool.get).any (poolBlock · == p) then return
     if let some s := (← pools.get)[n]? then if n != now then if let some i := s.refs.findIdx? (poolBlock · == p) then
       pools.modify (·.insert n { s with refs := s.refs.extract 0 i ++ s.refs.extract (i + 1) s.refs.size })
   | none => pure ()
@@ -2446,6 +2460,36 @@ def endType (p : USize) : BaseIO Unit := do
   blockFree p
   dropWord w
   for q in out do decRef q
+/-- The short end of a block, for the frequent types: what the rest of `mirrorFree` does for it, without the questions that have one answer here. False, and nothing
+done, if it is not for this block. When a block may end this way:
+1. its type is the built-in one itself, no subclass: no attributes, no `tp_free` or finalizer of C, no cell that a module of Lean keeps;
+2. it lent nothing and noted nothing (`extraAt` is 0): no block of an item depends on it;
+3. nothing else has its value, nor the text or the array in it (`alone`): no program can meet the object again. So nothing has to wait in `pool` for C
+   code (`heldStill` is false), the block does not sleep, and no list is to be looked at again for its end (`lookSoon`).
+Only what C sees changes: the line of the table, if it is of this block, the references that the block owns, its memory. The value is given back as it is, by the
+reference that the block had, and Lean ends it. This comes before the items: those that only the value had need not wait in `pool`. -/
+@[noinline] def shortEnd (p ty : USize) : BaseIO Bool := do
+  if (← peek (extraAt p)) != 0 then return false
+  let w ← peek (wordAt p)
+  if !(← alone w) then return false
+  let key ← peek (keyAt p)
+  if key != 0 then discard <| table 0 2 key p
+  if (← peek (heldAt p)) != 0 then discard <| heldFreed 1
+  -- its node leaves the cell, which is still there; what C wrote last is for nobody
+  if ty == listTyP () then dropNode p
+  poke (wordAt p) 0
+  dropWord w
+  if ty == listTyP () then
+    let its ← peek (p + Off.list.ob_item)
+    dropItems its (← peek (p + Off.var.ob_size)).toNat
+    cfree its
+  else if ty == tupleTyP () then dropItems (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size)).toNat
+  else if (← peek32 (p + Off.ascii.state)) &&& 0x40 == 0 then cfree (← peek (p + Off.compact.utf8))
+  -- as in `blockFree`
+  poke (p + 8) 0xDDDDDDDDDDDDDDDD
+  cfree (p - prefixSize)
+  decRef ty
+  return true
 /-- `tp_dealloc` of every type of Lean. -/
 @[export PyLean_dealloc] def mirrorFree (p : USize) : BaseIO Unit := do
   let ty ← tyOf p
@@ -2463,13 +2507,14 @@ def endType (p : USize) : BaseIO Unit := do
     -- never looked at by Lean
     if !plain then for o in ← rawFields ty do decRef? (← peek (p + o))
     if fl &&& fTuple != 0 then
-      for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (p + Off.tuple.ob_item + i.toUSize * 8))
+      dropItems (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size)).toNat
     else if fl &&& fStr != 0 then
       if (← peek32 (p + Off.ascii.state)) &&& 0x40 == 0 then cfree (← peek (p + Off.compact.utf8))
     if (← peek (heldAt p)) != 0 then discard <| heldFreed 1
     cfree (p - prefixSize)
     decRef ty
     return
+  if ty == strTyP () || ty == tupleTyP () || ty == listTyP () then if ← shortEnd p ty then return
   if fl &&& fType != 0 then typeGone
   -- an object that C++ made with `new` has no prefix, and its type says so
   let prefixed := fl &&& (fMirror ||| fPayload ||| fAttrs) != 0
@@ -2500,7 +2545,7 @@ def endType (p : USize) : BaseIO Unit := do
   let kind := moreKind v v.prim
   let rest ← if sleeps then if kind == 0 || kind == 2 then (← moreRest.get) v p else pure 0 else pure 0
   if fl &&& fTuple != 0 then
-    for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (p + Off.tuple.ob_item + i.toUSize * 8))
+    dropItems (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size)).toNat
   else if fl &&& (fList ||| fDict) != 0 || (v.prim matches .set _ | .bytearray _) then
     if fl &&& fList != 0 && w != 0 then if !(← alone w) then
       -- what C wrote last, for those who have the list in Lean
@@ -2516,7 +2561,7 @@ def endType (p : USize) : BaseIO Unit := do
       | _ => dropNode p
     if fl &&& fList != 0 then
       let its ← peek (p + Off.list.ob_item)
-      if its != 0 then for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (its + i.toUSize * 8))
+      dropItems its (← peek (p + Off.var.ob_size)).toNat
       cfree its
   else if fl &&& fStr != 0 then
     let st ← peek32 (p + Off.ascii.state)
@@ -2734,7 +2779,13 @@ what it saw of it (see `lookIn`). -/
   -- cut in place: the calls around this one may have thousands there
   let gone ← pool.modifyGet fun a => (a.extract n a.size, a.shrink n)
   if let (from_, _) :: _ ← poolSwept.get then if from_ ≥ n then poolSwept.modify (·.dropWhile (·.1 ≥ n))
-  for q in gone do decRef (poolBlock q)
+  for q in gone do
+    let p := poolBlock q
+    if (← tyOf p) == frameTyP () then
+      leaving.set p
+      decRef p
+      leaving.set 0
+    else decRef p
   lookNow
 
 /-- Release the long lists that only their blocks still hold, or `all` of them. -/
