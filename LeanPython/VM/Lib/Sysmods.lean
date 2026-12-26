@@ -461,11 +461,11 @@ def initWeakref : BaseIO Unit := do
       if (← special x "__next__").isNone then typeError "Weakref proxy referenced a non-iterator '{}' object" |> fun (_ : M Value) => do typeError s!"Weakref proxy referenced a non-iterator '{← typeName x}' object"
       callMeth x "__next__" #[]
     regS t "__getitem__" "key, /" fun v a => do getitem (← proxied v) a[0]!
-    regS t "__reversed__" "" fun v _ => do callMeth (← proxied v) "__reversed__" #[]
+    if t.is proxyT then regS t "__reversed__" "" fun v _ => do callMeth (← proxied v) "__reversed__" #[]
     regS t "__setitem__" "key, value, /" fun v a => do setitem (← proxied v) a[0]! a[1]!; return .none
     regS t "__delitem__" "key, /" fun v a => do delitem (← proxied v) a[0]!; return .none
     regS t "__contains__" "key, /" fun v a => do return .bool (← contains (← proxied v) a[0]!)
-    regS t "__bytes__" "" fun v _ => do callMeth (← proxied v) "__bytes__" #[]
+    if t.is proxyT then regS t "__bytes__" "" fun v _ => do callMeth (← proxied v) "__bytes__" #[]
     regV t "__hash__" .none
     for n in ["__int__", "__float__", "__index__"] do regS t n "" fun v _ => do callMeth (← proxied v) n #[]
     for (n, op) in cmpOps do regS t n "other, /" fun v a => do compareOp op (← proxied v) (← proxied a[0]!)
@@ -476,6 +476,9 @@ def initWeakref : BaseIO Unit := do
       regS t s!"__{n}__" "other, /" fun v a => do binop op (← proxied v) (← proxied a[0]!)
       regS t s!"__r{n}__" "other, /" fun v a => do binop op (← proxied a[0]!) (← proxied v)
       regS t s!"__i{n}__" "other, /" fun v a => do augment op (← proxied v) (← proxied a[0]!)
+    for (n, turn) in [("__divmod__", false), ("__rdivmod__", true)] do regS t n "other, /" fun v a => do
+      let (x, y) := (← proxied v, ← proxied a[0]!)
+      call (← getattr (.module builtinsD) "divmod") (if turn then #[y, x] else #[x, y])
   reg callProxyT "__call__" fun a kw => do callKw (← proxied a[0]!) (a.extract 1 a.size) kw
   defMod "_weakref" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_weakref" n sig g

@@ -16,26 +16,22 @@ test_marshal\.(InstancingTestCase\.test(Int|Str|Float|Bytes)|InterningTestCase\.
 test_code\.\S*test_interned_string_with_null | limit | numbers and strings compare by value with `is`
 test_class\.\S*testSetattrWrapperNameIntern | limit | numbers and strings compare by value with `is`
 test_dict\.DictTest\.test_splittable | limit | dicts have one form of table: `sys.getsizeof` does not change with it
-test_dict_version\.\S*test_setitem_same_value | limit | `ma_version_tag` changes too when the value written is the same one
-test_capi\.test_watchers\.TestTypeWatchers\.test_event_aggregation | limit | version tags of types are not kept as CPython keeps them
 test_operator\.\S*test_is(_not)?$ | limit | numbers and strings compare by value with `is`
 test_slice\.\S*test_pickle$ | limit | numbers and strings compare by value with `is`
 test_sys\.\S*test_subinterp_intern_dynamically_allocated | limit | numbers and strings compare by value with `is`
 test_unicode\.\S*test_getnewargs | limit | numbers and strings compare by value with `is`
 test_capi\.test_unicode\.\S*test_fromobject | limit | numbers and strings compare by value with `is`
 test_unicode\.\S*test_codecs$ | limit | surrogates are kept as private characters
-test_capi\.test_tuple\.\S*test_tuple_set_item | limit | C code that writes into a tuple that the program holds changes only what C sees
-test_capi\.test_misc\.\S*test_c_subclass\S*modifying_dunder_class_only_decrefs_once | limit | `Py_REFCNT` in C counts the references of C only: it is not what `sys.getrefcount` says of the class
-test_capi\.test_misc\.\S*test_gc_visit_objects_basic | limit | `PyUnstable_GC_VisitObjects` does not see a list that only C holds
-test_exceptions\.\S*(test_memory_error_in_PyErr_PrintEx|test_recursion_normalizing_with_no_memory)|test_repl\.\S*test_no_memory | limit | an allocator made to fail does not reach the memory of Lean's values
-test_pickle\.SizeofTests | limit | `sys.getsizeof` of picklers and unpicklers is that of this interpreter
-test_subprocess\.\S*test_pass_fds_redirected | limit | the runtime opens descriptors of its own before the program
+test_capi\.test_tuple\.\S*test_tuple_set_item | limit | C code that writes into a tuple that the program holds changes only what C sees; the content of a tuple is immutable here, so that another representation would be needed
+test_capi\.test_misc\.\S*test_c_subclass\S*modifying_dunder_class_only_decrefs_once | limit | `Py_REFCNT` in C counts the references of C only: it is not what `sys.getrefcount` says of the class; the macro reads `ob_refcnt`, which would have to follow each copy of a reference in Lean
+test_capi\.test_misc\.\S*test_gc_visit_objects_basic | limit | `PyUnstable_GC_VisitObjects` does not see a list that only C holds; each list that C makes would have to be put in a chain and taken out again, at the cost of all extension modules, for a function of debugging
+test_subprocess\.\S*test_pass_fds_redirected | limit | macOS: the runtime of Lean opens descriptors of its own before the program
 # On acc1534: passes only when the file comes from its `.pyc` and the cache of compiled code (LEANPYTHON_CACHE) has no tree of it; fails in all other cases, whatever the version.
 # On f28e1f6 (which commit changed it was not looked for): the whole file, run at once, passes it (19 runs of 19, with the cache and without) unless the path of the
 # suite contains `/lib/python3.12/` (it fails, 2 of 2, and 7 of 7 on 7919a77): `isTracer` (Compile.lean) takes files there for the library's, which begin no tracing.
 test_sys_settrace\.TraceOpcodesTestCase\.test_09 | limit | no `opcode` events in a function that ran already when tracing began
-test_int\.\S*test_pylong_misbehavior | limit | conversions of integers do not go through `_pylong`
 test_ast\.\S*test_stdlib_validates | cpython | our library is not in the directory of the tests
+test_sysconfig\.\S*test_user_similar | limit | our library is seen in the binary and not below `sys.prefix`, where CPython has it
 # CPython fails there too, on the same 20 subtests, when the suite is not beside its library: they compare with the directory above `test`. They pass with `LEANPYTHON_LIB`.
 test_importlib\.frozen\.test_finder\.\S*test_(module|package) | cpython | our library is not in the directory of the tests
 test_pydoc\.\S*(test_mixed_case_module_names|test_synopsis_sourceless) | cpython | the library of the run is not an installed one, and compiled code is kept elsewhere
@@ -43,8 +39,7 @@ test_unicodedata\.\S*test_(function|method)_checksum | limit | surrogates are ke
 test_genexps\. | limit | the memory of an object that ended is not given at once to the next one: `id()` does not repeat
 test_gc\.\S*test_function_tp_clear | limit | garbage is emptied in another order than by `tp_clear`
 test_unittest\.\S*testSelectedTestNamesFunctionalTest | cpython | the suite of the run is reached through a symbolic link (CPython fails too)
-test_frame\.\S*test_sneaky_frame_object | limit | after `gc.set_threshold(1)` a collection does not begin at the very next object: they are counted by 1024
-test_sys\.\S*test_objecttypes | limit | `sys.getsizeof` of classes and of what CPython rounds up is that of this interpreter
+test_sys\.\S*test_objecttypes | limit | `sys.getsizeof` of a list or of the dict of an instance: what CPython has in advance depends on how the list grew and on how many instances the class had
 test_httpservers\.\S*test_large_content_length_truncated | limit | slower: the server of the test waits 1 ms for the client (three times of four; run without root only)
 test_ctypes\.\S*test_PyObj_FromPtr | limit | `id()` of a text or a number is not an address for C
 # Seen on macOS ARM64, with Homebrew's CPython 3.12.16 (docs/macos.md).

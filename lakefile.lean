@@ -64,7 +64,7 @@ no limit can make it longer later. -/
 lean_exe leanPython where
   root := `Main
   moreLinkArgs := if Platform.isOSX then onlyCApi ++ (if hasAppleLinker then #[s!"--ld-path={appleLinker}", "-Wl,-stack_size,0x10000000"] else #[])
-    else #["-Wl,--export-dynamic-symbol=Py*", "-Wl,--export-dynamic-symbol=_Py*"]
+    else #["-Wl,--export-dynamic-symbol=Py*", "-Wl,--export-dynamic-symbol=_Py*", "-Wl,--wrap=initialize_libuv", "-Wl,--defsym=__wrap_initialize_libuv=leanpython_no_event_loop"]
 
 /- `lake build libpython`: the interpreter as a shared library, for programs that embed it.
 Lean's static runtime can only go into programs: its shared one (`libleanshared`) is used here. -/

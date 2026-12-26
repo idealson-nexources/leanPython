@@ -528,7 +528,7 @@ def initIters : BaseIO Unit := do
       let known := if n == 1 then ["start"] else if kw.size == 1 then ["iterable"] else if kw[0]!.1 == "start" then ["start", "iterable"] else ["iterable", "start"]
       for ((k, _), w) in kw.toList.zip known do if k != w then typeError s!"'{k}' is an invalid keyword argument for enumerate()"
       f a kw })
-  for t in [enumT, reversedT] do regClass t "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
+  for t in [enumT] do regClass t "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
   regNew reversedT "sequence, /" fun cls a => do
     let v := a[0]!
     if let some f ← special v "__reversed__" then

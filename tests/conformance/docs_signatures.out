@@ -1,0 +1,31 @@
+getrandom (size, flags=0) Obtain a series of random bytes.
+copy_file_range (src, dst, count, offset_src=None, offset_dst=None) Copy count bytes from one file descriptor to another.
+stack_effect (opcode, oparg=None, /, *, jump=None) Compute the stack effect of the opcode.
+find (self, /, path, namespaces=None) None
+feed (self, data, /) None
+acquire (self, /, block=True, timeout=None) Acquire the semaphore/lock.
+_normal_dist_inv_cdf (p, mu, sigma, /) None
+getcontext () Get the current default context.
+localcontext (ctx=None, **kwargs) Return a context manager that will set the default context to a copy of ctx
+__format__ (self, format_spec, /) Default object formatter.
+__init__ (self, /, *args, **kwargs) Initialize self.  See help(type(self)) for accurate signature.
+__sizeof__ (self, /) Size of object in memory, in bytes.
+digest (self, /) Return the digest value as a bytes object.
+digest (self, /, length) Return the digest value as a bytes object.
+__or__ (self, value, /) Return self|value.
+'CSV reader\n\n' 'csv_reader =' None Return a new socket(family=
+'' Type alias. exception reason
+Built-in functions, types, exceptions, and other objects. 426
+This module provides access to some objects used or maintained by the 3570
+Functional tools for creating and using iterators. 1386
+audit(event, *args) sys sys
+breakpointhook(*args, **kws) sys sys
+Set a new default context. decimal decimal
+decimal _decimal
+('divmod', 2) ('rdivmod', 2) ('divmod', 3)
+False False
+<class 'signal.itimer_error'> False
+type 'reversed' is not subscriptable
+type 'functools._lru_cache_wrapper' is not subscriptable
+cannot pickle 'Dialect' instances
+cannot pickle 'posix.DirEntry' object

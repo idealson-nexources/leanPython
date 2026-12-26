@@ -227,7 +227,6 @@ def initDeque : BaseIO Unit := do
     let i ← idx c a[0]!
     c.modify fun d => d.ofArray (arrErase d.toArray i); return .none
   regS dequeT "__len__" "" fun v _ => return .int (← (← dq v).get).size
-  regS dequeT "__bool__" "" fun v _ => return .bool ((← (← dq v).get).size > 0)
   regS dequeT "__iter__" "" fun v _ => dequeIter "_deque_iterator" v false
   regS dequeT "__reversed__" "" fun v _ => dequeIter "_deque_reverse_iterator" v true
   regS dequeT "__sizeof__" "" fun v _ => do return .int ((← sizesOf (typeOf v)).1 + 528 * ((← (← dq v).get).size / 64 + 1))

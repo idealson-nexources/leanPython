@@ -80,6 +80,8 @@ partial def looseFrame (fr : Frame) : BaseIO Frame := do
   | _ => return fr
 /-- The object of a frame. -/
 def frameObj (fr : Frame) : BaseIO Value := do
+  -- the first one counts for the collector, as in CPython
+  if !(((← fr.locals.get)[fr.code.info.slotNames.size]?.getD .unbound) matches .dict _) then Gc.tick 0
   let fr ← looseFrame fr
   return .obj frameT (← frameDict fr) (.opq (← mkU fr))
 /-- The generator of a frame, if it still lives. -/
@@ -224,8 +226,9 @@ def traceCall (fr : Frame) (f : Value) (event : String) (arg : Value) (kind : St
   traceEvent.set (if kind.isEmpty then event else kind)
   tracedFrame.set (some fr)
   try
+    let o ← frameObj fr
     if ((← rdDict (← frameDict fr)).getStr? "f_locals").isSome then discard <| localsOf fr
-    let r ← call f #[← frameObj fr, .str event, arg]
+    let r ← call f #[o, .str event, arg]
     storeLocals fr
     traceEvent.set old
     tracedFrame.set oldFr
@@ -1172,9 +1175,11 @@ partial def stepSub (it : Value) (inp : Except Value Value) (direct : Bool := fa
     | .agen .. => agenStep r inp
     | .coro g => stepSub g inp
     | _ => match inp with
-      | .ok .none => match ← next? it with
-        | some y => return .inl y
-        | none => return .inr .none
+      | .ok .none =>
+        try match ← iterNext? it with
+          | some y => return .inl y
+          | none => return .inr .none
+        catch e => if ← isExc e "StopIteration" then return .inr (← excField e "value") else throw e
       | .ok _ => attrError s!"'{← typeName it}' object has no attribute 'send'"
       | .error e => throw e
   | _ =>
@@ -3967,6 +3972,10 @@ end
     else if isCls c floatT then (let f := plainFloat s; if f.isNaN then none else some (.float f)) else none
   | _ => none
 
+/-- The memory of an instance of `c`, and of its attributes, from the allocator of C code if there is one. -/
+@[noinline] def askBlocks (c : Value) : M Unit := do
+  if ← otherAlloc.get then if let .cls r := c then (← allocHook.get) (← rdCls r).hasDict
+
 /-- Call a class: `__new__` then `__init__`. -/
 def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
   if args.size == 1 && kw.isEmpty then
@@ -3995,6 +4004,7 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
           if samePtr (← rdFn g).fn fi then return ← newObj c (.exc (← mkU ({ args } : ExcData)))
   -- the common case: `object.__new__` and an `__init__` written in Python
   if plain && !(← isAbstract c) then
+    if ← attending then askBlocks c
     -- neither is written in Python
     if args.isEmpty && kw.isEmpty then if let some i@(.bi ..) := ini then if let .cls r := c then
       if ← isObjectFn i "__init__" then
@@ -4174,6 +4184,7 @@ initialize warned : Cell (ByThread Unit) ← mkCell #[]
 
 /-- Parse source text; `incomplete` reports input that could be continued as such, with `noDedent` also when an indented block is not closed. -/
 def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry comments : Bool := false) (version : Int := 12) : M (List Syn.Stmt ⊕ Syn.Expr) := do
+  if ← otherAlloc.get then (← allocHook.get) false
   let src := if hasChar src '\r' then (src.replace "\r\n" "\n").replace "\r" "\n" else src
   let names := !((← rdDict sysModules).getStr? "unicodedata").any (· matches .none)
   -- a program may have put a function of its own there
@@ -4204,6 +4215,13 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
       Syn.raiseAt "invalid syntax" (n, 0, n, 0) (.str (if src.endsWith "\n" then l ++ "\n" else l)) file (zero := true)
   let warnAll : M Unit := do for w in warns do warnSyn w.msg w.p src file
   let room ← stackRoom 1000
+  let run {α : Type} (x : Syn.P α) (start : String) : M (Except Syn.Err (α × Array ((Nat × Nat) × String))) := do
+    match Syn.Parse.run x toks (min room Syn.Parse.most) with
+    | .error e =>
+      if e.msg == Syn.Parse.tooDeep.msg then
+        if (Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete room true).msg.isEmpty then return Syn.Parse.run x toks room
+      return .error e
+    | r => return r
   let fail {α : Type} (start : String) : M α := do
     let e := Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete (← stackRoom 1000)
     if e.msg != "incomplete input" then warnAll
@@ -4215,16 +4233,16 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
     let underscore := if version ≥ 6 then none else (toks.find? place).map (·.2)
     notes.set { types, ignores, version, underscore }
   let (r, types) ← match mode with
-    | .funcType => match Syn.Parse.run Syn.Parse.funcType toks room with
+    | .funcType => match ← run Syn.Parse.funcType "func_type" with
       | .ok (e, n) => pure (.inr e, n)
       | .error _ => fail "func_type"
-    | .exec => match Syn.Parse.run Syn.Parse.file toks room with
+    | .exec => match ← run Syn.Parse.file "file" with
       | .ok (ss, n) => pure (.inl ss, n)
       | .error _ => fail "file"
-    | .eval => match Syn.Parse.run Syn.Parse.evalInput toks room with
+    | .eval => match ← run Syn.Parse.evalInput "eval" with
       | .ok (e, n) => pure (.inr e, n)
       | .error _ => fail "eval"
-    | .single => match Syn.Parse.run Syn.Parse.interactive toks room with
+    | .single => match ← run Syn.Parse.interactive "interactive" with
       | .ok (ss, n) =>
         if (ss.getLast?.any Syn.Parse.isCompound) && !src.endsWith "\n" then
           let block := toks.any fun (t, _) => t matches .dedent
@@ -4316,6 +4334,10 @@ def frozenSource (name : String) : BaseIO (Option String) := do
     if let .ok s ← (IO.FS.readFile (d ++ name.replace "." "/" ++ suffix)).toBaseIO then return some s
   return none
 
+/-- May the code of this file go to the cache? For the library that `LEANPYTHON_LIB` names, `sys.dont_write_bytecode` is true: that is about `.pyc` files. -/
+def cachesCode (file : String) : M Bool := do
+  if let some (b, dirs) := ← devLib.get then if dirs.any (file.startsWith ·) then return b
+  writesPyc
 /-- Code of a module of the library, from the cache of compiled code if it is there. -/
 def libCode (src file : String) (optimize : Nat := 0) : M Code :=
   Tree.cached src file optimize (do match ← devLib.get with | some (b, _) => return b | none => writesPyc) (parseCode src file .exec { file := "", optimize })
@@ -4325,7 +4347,7 @@ def sharedCode (src file : String) (optimize : Nat) : M Code := do
   if let some c ← Tree.shared src file optimize then return c
   setMine warned none
   let c ← parseCode src file .exec { file := "", optimize }
-  if (← mine warned).isNone then if ← writesPyc then try Tree.share c src optimize catch _ => pure ()
+  if (← mine warned).isNone then if ← cachesCode file then try Tree.share c src optimize catch _ => pure ()
   return c
 
 /-- The coroutine that a body with `await` outside of a function is. -/

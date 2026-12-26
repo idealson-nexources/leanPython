@@ -71,6 +71,8 @@ def main(banner=True, first=False):
         sys.ps2 = "... "
     compiler = CommandCompiler()
     lines = []
+    # MemoryErrors in a row: the session ends after 16, for there may be no way to run anything any more
+    refused = 0
     while True:
         try:
             line = _read(sys.ps2 if lines else sys.ps1)
@@ -78,6 +80,8 @@ def main(banner=True, first=False):
             if line.endswith("\n"):
                 line = line[:-1]
             if end and not lines:
+                # CPython finds the end by reading a statement, for which it needs memory
+                compile("", "<stdin>", "exec")
                 sys.stderr.write("\n")
                 return
             lines.append(line)
@@ -90,12 +94,20 @@ def main(banner=True, first=False):
                 if code is None:
                     continue
             lines = []
+            refused = 0
             exec(code, namespace)
         except SystemExit:
             raise
         except KeyboardInterrupt:
             lines = []
             sys.stderr.write("\nKeyboardInterrupt\n")
+        except MemoryError:
+            lines = []
+            refused += 1
+            if refused > 16:
+                sys.exit(1)
+            _show()
         except BaseException:
             lines = []
+            refused = 0
             _show()

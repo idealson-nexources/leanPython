@@ -126,14 +126,15 @@ def isIdStart (c : Char) : Bool := c.isAlpha || c == '_' || c.toNat > 127
 def isIdCont (c : Char) : Bool := c.isAlphanum || c == '_' || c.toNat > 127
 def utf8Len (c : Char) : Nat := if c.toNat < 0x80 then 1 else if c.toNat < 0xE0 then 2 else if c.toNat < 0xF0 then 3 else 4
 
-partial def takeWhile (p : Char → Bool) (i : Nat) : L Nat := do
-  if i < (← size) && p (← byte i) then takeWhile p (i + 1) else return i
+/-- The first place from `i` on whose byte does not have the property `p`. -/
+@[specialize] partial def runEnd (p : Char → Bool) (b : ByteArray) (i : Nat) : Nat :=
+  if i < b.size && p (Char.ofUInt8 (b.get! i)) then runEnd p b (i + 1) else i
+@[inline] def takeWhile (p : Char → Bool) (i : Nat) : L Nat := return runEnd p (← read).1 i
 
 def hexU (n : Nat) : String := (hexPad n 4).toUpper
 
-/-- An identifier starting at `i`; its end. -/
-def ident (i : Nat) : L (String × Nat) := do
-  let j ← takeWhile isIdCont i
+/-- The identifier from `i` to `j`, where its letters end; its end. -/
+def identTo (i j : Nat) : L (String × Nat) := do
   let s ← text i j
   if s.utf8ByteSize == s.length then return (s, j)
   let u := (← read).2
@@ -147,6 +148,8 @@ def ident (i : Nat) : L (String × Nat) := do
     first := false
     k := k + c.utf8Size
   return (u.nfkc s, j)
+/-- An identifier starting at `i`; its end. -/
+def ident (i : Nat) : L (String × Nat) := do identTo i (← takeWhile isIdCont i)
 
 /-- Digits with single underscores between them. -/
 partial def digits (p : Char → Bool) (i : Nat) (kind : String := "decimal") : L Nat := do
@@ -553,7 +556,7 @@ partial def token : L Unit := do
     if (q == '\'' || q == '"') && j - i ≤ 2 then
       let pre := (← text i j).toLower
       if ["r", "u", "b", "f", "br", "rb", "fr", "rf"].contains pre then return ← string i j
-    let (n, j) ← ident i
+    let (n, j) ← identTo i j
     push (if keywords.contains n then .op n else .name n) (← spanTo start j)
     modify ({ · with i := j })
   else if c.isDigit || (c == '.' && (← byte (i + 1)).isDigit) then

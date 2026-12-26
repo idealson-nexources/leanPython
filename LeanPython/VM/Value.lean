@@ -955,10 +955,18 @@ private opaque strAtPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO USize
     lean_object* o_ = lean_ctor_get(e_, 1); if (c_->m_other & 8) c_->m_other ^= 24; lean_inc(#4); lean_ctor_set(e_, 1, #4); lean_dec(o_); r_ = (size_t)-3; } } r_; })"]
 private opaque putAtPrim (d : @& U) (h : UInt64) (s : @& String) (v : @& Value) : BaseIO USize
 @[noinline] private def putAt (d : @& U) (h : UInt64) (s : @& String) (v : @& Value) : BaseIO USize := putAtPrim d h s v
+-- Reads only: the content of the dict, its entries, the value of one, whose address is compared.
+@[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; uint8_t r_ = 0; if (!lean_is_scalar(d_)) { lean_object* es_ = lean_ctor_get(d_, 0); size_t i_ = #2; \
+  r_ = i_ < lean_array_size(es_) && lean_ctor_get(lean_array_get_core(es_, i_), 1) == (lean_object*)#3; } r_; })"]
+private opaque hasAtPrim (d : @& U) (i : USize) (v : @& Value) : BaseIO Bool
+/-- Is the value at the place `i` this very one already? Then nothing is written: what C keeps of the dict stays good, its version too. -/
+@[inline] def hasAt (d : @& U) (i : Nat) (v : @& Value) : BaseIO Bool := hasAtPrim d i.toUSize v
 def putStr (d : U) (n : Nm) (v : Value) : M Unit := do
   .withNum (putAt d n.h n.s v) fun i => do
   if i == (0 : USize) - 3 then return
-  else if i < Dict.unsure then (d.ref Dict).modify (·.setAt i.toNat v)
+  else if i < Dict.unsure then
+    if ← hasAt d i.toNat v then return
+    (d.ref Dict).modify (·.setAt i.toNat v)
   else if i == Dict.nowhere then (d.ref Dict).modify (·.push n.h (.str n.s) v) else putRare d n v
 /-- Take a name out; tells if it was there. -/
 def dropStr (d : U) (n : Nm) : M Bool := do
@@ -1409,11 +1417,12 @@ example : (Value.bool true).ctorIdx = 3 := rfl
 -- of the dict lives as long as the class it was found for lives and has the same MRO, and a line is right as long as no name is added to a class before that place.
 -- `Dict.push` calls `clsGrew` for the dicts of classes, and so does, before anything else runs, whoever makes a class, sets an MRO or gives a class another dict;
 -- nothing that was remembered counts after that. The array of the MRO is compared all the same: a line that outlives its class would read freed memory.
--- Operations: 0 what an instance has in its own dictionary, or in a slot, 1 a function of its class, 2 what a class has, 3 what it has after the class at the address `d`, 4 `clsGrew`.
+-- Operations: 0 what an instance has in its own dictionary, or in a slot, 1 a function of its class, 2 what a class has, 3 what it has after the class at the address `d`, 4 `clsGrew`,
+-- 5 tell `classSought` of each search that the table does not answer (`d` 1) or not (0).
 -- When a key must be asked (`Dict.unsure`), 0 and 1 find nothing, 2 asks, and 3 answers `dummy`.
-@[extern c inline "({ typedef struct { lean_object *c_, *m_, *s_, *k_, *n_; size_t d_; uint64_t h_; uint32_t e_, p_; } mro_line_; static mro_line_ tab_[4096] __attribute__((aligned(64))); static uint32_t epoch_ = 1; \
+@[extern c inline "({ typedef struct { lean_object *c_, *m_, *s_, *k_, *n_; size_t d_; uint64_t h_; uint32_t e_, p_; } mro_line_; static mro_line_ tab_[4096] __attribute__((aligned(64))); static uint32_t epoch_ = 1; static uint8_t ask_ = 0; \
   lean_object* o_ = (lean_object*)#2; size_t after_ = #3; uint64_t h_ = #4; lean_object* S_ = (lean_object*)#5; uint8_t op_ = #6; lean_object* v_ = lean_box(0); lean_object* cell_ = 0; \
-  if (op_ >= 2) { if (op_ < 4) cell_ = o_; else if (!++epoch_) { for (int i_ = 0; i_ < 4096; i_++) tab_[i_].c_ = 0; epoch_ = 1; } } \
+  if (op_ >= 2) { if (op_ < 4) cell_ = o_; else if (op_ == 5) ask_ = (uint8_t)after_; else if (!++epoch_) { for (int i_ = 0; i_ < 4096; i_++) tab_[i_].c_ = 0; epoch_ = 1; } } \
   else { lean_object* cl_ = !lean_is_scalar(o_) && lean_ptr_tag(o_) == 21 ? lean_ctor_get(o_, 0) : lean_box(0); if (!lean_is_scalar(cl_) && lean_ptr_tag(cl_) == 20) cell_ = lean_ctor_get(cl_, 0); } \
   if (cell_) { lean_object* cd_ = ((lean_ref_object*)cell_)->m_value; uint8_t* f_ = (uint8_t*)(lean_ctor_obj_cptr(cd_) + lean_ctor_num_objs(cd_)); if (op_ >= 2 || !f_[2]) { \
   lean_object* mro_ = lean_ctor_get(cd_, 3); lean_object* a_ = 0; \
@@ -1423,7 +1432,9 @@ example : (Value.bool true).ctorIdx = 3 := rfl
       lean_object* ns_ = ((lean_ref_object*)t_->s_)->m_value; lean_object* es_ = lean_is_scalar(ns_) ? 0 : lean_ctor_get(ns_, 0); \
       if (es_ && t_->p_ < lean_array_size(es_)) { lean_object* e_ = lean_array_get_core(es_, t_->p_); if (lean_ctor_get(e_, 0) == t_->k_) { \
         if (t_->n_ != S_ && lean_string_eq(lean_ctor_get(t_->k_, 0), S_)) t_->n_ = S_; if (t_->n_ == S_) { a_ = lean_ctor_get(e_, 1); known_ = 1; } } } } } \
-  if (!known_) { size_t c_ = lean_array_size(mro_); lean_object *at_ = 0, *key_ = 0; uint32_t pos_ = (uint32_t)lean_string_size(S_); int in_ = !after_; int plain_ = 1; \
+  if (!known_) { if (__builtin_expect(ask_, 0)) { extern lean_object* lp_class_sought(lean_object*); lean_inc(cell_); lp_class_sought(cell_); \
+    cd_ = ((lean_ref_object*)cell_)->m_value; f_ = (uint8_t*)(lean_ctor_obj_cptr(cd_) + lean_ctor_num_objs(cd_)); mro_ = lean_ctor_get(cd_, 3); } \
+  size_t c_ = lean_array_size(mro_); lean_object *at_ = 0, *key_ = 0; uint32_t pos_ = (uint32_t)lean_string_size(S_); int in_ = !after_; int plain_ = 1; \
   for (size_t j_ = 0; j_ < c_ && !a_; j_++) { lean_object* t_ = lean_array_get_core(mro_, j_); if (lean_is_scalar(t_) || lean_ptr_tag(t_) != 20) continue; if (!in_) { in_ = (size_t)lean_ctor_get(t_, 0) == after_; continue; } \
   lean_object* u_ = lean_ctor_get(((lean_ref_object*)lean_ctor_get(t_, 0))->m_value, 4); lean_object* d_ = ((lean_ref_object*)u_)->m_value; if (lean_is_scalar(d_)) { plain_ = 0; continue; } lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_sarray_size(ix_) / 4, m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); \
   for (;;) { size_t p_; if (n_) { p_ = ((uint32_t*)lean_sarray_cptr(ix_))[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } \
@@ -1469,6 +1480,10 @@ def mroAsk (c : U) (after : USize) (n : Nm) : M Value := do
   (mroAsk c 0 ⟨s, h⟩).casesIO pure fun _ => return .unbound
 /-- A name was added to a class, its MRO or its dict was set, or a class was made, maybe at the address of one that ended. -/
 @[export lp_class_grew] def clsGrew : BaseIO Unit := discard <| attrOp () 0 0 "" 4
+/-- Told of the classes in which something is looked for that the table above does not know, while `askSought` is on. It must not look for attributes. -/
+initialize classSought : Cell (U → BaseIO Unit) ← mkCell fun _ => pure ()
+@[export lp_class_sought] private def clsSought (c : U) : BaseIO Unit := do (← classSought.get) c
+def askSought (on : Bool) : BaseIO Unit := discard <| attrOp () (if on then 1 else 0) 0 "" 5
 /-- Attribute `s`, with hash `h`, that an instance has in its own dictionary while its class has none that comes first; `unbound` if it takes
 more than that to find it. -/
 def ownStr (o : @& Value) (h : UInt64) (s : @& String) : BaseIO Value := attrOp o 0 h s 0

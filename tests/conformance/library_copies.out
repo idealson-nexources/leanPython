@@ -1,0 +1,38 @@
+copy True True False
+copy2 True True True
+copyfile True True False
+True True
+['__init__.py', 'decoder.py', 'encoder.py', 'scanner.py', 'tool.py']
+True
+['__init__.py', 'decoder.py', 'encoder.py', 'scanner.py', 'tool.py']
+['json', 'json/__init__.py', 'json/decoder.py', 'json/encoder.py', 'json/scanner.py', 'json/tool.py', 'one.py'] True True True
+['json/__init__.py', 'json/decoder.py', 'json/encoder.py', 'json/scanner.py', 'json/tool.py', 'one.py'] True
+True
+True
+True
+[] ('ENODATA', True) ('ENODATA', True) ('ERANGE', True)
+True
+True
+[] ('ENODATA', True) ('ENODATA', True) ('ERANGE', True)
+True
+True
+[] ('ENODATA', True) ('ENODATA', True) ('ERANGE', True)
+True
+True
+[] ('ENODATA', True) ('ENODATA', True) ('ERANGE', True)
+True
+True
+[] ('ENODATA', True) ('ENODATA', True) ('ERANGE', True)
+True
+True
+[] ('ENODATA', True) ('ENODATA', True) ('ERANGE', True)
+True
+True
+('ENOENT', True) ('ENOENT', True) ('ENOENT', True) ('ERANGE', True)
+True
+True
+('ENOENT', True) ('ENOENT', True) ('ENOENT', True) ('ERANGE', True)
+True
+True
+[] ('ENODATA', True) True
+listxattr: cannot use fd and follow_symlinks together

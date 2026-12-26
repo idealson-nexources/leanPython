@@ -8,6 +8,7 @@ import importlib
 import os
 import re
 import sys
+import types
 
 table = re.findall(r'\("(\w+)", (\d+), (\d+)\)', open(os.path.join(os.path.dirname(__file__), "../LeanPython/VM/Capi/SlotTable.lean")).read())
 skipped = {"tp_base", "tp_bases", "tp_doc", "tp_methods", "tp_members", "tp_getset", "tp_del", "tp_getattr", "tp_setattr", "tp_finalize"}
@@ -37,9 +38,13 @@ def line(t):
 check, path = "--check" in sys.argv, sys.argv[-1]
 have = {l.split("|")[1]: l for l in open(path).read().split("\n") if l.count("|") > 5}
 new = {}
+mods = []
 for m in MODULES:
     try: m = importlib.import_module(m)
     except ImportError: continue
+    mods.append(m)
+# the last ones are not in their module: only their objects lead to them
+for m in [*mods, types.SimpleNamespace(**{t.__qualname__: t for t in object.__subclasses__() if t.__module__ in {*MODULES, "sqlite3"} and t.__module__ != "_ctypes"})]:
     for t in list(vars(m).values()):
         # those of classes made by a call (exceptions, `structseq`) too
         if isinstance(t, type):

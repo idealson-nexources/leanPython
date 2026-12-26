@@ -1,0 +1,15 @@
+not 5968 MemoryError Parser stack overflowed - Python source too complex to parse
+lambda 2984 MemoryError Parser stack overflowed - Python source too complex to parse
+elif 5959 MemoryError Parser stack overflowed - Python source too complex to parse
+power 2984 MemoryError Parser stack overflowed - Python source too complex to parse
+ifexp 5968 MemoryError Parser stack overflowed - Python source too complex to parse
+parentheses 200 SyntaxError too many nested parentheses (s, line 1)
+match 5967 MemoryError Parser stack overflowed - Python source too complex to parse
+call 5961 MemoryError Parser stack overflowed - Python source too complex to parse
+f-string 5955 MemoryError Parser stack overflowed - Python source too complex to parse
+in a thread 5968 MemoryError Parser stack overflowed - Python source too complex to parse
+last
+False <class 'ast.Not'>
+invalid syntax (s, line 1) 12001
+'(' was never closed (s, line 1) 23201
+invalid syntax (s, line 3002) 8
