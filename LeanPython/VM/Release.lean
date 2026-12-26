@@ -152,51 +152,65 @@ private partial def within (v : Value) : BaseIO Unit := do
   | _ => return
 end
 
--- The numbers below: the constructors of `Value`, and the fields of `Dict`, `ExcData`, `TbData`, `Frame` and `GenState` that are read in place.
-example (a : Array Value) : (Value.tuple a).ctorIdx = 11 := rfl
-example (r : U) : (Value.list r).ctorIdx = 12 ∧ (Value.dict r).ctorIdx = 13 ∧ (Value.cell r).ctorIdx = 25 := ⟨rfl, rfl, rfl⟩
-example (v : Value) (r : U) : (Value.obj v r v).ctorIdx = 21 ∧ (Value.meth v v none).ctorIdx = 24 ∧ (Value.gen 0 r).ctorIdx = 27 := ⟨rfl, rfl, rfl⟩
-example (r : U) : (Value.exc r).ctorIdx = 32 ∧ (Value.weak r).ctorIdx = 33 ∧ (Value.opq r).ctorIdx = 35 := ⟨rfl, rfl, rfl⟩
-example (g : Guard) (v : Value) : (Value.owned g v).ctorIdx = 36 := rfl
+@[extern c inline "((uint8_t)(!lean_is_scalar(#1) && lean_is_exclusive(#1)))"] private opaque alonePrim (v : @& Value) : BaseIO Bool
+
 /- Would something end with this value whose place in the order shows: an object with a finalizer, a weak reference with a callback? Reads only what nothing else
-holds, from array to array (`st_`, and the place in each, `ix_`). Where it cannot tell, the answer is yes: more than 32 arrays one in the other, a bound method whose object goes with it, a generator that waits for another one.
-What stands twice in the same value is not seen: it is left to Lean. -/
-@[extern c inline "({ lean_object *st_[64], *x_ = (lean_object*)#1; size_t ix_[64]; unsigned n_ = 0; uint8_t r_ = 0; \
-  if (!lean_is_scalar(x_) && lean_ptr_tag(x_) == 11) { lean_object* a_ = lean_ctor_get(x_, 0); size_t z_ = a_->m_rc == 1 ? lean_array_size(a_) : 0, i_ = 0; lean_object** q_ = lean_array_cptr(a_); \
-    while (i_ < z_ && (lean_is_scalar(q_[i_]) || q_[i_]->m_rc != 1 || lean_ptr_tag(q_[i_]) < 11)) i_++; if (i_ == z_) x_ = lean_box(0); } \
-  for (;;) { while (!lean_is_scalar(x_) && x_->m_rc == 1) { lean_object *d_ = 0, *e_ = 0, *f_ = 0; unsigned t_ = lean_ptr_tag(x_); if (n_ > 32) { r_ = 1; break; } \
-      if (t_ == 11) { ix_[n_] = 0; st_[n_++] = lean_ctor_get(x_, 0); } \
-      else if (t_ == 12) { ix_[n_] = 0; st_[n_++] = (lean_ctor_get(x_, 0)->m_rc == 1 ? ((lean_ref_object*)lean_ctor_get(x_, 0))->m_value : 0); } \
-      else if (t_ == 13) d_ = (lean_ctor_get(x_, 0)->m_rc == 1 ? ((lean_ref_object*)lean_ctor_get(x_, 0))->m_value : 0); \
-      else if (t_ == 25) { x_ = (lean_ctor_get(x_, 0)->m_rc == 1 ? ((lean_ref_object*)lean_ctor_get(x_, 0))->m_value : 0); if (x_) continue; x_ = lean_box(0); } \
-      else if (t_ == 24) { if ((!lean_is_scalar(lean_ctor_get(x_, 0)) && lean_ctor_get(x_, 0)->m_rc == 1) || (!lean_is_scalar(lean_ctor_get(x_, 1)) && lean_ctor_get(x_, 1)->m_rc == 1) || !lean_is_scalar(lean_ctor_get(x_, 2))) r_ = 1; } \
-      else if (t_ == 27) { lean_object* g_ = (lean_ctor_get(x_, 1)->m_rc == 1 ? ((lean_ref_object*)lean_ctor_get(x_, 1))->m_value : 0); if (g_ && !lean_is_scalar(g_)) { if (!lean_is_scalar(lean_ctor_get(g_, 5))) r_ = 1; f_ = lean_ctor_get(g_, 0); } } \
-      else if (t_ == 21) { lean_object* p_ = lean_ctor_get(x_, 2); d_ = (lean_ctor_get(x_, 1)->m_rc == 1 ? ((lean_ref_object*)lean_ctor_get(x_, 1))->m_value : 0); \
-        if (!lean_is_scalar(p_)) { unsigned k_ = lean_ptr_tag(p_); if (k_ == 36) r_ = 1; \
-          else if (k_ == 33) { if (d_ && !lean_is_scalar(d_) && lean_array_size(lean_ctor_get(d_, 3))) r_ = 1; } \
-          else if (k_ == 32) e_ = (lean_ctor_get(p_, 0)->m_rc == 1 ? ((lean_ref_object*)lean_ctor_get(p_, 0))->m_value : 0); \
-          else if (k_ == 11) { ix_[n_] = 0; st_[n_++] = lean_ctor_get(p_, 0); } \
-          else if ((k_ == 12 || k_ == 13) && lean_ctor_get(p_, 0)->m_rc != 1) r_ = 1; \
-          else if (k_ == 12) { ix_[n_] = 0; st_[n_++] = (lean_ctor_get(p_, 0)->m_rc == 1 ? ((lean_ref_object*)lean_ctor_get(p_, 0))->m_value : 0); } \
-          else if (k_ == 13) { lean_object* q_ = (lean_ctor_get(p_, 0)->m_rc == 1 ? ((lean_ref_object*)lean_ctor_get(p_, 0))->m_value : 0); if (q_ && !lean_is_scalar(q_)) { ix_[n_] = ix_[n_ + 1] = 0; st_[n_++] = lean_ctor_get(q_, 0); st_[n_++] = lean_ctor_get(q_, 6); } } } } \
-      if (r_) break; \
-      if (d_ && !lean_is_scalar(d_)) { ix_[n_] = ix_[n_ + 1] = ix_[n_ + 2] = 0; st_[n_++] = lean_ctor_get(d_, 0); st_[n_++] = lean_ctor_get(d_, 3); st_[n_++] = lean_ctor_get(d_, 6); } \
-      if (e_ && !lean_is_scalar(e_)) { lean_object* b_ = lean_ctor_get(e_, 3); if (!lean_is_scalar(lean_ctor_get(e_, 1)) || !lean_is_scalar(lean_ctor_get(e_, 2))) { r_ = 1; break; } \
-        ix_[n_] = ix_[n_ + 1] = 0; st_[n_++] = lean_ctor_get(e_, 0); st_[n_++] = lean_ctor_get(lean_ctor_get(e_, 4), 0); \
-        while (!lean_is_scalar(b_) && b_->m_rc == 1 && lean_ptr_tag(b_) == 21 && !lean_is_scalar(lean_ctor_get(b_, 2)) && lean_ptr_tag(lean_ctor_get(b_, 2)) == 35) { \
-          lean_object* u_ = ((lean_ref_object*)lean_ctor_get(lean_ctor_get(b_, 2), 0))->m_value; if (!u_ || lean_is_scalar(u_)) break; if (n_ > 56) { r_ = 1; break; } \
-          lean_object* l_ = lean_ctor_get(lean_ctor_get(u_, 0), 0); if (l_->m_rc == 1) { ix_[n_] = 0; st_[n_++] = ((lean_ref_object*)l_)->m_value; } b_ = lean_ctor_get(u_, 2); } } \
-      if (f_ && f_->m_rc == 1 && lean_ctor_get(f_, 0)->m_rc == 1) { ix_[n_] = 0; st_[n_++] = ((lean_ref_object*)lean_ctor_get(f_, 0))->m_value; } \
-      break; } \
-    if (r_) break; \
-    x_ = 0; while (n_ && !x_) { lean_object* a_ = st_[n_ - 1]; if (!a_ || lean_is_scalar(a_) || a_->m_rc != 1) { n_--; continue; } \
-      size_t z_ = lean_array_size(a_), i_ = ix_[n_ - 1]; lean_object** q_ = lean_array_cptr(a_); \
-      while (i_ < z_ && (lean_is_scalar(q_[i_]) || q_[i_]->m_rc != 1 || !((0xB203800u >> (lean_ptr_tag(q_[i_]) & 31)) & 1) || lean_ptr_tag(q_[i_]) > 31)) i_++; \
-      if (i_ < z_) { x_ = q_[i_]; ix_[n_ - 1] = i_ + 1; } else n_--; } \
-    if (!x_) break; } r_; })"]
-private opaque hidesPrim (v : @& Value) : BaseIO Bool
+holds. Where it does not look, the answer is yes: 32 values one in the other, a bound method whose object goes with it, a generator that waits for another one, an
+exception with a cause or a context. What stands twice in the same value is not seen: it is left to Lean. A wrong answer changes the order in which finalizers run, nothing else.
+Only what the arguments, which are lent, hold is asked if it is alone: a field that was read out of a cell has one reference more while it is read. -/
+mutual
+private partial def hidesIn (a : @& Array Value) (n : USize) : BaseIO Bool := do
+  if ← arrAlonePrim a then hidesAny a n else return false
+/-- The same for what was read out of a cell: that, or the reading, holds the array too. -/
+private partial def hidesAny (a : @& Array Value) (n : USize) : BaseIO Bool :=
+  a.anyM fun v => do if parts v then if ← alonePrim v then hides v n else return false else return false
+private partial def hidesInDict (r : @& U) (n : USize) : BaseIO Bool := do
+  if !(← cellAlonePrim r) then return false
+  let d ← (r.ref Dict).get
+  if ← hidesAny d.vals n then return true
+  if d.slots.size > 0 then if ← hidesAny d.slots n then return true
+  hidesAny d.ks n
+private partial def hidesInFrames (tb : @& Value) (n : USize) : BaseIO Bool := do
+  let .obj _ _ (.opq u) := tb | return false
+  let d ← (u.ref TbData).get
+  if ← hidesAny (← d.frame.locals.get) n then return true
+  hidesInFrames d.next n
+private partial def hides (v : @& Value) (n : USize) : BaseIO Bool := do
+  if n == 0 then return true
+  let n := n - 1
+  match v with
+  | .tuple a => hidesIn a n
+  | .list r => if ← cellAlonePrim r then hidesAny (← (r.ref (Array Value)).get) n else return false
+  | .dict r => hidesInDict r n
+  -- what a closure's variable holds may be big, and held elsewhere
+  | .cell r => if ← cellAlonePrim r then return parts (← (r.ref Value).get) else return false
+  | .meth self f guard => return guard.isSome || (← alonePrim self) || (← alonePrim f)
+  | .gen _ r =>
+    if !(← cellAlonePrim r) then return false
+    let s ← (r.ref GenState).get
+    if s.sub.isSome then return true
+    hidesAny (← s.frame.locals.get) n
+  | .obj _ d p =>
+    match p with
+    | .unbound => hidesInDict d n
+    | .owned .. => return true
+    | .weak _ => if ← cellAlonePrim d then return (← (d.ref Dict).get).slots.size > 0 else return false
+    | .exc e =>
+      if ← cellAlonePrim e then
+        let x ← (e.ref ExcData).get
+        if !(x.cause matches .none) || !(x.context matches .none) then return true
+        if ← hidesAny x.args n then return true
+        if ← hidesAny x.fields.vals n then return true
+        if ← hidesInFrames x.tb n then return true
+      hidesInDict d n
+    -- weak references hold it too
+    | .list r | .dict r => if ← cellAlonePrim r then if ← hidesInDict d n then return true else hides p n else return true
+    | .tuple a => if ← hidesInDict d n then return true else hidesIn a n
+    | _ => hidesInDict d n
+  | _ => return false
+end
 
 /-- `v` goes. Called for tuples, lists, dicts, instances, bound methods, cells and generators that nothing else holds. -/
-@[export lp_let_go] def endOf (v : Value) : BaseIO Unit := do if ← hidesPrim v then apart v
+@[export lp_let_go] def endOf (v : Value) : BaseIO Unit := do if ← hides v 32 then apart v
 
 end LeanPython.VM

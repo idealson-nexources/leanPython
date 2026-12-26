@@ -79,7 +79,7 @@ here:    b a item / b a temporary
 
 Lean frees an array from its end. Where a program lets a value go, `endOf` (`Release.lean`) takes it apart in CPython's order: ends of frames (`dropFramePrim`), variables and attributes that get another value or are deleted (`slotSetPrim`, `putAtPrim`, `dropStr`), exceptions whose handler ends, objects that were finalized (`runPending`). 6,000 values and calls drawn at random end as in CPython (`tests/conformance/finalizer_order_containers.py 0 6000`; 4,345 differed before). What remains is let go inside of functions in Lean: items of lists and dicts, results that nobody takes, what a generator handled. Each of these places would have to ask `orderly` and call `letEnd` instead of writing over the old value.
 
-What it costs: nothing is looked at before the program has an instance with `__del__` or a weak reference with a callback. From then on each container that ends is read once (`hidesPrim`). Many modules of the library make such a reference, so most of the 64 programs of `tests/speed` pay it: 0.3 % on the mean without a profile, 2.7 % for `product` (8,000 tuples that go one by one), 2.2 % for `difflib`, 1 % or less for the others.
+What it costs: nothing is looked at before the program has an instance with `__del__` or a weak reference with a callback. From then on each container that ends is read once (`hides`, in Lean: written in C it cost 1.6 % less for `product`, the same for the others). Many modules of the library make such a reference, so most of the 64 programs of `tests/speed` pay it: 4.3 % for `product` (8,000 tuples that go one by one), 2.2 % for `difflib`, 1.4 % or less for the others.
 
 ### 1.6 Capsules that hold no pointer
 
