@@ -1572,10 +1572,10 @@ def seqConcat (inplace : Bool) (a b : Value) : M Value := do
 
 def isGroup (e : Value) : BaseIO Bool := isExc e "BaseExceptionGroup"
 
-/-- Same traceback, cause, context and notes as `src`, on a group derived from it. -/
+/-- The traceback, the cause, the context and the notes of a group, for a part of it. To set a cause, even none, hides the context (`PyException_SetCause`). -/
 def copyMeta (src dst : Value) : M Unit := do
   if let some d ← excData? src then
-    if let .exc r := dst.prim then modExc r fun x => { x with tb := d.tb, cause := d.cause, context := d.context, suppress := d.suppress }
+    if let .exc r := dst.prim then modExc r fun x => { x with tb := d.tb, cause := d.cause, context := d.context, suppress := true }
   if let .obj _ a _ := src then
     if let some n := (← rdDict a).getStr? "__notes__" then
       -- anything but a sequence is left out
@@ -4666,7 +4666,7 @@ partial def importModule (name : String) : M Value := do
           modDict d (·.setStr "__cached__" (.str place))
           if let some (_, ours) := ← devLib.get then if ours.any (fun d => path.startsWith d) then
             audit "open" #[.str path, .str "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
-            let src ← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
+            let src ← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path true
             return ← finish (← load (do libCode (completed name src) path (← optLevel.get)))
           match ← readPyc path place head with
           | .code c => return ← finish (← load (pure c))
@@ -4675,7 +4675,7 @@ partial def importModule (name : String) : M Value := do
             return ← importModule name
           | .none =>
             audit "open" #[.str path, .str "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
-            let src ← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
+            let src ← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path true
             return ← finish (← load do
               let c ← compiled src path
               if ← writesPyc then writePyc c path place head
@@ -4684,7 +4684,7 @@ partial def importModule (name : String) : M Value := do
         | some n => pure ((← embedded.get)[n]?.getD "")
         | none => do
           audit "open" #[.str path, .str "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
-          (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
+          (← decodeHook.get) (← io (IO.FS.readBinFile path)) path true
       load (if ours.isSome then (do libCode (completed name src) path (← optLevel.get)) else compiled src path)
     | none =>
       if spaces.isEmpty then notFoundErr name

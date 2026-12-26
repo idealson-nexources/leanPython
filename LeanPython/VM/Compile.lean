@@ -892,15 +892,15 @@ partial def typeParamE (t : TypeParam) : CM E := do
     | none => return .intr p .typeVar #[.const n, .const .none, .const (.bool false)]
     | some b =>
       let s ← kid .bound 0 t.p
-      let f ← lazyE s t.name b t.p
+      let f ← lazyE s t.name b b.p
       return .intr p .typeVar #[.const n, f, .const (.bool (b matches .tuple ..))]
 
 /-- Function without parameters computing an expression on demand. -/
-partial def lazyE (ste : Nat) (name : String) (x : Expr) (p : Sp) : CM E := do
+partial def lazyE (ste : Nat) (name : String) (x : Expr) (first : Sp) : CM E := do
   let (b, u) ← withUnit ste name (← qualOf name) #[] false false do
     at_ x.p
     emit (.ret (← expr x))
-  return .fn (← finish u b p { name := "", qual := "", file := "" }) #[] #[] none
+  return .fn (← finish u b first { name := "", qual := "", file := "" }) #[] #[] none
 
 /-- Run `body` in the scope of type parameters, given the tuple of parameters; the scope is called at once. -/
 partial def withParams (name : String) (tps : List TypeParam) (params : Array String) (args : Array E) (p : Sp) (line : Nat) (priv : Option String) (isCls : Bool)
@@ -1345,7 +1345,7 @@ partial def stmt (s : Stmt) : CM Unit := do
     let u ← unit
     if !u.kind.isFn then err "'return' outside function" p
     let s ← steOf u.ste
-    if v.isSome && u.isAsync && s.gen then err "'return' with value in async generator" p
+    if v.isSome && (u.isAsync || s.coro) && s.gen then err "'return' with value in async generator" p
     leaveLoop "return" p
     let e ← match v with
       | some v => back p (← hexpr v)
