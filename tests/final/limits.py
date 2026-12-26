@@ -23,6 +23,7 @@ WANT = {
     "slower: 254 s on an M1 Pro, beyond a limit of 120 s for a test": "LeanPython is slower than CPython 3.12",
     "slower: 106 s alone on an M1 Pro, beyond a limit of 120 s when others run": "LeanPython is slower than CPython 3.12",
     "surrogates are kept as private characters": "exclude surrogates.*private characters",
+    "our library is seen in the binary and not below `sys.prefix`, where CPython has it": "The library is not below `sys.prefix`",
     "the memory of an object that ended is not given at once to the next one: `id()` does not repeat": r"`id\(\)` of a new object is seldom",
     "the runtime opens descriptors of its own before the program": "opens descriptors .*before the program",
     "version tags of types are not kept as CPython keeps them": "[Vv]ersion tags of types",

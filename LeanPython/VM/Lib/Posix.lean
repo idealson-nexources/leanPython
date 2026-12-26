@@ -521,10 +521,15 @@ def initPosix : BaseIO Unit := do
         if !(dir matches .unbound | .none) then valueError s!"{n}: can't specify dir_fd without matching path"
         if !fl then valueError s!"{n}: cannot use fd and follow_symlinks together"
     let nofollow (b : Bool) : Int := if b then 0 else plat 0x100 0x20
-    let xattr (n : String) (p : Path) (fl : Bool) (rest : Array Arg) (fd : Path → Array Arg := fun p => #[z p.b]) : M Int := do
+    let xattr (n : String) (p : Path) (fl : Bool) (rest : Array Arg) (attr : ByteArray := .empty) (size flags : Int := 0) : M Int := do
       match p.fd with
-      | some x => if !fl then valueError s!"{n}: cannot use fd and follow_symlinks together" else sys ("f" ++ n) (#[.i x] ++ rest) p.v
-      | none => sys (if fl then n else "l" ++ n) (fd p ++ rest) p.v
+      | some x =>
+        if !fl then valueError s!"{n}: cannot use fd and follow_symlinks together"
+        if n == "setxattr" || n == "removexattr" then if ← Vfs.isMem x then return ← Vfs.xattr n attr size flags false p.v
+        sys ("f" ++ n) (#[.i x] ++ rest) p.v
+      | none =>
+        if let some (node, _) ← Vfs.find p.b then return ← Vfs.xattr n attr size flags node.isNone p.v
+        sys (if fl then n else "l" ++ n) (#[z p.b] ++ rest) p.v
     let spawnSig := "path, argv, env, /, *, file_actions=, setpgroup=, resetids=, setsid=, setsigmask=, setsigdef=, scheduler="
     let envD ← mkU Dict.empty
     -- the environment as bytes
@@ -807,7 +812,7 @@ def initPosix : BaseIO Unit := do
         audit "os.getxattr" #[a[0]!, a[1]!]
         let fl ← optBool a[2]! true
         let b ← room 65536
-        let r ← xattr "getxattr" p fl #[z n.b, .b b, .i 65536]
+        let r ← xattr "getxattr" p fl #[z n.b, .b b, .i 65536] n.b
         return .bytes (b.extract 0 r.toNat),
       ← f "listxattr" "path=, *, follow_symlinks=" fun a => do
         let p ← pathOf a[0]! "listxattr" (fd := true) (none := true)
@@ -822,13 +827,14 @@ def initPosix : BaseIO Unit := do
         let n ← pathOf a[1]! "setxattr" "attribute"
         withBytes a[2]! fun v => do
           audit "os.setxattr" #[a[0]!, a[1]!, .bytes v, .int (← optInt a[3]! 0)]
-          discard <| xattr "setxattr" p (← optBool a[4]! true) #[z n.b, .b v, .i v.size, .i (← optInt a[3]! 0)]
+          let how ← optInt a[3]! 0
+          discard <| xattr "setxattr" p (← optBool a[4]! true) #[z n.b, .b v, .i v.size, .i how] n.b v.size how
           return .none,
       ← f "removexattr" "path, attribute, *, follow_symlinks=" fun a => do
         let p ← pathOf a[0]! "removexattr" (fd := true)
         let n ← pathOf a[1]! "removexattr" "attribute"
         audit "os.removexattr" #[a[0]!, a[1]!]
-        discard <| xattr "removexattr" p (← optBool a[2]! true) #[z n.b]
+        discard <| xattr "removexattr" p (← optBool a[2]! true) #[z n.b] n.b
         return .none,
       ← f "isatty" "fd, /" fun a => return .bool ((← ci "isatty" #[.i (← cInt a[0]!)]) == 1),
       ← f "ttyname" "fd, /" fun a => do

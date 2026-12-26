@@ -89,6 +89,30 @@ def tmpFd : M Int := do
   return fd
 where z' (s : String) : ByteArray := s.toUTF8.push 0
 
+/-- Name of the anonymous files, which `/proc/self/fd` shows: what is written to one would be lost. -/
+def memName : String := "leanpython library"
+def isMem (fd : Int) : M Bool := do
+  if isMac then return false
+  let b ← room 64
+  let n ← ci "readlink" #[z s!"/proc/self/fd/{fd}".toUTF8, .b b, .i 64]
+  return n > 0 && (b.extract 0 n.toNat).toList.take (memName.length + 7) == s!"/memfd:{memName}".toUTF8.toList
+
+/-- Extended attributes of a file of ours, as Linux has them where nothing can be written: there are none. The size of the answer. -/
+def xattr (call : String) (attr : ByteArray) (size flags : Int) (missing : Bool) (obj : Value) : M Int := do
+  let name := (String.fromUTF8? attr).getD "?"
+  let bad (n : Int) : M Int := osErrN n obj
+  if call == "setxattr" && !(flags == 0 || flags == 1 || flags == 2 || flags == 3) then return ← bad 22
+  if call != "listxattr" && (attr.size == 0 || attr.size > 255) then return ← bad 34
+  if call == "setxattr" && size > 65536 then return ← bad 7
+  if missing then return ← bad 2
+  match call with
+  | "listxattr" => return 0
+  | "getxattr" =>
+    if name == "user." || name == "trusted." || name == "security." then bad 22
+    else if ["user.", "trusted.", "security.", "system.posix_acl_"].any fun (p : String) => name.startsWith p then bad 61
+    else bad 95
+  | _ => bad 30
+
 /-- Open for reading: a descriptor of an anonymous file with the same contents. `none` if the path is not one of ours. -/
 def open? (p : ByteArray) (flags : Int) (obj : Value) (dirErr : Int := if isMac then 45 else 95) : M (Option Int) := do
   match ← find p with
@@ -99,7 +123,7 @@ def open? (p : ByteArray) (flags : Int) (obj : Value) (dirErr : Int := if isMac 
     if flags.toNat &&& 3 != 0 then osErrN 30 obj
     if flags.toNat &&& (if isMac then 0x100000 else 0o200000) != 0 then osErrN 20 obj
     let b := s.bytes
-    let fd ← if isMac then tmpFd else int32 <$> (sys "memfd_create" #[z "library".toUTF8, .i 1])
+    let fd ← if isMac then tmpFd else int32 <$> (sys "memfd_create" #[z memName.toUTF8, .i 1])
     let mut o := 0
     while Nat.blt o b.size do
       let n ← sys "write" #[.i fd, .b (b.extract o (o + 0x100000)), .i (min 0x100000 (b.size - o))]
