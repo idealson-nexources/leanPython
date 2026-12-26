@@ -163,6 +163,9 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   compiled any more. `_dev` looks at three of them now, not at the directory. `tests/conformance/sysconfig_cleaned.py`.
 - **A SIGSEGV or SIGBUS that is sent** (`os.kill`, `raise_signal`) ends the process: the handler of Lean's runtime returned after putting back the default action, and the program went on. Ours stands before it (`segvPrim`, Lib/Time.lean),
   and `signal.getsignal` says `SIG_DFL` for it. A second `faulthandler.enable(file)` moves the first line of the report too. Found with pytest's own tests (3,893, one different). `tests/conformance/fault_sent.py`.
+- **`import pandas` or `numpy.array(True)` ended the interpreter now and then** (signal 11: 26 times of 40 with one directory of packages, never with another), in versions since 82c36f9 at least and probably long before.
+  Whether a block sleeps stands in a word before it (`asleep`), and types that C code made have no words of ours there: what was read was the end of the neighbour in memory. With the bit 61 in it, the type of numpy's
+  `BoolDType` was taken for asleep and got a second, empty block. A type never sleeps; `asleep` asks now. Found by the session of the packages. `tests/capi/before`.
 
 ## Decisions that still hold
 

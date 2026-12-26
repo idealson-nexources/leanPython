@@ -259,15 +259,6 @@ def blockFree (p : USize) : BaseIO Unit := do
 
 def immortal : USize := 0xFFFFFFFF
 def sleepBit : USize := (1 : USize) <<< 61
-/-- Does this mirror sleep? The block of an object that has a cell stays where it is when C gives its last reference back and Lean still has the object:
-C code relies on addresses that do not change. It holds nothing but its type then, has a reference count of one, and wakes up when C gets the object
-again (`mirror`) or uses an address that it kept (`rouse`). The word is 0, or this bit and the kind of value (`sleepKind`). -/
-def asleep (p : USize) : BaseIO Bool := return (← peek (workAt p)) &&& sleepBit != 0
-/-- Mirror of the value with this key, or 0 if C has no reference to it. -/
-def mirrorGet (key : USize) : BaseIO USize := do
-  let p ← mirrorAt key
-  if p == 0 then return 0
-  return if ← asleep p then 0 else p
 initialize numAsleep : Cell Nat ← mkCell 0
 /-- How many were left by the last `sweepSleepers`. -/
 initialize sweptAt : Cell Nat ← mkCell 0
@@ -300,6 +291,22 @@ def fStr : USize := (1 : USize) <<< 28
 def fDict : USize := (1 : USize) <<< 29
 def fExc : USize := (1 : USize) <<< 30
 def fType : USize := (1 : USize) <<< 31
+/-- Does this mirror sleep? The block of an object that has a cell stays where it is when C gives its last reference back and Lean still has the object:
+C code relies on addresses that do not change. It holds nothing but its type then, has a reference count of one, and wakes up when C gets the object
+again (`mirror`) or uses an address that it kept (`rouse`). The word is 0, or this bit and the kind of value (`sleepKind`).
+A type never sleeps, and one that C code made (a static one, or in memory of its own as those of numpy) has no words of ours before it: what is read there is the end
+of something else, any number. -/
+def asleep (p : USize) : BaseIO Bool := do
+  if (← peek (workAt p)) &&& sleepBit == 0 then return false
+  let ty ← tyOf p
+  -- a type that is not ready may have none
+  if ty == 0 then return false
+  return (← flagsOf ty) &&& fType == 0
+/-- Mirror of the value with this key, or 0 if C has no reference to it. -/
+def mirrorGet (key : USize) : BaseIO USize := do
+  let p ← mirrorAt key
+  if p == 0 then return 0
+  return if ← asleep p then 0 else p
 
 -- Calls of C functions, with as many arguments as they are given (at most 8).
 @[extern c inline "((size_t(*)(size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t))#1)(#2,#3,#4,#5,#6,#7,#8,#9)"]
@@ -932,8 +939,7 @@ def sweepSleepers : BaseIO Unit := do
     let key ← tableOp 0 5 i 0
     let p ← tableOp 0 6 i 0
     i ← tableOp 0 3 (i + 1) 0
-    -- a type may be of an extension, without words before it: what stands there says nothing
-    if (← flagsOf (← tyOf p)) &&& fType == 0 then if ← asleep p then
+    if ← asleep p then
       found := found + 1
       if !(← stillThere key) then gone := gone.push key
   if Gc.gcCheck then if found != (← numAsleep.get) then
