@@ -120,15 +120,15 @@ private opaque takePrim (n : USize) (zero : Bool) (anywhere : Bool) : BaseIO USi
 private opaque freePrim' (a : USize) : BaseIO Unit
 /-- The desk: under a limit of addresses, a place for what a search writes (`lend`). It comes from the system, not from the allocator, whose addresses are in arenas
 of 64 MB where a large piece finds no place once threads have filled them here and there. It takes memory during a search only. `op` 0: have `n` bytes, or what
-there was if the system refuses; is that enough? 1: a piece of `n` bytes, all 0, or none; 2: give back the piece at `n`, if it is one; 3: is it? -/
-@[extern c inline "({ extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); static char* at_; static size_t size_, used_; static int live_; \
+there was if the system refuses; is that enough? 1: a piece of `n` bytes, all 0, or none; 2: give back the piece at `n`, if it is one: its place is free again if it was the last one taken, or when none is left; 3: is it? -/
+@[extern c inline "({ extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); static char* at_; static size_t size_, used_, last_ = -1; static int live_; \
   const int f_ =\n%:ifdef __APPLE__\n0x1042\n%:else\n0x4022\n%:endif\n; uint8_t op_ = #1; size_t n_ = #2, r_ = 0; \
   if (op_ == 0) { size_t m_ = (n_ + 0xfffff) & ~(size_t)0xfffff, was_ = size_; if (!live_ && (size_ < m_ || !m_ || size_ / 2 > m_ + 0x2000000)) { void* p_ = (void*)-1; \
       if (size_) munmap(at_, size_); if (m_) { p_ = mmap(0, m_, 3, f_, -1, 0); if (p_ == (void*)-1 && (m_ = was_)) p_ = mmap(0, m_, 3, f_, -1, 0); } \
       if (p_ == (void*)-1) { at_ = 0; size_ = 0; } else { at_ = (char*)p_; size_ = m_; } } r_ = size_ >= n_; } \
-  else if (op_ == 1) { n_ = (n_ + 63) & ~(size_t)63; if (n_ <= size_ - used_) { r_ = (size_t)(at_ + used_); used_ += n_; live_++; } } \
-  else if (at_ && n_ - (size_t)at_ < size_) { r_ = 1; if (op_ == 2 && --live_ == 0) { \
-      size_t m_ = (used_ + 0x3fff) & ~(size_t)0x3fff; if (m_ && mmap(at_, m_, 3, f_ | 0x10, -1, 0) == (void*)-1) __builtin_memset(at_, 0, used_); used_ = 0; } } r_; })"]
+  else if (op_ == 1) { n_ = (n_ + 0x3fff) & ~(size_t)0x3fff; if (n_ <= size_ - used_) { r_ = (size_t)(at_ + used_); last_ = used_; used_ += n_; live_++; } } \
+  else if (at_ && n_ - (size_t)at_ < size_) { r_ = 1; if (op_ == 2) { \
+      size_t b_ = --live_ == 0 ? 0 : n_ - (size_t)at_ == last_ ? last_ : used_; if (b_ < used_) { if (mmap(at_ + b_, used_ - b_, 3, f_ | 0x10, -1, 0) == (void*)-1) __builtin_memset(at_ + b_, 0, used_ - b_); used_ = b_; last_ = -1; } } } r_; })"]
 private opaque deskPrim (op : UInt8) (n : USize) : BaseIO USize
 @[noinline] private def desk (op : UInt8) (n : USize) : BaseIO USize := deskPrim op n
 @[noinline] private def freePrim (a : USize) : BaseIO Unit := do if (← desk 2 a) == 0 then freePrim' a
