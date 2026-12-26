@@ -261,4 +261,43 @@ partial def putNat (m k : Nat) (big : Bool) (out : ByteArray) : ByteArray :=
     else putNat (m >>> (8 * h)) (k - h) big (putNat (m % 2 ^ (8 * h)) h big out)
   else putWord out m.toUInt64 k.toUSize big
 
+/- A text in fewer bytes, as LZ4 does: what was there before, up to 65,535 bytes back, is named by its distance and its length. Python sources take 0.37 of their
+size, 175 MB are packed in a second and 1 GB read. First 16 bytes: the size in bytes, the number of characters. Then, for each piece: a byte, the number of plain
+bytes (4 bits) and the length of the copy less 4 (4 bits), 15 being continued in the bytes that follow; the plain bytes; the distance, 2 bytes. The last piece has no copy. -/
+@[extern c inline "({ typedef struct { uint32_t head[16384]; uint16_t back[65536]; } W_; static W_ w_; extern void* malloc(size_t); extern void free(void*); \
+  const uint8_t* s_ = (const uint8_t*)lean_string_cstr(#1); size_t n_ = lean_string_size(#1) - 1, i_ = 0, a_ = 0, q_ = 16, end_ = n_ > 12 ? n_ - 12 : 0; \
+  uint8_t* o_ = n_ < 0x7fffffff ? (uint8_t*)malloc(n_ + n_ / 255 + 48) : 0; lean_object* r_; \
+  if (!o_) r_ = lean_alloc_sarray(1, 0, 0); else { \
+    uint64_t t_ = n_; __builtin_memcpy(o_, &t_, 8); t_ = lean_string_len(#1); __builtin_memcpy(o_ + 8, &t_, 8); __builtin_memset(w_.head, 255, sizeof w_.head); \
+    for (;;) { size_t len_ = 0, at_ = 0; \
+      while (i_ < end_) { uint64_t x_; __builtin_memcpy(&x_, s_ + i_, 8); uint32_t h_ = (uint32_t)(((x_ << 24) * 889523592379ull) >> 50), c_ = w_.head[h_], k_ = c_; \
+        for (int d_ = 0; d_ < 4 && k_ != 0xffffffffu && i_ - k_ < 65536; d_++) { size_t l_ = 0; \
+          while (i_ + l_ + 8 <= n_) { uint64_t u_, v_; __builtin_memcpy(&u_, s_ + k_ + l_, 8); __builtin_memcpy(&v_, s_ + i_ + l_, 8); if (u_ ^= v_) { l_ += __builtin_ctzll(u_) >> 3; break; } l_ += 8; } \
+          if (l_ > len_) { len_ = l_; at_ = k_; } uint32_t b_ = w_.back[k_ & 65535]; if (!b_) break; k_ -= b_; } \
+        w_.back[i_ & 65535] = c_ != 0xffffffffu && i_ - c_ < 65536 ? (uint16_t)(i_ - c_) : 0; w_.head[h_] = (uint32_t)i_; \
+        if (len_ >= 4) break; len_ = 0; i_++; } \
+      if (!len_) i_ = n_; \
+      size_t p_ = i_ - a_, m_ = len_ ? len_ - 4 : 0; o_[q_++] = (uint8_t)((p_ < 15 ? p_ : 15) << 4 | (m_ < 15 ? m_ : 15)); \
+      if (p_ >= 15) { size_t z_ = p_ - 15; for (; z_ >= 255; z_ -= 255) o_[q_++] = 255; o_[q_++] = (uint8_t)z_; } \
+      __builtin_memcpy(o_ + q_, s_ + a_, p_); q_ += p_; if (!len_) break; \
+      size_t g_ = i_ - at_; o_[q_++] = (uint8_t)g_; o_[q_++] = (uint8_t)(g_ >> 8); if (m_ >= 15) { size_t z_ = m_ - 15; for (; z_ >= 255; z_ -= 255) o_[q_++] = 255; o_[q_++] = (uint8_t)z_; } \
+      a_ = i_ + len_; for (i_++; i_ < a_ && i_ < end_; i_++) { uint64_t x_; __builtin_memcpy(&x_, s_ + i_, 8); uint32_t h_ = (uint32_t)(((x_ << 24) * 889523592379ull) >> 50), c_ = w_.head[h_]; \
+        w_.back[i_ & 65535] = c_ != 0xffffffffu && i_ - c_ < 65536 ? (uint16_t)(i_ - c_) : 0; w_.head[h_] = (uint32_t)i_; } i_ = a_; } \
+    r_ = lean_alloc_sarray(1, q_, q_); __builtin_memcpy(lean_sarray_cptr(r_), o_, q_); free(o_); } r_; })"]
+private opaque packPrim (s : @& String) : ByteArray
+/-- Empty if there is no memory for it, or for a text of 2 GB. -/
+@[noinline] def packText (s : @& String) : ByteArray := packPrim s
+@[extern c inline "({ const uint8_t* s_ = lean_sarray_cptr(#1); const uint8_t* e_ = s_ + lean_sarray_size(#1); uint64_t n_, c_; __builtin_memcpy(&n_, s_, 8); __builtin_memcpy(&c_, s_ + 8, 8); s_ += 16; \
+  lean_object* r_ = lean_alloc_string(n_ + 1, n_ + 1, c_); uint8_t* b_ = (uint8_t*)lean_string_cstr(r_); uint8_t* o_ = b_; \
+  for (;;) { uint8_t t_ = *s_++; size_t p_ = t_ >> 4; if (p_ == 15) { uint8_t x_; do { x_ = *s_++; p_ += x_; } while (x_ == 255); } __builtin_memcpy(o_, s_, p_); o_ += p_; s_ += p_; if (s_ >= e_) break; \
+    size_t g_ = s_[0] | (size_t)s_[1] << 8; s_ += 2; size_t l_ = (t_ & 15) + 4; if (l_ == 19) { uint8_t x_; do { x_ = *s_++; l_ += x_; } while (x_ == 255); } \
+    if (g_ >= l_) { __builtin_memcpy(o_, o_ - g_, l_); o_ += l_; } else for (; l_; l_--, o_++) *o_ = o_[-(ptrdiff_t)g_]; } \
+  *o_ = 0; r_; })"]
+private opaque unpackPrim (b : @& ByteArray) : String
+/-- The text that `packText` packed. -/
+@[noinline] def unpackText (b : @& ByteArray) : String := unpackPrim b
+@[extern c inline "({ size_t n_ = lean_sarray_size(#1); (uint8_t)(n_ == lean_sarray_size(#2) && !__builtin_memcmp(lean_sarray_cptr(#1), lean_sarray_cptr(#2), n_)); })"]
+private opaque samePackedPrim (a b : @& ByteArray) : Bool
+@[noinline] def samePacked (a b : @& ByteArray) : Bool := samePackedPrim a b
+
 end LeanPython.VM

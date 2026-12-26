@@ -76,6 +76,27 @@ What is left in the C API, by what one call takes: `iter(e.attrib)` 10 times CPy
 
 Found on the way, not touched: a class whose `__new__` in Python was deleted says `B() takes no arguments`, CPython `object.__new__() takes exactly one argument (the type to instantiate)` (its slot stays the one of a class with `__new__`); `PySequence_Contains` gives 1 where a slot answers another number above 0, CPython gives that number.
 
+## The fourth lot of the speed session (26 December): memory of compiled code
+
+Odoo's server (`tests/odoo/drive.sh`, all pages), resident MB, side by side:
+
+| | before | now | CPython |
+| --- | --- | --- | --- |
+| ready | 384 | 331 | 191 |
+| after all pages, code from the cache | 560 | 493 | 306 (older run) |
+| after all pages, empty cache at the start | 602 | 492 | |
+
+Living blocks 436 → about 365 MB, compiled code 187 → about 133. Packing the sources took 0.2 s at each start and 1 s at the first one; now the cache keeps them packed: ready after 12.0 s of processor with an empty cache (13.2 before the lot, 14.1 with it), and with a full one 5.9 and 5.5 s (5.4 and 5.95; 6.3 and 6.4). It takes 4 MB more, and the cache 63 MB in place of 50.
+The 64 programs, instructions, without the profile: 0.997 on the mean, at most 1.009 (`pickle._dumps`), least 0.970 (`json.loads`). The code object, its bytecode and what `marshal` writes are the same (686 modules of the library).
+
+- `Origin.source`: the source of a code object, which only bytecode, `marshal` and comparisons read, is packed (LZ77 in C, `packText` in `Fast.lean`) after the first 4 MB: 38 → 16 MB. Not dropped, though the file has it: a file may have changed.
+- What waits to be decoded kept the texts and constants of its module too, two fifths of the bytes (`Tree.decode`): 40.6 → 24.7 MB.
+- One `Nm` for all occurrences of a name (`shareNm`), not only one text: 560,000 → 248,000 nodes.
+- Code that was just compiled is read again from the bytes written for the cache (`Tree.again`). Nothing changes when nothing is written: `-B`, no cache, a source that warns.
+- `census.py` says which texts are held several times: rows of the database, names of files; nothing to win there.
+
+What is left there: the tree of the functions that ran (19 MB), the bytes that wait (25), `CodeInfo` and its lists (19). Then come dicts and instances, 87 MB: see "Memory", 4 and 5.
+
 ## In order
 
 | | Subject | Expected gain | Work | Risk |
@@ -85,7 +106,7 @@ Found on the way, not touched: a class whose `__new__` in Python was deleted say
 | 3 | Records: `C(…)` with `__slots__`, `__new__`, `__init__` | 3 to 5 % of Odoo | medium | low |
 | 4 | Table of the MRO keeps the value | 4 to 5 % of Odoo | medium | medium |
 | 5 | ~~Frames used again~~ | done (pull request 3): simple calls, attributes and `len` 0.69 times the instructions, −0.02 on the mean of the 64 programs on Linux | | |
-| 6 | Source text not kept (names are shared since pull request 3) | −38 MB | medium | low |
+| 6 | ~~Source text, names, bytes that wait~~ | done (fourth lot): Odoo's server 560 → 493 MB | | |
 | 7 | ~~`re.compile`: nodes at the first search~~ | done: 0.85; the rest is Python code (section 7) | | |
 | 8 | Small iterators (`filter`, `map`, `combinations` begun), `struct`, sets in one step of C | 1.5 to 3 times on each | small, one by one | low |
 | 9 | Generators | at most their share of Odoo, 4 to 5 % | medium | medium |
@@ -181,8 +202,8 @@ Beside them: 75 MB of room in the pages of mimalloc (it follows the living block
 Compiled code: 64 lists of codes, one for each decoded body, of which 45 never filled; 40 bytes of modules not decoded to the end; 38 source texts; 26 trees; 45 names and short texts, of which 35 are there already; 12 nodes of names (481,000, of which 134,000 differ).
 
 1. **Each body keeps only the codes that it refers to**, not the list of its whole module (`Tree.decode`, `codeAt`): −64 MB on a server that was restarted, −42 when everything has just been compiled. No change of speed. First thing to do.
-2. **Names and short texts shared by all code** when it is decoded: −40 MB. Two equal names then have the same address, so comparisons are faster; decoding a little slower.
-3. **Source text not kept**: read again from the file when a traceback or `inspect` asks, and checked by its hash: −38 MB. A file that has changed since: CPython reads it all the same.
+2. **Names and short texts shared by all code** when it is decoded: done, the texts in pull request 3, their nodes in the fourth lot.
+3. **Source text**: packed, 38 → 16 MB (fourth lot).
 4. **Instances with keys that belong to the class**, an array of values instead of a dict: −30 to −35 MB and faster to make and read. Large: attributes, `__dict__`, collector, C API.
 5. **Dicts with keys and values in one array**, no object for each entry: −20 MB, and −13 for the nodes of keys (nearly free after 2).
 6. **Views of sleeping objects given back sooner**: done in `a0f324c`. `sweepSleepers` goes through the table of these views, not through the heap, at each full collection, at another one when a quarter of them are new, and when there are twice as many as were left the last time (20,000 at least); the table gets smaller, and free memory goes back to the system. What it brought to Odoo's server was not measured again.
