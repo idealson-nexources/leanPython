@@ -1517,9 +1517,9 @@ def unbindC (p : USize) : BaseIO Unit := do
   dropWord w
 
 /-- CPython's `_PyRuntime`: code compiled with its internal headers finds constant objects there (`_Py_ID`, `_Py_STR`, `_PyLong_GetZero`…). No prefix can
-stand before them: they have the address of their value nowhere. 0 on macOS, where the offsets were not measured and the symbol is not there. -/
-@[extern c inline "({\n%:ifdef __APPLE__\n(size_t)0;\n%:else\n extern char _PyRuntime[]; (size_t)_PyRuntime;\n%:endif\n})"] opaque runtimeP (u : Unit) : USize
-@[extern c inline "({\n%:ifdef __APPLE__\n(uint8_t)0;\n%:else\n extern char _PyRuntime[]; (uint8_t)__builtin_expect((size_t)#1 - (size_t)_PyRuntime < #2, 0);\n%:endif\n})"] private opaque inRuntimePrim (p size : USize) : Bool
+stand before them: they have the address of their value nowhere. -/
+@[extern c inline "({ extern char _PyRuntime[]; (size_t)_PyRuntime; })"] opaque runtimeP (u : Unit) : USize
+@[extern c inline "({ extern char _PyRuntime[]; (uint8_t)__builtin_expect((size_t)#1 - (size_t)_PyRuntime < #2, 0); })"] private opaque inRuntimePrim (p size : USize) : Bool
 @[inline] def inRuntime (p : USize) : Bool := inRuntimePrim p rtSize
 /-- Value of one of these objects, read each time. -/
 @[noinline] private def runtimeValue (p ty : USize) : BaseIO Value := do
@@ -2877,7 +2877,6 @@ initialize flagsHook.set writeFlags
 
 /-- `_PyRuntime.preconfig`: ten integers, in the order of `preTable`. -/
 def writePre (t : CfgTable) : BaseIO Unit := do
-  if Ffi.isMac then return
   for ((k, _), i) in t.zipIdx do poke32 (runtimeP () + Off.rt.preconfig + 4 * i.toUSize) (Ffi.usz (t.int k)).toUInt32
 
 /-- Fill `_PyRuntime` as CPython does at its start: its constant objects, its settings, and the empty name that the parser gives for an expression that it does not need. -/
@@ -3015,7 +3014,7 @@ def start : M Unit := do
     poke8 (low + i.toUSize) (if a then c.toLower.toNat.toUInt8 else i.toUInt8)
     poke8 (up + i.toUSize) (if a then c.toUpper.toNat.toUInt8 else i.toUInt8)
     if a then poke8 (space + i.toUSize) (if (9 ≤ i && i ≤ 13) || (28 ≤ i && i ≤ 32) then 1 else 0)
-  if !Ffi.isMac then fillRuntime
+  fillRuntime
   for h in ← startHooks.get do h
 
 underscored coreNames "_Py_Dealloc"
