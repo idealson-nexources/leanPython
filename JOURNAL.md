@@ -154,6 +154,8 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   spread over names, the passage between blocks and values, and what is released.
 - **A lock given back woke all threads that waited for any lock**, the main one in `join` too, which then asked for the turn: 20,000 `with lock: os.write(...)` in one thread took 0.19 s, now 0.03 (CPython 0.01).
   Each release wakes one thread, that waits for this lock (`gilPrim`, operations 4, 5 and 13); one that gives up passes it on. `tests/conformance/lock_wakeups.py`.
+- **The headers and the Makefile come back when something cleans the caches** (`~/.cache/leanpython/3.12-…`): files taken away with their directories left made `sysconfig` name files that are not there, and no extension
+  compiled any more. `_dev` looks at three of them now, not at the directory. `tests/conformance/sysconfig_cleaned.py`.
 
 ## Decisions that still hold
 
