@@ -1,0 +1,11 @@
+dict [(4536, 2454), (4276, 2166), (4103, 2135), (4049, 1884)]
+OrderedDict [(4034, 1902), (4598, 2378), (4433, 2169), (4892, 2638)]
+defaultdict [(4760, 2826), (4380, 2314), (4281, 2169), (4189, 2122)]
+1 CacheInfo(hits=519, misses=2481, maxsize=1, currsize=1)
+2 CacheInfo(hits=886, misses=2114, maxsize=2, currsize=2)
+3 CacheInfo(hits=1161, misses=1839, maxsize=3, currsize=3)
+10 CacheInfo(hits=1999, misses=1001, maxsize=10, currsize=10)
+50 CacheInfo(hits=2690, misses=310, maxsize=50, currsize=50)
+True bytearray(b'') 200
+pop from empty bytearray
+Existing exports of data: object cannot be re-sized

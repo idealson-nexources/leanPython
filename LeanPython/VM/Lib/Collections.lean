@@ -399,19 +399,18 @@ def initDicts : BaseIO Unit := do
     let e ← readAt d.entries i
     if let some (_, x) := edge d then if x.h == e.h && x.k.is e.k then return .none
     if toEnd then modDict r fun d => (d.eraseAt i).push e.h e.k e.v
-    else
-      modDict r fun d =>
-        let rest := d.eraseAt i
-        rest.entries.foldl (fun n x => match x.k with | .unbound => n | _ => n.push x.h x.k x.v) ({ Dict.empty.push e.h e.k e.v with slots := d.slots.set! 0 (.int (odState d / 2 ^ 32 + 1)), guard := d.guard })
+    else modDict r fun d =>
+      let slots := d.slots.set! 0 (.int (odState d / 2 ^ 32 + 1))
+      { d.toFront i with slots }
     return .none
   regS odictT "popitem" "last=" fun v a => do
     let r ← dOf v
     let last ← optBool a[0]! true
     let d ← rdDict r
     if d.live == 0 then keyError (.str "dictionary is empty")
-    let e := if last then (prevEntry d 0).map (·.2) else (nextEntry d 0).map (·.2)
-    let some e := e | return .none
-        return .tuple #[e.k, (← dictDel r e.k).getD e.v]
+    let some (i, e) := if last then prevEntry d 0 else nextEntry d 0 | return .none
+    modDict r fun d => if last then d.dropLast (d.entries.size - 1 - i) else d.dropFirst i
+    return .tuple #[e.k, e.v]
   regS odictT "__delitem__" "key, /" fun v a => do
     if (← dictDel (← dOf v) a[0]!).isNone then keyError a[0]!
     return .none

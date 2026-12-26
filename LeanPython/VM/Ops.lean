@@ -660,23 +660,9 @@ initialize getitemHook : Cell (Value → Value → M Value) ← mkCell fun _ _ =
 initialize lineHook : Cell (Value → U → M Value) ← mkCell fun _ _ => pure .unbound
 initialize hashHook : Cell (Value → M UInt64) ← mkCell fun _ => pure 0
 
-def nextEntry (d : Dict) (i : Nat) : Option (Nat × Entry) :=
-  if h : i < d.entries.size then
-    match d.entries[i].k with
-    | .unbound => nextEntry d (i + 1)
-    | _ => some (i, d.entries[i])
-  else none
-termination_by d.entries.size - i
-
+def nextEntry (d : Dict) (i : Nat) : Option (Nat × Entry) := d.first i
 /-- Like `nextEntry` from the end; `i` counts the entries already passed. -/
-def prevEntry (d : Dict) (i : Nat) : Option (Nat × Entry) :=
-  if _h : i < d.entries.size then
-    let e := d.entries[d.entries.size - 1 - i]!
-    match e.k with
-    | .unbound => prevEntry d (i + 1)
-    | _ => some (i, e)
-  else none
-termination_by d.entries.size - i
+def prevEntry (d : Dict) (i : Nat) : Option (Nat × Entry) := d.last i
 
 def nextElem (s : PSet) (i : Nat) : Option (Nat × Value) :=
   if h : i < s.tab.size then
