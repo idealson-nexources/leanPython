@@ -166,6 +166,8 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **`import pandas` or `numpy.array(True)` ended the interpreter now and then** (signal 11: 26 times of 40 with one directory of packages, never with another), in versions since 82c36f9 at least and probably long before.
   Whether a block sleeps stands in a word before it (`asleep`), and types that C code made have no words of ours there: what was read was the end of the neighbour in memory. With the bit 61 in it, the type of numpy's
   `BoolDType` was taken for asleep and got a second, empty block. A type never sleeps; `asleep` asks now. Found by the session of the packages. `tests/capi/before`.
+- **Pull request 6, from a Mac**: a type that could not be made was freed before its `mro`, which holds the type itself. Seen on Linux too with `tests/guard.c` (new: a freed C block of the size of a type
+  is closed): `test_faults.py` stops 3 times of 3 without the correction, 0 of 3 with it; the other 53 modules of `tests/capi` touch no such block.
 
 ## Decisions that still hold
 
