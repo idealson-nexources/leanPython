@@ -609,19 +609,18 @@ initialize grew : Cell (USize × USize) ← mkCell (0, 0)
 private def forgetGrew : BaseIO Unit := do
   freePrim (← grew.get).1
   grew.set (0, 0)
-/-- Where to look for `x` first. Addresses follow each other at a regular distance: the highest bits of the product scatter them best. They come first, and the others above
-them: a table may have more than 2^32 places. Never may the lowest bits of the product be part of a place: they are the same for all addresses, and a search would go from
-place to place through the table (`(h >>> 40) ||| (h <<< 24)` did that beyond 2^24 places: a collection with 17 million objects had no end). -/
-@[inline] def scatter (x : USize) : USize :=
+/-- Where to look for `x` first in a table of `mask + 1` places. Addresses follow each other at a regular distance: the high bits of the product scatter them best, and all bits of a
+place must come from them. The low ones are the same for all addresses: with 24 good bits for a table of 2^25 places, a collection with 17 million objects had no end. -/
+@[inline] def scatter (mask x : USize) : USize :=
   let h := x * 0x9E3779B97F4A7C15
-  h ^^^ (h >>> 32)
+  if mask ≤ 0xFFFFFF then h >>> 40 else if mask ≤ 0xFFFFFFFF then h >>> 32 else h >>> 16
 /-- Place of an address in a table of pairs [address, word], whose number of places is a power of 2: where it is, or the free place where it belongs. -/
 @[inline] private partial def slotOf (tab mask c : USize) : BaseIO USize := do
   let rec go (i : USize) : BaseIO USize := do
     let q := tab + 16 * (i &&& mask)
     let x ← rd q
     if x == c || x == 0 then return q else go (i + 1)
-  go (scatter c)
+  go (scatter mask c)
 private partial def powerFrom (n p : USize) : USize := if p < n then powerFrom n (2 * p) else p
 /-- A set of words other than 0, for walks through the whole heap: 16 bytes for each at the most, none of them in the heap. A hash set of Lean takes four times that, and
 its table is one object, which must find its place. The table (0: there was no memory), its number of places, a power of 2, and how many words there are. -/
@@ -637,7 +636,7 @@ structure Keys where
     let q := tab + 8 * (i &&& (size - 1))
     let x ← rd q
     if x == k || x == 0 then return q else go (i + 1)
-  go (scatter k)
+  go (scatter (size - 1) k)
 @[noinline] def Keys.has (s : Keys) (k : USize) : BaseIO Bool := do
   let (tab, size, _) ← s.words.get
   if tab == 0 then return false
@@ -689,7 +688,7 @@ private def emptyPairs : BaseIO (Cell USize) := do
     else if w == x then
       if (← rd (q + 8)) == y then return q else go (i + 1)
     else go (i + 1)
-  go (scatter (x + y * 0xD6E8FEB86659FD93))
+  go (scatter mask (x + y * 0xD6E8FEB86659FD93))
 @[inline] private def hasPair (s x y : USize) : BaseIO Bool := return (← rd (← pairAt s x y)) != 0
 /-- Call `f` with each pair. -/
 @[inline] private partial def eachPair (s : USize) (f : USize → USize → BaseIO Unit) : BaseIO Unit := do

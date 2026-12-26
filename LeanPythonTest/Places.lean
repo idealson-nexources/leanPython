@@ -8,12 +8,12 @@ set_option autoImplicit false
 namespace LeanPythonTest.Places
 open LeanPython.VM
 
-/-- Is the bit `b` of the place set for a quarter to three quarters of 4096 addresses at this distance? -/
-def spread (step b : Nat) : Bool :=
-  let n := (List.range 4096).countP fun i => ((Gc.scatter (0x20000000000 + i * step).toUSize).toNat >>> b) % 2 == 1
+/-- In a table of 2^`k` places, is the bit `b` of the place set for a quarter to three quarters of 4096 addresses at this distance? -/
+def spread (k step b : Nat) : Bool :=
+  let mask : USize := (2 ^ k - 1).toUSize
+  let n := (List.range 4096).countP fun i => ((Gc.scatter mask (0x20000000000 + i * step).toUSize &&& mask).toNat >>> b) % 2 == 1
   1024 ≤ n && n ≤ 3072
 
--- tables of up to 2^32 places
-#guard [16, 32, 48, 64, 96, 4096].all fun step => (List.range 32).all (spread step ·)
+#guard [10, 24, 25, 32, 33, 40].all fun k => [16, 32, 48, 64, 96, 4096].all fun step => (List.range k).all (spread k step ·)
 
 end LeanPythonTest.Places
