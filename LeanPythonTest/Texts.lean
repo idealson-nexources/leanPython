@@ -29,6 +29,11 @@ def pieces : List String := ["", "a", "x", "é", "日", "\x00", "éé", "日日�
   textBegins s p a b == Ref.begins s p i j && textEnds s p a b == Ref.ends s p i j && Ref.offer s (Ref.rfind s p i j) == textLast s p a b
 #guard textBegins "abc" "" 2 1 == false && textEnds "abc" "" 2 1 == false
 
+/-- A long `p` beside texts that differ from it by one character, at each place. -/
+def long : String := "abcdéfgh日ijklmnopqrstuvwxyz"
+def almost : List String := (List.range long.length).map fun i => String.ofList (long.toList.set i '!')
+#guard almost.all fun t => [t ++ long, long ++ t, t ++ t, t].all fun s => let n := s.length; let e := s.utf8ByteSize.toUSize
+  textBegins s long 0 e == Ref.begins s long 0 n && textEnds s long 0 e == Ref.ends s long 0 n && textLast s long 0 e == Ref.offer s (Ref.rfind s long 0 n)
 /-- The functions that keep something between two calls, each asked more than once; the last text is long enough for a table. -/
 def askedTwice : IO Unit := do
   let long := String.ofList ((List.range 700).map fun i => #['a', 'é', '日', '😀', 'b'][(i * i + i / 9) % 5]!)
@@ -50,6 +55,9 @@ def askedTwice : IO Unit := do
           unless p.isEmpty do same "count" ((← countIn s p i j).1 == Ref.occurrences s p i (min j s.length))
           same "begins, ends" (textBegins s p f.1 t.1 == Ref.begins s p i j && textEnds s p f.1 t.1 == Ref.ends s p i j)
 #eval askedTwice
+#eval show IO Unit from do
+  for t in almost do for s in [t ++ long, long ++ t, t ++ t, t] do for r in [false, true] do
+    unless (← strFind s long 0 s.length r) == (if r then Ref.rfind else Ref.find) s long 0 s.length do throw (IO.userError "a long text")
 
 /-- `split` puts texts in values. -/
 def textsOf (a : Array Value) : List String := a.toList.map fun | .str s => s | _ => "not a text"

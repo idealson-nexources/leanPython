@@ -28,6 +28,8 @@ M=[ # name, file, function in C, old text, new text, what is wrong then
 ('textLast b',F,'textLastPrim','#4 - m_ + 1','#4 - m_','the last place is left out'),
 ('textLast c',F,'textLastPrim','s_[i_ + m_ - 2]','s_[i_ + m_ - 1]','wrong last byte'),
 ('textLast d',F,'textLastPrim','p_, m_) == 0','p_, m_ > 16 ? 16 : m_) == 0','only 16 bytes compared'),
+('textEnds c',F,'endsPrim','lean_string_size(#2) - 1) == 0','(lean_string_size(#2) - 1 > 8 ? 8 : lean_string_size(#2) - 1)) == 0','only 8 bytes compared'),
+('memmem c',T,'strmem','lean_string_size(#2) - 1)','(lean_string_size(#2) - 1 > 16 ? 16 : lean_string_size(#2) - 1))','only 16 bytes compared'),
 ('memmem a',T,'strmem','#4 - #3','lean_string_size(#1) - 1 - #3','goes past hi'),
 ('memmem b',T,'strmem','LP_MEMMEM(a_ + #3, #4 - #3','LP_MEMMEM(a_, #4','begins before lo'),
 ]
@@ -41,7 +43,9 @@ for name,f,pr,old,new,why in M:
     r=subprocess.run('lake build LeanPythonTest.Texts',shell=True,cwd=W,capture_output=True,text=True,timeout=1500)
     o=r.stdout+r.stderr
     # a failure elsewhere, a C that does not compile for example, says nothing
-    e=sorted(set(re.findall(r'error: LeanPythonTest/Texts\.lean:(\d+)',o)),key=int); missed+=not e
-    print(f"{name:14}| {why:38}| {'refuted at line '+', '.join(e) if e else 'NOT REFUTED'} | {time.time()-t:.0f} s",flush=True)
+    e=sorted(set(re.findall(r'error: LeanPythonTest/Texts\.lean:(\d+)',o)),key=int)
+    # the wrong C may also end the process
+    crash=re.search(r'Building LeanPythonTest\.Texts\b(?:.|\n)*?exited with code (1[3-9]\d)',o); missed+=not (e or crash)
+    print(f"{name:14}| {why:38}| {'refuted at line '+', '.join(e) if e else f'refuted: crash, code {crash[1]}' if crash else 'NOT REFUTED'} | {time.time()-t:.0f} s",flush=True)
     open(W+f,'w').write(s)
 sys.exit(missed)
