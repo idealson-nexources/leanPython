@@ -115,8 +115,8 @@ def done (c : Cell DCtx) (r : Num × UInt32) : M Value := do
   addStatus c r.2
   mkDec r.1
 
-def rounds : Array (String × Rnd) := #[("ROUND_UP", .up), ("ROUND_DOWN", .down), ("ROUND_CEILING", .ceiling), ("ROUND_FLOOR", .floor),
-  ("ROUND_HALF_UP", .halfUp), ("ROUND_HALF_DOWN", .halfDown), ("ROUND_HALF_EVEN", .halfEven), ("ROUND_05UP", .r05up)]
+def rounds : Array (String × Rnd) := #[(interned "ROUND_UP", .up), (interned "ROUND_DOWN", .down), (interned "ROUND_CEILING", .ceiling), (interned "ROUND_FLOOR", .floor),
+  (interned "ROUND_HALF_UP", .halfUp), (interned "ROUND_HALF_DOWN", .halfDown), (interned "ROUND_HALF_EVEN", .halfEven), (interned "ROUND_05UP", .r05up)]
 def roundName (r : Rnd) : String := ((rounds.find? (·.2 == r)).map (·.1)).getD "?"
 def getRound (v : Value) : M Rnd := do
   if let .str s := v.prim then if let some (_, r) := rounds.find? (·.1 == s) then return r
