@@ -2160,7 +2160,7 @@ def needIdx (v : @& Value) (what : String) : M Int := do
       return n
     | none =>
       let t ← typeName v
-      typeError (what ++ " indices must be integers" ++ (if what == "string" then s!", not '{t}'" else if what == "range" then s!", not {t}" else s!" or slices, not {t}"))
+      typeError (what ++ " indices must be integers" ++ (if what == "string" then s!", not '{t}'" else s!" or slices, not {t}"))
 
 /-- `cls[item]` for classes without `__class_getitem__`. -/
 initialize aliasHook : Cell (Value → Value → M Value) ← mkCell fun a _ => pure a

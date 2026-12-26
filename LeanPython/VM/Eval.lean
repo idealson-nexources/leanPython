@@ -3180,9 +3180,9 @@ partial def findCase (fr : @& Frame) (v : Value) (cs : Array C) : M (Option Bloc
 partial def matchP (fr : @& Frame) (binds : Cell (Array (T × Value))) (p : @& P) (v : Value) : M Bool := do
   match p with
   | .wild => return true
-  | .val e => match ← eval fr e with
-    | x@.none | x@(.bool _) => if e matches .const _ then return (← v.is x) else eqv v x
-    | x => eqv v x
+  | .val p e => match ← eval fr e with
+    | x@.none | x@(.bool _) => if e matches .const _ then return (← v.is x) else setPos p; eqv v x
+    | x => setPos p; eqv v x
   | .cap t q => do
     if let some q := q then if !(← matchP fr binds q v) then return false
     binds.modify (·.push (t, v))
@@ -3194,7 +3194,8 @@ partial def matchP (fr : @& Frame) (binds : Cell (Array (T × Value))) (p : @& P
       if ← matchP fr binds q v then return true
       binds.modify (·.extract 0 n)
     return false
-  | .seq ps => do
+  | .seq p ps => do
+    setPos p
     let isSeq ← match v with
       | .tuple _ | .list _ | .range .. | .mview _ => pure true
       | _ => isSeqMap v 1
@@ -3226,13 +3227,15 @@ partial def matchP (fr : @& Frame) (binds : Cell (Array (T × Value))) (p : @& P
       let ys ← part (len - after) len
       for i in [0:after] do if !(← matchP fr binds ps[k + 1 + i]! ys[i]!) then return false
       return true
-  | .map ks ps rest => do
+  | .map p ks ps rest => do
+    setPos p
     let isD ← match v with
       | .dict _ | .mproxy _ => pure true
       | _ => isSeqMap v 2
     if !isD then return false
     if ks.size > 0 then if (← pyLen v) < ks.size then return false
     let keys ← ks.mapM (eval fr ·)
+    setPos p
     let some vals ← mapValues v keys | return false
     for h : i in [0:ps.size] do if !(← matchP fr binds ps[i] vals[i]!) then return false
     if let some t := rest then

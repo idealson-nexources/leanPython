@@ -267,25 +267,6 @@ here:    ^^^^^^^^^^^^^^^^^^^^
 
 When `__bool__` raises, a traceback marks the statement and not the name. The names of variables have no position in the tree (`E.loc`, `Code.lean`), and `evalCond` sets none: that would cost something in every loop. `f_lasti` is then the first instruction of the line that may run code. Outside of tracing, it is the call itself where CPython has moved to the last cache entry of `CALL`, once the function that runs is one of Python. Before it runs, a generator is at its `RESUME`, in CPython at its `RETURN_GENERATOR`.
 
-```python
-import sys, traceback
-class A:
-    def __eq__(self, x): raise ValueError
-def f(x):
-    match x:
-        case 1:
-            pass
-try: f(A())
-except ValueError: print(traceback.extract_tb(sys.exc_info()[2])[1].line)
-```
-
-```text
-CPython: case 1:
-here:    match x:
-```
-
-The line of a warning or an error of the comparison is that of `match`: `P.val` has no position (`matchP`, `Eval.lean`).
-
 ### 3.13 `sys.exit` while a sub-interpreter starts
 
 `sys.exit(4)` in a `sitecustomize` that runs for a new interpreter (`_xxsubinterpreters.create()`) ends the whole program in CPython, with status 4. Here `create` raises

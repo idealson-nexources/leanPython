@@ -212,14 +212,14 @@ inductive T where
   /-- A target of a statement over several lines, told to trace functions. -/
   | at_ (p : Nat) (t : T)
 inductive P where
-  | val (e : E)
+  | val (p : Nat) (e : E)
   | cls (p : Nat) (c : E) (pos : Array P) (names : Array String) (pats : Array P)
   | wild
   | cap (t : T) (p : Option P)
   | or (ps : Array P)
-  | seq (ps : Array P)
+  | seq (p : Nat) (ps : Array P)
   | star (t : Option T)
-  | map (keys : Array E) (pats : Array P) (rest : Option T)
+  | map (p : Nat) (keys : Array E) (pats : Array P) (rest : Option T)
 inductive S where
   | expr (e : E)
   | assign (ts : Array T) (e : E)

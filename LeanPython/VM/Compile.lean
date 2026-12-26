@@ -1643,9 +1643,9 @@ partial def pat (q : MatchPattern) (last : Bool := true) : CM (P × List String)
     checkComplex e
     let e' ← expr e
     match e, e' with
-    | .attribute .., _ | _, .const _ => return (.val e', [])
+    | .attribute .., _ | _, .const _ => return (.val (pk p) e', [])
     | _, _ => err "patterns may only match literals and attribute lookups" p
-  | .matchSingleton c _ => return (.val (.const (constV c)), [])
+  | .matchSingleton c p => return (.val (pk p) (.const (constV c)), [])
   | .matchAs none none p =>
     if !last then err "wildcard makes remaining patterns unreachable" p
     return (.wild, [])
@@ -1674,7 +1674,7 @@ partial def pat (q : MatchPattern) (last : Bool := true) : CM (P × List String)
   | .matchSequence ps p =>
     if (ps.filter fun x => match x with | .matchStar .. => true | _ => false).length > 1 then err "multiple starred names in sequence pattern" p
     let (out, b) ← many ps []
-    return (.seq out, b)
+    return (.seq (pk p) out, b)
   | .matchStar n p => match n with
     | some n => let (t, b) ← store n p []; return (.star (some t), b)
     | none => return (.star none, [])
@@ -1707,8 +1707,8 @@ partial def pat (q : MatchPattern) (last : Bool := true) : CM (P × List String)
       keys := keys.push e
     let (out, b) ← many ps []
     match r with
-    | some n => let (t, b) ← store n p b; return (.map keys out (some t), b)
-    | none => return (.map keys out none, b)
+    | some n => let (t, b) ← store n p b; return (.map (pk p) keys out (some t), b)
+    | none => return (.map (pk p) keys out none, b)
 
 end
 

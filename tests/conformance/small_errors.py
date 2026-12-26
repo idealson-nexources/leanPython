@@ -41,6 +41,34 @@ show("match 1:\n  case int(a, b): r = a")
 show("X = 5\nmatch 1:\n  case X(): r = 1")
 show("match 1:\n  case str() | Y(): r = 1")
 
+# the other patterns, whose tests call functions of the value
+V = '''class V:
+  A = 5
+  def __eq__(self, x): raise ValueError('eq')
+  def __len__(self): %s
+  def __getitem__(self, i): raise ValueError('item')
+  def keys(self): raise ValueError('keys')
+  def get(self, *a): raise ValueError('get')
+import collections.abc as abc
+abc.%s.register(V)
+match V():
+  case []: r = 0
+  case %s:
+    r = 1'''
+for kind, size in ("Sequence", "raise ValueError('len')"), ("Sequence", "return 2"), ("Mapping", "raise ValueError('len')"), ("Mapping", "return 2"):
+    for p in "5", "-5", "1+2j", "'a' 'b'", "None", "True", "V.A", "1 | 2", "[1, 2]", "[a, *b]", "a, b", "[*_]", "{'a': 1}", "{'a': _, **r}", "{**r}", "[_, _]":
+        show(V % (size, kind, p))
+
+# others
+show("r = bytearray(b'a').extend('ab')")
+show("r = bytearray(b'a').extend('')")
+show("r = range(5)['a']")
+show("r = range(5).index('a')")
+show("r = range(5).index(9)")
+show("r = range(5).index(True)")
+show("r = range(5).index(2.0)")
+show("r = range(5).index(2.5)")
+
 # `except*` with an exception that is in no group: the group holds a tuple
 show("try: raise ValueError(1)\nexcept* ValueError as e: r = e, e.args")
 show("try: raise KeyboardInterrupt(1)\nexcept* KeyboardInterrupt as e: r = e, e.args")

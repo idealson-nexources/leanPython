@@ -634,7 +634,6 @@ def initBytes : BaseIO Unit := do
         b.bytes
       | none => do
         let it ← iterOr a[0]! (return s!"can't extend bytearray with {← typeName a[0]!}")
-        if a[0]!.prim matches .str _ then typeError s!"expected iterable of integers; got: '{← typeName a[0]!}'"
         if a[0]! matches .range .. then if (← lengthHint a[0]! 32) > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "cannot fit 'int' into an index-sized integer"
         discard <| askLength a[0]!
         let xs ← drain it
