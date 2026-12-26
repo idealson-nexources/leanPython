@@ -269,7 +269,7 @@ def floatOp (op : BinOp) (a b : Float) : M (Option Value) := do
   | .mult => r (a * b)
   | .div => if b == 0 then zeroDiv "float division by zero" else r (a / b)
   | .floorDiv => if b == 0 then zeroDiv "float floor division by zero" else r (ffloorDiv a b)
-  | .mod => if b == 0 then zeroDiv "float modulo by zero" else r (fmodPy a b)
+  | .mod => if b == 0 then zeroDiv "float modulo" else r (fmodPy a b)
   | .pow =>
     let odd := b.abs.isFinite && fmodC b.abs 2 == 1
     if b == 0 then r 1

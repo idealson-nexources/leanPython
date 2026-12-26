@@ -378,7 +378,8 @@ def parseSpec (s tn : String) (dflt : Char) : Except String Spec := do
   | [t] => sp := { sp with ty := some t }
   | _ => throw s!"Invalid format specifier '{s}' for object of type '{tn}'"
   if let some c := sp.sep then
-    match sp.ty with
+    -- texts, which stand on the left, have a type of their own
+    match sp.ty <|> (if dflt == '<' then some 's' else none) with
     | none => pure ()
     | some t =>
       if "defgEG%F".contains t then pure ()

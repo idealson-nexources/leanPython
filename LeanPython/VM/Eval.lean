@@ -1691,7 +1691,7 @@ def matchStar (fr : Frame) (rest t : Value) : M (Value × Value) := do
     if ← isSubclassRaw x (excT "BaseExceptionGroup") then typeError "catching ExceptionGroup with except* is not allowed. Use except instead."
   if ← excMatches rest t then
     if ← isGroup rest then return (rest, .none)
-    let g ← call (excT (if ← isExc rest "Exception" then "ExceptionGroup" else "BaseExceptionGroup")) #[.str "", ← mkList #[rest]]
+    let g ← call (excT (if ← isExc rest "Exception" then "ExceptionGroup" else "BaseExceptionGroup")) #[.str "", .tuple #[rest]]
     if let .exc r := g.prim then
       -- the group is made here
       let tb ← mkObj tracebackT (.opq (← mkU ({ frame := fr, pos := ← curPos.get, next := .none } : TbData)))
@@ -2357,7 +2357,15 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
   | .cls code p bases kw => evalClass fr code p bases kw
   | .annDict items => do
     let mut d := Dict.empty
-    for (n, e) in items do d := d.setStr (.plain n) (← eval fr e)
+    for (n, e) in items do
+      let v ← match e with
+        -- `*args: *Ts`: the one item of `Ts`
+        | .star p e => do
+          let x ← eval fr e
+          setPos p
+          pure (← unpack x 1 false)[0]!
+        | e => eval fr e
+      d := d.setStr (.plain n) v
     newDict d
   | .intr p op args => do
     let a ← args.mapM (eval fr ·)
@@ -3233,8 +3241,9 @@ partial def matchP (fr : @& Frame) (binds : Cell (Array (T × Value))) (p : @& P
       for k in keys do if (← dictDel r k).isNone then keyError k
       binds.modify (·.push (t, .dict r))
     return true
-  | .cls c pos names pats => do
+  | .cls p c pos names pats => do
     let c ← eval fr c
+    setPos p
     let some attrs ← classAttrs v c pos.size names | return false
     let all := pos ++ pats
     for h : i in [0:all.size] do if !(← matchP fr binds all[i] attrs[i]!) then return false

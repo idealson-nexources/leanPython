@@ -193,6 +193,7 @@ inductive E where
   /-- `ann` evaluates to the annotations. -/
   | fn (code : Code) (defaults : Array E) (kwDefaults : Array (Option E)) (ann : Option E)
   | cls (code : Code) (p : Nat) (bases : Array E) (kw : Array (Option String × E))
+  /-- Annotations of a function; `star` for that of `*args: *Ts`. -/
   | annDict (items : Array (String × E))
   /-- Internal operation (see `Intr`). -/
   | intr (p : Nat) (op : Intr) (args : Array E)
@@ -212,7 +213,7 @@ inductive T where
   | at_ (p : Nat) (t : T)
 inductive P where
   | val (e : E)
-  | cls (c : E) (pos : Array P) (names : Array String) (pats : Array P)
+  | cls (p : Nat) (c : E) (pos : Array P) (names : Array String) (pats : Array P)
   | wild
   | cap (t : T) (p : Option P)
   | or (ps : Array P)
