@@ -184,7 +184,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **An environment for new sessions** (`leanPython`, in the owner's settings): Lean, CPython 3.12.16 in `/opt/cpython-3.12.16` and the libraries of the tests are there at the start.
 - **A shorter end for the blocks of C** (texts, tuples, lists; `shortEnd` says when a block may end this way) and small blocks from `malloc`: 7.9 % fewer instructions for `black` compiled by mypyc, less than half of what the study
   had foreseen for the first (`docs/c-api-cost.md`). Checked with `tests/freed.py`, the own tests of lxml, psycopg2, uvloop and gevent three times each, greenlet once. `test_trashcan_python_class2` is at the limit of its delay, before as after.
-- **The profile that clang reads was made again** on `6231cf9` (1,473 functions had changed since the last one).
+- **The profile that clang reads was made again** on `e9c0b31`, after the identity of objects (first on `6231cf9`: 2.35 % fewer instructions on the 64 programs).
 
 ## Decisions that still hold
 
