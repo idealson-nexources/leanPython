@@ -22,7 +22,7 @@ wtforms | wtforms==3.3.2 | pytest babel email-validator sqlalchemy | tests
 babel | babel==2.19.0 | pytest freezegun pytz tzdata setuptools jinja2 | tests
 mako | mako==1.4.3 | pytest babel lingua dogpile.cache beaker | test
 markdown-it-py | markdown-it-py==4.4.0 | pytest pytest-regressions linkify-it-py mdit-py-plugins | tests
-html5lib | html5lib==1.1 | pytest setuptools<81 mock genshi lxml | html5lib/tests
+html5lib | html5lib==1.1 | pytest pytest-expect setuptools<81 mock genshi lxml | html5lib/tests
 tornado | tornado==6.6.2 | pytest pycares pycurl twisted | tornado/test:*_test.py
 pydash | pydash==8.1.0 | pytest mock invoke | tests | -o addopts= !tests/pytest_mypy_testing/*
 arrow | arrow==1.4.0 | pytest pytest-mock pytz simplejson dateparser | tests | -o addopts=
@@ -37,7 +37,7 @@ h2 | h2==4.4.1 | pytest hypothesis | tests
 hpack | hpack==4.2.0 | pytest hypothesis | tests
 pexpect | pexpect==4.9.0 | pytest ptyprocess | tests
 prompt-toolkit | prompt-toolkit==3.0.53 | pytest | tests
-wcwidth | wcwidth==0.9.6 | pytest pytest-benchmark | tests | -o addopts=
+wcwidth | wcwidth==0.9.6 | pytest pytest-benchmark | tests | $WCWIDTH_PYTHON=1 -o addopts=
 coverage | coverage==7.18.0 | pytest flaky hypothesis pytest-xdist | tests | -o addopts= $COVERAGE_CORE=pytrace
 astroid | astroid==4.4.2 | pytest | tests | -o addopts=
 pylint | pylint==4.2.1 | pytest pytest-benchmark gitpython typing_extensions six | tests | -o addopts= --benchmark-disable

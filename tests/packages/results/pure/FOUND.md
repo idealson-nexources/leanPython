@@ -15,6 +15,8 @@ Compared test by test with CPython 3.12.16 (`tests/packages/pure.py`). Defects o
 | markdown-it-py, test_cli | 82c36f9 | `TextIOWrapper`: `read()`, `seek(0)`, `reconfigure(encoding="utf-8")` | accepted | UnsupportedOperation | told to the pilot |
 | pyflakes, test_api | 82c36f9 | `compile(b"\xff\0", "f", "exec")`, `compile(b"# coding: foo\n\0", "f", "exec")` | source code string cannot contain null bytes | the error of the decoding | told to « langage » |
 | beside it | 82c36f9 | `compile(b"\xff", "f", "exec")`: end_offset of the error | -1 | 2 | told to « langage » |
+| django, forms_tests | 82c36f9 | `json.dumps` of a subclass of `list` or `tuple` that redefines `__iter__` | what `__iter__` gives | what the list holds: `[]` for the errors of a form | told to « langage » |
+| `tests/final/subclasses.py`, beside it | 82c36f9 | `array.array`, `complex`, `b"%s" %`, `Element(…, attrib)`, `str.maketrans`, `S("a") % ()`, `x[0:1] = x` with subclasses | | | told to « langage » |
 
 Not a defect to correct: tornado asks for `gc.DEBUG_STATS` (NotImplementedError, on purpose).
 

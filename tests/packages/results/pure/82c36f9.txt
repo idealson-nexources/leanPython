@@ -1,0 +1,28 @@
+anyio==4.16.0 | 29 | 36 error, 36 failed, 3157 passed, 1531 skipped, 4 xfailed | 36 error, 47 failed, 3146 passed, 1531 skipped, 4 xfailed | 5 | 6 | 396 s
+starlette==1.11.2 | 31 | 1 exit 2, 6 failed, 1377 passed, 2 skipped, 2 xfailed | 2 crash -11, 1 exit 2, 67 failed, 1314 passed, 2 skipped, 2 xfailed | 63 | 0 | 125 s
+black==26.12.0 | 15 | 10 failed, 740 passed, 3 skipped | 11 failed, 739 passed, 3 skipped | 1 | 0 | 748 s
+tenacity==9.2.1 | 6 | 184 passed, 1 skipped | 184 passed, 1 skipped | 0 | 0 | 13 s
+blinker==1.9.0 | 3 | 25 passed | 25 passed | 0 | 0 | 7 s
+wtforms==3.3.2 | 56 | 2 failed, 560 passed | 2 failed, 560 passed | 0 | 0 | 32 s
+babel==2.19.0 | 44 | 1 exit 2, 8127 passed, 1 skipped, 2 xfailed | 1 exit 2, 8127 passed, 1 skipped, 2 xfailed | 0 | 0 | 70 s
+mako==1.4.3 | 24 | 615 passed | 615 passed | 0 | 0 | 26 s
+markdown-it-py==4.4.0 | 24 | 1499 passed, 2 skipped | 2 failed, 1497 passed, 2 skipped | 2 | 0 | 39 s
+tornado==6.6.2 | 36 | 630 failed, 866 passed, 167 skipped | 633 failed, 863 passed, 167 skipped | 3 | 0 | 72 s
+pydash==8.1.0 | 10 | 1915 passed | 1915 passed | 0 | 0 | 14 s
+arrow==1.4.0 | 7 | 1865 passed | 1865 passed | 0 | 0 | 21 s
+pycparser==3.12 | 8 | 451 passed | 451 passed | 0 | 0 | 11 s
+dnspython==2.9.2 | 60 | 1628 passed, 139 skipped | 1628 passed, 139 skipped | 0 | 0 | 52 s
+paramiko==5.1.0 | 16 | 4 failed, 413 passed, 17 skipped | 12 failed, 405 passed, 17 skipped | 0 | 8 | 237 s
+typeguard==4.7.0 | 12 | 2 failed, 632 passed, 14 skipped, 9 xfailed | 2 failed, 632 passed, 14 skipped, 9 xfailed | 0 | 0 | 15 s
+asgiref==3.14.0 | 13 | 1 failed, 137 passed, 11 skipped, 1 xfailed | 1 failed, 137 passed, 11 skipped, 1 xfailed | 0 | 0 | 19 s
+httpcore==1.0.9 | 17 | 214 passed, 6 xpassed | 214 passed, 1 xfailed, 5 xpassed | 1 | 0 | 29 s
+h2==4.4.1 | 25 | 10 failed, 1652 passed | 10 failed, 1652 passed | 0 | 0 | 43 s
+hpack==4.2.0 | 5 | 88 passed | 88 passed | 0 | 0 | 25 s
+pexpect==4.9.0 | 32 | 15 failed, 242 passed | 4 failed, 253 passed | 0 | 13 | 360 s
+prompt-toolkit==3.0.53 | 21 | 156 passed | 156 passed | 0 | 0 | 52 s
+astroid==4.4.2 | 64 | 4 error, 10 failed, 2720 passed, 170 skipped, 15 xfailed | 4 error, 5 failed, 2725 passed, 170 skipped, 15 xfailed | 5 | 0 | 117 s
+pycodestyle==2.15.0 | 11 | 8 exit 2, 14 passed | 8 exit 2, 14 passed | 0 | 0 | 9 s
+pyflakes==4.1.0 | 13 | 766 passed, 30 skipped | 1 failed, 765 passed, 30 skipped | 1 | 0 | 12 s
+isort==9.0.2 | 32 | 1 exit 2, 5 failed, 663 passed, 1 skipped | 1 exit 2, 5 failed, 663 passed, 1 skipped | 0 | 0 | 52 s
+django==6.1.4 | 208 | 19 error, 15 failed, 18211 passed, 1525 skipped, 8 xfailed, 1 xpassed | 19 error, 16 failed, 18210 passed, 1525 skipped, 8 xfailed, 1 xpassed | 1 | 0 | 918 s
+tqdm==4.70.2 | 20 | 189 passed, 8 skipped | 1 failed, 189 passed, 7 skipped | 2 | 0 | 306 s
