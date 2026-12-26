@@ -29,6 +29,10 @@ Compared test by test with CPython 3.12.16 (`tests/packages/pure.py`). Defects o
 | pylint, test_self | b780162 | the order in which a collection finishes the objects of a cycle: a file in it (`tests/final/finalizers.py`) | what was written is there | lost, 0 bytes | told to the pilot |
 | pylint, test_functional | b780162 | the warning for `'\8'` | invalid escape sequence | invalid octal escape sequence | told to « langage » |
 
+pylint, the 26 others: 11 are the names in the folder of the library (ours has `_dev`, `_repl`… and no `msilib`, `test`); 14 fail with the CPython used here because it runs
+from the folder where it was built: astroid opens no extension (`math`…) outside the standard library, seen with `--unsafe-load-any-extension=y`, checked on `math.nan` only
+(probably the 5 of astroid too); 1, test_worker_initialize_reregisters_custom_plugins, was not looked into.
+
 sqlalchemy: 46 tests more failed at first and pass alone; files that run at once share a database of sqlite there. coverage: 30 tests fail with CPython and pass here,
 the cause was not looked for.
 
