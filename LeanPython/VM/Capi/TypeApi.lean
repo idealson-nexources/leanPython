@@ -447,8 +447,10 @@ def slotsAbove (b p visit arg : USize) : BaseIO USize := do
 def objectMethod (name : String) (args : Array Value) : M Value := do
   let some f ← lookupMro objectT name | badCall
   callKw f args #[]
-@[export PyObject_GenericGetAttr] def genericGetAttr (p name : USize) : BaseIO USize := obj do
-  objectMethod "__getattribute__" #[← fromC p, ← fromC name]
+@[export PyObject_GenericGetAttr] def genericGetAttr (p name : USize) : BaseIO USize := do
+  let r ← directGet p name true
+  if r != noWay then return r
+  obj do objectMethod "__getattribute__" #[← fromC p, ← fromC name]
 @[export PyObject_GenericSetAttr] def genericSetAttr (p name v : USize) : BaseIO USize := int0 do
   let (o, n) := (← fromC p, ← fromC name)
   -- `object.__setattr__` refuses a class, not this function, which the `tp_setattro` of a metaclass may call
@@ -782,14 +784,9 @@ def freeFunction (v : Value) (p : USize) : BaseIO Unit := do
   | .bi .. | .desc .. => decRef? (← peek (p + 24))
   | _ => pure ()
 initialize
-  let old ← moreFill.get
-  moreFill.set fun v pay p => do
-    old v pay p
+  moreFill.also 1 fun v _ p => do
     ignoring "Exception ignored in the block of: " v (fillFunction v p)
-  let old ← moreFree.get
-  moreFree.set fun v p => do
-    old v p
-    freeFunction v p
+  moreFree.also 1 freeFunction
 
 -- ============================================================
 -- Calls

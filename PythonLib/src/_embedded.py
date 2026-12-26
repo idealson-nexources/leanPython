@@ -86,7 +86,10 @@ def _fix(name, module):
             return
     if not isinstance(path, str):
         if name in sys.builtin_module_names:
-            _boot._init_module_attrs(_boot._spec_from_module(module, _boot.BuiltinImporter), module)
+            spec = _boot._spec_from_module(module, _boot.BuiltinImporter)
+            # `_decimal` calls itself `decimal`; see `setup`
+            spec.name = name
+            _boot._init_module_attrs(spec, module)
         return
     loader = _ext.SourceFileLoader(name, path)
     if name in ("__main__", "__mp_main__"):
@@ -176,6 +179,8 @@ def setup(boot, ext, old, root):
     imp.is_frozen = ("_frozen_importlib", "_frozen_importlib_external").__contains__
     boot._install(sys, imp)
     boot._imp = _imp
+    if "_decimal" in sys.modules:
+        sys.modules["_decimal"].__spec__.name = "_decimal"
     boot._install_external_importers()
     _keep_trees(ext)
     _load_embedded(ext)

@@ -168,7 +168,10 @@ structure St where
   fill : Nat := 0
   depth : Nat := 0
   inv : Bool := false
-  memo : Std.HashMap (Nat × Nat) (Option (Node × Nat)) := {}
+  /-- How deep CPython's parser would be, at most, if it ran again the rule that is running: what it keeps (`kept`) is not run twice. -/
+  again : Nat := 0
+  /-- For each rule and place: what was found, and how many functions run at once when CPython asks again. -/
+  memo : Std.HashMap (Nat × Nat) (Option (Node × Nat) × Nat) := {}
 
 /-- Why a run stopped: an error, or a failure inside an f-string at a position. -/
 inductive Stop where
@@ -297,8 +300,21 @@ def raise (act : String) (vars : Array (Char × Node)) : R Unit := do
     bad msg ⟨p.l, p.ec - 1, p.el, colZero⟩
   | _ => return
 
+/-- One more function of CPython's parser is running. It has one for each rule, two for those of `leftRec`, one for a repetition, one more for what
+follows the first item of a list with separators, and one for a group that is more than one item. -/
+@[inline] def deeper {α : Type} (x : R α) : R α := do
+  let d := (← get).depth
+  if d ≥ most then throw (.err Parse.tooDeep)
+  modify fun s => { s with depth := d + 1, again := max s.again (d + 1) }
+  let r ← x
+  modify fun s => { s with depth := d }
+  return r
+
 /-- Rules whose matches extend themselves on the left. -/
 def leftRec : List String := ["bitwise_or", "bitwise_xor", "bitwise_and", "shift_expr", "sum", "term", "primary", "t_primary", "dotted_name", "attr"]
+
+/-- The rules whose results CPython's parser keeps, with those of `leftRec`. All are kept here: those that it would run again count for `most`. -/
+def kept : List String := ["simple_stmt", "block", "closed_pattern", "star_pattern", "type_param", "expression", "star_expression", "disjunction", "conjunction", "inversion", "factor", "await_primary", "strings", "arguments", "star_target", "target_with_star_atom", "del_target"]
 
 mutual
 
@@ -320,27 +336,27 @@ partial def item (i : It) : R (Option Node) := do
     match s, t with
     | "NAME", .name _ => hit "Name"
     | "NUMBER", .num _ | "STRING", .str .. | "STRING", .bytes _ => hit "Constant"
-    | "FSTRING_START", .fstr ps => fcheck ps; hit "JoinedStr"
+    | "FSTRING_START", .fstr ps => fcheck ps (← get).depth; hit "JoinedStr"
     | "TYPE_COMMENT", .tc _ | "NEWLINE", .newline | "INDENT", .indent | "DEDENT", .dedent | "ENDMARKER", .eof => hit ""
     | "SOFT_KEYWORD", .name n => if n == "match" || n == "case" || n == "_" || n == "type" then hit "" else return none
     | _, _ => return none
   | .rule i => rule i
-  | .grp alts => runAlts "" alts
+  | .grp alts => if alts.size > 1 || alts.any (·.1.size > 1) then deeper (runAlts "" alts) else runAlts "" alts
   | .opt i => match ← item i with
     | some n => return some n
     | none =>
       modify fun s => { s with mark := m }
       return some (.mk "" m m #[])
-  | .many lo sep x =>
+  | .many lo sep x => deeper do
     let mut ns := #[]
     repeat do
       let m := (← get).mark
       if !ns.isEmpty then
         if let some s := sep then
-          if (← item s).isNone then
+          if (← deeper (item s)).isNone then
             modify fun s => { s with mark := m }
             break
-      match ← item x with
+      match ← (if sep.isSome && !ns.isEmpty then deeper (item x) else item x) with
       | some n =>
         ns := ns.push n
         if (← get).mark == m then break
@@ -402,23 +418,26 @@ where
 
 partial def rule (i : Nat) : R (Option Node) := do
   let m := (← get).mark
-  if let some r := (← get).memo[(i, m)]? then
+  let d := (← get).depth
+  if d ≥ most then throw (.err Parse.tooDeep)
+  let env ← read
+  let nm := env.rules.names[i]!
+  if let some (r, h) := (← get).memo[(i, m)]? then
+    if d + h > most then throw (.err Parse.tooDeep)
+    modify fun s => { s with again := max s.again (d + h) }
     match r with
     | some (n, e) => modify fun s => { s with mark := e }; return some n
     | none => return none
-  let env ← read
-  let nm := env.rules.names[i]!
-  let d := (← get).depth
-  if d > most then throw (.err ⟨"MemoryError: Parser stack overflowed - Python source too complex to parse", {}, 0⟩)
-  modify fun s => { s with depth := d + 1 }
+  let again := (← get).again
+  modify fun s => { s with depth := d + 1, again := d + 1 }
   let inv := (← get).inv
   if nm == "expression_without_invalid" then modify ({ · with inv := false })
   let r ← if leftRec.contains nm then do
       -- grow the match from a failing seed
       let mut best : Option (Node × Nat) := none
       repeat do
-        modify fun s => { s with memo := s.memo.insert (i, m) best, mark := m }
-        match ← runAlts nm env.rules.alts[i]! with
+        modify fun s => { s with memo := s.memo.insert (i, m) (best, 1), mark := m }
+        match ← deeper (runAlts nm env.rules.alts[i]!) with
         | some n =>
           let e := (← get).mark
           if best.any fun (_, b) => e ≤ b then break
@@ -427,12 +446,15 @@ partial def rule (i : Nat) : R (Option Node) := do
       if let some (_, e) := best then modify fun s => { s with mark := e }
       pure (best.map (·.1))
     else runAlts nm env.rules.alts[i]!
-  modify fun s => { s with depth := d, inv }
-  if nm != "name_or_attr" then modify fun s => { s with memo := s.memo.insert (i, m) (r.map (·, s.mark)) }
+  let above := (← get).again
+  let h := if kept.contains nm || leftRec.contains nm then 1 else above - d
+  if nm != "name_or_attr" then modify fun s => { s with memo := s.memo.insert (i, m) (r.map (·, s.mark), h) }
+  modify fun s => { s with depth := d, inv, again := max again (d + h) }
   return r
 
-/-- Check the expressions inside an f-string. -/
-partial def fcheck (ps : Array FPart) : R Unit := do
+/-- Check the expressions inside an f-string. `d` functions are running; CPython has four more around an expression: the repetition, `fstring_middle`,
+`fstring_replacement_field` and the group of what may be there. -/
+partial def fcheck (ps : Array FPart) (d : Nat) : R Unit := do
   let env ← read
   for p in ps do
     if let .bad e := p then throw (if e.at_ ≥ 1000000000 || isUnclosed e then .tokErr e else .err e)
@@ -444,10 +466,11 @@ partial def fcheck (ps : Array FPart) : R Unit := do
         | none =>
           modify ({ · with mark := 0 })
           item (.rule (env.rules.index["star_expressions"]?.getD 0))
-      match (run.run { env with toks, levels := toks.map fun _ => 1 }).run { inv := lv } with
+      match (run.run { env with toks, levels := toks.map fun _ => 1 }).run { inv := lv, depth := d + 4, again := d + 4 } with
       | .error (.err e) _ => throw (.err { e with at_ := max 1 (max e.at_ e.p.el) })
       | .error e _ => throw e
       | .ok r s =>
+        modify fun o => { o with again := max o.again s.again }
         let t := (toks[s.mark]?).getD (.eof, {})
         if r.isNone || !(t.1 matches .eof) then
           if !env.second then throw (.inner ((toks[s.fill - 1]?).getD t))
@@ -460,7 +483,7 @@ partial def fcheck (ps : Array FPart) : R Unit := do
               throw (.err ⟨"f-string: lambda expressions are not allowed without parentheses", (toks[k]!.2).to (toks.back?.getD default).2, max 1 t.2.el⟩)
           if r.isNone then throw (.err ⟨"f-string: expecting a valid expression after '{'", (toks[0]?.getD t).2, max 1 t.2.el⟩)
           throw (.err ⟨"f-string: expecting '=', or '!', or ':', or '}'", t.2, max 1 t.2.el⟩)
-      if let some (ps, _) := spec then fcheck ps
+      if let some (ps, _) := spec then fcheck ps (d + 4)
 
 end
 
@@ -475,9 +498,11 @@ def levelsOf (toks : Array Tok) : Array Nat := Id.run do
     out := out.push d
   return out
 
+/-- What `explain` answers with `deep` when there is no error. -/
+def fits : Err := ⟨"", {}, 0⟩
 /-- The error CPython reports for tokens that do not form a `start` (`file`, `eval`, `interactive`, `func_type`). `room`: how deep the stack allows
 the rules to call each other. -/
-def explain (r : Rules) (toks : Array Tok) (start : String) (incomplete : Bool) (room : Nat := most) : Err := Id.run do
+def explain (r : Rules) (toks : Array Tok) (start : String) (incomplete : Bool) (room : Nat := most) (deep := false) : Err := Id.run do
   let fin (e : Err) (s : St) : Err := if e.at_ != 0 then e else { e with at_ := ((toks[s.fill - 1]?).getD (.eof, {})).2.el }
   let env : Env := { rules := r, toks, levels := levelsOf toks, second := false }
   let go : R (Option Node) := item (.rule (r.index[start]?.getD 0))
@@ -498,7 +523,9 @@ def explain (r : Rules) (toks : Array Tok) (start : String) (incomplete : Bool) 
     if incomplete && atEnd s then return fin ⟨"incomplete input", ((toks[s.fill - 1]?).getD (.eof, {})).2, 0⟩ s
     return fin (late e e.p.l s) s
   | .error (.inner t) s => lastT := t; s1 := s
-  | .ok _ s => lastT := (toks[s.fill - 1]?).getD (.eof, {}); s1 := s
+  | .ok r s =>
+    if deep && r.isSome then return fits
+    lastT := (toks[s.fill - 1]?).getD (.eof, {}); s1 := s
   if incomplete && atEnd s1 then return fin ⟨"incomplete input", lastT.2, 0⟩ s1
   match (go.run { env with second := true }).run { inv := true, depth } with
   | .error (.tokErr e) _ => return e

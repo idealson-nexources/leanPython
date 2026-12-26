@@ -1,0 +1,59 @@
+A 0 -1 24 20993552 int TypeError: cannot create weak reference to 'A' object AttributeError: This object has no __weakref__ False True True
+B 0 -1 24 20993552 int TypeError: cannot create weak reference to 'B' object AttributeError: This object has no __weakref__ False True True
+C 0 -1 24 71325232 tuple TypeError: cannot create weak reference to 'C' object AttributeError: This object has no __weakref__ False True True
+D 0 -1 33 138434064 bytes TypeError: cannot create weak reference to 'D' object AttributeError: This object has no __weakref__ False True True
+E 0 -1 24 20993552 int TypeError: cannot create weak reference to 'E' object AttributeError: 'E' object has no attribute '__weakref__' False True False
+F -32 -1 64 272651800 str True None True True True
+G 0 -1 24 20993552 int TypeError: cannot create weak reference to 'G' object AttributeError: 'G' object has no attribute '__weakref__' False True False
+H 0 -1 24 71325232 tuple TypeError: cannot create weak reference to 'H' object AttributeError: This object has no __weakref__ False True True
+I 0 -1 24 20993552 IntEnum TypeError: cannot create weak reference to 'I' object AttributeError: This object has no __weakref__ False False False
+J -32 -1 64 272651800 str True None True True False
+K 0 -1 24 20993552 A TypeError: cannot create weak reference to 'K' object AttributeError: This object has no __weakref__ False False True
+L 368 264 920 2155896320 type True True False False True
+TypeError: cannot create weak reference to 'Signals' object
+TypeError: nonempty __slots__ not supported for subtype of 'tuple'
+TypeError: nonempty __slots__ not supported for subtype of 'int'
+TypeError: nonempty __slots__ not supported for subtype of 'int'
+A 1704 1688
+B 936 920
+B0 936 920
+D 1704 1688
+Dw 1704 1688
+I 1704 1688
+IS 936 920
+M 936 920
+MS 936 920
+MA 1704 1688
+E 1704 1688
+X 936 920
+XS 936 920
+AB 1704 1688
+G 1704 1688
+SubB 1704 1688
+SubBS 936 920
+NT 936 920
+TS 936 920
+T2 1704 1688
+P 1704 1688
+Many 1704 1688
+1704
+object 432 5378 0 0
+int 432 20976898 0 0
+type 432 2155896066 368 264
+dict 432 541087042 0 0
+ValueError 432 1073763586 0 16
+function 432 153858 96 88
+GenericAlias 432 23810 40 0
+Pattern 936 21376 64 0
+array 936 22304 48 0
+deque 936 22304 208 0
+OrderedDict 432 541087042 104 96
+date 432 5376 0 0
+partial 936 24320 48 40
+Compress 936 4736 0 0
+Future 936 22272 112 104
+ABCMeta 936 2155896320 368 264
+EnumType 936 2155894272 368 264
+_AnyMeta 936 2155896320 368 264
+partialmethod 1704 22040 -32 -1
+1 0

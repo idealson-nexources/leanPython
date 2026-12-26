@@ -7,6 +7,8 @@ import threading
 import time
 import warnings
 import _xxsubinterpreters as interpreters
+import sys
+sys.stdout.reconfigure(line_buffering=True)  # in order with what is written to the standard error
 
 
 def fork(how=os.fork):

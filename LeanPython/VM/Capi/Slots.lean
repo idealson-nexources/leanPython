@@ -114,6 +114,8 @@ def packKw (kw : Kw) : M Value := do
 initialize genericStubs : Cell (Std.HashMap String USize) ← mkCell {}
 /-- Those of `tp_iter` and `tp_iternext`, and `_PyObject_NextNotImplemented`, once there are any. -/
 initialize iterStubs : Cell (USize × USize × USize) ← mkCell (0, 0, 0)
+/-- That of `sq_contains`. -/
+initialize hasStub : Cell USize ← mkCell 0
 @[extern c inline "({ extern char PySlice_Type[]; (size_t)PySlice_Type; })"] private opaque sliceTyP (u : Unit) : USize
 /-- `del a[:]` of a list that is empty: lxml begins each of its iterators so. -/
 def cutsNothing (a k : USize) : BaseIO Bool := do
@@ -144,8 +146,9 @@ def hackCheck (self : Value) (f : USize) (what : String) : M Unit := do
 where
   genericSlot (n : String) : M USize := do return (← genericStubs.get).getD n 0
 
-/-- The function of a slot wrapper: `args` begins with the object. -/
-def wrapFn (wrap : String) (f : USize) : Fn :=
+/-- The function of a slot wrapper: `args` begins with the object. In an `Option`: as a plain function of `a` and `kw`, it would
+look at `wrap` at each call. -/
+def wrapFn (wrap : String) (f : USize) : Option Fn :=
   let one (n : Nat) (k : Array Value → M Value) : Fn := fun a kw => do
     if !kw.isEmpty then typeError "wrapper takes no keyword arguments"
     nArgs a n
@@ -153,66 +156,66 @@ def wrapFn (wrap : String) (f : USize) : Fn :=
   let obj (args : Array Value) : M Value := do result (← callV f args)
   let cmp (op : Nat) : Fn := one 1 fun a => do result (← callV f #[a[0]!, a[1]!] #[op.toUSize])
   match wrap with
-  | "wrap_unaryfunc" => one 0 obj
-  | "wrap_binaryfunc" | "wrap_binaryfunc_l" => one 1 obj
-  | "wrap_binaryfunc_r" => one 1 fun a => obj #[a[1]!, a[0]!]
-  | "wrap_ternaryfunc" => fun a kw => do
+  | "wrap_unaryfunc" => some <| one 0 obj
+  | "wrap_binaryfunc" | "wrap_binaryfunc_l" => some <| one 1 obj
+  | "wrap_binaryfunc_r" => some <| one 1 fun a => obj #[a[1]!, a[0]!]
+  | "wrap_ternaryfunc" => some <| fun a kw => do
     if !kw.isEmpty then typeError "wrapper takes no keyword arguments"
     arity "" (a.extract 1 a.size) 1 2
     obj #[a[0]!, a[1]!, a[2]?.getD .none]
-  | "wrap_ternaryfunc_r" => fun a kw => do
+  | "wrap_ternaryfunc_r" => some <| fun a kw => do
     if !kw.isEmpty then typeError "wrapper takes no keyword arguments"
     arity "" (a.extract 1 a.size) 1 2
     obj #[a[1]!, a[0]!, a[2]?.getD .none]
-  | "wrap_inquirypred" => one 0 fun a => return .bool ((← intRes (← callV f a)) != 0)
-  | "wrap_lenfunc" | "wrap_hashfunc" => one 0 fun a => return .int (← sizeRes (← callV f a))
-  | "wrap_indexargfunc" => one 1 fun a => do
+  | "wrap_inquirypred" => some <| one 0 fun a => return .bool ((← intRes (← callV f a)) != 0)
+  | "wrap_lenfunc" | "wrap_hashfunc" => some <| one 0 fun a => return .int (← sizeRes (← callV f a))
+  | "wrap_indexargfunc" => some <| one 1 fun a => do
     let n ← index a[1]!
     if n > 0x7fffffffffffffff || n < -0x8000000000000000 then raise "OverflowError" s!"cannot fit '{← typeName a[1]!}' into an index-sized integer"
     result (← callV f #[a[0]!] #[usz n])
-  | "wrap_sq_item" => one 1 fun a => do result (← callV f #[a[0]!] #[← getIndex a[0]! a[1]! (← typeC (← typeOfM a[0]!))])
-  | "wrap_sq_setitem" => one 2 fun a => do
+  | "wrap_sq_item" => some <| one 1 fun a => do result (← callV f #[a[0]!] #[← getIndex a[0]! a[1]! (← typeC (← typeOfM a[0]!))])
+  | "wrap_sq_setitem" => some <| one 2 fun a => do
     let i ← getIndex a[0]! a[1]! (← typeC (← typeOfM a[0]!))
     let v ← toC a[2]!
     let r ← callV f #[a[0]!] #[i, v]
     decRef v
     statusRes r
-  | "wrap_sq_delitem" => one 1 fun a => do statusRes (← callV f #[a[0]!] #[← getIndex a[0]! a[1]! (← typeC (← typeOfM a[0]!)), 0])
-  | "wrap_objobjproc" => one 1 fun a => return .bool ((← intRes (← callV f a)) != 0)
-  | "wrap_objobjargproc" => one 2 fun a => do statusRes (← callV f a)
-  | "wrap_delitem" => one 1 fun a => do statusRes (← callV f a #[0])
-  | "wrap_setattr" => one 2 fun a => do hackCheck a[0]! f "__setattr__"; statusRes (← callV f a)
-  | "wrap_delattr" => one 1 fun a => do hackCheck a[0]! f "__delattr__"; statusRes (← callV f a #[0])
-  | "wrap_call" => fun a kw => do obj #[a[0]!, .tuple (a.extract 1 a.size), ← packKw kw]
-  | "wrap_init" => fun a kw => do
+  | "wrap_sq_delitem" => some <| one 1 fun a => do statusRes (← callV f #[a[0]!] #[← getIndex a[0]! a[1]! (← typeC (← typeOfM a[0]!)), 0])
+  | "wrap_objobjproc" => some <| one 1 fun a => return .bool ((← intRes (← callV f a)) != 0)
+  | "wrap_objobjargproc" => some <| one 2 fun a => do statusRes (← callV f a)
+  | "wrap_delitem" => some <| one 1 fun a => do statusRes (← callV f a #[0])
+  | "wrap_setattr" => some <| one 2 fun a => do hackCheck a[0]! f "__setattr__"; statusRes (← callV f a)
+  | "wrap_delattr" => some <| one 1 fun a => do hackCheck a[0]! f "__delattr__"; statusRes (← callV f a #[0])
+  | "wrap_call" => some <| fun a kw => do obj #[a[0]!, .tuple (a.extract 1 a.size), ← packKw kw]
+  | "wrap_init" => some <| fun a kw => do
     let r ← statusRes (← callV f #[a[0]!, .tuple (a.extract 1 a.size), ← packKw kw])
     -- the caller of the class would find it
     if ← errSet then
       let who ← reprV (← typeOfM a[0]!)
       return ← resultAll noneC (pure who)
     return r
-  | "wrap_del" => one 0 fun a => do discard <| callV f a; check; return .none
-  | "wrap_next" => one 0 fun a => do
+  | "wrap_del" => some <| one 0 fun a => do discard <| callV f a; check; return .none
+  | "wrap_next" => some <| one 0 fun a => do
     let r ← callV f a
     if r == 0 then check; throw (← mkExc (excT "StopIteration") #[])
     result r
-  | "wrap_descr_get" => fun a kw => do
+  | "wrap_descr_get" => some <| fun a kw => do
     if !kw.isEmpty then typeError "wrapper takes no keyword arguments"
     arity "" (a.extract 1 a.size) 1 2
     let opt (v : Value) : Value := if v matches .none then .unbound else v
     let (o, t) := (opt a[1]!, opt (a[2]?.getD .none))
     if o matches .unbound then if t matches .unbound then typeError "__get__(None, None) is invalid"
     obj #[a[0]!, o, t]
-  | "wrap_descr_set" => one 2 fun a => do statusRes (← callV f a)
-  | "wrap_descr_delete" => one 1 fun a => do statusRes (← callV f a #[0])
-  | "wrap_buffer" => fun a kw => do
+  | "wrap_descr_set" => some <| one 2 fun a => do statusRes (← callV f a)
+  | "wrap_descr_delete" => some <| one 1 fun a => do statusRes (← callV f a #[0])
+  | "wrap_buffer" => some <| fun a kw => do
     if !kw.isEmpty then typeError "wrapper takes no keyword arguments"
     arity "" (a.extract 1 a.size) 1 1
     let n ← index a[1]!
     if n > 0x7fffffffffffffff || n < -0x8000000000000000 then raise "OverflowError" s!"cannot fit '{← typeName a[1]!}' into an index-sized integer"
     if n > 0x7fffffff || n < -0x80000000 then raise "OverflowError" "buffer flags out of range"
     (← wrapBuffer.get) a[0]! f (usz n)
-  | "wrap_releasebuffer" => fun a kw => do
+  | "wrap_releasebuffer" => some <| fun a kw => do
     if !kw.isEmpty then typeError "wrapper takes no keyword arguments"
     arity "" (a.extract 1 a.size) 1 1
     let .mview r := a[1]!.prim | typeError "expected a memoryview object"
@@ -222,13 +225,13 @@ def wrapFn (wrap : String) (f : USize) : Fn :=
     if m.obj matches .none then return .none
     if !m.obj.is a[0]! then valueError "memoryview's buffer is not this object"
     callMeth a[1]! "release" #[]
-  | "richcmp_lt" => cmp 0
-  | "richcmp_le" => cmp 1
-  | "richcmp_eq" => cmp 2
-  | "richcmp_ne" => cmp 3
-  | "richcmp_gt" => cmp 4
-  | "richcmp_ge" => cmp 5
-  | w => fun _ _ => raise "NotImplementedError" s!"{w} is not supported"
+  | "richcmp_lt" => some <| cmp 0
+  | "richcmp_le" => some <| cmp 1
+  | "richcmp_eq" => some <| cmp 2
+  | "richcmp_ne" => some <| cmp 3
+  | "richcmp_gt" => some <| cmp 4
+  | "richcmp_ge" => some <| cmp 5
+  | w => some fun _ _ => raise "NotImplementedError" s!"{w} is not supported"
 
 /-- Slot of the types in C behind a method, known by the address of its cell: name of the slot, function. -/
 initialize wrapped : Cell (Std.HashMap USize (String × USize)) ← mkCell {}
@@ -243,7 +246,7 @@ def addOperators (c : Value) (t : USize) : M Unit := do
     let f ← slotGet t d.group d.off
     if f == 0 || ((← rdDict ns).getStr? d.name).isSome then continue
     if d.slot == "tp_hash" && some f == noHash then modDict ns (·.setStr d.name .none); continue
-    let run := wrapFn d.wrap f
+    let some run := wrapFn d.wrap f | continue
     let name := d.name
     let fn : Fn := fun a kw => do
       let some self := a[0]? | typeError s!"descriptor '{name}' of '{← clsName c}' object needs an argument"

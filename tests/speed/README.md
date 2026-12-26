@@ -77,6 +77,7 @@ What `docs/next-speed.md` was written from. All write under `.lake/speed` (`SPEE
 | --- | --- |
 | `samples.py` | Where the processor time of a long program goes, by kind of work or by function of the machine code, on any load. Needs gcc and binutils. |
 | `objects.py` | What one turn of a statement costs: instructions, and which functions make its objects. |
+| `tree.py` | The same for a program with a loop, by path: each function with what it calls. |
 | `operations.py` | Some 30 operations in the shapes of large programs, in nanoseconds, against CPython. |
 | `lxml_calls.py` | Small calls of an extension module, against CPython. Needs lxml in `.lake/speed/sites/lxml`. |
 | `sizes.py` | Bytes of one object of each kind, against CPython. |

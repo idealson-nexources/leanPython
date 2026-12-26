@@ -13,7 +13,7 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
 - `python3 tests/reads.py`, `tests/writes.py`, `tests/cells.py`, `tests/turns.py` — checks of the source: reads made too early, writes that the collector would not hear of, global cells and whose they are (interpreter, thread, all), who may give the turn (the GIL)
 - `LEANPYTHON_GCCHECK=1` — every collection is compared with a full search; for the tests, slow
 - `LEANPYTHON_GCSTATS=1` — each search of the collector says how many cells it went through, how many it left aside, and how many of these it read again
-- `python3 tests/arguments/compare.py CPYTHON LEANPYTHON [word ...]` — wrong arguments given to every function and method of the modules in C: which errors differ
+- `python3 tests/arguments/compare.py CPYTHON LEANPYTHON [word ...]` — wrong arguments given to every function and method of the modules in C: which errors differ; `signatures.py` beside it: texts and signatures
 - `tests/packages.sh [name ...]` — pip, setuptools, build backends and native packages, from PyPI
 - `tests/packages/pip.sh [package ...]` — only a new venv, `pip install` of the ten native packages from PyPI (wheels) and a program for each; `EXE=` chooses the interpreter
 - `tests/replacements.sh [-v] [name ...]` — compare the replacements of third-party packages with output recorded from the real ones (`-v` shows what they refuse)
@@ -26,7 +26,7 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
 - On macOS: [docs/macos.md](docs/macos.md); the reference is Homebrew's `python3.12`, and `NAME.darwin.out` is the expected output of a program of `tests/conformance` that differs there
 - `export LEANPYTHON_LIB=$PWD/PythonLib/src:$PWD/PythonLib/cpython` — use the Python library from disk, to test edits there without rebuilding
 - Compiled code is kept in `~/.cache/leanpython` (`LEANPYTHON_CACHE=<dir>` moves it, `LEANPYTHON_CACHE=` turns it off; `-B` writes nothing)
-- `python3 tests/speed/profile/make.py` — makes again the profile that clang reads (`tools/profile/`, Linux x86-64), before each version; `LEANPYTHON_PROFILE= lake build` builds without it
+- `python3 tests/speed/profile/make.py` — makes again the profile that clang reads (`tools/profile/`, Linux x86-64), before each version; `LEANPYTHON_PROFILE= lake build` builds without it; `make.py --check`: do the functions find their counts?
 - `LAKE_ARTIFACT_CACHE=true LAKE_CACHE_DIR=<dir> lake build` — share build results between several worktrees
 
 ## Project Structure

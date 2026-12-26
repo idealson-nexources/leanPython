@@ -130,7 +130,7 @@ initialize settleHook.set fun o r => do
 def putAt (r : U) (h : UInt64) (k v : Value) (replace := true) : M Nat := do
   match ← Dict.findIn r h k eqv with
   | some i =>
-    if replace then modDict r (·.setAt i v)
+    if ← (if replace then not <$> hasAt r i v else pure false) then modDict r (·.setAt i v)
     return i
   | none =>
     modDict r (·.push h k v)

@@ -513,6 +513,7 @@ def initSlots : M Unit := do
       let p ← mkStub f
       genericStubs.modify (·.insert n p)
   let stub (n : String) : BaseIO USize := return (← genericStubs.get).getD n 0
+  hasStub.set (← stub "sq_contains")
   iterStubs.set (← stub "tp_iter", ← stub "tp_iternext", ← symAddr "_PyObject_NextNotImplemented")
 
 /-- The fields of a built-in base, which C code reads and writes, in an instance of a class with C code. -/
@@ -541,11 +542,7 @@ def fillNative (p item : USize) (v : Value) : M Unit := do
       poke (p + Off.compact.utf8) d
       poke (p + Off.compact.utf8_length) n.toUSize
     else
-      let mut q := d
-      for c in s.toList do
-        let x := ordC c
-        if kind == 1 then poke8 q x.toUInt8 else if kind == 2 then poke16 q x.toUInt16 else poke32 q x.toUInt32
-        q := q + kind
+      putWide d s kind
   | _ => pure ()
 
 /-- An instance of a class with C code in its bases is made by `tp_alloc`; its payload stands before the block. -/
@@ -577,8 +574,8 @@ def newNative (c prim : Value) : M (Option Value) := do
   | .fset r => poke (p + Off.set.used) (← rdSet r).used.toUSize
   | .weak r =>
     (r.ref WeakData).modify ({ · with selfNative := p })
-    (← moreFill.get) v prim p
-  | .opq _ => (← moreFill.get) v prim p
+    fillMore v prim p
+  | .opq _ => fillMore v prim p
   | _ => pure ()
   return some v
 where
@@ -658,6 +655,18 @@ initialize nativeIter.set fun v => do
         typeError s!"iter() returned non-iterator of type '{← typeName r}'"
     let r ← result r (return "__iter__")
     return some r
+initialize nativeTruth.set fun v => withC v fun p => do
+  let r ← inC (directTrue p)
+  if r == noWay then return none
+  return some ((← intRes (if r == 2 then 1 else r)) != 0)
+initialize nativeHas.set fun v x => do
+  let p ← nativeOf v
+  if p == 0 then return none
+  let s ← peek ((← tyOf p) + ty.tp_as_sequence)
+  if s == 0 then return none
+  let f ← peek (s + (slotOff "sq_contains").2)
+  if f == 0 || f == (← hasStub.get) then return none
+  withC v fun p => withC x fun q => do return some ((← intRes (← callC f p q)) != 0)
 initialize nativeNext.set fun v keep => do
   let p ← nativeOf v
   if p == 0 then return none

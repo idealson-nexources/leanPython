@@ -273,7 +273,8 @@ def excFields : List (String × List String) :=
   [("StopIteration", ["value"]), ("SystemExit", ["code"]), ("ImportError", ["msg", "name", "path", "name_from"]), ("NameError", ["name"]), ("AttributeError", ["name", "obj"]),
    ("OSError", ["errno", "strerror", "filename", "filename2"]),
    ("SyntaxError", ["msg", "filename", "lineno", "offset", "text", "end_lineno", "end_offset", "print_file_and_line"]),
-   ("UnicodeError", ["encoding", "object", "start", "end", "reason"]), ("BaseExceptionGroup", ["message", "exceptions"])]
+   ("UnicodeDecodeError", ["encoding", "object", "start", "end", "reason"]), ("UnicodeEncodeError", ["encoding", "object", "start", "end", "reason"]),
+   ("UnicodeTranslateError", ["encoding", "object", "start", "end", "reason"]), ("BaseExceptionGroup", ["message", "exceptions"])]
 
 /-- An error by its number of Linux, for who compares it; programs see the number of their system. -/
 def linuxErr (n : Int) : Int :=
@@ -416,7 +417,7 @@ def excField (v : Value) (n : String) : BaseIO Value := return ((← excData? v)
 def setExcField (e : Value) (n : String) (v : Value) : BaseIO Unit := do
   if let .exc r := e.prim then modExc r fun d => { d with fields := d.fields.setStr n v }
 
-def fnV (name : String) (f : Fn) (kind : Nat := 0) : BaseIO Value := return .bi name kind (← mkU ({ fn := f } : NFn))
+def fnV (name : String) (f : Fn) (kind : Nat := 0) (owner : Value := .none) : BaseIO Value := return .bi name kind (← mkU ({ fn := f, owner } : NFn))
 
 /-- Least and greatest number of arguments of the special methods that CPython makes from the slots of a type. -/
 def slotCounts : Std.HashMap String (Nat × Nat) := Std.HashMap.ofList (
@@ -1175,6 +1176,10 @@ initialize nativeSet : Cell (Value → Nm → Value → M Bool) ← mkCell fun _
 initialize nativeCall : Cell (Value → Array Value → Kw → M (Option Value)) ← mkCell fun _ _ _ => pure none
 /-- Item of a sequence of C by its position (`sq_item`), which iteration uses, whatever `__getitem__` does. -/
 initialize nativeItem : Cell (Value → Nat → M (Option Value)) ← mkCell fun _ _ => pure none
+/-- What the slot `sq_contains` of an object of C answers for an item; `none` if its class has none, or the function of Python there. -/
+initialize nativeHas : Cell (Value → Value → M (Option Bool)) ← mkCell fun _ _ => pure none
+/-- Is an object of C true, by the slots of its type? `none` when a method in Python answers. -/
+initialize nativeTruth : Cell (Value → M (Option Bool)) ← mkCell fun _ => pure none
 /-- What the slots `tp_iter` and `tp_iternext` of an object of C give; `none` if its class has the functions of Python there. The next item is
 `unbound` at the end; with `true`, a `StopIteration` that C set is raised, for its value. -/
 initialize nativeIter : Cell (Value → M (Option Value)) ← mkCell fun _ => pure none
@@ -1447,6 +1452,10 @@ initialize closeHook : Cell (Value → M Unit) ← mkCell fun _ => pure ()
 initialize tracing : Cell Bool ← mkCell false
 /-- Calls of `PyThreadState_EnterTracing` that were not undone yet. -/
 initialize untraced : Cell Nat ← mkCell 0
+/-- C code put an allocator in the place of that of objects or of `PyMem_Malloc` (`PyMem_SetAllocator`); `attention` is set meanwhile. -/
+initialize otherAlloc : Cell Bool ← mkCell false
+/-- Asks it for the block of an object, and for one more if it has attributes, and gives them back: `MemoryError` if there is none. -/
+initialize allocHook : Cell (Bool → M Unit) ← mkCell fun _ => pure ()
 /-- `tracemalloc` is on, and what it does with the values that the evaluator gets; `attention` is set meanwhile. -/
 initialize memOn : Cell Bool ← mkCell false
 initialize memSeen : Cell (Value → BaseIO Unit) ← mkCell fun _ => pure ()
@@ -1631,7 +1640,7 @@ where
     hasRoom n.toUSize
 
 /-- Within a loop of a built-in function that may go on for long: raise `MemoryError` once the allocator has found nothing more. -/
-@[inline] def memoryLeft : M Unit := do if ← attention.get then ended
+@[inline] def memoryLeft : M Unit := do if ← attending then ended
 where @[noinline] ended : M Unit := do if (← keepAside 2) != 0 then outOfMemory
 
 -- What the runtime asks for at once, in bytes, when something that is full gets a larger place. Small places come out of what is kept aside.
@@ -1858,6 +1867,12 @@ know, and calls `tp_del` each time. -/
   run v
   if (← ownedRefs v) == was then disarm g
 
+/-- Give back the references to objects of C that wait: the end of one may be that of others. -/
+@[noinline] def freeRefs : BaseIO Unit := do
+  repeat
+    if (← deadRefs.get) == 0 then break
+    (← releaseRefs.get)
+
 mutual
 /-- Deliver the consequences of objects released since the last call. -/
 partial def runPending : BaseIO Unit := do
@@ -1870,13 +1885,10 @@ partial def runPending : BaseIO Unit := do
       -- a program that wants none is counted too
       else if (← gcEvery.get).any (· ≥ gcNever) then pure ()
       else if ← pure now <||> bulky then discard <| collect 2 false
-  -- the end of one may be that of others
-  repeat
-    if (← deadRefs.get) == 0 then break
-    (← releaseRefs.get)
+  freeRefs
   let objs ← deadObjs.modifyGet fun a => (a, #[])
   let keys ← deadKeys.modifyGet fun a => (a, #[])
-  attention.set ((← tracing.get) || (← memOn.get) || (← owed.get))
+  attention.set ((← tracing.get) || (← memOn.get) || (← owed.get) || (← otherAlloc.get))
   if ← signalled then attention.set true
   if objs.isEmpty && keys.isEmpty then return
   let savedPos ← curPos.get
@@ -2080,7 +2092,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
   done n left
 end
 @[inline] def pending : BaseIO Unit := do
-  if ← attention.get then runPending
+  if ← attending then runPending
 
 /-- The weak references of a key in `weakTab`, without those that nothing else holds any more. A reference that another one refers to stays: `weakGet`
 reads its address. -/
@@ -2283,6 +2295,8 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
   let (baseDict, baseWeak) := (bd.hasDict, bd.hasWeak || isVar layout)
   -- `__dict__` and `__weakref__` among the slots; the other bases give them too
   let mut (ownDict, ownWeak) := (false, false)
+  -- of an object whose size varies, only the class that gives its shape can have a place for weak references
+  if isVar layout then cd := { cd with hasWeak := bd.hasWeak }
   -- C code reads and writes in the instances of the classes that its metaclass makes
   let ofMeta ← if ← plainCls best then
       match mcls with

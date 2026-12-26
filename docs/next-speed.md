@@ -47,6 +47,35 @@ An empty program: 52 MB resident, of which 36 are pages of the executable, share
 
 Since pull request 5, as its author measured: `y = x + 1; z = y` at the level of a module takes 1.042 times the instructions, the end of an object with `__del__` 1.033. Not looked at.
 
+## The third lot of the speed session (26 December)
+
+In instructions, one turn, without the profile of clang:
+
+| | CPython | before | now |
+| --- | --- | --- | --- |
+| `e.attrib`, lxml | 748 | 7,926 | 5,079 |
+| `'b' in e.attrib` | 1,270 | 13,759 | 9,302 |
+| `d[0]`, an element of `lxml.html`: its class is chosen by a method in Python | 4,038 | 83,691 | 56,276 |
+| `etree.Element('a', e.attrib)` | 18,740 | 93,741 | 61,736 |
+| `html.fromstring('<div><p>x</p></div>')` | 89,771 | 880,353 | 756,674 |
+| `etree.fromstring` of 800 characters with accents | 148,515 | 564,972 | 207,416 |
+| `textwrap.dedent`, 200 lines | 2,924,335 | 5,376,130 | 1,363,728 |
+| `M('abc')`, an empty subclass of `str` | 1,225 | 5,438 | 3,920 |
+
+- The end of an object of C (`noteDead`) set the flag that signals, traces and the turn use, and the next statement did all that they need. The flag has a second value for it (`refsWait`, `onlyRefs` in `Value.lean`).
+- The blocks of functions in Python and of their code objects keep their texts while they sleep (`codeRest`, `funcRest`); what fills a block is found by the kind of its value (`moreKind`), it went through five functions.
+- Texts that are not ASCII were copied to C and back one character at a time in Lean, about 480 instructions for each.
+- C code that asks an object of C for an attribute (`directGet`) or its truth (`directTrue`), and `in` and `bool()` in Python (`nativeHas`, `nativeTruth`), go to the slots of its type.
+- `re`: a pattern that begins with `^` under `re.MULTILINE`, in a group or not, is tried at the beginning of lines only (`lineFrom`).
+- A class whose `__init__` is the one of `object` does not call it where it has nothing to do.
+
+The 64 programs hardly change, they use none of this: 0.9996 on the mean without the profile, from `bytes` 0.985 to `csv` 1.006. With the profile made again, 1.0014 against the second lot; five are more than 1 % above:
+`gc.collect` 1.022, `gc.small` 1.015, `slice` 1.015, `csv` 1.014, `lru` 1.012. Without the profile this lot adds nothing to the first three and to `lru` (`gc.collect` 0.989): it is the code joined since the second lot (`gc.small` 1.009, `csv` 1.008) and what clang chooses with new counts. Odoo, `render_public_asset`, seconds of processor time, three runs each side by side, without the profile: 2.24 to 2.28 before, 2.06 to 2.15 now, 0.60 with CPython. Its profile is flat: a third is the C API, spread over lxml's calls; then calls 11 %, evaluation 9 %, compilation 7 %, generators 7 %, `re` 5 %.
+
+What is left in the C API, by what one call takes: `iter(e.attrib)` 10 times CPython (a list made by C and read by Lean, `listIn`), a compiled XPath 10.8 (76,351: four functions of Lean called through their slots, 4,800 each, `PyDict_Contains` 3,800 each, `PyEval_RestoreThread` 4,400 each), `html.fromstring` 8.4. `tests/speed/tree.py` shows such paths.
+
+Found on the way, not touched: a class whose `__new__` in Python was deleted says `B() takes no arguments`, CPython `object.__new__() takes exactly one argument (the type to instantiate)` (its slot stays the one of a class with `__new__`); `PySequence_Contains` gives 1 where a slot answers another number above 0, CPython gives that number.
+
 ## In order
 
 | | Subject | Expected gain | Work | Risk |
@@ -246,6 +275,9 @@ Since 25 December 2026 the profile is in the repository, `tools/profile/linux-x8
 - No new tool for an ordinary build: Lean's clang reads the profile. Only who makes one needs more, and `make.py` fetches it (conda-forge, clang's exact version).
 - Read only on Linux x86-64, where it is made. Without the file, or with one that does not begin as a profile does (clang stops, or crashes on one that is cut short), the program is compiled as before. `LEANPYTHON_PROFILE= lake build` leaves it out.
 - `lakefile.lean` looks at the file each time Lake runs, and a hash of it is among the options: another profile, or none, compiles all the C again. Its path is not among them, so two clones can share their results (`LAKE_ARTIFACT_CACHE`).
+- With `LAKE_ARTIFACT_CACHE`, clang was given `artifacts/HASH.c`, and a `static` function is `Gc.c;name` in the profile: 9,383 of 10,743 had no counts, without a word (26 December). `restoreAllArtifacts` in
+  `lakefile.lean` puts the files under their names first, by hard links: 96 of 10,743 now, and the program is the same, byte for byte, with the cache, without it, and in a second clone that takes all from it.
+  What it had cost: 1.0002 on the mean of the 64 programs in instructions, 1.005 at most (`str+=`); the time was not measured. All figures of this page were taken without that cache. `make.py --check` fails where a file has lost its names.
 - After a change of the profile alone, 4.5 minutes on 4 processors.
 - Measured on the sources of `eb1547b` against the same without the profile, 64 programs, `pairs.py`, 3 rounds: 0.881 of the time (control: 1.000), from 0.74 to 1.04; above 1.02: `sort` 1.04, `split.join` 1.02. The study had 0.854, on another machine.
 - A change of Lean's version is the moment to make it again: `lean-toolchain` fixes the clang that reads it.

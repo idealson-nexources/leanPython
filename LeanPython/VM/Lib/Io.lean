@@ -381,12 +381,6 @@ def fileSeekable (v : Value) : M Bool := do
     r.modify ({ · with seekable := some ok })
     return ok
 
-def cannotPickle (t : Value) : BaseIO Unit := do
-  for n in ["__reduce__", "__reduce_ex__"] do
-    regRaw t n fun a kw => do
-      if !kw.isEmpty then typeError s!"{← clsName t}.{n}() takes no keyword arguments"
-      typeError s!"cannot pickle '{← clsName (typeOf a[0]!)}' instances"
-
 def initFileIO : BaseIO Unit := do
   let t := fileIOT
   regStatic t "__new__" fun a _ => mkInst a[0]! ({} : FileSt)

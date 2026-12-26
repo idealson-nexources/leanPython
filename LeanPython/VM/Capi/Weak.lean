@@ -102,18 +102,15 @@ def weakData (p : USize) : M WeakData := do
 @[export PyObject_GET_WEAKREFS_LISTPTR] def weakrefsListPtr (p : USize) : BaseIO USize := weakListAt p
 
 initialize
-  let old ← moreFill.get
-  moreFill.set fun v pay p => do
+  moreFill.also 4 fun _ pay p => do
     match pay with
     | .weak r =>
       let d ← (r.ref WeakData).get
       poke (p + wrObject) (if d.alive && d.native != 0 then d.native else noneC)
       if !(d.callback matches .none) then poke (p + wrCallback) (← toC d.callback)
       poke (p + 32) (0 - 1)
-    | _ => old v pay p
-  let old ← moreFree.get
-  moreFree.set fun v p => do
-    if v.prim matches .weak _ then decRef? (← peek (p + wrCallback)) else old v p
+    | _ => pure ()
+  moreFree.also 4 fun _ p => do decRef? (← peek (p + wrCallback))
 
 underscored weakNames "_PyWeakref_ClearRef _PyWeakref_GetWeakrefCount"
 
