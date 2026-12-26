@@ -204,7 +204,7 @@ def giveBuffer (p v : USize) (flags : UInt32) : M Unit := do
   else
     -- the buffer belongs to whom the view says, which is what is given back
     let owner ← if x matches .mview _ then toC x else match m.obj with
-      | .obj c .. => if c.is leaseT then toC m.obj else toC x
+      | .obj c .. => if (isCls c leaseT) then toC m.obj else toC x
       | _ => toC x
     -- a view cannot be released as long as its buffers are in use
     fillView v m owner flags (via := if let .mview r := x then some r else none)

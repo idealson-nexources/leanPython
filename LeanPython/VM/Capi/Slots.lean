@@ -223,7 +223,7 @@ def wrapFn (wrap : String) (f : USize) : Option Fn :=
     -- its release runs the function of the slot
     if m.released then valueError "memoryview's buffer has already been released"
     if m.obj matches .none then return .none
-    if !m.obj.is a[0]! then valueError "memoryview's buffer is not this object"
+    if !(← m.obj.is a[0]!) then valueError "memoryview's buffer is not this object"
     callMeth a[1]! "release" #[]
   | "richcmp_lt" => some <| cmp 0
   | "richcmp_le" => some <| cmp 1
@@ -460,7 +460,7 @@ where
         let over ← match ← lookupMro ty r, ← lookupMro tx r with
           | none, _ => pure false
           | some _, none => pure true
-          | some a, some b => pure !(a.is b)
+          | some a, some b => pure !((← a.is b))
         if over then
           let v ← maybe y r x
           if !(v matches .notImpl) then return v

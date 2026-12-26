@@ -475,7 +475,7 @@ initialize evalHook.set fun g e => do
         let now ← peek (f + top)
         let was := match e.sent with | some (.ok v) => v | _ => .none
         let v ← if now == 0 then pure was else fromC now
-        if v.is was then pure (e.run none) else raise "NotImplementedError" "C code cannot change the value sent to a generator"
+        if (← v.is was) then pure (e.run none) else raise "NotImplementedError" "C code cannot change the value sent to a generator"
       else pure (e.run exc)
     drop
     if let .error x := r then throw x
@@ -690,7 +690,7 @@ initialize
   reg t "__repr__" fun a _ => do
     let f ← instanceFunc a[0]!
     let n ← match ← getattr? f "__name__" with | some (.str s) => pure s | _ => pure "?"
-    return .str s!"<instancemethod {n} at {addrText f}>"
+    return .str s!"<instancemethod {n} at {← addrText f}>"
 @[export PyInstanceMethod_New] def instanceMethodNew (f : USize) : BaseIO USize := obj do mkInst instanceMethodT (← fromC f)
 @[export PyInstanceMethod_Function] def instanceMethodFunction (p : USize) : BaseIO USize := leaf 0 do lend p 1 (← instanceFunc (← fromC p))
 

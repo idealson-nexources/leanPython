@@ -646,7 +646,7 @@ initialize
     timers.modify (·.erase t.id)
     return .none
   regS timerT "__repr__" "" fun v _ => do
-    return .str s!"<tktimertoken at {addrText v}{if (← (← payload Timer v).get).func.isNone then ", handler deleted" else ""}>"
+    return .str s!"<tktimertoken at {← addrText v}{if (← (← payload Timer v).get).func.isNone then ", handler deleted" else ""}>"
 
   let str (v : Value) : M Value := do
     let r ← payload TclObj v

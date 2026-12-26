@@ -153,7 +153,7 @@ def fire (call : Value → Array Value → M Value) (code : Value) (ev pos : Nat
         xs := xs ++ (← args)
         a := some xs
         pure xs
-    if (← call f xs).is disableV then
+    if (← (← call f xs).is disableV) then
       if ev ≥ 10 then
         callbacks.modify (·.erase (t, ev))
         valueError s!"Cannot disable {names[ev]!} events. Callback removed."

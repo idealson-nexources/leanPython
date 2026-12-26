@@ -89,7 +89,7 @@ def cur : M (Cell DCtx) := do
 def setCur (v : Value) : M Unit := do
   if !(← isA v ctxT) then typeError "argument must be a context"
   let e ← envC.get
-  cvarSet e.var (← if v.is e.dflt || v.is e.basic || v.is e.extended then copyCtx v true else pure v)
+  cvarSet e.var (← if (← v.is e.dflt) || (← v.is e.basic) || (← v.is e.extended) then copyCtx v true else pure v)
 /-- Optional context argument. -/
 def ctxArg (v : Value) : M (Cell DCtx) := do
   match v with
@@ -123,7 +123,7 @@ def getRound (v : Value) : M Rnd := do
   typeError "valid values for rounding are:\n  [ROUND_CEILING, ROUND_FLOOR, ROUND_UP, ROUND_DOWN,\n   ROUND_HALF_UP, ROUND_HALF_DOWN, ROUND_HALF_EVEN,\n   ROUND_05UP]"
 
 def keyFlag (v : Value) : M UInt32 := do
-  match (← envC.get).signals.find? (fun (_, _, c) => c.is v) with
+  match (← envC.get).signals.find? (fun (_, _, c) => isCls c v) with
   | some (_, f, _) => return f
   | none => raise "KeyError" "valid values for signals are:\n  [InvalidOperation, FloatOperation, DivisionByZero,\n   Overflow, Underflow, Subnormal, Inexact, Rounded,\n   Clamped]"
 def sig (v : Value) : M (Cell DCtx × Bool) := do
@@ -479,7 +479,7 @@ def initDec : BaseIO Unit := do
   reg t "__hash__" fun a _ => do
     let x ← rd a[0]!
     if x.isSnan then typeError "Cannot hash a signaling NaN value"
-    if x.isNan then return .int (idOf a[0]! / 16)
+    if x.isNan then return .int ((← idOf a[0]!) / 16)
     return .int (Dec.hash x)
   let text (v : Value) : M String := do return Dec.toText (← rd v) (← (← cur).get).caps
   reg t "__str__" fun a _ => do return .str (← text a[0]!)

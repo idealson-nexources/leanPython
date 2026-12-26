@@ -279,7 +279,7 @@ where
       let m ← (r.ref MView).get
       if m.released then released
       -- a view of the object itself comes from the built-in base class
-      if give then return some (← lease { obj := v, view := m, wrapped := true, given := if m.obj.is v then none else some r })
+      if give then return some (← lease { obj := v, view := m, wrapped := true, given := if (← m.obj.is v) then none else some r })
       return some { m with owner := .obj leaseT (← mkU Dict.empty) .unbound }
     | x => typeError s!"__buffer__ returned non-memoryview object" |> fun (r : M (Option MView)) => (let _ := x; r)
 
@@ -310,11 +310,11 @@ def bufPlain? (v : Value) : M (Option MView) := do
 for one of a subclass, or a buffer, what it holds is copied into a new object. -/
 def anew (v r : Value) : BaseIO Value := do
   if let .tuple a := r then
-    if let .obj .. := v then if let .tuple b := v.prim then if sameArr a b then return .tuple (Array.mkEmpty a.size ++ a)
+    if let .obj .. := v then if let .tuple b := v.prim then if (← sameArr a b).1 then return .tuple (Array.mkEmpty a.size ++ a)
     return r
   if let .bytearray c := r then
     if ← placed.get then if let .bytearray d := v.prim then
-      if sameBytes (← (d.ref ByteArray).get) (← (c.ref ByteArray).get) then (c.ref ByteArray).set (← ownBytes d)
+      if (← sameBytes (← (d.ref ByteArray).get) (← (c.ref ByteArray).get)).1 then (c.ref ByteArray).set (← ownBytes d)
     return r
   let .bytes b := r | return r
   if b.size ≤ 1 || v matches .bytes _ then return r
@@ -323,7 +323,7 @@ def anew (v r : Value) : BaseIO Value := do
     | .bytearray c => (c.ref ByteArray).get
     | .mview m => match (← (m.ref MView).get).store with | .mem _ => return r | s => s.get
     | _ => return r
-  return if sameBytes held b then .bytes (b.extract 0 b.size) else r
+  return if (← sameBytes held b).1 then .bytes (b.extract 0 b.size) else r
 /-- `a + b`, where `a` holds `x` and `b` holds `y`: one of them if the other is empty, as CPython does. -/
 def addBytes (a b : Value) (x y : ByteArray) : Value :=
   if y.size == 0 && a matches .bytes _ then a else if x.size == 0 && b matches .bytes _ then b else .bytes (x ++ y)

@@ -1,10 +1,17 @@
-# Identity of numbers, texts, ranges and slices: a study
+# Identity of numbers, texts, ranges and slices
 
-Asked on 26 December 2026, after the order of [priorities.md](priorities.md). Nothing of it is in the interpreter: `is` and `id()` still go by the value for these types ([next-language.md](next-language.md), 1.10). The decision is the owner's.
+**Decided by the owner on 26 December 2026: `is` compares the address of the object of Lean, variant A' below.** So done, in stages:
 
-**In short.** An immutable object of Python is already one object of Lean, and that object already has an address, which tuples and `bytes` have used for a while. A prototype of 40 lines does the same for the other types. It costs nothing that can be measured (instructions: 0.999 of before over the 64 programs; memory: the same), all rules of identity but those of a list of 54 functions come out as in CPython, and what those need is known. It does not give a proof of anything: for that, `is` must leave the pure functions, which is a small change, or each object must carry its identity, which is a very large one.
+- `Value.is` and `Value.isSame` (`VM/Value.lean`) are actions in `BaseIO`, for tuples and `bytes` too. One fact is stated of them, in their type: yes means the same value, or the same cell (`OneObject`). `LeanPythonTest/Logic.lean` says what is known and what is not. Nothing says that an object which is passed on stays the same: only programs do, `tests/conformance/identity_rules.py`, `identity_constants.py`, `identity_same.py`, recorded from CPython 3.12.16. A new version of Lean's compiler can change this, and they would tell.
+- `id()` is that address; `pickle`, `copy.deepcopy`, `marshal` go by it.
+- One object each, whatever its address: the integers from -5 to 256, `""`, `b""`, `()`, a text of one character up to U+00FF, one byte (`oneInt`, `oneText`).
+- The table of interned texts (`shareNm`) grows, and lets go only of what nothing else refers to. Names, constants that look like names, `sys.intern`, `setattr`, the names of attributes in a pickle go through it; `Nm.plain` makes a key that is not interned (`**kwargs`, `json`).
+- Equal constants of a module are one object, also when read from the cache (`shared`, `VM/Compile.lean`; `VM/Tree.lean`).
+- C code gets one block for a number as long as it holds it, so that `==` between pointers and `is` agree (`toC`, `keyOf`, `VM/Capi/Core.lean`).
 
-The programs are in `tests/identity/`: `rules.py` (what keeps an object and what makes a new one, for 9 types), `constants.py` (constants, names, interned texts), `same.py` (each method and operator of these types, and functions of some modules: is the result one of the arguments?). Run them on both interpreters and compare. `prototype.patch` is the prototype, on `4a13fb6`.
+**To write code that keeps identity**: give back the `Value` that was received, not `.str s` or `.float f` made again from what it holds; `freshInt`, `freshFloat`, `newText` where CPython makes a new object of an equal value.
+
+What follows is the study that the decision was taken on; its programs are now the three above, its prototype is in the history (`608e614`).
 
 ## 1. What CPython does
 
@@ -63,13 +70,3 @@ What the 13 want: interned names in pickles of attributes, in constants inside t
 - **`pickle`, `copy.deepcopy`** go by `id()`: two equal texts that are two objects are written twice, as in CPython; today the second is a reference to the first. The bytes of a pickle become those of CPython in this respect.
 - **`sys.getrefcount`** can read the count of the object of Lean (today a constant that means "immortal"). Not done in the prototype. The number is near CPython's, not equal: Lean does not count what it only borrows.
 - **`weakref`**: nothing changes, these types refuse it in both.
-
-## 5. What to do, if it is decided
-
-1. A' and not A: `is` in `BaseIO`, also for tuples and `bytes`, where the false theorem is today. It is the only one of the four ways that serves aims 2 and 3 without a cost.
-2. A table of interned texts that forgets none: `shareNm` has 65,536 places, and a name that takes the place of another ends its identity.
-3. The 54 functions, one by one, with `same.py` as the judge.
-4. `rules.py`, `constants.py` and `same.py` into `tests/conformance`: they are what tells if a version of Lean begins to take objects apart.
-5. `getrefcount`.
-
-A guess: two to three days. The risk is a program that works today because `is` is generous, where CPython's answer depends on the interning of a text: the suites of packages have to be run again.

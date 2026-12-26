@@ -12,7 +12,9 @@ initialize stdHandlerFns : Cell (Std.HashMap String Value) ← mkCell {}
 /-- The standard error handler that a value is. -/
 def stdHandlerOf (f : Value) : BaseIO (Option String) := do
   match f with
-  | .bi n 0 _ => return if (← stdHandlerFns.get)[n]?.any (·.is f) then some (n.dropEnd 7).toString else none
+  | .bi n 0 _ =>
+    let some g := (← stdHandlerFns.get)[n]? | return none
+    return if ← g.is f then some (n.dropEnd 7).toString else none
   | _ => return none
 /-- Codecs without a native implementation: encode or decode, object, encoding, errors. -/
 initialize codecHook : Cell (Bool → Value → String → String → M Value) ← mkCell fun _ _ e _ => raise "LookupError" s!"unknown encoding: {e}"

@@ -1,0 +1,23 @@
+two functions T T T T T T T T T T
+same function twice T T T T T T T T T T
+another module T . . . . . . . T T
+dynamic . T . T
+names T T T T T T T T . . T
+setattr T
+dict of object .
+keywords T . T
+module line T T T T T T .
+split T T .
+json T T . .
+pickle .
+pickle attributes T T .
+namedtuple T
+range items T
+augmented T T
+plus 0 .
+str += T T
+str += empty T
+list const T
+list times T
+sorted T
+attribute of code . T T

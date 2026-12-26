@@ -497,8 +497,8 @@ def decode (b : ByteArray) (src : Option String) (file : String) (stamp : UInt64
   let annotations := (← getNat r) == 1
   let barry := (← getNat r) == 1
   let origin := some { source := if long.isEmpty then .plain (src.getD own) else .packed long, mode, optimize, topAwait, annotations, barry }
-  -- the names of all modules are the same objects
-  let mut r := { r with nms := ← getArray (fun r => return Nm.of (← getText r)) r }
+  -- the names of all modules are the same objects; two modules have each their own of another text
+  let mut r := { r with nms := ← getArray (fun r => do let s ← getText r; return if nameChars s then Nm.of s else { s, h := hashStr s }) r }
   let n ← getNat r
   r := { r with vals := Array.mkEmpty n }
   for _ in [0:n] do

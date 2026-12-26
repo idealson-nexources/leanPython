@@ -1,6 +1,7 @@
 /- `_json`: reader and writer behind the `json` package. -/
 import LeanPython.VM.Builtins
 import LeanPython.VM.Mod
+import Std.Data.HashMap
 set_option autoImplicit false
 
 namespace LeanPython.VM.JsonMod
@@ -36,6 +37,8 @@ structure Doc where
   s : String
   /-- Offset behind the last value read. -/
   pos : Cell Nat
+  /-- The keys met: equal ones are one object, in one call. -/
+  keys : Cell (Std.HashMap String Nm)
 
 @[inline] def Doc.size (d : @& Doc) : USize := d.s.utf8ByteSize.toUSize
 /-- The byte at an offset; 0 at the end, as for a NUL. -/
@@ -166,13 +169,16 @@ where
     if h.obj matches .none then return v
     call h.obj #[v]
   /-- The key at `i`; `pos` is then at its value. -/
-  key (i : USize) : M String := do
+  key (i : USize) : M Nm := do
     if d.at i != 34 then bad "Expecting property name enclosed in double quotes" d i
     let k ← scanStr d (i + 1) h.strict
     let i := wsPrim d.s (← d.next)
     if d.at i != 58 then bad "Expecting ':' delimiter" d i
     d.done (wsPrim d.s (i + 1))
-    return k
+    if let some n := (← d.keys.get)[k]? then return n
+    let n := Nm.plain k
+    d.keys.modify (·.insert k n)
+    return n
   /-- After a value: where the next key is, or 0 after the end of the object. -/
   comma : M USize := do
     let i := wsPrim d.s (← d.next)
@@ -189,7 +195,7 @@ where
   pairs (i : USize) (ps : Array Value) : M (Array Value) := do
     let k ← key i
     let v ← scan h d (← d.next)
-    let ps := ps.push (.tuple #[.str k, v])
+    let ps := ps.push (.tuple #[.str k.s, v])
     let i ← comma
     if i == 0 then return ps else pairs i ps
 
@@ -287,7 +293,7 @@ where
     return if f.isNaN then "NaN" else if f > 0 then "Infinity" else "-Infinity"
   marked (v : Value) (act : M Unit) : M Unit := do
     if e.markers matches .none then act else
-    let k := Value.int (idOf v)
+    let k := Value.int (← idOf v)
     if ← contains e.markers k then valueError "Circular reference detected"
     setitem e.markers k v
     act
@@ -333,7 +339,7 @@ initialize do
     if i < 0 then valueError "idx cannot be negative"
     -- not in the text: `StopIteration` has the number that was asked for
     if i.toNat ≥ s.length then throw (← mkExc (excT "StopIteration") #[.int i])
-    let d : Doc := ⟨a[0]!, s, ← mkCell 0⟩
+    let d : Doc := ⟨a[0]!, s, ← mkCell 0, ← mkCell {}⟩
     let b ← offsetOf s i.toNat
     let v ← scan (← sc self) d b
     return .tuple #[v, .int (charAfter s i.toNat b (← d.next))]
@@ -344,7 +350,7 @@ initialize do
     if !(a[0]!.prim matches .none | .dict _) then typeError s!"make_encoder() argument 1 must be dict or None, not {← typeName a[0]!}"
     let ks ← str 4
     mkInst c ({ markers := a[0]!, dflt := a[1]!, encoder := a[2]!, indent := a[3]!, keySep := ks, itemSep := ← str 5, sort := ← truthy a[6]!, skip := ← truthy a[7]!
-                allowNan := ← truthy a[8]!, fast := if a[2]!.is basic then some false else if a[2]!.is ascii then some true else none } : Encoder)
+                allowNan := ← truthy a[8]!, fast := ← (do if ← a[2]!.is basic then return some false else if ← a[2]!.is ascii then return some true else return none : BaseIO (Option Bool)) } : Encoder)
   let en (v : Value) : M Encoder := do (← payload Encoder v).get
   member encoderT "markers" fun v => return (← en v).markers
   member encoderT "default" fun v => return (← en v).dflt
@@ -364,7 +370,7 @@ initialize do
       let .str s := a[0]!.prim | typeError s!"first argument must be a string, not {← typeName a[0]!}"
       if i < 0 || i > s.length then valueError "end is out of bounds"
       let strict ← if a[2]! matches .unbound then pure true else truthy a[2]!
-      let d : Doc := ⟨a[0]!, s, ← mkCell 0⟩
+      let d : Doc := ⟨a[0]!, s, ← mkCell 0, ← mkCell {}⟩
       let b ← offsetOf s i.toNat
       let r ← scanStr d b strict
       return .tuple #[.str r, .int (charAfter s i.toNat b (← d.next))]]

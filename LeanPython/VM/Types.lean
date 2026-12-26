@@ -117,8 +117,8 @@ def pyRound (v nd : @& Value) : M Value := do
     let r := roundFloat f (← index n)
     if r.isInf && !f.isInf then raise "OverflowError" "rounded value too large to represent"
     return .float r
-  | .int n, .none => return .int n
-  | .int n, d => return .int (roundInt n (← index d))
+  | .int _, .none => return v
+  | .int n, d => let d ← index d; return if d ≥ 0 then v else .int (roundInt n d)
   | .bool b, _ => return .int (if b then 1 else 0)
   | _, _ => match ← special v "__round__" with
     | some f =>
