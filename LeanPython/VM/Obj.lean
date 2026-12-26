@@ -342,6 +342,11 @@ where
     if f.1 == 0 then raise "OSError" (toString e)
     osError f.1.toNat ((f.2.map Value.str).getD .none)
 
+/-- `types.MethodType(f, x)` for a function `f` written in C is a method, not a function in C bound to `x`: its kind says so, with 8 added. -/
+def methodOf (s f : Value) : Value := .meth s (match f with | .bi n k r => if k < 8 then .bi n (k + 8) r else f | _ => f)
+/-- The function of a bound method, as the program gave it. -/
+def boundFn (f : Value) : Value := match f with | .bi n k r => if k < 8 then f else .bi n (k - 8) r | _ => f
+
 def typeOf : Value → Value
   | .obj c _ _ => c
   | .int _ => intT | .str _ => strT | .bool _ => boolT | .float _ => floatT | .none => noneT
@@ -350,7 +355,7 @@ def typeOf : Value → Value
   | .ellipsis => ellipsisT | .notImpl => notImplT | .slice .. => sliceT | .range .. => rangeT
   | .func _ => funcT
   | .bi _ k _ => if k == 0 then biT else if k == 1 then mdescT else if k == 2 then wdescT else cdescT
-  | .meth _ (.bi _ k _) _ => if k == 2 then mwrapT else biT
+  | .meth _ (.bi _ k _) _ => if k == 2 then mwrapT else if k < 8 then biT else methT
   | .meth .. => methT | .module _ => moduleT
   | .prop .. => propT | .staticm _ => staticT | .classm _ => classmT | .super .. => superT
   | .gen k _ => if k == 0 then genT else if k == 1 then coroT else agenT
@@ -923,6 +928,9 @@ def tellAttr (v : Value) (name : String) (e : Value) : M Unit := do
       setExcField e "name" (.str name)
       setExcField e "obj" v
 
+/-- An attribute of the function written in C that a method has. -/
+@[noinline] def ofNative (f : @& Value) (name : Nm) : M (Option Value) := objAttr (boundFn f) name
+
 mutual
 partial def superAttr (c self : Value) (name : Nm) : M (Option Value) := do
   -- inside a metaclass, `self` is a class used as an instance
@@ -977,7 +985,8 @@ partial def getattr? (v : @& Value) (name : Nm) : M (Option Value) := do
   | .meth _ f _ =>
     if let some x ← objAttr v name then return some x
     match f with
-    | .func _ | .bi .. => objAttr f name
+    | .func _ => objAttr f name
+    | .bi .. => ofNative f name
     | f => getattr? f name
   | _ =>
     let c ← typeOfM v
@@ -1010,7 +1019,14 @@ end
 def getattr (v : @& Value) (name : Nm) : M Value := do
   match ← getattr? v name with
   | some x => return x
-  | none => noAttr v name
+  | none => if v matches .meth .. then ofFn v name else noAttr v name
+where
+  @[noinline] ofFn (v : @& Value) (name : String) : M Value := noAttr (asked v) name
+  /-- A method asks its function, whose error it is. -/
+  @[noinline] asked (v : Value) : Value := go 100 v
+  go : Nat → Value → Value
+    | n + 1, v@(.meth _ f _) => if isCls (typeOf v) methT then go n (boundFn f) else v
+    | _, v => v
 
 /-- The error made for a function of an attribute, in C, that gave neither a value nor an exception: where CPython asks if there is an attribute
 (`getattr` with a default, `hasattr`), it takes that for a no (protobuf's `_concrete_class`). -/
@@ -2444,7 +2460,7 @@ def referents (v : Value) : BaseIO (Array Value) := do
     | .module r => return #[.dict r]
     | .set r | .fset r => return (← rdSet r).tab.filterMap fun e => if e.k matches .unbound | .dummy then none else some e.k
     | .slice a b c => return #[a, b, c]
-    | .meth a b _ => return #[a, b]
+    | .meth a b _ => return if b matches .bi _ 0 _ | .bi _ 1 _ | .bi _ 2 _ | .bi _ 3 _ then #[a] else #[boundFn b, a]
     | .mproxy a => return #[a]
     | .cell r | .staticm r | .classm r => return #[← (r.ref Value).get]
     | .cls r => do

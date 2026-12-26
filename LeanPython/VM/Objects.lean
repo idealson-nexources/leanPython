@@ -940,13 +940,13 @@ def initFuncs : BaseIO Unit := do
     if a.size != 3 then typeError s!"method expected 2 arguments, got {a.size - 1}"
     if a[2]! matches .none then typeError "instance must not be None"
     if (← lookupMro (← typeOfM a[1]!) "__call__").isNone then typeError "first argument must be callable"
-    return .meth a[2]! a[1]!
-  regGet methT "__func__" (fun v => return match v with | .meth _ f _ => f | _ => .none) none true
+    return methodOf a[2]! a[1]!
+  regGet methT "__func__" (fun v => return match v with | .meth _ f _ => boundFn f | _ => .none) none true
   regGet methT "__self__" (fun v => return match v with | .meth s _ _ => s | _ => .none) none true
-  regGet methT "__doc__" fun v => do match v with | .meth _ f _ => return (← tryAttr f "__doc__").getD .none | _ => return .none
+  regGet methT "__doc__" fun v => do match v with | .meth _ f _ => return (← tryAttr (boundFn f) "__doc__").getD .none | _ => return .none
   reg methT "__reduce__" fun a _ => do
     let .meth s f _ := a[0]! | return .none
-    return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[s, ← getattr f "__name__"]]
+    return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[s, ← getattr (boundFn f) "__name__"]]
   -- attribute descriptors
   for t in [getsetT, memberT] do
     let dd (v : Value) : M DescData := do match v with | .desc _ r => (r.ref DescData).get | _ => return default

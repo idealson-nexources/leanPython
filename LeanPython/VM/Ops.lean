@@ -224,6 +224,11 @@ def cpow (a b : Float × Float) : Option (Float × Float) :=
 
 def zeroDiv {α : Type} (m : String) : M α := raise "ZeroDivisionError" m
 
+/-- `a << b` for a `b` so large that the result has no place: CPython counts the digits of 30 bits that it would take, then asks for them. -/
+@[noinline] def hugeShift (a b : Int) : M (Option Value) := do
+  if (a.natAbs.log2 / 30 + 2 : Int) + b / 30 > 2305843009213693945 then raise "OverflowError" "too many digits in integer"
+  outOfMemory
+
 def intOp (op : BinOp) (a b : Int) : M (Option Value) := do
   match op with
   | .add => return some (.int (a + b))
@@ -244,7 +249,7 @@ def intOp (op : BinOp) (a b : Int) : M (Option Value) := do
     if a == 0 then zeroDiv "0.0 cannot be raised to a negative power"
     if (intToFloat a).isInf then raise "OverflowError" "int too large to convert to float"
     return some (.float (Float.pow (intToFloat a) (intToFloat b)))
-  | .lShift => if b < 0 then valueError "negative shift count" else if a == 0 then return some (.int 0) else if b > 0x400000000 then raise "OverflowError" "too many digits in integer" else do sizeOk (3 * b.toNat / 8); match a with
+  | .lShift => if b < 0 then valueError "negative shift count" else if a == 0 then return some (.int 0) else if b > 0x400000000 then hugeShift a b else do sizeOk (3 * b.toNat / 8); match a with
     | .ofNat x => return some (.int (.ofNat (x <<< b.toNat)))
     | _ => return some (.int (a * (1 <<< b.toNat : Nat)))
   | .rShift => if b < 0 then valueError "negative shift count" else if b > a.natAbs.log2 then return some (.int (if a < 0 then -1 else 0)) else match a with
@@ -1828,13 +1833,11 @@ partial def reprV (v : @& Value) : M String := do
     return s!"<built-in function {n}>"
   | .meth s f _ =>
     match f with
-    | .bi n k _ =>
+    | .bi n k _ => if k ≥ 8 then methodText s (boundFn f) else
       let t ← typeName s
       let at_ ← idText s
       return if k == 2 then s!"<method-wrapper '{n}' of {t} object at {at_}>" else s!"<built-in method {n} of {t} object at {at_}>"
-    | _ =>
-      let q ← match ← getattr? f "__qualname__" with | some (.str q) => pure q | _ => match ← getattr? f "__name__" with | some (.str q) => pure q | _ => pure "?"
-      return s!"<bound method {q} of {← recurse " while getting the repr of an object" (reprV s)}>"
+    | _ => methodText s f
   | .module d => do
     -- as `importlib._bootstrap._module_repr`
     let d ← rdDict d
@@ -1876,6 +1879,9 @@ partial def reprV (v : @& Value) : M String := do
     return s!"<{if m then "member" else "attribute"} '{d.name}' of '{← tpName d.owner}' objects>"
   | _ => return s!"<{← typeName v} object at {addrText v}>"
 where
+  methodText (s f : Value) : M String := do
+    let q ← match ← getattr? f "__qualname__" with | some (.str q) => pure q | _ => match ← getattr? f "__name__" with | some (.str q) => pure q | _ => pure "?"
+    return s!"<bound method {q} of {← recurse " while getting the repr of an object" (reprV s)}>"
   strOf (r : Value) : M String := do
     match r.prim with
     | .str s => return s
