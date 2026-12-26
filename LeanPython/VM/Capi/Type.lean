@@ -116,7 +116,7 @@ def nativeFlags (t b : USize) (hasDict : Bool) : M Unit := do
   -- the value may come from another base than the first: `numpy.float64`
   if let .cls r ← clsOf t then
     for m in (← rdCls r).mro do
-      if f &&& fPayload == 0 && !m.is (.cls r) then
+      if f &&& fPayload == 0 && (!isCls m (.cls r)) then
         let m ← typeC m
         if m != ob then if ← tyHas m fMirror then f := f ||| fPayload
   -- weak references know an object by its attributes: here too when the list of them is not in the object (Py_TPFLAGS_MANAGED_WEAKREF);
@@ -587,7 +587,7 @@ where
     if t != 0 then return ← isNative t
     if (← rdCls r).builtin then return false
     for b in (← rdCls r).mro do
-      if !(b.is c) then if let .cls br := b then
+      if !((← b.is c)) then if let .cls br := b then
         let t ← mirrorGet br.raw
         if t != 0 then if ← isNative t then return true
     return false

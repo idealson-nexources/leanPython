@@ -329,12 +329,11 @@ def fileInit (v file : Value) (mode : String) (closefd : Bool) (opener : Value) 
     | _ => valueError s!"invalid mode: {mode}"
   if rwa == 0 then bad
   flags := flags ||| (if st.readable && st.writable then 2 else if st.readable then 0 else 1) ||| plat 0o2000000 0x1000000
-  if fd < 0 then discard <| pathOf file "open"
+  if fd < 0 then discard <| fsPath file
   audit "open" #[file, .str mode, .int flags]
   if fd ≥ 0 then st := { st with fd }
   else
-    let p ← pathOf file "open"
-    if p.b.data.contains 0 then valueError "embedded null byte"
+    let p ← fsPath file
     if !closefd then valueError "Cannot use closefd=False with file name"
     if opener matches .none | .unbound then
       let n ← match ← Vfs.open? p.b flags file (dirErr := 21) with

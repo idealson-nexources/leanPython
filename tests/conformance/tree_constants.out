@@ -23,3 +23,10 @@ frozenset({7}) True <class 'frozenset'>
 ['other']
 ('KeyError', "'no'")
 ['fi']
+12345 True True
+100000000000000000000 True True
+a b True True
+a c True True
+nan True True
+(1+2j) True True
+(1000, 'x y') True True

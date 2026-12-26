@@ -698,7 +698,7 @@ def without (a b : Nat) : Nat := a ^^^ (a &&& b)
 
 def fsArg (v : Value) (bad : String) : M (Option ByteArray) := do
   if v matches .none | .unbound then return none
-  try return some (← pathOf v "path").b
+  try return some (← fsPath v).b
   catch e => if ← isExc e "TypeError" then typeError bad else throw e
 
 -- ============================================================
@@ -824,7 +824,7 @@ initialize do
     r.set { s with keylogName := .none, keylogBio := 0 }
     if s.keylogBio != 0 then discard <| c "BIO_free_all" #[.p s.keylogBio]
     if x matches .none then return
-    let p ← pathOf x "open"
+    let p ← fsPath x
     audit "open" #[x, .str "a", .int 0]
     let f ← c "fopen" #[z p.b, z "a".toUTF8]
     if f == 0 then osErr x
@@ -953,7 +953,7 @@ initialize do
     keep v
     return .none
   regS ctxT "load_dh_params" "path, /" fun v a => do
-    let p ← pathOf a[0]! "open"
+    let p ← fsPath a[0]!
     audit "open" #[a[0]!, .str "rb", .int 0]
     let f ← c "fopen" #[z p.b, z "rb".toUTF8]
     if f == 0 then osErr a[0]!
@@ -988,7 +988,7 @@ initialize do
     if int32 r == 0 then lastError 4363
     return .none
   regS ctxT "set_ecdh_curve" "name, /" fun v a => do
-    let p ← pathOf a[0]! "set_ecdh_curve"
+    let p ← fsPath a[0]!
     let nid ← ci "OBJ_sn2nid" #[z p.b]
     if nid == 0 then valueError s!"unknown elliptic curve name {← reprV a[0]!}"
     if (← c "SSL_CTX_ctrl" #[.p (← get v).ctx, .i 91, .i 1, .b (leBytes nid 4)]) == 0 then lastError 4402
@@ -1400,7 +1400,7 @@ initialize do
       if o == 0 then clearErr; valueError s!"unknown NID {n}"
       objInfo o,
     ← fnS "_ssl" "_test_decode_cert" "path, /" fun a => do
-      let p ← pathOf a[0]! "_test_decode_cert"
+      let p ← fsPath a[0]!
       let b ← c "BIO_new" #[.i (← c "BIO_s_file")]
       try
         -- BIO_C_SET_FILENAME, BIO_CLOSE | BIO_FP_READ

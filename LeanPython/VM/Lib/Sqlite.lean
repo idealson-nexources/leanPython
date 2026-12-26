@@ -1076,10 +1076,7 @@ initialize do
     let auto ← autoMode (or 8 (.int (-1)))
     VM.audit "sqlite3.connect" #[a[0]!]
     let path ← do
-      match (← fspathV a[0]!).prim with
-      | .str s => noNul (← fsEncode s) "embedded null byte"
-      | .bytes b => noNul b "embedded null byte"
-      | _ => pure .empty
+      pure (← fsPath a[0]!).b
     if (← r.get).inited then
       r.modify ({ · with inited := false, cache := .none, rowFactory := .none, textFactory := .none })
       closeDb r

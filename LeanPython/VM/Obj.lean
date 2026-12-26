@@ -294,6 +294,8 @@ def excInitFields (kind : String) (a : Array Value) : Dict :=
   let g (i : Nat) := a[i]?.getD .none
   match kind with
   | "StopIteration" => Dict.ofStrs [("value", g 0)]
+  | "UnicodeEncodeError" | "UnicodeDecodeError" => if a.size == 5 then Dict.ofStrs [("encoding", g 0), ("object", g 1), ("start", g 2), ("end", g 3), ("reason", g 4)] else Dict.empty
+  | "UnicodeTranslateError" => if a.size == 4 then Dict.ofStrs [("object", g 0), ("start", g 1), ("end", g 2), ("reason", g 3)] else Dict.empty
   | "SystemExit" => Dict.ofStrs [("code", if a.size > 1 then .tuple a else g 0)]
   | "ImportError" => Dict.ofStrs (if a.size == 1 then [("msg", g 0)] else [])
   | "OSError" => if 2 ≤ a.size && a.size ≤ 5 then
@@ -511,7 +513,7 @@ def formArgs (qual name : String) (lo hi n kw : Nat) : M Unit := do
 /-- Is `f` the method `name` of `object`? -/
 def isObjectFn (f : Value) (name : String) : BaseIO Bool := do
   match f with
-  | .bi n _ r => return n == name && (← rdFn r).owner.is objectT
+  | .bi n _ r => return n == name && (isCls (← rdFn r).owner objectT)
   | _ => return false
 
 /-- Does creating an instance of `c` go through a `__new__` written in Python? A built-in one found in the namespace
@@ -614,6 +616,8 @@ initialize ownNames : Cell (Array (String × Value)) ← mkCell #[]
 /-- Is there one? -/
 initialize anyOwn : Cell Bool ← mkCell false
 @[extern c inline "lean_mk_string_unchecked(lean_string_cstr(#1), lean_string_size(#1) - 1, lean_string_len(#1))"] private opaque newTextPrim (s : @& String) : BaseIO String
+/-- Another text, equal to this one. -/
+@[noinline] def newText (s : @& String) : BaseIO String := newTextPrim s
 /-- Is the text of the `i`th pair held by the pair alone? -/
 @[extern c inline "({ int r_ = lean_ctor_get(lean_array_get_core(#1, #2), 0)->m_rc; (uint8_t)(r_ == 1 || r_ == -1); })"] private opaque lastTextPrim (a : @& Array (String × Value)) (i : USize) : BaseIO Bool
 def forgetNames : BaseIO Unit := do
@@ -637,7 +641,7 @@ def argName (k : Value) : M String := do
     return s
 /-- The key that the name of an argument was made from. -/
 def argKey (n : String) : BaseIO Value := do
-  if ← anyOwn.get then if let some (_, k) := (← ownNames.get).find? fun (s, _) => sameStr s n then return k
+  if ← anyOwn.get then for (s, k) in ← ownNames.get do if (← sameStr s n).1 then return k
   return .str n
 /-- A call with names that `argName` made: they are forgotten when it is over. -/
 @[inline] def withNames {α : Type} (x : M α) : M α := do
@@ -1044,7 +1048,7 @@ initialize nothingGot : Cell Value ← mkCell .none
 /-- Attribute or `none`, also swallowing AttributeError raised on the way. -/
 def tryAttr (v : @& Value) (name : Nm) : M (Option Value) := do
   try getattr? v name
-  catch e => if ← isExc e "AttributeError" then return none else if e.is (← nothingGot.get) then nothingGot.set .none; return none else throw e
+  catch e => if ← isExc e "AttributeError" then return none else if (← e.is (← nothingGot.get)) then nothingGot.set .none; return none else throw e
 
 def ClassData.qualname (c : ClassData) : String := if c.qual.isEmpty then c.name else c.qual
 /-- The full name of a class, as `type.__repr__` shows it: `tp_name` where the module is no text or `builtins`. A static type of C (`native` and `builtin`) is
@@ -1335,7 +1339,7 @@ def setattr (v : @& Value) (name : Nm) (x : Value) : M Unit := do
       let s ← lookupMro c m
       let stock ← match s with
         | none => pure true
-        | some (.bi _ _ r) => do let o := (← rdFn r).owner; pure (o.is objectT || o.is typeT)
+        | some (.bi _ _ r) => do let o := (← rdFn r).owner; pure ((isCls o objectT) || (isCls o typeT))
         | _ => pure false
       if !stock then if let some s := s then
         discard <| call (← bind s v c) (if x matches .unbound then #[.str name] else #[.str name, x])
@@ -1442,7 +1446,7 @@ def weakOf (v : Value) (any := false) : M WeakData := do
   | .fset r => return mk 5 r
   | .gen k r => return mk (10 + k) r
   | .bi n k r => return { mk (20 + k) r with cls := .str n }
-  | .meth .. => return { kind := 7, addr := v.raw, alive := true, key }
+  | .meth .. => return { kind := 7, addr := ← v.raw, alive := true, key }
   | _ => return { alive := false, key }
 
 /-- The referenced object, or `none` if it is gone. -/
@@ -1899,7 +1903,7 @@ initialize showGarbage : Cell (Option (Array Value → BaseIO Bool)) ← mkCell 
       let d ← rdCls r
       if !d.builtin then
         n := n + 3
-        for (_, x) in (← rdDict d.ns).items do if (typeOf x).is getsetT || (typeOf x).is memberT then n := n + 1
+        for (_, x) in (← rdDict d.ns).items do if (isCls (typeOf x) getsetT) || (isCls (typeOf x) memberT) then n := n + 1
     | _ => pure ()
   return (n, ← match ← showGarbage.get with | some show_ => show_ vs | none => pure false)
 
@@ -2311,7 +2315,7 @@ def checkNew (c s : Value) : M Unit := do
     b ← baseOf b
     f ← newOf b
   if let (some x, some y) := (f, ← newOf c) then
-    if !x.is y then typeError s!"{← tpName c}.__new__({← tpName s}) is not safe, use {← tpName b}.__new__()"
+    if !(← x.is y) then typeError s!"{← tpName c}.__new__({← tpName s}) is not safe, use {← tpName b}.__new__()"
 
 /-- Descriptor of a slot, the `j`-th of those that `owner` adds and the `i`-th slot value of an instance; there are `n` with those of the bases, and the
 first one that is set makes room for all. In an instance that is a block of C, the value stands there. -/
@@ -2371,7 +2375,7 @@ def plainCls (c : Value) : BaseIO Bool := do
   (← rdCls r).mro.allM fun k => do
     let .cls k := k | return false
     let d ← rdCls k
-    return !d.native && (!d.builtin || d.layout.is objectT || (Value.cls k).is objectT)
+    return !d.native && (!d.builtin || (isCls d.layout objectT) || (isCls (Value.cls k) objectT))
 /-- `type.__new__(meta, name, bases, ns, **kw)`; `ns` is taken over by the class. -/
 def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw : Kw) : M Value := do
   let bases := if bases.isEmpty then #[objectT] else bases

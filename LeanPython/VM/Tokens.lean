@@ -138,7 +138,7 @@ def hexU (n : Nat) : String := (hexPad n 4).toUpper
 /-- The identifier from `i` to `j`, where its letters end; its end. -/
 def identTo (i j : Nat) : L (String × Nat) := do
   let s ← text i j
-  if s.utf8ByteSize == s.length then return (s, j)
+  if s.utf8ByteSize == s.length then return (interned s, j)
   let u := (← read).2
   let mut k := i
   let mut first := true
@@ -149,7 +149,7 @@ def identTo (i j : Nat) : L (String × Nat) := do
       fail s!"invalid character '{c}' (U+{hexU c.toNat})" p
     first := false
     k := k + c.utf8Size
-  return (u.nfkc s, j)
+  return (interned (u.nfkc s), j)
 /-- An identifier starting at `i`; its end. -/
 def ident (i : Nat) : L (String × Nat) := do identTo i (← takeWhile isIdCont i)
 

@@ -88,7 +88,7 @@ partial def matchesExc (e c : Value) : BaseIO Bool := do
   | _ =>
     let t ← if e matches .cls _ then pure e else typeOfM e
     if (c matches .cls _) && (← isSubclassRaw t baseExcT) then isSubclassRaw t c
-    else return e.is c
+    else return (← e.is c)
 @[export PyErr_GivenExceptionMatches] def errGivenMatches (e c : USize) : BaseIO USize := do
   if e == 0 || c == 0 then return 0
   leaf 0 do return ofBool (← matchesExc (← fromC e) (← fromC c))
@@ -297,7 +297,7 @@ def syntaxLocation (file : Option Value) (line col : Int) (endLine endCol : Int 
       put "filename" f
       let t ← programText f line
       if t != 0 then put "text" (← takeC t)
-    if !(← typeOfM e).is (excT "SyntaxError") then
+    if !(isCls (← typeOfM e) (excT "SyntaxError")) then
       if (← tryAttr e "msg").isNone then put "msg" (.str (← strV e))
       if (← tryAttr e "print_file_and_line").isNone then put "print_file_and_line" .none
   errPut p
