@@ -526,6 +526,11 @@ structure Normal where
   next : Nat := 0
   deriving Inhabited
 
+/-- A match in one number: the length (273 at most) above the distance (less than 2^32); on a machine of 64 bits it takes no memory of its own. -/
+@[inline] def pair (n d : Nat) : Nat := n * 0x100000000 + d
+@[inline] def lenIn (m : Nat) : Nat := m >>> 32
+@[inline] def distIn (m : Nat) : Nat := m &&& 0xFFFFFFFF
+
 /-- Encoder, after liblzma 5.4. Positions count from the start of the data; `buf`, `son` and `reps` are about what follows `base`. -/
 structure Enc where
   o : Opts
@@ -545,8 +550,8 @@ structure Enc where
   h4 : Array Nat := #[]
   /-- The position before in the same chain, or the two sons in the tree. -/
   son : Array Nat := #[]
-  /-- Matches at the last position: lengths and distances. -/
-  found : Array (Nat × Nat) := #[]
+  /-- Matches at the last position, each a `pair`. -/
+  found : Array Nat := #[]
   best : Nat := 0
   nm : Normal := {}
   deriving Inhabited
@@ -564,27 +569,27 @@ partial def sameU (b : @& ByteArray) (i j n max : USize) : USize :=
 @[inline] def same (b : ByteArray) (i j n max : Nat) : Nat := (sameU b (i + n).toUSize (j + n).toUSize n.toUSize max.toUSize).toNat
 
 /-- Matches along the chain. -/
-partial def chain (b : ByteArray) (son : Array Nat) (base cur dict lim : Nat) (depth best : Nat) (m : Nat) (r : Array (Nat × Nat)) : Array (Nat × Nat) :=
+partial def chain (b : ByteArray) (son : Array Nat) (base cur dict lim : Nat) (depth best : Nat) (m : Nat) (r : Array Nat) : Array Nat :=
   if depth == 0 || m ≤ base || cur + base + 1 - m ≥ dict then r else
     let p := m - 1 - base
     let next := son[p]!
     if b[p + best]! == b[cur + best]! && b[p]! == b[cur]! then
       let n := same b p cur 1 lim
       if n > best then
-        let r := r.push (n, cur - p - 1)
+        let r := r.push (pair n (cur - p - 1))
         if n == lim then r else chain b son base cur dict lim (depth - 1) n next r
       else chain b son base cur dict lim (depth - 1) best next r
     else chain b son base cur dict lim (depth - 1) best next r
 
 /-- Matches in the binary tree, longer than `best`; the current position becomes its root. `p0` and `p1` are the places in `son` that wait for the next
 greater and smaller string, `n0` and `n1` what these have in common with the current one. -/
-partial def binTree (b : @& ByteArray) (son : Array Nat) (base cur dict lim : USize) (depth best m p0 p1 n0 n1 : USize) (r : Array (Nat × Nat)) :
-    Array Nat × Array (Nat × Nat) :=
+partial def binTree (b : @& ByteArray) (son : Array Nat) (base cur dict lim : USize) (depth best m p0 p1 n0 n1 : USize) (r : Array Nat) :
+    Array Nat × Array Nat :=
   if depth == 0 || m ≤ base || cur + base + 1 - m ≥ dict then (setU (setU son p0 0) p1 0, r) else
     let p := m - 1 - base
     let n := min n0 n1
     let n := if byteU b (p + n) == byteU b (cur + n) then sameU b (p + n + 1) (cur + n + 1) (n + 1) lim else n
-    let r := if n > best then r.push (n.toNat, (cur - p - 1).toNat) else r
+    let r := if n > best then r.push (pair n.toNat (cur - p - 1).toNat) else r
     let best := if n > best then n else best
     if n == lim then
       let x := getU son (2 * p)
@@ -641,9 +646,9 @@ def crc32s : Array UInt32 := Zlib.crcTab
   let nb := look && a != b && near buf base cur dict b
   let from_ := if nb then b else a
   let best := if na || nb then sameU buf (from_ - 1 - base + 1) (cur + 1) 1 lim else 1
-  let r : Array (Nat × Nat) := if look then Array.mkEmpty 8 else #[]
-  let r := if na then r.push (if nb then 2 else best.toNat, (cur + base - a).toNat) else r
-  let r := if nb then r.push (best.toNat, (cur + base - b).toNat) else r
+  let r : Array Nat := if look then Array.mkEmpty 8 else #[]
+  let r := if na then r.push (pair (if nb then 2 else best.toNat) (cur + base - a).toNat) else r
+  let r := if nb then r.push (pair best.toNat (cur + base - b).toNat) else r
   -- without a look, only a match of the whole length would be longer
   let least := if look then max best (kind.toUSize - 1) else lim
   let (son, r) := if o.mf ≥ 0x10 then
@@ -652,7 +657,7 @@ def crc32s : Array UInt32 := Zlib.crcTab
       let son := son.push c.toNat
       if least < lim then (son, chain buf son base' cur.toNat (o.dict + 1) lim.toNat o.depthOf least.toNat c.toNat r) else (son, r)
   let top := if !look then 0 else match r.back? with
-    | some (n, d) => if n == o.nice then same buf (cur.toNat - d - 1) cur.toNat n (min avail 273).toNat else n
+    | some m => let n := lenIn m; let d := distIn m; if n == o.nice then same buf (cur.toNat - d - 1) cur.toNat n (min avail 273).toNat else n
     | none => 0
   ⟨o, re, state, reps, buf, base', pos + 1, ahead + 1, h2, h3, pages, h4, son, r, top, nm⟩
 /-- Looks for matches at the next position. -/
@@ -688,23 +693,23 @@ def Enc.quick (e : Enc) : (Option Nat × Nat) × Enc := Id.run do
   let mut len := e.best
   let ms := e.found
   if len ≥ e.o.nice then
-    let d := ms[ms.size - 1]!.2
+    let d := distIn ms[ms.size - 1]!
     return ((some (d + 4), len), e.skip (len - 1))
   let mut main := 0
   if len ≥ 2 then
     let mut k := ms.size - 1
-    main := ms[k]!.2
-    while k > 0 && len == ms[k - 1]!.1 + 1 && far ms[k - 1]!.2 main do
+    main := distIn ms[k]!
+    while k > 0 && len == lenIn ms[k - 1]! + 1 && far (distIn ms[k - 1]!) main do
       k := k - 1
-      len := ms[k]!.1
-      main := ms[k]!.2
+      len := lenIn ms[k]!
+      main := distIn ms[k]!
     if len == 2 && main ≥ 0x80 then len := 1
   if repLen ≥ 2 && (repLen + 1 ≥ len || (repLen + 2 ≥ len && main > 512) || (repLen + 3 ≥ len && main > 32768)) then
     return ((some rep, repLen), e.skip (repLen - 1))
   if len < 2 || avail ≤ 2 then return ((none, 1), e)
   e := e.find
   if e.best ≥ 2 then
-    let d := e.found[e.found.size - 1]!.2
+    let d := distIn e.found[e.found.size - 1]!
     let n := e.best
     if (n ≥ len && d < main) || (n == len + 1 && !far main d) || n > len + 1 || (n + 1 ≥ len && len ≥ 3 && far d main) then return ((none, 1), e)
   let c := cur + 1
@@ -874,11 +879,11 @@ partial def lengths (prices : @& Array UInt32) (opt : Array UInt32) (lens at_ d 
     let i := at_ + 16 * n
     lengths prices (if p < get32 opt i then putU opt i p cur what 0 else opt) lens at_ d (n + 1) len cur what price
 /-- The matches that were found, for the lengths `n`, …; `i` is the first match that is long enough. In a plan (`more`) each match is also tried with `three`. -/
-partial def matches' (x : @& Plan) (found : @& Array (Nat × Nat)) (opt : Array UInt32) (stop c position cur n i lim state : Nat) (price : UInt32) (avail : Nat) (more : Bool) :
+partial def matches' (x : @& Plan) (found : @& Array Nat) (opt : Array UInt32) (stop c position cur n i lim state : Nat) (price : UInt32) (avail : Nat) (more : Bool) :
     Array UInt32 × Nat :=
   if h : i < found.size then
-    let (len, d) := found[i]
-    let len := min len lim
+    let d := distIn found[i]
+    let len := min (lenIn found[i]) lim
     if n > len then matches' x found opt stop c position cur n (i + 1) lim state price avail more else
       let what := (d + 4).toUInt32
       let lens := (272 * (position &&& x.psMask)).toUSize
@@ -922,7 +927,7 @@ where
 partial def allReps (x : @& Plan) (opt : Array UInt32) (stop c position cur k start state : Nat) (price : UInt32) (avail : Nat) : Array UInt32 × Nat × Nat :=
   if k ≥ 4 then (opt, stop, start) else
     let d := opt[16 * cur + 7 + k]!.toNat
-    let n := if d < c then same x.buf c (c - d - 1) 0 (min avail x.o.nice) else 0
+    let n := if d < c && byteU x.buf c.toUSize == byteU x.buf (c - d - 1).toUSize then same x.buf c (c - d - 1) 1 (min avail x.o.nice) else 0
     if n < 2 then allReps x opt stop c position cur (k + 1) start state price avail else
       let ps := position &&& x.psMask
       let opt := widen opt stop (cur + n)
@@ -933,7 +938,7 @@ partial def allReps (x : @& Plan) (opt : Array UInt32) (stop c position cur k st
       allReps x opt stop c position cur (k + 1) (if k == 0 then n + 1 else start) state price avail
 
 /-- All that can follow position `cur` of the plan. -/
-def step (x : @& Plan) (opt : Array UInt32) (found : @& Array (Nat × Nat)) (best stop c position cur avail : Nat) : Array UInt32 × Nat :=
+def step (x : @& Plan) (opt : Array UInt32) (found : @& Array Nat) (best stop c position cur avail : Nat) : Array UInt32 × Nat :=
   let opt := arrive opt cur
   let state := opt[16 * cur + 6]!.toNat
   let d := opt[16 * cur + 7]!.toNat
@@ -1015,7 +1020,7 @@ def Enc.optimum (e : Enc) : (Option Nat × Nat) × Enc := Id.run do
   if rep ≥ nice then return ((some k, rep), e.skip (rep - 1))
   let main := e.best
   if main ≥ nice then
-    let d := e.found[e.found.size - 1]!.2
+    let d := distIn e.found[e.found.size - 1]!
     return ((some (d + 4), main), e.skip (main - 1))
   let byte := e.buf[c]!
   let d := e.reps[0]!
