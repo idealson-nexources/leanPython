@@ -3,18 +3,15 @@
 # `NAME = TYPE`: another name for a type, to count it apart. Thunk<X>: decoded at the first use; before, it holds the bytes of its module (Closure).
 # A name without a line (Str, Num, Pos, Ext, Any…) has nothing below it that counts. When Lean's structures change, the report says so under "mismatches": correct the line.
 Value: 0; 1; 2; 3; 4 Num; 5; 6; 7 Str; 8 SArr; 9; 10; 11 Arr<Value>; 12 Ref<ListArr>; 13 Ref<DictPlain>; 14 Ref<PSet>; 15 Ref<PSet>; 16 Ref<SArr>; 17 Ref<MView>; 18 Value Value Value; 19 Num Num Num; 20 Ref<ClassData>; 21 Value Ref<DictInst> Value; 22 Ref<FuncData>; 23 Str Num Ref<NFn>; 24 Value Value Opt<Ext>; 25 Ref<Value>; 26 Str Ref<Iter>; 27 Num Ref<GenState>; 28 Ref<DictMod>; 29 Ref<PropData>; 30 Ref<Value>; 31 Ref<Value>; 32 Ref<ExcData>; 33 Ref<WeakData>; 34 Ref<DescData>; 35 Ref<Opq>; 36 Ext Value; 37 Value; 38 Num Ref<DictPlain>; 39 Value Value
-DictPlain: 0 Arr<EntryP> IdxArr Num Arr<Value> Opt<Any> Opt<Ext>
-DictInst: 0 Arr<EntryI> IdxArr Num Slots Opt<Any> Opt<Ext>
-DictMod: 0 Arr<EntryP> IdxArr Num Arr<Value> Opt<Any> Opt<Ext>
-DictCls: 0 Arr<EntryC> IdxArr Num Arr<Value> Opt<Any> Opt<Ext>
-DictFn: 0 Arr<EntryP> IdxArr Num Arr<Value> Opt<Any> Opt<Ext>
-EntryP: 0 Value Value
-EntryI: 0 KeyVal Value
-EntryC: 0 Value Value
-KeyVal: 7 KStr; 21 Value Ref<DictInst> Value; 11 Arr<Value>; 4 Num; 0
+DictPlain: 0 Vals IdxArr Num Arr<Value> Opt<Any> Opt<Ext> Keys
+DictInst: 0 Vals IdxArr Num Slots Opt<Any> Opt<Ext> Keys
+DictMod: 0 Vals IdxArr Num Arr<Value> Opt<Any> Opt<Ext> Keys
+DictCls: 0 Vals IdxArr Num Arr<Value> Opt<Any> Opt<Ext> Keys
+DictFn: 0 Vals IdxArr Num Arr<Value> Opt<Any> Opt<Ext> Keys
+KeyVal: 0; 1; 2; 3; 5; 6; 7 KStr; 8 SArr; 20 Ref<ClassData>; 22 Ref<FuncData>; 21 Value Ref<DictInst> Value; 11 Arr<Value>; 4 Num; 0
 PSet: 0 Arr<SEntry> Num Num Opt<Ext> Num
 SEntry: 0 Value
-ClassData: 0 Str Str Arr<Value> Arr<Value> Ref<DictCls> Value Str Num Arr<Str> Value Num Arr<Num> Num Opt<Ext> Opt<Any> Opt<Ext>
+ClassData: 0 Str Str Arr<Value> Arr<Value> Ref<DictCls> Value Str Num Arr<Str> Value Num Arr<Num> Num Opt<Ext> Opt<Any> Opt<Ext> DictPlain
 FuncData: 0 Code Arr<Value> Value Arr<Value> Ref<DictMod> Ref<DictFn> Str Str Value Value Value Value Opt<Ref<DictPlain>> Ref<DictMod> Opt<Ext> Num
 Code: 0 CodeInfo Body Value
 CodeInfo: 0 Str Str Str Num Arr<Str> Num Num Num Arr<Str> Arr<Value> Arr<Str> Arr<Num> Arr<Pair<Num,Num>> Opt<Str> Num Num Opt<Origin> Num Num Opt<Raw>
@@ -41,6 +38,8 @@ R: 0 ModBytes Ref<Num> NamesOfModule ValuesOfModule CodesOfModule
 NamesOfModule = Arr<Nm>
 ValuesOfModule = Arr<Value>
 CodesOfModule = Arr<Code>
+Vals = Arr<Value>
+Keys = Arr<KeyVal>
 ListArr = Arr<Value>
 Slots = Arr<Value>
 Body = Thunk<Block>

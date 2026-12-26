@@ -123,8 +123,17 @@ def newSet (s : PSet) : BaseIO Value := do
 def newAttrs : BaseIO U := do
   Gc.tick 0
   mkU Dict.empty
+/-- For an instance of the class `c`. -/
+def newAttrsOf (c : U) : BaseIO U := do
+  Gc.tick 0
+  let t := (← rdCls c).keys
+  mkU (if t.ks.isEmpty then t else t.like t.ks.size)
+/-- An instance of the class `c` got its attributes: the next ones begin with their names. -/
+def knownAttrs (c d : U) : BaseIO Unit := do discard <| learn c d
 /-- Instance of a built-in class around a payload. -/
-def mkObj (c prim : Value) : BaseIO Value := return .obj c (← newAttrs) prim
+def mkObj (c prim : Value) : BaseIO Value := do
+  if let .cls r := c then return .obj c (← newAttrsOf r) prim
+  return .obj c (← newAttrs) prim
 
 /-- The dicts of the classes made here, by their addresses. -/
 initialize builtinNs : Cell (Std.HashSet USize) ← mkCell {}
@@ -1127,7 +1136,7 @@ where
     | none => if m then attrError "readonly attribute" else attrError s!"attribute '{name}' of '{← tpName dd.owner}' objects is not writable"
   plain (c : Value) (ca : Option Value) : M Unit := do
     match ← dictOf? v with
-    | some d => putStr d name x
+    | some d => if let .cls r := c then putAttr r d name x else putStr d name x
     | none =>
       let cn ← tpName c
       let m := if ca.isSome then s!"'{cn}' object attribute '{name}' is read-only" else s!"'{cn}' object has no attribute '{name}'"
@@ -1747,8 +1756,12 @@ where @[noinline] ended : M Unit := do if (← keepAside 2) != 0 then outOfMemor
 private opaque textGrowth (s : @& String) (n : USize) : USize
 @[extern c inline "({ lean_object* s_ = (lean_object*)#1; size_t z_ = lean_sarray_size(s_) + #2; lean_is_exclusive(s_) && z_ <= lean_sarray_capacity(s_) ? (size_t)0 : 2 * z_; })"]
 opaque bytesGrowth (s : @& ByteArray) (n : USize) : USize
+-- For a dict the three pieces that `Dict.push` may make: values, keys, and the table, which is made again (`tablePrim`) or gets room for more hashes (`addHashPrim`).
 @[extern c inline "({ lean_object* d_ = (lean_object*)#1; lean_object* e_ = lean_ctor_get(d_, 0); size_t n_ = lean_array_size(e_), z_ = 0; \
-  if (n_ >= 0x10000) { if (n_ == lean_array_capacity(e_)) z_ = 16 * (n_ + 1); if ((n_ + 1) * 8 > lean_sarray_size(lean_ctor_get(d_, 1))) z_ += 24 * n_; } z_; })"]
+  if (n_ >= 0x10000) { lean_object* k_ = lean_ctor_get(d_, 6); lean_object* t_ = lean_ctor_get(d_, 1); size_t N_ = *(size_t*)lean_sarray_cptr(t_), s_ = lean_sarray_size(t_), l_ = lean_unbox(lean_ctor_get(d_, 2)); \
+    if (!lean_is_exclusive(e_) || n_ == lean_array_capacity(e_)) z_ += 16 * (n_ + 1); if (!lean_is_exclusive(k_) || lean_array_size(k_) == lean_array_capacity(k_)) z_ += 16 * (n_ + 1); \
+    if ((n_ + 1) * 2 > N_) { size_t M_ = 32; while (M_ < 3 * (l_ + 1)) M_ *= 2; z_ += 4 * M_ + 12 * l_ + 24; } \
+    else if (!lean_is_exclusive(t_) || s_ + 8 > lean_sarray_capacity(t_)) z_ += s_ + (s_ - 8 - 4 * N_) / 2 + 16; } z_; })"]
 private opaque dictGrowth (d : @& Dict) : USize
 @[extern c inline "({ lean_object* a_ = (lean_object*)#1; size_t n_ = lean_array_size(a_); n_ < 0x10000 || n_ < lean_array_capacity(a_) ? (size_t)0 : 16 * (n_ + 1); })"]
 private opaque arrayGrowth (a : @& Array Value) : USize
@@ -2694,7 +2707,7 @@ initialize tellHook : Cell (String → Array Value → M Unit) ← mkCell fun _ 
 /-- New instance of `c` with an empty dict, tracked if the class has a finalizer. -/
 def newObj (c prim : Value) : M Value := do
   let .cls r := c | mkObj c prim
-  let attrs ← newAttrs
+  let attrs ← newAttrsOf r
   if (← rdCls r).hasDel then
     if let some v ← (← nativeNew.get) c prim then return v
     if !(← rdCls r).builtin then anyDel.set true

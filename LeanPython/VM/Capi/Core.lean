@@ -308,6 +308,7 @@ def asleep (p : USize) : BaseIO Bool := do
   -- a type that is not ready may have none
   if ty == 0 then return false
   return (← flagsOf ty) &&& fType == 0
+initialize hasBlock.set fun r => (· != 0) <$> mirrorAt r
 /-- Mirror of the value with this key, or 0 if C has no reference to it. -/
 def mirrorGet (key : USize) : BaseIO USize := do
   let p ← mirrorAt key

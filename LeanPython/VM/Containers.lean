@@ -281,7 +281,7 @@ def initDicts : BaseIO Unit := do
   regS dictT "setdefault" "key, default=None, /" fun d a => do
     let r ← dref d
     let h ← hashV a[0]!
-    if let some i ← Dict.findIn r h a[0]! eqv then return (← rdDict r).entries[i]!.v
+    if let some i ← Dict.findIn r h a[0]! eqv then return (← rdDict r).valAt i.toUSize
     let v := dUnb a[1]! .none
     modDict r (·.push h a[0]! v)
     return v
@@ -295,16 +295,16 @@ def initDicts : BaseIO Unit := do
     let r ← dref d
     match prevEntry (← rdDict r) 0 with
     | some (i, e) =>
-      modDict r fun d => d.dropLast (d.entries.size - 1 - i)
+      modDict r fun d => d.dropLast (d.size - 1 - i)
       odLost r e.k
       return .tuple #[e.k, e.v]
     | none => keyError (.str "popitem(): dictionary is empty")
   regS dictT "clear" "" fun d _ => do
     let r ← dref d
     -- nothing changes for those who watch its version
-    let old := (← rdDict r).entries
-    if old.size > 0 then
+    if (← rdDict r).size > 0 then
       tellDict r .unbound
+      let old := (← rdDict r).entries
       modDict r fun d => { Dict.empty with slots := d.slots, guard := d.guard, fwd := d.fwd }
       release old
     return .none
