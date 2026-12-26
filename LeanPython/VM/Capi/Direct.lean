@@ -246,7 +246,7 @@ def directText (o name args k tup : USize) (bound := false) : BaseIO USize := do
 
 @[extern c inline "({ const uint8_t* s_ = (const uint8_t*)#1; size_t n_ = #2, i_ = 0, r_ = 0; for (; i_ + 8 <= n_; i_ += 8) { uint64_t w_; __builtin_memcpy(&w_, s_ + i_, 8); if (w_ & 0x8080808080808080ULL) break; } \
   while (i_ < n_ && s_[i_] < 128) i_++; \
-  if (i_ == n_) { extern void* calloc(size_t, size_t); extern char PyUnicode_Type[]; size_t* q_ = (size_t*)calloc(1, n_ + 89); extern size_t lp_calloc(size_t); if (!q_) q_ = (size_t*)lp_calloc(n_ + 89); \
+  if (i_ == n_) { extern size_t lp_zeroed(size_t); extern char PyUnicode_Type[]; size_t* q_ = (size_t*)lp_zeroed(n_ + 89); extern size_t lp_calloc(size_t); if (!q_) q_ = (size_t*)lp_calloc(n_ + 89); \
     size_t* p_ = q_ + 6; p_[0] = 1; p_[1] = (size_t)PyUnicode_Type; p_[2] = n_; p_[3] = (size_t)-1; ((uint32_t*)p_)[8] = 4 | 32 | 64; __builtin_memcpy(p_ + 5, s_, n_); r_ = (size_t)p_; } r_; })"]
 private opaque asciiPrim (p n : USize) : BaseIO USize
 /-- Text of these bytes if they are ASCII, or 0; that of one character is the one that never ends (`lasting`). -/
@@ -280,7 +280,7 @@ def asciiBytes (o : USize) : BaseIO USize := do
 /-- Digits of an int of 60 bits at most, whose block begins with `tag` and has its digits at #1, in a text of its own; 0 for one digit, whose text is shared. -/
 @[extern c inline "({ uint32_t* d_ = (uint32_t*)#1; size_t g_ = #2, r_ = 0; uint64_t v_ = d_[0]; if (g_ >= 16) v_ |= (uint64_t)d_[1] << 30; \
   if (g_ >= 8 && (v_ >= 10 || (g_ & 3) == 2)) { char b_[24]; char* e_ = b_ + 24; char* q_ = e_; do *--q_ = (char)(48 + v_ % 10); while (v_ /= 10); if ((g_ & 3) == 2) *--q_ = 45; \
-    size_t n_ = e_ - q_; extern void* calloc(size_t, size_t); extern char PyUnicode_Type[]; size_t* m_ = (size_t*)calloc(1, n_ + 89); extern size_t lp_calloc(size_t); if (!m_) m_ = (size_t*)lp_calloc(n_ + 89); \
+    size_t n_ = e_ - q_; extern size_t lp_zeroed(size_t); extern char PyUnicode_Type[]; size_t* m_ = (size_t*)lp_zeroed(n_ + 89); extern size_t lp_calloc(size_t); if (!m_) m_ = (size_t*)lp_calloc(n_ + 89); \
     size_t* p_ = m_ + 6; p_[0] = 1; p_[1] = (size_t)PyUnicode_Type; p_[2] = n_; p_[3] = (size_t)-1; ((uint32_t*)p_)[8] = 4 | 32 | 64; __builtin_memcpy(p_ + 5, q_, n_); r_ = (size_t)p_; } r_; })"]
 private opaque digitsPrim (d tag : USize) : BaseIO USize
 /-- `str()` of a text or of a small int, whose classes are the built-in ones. -/

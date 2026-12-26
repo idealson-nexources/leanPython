@@ -1,5 +1,7 @@
 # C API, embedding, native packages, several interpreters, the collector's pace, numba
 
+What a call costs, and what could be done about it: [c-api-cost.md](c-api-cost.md).
+
 State: commit `acc1534`. How things are designed is in `LeanPython/VM/Capi/README.md`, what works and the limits in `README.md`; this page says what they do not.
 
 ## How it holds together, and what to read
