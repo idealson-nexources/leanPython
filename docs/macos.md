@@ -189,7 +189,7 @@ once more after them. Not run: `tests/packages`, `test_peg_generator`, 70 of the
 
 Speed against `b25a4ef` (`tests/speed/mac`, two runs): 0.98 of the cycles for the mean of the 64 programs, 2.13 to 2.19 times CPython's. Fewer instructions: `json.loads` and `pickle.loads` 0.83, `ast.parse` 0.87;
 more: `json.dumps` 1.05. Memory at the end, in MB, for CPython, `b25a4ef` and `5ead612`: 200,000 instances of five attributes 43.7, 102.0, 64.4.
-Pull request 8 also said that `str+=` had become 1.24 times slower and that imports took less memory. **Both were wrong**: the two binaries did not stand in the same place (next section).
+Pull request 8 also said that `str+=` had become 1.24 times slower and that imports took less memory. **Both were wrong**: one binary found its modules in the cache of compiled code, the other did not (next section).
 
 ## `main` of 26 December, in the evening: `a169d97`
 
@@ -204,8 +204,18 @@ six at once; 300 programs whose threads wait for the end of the main one, 16 at 
 
 Speed: 2.24 times CPython's cycles (one run), the same as before.
 
-**Compare two binaries from the same kind of place.** The very same binary, in `.lake/build/bin` and elsewhere: many modules imported 44.5 and 53.0 MB, `asyncio` 24.2 and 28.8 MB, `str+=` 1.18 times the instructions in `.lake/build/bin`.
-For the memory it is the cache of compiled code: without it both take 54.4 MB. Why was not looked for. CPython takes 27.6 MB for these imports, 15.7 for `asyncio`.
+**Fill the cache of compiled code before a measure of memory.** The very same binary took 44.5 MB for many modules in `.lake/build/bin` and 53.0 elsewhere. The place itself has no part in it: `PYTHONDONTWRITEBYTECODE=1`
+was set, so nothing could be written in the cache, and the name of an entry holds the path of the module (`Tree.cached`), which follows the binary. The one in `.lake/build/bin` found what the tests had written before, the other
+nothing. Code that is read from the cache has no tree for a function before its first call; code that was just compiled and is not written keeps them all (`Tree.again`).
+
+| MB at the end | CPython | cache full, either place | nothing cached, writes forbidden, either place |
+|---|---|---|---|
+| nothing imported | 6.5 | 8.7 | 9.4 |
+| `asyncio` | 15.7 | 24.4 | 28.7 |
+| many modules | 27.3 | 39.6 | 54.7 |
+| 200,000 instances | 43.3 | 64.7 | 65.3 |
+
+Many modules take 0.20 s with a full cache, 0.8 s without, 0.14 s with CPython. The instructions of `str+=` follow the cache too (9.56 million with it, 8.12 without), but not when the same kind of loop runs alone: not explained.
 
 ## Differences left
 
