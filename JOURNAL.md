@@ -175,6 +175,13 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   `BoolDType` was taken for asleep and got a second, empty block. A type never sleeps; `asleep` asks now. Found by the session of the packages. `tests/capi/before`.
 - **Pull request 6, from a Mac**: a type that could not be made was freed before its `mro`, which holds the type itself. Seen on Linux too with `tests/guard.c` (new: a freed C block of the size of a type
   is closed): `test_faults.py` stops 3 times of 3 without the correction, 0 of 3 with it; the other 53 modules of `tests/capi` touch no such block.
+- **A fourth join, 26 December** (`39d4b93`, then `ebeb640`): positions in texts that are not ASCII, methods that subclasses of built-in types override, objects let go at CPython's moment in asynchronous code,
+  `sys.monitoring` (what a tool disabled costs nothing more, three older faults), a collector that keeps room for itself near a limit of memory, huge arguments of `int.to_bytes` and `round`.
+  The whole suite on `39d4b93`: 667 parts of 669 as before, the two others because of the machine.
+- **`is` will compare addresses** (decided by the owner on 26 December): the object of Lean, asked in `BaseIO`, for numbers and texts too (`docs/identity.md`, way A'). In work.
+- **What was written in an open file was lost when the file ended in a cycle**: the collector could finalize the `FileIO` before its `TextIOWrapper` (gzip, sockets and `ZipFile` too). Finalizers now run in the order of
+  CPython (`VM/Order.lean`, pure functions; `tests/final/finalizers.py`; what stays different is in `docs/runtime.md`). Found with pylint.
+- **An environment for new sessions** (`leanPython`, in the owner's settings): Lean, CPython 3.12.16 in `/opt/cpython-3.12.16` and the libraries of the tests are there at the start.
 
 ## Decisions that still hold
 

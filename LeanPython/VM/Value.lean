@@ -287,8 +287,13 @@ private opaque guardPrim (k : USize) : BaseIO Guard
   if o &&& placeBits == (← place.get) then deadObjs.modify (·.push ⟨u, ⟨()⟩⟩); attention.set true
   else awayObjs.modify (·.push (o &&& placeBits, u))
 
-/-- Fresh object owning `o`, which goes to `deadObjs` when the object is released. -/
-@[extern c inline "({ extern lean_object* lp_owner_free(size_t); extern lean_object* lp_guard_scan(size_t, lean_object*); static lean_external_class* g_ = 0; if (!g_) g_ = lean_register_external_class((void(*)(void*))lp_owner_free, (void(*)(void*, b_lean_obj_arg))lp_guard_scan); lean_alloc_external(g_, (void*)((size_t)#1 | #2)); })"]
+/-- Fresh object owning `o`, which goes to `deadObjs` when the object is released. After its two fields, in a word that the allocator would leave empty, stand two numbers
+for the order of finalizers (`Order.lean`): in the low half how many owners were made before it, in the high half its place among those that a collection found alive
+(`Gc.search`), 0 before. Both begin again after 4294967295: only the order of what was made before and after that is mistaken then. -/
+@[extern c inline "({ extern lean_object* lp_owner_free(size_t); extern lean_object* lp_guard_scan(size_t, lean_object*); static lean_external_class* g_ = 0; static uint32_t made_ = 0; \
+  if (!g_) g_ = lean_register_external_class((void(*)(void*))lp_owner_free, (void(*)(void*, b_lean_obj_arg))lp_guard_scan); \
+  lean_external_object* x_ = (lean_external_object*)lean_alloc_small_object(sizeof(lean_external_object) + 8); lean_set_st_header((lean_object*)x_, LeanExternal, 0); \
+  x_->m_class = g_; x_->m_data = (void*)((size_t)#1 | #2); *(size_t*)(x_ + 1) = made_++; (lean_object*)x_; })"]
 private opaque ownerPrim (o : U) (place : USize) : BaseIO Guard
 @[noinline] def mkOwner (o : U) : BaseIO Guard := do ownerPrim o (← place.get)
 /-- Release the contents of an owner without reporting them. -/
@@ -1276,6 +1281,8 @@ structure ClassData where
   methDescr : Bool := false
   /-- A `__new__` written in Python was taken away: `tp_new` stays the one that looks for it (`pyNew`). -/
   hadNew : Bool := false
+  /-- Some class in the MRO has, or had, a `__getattr__`: `clsKind` reads this, the seventeenth `Bool`. -/
+  hasGetattr : Bool := false
   /-- 1 for sequences and 2 for mappings, as seen by `match`. -/
   seqMap : Nat := 0
   /-- Addresses of the direct subclasses, with the key of their guard. -/
@@ -1383,7 +1390,10 @@ structure WeakData where
   /-- Address of the native state of an object with an owner, which must not be held: it may refer to the object. -/
   state : USize := 0
   alive : Bool := false
+  /-- What is called when the object is gone, for a reference that stands in a block of C. The others have it in their first slot (`called`), so that it
+  goes with them: this state stays in `weakTab` for some time after. -/
   callback : Value := .none
+  called : Bool := false
   /-- Address of the reference object's own cell, and its class. -/
   self : USize := 0
   selfCls : Value := .none
@@ -1587,9 +1597,10 @@ private opaque slotPutPrim (o : @& Value) (r : @& U) (v : @& Value) : BaseIO Boo
 /-- Set the slot that the descriptor `r` stands for, the usual way; tells if it did. -/
 @[noinline] def slotPut (o : @& Value) (r : @& U) (v : @& Value) : BaseIO Bool := slotPutPrim o r v
 
-@[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; uint8_t* p_ = (uint8_t*)(lean_ctor_obj_cptr(d_) + lean_ctor_num_objs(d_)); (uint8_t)(p_[2] | (p_[5] << 1) | (p_[3] << 2)); })"]
+@[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; uint8_t* p_ = (uint8_t*)(lean_ctor_obj_cptr(d_) + lean_ctor_num_objs(d_)); (uint8_t)(p_[2] | (p_[5] << 1) | (p_[3] << 2) | (p_[16] << 3)); })"]
 private opaque clsKindPrim (c : @& U) : BaseIO UInt8
-/-- 1 if a class has a `__getattribute__` of its own, plus 2 if its instances have a `__dict__`, plus 4 for a `__setattr__`. -/
+/-- 1 if a class has a `__getattribute__` of its own, plus 2 if its instances have a `__dict__`, plus 4 for a `__setattr__`, plus 8 if it
+may have a `__getattr__`. -/
 @[noinline] def clsKind (c : @& U) : BaseIO UInt8 := clsKindPrim c
 
 -- Blocks of memory that calls use again: a call needs four, which would otherwise go to the allocator and come back. `lp_pool_`: for each of three sizes the first free

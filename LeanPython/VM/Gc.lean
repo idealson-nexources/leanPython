@@ -53,7 +53,8 @@ They write where nothing is anchored:
 - `guardMethodPrim` (`Obj.lean`): takes a guard, written into the empty third field of a bound method, which may be shared. A guard leads to no cell.
 - `disarmPrim` (`Value.lean`): writes 0 into a guard, and releases what the guard owned without a word to `deadObjs`.
 - `wr` and `wr32` here: `Found.clear` empties the cells of the garbage; the search puts two bits into headers and takes references off counts, takes two
-  fields out of each weak reference (`weakTable`), and gives back what it changed before anything else runs.
+  fields out of each weak reference (`weakTable`), and gives back what it changed before anything else runs;
+  the garbage has numbers in the place of its counts while what it refers to is noted; an owner gets its place among those found alive (`mkOwner`), a number.
 
 They write into an array, a text or a dictionary that is theirs alone. In Lean they are functions: the result is the changed argument when nothing else
 holds it, and a changed copy otherwise.
@@ -90,6 +91,7 @@ made (`tick`), and a signal sets a word of C that `attending` and `signalled` re
 Everything here reads raw memory, laid out as in `lean/lean.h`.
 -/
 import LeanPython.VM.Value
+import LeanPython.VM.Order
 import Std.Data.HashSet
 import Std.Data.HashMap
 set_option autoImplicit false
@@ -283,6 +285,9 @@ structure Found where
   owners : Array USize
   /-- The garbage values that `gc.garbage` is to show: see `shown`. -/
   boxes : Array USize := #[]
+  /-- What the garbage refers to, when it has several owners: the number of each owner there, with its word about the order (`mkOwner`). -/
+  graph : Order.Graph := {}
+  places : Array (Nat × USize) := #[]
   /-- The garbage among the weak references, and among the attributes of the objects that they are for. -/
   weak : Std.HashSet USize
   /-- The garbage among the objects of C. -/
@@ -359,9 +364,21 @@ private def strHead : USize := 0x07010010
     return if (← rd n) == p then n else 0
   return 0
 
-/-- Call `f` on each object that `o` refers to, with its header, and `fc` on the node of an object of C. `g`: their graph;
+/-- Tag of `Value.tuple`. -/
+private def tupleTag : USize := 11
+example (a : Array Value) : (Value.tuple a).ctorIdx = 11 := rfl
+/-- How many owners were found alive by a collection. -/
+initialize metOwners : Cell Nat ← mkCell 0
+/-- The first time that a search finds this owner alive: note its place among all those (`mkOwner`). `at_`: where the search counts them. -/
+@[noinline] private def noteMet (at_ o : USize) : BaseIO Unit := do
+  let n := (← rd at_) + 1
+  wr at_ n
+  wr (o + 24) ((← rd (o + 24)) ||| n <<< 32)
+
+/-- Call `f` on each object that `o` refers to, with its header, `fc` on the node of an object of C, and `fo` on `o` if it is an owner. `g`: their graph;
 `ext`: the data of an object that owns a reference to one of C, given its class and address, or 0. -/
-@[inline] private partial def kids (own o g : USize) (ext : USize → USize → BaseIO USize) (fc : USize → BaseIO Unit) (f : USize → USize → BaseIO Unit) : BaseIO Unit := do
+@[inline] private partial def kids (own o g : USize) (ext : USize → USize → BaseIO USize) (fc : USize → BaseIO Unit) (f : USize → USize → BaseIO Unit)
+    (fo : USize → BaseIO Unit := fun _ => pure ()) : BaseIO Unit := do
   let rec @[specialize] range (a n : USize) : BaseIO Unit := do
     if n == 0 then return
     let c ← rd a
@@ -384,6 +401,7 @@ private def strHead : USize := 0x07010010
     let cls ← rd (o + 8)
     if cls == own then
       let c := (← rd (o + 16)) &&& ~~~placeBits
+      fo o
       if c != 0 then f c (← rd c)
     else
       let d ← ext cls o
@@ -1213,7 +1231,7 @@ where searchWith (own : USize) (all : Bool) (weakTab : Cell (Std.HashMap USize (
   if cells == 0 then
     lacking.set true
     return none
-  let (numCells, objs, total) ← prepare own cells all (8 * spare + 32)
+  let (numCells, objs, total) ← prepare own cells all (8 * spare + 40)
   if objs == 0 then
     freePrim cells
     lacking.set true
@@ -1222,9 +1240,10 @@ where searchWith (own : USize) (all : Bool) (weakTab : Cell (Std.HashMap USize (
   let again := (← grew.get).2
   let light := (← rd (← anchoredOf cells)) + (← bigWords.get) / 4
   work.modify (· + numCells.toNat + light.toNat / 16)
-  -- after them: see `push`, then the number of objects
+  -- after them: see `push`, then the number of objects, and how many owners were ever found alive
   let top := objs + 8 * (total + spare)
   let count := top + 24
+  wr (top + 32) (← metOwners.get).toUSize
   let rec cellsIn (i : USize) : BaseIO Unit := do
     if i < numCells then
       let c ← rd (cellPlace cells i)
@@ -1274,7 +1293,7 @@ where searchWith (own : USize) (all : Bool) (weakTab : Cell (Std.HashMap USize (
       cKids g (o - 1) (fun n => cAlive top n) fun c h => reach top c h
       spread alive
     else
-      kids own o g ext (fun n => cAlive top n) fun c h => reach top c h
+      kids own o g ext (fun n => cAlive top n) (fun c h => reach top c h) fun o => do if (← rd (o + 24)) >>> 32 == 0 then noteMet (top + 32) o
       spread (alive + 1)
   let here ← place.get
   let rec roots (i alive : USize) : BaseIO USize := do
@@ -1343,7 +1362,7 @@ where searchWith (own : USize) (all : Bool) (weakTab : Cell (Std.HashMap USize (
       cKids g (o - 1) (fun n => cAlive top n) fun c h => reach top c h
       spreadOn tab last alive
     else
-      kids own o g ext (fun n => cAlive top n) fun c h => reach top c h
+      kids own o g ext (fun n => cAlive top n) (fun c h => reach top c h) fun o => do if (← rd (o + 24)) >>> 32 == 0 then noteMet (top + 32) o
       if tab != 0 then if (← rd o) >>> 56 == 253 then
         let q ← slotOf tab last o
         if (← rd q) != 0 then wakeAll (← rd (q + 8))
@@ -1362,6 +1381,7 @@ where searchWith (own : USize) (all : Bool) (weakTab : Cell (Std.HashMap USize (
   let (alive, left) ← if numWeak == 0 then pure (alive, 0) else weakOn alive
   -- most of the time there is no garbage
   let allAlive := alive == num
+  let metNow ← rd (top + 32)
   let rec weakBack (i : USize) : BaseIO Unit := do
     if i < numWeak then
       let e := weakIn weak i
@@ -1412,6 +1432,45 @@ where searchWith (own : USize) (all : Bool) (weakTab : Cell (Std.HashMap USize (
       weakDead (i + 1) (← if a == 0 then pure gone else if (← rd a) &&& (metBit ||| aliveBit) == metBit then pure (gone.insert a) else pure gone)
     else return gone
   let gone ← if allAlive then pure {} else weakDead 0 {}
+  -- what refers to what in the garbage, for the order of the finalizers
+  let mut graph : Order.Graph := {}
+  let mut places := #[]
+  if owners.size > 1 then
+    -- the number of each stands in the place of its count of references meanwhile: nothing else uses the garbage here
+    let mut nodes : Array USize := #[]
+    let mut counts : Array UInt32 := #[]
+    for i in [0:num.toNat] do
+      let o ← rd (objs + 8 * i.toUSize)
+      let h ← rd o
+      if h &&& aliveBit == 0 then
+        counts := counts.push h.toUInt32
+        wr32 o nodes.size.toUInt32
+        nodes := nodes.push o
+    let dead (h : USize) : Bool := h &&& (metBit ||| aliveBit) == metBit
+    -- CPython goes through a list and a tuple from the end: here they are the array in a cell, and the one in a value of a tuple
+    let mut backwards := Array.replicate nodes.size false
+    for o in nodes do
+      let tag := (← rd o) >>> 56
+      if tag == 253 || tag == tupleTag then
+        let a ← rd (o + 8)
+        if a &&& 1 == 0 && a != 0 then
+          let h ← rd a
+          if dead h && h >>> 56 == 246 then backwards := backwards.set! (h &&& 0xFFFFFFFF).toNat true
+    let out ← mkCell (#[] : Array Nat)
+    let mut starts := #[0]
+    for h : i in [0:nodes.size] do
+      let o := nodes[i]
+      let add (h : USize) : BaseIO Unit := if dead h then out.modify (·.push (h &&& 0xFFFFFFFF).toNat) else pure ()
+      if backwards[i]! then
+        let n ← rd (o + 8)
+        for i in [0:n.toNat] do
+          let c ← rd (o + 24 + 8 * (n - 1 - i.toUSize))
+          if c &&& 1 == 0 && c != 0 then add (← rd c)
+      else kids own o g ext (fun _ => pure ()) fun _ h => add h
+      starts := starts.push (← out.get).size
+    graph := { starts, kids := ← out.get }
+    for o in owners do places := places.push (((← rd o) &&& 0xFFFFFFFF).toNat, ← rd (o + 24))
+    for o in nodes, n in counts do wr32 o n
   let rec pack (i n : USize) : BaseIO USize := do
     if i < numCells then
       let c ← rd (cellPlace cells i)
@@ -1435,6 +1494,7 @@ where searchWith (own : USize) (all : Bool) (weakTab : Cell (Std.HashMap USize (
       wr o ((h &&& ~~~(metBit ||| aliveBit)) ||| (if h >>> 56 == 253 || h >>> 56 == 246 then oldBit else 0))
       clean (i + 1)
   clean 0
+  metOwners.set metNow.toNat
   if !all then
     let new ← extend own (numCells - n) objs total
     seen.set (numCells - n - new).toNat
@@ -1446,13 +1506,28 @@ where searchWith (own : USize) (all : Bool) (weakTab : Cell (Std.HashMap USize (
   let contents ← if n == 0 then do freePrim objs; pure 0 else do
     let less ← reallocPrim objs (8 * n) (8 * n)
     pure (if less == 0 then objs else less)
-  return some { cells, contents, numCells := n, owners, boxes, weak := gone, natives, mirrors }
+  return some { cells, contents, numCells := n, owners, graph, places, boxes, weak := gone, natives, mirrors }
 
 /-- Did the cell or array at this address live through a collection? -/
 @[noinline] def isOld (a : USize) : BaseIO Bool := return (← rd a) &&& oldBit != 0
 
 /-- Is this weak reference garbage, or are these the attributes of an object that is? -/
 def Found.isDead (f : Found) (a : USize) : Bool := f.weak.contains a
+
+/-- The owners in the order in which CPython finalizes (`Order.lean`). `file`: which part of a file the content of an owner is (`Order.Item.file`); `fresh`: nothing was
+made that would have made CPython collect since the last search. -/
+@[noinline] def Found.inOrder (f : Found) (file : U → BaseIO Nat) (fresh : Bool) : BaseIO Found := do
+  if f.places.size < 2 || f.places.size != f.owners.size then return f
+  let mut items := #[]
+  let mut at_ := Array.replicate f.graph.size 0
+  for (node, w) in f.places, o in f.owners do
+    at_ := at_.set! node o
+    let c ← cellAt ((← rd (o + 16)) &&& ~~~placeBits)
+    items := items.push { node, made := (w &&& 0xFFFFFFFF).toNat, met := (w >>> 32).toNat, file := ← file c }
+  let sorted := Order.order f.graph items fresh
+  -- none may be missed: it would never be finalized
+  if sorted.size != items.size then return f
+  return { f with owners := sorted.map (at_[·.node]!) }
 
 /-- Contents of the garbage owners; the owners are disarmed. -/
 @[noinline] def Found.owned (f : Found) : BaseIO (Array (Cell Unit)) := do
