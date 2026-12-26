@@ -38,7 +38,7 @@
 
 ## What remains, in order
 1. What the last statement of a generator released is finalized once the generator is left; functions do as in CPython (`bodyLast`). For generators a correction was tried: it moved the line seen by a suspended one (`tests/conformance/finalizer_line.py`).
-2. The limits of the README about finalizers, frozen modules: decide which are worth it.
+2. The limits of the README about finalizers: decide which are worth it.
 3. `fcntl`: some `I_*` constants; Bluetooth addresses.
 4. Attributes that built-in classes define themselves or inherit: small differences in their `__dict__`.
 5. Values take more memory than in CPython: the server of Odoo with 34 applications holds up to 1,030 MB after 1,800 requests, against 330 (nothing leaks: the same requests again add nothing).

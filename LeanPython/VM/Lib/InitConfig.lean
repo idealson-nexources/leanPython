@@ -123,6 +123,7 @@ def setTable (t : CfgTable) : M Unit := do
     if (t.str k).isNone then t := t.put k (.str (t.str k'))
   let text (k : String) : String := (t.str k).getD ""
   givenTable.set (some t)
+  frozenOff.set (!t.on "use_frozen_modules")
   places.set {
     paths := t.list "module_search_paths"
     stdlib := text "stdlib_dir"
