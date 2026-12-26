@@ -1679,6 +1679,8 @@ headers of what it meets for a while. Objects of another thread of that program,
 initialize hosted : Cell Bool ← mkCell false
 /-- Built-in classes finalized after the other objects freed at the same time. -/
 initialize lateClasses : Cell (Array Value) ← mkCell #[]
+/-- The bases of files: of text, of buffers, of the system. -/
+initialize fileClasses : Cell (Array Value) ← mkCell #[]
 
 /-- Does something marked by another thread, or by a signal, wait? (`Ffi.sigState`) -/
 @[extern c inline "((uint8_t)({ extern uint32_t leanpython_sig_state(uint32_t, size_t); leanpython_sig_state(13, 0); }))"]
@@ -2112,6 +2114,12 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     pure f
   let n := f.garbage - (← stale f).size + f.natives.size
   if n == 0 then f.release; Gc.hold others; return ← done 0 left
+  let file (u : U) : BaseIO Nat := do
+    match ← (u.ref Value).get with
+    | .obj c .. => return (← (← fileClasses.get).findIdxM? (isSubclassRaw c ·)).elim 0 (· + 1)
+    | _ => return 0
+  -- a program that makes more than CPython's threshold is collected there on the way
+  let f ← f.inOrder file (if ← gcEnabled.get then made < 700 else true)
   let owned ← f.owned
   let natives := f.natives
   let eachC (ps : Array USize) (act : Gc.CWorld → USize → BaseIO Unit) : BaseIO Unit := do
