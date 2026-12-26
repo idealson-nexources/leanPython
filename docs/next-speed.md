@@ -184,10 +184,12 @@ and then functions of 2 % and less. It is the ordinary price of Python code here
 
 ## Where the work stopped (26 December), and what could come next
 None of these is begun. Largest for a program first.
-- `json.dumps` and a class that is made: 1.05 of what they cost before the dicts in columns (with the profile).
+- ~~`json.dumps` and a class that is made: 1.05 of what they cost before the dicts in columns~~: 0.81 and 0.97 of that since (26 December). The text of `json.dumps` goes from one step to the next, which adds to it in place; before, each piece went through a cell. A class with one base takes the MRO of the base (`mro_implementation` does the same). A class that is made takes 20,526 instructions, CPython 50,437.
 - Attribute search (`mroStr`, `ownStr`, `dictStr`): about 12 % of Odoo's server. It is also the first line of hypothesis.
 - `lzma`: `Plan` in machine words. `zlib`: the tables of places in 16 bits.
-- The start: `site`, 22 M instructions of 53.
+- `tests/conformance/memory_heap.py` can wait for ever, once in 40 to 100 runs with this lot and a loaded machine: when the limit of memory is met while a thread starts (`MemoryError` in `_maintain_shutdown_locks`, before `_started.set()`), `Thread.start` waits for a thread that has ended. The binary of before does it too, with a heap of another size (1 of 504 sizes, against 6): the defect is older, but it seems to come more often now, which is not explained (the most memory used is the same). To be mended where `MemoryError` is raised at a safe point, for a thread that begins (`Lib/Thread.lean`).
+- The start: `site`, 22 M instructions of 50 (54.4 before 26 December: three numbers of `sys.float_info` were made from their texts at each start, 0.7 M each, and the names of all modules were cut to find the hidden ones). CPython: 32.4 in all.
+- A million objects at once, looked at on 26 December: a list of instances takes 0.33 s with `__slots__` and 0.27 with a dict (CPython 0.27 and 0.31). Only instances of a class derived from `list`, one in the other, are slow (1.3 s, section 11), and that is the pace of the collector.
 - The order of finalizers with very many other objects (above), and the proof of `unpackText (packText s) = s`.
 
 ## In order
@@ -196,8 +198,8 @@ None of these is begun. Largest for a program first.
 | --- | --- | --- | --- | --- |
 | 1 | ~~Memory: a body keeps only its own codes~~ | done (pull request 3): Odoo's shell on macOS 241 → 193 MB; Odoo's server on Linux to be measured | | |
 | 2 | ~~Cython methods called without a bound method~~ | done: `n.get` and `n.getparent` 0.4 to 0.45 times the instructions; views of C objects are what is left | medium | medium |
-| 3 | Records: `C(…)` with `__slots__`, `__new__`, `__init__` | 3 to 5 % of Odoo | medium | low |
-| 4 | Table of the MRO keeps the value | 4 to 5 % of Odoo | medium | medium |
+| 3 | ~~Records: `C(…)` with `__slots__`, `__new__`, `__init__`~~ | done (26 December), section 3 to 5; the frame of a call is what is left | | |
+| 4 | ~~Table of the MRO keeps the value~~ | tried on 26 December, not taken: 1.3 % of Odoo, not 4 to 5 (section 3 to 5) | | |
 | 5 | ~~Frames used again~~ | done (pull request 3): simple calls, attributes and `len` 0.69 times the instructions, −0.02 on the mean of the 64 programs on Linux | | |
 | 6 | ~~Source text, names, bytes that wait~~ | done (fourth lot): Odoo's server 560 → 493 MB | | |
 | 7 | ~~`re.compile`: nodes at the first search~~ | done: 0.85; the rest is Python code (section 7) | | |
@@ -244,7 +246,18 @@ The profile is flat: no single cause is left, nearly every part of Odoo is 5 to 
 
 **A second one**: `website/get_new_page_templates`, the panel of templates for a new page: 6.3 to 7.9 s at the first calls within the whole group `website`, against 0.6 to 0.9 with CPython; two of them at once made `test_website_seo_notification` miss its 10 s. The first request takes 9 to 10 s instead of 5.5 in a server that has served for half an hour: whether the collector is the cause, on a heap of more than 1 GB, is being measured.
 
-Single operations in Odoo's shapes (`operations.py`, nanoseconds, CPython and us): `not record` 106 and 1,827 (`__bool__` that calls `bool(self._ids)`), `property(attrgetter)` 116 and 1,656, `weak_key_dict[k]` 287 and 6,385, `Mapping.get` 122 and 1,182, `Markup('abc')` 499 and 4,003, `sys._getframe` followed 40 levels 4,141 and 53,327. Each is short enough to be looked at alone with `objects.py`.
+Single operations in Odoo's shapes, instructions of one turn (26 December, without the profile):
+
+| | CPython | before | now |
+| --- | --- | --- | --- |
+| `not record` (`__bool__` that calls `bool(self._ids)`) | 968 | 4,848 | 2,638 |
+| `property(attrgetter('_ids'))` | 648 | 6,513 | 5,428 |
+| `weak_key_dict[k]` | 1,758 | 21,073 | 14,139 |
+| `weakref.ref(o)`, which has one already; `hash` of it | 1,100; 549 | 8,692; 5,751 | 4,774; 2,880 |
+| `Mapping.get` | 1,051 | 4,705 | 4,227 |
+| `Markup('abc')` | 3,012 | 13,030 | 8,638 |
+
+What is left of `Mapping.get` and `Markup` is calls, with no part that stands out. `sys._getframe` followed 40 levels (4,141 ns and 53,327) was looked at and left: each `f_back` searches the frame again from the top (`initCode`, `Objects.lean`), as the frame of a generator that runs has another caller than the one it was stored with; a plain function would not need it, but a greenlet that goes on elsewhere was not looked at.
 
 ## 2. Small calls of C extensions
 Today, in µs for one node (`lxml_calls.py`), CPython and us: `iter` 0.03 and 0.9, `children` 0.26 and 9.2, `get` 0.16 and 3.0, `getparent` 0.04 and 2.8, `tag` 0.03 and 0.25, `text` 0.09 and 0.6, `set` 0.7 and 5.5, `xpath` 29 and 157, make and move 2.7 and 26.5. psycopg2: `description` 0.22 and 1.6, `execute` 21 and 43. In instructions: `iter` 4,526 a node (1 passage from Python to C, 15 objects made), `getparent` 15,065 (3 passages, 50 objects), `get` 19,196 (3 passages, 58 objects). No function dominates: the number of objects has to go down.
@@ -270,8 +283,23 @@ Instructions of one turn (`compare.py CPYTHON BIN -c …`):
 | `raise` and `except` in a function | 2,485 | 6,196 | 2.5 |
 | `weakref.ref(o)` | 1,387 | 8,037 | 5.8 |
 
-- **Instances** (`instantiate`, `Eval.lean`): `C(a, b)` for a class with `__slots__` takes 1.3 µs against 0.2 to 0.35, with `__new__` and `__init__` 3.5 against 0.5. No fast way exists for a Python `__new__` that ends in `object.__new__(cls)`, nor for `super().__new__`. Look at the objects made with `objects.py`.
-- **Search along the MRO** (`attrOp`, table in `Value.lean`): 8.8 % of all samples are in this one function. The table holds the cell of the dict and the place of the name, not the value: 8 reads in a row, most of them outside the caches. Keep the value, and void everything as well when a value changes or leaves a class (today: only when names come or go, `clsGrew`). A value kept by mistake is a fault of memory: test with `tests/freed.py` and `LEANPYTHON_GCCHECK=1`. The table itself brought 680 → 99 ns on a class 40 deep, but only 4 to 6 % in Odoo: do not expect more from this step than the estimate.
+- **Instances and the calls around them** (26 December). Instructions of one turn (a loop of 5,000 turns less one of 1,000, valgrind, without the profile):
+
+  | | CPython | before | now |
+  | --- | --- | --- | --- |
+  | `C(1, 2)`, two `__slots__` set in `__init__` | 1,652 | 5,034 | 4,555 |
+  | the same, with `__new__(cls, *a, **kw)` that calls `super().__new__(cls)` | 3,827 | 12,609 | 10,313 |
+  | `__new__` alone, with `super().__new__(cls)` | 2,367 | 11,165 | 6,735 |
+  | a metaclass whose `__call__` calls `super().__call__` | 3,080 | 13,340 | 8,781 |
+  | `not record`, whose `__bool__` calls `bool(self._ids)` | 968 | 4,848 | 2,638 |
+  | `bool(x)`; `type(x)` | 410; 363 | 3,092; 1,208 | 883; 785 |
+  | `C.x`; `C.__name__`; `C.m(1)` | 296; 415; 571 | 1,119; 1,452; 2,067 | 821; 1,079; 1,770 |
+  | `f(1)` with two defaults left out; `f(*a)` | 611; 791 | 2,156; 2,876 | 1,633; 2,254 |
+  | `o.m(k=1)` | 731 | 3,857 | 2,864 |
+
+  How: `callFuncB` takes the short way for every function that `plainCall` allows, also with stars, defaults, keywords and cells (`bindArgs` puts the arguments in their places); `instantiate` calls a Python `__new__` and `__init__` that way; `super()` with a class for its object finds the method without making a bound one (`superOfCls`); an attribute of a class is read by `fetchCls` when its metaclass has no data descriptor of that name; an instance has the room of its `__slots__` from the start (`newSlotsOf`). Nothing is kept from one call to the next, so nothing can be out of date. Odoo's server, processor seconds of the pages after the start, three runs by turns: 107.0 before, 103.4 after; measured again with all that was done that day (points 3 to 5 of the list too): 104.5 before, 104.0 after. So nothing that can be measured was gained on Odoo: these operations are too small a part of it. Same memory (2 to 4 MB more, within what two runs differ by). The 64 programs: 0.996 on the mean, at most 1.007 (`split.join`), least 0.937 (`enum`).
+  Tried and left aside: putting named arguments straight into the places of the frame, 60 lines for 3 to 7 % of such a call.
+- **Search along the MRO** (`attrOp`, table in `Value.lean`): the table holds the cell of the dict and the place of the name, and reads the value again each time. **That it keeps the value itself was written, measured and left aside** (26 December): the function went from 8.0 to 6.7 % of 8,200 samples of Odoo's server, the processor seconds of its phases did not move beyond their noise (4 %), the mean of the 64 programs stayed at 1.0000. Against that, whoever writes into the dict of a class, from Lean, from C or in the collector, would have to void the table *before* the old value goes, and one who forgets reads freed memory: too much for 1.3 %. What was learnt, counted on the whole run (101 million searches): the table answers 96 % of them, the others go through 4.3 classes each; 68 of the 101 million ask a class alone (`mroStr`), 26 an instance (`ownStr`). No caller stands out (the first has 0.3 % of the samples), and within the function the reads of the line itself, of the class and of the dict of the instance are what is left. So attributes are no longer a subject of their own: what remains is to search less often, one operation at a time (section 3).
 - **Frames** (`callFuncB`, `callFuncS`, `runBody`, `genGo` in `Eval.lean`): a call makes 5 objects, of which `Frame`, its `Cell` and its `Array` could serve the next call when nobody else holds them. Touches tracing, generators, finalizers and the order in which variables are released (`lightEnd`). Nothing begun. Agree with whoever works on the language.
 - `f(1, 2, d=3)` with `*c, **k`: 789 ns against 117.
 - **`d.get(k)` with a key that is no text** (`dictGetR`, `Ops.lean`): an `__eq__` may change the dict meanwhile, so it looks among the usual keys first (`findFast`) and then once more, in the dict of the cell, when it has to ask (`findIn`). For classes used as keys that is two searches: `copy.deepcopy` takes 1.5 % more instructions than before this correction.

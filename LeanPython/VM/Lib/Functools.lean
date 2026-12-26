@@ -235,6 +235,14 @@ def compareDigest (a b : Value) : M Value := do
 @[inline] private def two (n : String) (f : Value → Value → M Value) : BaseIO (String × Value) := fnS "_operator" n "a, b, /" fun a => f a[0]! a[1]!
 @[inline] private def one (n : String) (f : Value → M Value) : BaseIO (String × Value) := fnS "_operator" n "a, /" fun a => f a[0]!
 
+/-- The call of an `itemgetter`, an `attrgetter` or a `methodcaller`: one object. -/
+private def getterCall (t : Value) (name : String) (f : Value → Value → M Value) : BaseIO Unit :=
+  reg t "__call__" fun a kw => do
+    if !kw.isEmpty then typeError s!"{name}() takes no keyword arguments"
+    if a.size != 2 then typeError s!"{name} expected 1 argument, got {a.size - 1}"
+    let v := a[0]!
+    holding v (f v a[1]!)
+
 def initOperator : BaseIO Unit := do
   let items (v : Value) : M (Array Value) := do (← payload (Array Value) v).get
   regNew itemgetterT "item=, /" fun _ _ => typeError "itemgetter expected 1 argument, got 0"
@@ -242,10 +250,10 @@ def initOperator : BaseIO Unit := do
     if !kw.isEmpty then typeError "itemgetter() takes no keyword arguments"
     if a.size < 2 then typeError "itemgetter expected 1 argument, got 0"
     mkInst a[0]! (a.extract 1 a.size)
-  regS itemgetterT "__call__" "obj, /" fun v a => do
+  getterCall itemgetterT "itemgetter" fun v a => do
     match ← items v with
-    | #[i] => getitem a[0]! i
-    | is => return .tuple (← is.mapM (getitem a[0]! ·))
+    | #[i] => getitem a i
+    | is => return .tuple (← is.mapM (getitem a ·))
   regS itemgetterT "__repr__" "" fun v _ => do
     return .str s!"{← qualName (typeOf v)}({", ".intercalate (← (← items v).toList.mapM reprV)})"
   regS itemgetterT "__reduce__" "" fun v _ => do return .tuple #[typeOf v, .tuple (← items v)]
@@ -254,8 +262,10 @@ def initOperator : BaseIO Unit := do
     if a.size < 2 then typeError "attrgetter expected 1 argument, got 0"
     for x in a.extract 1 a.size do if !(x.prim matches .str _) then typeError "attribute name must be a string"
     mkInst a[0]! (a.extract 1 a.size)
-  regS attrgetterT "__call__" "obj, /" fun v a => do
-    let one (n : Value) : M Value := do (← strArg n "name").splitOn "." |>.foldlM (fun o (n : String) => getattr o n) a[0]!
+  getterCall attrgetterT "attrgetter" fun v a => do
+    let one (n : Value) : M Value := do
+      let n ← strArg n "name"
+      if !hasChar n '.' then getattr a n else n.splitOn "." |>.foldlM (fun o (n : String) => getattr o n) a
     match ← items v with
     | #[n] => one n
     | ns => return .tuple (← ns.mapM one)
@@ -269,9 +279,9 @@ def initOperator : BaseIO Unit := do
     mkInst a[0]! #[a[1]!, .tuple (a.extract 2 a.size), .dict (← mkU (← dictOfKw kw))]
   let kws (v : Value) : M Kw := do match v with | .dict d => mergeKw d #[] | _ => return #[]
   let args (v : Value) : Array Value := match v with | .tuple a => a | _ => #[]
-  regS methodcallerT "__call__" "obj, /" fun v a => do
+  getterCall methodcallerT "methodcaller" fun v a => do
     let i ← items v
-    callMeth a[0]! (← strArg i[0]! "name") (args i[1]!) (← kws i[2]!)
+    callMeth a (← strArg i[0]! "name") (args i[1]!) (← kws i[2]!)
   regS methodcallerT "__repr__" "" fun v _ => do
     let i ← items v
     let mut out := [← reprV i[0]!] ++ (← (args i[1]!).toList.mapM reprV)

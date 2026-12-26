@@ -1657,6 +1657,7 @@ def initWeak : BaseIO Unit := do
   let target (v : Value) : M (Option Value) := do weakGet (← (← wd v).get)
   regStatic weakT "__new__" fun a _ => do
     if a.size < 2 then typeError s!"__new__ expected at least 1 argument, got {a.size - 1}"
+    if a.size > 3 then typeError s!"__new__ expected at most 2 arguments, got {a.size - 1}"
     mkWeak a[0]! a[1]! (a[2]?.getD .none) (if isCls a[0]! weakT && (a[2]?.getD .none) matches .none then 1 else 0)
   reg weakT "__init__" fun a kw => do
     if !kw.isEmpty then typeError "ref() takes no keyword arguments"
@@ -1674,14 +1675,8 @@ def initWeak : BaseIO Unit := do
   reg weakT "__eq__" fun a _ => cmp .eq a
   reg weakT "__ne__" fun a _ => cmp .notEq a
   reg weakT "__hash__" fun a _ => do
-    let c ← wd a[0]!
-    if let some h := (← c.get).hash then return .int h.toInt64.toInt
-    match ← target a[0]! with
-    | none => typeError "weak object has gone away"
-    | some x =>
-      let h ← hashV x
-      c.modify ({ · with hash := some h })
-      return .int h.toInt64.toInt
+    let .weak w := a[0]!.prim | typeError "expected a weak reference"
+    return .int (← hashWeak w).toInt64.toInt
   reg weakT "__repr__" fun a _ => do
     match ← target a[0]! with
     | none => return .str s!"<weakref at {← addrText a[0]!}; dead>"

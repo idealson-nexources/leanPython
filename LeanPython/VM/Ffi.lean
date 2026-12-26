@@ -325,16 +325,6 @@ def leBytes (v : Int) (n : Nat) : ByteArray := putNat (if v < 0 then (v % (256 ^
 def struct (fs : List (Int × Nat)) : ByteArray := fs.foldl (fun b (v, n) => b ++ leBytes v n) .empty
 def zeroPad (b : ByteArray) (n : Nat) : ByteArray := (List.range (n - b.size)).foldl (fun b _ => b.push 0) b
 
-def cstrAt (p : USize) : BaseIO ByteArray := do
-  let mut b := ByteArray.empty
-  if p == 0 then return b
-  let mut q := p
-  repeat
-    let x ← peek8 q
-    if x == 0 then break
-    b := b.push x
-    q := q + 1
-  return b
 def memAt (p : USize) (n : Nat) : BaseIO ByteArray := do
   let mut b := ByteArray.empty
   for i in [0:n] do b := b.push (← peek8 (p + i.toUSize))
@@ -348,6 +338,14 @@ def memWrite (p : USize) (b : ByteArray) : BaseIO Unit := discard <| c? "memcpy"
 /-- Bytes up to the first zero. -/
 def upToNul (b : ByteArray) : ByteArray := b.extract 0 ((List.range b.size).find? (b[·]! == 0) |>.getD b.size)
 def z (b : ByteArray) : Arg := .b (b.push 0)
+/-- The bytes of a text of C, without the zero that ends it. -/
+def cstrAt (p : USize) : BaseIO ByteArray := do
+  if p == 0 then return .empty
+  let mut n : USize := 0
+  repeat
+    if (← peek8 (p + n)) == 0 then break
+    n := n + 1
+  memRead p n.toNat
 
 -- ============================================================
 -- Text and bytes of the system: UTF-8 with surrogate escapes
