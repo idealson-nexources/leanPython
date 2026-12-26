@@ -36,7 +36,7 @@ Its commit says: which line of the table above it is; the invariant, if it keeps
 Counted on 26 December in `VM/`, `Interpreter/` and `PythonLib/`:
 
 - 7,569 `def`, of which 865 `partial`; 522 `@[extern]`, 10 `@[implemented_by]`, 529 `opaque`; no `sorry`, no `axiom`. Most `@[extern]` are calls of the system and of the C API.
-- **Aim 2 is far.** The evaluator is made of `partial` functions in `EIO`: the kernel of Lean knows their type and nothing of what they do. Four theorems, three of which say that what is the same object is equal (`eq_of_sameObj`, `eq_of_sameArr`, `eq_of_sameStr`).
+- **Aim 2 is far.** The evaluator is made of `partial` functions in `EIO`: the kernel of Lean knows their type and nothing of what they do. Four theorems, three of which say that what is the same object is equal (`eq_of_sameObj`, `eq_of_sameArr`, `eq_of_sameStr`). Since then a fifth says what a function in C gives (`textCut_eq`, `VM/Ref.lean`).
   No semantics of cells, identity and mutation is written down. What is true today: no theorem that Lean accepts is false of the program because of code put in place of a definition (`Logic.lean`).
 - **Aim 3 has a hole**: numbers, texts, ranges and slices have no identity, `is` compares them by value ([next-language.md](next-language.md), 1.10). 15 of the 38 tests of CPython's suite that fail here only come from there. It was
   left so for speed, which is no sufficient reason with this order: to be studied again, by measure.

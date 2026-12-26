@@ -37,6 +37,8 @@ of every 32nd character (`charPlaces`, a quarter of a byte for each), kept with 
 A mark may be about a text that is gone: the table is made one time too early, nothing else. A table holds its text, so its address is not used again, and a text that grows in place is not held by its first question.
 `re` reads arrays of characters, kept in the same way (`lastSubj`), and one short text apart (`lastShort`). `StringIO` walks from its own position, and does not use the tables: they would hold its buffer, and each write would copy it.
 
+**Texts: believed and proved.** `VM/Ref.lean` says with lists of characters what an offset is (`IsOffset`) and what a part of a text is (`part`). Believed of the C: from the offset of the character `i` to that of `j`, `textCut` gives the characters from `i` to `j` (its type says it; nothing is said of other numbers). Proved: this belief contradicts nothing, since the reference `Ref.cut` has the same property. `LeanPythonTest/Texts.lean` compares the C with the reference for every part of 22 texts. The other functions of texts in C have no such statement yet.
+
 ## Rules
 1. A C snippet that writes into an object of Lean marks the cell or says why not (`-- writes: …`) and is named in the head of `Gc.lean`: `tests/writes.py`. A value read behind a condition uses `andAlso`: `tests/reads.py`.
 2. A new global cell is of the process, of the interpreter or of the thread: say which in `VM/interp_cells.txt` (`tests/cells.py` checks). A mark put around something that may give the turn (Python code, a file, SQL) goes in the object itself or by thread (`ByThread`, `mine`, `setMine` in `VM/Obj.lean`), never on a stack common to all threads: the next one would take out the mark of another.
