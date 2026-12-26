@@ -85,6 +85,10 @@ Nothing is done before the first load of a .so (`start`).
 ## Known limits
 - An `int` out of -5..256 or a `float` has no identity in Lean: crossing twice gives two addresses for one object. Read twice from the same container
   (`ob_item`, or a loan of `lend`) it keeps one address while the container's mirror lives.
+- An object of a built-in type (`str`, `bytes`, `tuple`, `int`, `float`, `list`…) that C code puts in memory of its own, static or from `malloc`, and not from
+  `PyObject_Malloc`, is not known as such: `fromC` reads the 48 bytes before it as ours (`wordAt`), and writes there. If they are 0 it works, and what stood there is written over;
+  otherwise the value is wrong, without an error. None of 1,418 native modules of PyPI and of CPython that we had has one that is initialized as static (relocations of 64 bits to `PyUnicode_Type` and the like);
+  one set up with `PyObject_Init` would not show there.
 - Keys of the table: the address of the cell; + 2 for a module, + 4 for an instance, which share their cell with their `__dict__`.
 - A class that crossed has a block of 3 KB as long as it lives; asking its `id()` does not make it cross. Types made by C code stay for ever.
 - `_PyRuntime` (`tools/capi_data.py` measures its offsets with the internal headers; its locks have another size on each system, table `LOCKED`) is a block of zeros where `fillRuntime` writes what CPython has
