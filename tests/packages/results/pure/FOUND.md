@@ -26,6 +26,8 @@ Compared test by test with CPython 3.12.16 (`tests/packages/pure.py`). Defects o
 | celery, test_canvas (4) | b780162 | `json.dumps` of a subclass of `list` with its own `__iter__` (as django): the messages of groups had no tasks | what `__iter__` gives | the list itself, `[]` | told to « langage » |
 | dulwich, test_index (4) | b780162 | `os.stat_result` of a tuple of 10: `st_atime`, `st_mtime`, `st_ctime` | the elements 7 to 9 | `None`, and `?=` in the repr | told to « langage » |
 | sqlalchemy, test_memusage (2) | b780162 | a weak reference with a callback that ends before its object: the callback | freed at once | freed by the next collection | told to « langage » |
+| pylint, test_self | b780162 | the order in which a collection finishes the objects of a cycle: a file in it (`tests/final/finalizers.py`) | what was written is there | lost, 0 bytes | told to the pilot |
+| pylint, test_functional | b780162 | the warning for `'\8'` | invalid escape sequence | invalid octal escape sequence | told to « langage » |
 
 sqlalchemy: 46 tests more failed at first and pass alone; files that run at once share a database of sqlite there. coverage: 30 tests fail with CPython and pass here,
 the cause was not looked for.

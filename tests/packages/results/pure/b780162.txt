@@ -11,3 +11,4 @@ celery==5.7.0 | 120 | 7 exit 2, 21 failed, 4354 passed, 78 skipped, 2 xfailed | 
 sqlalchemy==2.1.10 | 227 | 4 crash -11, 73 error, 2 exit 2, 13 failed, 28033 passed, 1077 skipped | 4 crash -11, 88 error, 2 exit 2, 46 failed, 27985 passed, 1077 skipped | 2 | 46 | 639 s
 coverage==7.18.0 | 42 | 210 failed, 1511 passed, 59 skipped, 1 xfailed | 179 failed, 1542 passed, 59 skipped, 1 xfailed | 30 | 1 | 335 s
 dulwich==1.2.22 | 123 | 42 failed, 4194 passed, 203 skipped, 1 xfailed | 46 failed, 4190 passed, 203 skipped, 1 xfailed | 4 | 0 | 237 s
+pylint==4.2.1 | 59 | 4 error, 1 exit 2, 19 failed, 1838 passed, 278 skipped, 1 xfailed | 4 error, 1 exit 2, 6 failed, 1851 passed, 285 skipped, 1 xfailed | 28 | 0 | 597 s
