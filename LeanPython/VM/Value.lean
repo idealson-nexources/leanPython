@@ -188,7 +188,8 @@ def alert : BaseIO Unit := do owed.set true; attention.set true
 -- - for all the rest, once there is a limit, 1/16 of it is kept aside, in 8 parts. When the allocator finds nothing more it calls `lowMemory`, which gives
 --   half of them back: what was running succeeds, and `MemoryError` is raised before the next statement. They are kept aside again as soon as the program
 --   has freed enough. When the system has no more addresses to give, a part is made of blocks of 8 KB in a heap of its own: the allocator never puts a
---   small object where a large one was the first of its 32 MB, so a part in one piece could be given back for nothing.
+--   small object where a large one was the first of its 32 MB, so a part in one piece could be given back for nothing. What such a heap had is not always found by the
+--   request that waits (four of them given, and it still failed), so one part of the system's goes with them as long as there is one.
 /-- 0: keep memory aside if there is a limit, from the system or, since the allocator never gives addresses back, from what is free there; 1: nothing is
 left: give some back, 1 if that was done; 2: 1 once after that; 3: keep aside again what was given back; 4: what this thread does from now on is no sign that
 nothing is left; 5: end of 4; 6: 3, then 1 if there is a limit and less than half
@@ -213,7 +214,7 @@ all of it is kept aside; 10: 1 if 2 would say so, which is not changed. -/
     else if (op_ == 3 && rest_ > 0) rest_--; \
     else if (op_ != 1 && size_) { while (parts_ < 8) { void* p_ = mmap(0, size_, 3, \n%:ifdef __APPLE__\n0x1042\n%:else\n0x4022\n%:endif\n, -1, 0); part_[parts_].ours = p_ != (void*)-1; \
         if (!part_[parts_].ours) { if (!(p_ = mi_malloc(size_))) break; \
-          mi_free(p_); if (!(p_ = mi_heap_new())) break; if (((void**)mi_heap_theap((mi_heap_t*)p_))[1] != p_) { mi_heap_destroy((mi_heap_t*)p_); break; } \
+          mi_free(p_); mi_heap_theap(mi_heap_main()); if (!(p_ = mi_heap_new())) break; { void** t_ = (void**)mi_heap_theap((mi_heap_t*)p_); if (!t_[0] || t_[1] != p_) { mi_heap_destroy((mi_heap_t*)p_); break; } } \
           char *from_ = 0, *last_ = 0; size_t k_ = size_ / 8192; \
           for (;; k_--) { char* q_ = k_ ? (char*)mi_heap_malloc((mi_heap_t*)p_, 8192) : 0; if (k_ && !q_) break; \
             if (last_ && q_ != last_ + 8192) { uintptr_t a_ = ((uintptr_t)from_ + 0x3FFF) & ~(uintptr_t)0x3FFF, b_ = ((uintptr_t)last_ + 8192) & ~(uintptr_t)0x3FFF; if (a_ < b_) madvise((void*)a_, b_ - a_, 4); from_ = q_; } \
@@ -222,7 +223,7 @@ all of it is kept aside; 10: 1 if 2 would say so, which is not changed. -/
           if (k_) { rest_ = 4; mi_heap_destroy((mi_heap_t*)p_); break; } } \
         part_[parts_++].at = p_; } \
       left_ = parts_ == 8 ? 8 : (left_ + parts_) / 2; } \
-    while (parts_ > left_) { parts_--; if (part_[parts_].ours) munmap(part_[parts_].at, size_); else mi_heap_destroy((mi_heap_t*)part_[parts_].at); } \
+    int sys_ = op_ != 1 || !r_ || !part_[0].ours; while (parts_ > left_ || (!sys_ && parts_)) { parts_--; if (part_[parts_].ours) { munmap(part_[parts_].at, size_); sys_ = 1; } else mi_heap_destroy((mi_heap_t*)part_[parts_].at); } \
     __atomic_store_n(&busy_, 0, __ATOMIC_RELEASE); } \
   if (op_ == 6) r_ = size_ && parts_ < 4; else if (op_ == 9) r_ = parts_ == 8; else if (op_ == 7 && parts_ >= 4) given_ = 0; r_; })"]
 private opaque keepAsidePrim (op : UInt8) : BaseIO UInt8
