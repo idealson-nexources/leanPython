@@ -15,6 +15,50 @@ def codeOrder : Array Nat := #[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]
 private opaque adlerPrim (s : @& ByteArray) (v : UInt32) : UInt32
 @[noinline] def adler32 (s : @& ByteArray) (v : UInt32) : UInt32 := adlerPrim s v
 
+theorem inside {n : Nat} {i : USize} (h : i < n.toUSize) : i.toNat < n := Nat.lt_of_lt_of_le (USize.lt_iff_toNat_lt.mp h) (Nat.mod_le ..)
+-- Reads and writes with places that are machine words, tried against the size like the others: 0 outside, and nothing written.
+@[inline] def byteU (b : @& ByteArray) (i : USize) : UInt8 := if h : i < b.size.toUSize then b.uget i (inside h) else 0
+@[inline] def get32 (a : @& Array UInt32) (i : USize) : UInt32 := if h : i < a.size.toUSize then a.uget i (inside h) else 0
+@[inline] def getU (a : @& Array Nat) (i : USize) : USize := if h : i < a.size.toUSize then (a.uget i (inside h)).toUSize else 0
+@[inline] def set32 (a : Array UInt32) (i : USize) (v : UInt32) : Array UInt32 := if h : i < a.size.toUSize then a.uset i v (inside h) else a
+@[inline] def setU (a : Array Nat) (i v : USize) : Array Nat := if h : i < a.size.toUSize then a.uset i v.toNat (inside h) else a
+/-- Eight bytes from `i` on are in the text if `i` is below this. -/
+@[inline] def wordsEnd (n : Nat) : { l : USize // ∀ i : USize, i < l → ∀ k : USize, k < 8 → (i + k).toNat < n } :=
+  if h : n.toUSize < 8 then ⟨0, fun i hi => absurd hi (by simp)⟩ else ⟨n.toUSize - 7, fun i hi k hk => by
+    have a : n.toUSize.toNat ≤ n := Nat.mod_le ..
+    have b := USize.toNat_lt n.toUSize
+    have e : (8 : USize).toNat = 8 := by simp
+    have f : (7 : USize).toNat = 7 := by simp
+    have c : 8 ≤ n.toUSize.toNat := by have := USize.le_iff_toNat_le.mp (USize.not_lt.mp h); omega
+    have d := USize.toNat_sub_of_le n.toUSize 7 (USize.le_iff_toNat_le.mpr (by omega))
+    have g := USize.lt_iff_toNat_lt.mp hi
+    have m := USize.lt_iff_toNat_lt.mp hk
+    rw [USize.toNat_add]
+    exact Nat.lt_of_le_of_lt (Nat.mod_le ..) (by omega)⟩
+private theorem small {k : USize} (h : k.toNat < (8 : USize).toNat) : k < 8 := USize.lt_iff_toNat_lt.mpr h
+/-- The eight bytes from `i` on, in one number: clang makes one read of it. -/
+@[inline] def word (b : @& ByteArray) (i : USize) (h : ∀ k : USize, k < 8 → (i + k).toNat < b.size) : UInt64 :=
+  let at_ (k : USize) (hk : k < 8) : UInt64 := (b.uget (i + k) (h k hk)).toUInt64
+  at_ 0 (small (by simp)) ||| (at_ 1 (small (by simp)) <<< 8) ||| (at_ 2 (small (by simp)) <<< 16) ||| (at_ 3 (small (by simp)) <<< 24) ||| (at_ 4 (small (by simp)) <<< 32) |||
+    (at_ 5 (small (by simp)) <<< 40) ||| (at_ 6 (small (by simp)) <<< 48) ||| (at_ 7 (small (by simp)) <<< 56)
+partial def sameBytes (b : @& ByteArray) (i j n max : USize) : USize :=
+  if n < max then
+    if hi : i < b.size.toUSize then
+      if hj : j < b.size.toUSize then if b.uget i (inside hi) == b.uget j (inside hj) then sameBytes b (i + 1) (j + 1) (n + 1) max else n
+      else n
+    else n
+  else n
+partial def sameWords (b : @& ByteArray) (i j n max : USize) : USize :=
+  let ⟨l, hl⟩ := wordsEnd b.size
+  if n + 8 ≤ max then
+    if hi : i < l then
+      if hj : j < l then if word b i (hl i hi) == word b j (hl j hj) then sameWords b (i + 8) (j + 8) (n + 8) max else sameBytes b i j n max
+      else sameBytes b i j n max
+    else sameBytes b i j n max
+  else sameBytes b i j n max
+/-- How far the bytes at `i` and `j` are the same, from `n` to `max`; `i` and `j` come with `n` added. -/
+@[inline] def sameU (b : @& ByteArray) (i j n max : USize) : USize := sameWords b i j n max
+
 def crcTab : Array UInt32 := (Array.range 256).map fun n =>
   (List.range 8).foldl (fun (c : UInt32) _ => if c &&& 1 == 1 then (0xEDB88320 : UInt32) ^^^ (c >>> 1) else c >>> 1) n.toUInt32
 @[extern c inline "({ static uint32_t t_[8][256]; static _Atomic int made_; const uint8_t* p_ = lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#1); uint32_t c_ = ~#2; \
@@ -508,12 +552,9 @@ def putBlock (w : Bits) (syms : Array Nat) (size : Nat) (text : Option ByteArray
   let { out, acc, n } := w
   return (putSyms syms lc (codesOf dt.len) 0 out acc n).put (lc[256]! >>> 4) lt.len[256]!
 
-@[extern c inline "({ const uint8_t* p_ = lean_sarray_cptr(#1); size_t e_ = lean_sarray_size(#1) - #3, n_ = 0; if (e_ > 258) e_ = 258; \
-  for (; n_ + 8 <= e_; n_ += 8) { uint64_t a_, b_; __builtin_memcpy(&a_, p_ + #2 + n_, 8); __builtin_memcpy(&b_, p_ + #3 + n_, 8); if (a_ != b_) break; } \
-  while (n_ < e_ && p_[#2 + n_] == p_[#3 + n_]) n_++; n_; })"]
-private opaque matchLenPrim (s : @& ByteArray) (a b : USize) : USize
-/-- How many bytes from `a` and from `b` are the same, 258 at most; `a < b ≤ s.size`. -/
-@[noinline] def matchLen (s : @& ByteArray) (a b : Nat) : Nat := (matchLenPrim s a.toUSize b.toUSize).toNat
+/-- How many bytes from `a` and from `b` are the same, 258 at most. -/
+@[inline] def matchLenU (s : @& ByteArray) (a b : USize) : USize := sameU s a b 0 258
+@[noinline] def matchLen (s : @& ByteArray) (a b : Nat) : Nat := (matchLenU s a.toUSize b.toUSize).toNat
 
 /-- What does not change while a text is searched. -/
 structure Search where
@@ -532,25 +573,37 @@ structure Search where
   deriving Inhabited
 
 /-- `longest_match`, from the place `c`: `length * 65536 + place`. The window ends with the text, so nothing is matched after it. -/
-partial def longest (win : ByteArray) (prev : Array Nat) (mask limit nice i c k best at_ : Nat) : Nat :=
-  if i + best ≥ win.size then best * 65536 + at_ else
-  let l := if win.get! (c + best) == win.get! (i + best) then matchLen win c i else 0
+partial def longestU (win : @& ByteArray) (prev : @& Array Nat) (mask limit nice i c k best at_ : USize) : USize :=
+  if i + best ≥ win.size.toUSize then best * 65536 + at_ else
+  let l := if byteU win (c + best) == byteU win (i + best) then matchLenU win c i else 0
   if l > best && l ≥ nice then l * 65536 + c else
-  let best' := if l > best then l else best
   let at_ := if l > best then c else at_
-  let c := prev[c &&& mask]!
-  if c ≤ limit || k ≤ 1 then best' * 65536 + at_ else longest win prev mask limit nice i c (k - 1) best' at_
+  let best := if l > best then l else best
+  let c := getU prev (c &&& mask)
+  if c ≤ limit || k ≤ 1 then best * 65536 + at_ else longestU win prev mask limit nice i c (k - 1) best at_
+@[inline] def longest (win : @& ByteArray) (prev : @& Array Nat) (mask limit nice i c k best at_ : Nat) : Nat :=
+  (longestU win prev mask.toUSize limit.toUSize nice.toUSize i.toUSize c.toUSize k.toUSize best.toUSize at_.toUSize).toNat
 
 /-- The places that begin with the same three bytes: the last one in `head`, the one before in `prev`, which grows up to the size of the window. -/
 @[inline] def setPrev (prev : Array Nat) (k v : Nat) : Array Nat :=
   if k < prev.size then prev.set! k v else if k == prev.size then prev.push v else (prev ++ Array.replicate (k - prev.size) 0).push v
 
 /-- Remember the places from `i` to `stop`. -/
-partial def insert (c : Search) (win : ByteArray) (head prev : Array Nat) (h i stop : Nat) : Array Nat × Array Nat × Nat :=
-  if i ≥ stop then (head, prev, h) else
-  let h := ((h <<< c.shift) ^^^ (win.get! (i + 2)).toNat) &&& c.hmask
-  let p := head[h]!
-  insert c win (head.set! h i) (setPrev prev (i &&& (c.wsize - 1)) p) h (i + 1) stop
+partial def insertU (win : @& ByteArray) (shift hmask mask : USize) (head prev : Array Nat) (h i stop : USize) : Array Nat × Array Nat × Nat :=
+  if i ≥ stop then (head, prev, h.toNat) else
+  let h := ((h <<< shift) ^^^ (byteU win (i + 2)).toUSize) &&& hmask
+  let p := getU head h
+  let k := i &&& mask
+  insertU win shift hmask mask (setU head h i) (if k < prev.size.toUSize then setU prev k p else setPrev prev k.toNat p.toNat) h (i + 1) stop
+@[inline] def insert (c : Search) (win : @& ByteArray) (head prev : Array Nat) (h i stop : Nat) : Array Nat × Array Nat × Nat :=
+  insertU win c.shift.toUSize c.hmask.toUSize (c.wsize - 1).toUSize head prev h.toUSize i.toUSize stop.toUSize
+
+/-- The places once the window has moved by `w`: those that went out of it are 0. -/
+partial def slideU (w : USize) (a : Array Nat) (i : USize) : Array Nat :=
+  if i < a.size.toUSize then
+    let m := getU a i
+    slideU w (setU a i (if m ≥ w then m - w else 0)) (i + 1)
+  else a
 
 /-- Why a search stopped: more text is wanted, or a block is full; then, with `lit`, its last symbol is the byte before the place, which is still to be passed. -/
 structure Found where
@@ -692,7 +745,7 @@ partial def Def.fill (d : Def) : Def :=
   let w := d.wsize
   let more := 2 * w - d.win.size
   let (d, more) := if d.i < 2 * w - 262 then (d, more) else
-    let slide (a : Array Nat) : Array Nat := a.map fun m => if m ≥ w then m - w else 0
+    let slide (a : Array Nat) : Array Nat := slideU w.toUSize a 0
     let { win, head, prev, .. } := d
     let d := { d with win := ByteArray.empty, head := #[], prev := #[] }
     ({ d with win := win.extract w win.size, head := slide head, prev := slide prev, start := d.start - w, i := d.i - w, block := d.block - w, late := min d.late (d.i - w) }, more + w)
