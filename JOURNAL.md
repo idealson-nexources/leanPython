@@ -171,10 +171,12 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **A fourth join, 26 December** (`39d4b93`, then `ebeb640`): positions in texts that are not ASCII, methods that subclasses of built-in types override, objects let go at CPython's moment in asynchronous code,
   `sys.monitoring` (what a tool disabled costs nothing more, three older faults), a collector that keeps room for itself near a limit of memory, huge arguments of `int.to_bytes` and `round`.
   The whole suite on `39d4b93`: 667 parts of 669 as before, the two others because of the machine.
-- **`is` will compare addresses** (decided by the owner on 26 December): the object of Lean, asked in `BaseIO`, for numbers and texts too (`docs/identity.md`, way A'). In work.
+- **`is` compares addresses** (decided by the owner on 26 December): the object of Lean, asked in `BaseIO`, for numbers and texts too (`docs/identity.md`, way A'). `id()`, `pickle`, `marshal`, `co_consts` and the C API go by it, `sys.getrefcount` counts.
 - **What was written in an open file was lost when the file ended in a cycle**: the collector could finalize the `FileIO` before its `TextIOWrapper` (gzip, sockets and `ZipFile` too). Finalizers now run in the order of
   CPython (`VM/Order.lean`, pure functions; `tests/final/finalizers.py`; what stays different is in `docs/runtime.md`). Found with pylint.
 - **An environment for new sessions** (`leanPython`, in the owner's settings): Lean, CPython 3.12.16 in `/opt/cpython-3.12.16` and the libraries of the tests are there at the start.
+- **A shorter end for the blocks of C** (texts, tuples, lists; `shortEnd` says when a block may end this way) and small blocks from `malloc`: 7.9 % fewer instructions for `black` compiled by mypyc, less than half of what the study
+  had foreseen for the first (`docs/c-api-cost.md`). Checked with `tests/freed.py`, the own tests of lxml, psycopg2, uvloop and gevent three times each, greenlet once. `test_trashcan_python_class2` is at the limit of its delay, before as after.
 
 ## Decisions that still hold
 
