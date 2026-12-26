@@ -842,10 +842,8 @@ def rep (x : @& Plan) (k s ps : Nat) : UInt32 :=
   else if k == 1 then price1 (x.bit (isRepG0 + s)) + price0 (x.bit (isRepG1 + s))
   else price1 (x.bit (isRepG0 + s)) + price1 (x.bit (isRepG1 + s)) + priceB (x.bit (isRepG2 + s)) (k == 3)
 @[inline] def short (x : @& Plan) (s ps : Nat) : UInt32 := price0 (x.bit (isRepG0 + s)) + price0 (x.bit (isRep0Long + s * 16 + ps))
-/-- `slotOf` for the numbers below 8192; a greater one has the slot of its high bits, further on. -/
-def slots : ByteArray := ⟨(Array.range 8192).map fun d => (slotOf d).toUInt8⟩
-@[inline] def slotU (d : USize) : USize :=
-  if d < 0x2000 then (byteU slots d).toUSize else if d < 0x2000000 then (byteU slots (d >>> 12)).toUSize + 24 else (byteU slots (d >>> 24)).toUSize + 48
+/-- `slotOf` with machine words; not a table, which would be filled whenever the interpreter starts. -/
+@[inline] def slotU (d : USize) : USize := if d < 4 then d else let n := d.log2; 2 * n + ((d >>> (n - 1)) &&& 1)
 /-- Price of the distance `d` for `n` bytes; `lens` is where the prices of lengths begin for this position. -/
 @[inline] def distU (prices : @& Array UInt32) (d n lens : USize) : UInt32 :=
   let s := if n < 5 then n - 2 else 3

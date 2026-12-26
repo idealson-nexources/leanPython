@@ -150,7 +150,7 @@ windows, dictionaries, flushes), drawn at random. Instructions, the start of the
 
 | | before | now | CPython |
 |---|---|---|---|
-| `lzma.compress`, 200 KB of Python, preset 6 | 2,550 M | 1,486 M | 349 M |
+| `lzma.compress`, 200 KB of Python, preset 6 | 2,550 M | 1,539 M | 349 M |
 | `lzma.compress`, 2 MB of zeros | 4,945 M (in the middle of the work) | 2,241 M | 370 M |
 | `zlib.compress`, 1 MB of Python, level 6 | 1,117 M | 836 M | 222 M |
 
@@ -158,6 +158,7 @@ windows, dictionaries, flushes), drawn at random. Instructions, the start of the
 - **Eight bytes at a time** (`word`, `sameWords`): eight reads proved to be in the text, put together with shifts; clang makes one read of them. This took the place of the C in zlib, for 1.05 of the instructions.
 - **An encoder is changed where it is** (`Enc.write`): Lean uses the memory of a structure again only if nothing branches between where it is taken apart and where it is put together. Elsewhere sixteen fields were counted and copied for each byte.
 - A match that was found is one number (`pair`), not an object.
+- **No table made when the interpreter starts**: a `def` that is a value is filled at each start, used or not. One of 8,192 bytes cost 2.5 M instructions to every program; `USize.log2` in its place costs lzma 3 %.
 - What is left: `Plan` (the choice among the ways, `allReps`, `step`, `three`) still counts in `Nat`; `slideU` goes through arrays of `Nat`, where zlib has 16 bits; decompression takes 2 to 3 times CPython's time.
 
 ## The order of finalizers (26 December), what it costs
