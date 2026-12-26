@@ -1260,7 +1260,7 @@ def wasFromC : BaseIO Bool := do
 def ClassData.fullName (d : ClassData) : String := if d.native && d.module != "builtins" then d.module ++ "." ++ d.name else d.name
 def immutable {α : Type} (cd : ClassData) (name : String) : M α := do
   let d ← rdDict cd.ns
-  let q := if cd.native then "" else match d.getStr? "__module__" with | some (.str m) => if m == "builtins" then "" else m ++ "." | _ => ""
+  let q := if cd.native then "" else match d.getStr? "__module__" with | some (.str m) => if m == "builtins" then "" else m ++ "." | _ => if cd.module == "builtins" then "" else cd.module ++ "."
   typeError s!"cannot set '{name}' attribute of immutable type '{q}{if q.isEmpty then cd.fullName else cd.name}'"
 
 /-- Attributes that programs changed in classes that modules written in C make for each interpreter, and which are here the same for all: the class,
@@ -2496,7 +2496,7 @@ where
   qname (bd : ClassData) : BaseIO String := do
     match (← rdDict bd.ns).getStr? "__module__" with
     | some (.str m) => return if m == "builtins" then bd.name else m ++ "." ++ bd.name
-    | _ => return bd.name
+    | _ => return if bd.builtin && bd.module != "builtins" then bd.module ++ "." ++ bd.name else bd.name
   isVar (l : Value) : Bool := [intT, boolT, bytesT, tupleT, typeT].any (isCls l ·)
   isIdent (s : String) : Bool := match s.toList with
     | [] => false

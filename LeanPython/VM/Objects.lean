@@ -39,7 +39,7 @@ private opaque docField (text key : @& String) (sig : Bool) : String
 def docKey (c : Value) : BaseIO String := do
   let .cls r := c | return ""
   let cd ← rdCls r
-  let m := match (← rdDict cd.ns).getStr? "__module__" with | some (.str m) => m | _ => if cd.name == "TypeAliasType" then "typing" else "builtins"
+  let m := match (← rdDict cd.ns).getStr? "__module__" with | some (.str m) => m | _ => if cd.name == "TypeAliasType" then "typing" else cd.module
   return m ++ "." ++ cd.name
 /-- `docs.py` writes one character for a text that is empty (3), and for what has none though the same name in a base has one (4). -/
 def docText (d : String) : Value := if d.isEmpty || d == "\x04" then .none else .str (if d == "\x03" then "" else d)

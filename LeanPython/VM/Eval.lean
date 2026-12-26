@@ -4305,8 +4305,10 @@ where
     catch e =>
       if !(← isExc e "SyntaxWarning") then throw e
       -- those of the tokenizer have a point for a place, and see the text without the newline that is added to it
-      let most := match (src.splitOn "\n")[p.l - 1]? with | some t => t.utf8ByteSize + 1 | none => p.ec
-      syntaxError ⟨m, { p with ec := min p.ec (max most p.c) }, 0⟩ src file (exec := p.ec != p.c)
+      let ls := src.splitOn "\n"
+      let exec := mode == .exec && p.ec != p.c
+      let most := match ls[p.l - 1]? with | some t => t.utf8ByteSize + (if exec || ls.length > p.l then 1 else 0) | none => p.ec
+      syntaxError ⟨m, { p with ec := min p.ec (max most p.c) }, 0⟩ src file (exec := exec)
 
 def compileAst (body : List Syn.Stmt ⊕ Syn.Expr) (src : String) (o : Compile.Options) : M Code := do
   match ← (Compile.program body o).toBaseIO with
