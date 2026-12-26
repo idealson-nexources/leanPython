@@ -255,7 +255,6 @@ def encode (c : Code) (withSource : Bool) (stamp : UInt64) (named : Bool := true
 structure R where
   b : ByteArray
   pos : Cell Nat
-  strs : Array String := #[]
   nms : Array Nm := #[]
   vals : Array Value := #[]
   /-- All that were read, for a constant; for a body, those that it refers to. -/
@@ -300,7 +299,7 @@ def getText (r : R) : BaseIO String := do
   return textAt r.b p n
 /-- Bytes for a value, with room for the zero that C reads at the end: `ctypes` would make a copy, which is another object. -/
 def cutBytes (b : ByteArray) (p n : Nat) : ByteArray := b.copySlice p (.emptyWithCapacity (n + 1)) 0 n
-def getStr (r : R) : BaseIO String := do return r.strs[← getNat r]!
+def getStr (r : R) : BaseIO String := do return r.nms[← getNat r]!.s
 def getNm (r : R) : BaseIO Nm := do return r.nms[← getNat r]!
 def getBool (r : R) : BaseIO Bool := do return (← r.byte) == 1
 def getChar (r : R) : BaseIO Char := do return Char.ofNat (← getNat r)
@@ -445,6 +444,7 @@ def codeAt (r : R) (file : String) (origin : Option Origin) : BaseIO Code := do
   let hasKw ← getBool r
   let names ← getArray getStr r
   let slotNames ← getArray getStr r
+  let params := if params == slotNames then slotNames else params
   let cells ← getArray getNat r
   let caps ← getArray (getPair getNat getNat) r
   let kind := match ← r.byte with | 0 => CodeKind.plain | 1 => .gen | 2 => .coro | _ => .agen
@@ -488,11 +488,12 @@ def decode (b : ByteArray) (src : Option String) (file : String) (stamp : UInt64
   let barry := (← getNat r) == 1
   let origin := some { src := src.getD own, mode, optimize, topAwait, annotations, barry }
   -- the names of all modules are the same objects
-  let nms := (← getArray getText r).map Nm.of
-  let mut r := { r with strs := nms.map (·.s), nms }
+  let mut r := { r with nms := ← getArray (fun r => return Nm.of (← getText r)) r }
   for _ in [0:← getNat r] do
     let v ← constant r
     r := { r with vals := r.vals.push v }
+  -- the bodies that are not read yet keep the bytes: without the texts and constants, two fifths of them
+  r := { r with b := r.b.extract (← r.pos.get) r.b.size, pos := ← mkCell 0 }
   for _ in [0:← getNat r] do
     let c ← codeAt r file origin
     r := { r with codes := r.codes.push c }
