@@ -92,15 +92,17 @@ def holdBlock (k p : USize) : BaseIO Unit := do
   poke (keyAt p) 0
   numAsleep.modify (· - 1)
   followed.modify (·.modify k ({ · with block := p }))
-/-- Keep the block that this object left, if it ended and something else may come to its place. -/
+/-- Keep the block that this object left: it ended, and something else may have come to its place. -/
 def claim (k : USize) : BaseIO Unit := do
   let some s := (← followed.get)[k]? | return
   if s.block != 0 then return
   let p ← mirrorAt s.key
   if p == 0 then return
   if !(← asleep p) then return
-  if ← stillThere s.key then return
   if !(← ofKind s.kind p) then return
+  -- What has the place of a function or of a code object, and a block with the same key, got that one after `holds` was asked for this one. The attributes
+  -- of an object, whose own block has another key, are a dict that may have taken this block as it was (`blockFor`).
+  if s.kind == .dict then if ← stillThere s.key then return
   discard <| table 0 2 s.key 0
   holdBlock k p
 def holds (p : USize) : BaseIO Bool := do
@@ -145,7 +147,7 @@ def withId (v : Value) (n : Nat) (act : BaseIO Unit) : BaseIO Unit := do
   let some (.bi _ _ r) := (← rdDict builtinsD).getStr? "id" | act
   let usual := (← rdFn r).fn
   (r.ref NFn).modify ({ · with fn := fun a kw => do
-    if a.size == 1 && kw.isEmpty && a[0]!.is v then
+    if ← if h : a.size = 1 ∧ kw.isEmpty then a[0].is v else pure false then
       audit "builtins.id" #[.int n]
       return .int n
     usual a kw })
@@ -154,19 +156,16 @@ def withId (v : Value) (n : Nat) (act : BaseIO Unit) : BaseIO Unit := do
 
 /-- What has the guard of an object. -/
 def ownerOf (v : Value) : Value := match v with | .dict r => .module r | v => v
-/-- An object that the collector found to be garbage is still whole when its weak references are told. -/
+/-- An object that the collector found to be garbage is still whole when its weak references are told (`intact`). -/
 def whole (k : USize) (s : Seen) : M (Option Value) := do
   if s.block != 0 || (← followedBy.get)[s.key]? != some k then return none
   let p ← mirrorAt s.key
   if p == 0 then return none
   if !(← ofKind s.kind p) then return none
   if ← asleep p then
+    -- otherwise the cell is gone, or is one of something else, which may not have the type of this one
+    if !(← intact.get).contains k then return none
     if !(← stillThere s.key) then return none
-    -- the block that sleeps may be that of another object at the same place; the cells of dicts and of the attributes of objects have the same type
-    if s.kind != .dict then
-      for o in [0, 2, 4] do
-        let key := (s.key &&& ~~~7) + o
-        if key != s.key then if (← mirrorAt key) != 0 then return none
   let v ← fromC p
   return if (← guardKey (ownerOf v) true) == k then some v else none
 
@@ -183,7 +182,7 @@ def tellEnd (s : Seen) (v : Value) : BaseIO Unit := do
         callC f 1 p[0]!
 /-- The object with this guard has ended. -/
 def ended (k : USize) : M Unit := do
-  claim k
+  if !(← intact.get).contains k then claim k
   let some s := (← followed.get)[k]? | return
   let was ← whole k s
   forget k s
@@ -203,6 +202,11 @@ def attach (v : Value) (s : Seen) : M USize := do
   let key ← keyOf v
   -- one that ended without having been told of may have been there
   if let some old := (← followedBy.get)[key]? then claim old
+  -- or one whose end was told, and whose block still sleeps: `holds` would take it for the block of `v`, once that one is made
+  let p ← mirrorAt key
+  if p != 0 then if ← asleep p then if !(← stillThere key) then
+    discard <| table 0 2 key 0
+    endSleeper p
   let ref ← mkWeak weakT own (← fnV "ended" fun _ _ => do ended k; return .none) 3 true
   followed.modify (·.insert k { s with key, id := ← pyId v, ref })
   followedBy.modify (·.insert key k)
@@ -222,14 +226,13 @@ def attachCode (v : Value) : M Unit := do
 /-- The address of a dict, with the reference to it. -/
 @[extern c inline "((size_t)#1)"] private opaque giveDict (d : Dict) : BaseIO USize
 @[extern c inline "({ lean_dec((lean_object*)#1); lean_box(0); })"] private opaque dropDict (a : USize) : BaseIO Unit
-@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameEntry (a b : @& Entry) : Bool
 
 /-- Is this the content at the address? It lives up to this question, so that no later one can have come to its place. -/
 @[extern c inline "((uint8_t)((size_t)#1 == #2))"] private opaque isAt (d : @& Dict) (a : USize) : Bool
 
 /-- What makes `new` of `old`: the numbers of `PyDict_WatchEvent` for a key that is added (0), gets another value (1), is deleted (2). Only the end of the entries
 is not in the order of the others after one change; `move_to_end` changes nothing. -/
-def changes (old new : Array Entry) : Array (Nat × Entry) := Id.run do
+def changes (old new : Array Entry) : BaseIO (Array (Nat × Entry)) := do
   let mut out := #[]
   let mut j := 0
   for e in old do
@@ -237,19 +240,20 @@ def changes (old new : Array Entry) : Array (Nat × Entry) := Id.run do
     while j < new.size && new[j]!.k matches .unbound do j := j + 1
     if j < new.size then
       let f := new[j]!
-      if sameEntry e f then
-        j := j + 1
-        continue
-      if e.h == f.h && e.k.is f.k then
-        if !e.v.is f.v then out := out.push (1, f)
+      if e.h == f.h && (← e.k.is f.k) then
+        if !(← e.v.is f.v) then out := out.push (1, f)
         j := j + 1
         continue
     out := out.push (2, e)
   let gone := out.size
   for f in new.extract j new.size do
     if f.k matches .unbound then continue
-    match (out.extract 0 gone).findIdx? fun (n, e) => n == 2 && e.h == f.h && e.k.is f.k with
-    | some i => out := out.set! i (if out[i]!.2.v.is f.v then 3 else 1, f)
+    let mut at_ := none
+    for h : i in [0:min gone out.size] do
+      let (n, e) := out[i]!
+      if n == 2 && e.h == f.h then if ← e.k.is f.k then at_ := some i; break
+    match at_ with
+    | some i => out := out.set! i (if (← out[i]!.2.v.is f.v) then 3 else 1, f)
     | none => out := out.push (0, f)
   return out.filter (·.1 != 3)
 
@@ -296,7 +300,7 @@ def setWatched (r new : USize) : BaseIO USize := do
   -- its object got another `__dict__`, and nothing else has this one (`giveDict` in `Objects.lean`)
   let ends := old.fwd.isNone && next.fwd.isSome && old.live > 0 && next.live == 0
   -- as `insertdict` does: another object than the one that is there. `is` says which these are: here two equal numbers or texts are one object.
-  let what := if ends then #[] else if next.live == 0 && old.live > 1 then #[(4, default)] else changes old.entries next.entries
+  let what ← if ends then pure #[] else if next.live == 0 && old.live > 1 then pure #[(4, default)] else changes old.entries next.entries
   if what.isEmpty && !ends then return new
   -- no reference that the collector has not seen: the cell had it before
   if now &&& 1 != 0 then poke (r + 8) (← giveDict old)

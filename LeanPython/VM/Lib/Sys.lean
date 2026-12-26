@@ -163,7 +163,7 @@ def venvOf (exe : String) : BaseIO (Option (String × String)) := do
   return none
 
 def pyVersion : String := "3.12.16"
-def stdlibNames : Array String := ((include_str "../stdlib_names.txt").trimAscii.toString.splitOn " ").toArray
+def stdlibNames : Array String := (pieces (include_str "../stdlib_names.txt").trimAscii.toString 32).toArray
 
 /-- Gives the other threads a trace function (true) or a profile function. -/
 initialize allThreadsHook : Cell (Bool → Value → BaseIO Unit) ← mkCell fun _ _ => pure ()
@@ -214,11 +214,11 @@ def tooChained (e : Value) : M Bool := do
   let mut e := e
   let mut seen : Std.HashSet Nat := {}
   for _ in [0:4999] do
-    seen := seen.insert (idOf e)
+    seen := seen.insert (← idOf e)
     let next ← match (← tryAttr e "__cause__").getD .none with
       | .none => if ← truthy ((← tryAttr e "__suppress_context__").getD .none) then return false else pure ((← tryAttr e "__context__").getD .none)
       | c => pure c
-    if next matches .none || seen.contains (idOf next) then return false
+    if next matches .none || seen.contains (← idOf next) then return false
     e := next
   return true
 
@@ -233,7 +233,7 @@ def showExc (e : Value) (file : Value) : M Unit := do
     let n ← match (← rdDict sysD).getStr? "getrefcount" with
       | some f => strV (← call f #[e])
       | none => pure "1"
-    writeErr s!"object address  : 0x{natBase (idOf e) 16}\nobject refcount : {n}\nobject type     : 0x{natBase (← pyId (typeOf e)) 16}\nobject type name: {← typeName e}\nobject repr     : {r}\nlost sys.stderr\n"
+    writeErr s!"object address  : 0x{natBase (← idOf e) 16}\nobject refcount : {n}\nobject type     : 0x{natBase (← pyId (typeOf e)) 16}\nobject type name: {← typeName e}\nobject repr     : {r}\nlost sys.stderr\n"
     return
   let act : M Unit := do
     let pr ← getattr (← importModule "_excprint") "print_exception"
@@ -540,7 +540,7 @@ def initSys (path : Array String) : M Unit := do
     Compile.libDirs.set dirs
   if cf.xopts.any (·.1 == "adaptive") || (!cf.ignoreEnv && !((← IO.getEnv "LEANPYTHON_ADAPTIVE").getD "").isEmpty) then Compile.observing.set 3
   let d := Dict.ofStrs [
-    ("__name__", .str "sys"), ("__doc__", docOf "sys"),
+    ("__name__", .str (← newText "sys")), ("__doc__", docOf "sys"),
     ("__package__", .str ""), ("__loader__", .none), ("__spec__", .none),
     ("modules", .dict sysModules), ("path", ← lst path), ("argv", ← lst cf.argv), ("orig_argv", ← lst cf.origArgv),
     ("version", .str (pyVersion ++ s!" (main, Jan  1 2026, 00:00:00) [LeanPython, Lean {Lean.versionString}]")), ("version_info", vi), ("hexversion", hexv), ("api_version", .int 1013),
@@ -573,8 +573,8 @@ def initSys (path : Array String) : M Unit := do
       return .none,
     ← f "intern" "string, /" fun a => do
       if !(a[0]!.prim matches .str _) then typeError s!"intern() argument must be str, not {← typeName a[0]!}"
-      if !(a[0]! matches .str _) then typeError s!"can't intern {← typeName a[0]!}"
-      return a[0]!,
+      let .str s := a[0]! | typeError s!"can't intern {← typeName a[0]!}"
+      return .str (interned s),
     ← f "getsizeof" "object, default=" fun a => do
       try sizeOf a[0]! catch e => if !(a[1]! matches .unbound) && (← isExc e "TypeError") then return a[1]! else throw e,
     ← f "getrefcount" "object, /" fun a => do
@@ -591,10 +591,16 @@ def initSys (path : Array String) : M Unit := do
         let own ← match a[0]! with | .obj _ _ (.owned g _) => pure (if ← g.owns then 1 else 0) | _ => pure 0
         return .int ((valueRefs a 0).toNat + (n - 2 - own) + (← (← cRefs.get) a[0]!))
       | none =>
-        if a[0]! matches .bytes _ | .tuple _ then
+        let k := valueRefs a 0
+        let single := match a[0]! with | .str s => oneText s | .bytes b => b.size ≤ 1 | .tuple t => t.isEmpty | _ => false
+        if single then return .int 0xFFFFFFFF
+        if a[0]! matches .bytes _ | .tuple _ | .str _ then
+          -- one object of Python may be several values here, which share its contents
           let n := contentRefs a 0
-          let k := valueRefs a 0
           if n != 0 && k != 0 && k < 0x7FFFFFFF then return .int (k.toNat + n.toNat - 1)
+        else
+          let own := match a[0]! with | .int n => !oneInt n | .float _ | .complex .. | .range .. | .slice .. => true | _ => false
+          if own && k != 0 && k < 0x7FFFFFFF then return .int k.toNat
         return .int 0xFFFFFFFF,
     ← f "exc_info" "" fun _ => do
       match ← curExc.get with

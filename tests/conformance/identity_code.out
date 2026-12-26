@@ -1,0 +1,15 @@
+res = "str_value" True
+res = ("str_value",) True
+res = a in {"str_value"} True
+res = "str value" False
+res = "a\0b" False
+[True, True, True, True, True, True] True True
+True True True
+b'u' False b'u' False b'\xf4' True b'\xda' True 
+b'u' False b'u' False b'\xf5' False b'\xfa' False 
+b'u' False b'u' False b'\xf5' False b'\xfa' False 
+b'u' True b'u' True b'\xf4' True b'\xda' True 
+b'u' True b'u' True b'\xf4' True b'\xf4' True 
+b'u' False b'u' False b'\xf5' False b'\xf5' False 
+True False
+True

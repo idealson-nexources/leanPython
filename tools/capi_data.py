@@ -20,7 +20,7 @@ STRUCTS = {  # prefix of the Lean names: C type, fields
            "tp_richcompare tp_weaklistoffset tp_iter tp_iternext tp_methods tp_members tp_getset tp_base tp_dict tp_descr_get tp_descr_set "
            "tp_dictoffset tp_init tp_alloc tp_new tp_free tp_is_gc tp_bases tp_mro tp_cache tp_subclasses tp_weaklist tp_del tp_version_tag "
            "tp_finalize tp_vectorcall"),
-    "ht": ("PyHeapTypeObject", "as_async as_number as_mapping as_sequence as_buffer ht_name ht_slots ht_qualname ht_cached_keys ht_module"),
+    "ht": ("PyHeapTypeObject", "as_async as_number as_mapping as_sequence as_buffer ht_name ht_slots ht_qualname ht_cached_keys ht_module _ht_tpname"),
     "var": ("PyVarObject", "ob_size"),
     "long": ("PyLongObject", "long_value.lv_tag long_value.ob_digit"),
     "float": ("PyFloatObject", "ob_fval"),
@@ -139,7 +139,7 @@ INTS = ("Py_BytesWarningFlag Py_DebugFlag Py_DontWriteBytecodeFlag Py_FrozenFlag
         "Py_IgnoreEnvironmentFlag Py_InspectFlag Py_InteractiveFlag Py_IsolatedFlag Py_NoSiteFlag Py_NoUserSiteDirectory Py_OptimizeFlag Py_QuietFlag "
         "Py_UTF8Mode Py_UnbufferedStdioFlag Py_VerboseFlag _Py_HashSecret_Initialized")
 WORDS = ("PyStructSequence_UnnamedField Py_FileSystemDefaultEncodeErrors Py_FileSystemDefaultEncoding Py_hexdigits PyImport_FrozenModules Py_Version "
-         "PyImport_Inittab PyOS_InputHook PyOS_ReadlineFunctionPointer _PyOS_ReadlineTState")
+         "PyImport_Inittab PyOS_InputHook PyOS_ReadlineFunctionPointer _PyOS_ReadlineTState _PyLean_apart")
 # names, bytes, bytes before, alignment
 groups = [(types, size["tySize"], PREFIX, 16), (excs, 8, 0, 8),
           (["_Py_NoneStruct", "_Py_EllipsisObject", "_Py_NotImplementedStruct"], 16, PREFIX, 16), (["_Py_TrueStruct", "_Py_FalseStruct"], 32, PREFIX, 16),

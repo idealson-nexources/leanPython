@@ -67,14 +67,14 @@ def aliasItem (v : Value) : M String := do
   | some (.str "builtins") => strV q
   | some m => return s!"{← strV m}.{← strV q}"
 
-def addNew (a : Array Value) (x : Value) : Array Value := if a.any (·.is x) then a else a.push x
+def addNew (a : Array Value) (x : Value) : BaseIO (Array Value) := return if ← x.isIn a then a else a.push x
 
 def makeParams (args : Array Value) : M (Array Value) := do
   let mut out := #[]
   for t in args do
     if t matches .cls _ then continue
-    if (← tryAttr t "__typing_subst__").isSome then out := addNew out t
-    else if let some (.tuple ps) ← tryAttr t "__parameters__" then for p in ps do out := addNew out p
+    if (← tryAttr t "__typing_subst__").isSome then out ← addNew out t
+    else if let some (.tuple ps) ← tryAttr t "__parameters__" then for p in ps do out ← addNew out p
   return out
 
 def subsTvars (obj : Value) (params items : Array Value) : M Value := do
@@ -83,7 +83,7 @@ def subsTvars (obj : Value) (params items : Array Value) : M Value := do
     if sub.isEmpty then return obj
     let mut out := #[]
     for p in sub do
-      match params.findIdx? (·.is p) with
+      match ← p.placeIn params with
       | some i =>
         let a := items[i]?.getD .none
         if let .tuple xs := a then
@@ -116,7 +116,7 @@ def subsParams (self : Value) (args params : Array Value) (item : Value) : M (Ar
     if a matches .cls _ then out := out.push a; continue
     let unpack ← match ← tryAttr a "__typing_is_unpacked_typevartuple__" with | some b => truthy b | none => pure false
     let r ← match ← tryAttr a "__typing_subst__" with
-      | some f => call f #[items[(params.findIdx? (·.is a)).getD 0]!]
+      | some f => call f #[items[(← a.placeIn params).getD 0]!]
       | none => subsTvars a params items
     if unpack then out := out ++ (match r with | .tuple t => t | r => #[r])
     else out := out.push r
@@ -146,7 +146,7 @@ def unionOf (a b : Value) : M Value := do
   for y in ← parts b do
     let mut dup := false
     for x in out do
-      if ← (if x.is y then pure true else do if (← isAlias x) && (← isAlias y) then eqv x y else pure false) then dup := true; break
+      if ← (if (← x.is y) then pure true else do if (← isAlias x) && (← isAlias y) then eqv x y else pure false) then dup := true; break
     if !dup then out := out.push y
   if out.size == 1 then return a
   mkUnion out
@@ -241,6 +241,11 @@ def initGeneric : BaseIO Unit := do
     | #[a] => return .tuple #[i, .tuple #[a]]
     | _ => return .tuple #[i, .tuple #[.tuple #[]]]
   -- UnionType
+  if let .cls r := unionT then modCls r ({ · with hasGetattribute := true })
+  regS unionT "__getattribute__" "name, /" fun v a => do
+    -- an instance of a static type has no `__module__`: `union_getattro` gives that of the type
+    if a[0]!.prim matches .str "__module__" then return .str "types"
+    call ((← lookupMro objectT "__getattribute__").getD .none) #[v, a[0]!]
   regS unionT "__repr__" "" fun v _ => do
     let xs ← (← ga v).args.toList.mapM fun x => do if isCls x noneT then return "None" else aliasItem x
     return .str (" | ".intercalate xs)
@@ -251,16 +256,7 @@ def initGeneric : BaseIO Unit := do
   regS unionT "__getitem__" "item, /" fun v a => do
     let xs ← subsParams v (← ga v).args (← aliasParams v) a[0]!
     if xs.isEmpty then mkUnion xs else xs[1:].foldlM (fun x y => binop .bitOr x y) xs[0]!
-  let check (sub : Bool) (v x : Value) : M Value := do
-    for t in (← ga v).args do
-      if !(t matches .cls _) then typeError s!"{if sub then "issubclass" else "isinstance"}() argument 2 cannot be a parameterized generic"
-    for t in (← ga v).args do
-      if ← (if sub then isSubclass x t else isInstance x t) then return .bool true
-    return .bool false
-  regS unionT "__instancecheck__" "instance, /" fun v a => check false v a[0]!
-  regS unionT "__subclasscheck__" "subclass, /" fun v a => do
-    if !(a[0]! matches .cls _) then typeError "issubclass() arg 1 must be a class"
-    check true v a[0]!
+  unionArgs.set fun v => do if isUnion v then return some (← ga v).args else return none
 
   -- type variables
   let tv (v : Value) : M (Cell TVar) := payload TVar v
@@ -382,9 +378,9 @@ def initGeneric : BaseIO Unit := do
       let f := opt a 1
       let isCons ← truthy (opt a 2)
       let t : TVar := { name := x, infer := true }
-      withMod (← mkInst typeVarT (if f matches .none then t else if isCons then { t with lazyCons := f } else { t with lazyBound := f }))
-    | .paramSpec => withMod (← mkInst paramSpecT ({ name := x, infer := true } : TVar))
-    | .typeVarTuple => withMod (← mkInst typeVarTupleT ({ name := x } : TVar))
+      mkInst typeVarT (if f matches .none then t else if isCons then { t with lazyCons := f } else { t with lazyBound := f })
+    | .paramSpec => mkInst paramSpecT ({ name := x, infer := true } : TVar)
+    | .typeVarTuple => mkInst typeVarTupleT ({ name := x } : TVar)
     | .typeAlias => mkInst typeAliasT ({ name := x, params := a[1]!, compute := a[2]!, module := ← callerMod } : TAlias)
     | .genericBase =>
       let ps ← match x with

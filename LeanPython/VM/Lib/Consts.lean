@@ -1,4 +1,5 @@
 /- Integer constants of system modules, recorded from CPython 3.12 on Linux (`table`) and on macOS, ARM64 (`tableMac`, by `tools/mac_consts.py`). -/
+import LeanPython.VM.Pieces
 set_option autoImplicit false
 
 namespace LeanPython.VM.Consts
@@ -288,6 +289,6 @@ def tableMac : List (String × String) := [
 def parse (m : String) : List (String × Int) :=
   match (if System.Platform.isOSX then tableMac else table).lookup m with
   | none => []
-  | some s => (s.splitOn " ").filterMap fun p => match p.splitOn "=" with | [k, v] => v.toInt?.map (k, ·) | _ => none
+  | some s => (VM.pieces s 32).filterMap fun p => match VM.pieces p 61 with | [k, v] => v.toInt?.map (k, ·) | _ => none
 
 end LeanPython.VM.Consts

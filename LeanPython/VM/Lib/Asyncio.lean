@@ -57,7 +57,7 @@ initialize wakeup : Cell Value ← mkCell .none
 def fut (v : Value) : M (Cell Fut) := payload Fut v
 def imported (m n : String) : M Value := do getattr (← importModule m) n
 def isFut (v : Value) : Bool := match v with
-  | .obj c _ _ => c.is futureT || c.is taskT
+  | .obj c _ _ => (isCls c futureT) || (isCls c taskT)
   | _ => false
 def invalid {α : Type} (m : String) : M α := do throw (← call (← invalidState.get) #[.str m])
 def orNone (v : Value) : Value := if v matches .unbound then .none else v
@@ -168,7 +168,7 @@ def enter (loop task : Value) : M Unit := do
 def leave (loop task : Value) : M Unit := do
   let d ← dictOf currentTasks
   let t := (← dictGet? (← rdDict d) loop).getD .none
-  if !(t.is task) then raise "RuntimeError" s!"Leaving task {← reprV task} does not match the current task {← reprV t}."
+  if !((← t.is task)) then raise "RuntimeError" s!"Leaving task {← reprV task} does not match the current task {← reprV t}."
   discard <| dictDel d loop
 /-- Make `task` the current one, and return the one before. -/
 def swap (loop task : Value) : M Value := do
@@ -182,7 +182,7 @@ def swap (loop task : Value) : M Value := do
 def isCoroutine (v : Value) : M Bool := do
   if v matches .gen 1 _ then return true
   let t := typeOf v
-  if (← coroTypes.get).any (·.is t) then return true
+  if ← t.isIn (← coroTypes.get) then return true
   let r ← truthy (← call (← imported "asyncio.coroutines" "iscoroutine") #[v])
   if r && (← coroTypes.get).size < 100 then coroTypes.modify (·.push t)
   return r
@@ -201,7 +201,7 @@ def futLoop (f : Value) : M Value := do
 
 /-- What the coroutine of a task waits for. -/
 def handle (v : Value) (r : Cell Fut) (x : Value) : M Unit := do
-  if x.is v then return ← errorSoon v r s!"Task cannot await on itself: {← reprV v}"
+  if (← x.is v) then return ← errorSoon v r s!"Task cannot await on itself: {← reprV v}"
   if x matches .none then return ← stepSoon v r
   let blocking ← if isFut x then pure (some (← (← fut x).get).blocking) else match ← tryAttr x "_asyncio_future_blocking" with
     | some .none | none => pure none
@@ -210,7 +210,7 @@ def handle (v : Value) (r : Cell Fut) (x : Value) : M Unit := do
     if x matches .gen 0 _ then
       return ← errorSoon v r s!"yield was used instead of yield from for generator in task {← reprV v} with {← reprV x}"
     return ← errorSoon v r s!"Task got bad yield: {← reprV x}"
-  if !(← futLoop x).is (← r.get).loop then return ← errorSoon v r s!"Task {← reprV v} got Future {← reprV x} attached to a different loop"
+  if !(← (← futLoop x).is (← r.get).loop) then return ← errorSoon v r s!"Task {← reprV v} got Future {← reprV x} attached to a different loop"
   if !blocking then return ← errorSoon v r s!"yield was used instead of yield from in task {← reprV v} with {← reprV x}"
   let cb := Value.meth v (← wakeup.get)
   let ctx := (← r.get).ctx
@@ -244,6 +244,10 @@ def stepBody (v : Value) (r : Cell Fut) (exc : Value) : M Unit := do
       discard <| cancelFut v r (← r.get).cancelMsg
     else setResult v r ret
   | .error e =>
+    -- raised by a function written in C, with no frame that would have told what is being handled
+    if exc matches .unbound then if let .exc d := e.prim then
+      let d ← rdExc d
+      if d.tb matches .none then if d.context matches .none then setContext e (← curExc.get)
     if ← isInstance e (← cancelledError.get) then
       r.modify ({ · with cancelledExc := e })
       discard <| cancelFut v r .unbound
@@ -396,7 +400,9 @@ initialize
       return f
     c.set .unbound
     stopIter (← result r)
-  regStatic iterT "__new__" fun _ _ => typeError "cannot create '_asyncio.FutureIter' instances"
+  regMaker iterT fun c a kw => do
+    if !a.isEmpty || !kw.isEmpty then typeError s!"{← tpName c}() takes no arguments"
+    mkInst c Value.unbound
   regS iterT "__iter__" "" fun v _ => return v
   regS iterT "__next__" "" fun v _ => next v
   regS iterT "send" "value, /" fun v _ => next v
@@ -408,7 +414,9 @@ initialize
     throw e
   regS iterT "close" "" fun v _ => do (← it v).set .unbound; return .none
   -- steps
-  regStatic stepT "__new__" fun _ _ => typeError "cannot create '_asyncio.TaskStepMethWrapper' instances"
+  regMaker stepT fun c a kw => do
+    if !a.isEmpty || !kw.isEmpty then typeError s!"{← tpName c}() takes no arguments"
+    mkInst c ({ task := .none, exc := .unbound } : Step)
   reg stepT "__call__" fun a kw => do
     if !kw.isEmpty then typeError "function takes no keyword arguments"
     if a.size > 1 then typeError "function takes no positional arguments"

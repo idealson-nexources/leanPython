@@ -117,8 +117,8 @@ def pyRound (v nd : @& Value) : M Value := do
     let r := roundFloat f (← index n)
     if r.isInf && !f.isInf then raise "OverflowError" "rounded value too large to represent"
     return .float r
-  | .int n, .none => return .int n
-  | .int n, d => return .int (roundInt n (← index d))
+  | .int _, .none => return v
+  | .int n, d => let d ← index d; return if d ≥ 0 then v else .int (roundInt n d)
   | .bool b, _ => return .int (if b then 1 else 0)
   | _, _ => match ← special v "__round__" with
     | some f =>
@@ -166,7 +166,7 @@ def sref (v : Value) : M U := do
 /-- `PyDict_Copy`: a class that redefines `__iter__` is asked for its keys. -/
 def dictCopy (v : Value) : M Value := do
   let d ← rdDict (← dref v)
-  sizeOk d.entries.size 40
+  sizeOk d.size 40
   if d.live == 0 || (← plainDict? v).isSome then return ← mkDict d.copy
   let r ← mkU Dict.empty
   dictUpdate r v
@@ -196,7 +196,7 @@ def itemsXor (a b : U) : M PSet := do
   let out ← mkCell PSet.empty
   let add (k v : Value) : M Unit := do let x := Value.tuple #[k, v]; setPut out (← hashV x) x
   discard <| allEntries b false fun e => do
-    let same ← match ← Dict.findIn rest e.h e.k eqv with | some i => eqv (← rdDict rest).entries[i]!.v e.v | none => pure false
+    let same ← match ← Dict.findIn rest e.h e.k eqv with | some i => eqv ((← rdDict rest).valAt i.toUSize) e.v | none => pure false
     -- looked for once more to be taken out
     if same then if let some i ← Dict.findIn rest e.h e.k eqv then modDict rest (·.eraseAt i)
     if !same then add e.k e.v
@@ -277,6 +277,14 @@ def initProtocols : BaseIO Unit := do
           -- a list of what the object itself says that it holds
           let es ← (← toArr a[0]!).mapM fun x => do memoryLeft; reprV x
           listed s!"{n}(\{" es "})")
+    if [keysT, valuesT, itemsT].any (isCls t ·) then
+      regO t "__repr__" 0 fun a => do
+        let s ← reprV a[0]!.prim
+        if isCls (typeOf a[0]!) t then return .str s
+        -- the views of an `OrderedDict`; `...` in itself
+        let own ← clsName t
+        let n ← typeName a[0]!
+        return .str (if s.startsWith own then n ++ (s.drop own.length).toString else s)
     if isCls t bytesT then regN t "__str__" 0 0 fun a => return .str (← strV a[0]!)
     if isCls t bytearrayT then
       let shown (v : Value) : M Value := do

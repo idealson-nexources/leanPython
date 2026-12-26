@@ -183,13 +183,13 @@ def memoGet (j : Job) (i : Nat) : M Unit := do
 def memoPut (j : Job) (v : Value) : M Unit := do
   if (← j.p.fast.get) != 0 then return
   let i := (← j.p.memo.get).size
-  j.p.memo.modify (·.insert (idOf v) (i, v))
+  j.p.memo.modify (·.insert (← idOf v) (i, v))
   if j.proto ≥ 4 then emit1 j.p 0x94
   else if !j.bin then emitS j.p s!"p{i}\n"
   else if i < 256 then emit j.p ⟨#[0x71, i.toUInt8]⟩
   else if i < 0x100000000 then emit j.p (⟨#[0x72]⟩ ++ le i 4)
   else pErr "memo id too large for LONG_BINPUT"
-def memoized? (p : Pk) (v : Value) : BaseIO (Option Nat) := return ((← p.memo.get)[idOf v]?).map (·.1)
+def memoized? (p : Pk) (v : Value) : BaseIO (Option Nat) := return ((← p.memo.get)[(← idOf v)]?).map (·.1)
 
 def dottedPath (obj : Value) (name : String) : M (Array String) := do
   let l := (name.splitOn ".").toArray
@@ -216,7 +216,7 @@ def whichModule (v : Value) (path : Array String) : M Value := do
     if e.k matches .unbound then continue
     if e.v matches .none then continue
     if let .str "__main__" := e.k then continue
-    if let some (x, _) ← deepAttr e.v path then if x.is v then return e.k
+    if let some (x, _) ← deepAttr e.v path then if (← x.is v) then return e.k
   return .str "__main__"
 
 /-- Entry of a dict taken from another module. -/
@@ -248,14 +248,14 @@ def fastEnter (j : Job) (v : Value) : M Unit := do
   if (← j.p.fast.get) == 0 then return
   j.p.nesting.modify (· + 1)
   if (← j.p.nesting.get) ≥ 50 then
-    let k := idOf v
+    let k ← idOf v
     if (← j.p.fastMemo.get).contains k then
       j.p.nesting.set (-1)
-      valueError s!"fast mode: can't pickle cyclic objects including object type {← typeName v} at {addrText v}"
+      valueError s!"fast mode: can't pickle cyclic objects including object type {← typeName v} at {← addrText v}"
     j.p.fastMemo.modify (·.insert k)
 def fastLeave (j : Job) (v : Value) : M Unit := do
   if (← j.p.fast.get) == 0 then return
-  if (← j.p.nesting.get) ≥ 50 then j.p.fastMemo.modify (·.erase (idOf v))
+  if (← j.p.nesting.get) ≥ 50 then j.p.fastMemo.modify (·.erase (← idOf v))
   j.p.nesting.modify (· - 1)
 
 def saveInt (j : Job) (n : Int) : M Unit := do
@@ -343,7 +343,7 @@ partial def plain (j : Job) (v : Value) (w : Out) : M Out := do
       return (w.push 0x4A).push4 n
   | .float f => return (w.push 0x47).push8 (rawBits f)
   | .str s =>
-    let k := idOf v
+    let k ← idOf v
     match w.memo[k]? with
     | some (i, _) => old i w
     | none =>
@@ -353,7 +353,7 @@ partial def plain (j : Job) (v : Value) (w : Out) : M Out := do
       return (w.text s).keep k v
   | .tuple a =>
     if a.isEmpty then return w.push 0x29
-    let k := idOf v
+    let k ← idOf v
     match w.memo[k]? with
     | some (i, _) => old i w
     | none =>
@@ -373,7 +373,7 @@ partial def plain (j : Job) (v : Value) (w : Out) : M Out := do
           memoPut j v
           Out.take j.p
   | .list r =>
-    let k := idOf v
+    let k ← idOf v
     match w.memo[k]? with
     | some (i, _) => old i w
     | none =>
@@ -386,7 +386,7 @@ partial def plain (j : Job) (v : Value) (w : Out) : M Out := do
         | 1 => return (← plain j (← rdList r)[0]! w).push 0x61
         | _ => plainList j r 0 0 (w.push 0x28)
   | .dict r =>
-    let k := idOf v
+    let k ← idOf v
     match w.memo[k]? with
     | some (i, _) => old i w
     | none =>
@@ -424,10 +424,12 @@ partial def plainList (j : Job) (r : U) (i k : Nat) (w : Out) : M Out := do
 
 /-- The items of a dict of `n`, from the entry `i` on. -/
 partial def plainDict (j : Job) (r : U) (n i k : Nat) (w : Out) : M Out := do
-  match nextEntry (← rdDict r) i with
-  | none => same (w.push 0x75)
-  | some (q, e) =>
-    let w ← plain j e.v (← plain j e.k w)
+  let d ← rdDict r
+  let q := d.skip i
+  if q ≥ d.size then same (w.push 0x75)
+  else
+    let v := d.valAt q.toUSize
+    let w ← plain j v (← plain j (d.keyAt q.toUSize) w)
     if k < 999 then plainDict j r n (q + 1) (k + 1) w
     else plainDict j r n (q + 1) 0 ((← same (w.push 0x75)).push 0x28)
 where
@@ -693,7 +695,7 @@ partial def saveGlobal (j : Job) (v name : Value) : M Unit := do
   let mname ← whichModule v path
   let m ← try import! mname catch _ => pErr s!"Can't pickle {← reprV v}: import of module {← reprV mname} failed"
   let some (x, parent) ← deepAttr m path | pErr s!"Can't pickle {← reprV v}: attribute lookup {gs} on {← strV mname} failed"
-  if !x.is v then pErr s!"Can't pickle {← reprV v}: it's not the same object as {← strV mname}.{gs}"
+  if !(← x.is v) then pErr s!"Can't pickle {← reprV v}: it's not the same object as {← strV mname}.{gs}"
   if j.proto ≥ 2 then
     if let some c ← look e.extReg (.tuple #[mname, gname]) then
       let c ← index c
@@ -701,7 +703,7 @@ partial def saveGlobal (j : Job) (v name : Value) : M Unit := do
       if c ≤ 0 || c > 0x7FFFFFFF then raise "RuntimeError" s!"extension code {c} is out of range"
       let c := c.toNat
       return ← emit p (if c ≤ 0xFF then ⟨#[0x82, c.toUInt8]⟩ else if c ≤ 0xFFFF then ⟨#[0x83]⟩ ++ le c 2 else ⟨#[0x84]⟩ ++ le c 4)
-  let flat := parent.is m
+  let flat := (← parent.is m)
   let gs := if flat then path.back! else gs
   if j.proto ≥ 4 then
     save j mname
@@ -774,7 +776,7 @@ partial def saveReduce (j : Job) (red v : Value) : M Unit := do
     let some c := args[0]? | pErr "__newobj__ arglist is empty"
     if !isClsV c then pErr "args[0] from __newobj__ args is not a type"
     let oc ← match ← tryAttr v "__class__" with | some c => pure c | none => typeOfM v
-    if !oc.is c then pErr "args[0] from __newobj__ args has the wrong class"
+    if !(← oc.is c) then pErr "args[0] from __newobj__ args has the wrong class"
     save j c
     save j (.tuple (args.extract 1 args.size))
     emit1 p 0x81
@@ -1090,10 +1092,8 @@ def setItems (u : Up) (i : Nat) : M Unit := do
   if (n - i) % 2 != 0 then uErr "odd number of items for SETITEMS"
   let xs ← popFrom u i
   let d := (← u.stack.get).back!
-  for k in [0:xs.size / 2] do
-    match d with
-    | .dict r => dictSetR r xs[2 * k]! xs[2 * k + 1]!
-    | _ => setitem d xs[2 * k]! xs[2 * k + 1]!
+  if let .dict r := d then return ← dictFill r xs
+  for k in [0:xs.size / 2] do setitem d xs[2 * k]! xs[2 * k + 1]!
 def append (u : Up) (i : Nat) : M Unit := do
   let n := (← u.stack.get).size
   if i > n || i ≤ (← u.fence.get) then underflow u
@@ -1117,7 +1117,8 @@ def build (u : Up) : M Unit := do
   if !(state matches .none) then
     let .dict r := state.prim | uErr "state is not a dictionary"
     let d ← getattr inst "__dict__"
-    for (k, v) in (← rdDict r).items do setitem d k v
+    -- the names of attributes are interned
+    for (k, v) in (← rdDict r).items do setitem d (match k with | .str n => .str (interned n) | _ => k) v
   if !(slots matches .unbound) then
     let .dict r := slots.prim | uErr "slot state is not a dictionary"
     for (k, v) in (← rdDict r).items do
@@ -1263,7 +1264,7 @@ where
   fill (r : U) (i : Nat) (st : @& Array Value) : M Bool := do
     if (st.size - i) % 2 != 0 || (← rdDict r).live != 0 then return false
     for k in [0:(st.size - i) / 2] do if !(st[i + 2 * k]! matches .str _ | .int _) then return false
-    for k in [0:(st.size - i) / 2] do dictSetR r st[i + 2 * k]! st[i + 2 * k + 1]!
+    dictFill r st i.toUSize
     return true
 
 /-- `usual` from where the unpickler is, unless its memo has holes. -/
@@ -1414,7 +1415,7 @@ def load (u : Up) (self : Value) : M Value := do
       let xs ← popFrom u i
       if xs.size % 2 != 0 then uErr "odd number of items for DICT"
       let r ← mkU Dict.empty
-      for k in [0:xs.size / 2] do dictSetR r xs[2 * k]! xs[2 * k + 1]!
+      dictFill r xs
       push u (.dict r)
     | 0x8F => push u (← call setT #[])
     | 0x90 =>
@@ -1544,7 +1545,7 @@ def options (u : Up) (a : Array Value) : M Unit := do
 def methodRef (self : Value) (name : String) : M (Value × Bool) := do
   match ← tryAttr self name with
   | none => return (.unbound, false)
-  | some m@(.meth s f _) => return if s.is self then (f, true) else (m, false)
+  | some m@(.meth s f _) => return if (← s.is self) then (f, true) else (m, false)
   | some f => return (f, false)
 
 initialize do
@@ -1636,7 +1637,7 @@ initialize do
       let mut m : Std.HashMap Nat (Nat × Value) := {}
       for (_, y) in (← rdDict r).items do
         let .tuple #[i, o] := y.prim | typeError "'memo' values must be 2-item tuples"
-        m := m.insert (idOf o) ((← ssize i).toNat, o)
+        m := m.insert (← idOf o) ((← ssize i).toNat, o)
       p.most.set 0
       p.memo.set m)
   regS t "__sizeof__" "" fun v _ => do

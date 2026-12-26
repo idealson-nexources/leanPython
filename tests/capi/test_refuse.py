@@ -69,3 +69,15 @@ for i in range(3):
     A.x = i
 step("in a loop")
 print(A.x, B.x)
+
+
+# --- types without tp_new: only C code makes their instances ---
+
+for t, base, args in (refuse.Plain, object, ()), (refuse.Tuple, tuple, ([1, 2],)):
+    o = refuse.make(base, t, args)
+    print(type(o), isinstance(o, tuple) and o)
+    for f in (lambda: t(*args), lambda: base.__new__(t, *args), lambda: t.__new__(t, *args)):
+        try:
+            print(type(f()))
+        except TypeError as e:
+            print(e)

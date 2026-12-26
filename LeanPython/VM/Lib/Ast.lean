@@ -20,11 +20,11 @@ structure Kind where
 def parseKinds : Array Kind := Id.run do
   let mut out := #[]
   let mut loc := false
-  for l in (include_str "../ast_nodes.txt").splitOn "\n" do
-    match l.splitOn "|" with
+  for l in pieces (include_str "../ast_nodes.txt") 10 do
+    match pieces l 124 with
     | [n, s, f, a] =>
       if s == "AST" then loc := !a.isEmpty
-      let fs := (f.splitOn " ").filterMap fun x => match x.splitOn ":" with | [t, n] => some (t, n) | _ => none
+      let fs := (pieces f 32).filterMap fun x => match pieces x 58 with | [t, n] => some (t, n) | _ => none
       out := out.push { name := n, sum := s, fields := fs.toArray, located := loc }
     | _ => pure ()
   return out
@@ -76,10 +76,16 @@ partial def toObj (n : Nd) (depth : Nat := 0) : M Value := match n with
     if let some v := singles[k]? then return v
     let some (kd, c) := kinds[k]? | return .none
     let mut d := Dict.empty
-    for h : i in [0:kd.fields.size] do d := d.setStr kd.fields[i].2 (← toObj (fs[i]?.getD .none) (depth + 1))
+    if let .cls r := c then let t := (← rdCls r).keys; d := t.like t.ks.size
+    for h : i in [0:kd.fields.size] do d ← d.putStr kd.fields[i].2 (← toObj (fs[i]?.getD .none) (depth + 1))
     if kd.located then
-      d := (((d.setStr "lineno" (.int p.l)).setStr "col_offset" (.int p.c)).setStr "end_lineno" (.int p.el)).setStr "end_col_offset" (.int p.ec)
-    return .obj c (← mkU d) .none
+      d ← d.putStr "lineno" (.int p.l)
+      d ← d.putStr "col_offset" (.int p.c)
+      d ← d.putStr "end_lineno" (.int p.el)
+      d ← d.putStr "end_col_offset" (.int p.ec)
+    let u ← mkU d
+    if let .cls r := c then knownAttrs r u
+    return .obj c u .none
 
 -- ============================================================
 -- Syntax tree → nodes
@@ -591,7 +597,7 @@ end
 /-- The tuples and frozen sets among the constants. -/
 partial def given (out : Array (Constant × Value)) : Nd → M (Array (Constant × Value))
   | .node "Constant" fs _ => match fs.getD 0 .none with
-    | .val v => do if v matches .tuple _ | .fset _ then return out.push (← constant v, v) else return out
+    | .val v => do if v matches .tuple _ | .fset _ | .int _ | .float _ | .complex .. | .str _ | .bytes _ then return out.push (← constant v, v) else return out
     | _ => return out
   | .node _ xs _ | .list xs => xs.foldlM given out
   | _ => return out

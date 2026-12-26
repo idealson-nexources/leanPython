@@ -229,7 +229,7 @@ def nextContext : BaseIO Unit := do
   let c ← ctxData v
   let s ← c.get
   if !s.entered then raise "RuntimeError" s!"cannot exit context: {← reprV v} has not been entered"
-  if !(← curCtx.get).is v then raise "RuntimeError" "cannot exit context: thread state references a different context object"
+  if !(← (← curCtx.get).is v) then raise "RuntimeError" "cannot exit context: thread state references a different context object"
   c.modify ({ · with entered := false, prev := none })
   if let some old := s.prev then curCtx.set old
   nextContext

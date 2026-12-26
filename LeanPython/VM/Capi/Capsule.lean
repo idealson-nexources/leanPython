@@ -80,6 +80,7 @@ initialize CtypesMod.cLink.set (some {
   start, ref := toC, val := fromC, inc := incRef, dec := decRef
   only := fun p => do
     if (← Ffi.peek32 p) != 1 then return false
+    if ← isGuest p then return false
     let w ← peek (wordAt p)
     if w == 0 then return true else alone w
   enter := syncIn, leave := syncOut, err := getErr

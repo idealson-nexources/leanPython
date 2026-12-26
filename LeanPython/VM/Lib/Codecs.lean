@@ -85,7 +85,7 @@ def charmapBuild (s : String) : M Value := do
 
 def charmapEnc (s errors : String) (map : Value) : M Value := do
   let fast ← match map with
-    | .obj c _ (.opq u) => if c.is encMapT then pure (some (← (u.ref EncMap).get).bytes) else pure none
+    | .obj c _ (.opq u) => if (isCls c encMapT) then pure (some (← (u.ref EncMap).get).bytes) else pure none
     | _ => pure none
   let one (c : Char) : M (Option ByteArray) := do
     if let some t := fast then return t[ordC c]?.map fun n => ⟨#[n.toUInt8]⟩
@@ -196,7 +196,7 @@ def initCodecs : BaseIO Unit := do
         codecSearch.modify (·.push a[0]!); return .none,
       ← f "unregister" "search_function, /" fun a => do
         let l ← codecSearch.get
-        match l.findIdx? (·.is a[0]!) with
+        match ← a[0]!.placeIn l with
         | some i => codecSearch.set (l.eraseIdxIfInBounds i); codecCache.set {}
         | none => pure ()
         return .none,
@@ -261,7 +261,7 @@ def initCodecs : BaseIO Unit := do
 initialize ucdT : Value ← mkCls "unicodedata" "UCD" (final := true)
 
 def initUnicodedata : BaseIO Unit := do
-  regStatic ucdT "__new__" fun _ _ => typeError "cannot create 'unicodedata.UCD' instances"
+  regNoNew [ucdT]
   let old (t : String) : Thunk Uni.Ranges := Uni.table t
   let oCat := old "category32"
   let oBidi := old "bidi32"

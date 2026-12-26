@@ -11,6 +11,7 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
 - `./test_cpython.sh [name ...]` — run CPython 3.12.16's own tests, e.g. `./test_cpython.sh test_dict`
 - `tests/capi/run.sh` — extension modules written for our tests, compiled with CPython's headers, against CPython's output
 - `python3 tests/reads.py`, `tests/writes.py`, `tests/cells.py`, `tests/turns.py` — checks of the source: reads made too early, writes that the collector would not hear of, global cells and whose they are (interpreter, thread, all), who may give the turn (the GIL)
+- `python3 tests/mutants.py COPY [name ...]` — makes the C behind texts wrong, one way at a time, in a built copy: `LeanPythonTest/Texts.lean` must fail each time; slow
 - `LEANPYTHON_GCCHECK=1` — every collection is compared with a full search; for the tests, slow
 - `LEANPYTHON_GCSTATS=1` — each search of the collector says how many cells it went through, how many it left aside, and how many of these it read again
 - `python3 tests/arguments/compare.py CPYTHON LEANPYTHON [word ...]` — wrong arguments given to every function and method of the modules in C: which errors differ; `signatures.py` beside it: texts and signatures
@@ -55,7 +56,7 @@ LeanPython/
     Hash.lean, Zlib.lean, Bz2.lean, Lzma.lean — hashes and compression
     Mod.lean         — helpers for writing a module in Lean (`defMod`, `fnS`, `regS`, `mkCls`, `mkStructSeq`…)
     Ffi.lean         — functions of system libraries, found by name at run time (dlopen); `withTurn`: the one way in for C code that calls Python back
-    Vfs.lean         — the embedded library seen as files; Fast.lean — searches in text done in C
+    Vfs.lean         — the embedded library seen as files; Fast.lean — searches in text done in C; Ref.lean — what these mean, said with lists
     interp_cells.txt — global cells that all interpreters share, and why (checked by `tests/cells.py`)
     Lib/*.lean       — the modules CPython writes in C, one or a few per file; the first line of each file names them
     Lib.lean         — imports them all, registers the embedded library
@@ -78,7 +79,6 @@ tests/replacements/   — programs for the replacements in `PythonLib/src`, with
 tests/cpython/run.py — runs one file of CPython's test suite (used by `test_cpython.sh`)
 tests/cpython/known.txt — why tests of CPython's suite fail here: one reason per line; a failure without a line is a regression
 tests/final/         — the whole suite of CPython, compared with CPython's results (its README says how)
-tests/identity/      — which objects are the same one: programs of the study docs/identity.md, not run by the tests
 tests/speed/         — 64 programs, in instructions and time, against CPython
 docs/                — one page per part of the interpreter: how it holds together, rules, what remains
 HANDOFF.md, PASSATION.md (in French), JOURNAL.md — state of the project, what is next, what was done and why

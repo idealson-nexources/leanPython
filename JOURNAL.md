@@ -147,6 +147,15 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   `re` was only slow when two texts took turns, even a short one between two places of a long one, as in parsers: 7.8 -> 0.03. `startswith` and `rfind` copied ASCII texts too.
   `compressobj().compress` of one byte copied all that waits: the compiler had made a second buffer to ask it for its size (`Def.add`). `tests/conformance/text_positions.py`.
 - **A rare fault that is not explained**: `tests/capi` watch, "a function that holds itself": the end of the function is told with another address (1 run in 750 before this work, none in 750 after, one in a full run).
+- **Under a limit of addresses, the place for a search of the collector is asked for when the limit is set** (`limitSet`, `VM/Obj.lean`), before what is kept aside, if 4 MB are left to the program after both.
+  Before, it was asked for when the program had used up what the limit left: refused for good, no collection any more, and `INTERNAL PANIC: out of memory` after some `MemoryError`.
+  `bulky` then compares with the addresses that are left (`leeway`), not only with the memory in use. `tests/packages/limit.py`, 48 cases: 37 to 39 before, 42 and 43 after; `pandas` 300000/50 ends well without
+  any `MemoryError`. `pandas` 300000/20 still ends badly: 1.6 million blocks, whose search takes 20 MB, all that the limit leaves. That it once ended by a `MemoryError` was the second one from the `except`, corrected since.
+- **The change above brought too many collections**: with the room of the search taken beforehand, `Gc.room` said no each time that it was asked, every 1024 objects (`tests/conformance/memory_collect.py`: 688 searches for 135 before).
+  It is asked again now when the process has grown by an eighth of what the limit leaves, 512 KB to 8 MB (`lastAfter`): 136 to 138 searches. A step of 8 MB in all cases lost what had been won (`tests/packages/limit.py`: 31 to 38 of 48; now 40 to 43, and 40 just before).
+- **A watcher in C (`PyFunction_AddWatcher`, `PyCode_AddWatcher`) was sometimes told of an end at an address that it did not know** (`tests/capi/watch`, 1 in 750). Two faults, each shown by a program, now
+  `tests/capi/told`: 633 ends of 24,000 were lost, none now. The block of an object whose end was told still slept under its key, and was taken for that of the next object at the same place (`attach` ends it now). And an object that
+  the collector found, still whole when that is told, was thought gone if something else had once had its place: `whole` looked at what else stood there. The collector says it now (`intact`, `VM/Value.lean`).
 - **A third join, 26 December**: memory of compiled code (sources kept packed, one `Nm` for each name, code read again from the bytes of the cache: Odoo's server 560 -> 493 MB after all pages, measured by its session),
   the third lot of the language (subclasses of iterators, slices with a step on millions of elements, methods of built-in types), `PySequence_Contains`. 179 files of CPython's suite as before.
 - **zlib lost the last byte** of a stored block when the output is asked for in small pieces (`decompressobj().decompress(x, 1)`; found with tornado): the byte read ahead to see the end of the stream is
@@ -171,10 +180,37 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **A fourth join, 26 December** (`39d4b93`, then `ebeb640`): positions in texts that are not ASCII, methods that subclasses of built-in types override, objects let go at CPython's moment in asynchronous code,
   `sys.monitoring` (what a tool disabled costs nothing more, three older faults), a collector that keeps room for itself near a limit of memory, huge arguments of `int.to_bytes` and `round`.
   The whole suite on `39d4b93`: 667 parts of 669 as before, the two others because of the machine.
-- **`is` will compare addresses** (decided by the owner on 26 December): the object of Lean, asked in `BaseIO`, for numbers and texts too (`docs/identity.md`, way A'). In work.
+- **`is` compares addresses** (decided by the owner on 26 December): the object of Lean, asked in `BaseIO`, for numbers and texts too (`docs/identity.md`, way A'). `id()`, `pickle`, `marshal`, `co_consts` and the C API go by it, `sys.getrefcount` counts.
 - **What was written in an open file was lost when the file ended in a cycle**: the collector could finalize the `FileIO` before its `TextIOWrapper` (gzip, sockets and `ZipFile` too). Finalizers now run in the order of
   CPython (`VM/Order.lean`, pure functions; `tests/final/finalizers.py`; what stays different is in `docs/runtime.md`). Found with pylint.
 - **An environment for new sessions** (`leanPython`, in the owner's settings): Lean, CPython 3.12.16 in `/opt/cpython-3.12.16` and the libraries of the tests are there at the start.
+- **A shorter end for the blocks of C** (texts, tuples, lists; `shortEnd` says when a block may end this way) and small blocks from `malloc`: 7.9 % fewer instructions for `black` compiled by mypyc, less than half of what the study
+  had foreseen for the first (`docs/c-api-cost.md`). Checked with `tests/freed.py`, the own tests of lxml, psycopg2, uvloop and gevent three times each, greenlet once. `test_trashcan_python_class2` is at the limit of its delay, before as after.
+- **The profile that clang reads was made again** on `e9c0b31`, after the identity of objects (first on `6231cf9`: 2.35 % fewer instructions on the 64 programs).
+- **`is` and `id()` go by the address of the object** ([docs/identity.md](docs/identity.md)). Of the 179 files of CPython's suite that are run before each version, 23 tests fail instead of 50. Price: 0.8 % more instructions on the 64 programs, 4.7 % at worst (`fstring`), this join as a whole.
+- **A lock let go is handed to the thread that has waited for 1 ms**: before, a thread that took a lock again at once kept it for ever from the others (found by the tests of celery, `tests/final/starve.py`). A Ctrl-C at the end of a `with` no longer leaves the lock taken.
+- **`time.time()` took 8.5 µs**, for the nanoseconds of today have more than 53 bits: 0.2 µs now.
+- **macOS builds again** (pull request 7, `4954732` did not): the check of syntax for macOS had seen it, and its script said that all was well; it fails now.
+- **After `gc.collect()` the next collection comes within 8,000 objects** on both systems, but for a big heap; **under a limit of memory**, the collector asks for its room again only once the process has grown
+  (688 searches instead of 135 in `memory_collect.py` with the first form, 137 now).
+- **The profile of `f08735f` was not that of its code**: made before the last join, clang threw away the counts of 17 functions, the evaluator among them (0.8 % on the 64 programs, which had been taken for the price of `is`).
+  Made again on `ccd688d`, last; `make.py --check` now fails on such a function.
+
+## 26 December: aims in order, texts and objects of C
+
+- **Texts, believed and proved**: nine functions behind positions and searches in texts say in their types what is believed of C; parts, `find`, `startswith`, `endswith`, `count` and `split` are proved above them (`VM/Ref.lean`).
+- **Objects of built-in types in memory of C code** (static, or `PyObject_Init` in a block of `malloc`) are known by their address, and the words before them are left alone: until now they were read as ours, a wrong value without an error.
+- **Dicts in columns, whose keys the instances of a class share** (`Dict` in `VM/Value.lean` says what must hold): an instance with six attributes takes 277 bytes instead of 597, Odoo's server 485 MB instead of 503. Price: `json.dumps` and
+  the creation of a class, 5 to 6 % more instructions before the profile was made again.
+- **`lzma` writes the very bytes of liblzma**, as `zlib` does of zlib. Price: level 6 on 200 KB takes 365 ms instead of 44 (CPython 63); being reduced.
+- **A long text made longer when memory ends**, by `+=` or in an f-string, raises `MemoryError`; the process ended.
+- **A collection of more than 16 million objects ends** (`8a3f3fd`): the hash of the collector's tables gave too few places above 2^24, and `gc.collect()` was quadratic. A fault of long standing, never met by a test.
+- **C API, what headers read without a function**: the fields of the types of built-in classes (`ht_name` was NULL: simplejson crashed), the function of an `instancemethod` (an enumeration of pybind11 was not equal
+  to itself, and only one overload was left), the module and annotations of a function. `tests/capi/typefields.c`, `fields.c`.
+- **`vars()` of the built-in classes is that of CPython**; `Base.__new__(Sub)` refuses what is not safe, but C code may call `tp_new` directly (PyO3 does).
+- **The reader of JSON and the packing of sources are Lean**, no C reads their bytes; the encoders of `lzma` and `zlib` count places in machine words.
+- **A program starts with 22 % fewer instructions** (67.9 M to 53.0 M in its session; here 52 M, CPython 38 to 47 M by its installation): tables written out and checked by `#guard`, or made at their first use.
+- **`count` and `split` are proved**, and each belief about the C of texts can be refuted: 24 falsified versions, all found (`tests/mutants.py`).
 
 ## Decisions that still hold
 
@@ -182,7 +218,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 | --- | --- |
 | The library is inside the binary | one file to install |
 | Bytecode is not what runs in normal use | the tree is three to five times faster here |
-| Numbers and texts compare by value with `is` | they are Lean's values, without an address of their own |
+| `is` compares the address of the object in Lean, as an action | proofs then speak of identity without assuming anything of equal values ([docs/identity.md](docs/identity.md)) |
 | All interpreters of a process share one lock | Lean's heap is common to them |
 | The former engine stays in the repository | asked for by the owner |
 | Speed and the last differences go on after the closing | asked for by the owner |

@@ -115,38 +115,6 @@ here:    False <class 'PyCapsule'>
 
 `_socket.CAPI`, `_curses._C_API` and `datetime.datetime_CAPI` are there from the start, and get what C code asks for when the C API starts (`capsules`, `Mod.lean`; `offer`, `Capi/Capsule.lean`). `unicodedata._ucnhash_CAPI` has only its name: `PyCapsule_Import` refuses it. `pyexpat.expat_CAPI` is absent: it is a table of the functions of the expat library, and the parser here is written in Lean. In CPython only `_elementtree` uses it; an extension of someone else that asks for it (`PyCapsule_Import("pyexpat.expat_CAPI", 0)`, `PyExpat_CAPSULE_NAME` of `pyexpat.h`) gets an `AttributeError` when it is imported. The other names and constants of the modules in C were compared with CPython's on Linux (Ubuntu 24.04) on 25 December 2026: none is missing.
 
-### 1.9 A slice nested very deep, compared with itself
-
-```python
-s = None
-for _ in range(100000): s = slice(s)
-try: print([s] == [s])
-except RecursionError as e: print(e)
-```
-
-```text
-CPython: True
-here:    maximum recursion depth exceeded in comparison
-```
-
-CPython asks first whether two items are the same object. A slice has no address of its own here (1.10), so that `Ops.lean` goes down. In a thread, `hash` of data nested as deep raises `RecursionError` here, where CPython uses the stack of C until it crashes: nothing to correct.
-
-### 1.10 Numbers, texts, ranges and slices have no identity
-
-```python
-a = float("nan"); print(a is float("nan"))
-x = "".join(["mis", "sing"]); print(x is "".join(["mis", "sing"]))
-print(len({id(v): v for v in [float("1.5"), float("1.5")]}))
-import sys; big = 12345; print(sys.getrefcount(big) < 100)
-```
-
-```text
-CPython: False / False / 2 / True
-here:    True / True / 1 / False
-```
-
-A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.lean`). Texts and floats used as marks ("nothing given") are the case that a program can meet; 6 tests of pandas ask for it, and the tests of CPython's suite that `known.txt` marks so. [identity.md](identity.md) studies what an identity would take: the address of the object of Lean costs nothing that can be measured; not decided. Since 26 December, identity comes before speed ([priorities.md](priorities.md)): the cost is to be measured, texts and floats first.
-
 ## 2. Extensions in C
 
 | Subject | What happens | Where |
@@ -178,34 +146,36 @@ here:    enable_load_extension: True
 
 CPython has it only when built with `--enable-loadable-sqlite-extensions`, as distributions do: keep it.
 
-### 3.2 Members that a class has here and not in CPython
+### 3.2 Members that a class has here and not in CPython, or the contrary
 
 ```python
-import ssl, types, ctypes
-print("__del__" in vars(_ssl._SSLContext), "__sizeof__" in vars(tuple), "__reduce__" in vars(types.ClassMethodDescriptorType), "__new__" in vars(type(__import__("_socket").CAPI)))
+import _thread, functools
+print("__dict__" in vars(_thread._local), "__vectorcalloffset__" in vars(functools.partial))
 ```
 
 ```text
-CPython: False False False False
-here:    True True True True
+CPython: False True
+here:    True False
 ```
 
-A class that nobody may call (`_thread.lock`, `_csv.reader`, `_ssl.SSLSession`…) has a `__new__` of its own here, which refuses: `inspect.signature(cls)` raises `ValueError` where CPython answers `()`. A dozen classes with a finalizer have `__del__`; about seven have a `__reduce__` that refuses. The text and the signature of what a class has here by itself are those of the base in CPython (`docIn`, `Objects.lean`). Seen by programs that read `vars(cls)` (`inspect.classify_class_attrs`, `pydoc`). What CPython has and the class does not need here is given to it in `Lib/Vars.lean` (methods filled by a slot, kinds of descriptors, no `__module__` for static types; `tests/conformance/class_dicts.py`).
+What is left of a comparison of `vars` of the 996 classes that both have: `_thread._local.__dict__`; `__vectorcalloffset__` of `functools.partial`, `operator.attrgetter` and `operator.itemgetter`, which reads a pointer of C in the instance and has no meaning here; `__release_buffer__` of `_buffer_wrapper`, which no program gets; the two methods of 3.1. How the rest is done: `Lib/Vars.lean` for what the slots of C put in a dict, or not (`tests/conformance/class_dicts.py`, `class_slots.py`); `regNoNew`, `regMaker` and `regEnd` (`Obj.lean`) for `tp_new` and `tp_dealloc`, which are no `__new__` and no `__del__` (`builtin_new.py`).
 
-### 3.7 The rest of the tests that name an exact object
+### 3.7 `gc.get_referents`: what is not known here
 
 ```python
-import subprocess, sys
-p = "a = b'abc'; b = (b'abc', 1); print(a is b[0])"
-print("bytes:", subprocess.run([sys.executable, "-X", "adaptive", "-c", p], capture_output=True, text=True).stdout.strip())
+import gc
+class A: pass
+a = A(); a.x = 1; a.__dict__
+def g(): yield
+print(gc.get_referents(a)[0], [type(x).__name__ for x in gc.get_referents(g())])
 ```
 
 ```text
-CPython: bytes: True
-here:    bytes: False
+CPython: {'x': 1} ['str', 'str', 'function', 'code']
+here:    1 ['str', 'str', 'code']
 ```
 
-`docs/language.md`, point 4.
+It follows `tp_traverse` (`visits`, `Lib/Sysmods.lean`; `tests/conformance/gc_referents.py`), but for the `__dict__` of an instance once it was asked for, the function of a generator, and the types that `visits` does not name (`itertools`, `lru_cache`, `io`…), which show what the collector finds here, in its order. `gc.get_referrers` says which object holds the value here: a function for its defaults, where CPython names the tuple.
 
 ### 3.8 Texts of errors
 
@@ -296,25 +266,6 @@ here:    ^^^^^^^^^^^^^^^^^^^^
 ```
 
 When `__bool__` raises, a traceback marks the statement and not the name. The names of variables have no position in the tree (`E.loc`, `Code.lean`), and `evalCond` sets none: that would cost something in every loop. `f_lasti` is then the first instruction of the line that may run code. Outside of tracing, it is the call itself where CPython has moved to the last cache entry of `CALL`, once the function that runs is one of Python. Before it runs, a generator is at its `RESUME`, in CPython at its `RETURN_GENERATOR`.
-
-```python
-import sys, traceback
-class A:
-    def __eq__(self, x): raise ValueError
-def f(x):
-    match x:
-        case 1:
-            pass
-try: f(A())
-except ValueError: print(traceback.extract_tb(sys.exc_info()[2])[1].line)
-```
-
-```text
-CPython: case 1:
-here:    match x:
-```
-
-The line of a warning or an error of the comparison is that of `match`: `P.val` has no position (`matchP`, `Eval.lean`).
 
 ### 3.13 `sys.exit` while a sub-interpreter starts
 

@@ -10,6 +10,7 @@ def hasFlag (o fl : USize) : BaseIO Bool := do if o == 0 then return false else 
 def need (b : Bool) : M Unit := do if !b then badCall
 /-- Forget the value read from a block that C is changing: it is read again at the next use. -/
 def unread (p : USize) : BaseIO Unit := do
+  if ← isGuest p then return  -- its fields are compared each time
   let w ← peek (wordAt p)
   if w == 0 then return
   let key ← peek (keyAt p)

@@ -147,7 +147,7 @@ def outState (fd : Int) : M (Int × Int × Int) := do
 
 initialize do
   for t in [ossT, ossMixerT] do
-    reg t "__del__" fun a _ => do ossClose a[0]!; return .none
+    regEnd t fun v => do ossClose v; return .none
     regS t "close" "" fun s _ => do ossClose s; return .none
     regS t "fileno" "" fun s _ => return .int (← ossFd s)
     regS t "__enter__" "" fun s _ => return s

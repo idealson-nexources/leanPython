@@ -21,7 +21,7 @@ by the address of a lock and the number of a thread of the system, for the time 
 handed
 
 the heap, its collector and what waits for the end of an object are common
-worlds Gc.shown Gc.table Gc.grew Gc.seen Gc.base Gc.bigWords Gc.work Gc.nextCost Gc.spent Gc.inFrames classLeft Capi.cellsLent Gc.cWorld Gc.due Gc.lacking Gc.share Gc.grownUp middleAged legacyClasses collecting hosted gcStep gcHurry leastRoom lookCost limits owed anyDel lateClasses fileClasses Gc.metOwners weakTab deadKeys deadObjs deadRefs lastDead attention nextKey exportTab exportMax awayKeys awayObjs place Capi.reserved Capi.owners Capi.reservedMax
+worlds Capi.guests Gc.shown Gc.table Gc.grew Gc.seen Gc.base Gc.bigWords Gc.work Gc.nextCost Gc.spent Gc.inFrames classLeft Capi.cellsLent Gc.cWorld Gc.due Gc.lacking Gc.share Gc.grownUp middleAged legacyClasses collecting hosted gcStep gcHurry leastRoom lookCost lastAfter limits owed anyDel lateClasses fileClasses Gc.metOwners weakTab deadKeys deadObjs deadRefs lastDead attention nextKey exportTab exportMax awayKeys awayObjs place Capi.reserved Capi.owners Capi.reservedMax leeway intact
 
 found by the address of a text, which is one object for all of them
 ownNames anyOwn
@@ -62,7 +62,7 @@ Capi.proxies Capi.proxiesMax pins asked placed Capi.viewBlocks Capi.lenders Capi
 Capi.followed Capi.followedBy Capi.dictsBy
 
 the C API's own memory: blocks, pools, tables of functions, texts
-Capi.fmtB Capi.viewFrom Capi.strays Capi.backOn Collect.before Capi.lastGraph Capi.numAsleep Capi.sweptAt Capi.sleepLimit Capi.poolLevel Capi.pool Capi.poolSwept Capi.pools Capi.started Capi.crowd Capi.syncHead
+Capi.fmtB Capi.viewFrom Capi.strays Capi.backOn Collect.before Capi.lastGraph Capi.numAsleep Capi.sweptAt Capi.sleepLimit Capi.poolLevel Capi.pool Capi.poolSwept Capi.leaving Capi.pools Capi.started Capi.crowd Capi.syncHead
 pinned Capi.startHooks Capi.stubs Capi.genericStubs Capi.iterStubs Capi.hasStub Capi.interned Capi.names Capi.attrErr Capi.typeCallStub Capi.readBound Capi.lastings Capi.texts Capi.defCount Capi.ctxP Capi.modulesP Capi.sysP Capi.lastTag Capi.untold Capi.fixedTag Capi.sizeNodes
 
 common in CPython too: _PyRuntime, static variables, the table of single-phase extensions
@@ -91,3 +91,7 @@ listOpen
 
 the allocators that C code sets are those of the whole process, in CPython too
 otherAlloc
+
+keys for the next dicts, texts alone, looked at only to compare them
+Dict.shapes
+Dict.known

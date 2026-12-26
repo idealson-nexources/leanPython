@@ -85,6 +85,21 @@ Nothing is done before the first load of a .so (`start`).
 ## Known limits
 - An `int` out of -5..256 or a `float` has no identity in Lean: crossing twice gives two addresses for one object. Read twice from the same container
   (`ob_item`, or a loan of `lend`) it keeps one address while the container's mirror lives.
+- **Objects without a prefix** (`Guest`, in `Core.lean`): of a built-in type, in memory that `PyObject_Malloc` did not give. The words before them are neither read nor written; a table has
+  them by address, with the value first read, which stays the same object as long as the fields do not change. They are found where a library is loaded (`findStatics`: its data that may be
+  written has a count of `PyObject_HEAD_INIT` and the address of a built-in type) and in `PyObject_Init`, `PyObject_InitVar` (static data, or an address that `malloc` gave). `fromC` asks `apart`, the
+  one comparison that `_PyRuntime` needed already. What remains:
+  - only `float`, `int`, `complex`, `bytes`, `str` and `tuple` are read; another type (a static `list`) raises `NotImplementedError`, or is taken as ours when zeros stand before it;
+  - not found: a type written by hand in the head (`Py_SET_TYPE`), static objects of a library that the module is linked with, on macOS those that the compiler made, and with an allocator other than that of glibc or macOS
+    a block with 0 before it. These are read as ours still, with a wrong value if the 48 bytes before them are not 0;
+  - an instance of a subclass of a built-in type in such memory; the block of `malloc` is immortal, unless C code calls `PyObject_Free` for it;
+  - what C code gets back for such a value is another block than its own.
+  None of 1,418 native modules of PyPI and of CPython that we had has such a static object. `tests/capi/guest.c`.
+- The type of a built-in class (`types.txt`, `fill`) has what CPython 3.12 has in the fields that headers read without a test: names, sizes, `ht_name`, `ht_qualname`, `ht_module` and the five
+  structures of a heap type, and the same functions present or absent; `tests/capi/typefields.c` compares them for all classes. What differs: `tp_methods`, `tp_members`, `tp_getset` and `tp_doc` are NULL
+  (`tp_dict` and `__doc__` have it all), `tp_dict` is there also for the static types of an interpreter, whose field is NULL in CPython, `tp_dictoffset` and `tp_weaklistoffset` are 0 for a class whose block does not hold them,
+  `tp_subclasses` and `tp_weaklist` are NULL, `tp_cache` is ours, `ht_cached_keys` is NULL for `TypeVar` and its like too (no header reads it), `tp_vectorcall`, `am_send` and `tp_is_gc` are NULL (`PyObject_Vectorcall`, `PyIter_Send` and `PyObject_IS_GC` do without them),
+  and `tp_clear` stands wherever the collector looks. Exceptions that CPython makes with `PyErr_NewException` keep their attributes as those of a `class` statement do (`Py_TPFLAGS_MANAGED_DICT`).
 - Keys of the table: the address of the cell; + 2 for a module, + 4 for an instance, which share their cell with their `__dict__`.
 - A class that crossed has a block of 3 KB as long as it lives; asking its `id()` does not make it cross. Types made by C code stay for ever.
 - `_PyRuntime` (`tools/capi_data.py` measures its offsets with the internal headers; its locks have another size on each system, table `LOCKED`) is a block of zeros where `fillRuntime` writes what CPython has
@@ -119,6 +134,9 @@ Nothing is done before the first load of a .so (`start`).
   (`VM/Lib/Thread.lean`), which `load` exchanges first; its comment says where each field of `PyThreadState` is. The number of the interpreter stands in the high 16 bits of the words of owners and of the keys of weak references: what
   ends while another one runs waits for its own. Built-in types and the classes of modules written in Lean are common to all. `PyInterpreterState_New` alone raises: an
   interpreter is made and ended whole. A thread that calls `PyThreadState_Swap` may not have the lock: it looks at its own state (`current`), never at `tstate`.
+- `ml_meth` is read at each call, for functions of extensions and for those of Lean that C was given (`defFor`, `TypeApi.lean`): C code may put another function there, as `time-machine`
+  does with `time.time`. The `PyMethodDef` made for a function of Lean has the `ml_flags` of CPython (`Bytecode/method_flags.txt`), and its `ml_meth` can be called by hand as they say.
+  What the evaluator does without a call (`list.append`, `Eval.lean`) does not see the replacement, no more than CPython's specialized instructions do.
 - The collector and several interpreters: `worlds` (`Obj.lean`) is the root of the cells that it remembers. It holds `sys.modules`, `sys` and `builtins` of the
   interpreter that runs, what the running frames hold during a search (`Gc.inFrames`), and one cell with those three for each of the other interpreters,
   which `enterInterp` fills when it leaves one: what is known of their objects so stays true while they do not run.

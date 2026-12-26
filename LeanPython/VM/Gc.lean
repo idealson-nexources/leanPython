@@ -51,6 +51,7 @@ They write where nothing is anchored:
   the slots from the first on, writing 0 in their place, and frees the three; or stops after a slot whose end has consequences (`attention`), and gives
   the frame back.
 - `guardMethodPrim` (`Obj.lean`): takes a guard, written into the empty third field of a bound method, which may be shared. A guard leads to no cell.
+- `armPrim` (`Value.lean`): gives a disarmed guard a new block to own, that nothing else refers to; no cell is anchored through a guard.
 - `disarmPrim` (`Value.lean`): writes 0 into a guard, and releases what the guard owned without a word to `deadObjs`.
 - `wr` and `wr32` here: `Found.clear` empties the cells of the garbage; the search puts two bits into headers and takes references off counts, takes two
   fields out of each weak reference (`weakTable`), and gives back what it changed before anything else runs;
@@ -60,7 +61,7 @@ They write into an array, a text or a dictionary that is theirs alone. In Lean t
 holds it, and a changed copy otherwise.
 - `erasePrim`, `insertPrim`, `splicePrim`, `spliceBPrim`, `textSplicePrim` (`Fast.lean`), `padPrim`, `consPrim`, `restPrim` (`Value.lean`), `widen` (`Obj.lean`): items of an
   array, or bytes.
-- `addSlotPrim` (`Value.lean`): a position in the table of a dictionary, which is bytes.
+- `addHashPrim` (`Value.lean`): the hash of a new entry and its position in the table of a dictionary, which are bytes.
 - `copyBackPrim` (`Zlib.lean`): bytes added at the end.
 - `walkInPrim` (`Capi/Core.lean`): the size of the bytes of a bytearray, which C code changed in its mirror; their place stays.
 - `openPrim` (`Code.lean`): the arguments of a call become the variables of its frame: the rest of the array is filled with 0.
@@ -243,16 +244,16 @@ private opaque visitPrim (arg : USize) : BaseIO Unit
 private opaque countPrim : BaseIO USize
 /-- Of 256 blocks of 16 bytes, how many were cells in the last search. -/
 initialize share : Cell USize ← mkCell 256
-/-- Under a limit of addresses: is there room for a search, on the desk, and for what the program makes until this is asked again? `visit` and `listRoom` need 8 bytes
-for each block and 8 for each cell at the least; they have an eighth more, for what comes meanwhile. `extra`: what the graph of the objects of C takes (`CWorld.size`), and
-the table of the weak references (`weakSize`). -/
-@[noinline] def room (extra : USize) : BaseIO Bool := do
+/-- Have a desk that is large enough for a search of the heap as it is, and an eighth more; false if the system refuses. `visit` and `listRoom` need 8 bytes
+for each block and 8 for each cell at the least. `extra`: what the graph of the objects of C takes (`CWorld.size`), and the table of the weak references (`weakSize`). -/
+@[noinline] def deskFor (extra : USize) : BaseIO Bool := do
   let c ← countPrim
   let cells ← share.get
   let small : USize := c >>> 32
   let n := 8 * (c &&& 0xFFFFFFFF) + small * (cells + (256 - cells) / 4) / 32
-  if (← desk 0 (n + n / 8 + extra + 0x100000)) == 0 then return false
-  roomPrim
+  return (← desk 0 (n + n / 8 + extra + 0x100000)) != 0
+/-- Under a limit of addresses: is there room for a search, on the desk, and for what the program makes until this is asked again? -/
+def room (extra : USize) : BaseIO Bool := do if ← deskFor extra then roomPrim else return false
 /-- No limit any more: the desk goes. -/
 def noDesk : BaseIO Unit := discard <| desk 0 0
 
@@ -609,17 +610,18 @@ initialize grew : Cell (USize × USize) ← mkCell (0, 0)
 private def forgetGrew : BaseIO Unit := do
   freePrim (← grew.get).1
   grew.set (0, 0)
-/-- Where to look for `x` first. Addresses follow each other at a regular distance: the highest bits of the product scatter them best. -/
-@[inline] private def scatter (x : USize) : USize :=
+/-- Where to look for `x` first in a table of `mask + 1` places. Addresses follow each other at a regular distance: the high bits of the product scatter them best, and all bits of a
+place must come from them. The low ones are the same for all addresses: with 24 good bits for a table of 2^25 places, a collection with 17 million objects had no end. -/
+@[inline] def scatter (mask x : USize) : USize :=
   let h := x * 0x9E3779B97F4A7C15
-  (h >>> 40) ||| (h <<< 24)
+  if mask ≤ 0xFFFFFF then h >>> 40 else if mask ≤ 0xFFFFFFFF then h >>> 32 else h >>> 16
 /-- Place of an address in a table of pairs [address, word], whose number of places is a power of 2: where it is, or the free place where it belongs. -/
 @[inline] private partial def slotOf (tab mask c : USize) : BaseIO USize := do
   let rec go (i : USize) : BaseIO USize := do
     let q := tab + 16 * (i &&& mask)
     let x ← rd q
     if x == c || x == 0 then return q else go (i + 1)
-  go (scatter c)
+  go (scatter mask c)
 private partial def powerFrom (n p : USize) : USize := if p < n then powerFrom n (2 * p) else p
 /-- A set of words other than 0, for walks through the whole heap: 16 bytes for each at the most, none of them in the heap. A hash set of Lean takes four times that, and
 its table is one object, which must find its place. The table (0: there was no memory), its number of places, a power of 2, and how many words there are. -/
@@ -635,7 +637,7 @@ structure Keys where
     let q := tab + 8 * (i &&& (size - 1))
     let x ← rd q
     if x == k || x == 0 then return q else go (i + 1)
-  go (scatter k)
+  go (scatter (size - 1) k)
 @[noinline] def Keys.has (s : Keys) (k : USize) : BaseIO Bool := do
   let (tab, size, _) ← s.words.get
   if tab == 0 then return false
@@ -687,7 +689,7 @@ private def emptyPairs : BaseIO (Cell USize) := do
     else if w == x then
       if (← rd (q + 8)) == y then return q else go (i + 1)
     else go (i + 1)
-  go (scatter (x + y * 0xD6E8FEB86659FD93))
+  go (scatter mask (x + y * 0xD6E8FEB86659FD93))
 @[inline] private def hasPair (s x y : USize) : BaseIO Bool := return (← rd (← pairAt s x y)) != 0
 /-- Call `f` with each pair. -/
 @[inline] private partial def eachPair (s : USize) (f : USize → USize → BaseIO Unit) : BaseIO Unit := do
@@ -1435,42 +1437,46 @@ where searchWith (own : USize) (all : Bool) (weakTab : Cell (Std.HashMap USize (
   -- what refers to what in the garbage, for the order of the finalizers
   let mut graph : Order.Graph := {}
   let mut places := #[]
-  if owners.size > 1 then
-    -- the number of each stands in the place of its count of references meanwhile: nothing else uses the garbage here
-    let mut nodes : Array USize := #[]
-    let mut counts : Array UInt32 := #[]
-    for i in [0:num.toNat] do
-      let o ← rd (objs + 8 * i.toUSize)
-      let h ← rd o
-      if h &&& aliveBit == 0 then
-        counts := counts.push h.toUInt32
-        wr32 o nodes.size.toUInt32
-        nodes := nodes.push o
-    let dead (h : USize) : Bool := h &&& (metBit ||| aliveBit) == metBit
-    -- CPython goes through a list and a tuple from the end: here they are the array in a cell, and the one in a value of a tuple
-    let mut backwards := Array.replicate nodes.size false
-    for o in nodes do
-      let tag := (← rd o) >>> 56
-      if tag == 253 || tag == tupleTag then
-        let a ← rd (o + 8)
-        if a &&& 1 == 0 && a != 0 then
-          let h ← rd a
-          if dead h && h >>> 56 == 246 then backwards := backwards.set! (h &&& 0xFFFFFFFF).toNat true
+  -- the objects that the owners lead to, in the order in which they are met, then the counts of references of these; the number of each stands in the place of its
+  -- count meanwhile, with the highest bit, which no count has here (`meet`): nothing else uses the garbage now
+  let near ← if owners.size < 2 then pure 0 else take' (12 * num) false false
+  if near != 0 then
+    let counts := near + 8 * num
+    let place ← mkCell (0 : USize)
     let out ← mkCell (#[] : Array Nat)
+    -- The number of a dead object. CPython goes through a list and a tuple from the end: here they are the array in a cell, and the one in a value of a tuple.
+    let number (c h : USize) (backwards : Bool) : BaseIO USize := do
+      let n := h &&& 0xFFFFFFFF
+      if n &&& 0x80000000 != 0 then return n &&& 0x7FFFFFFF
+      let i ← place.get
+      wr (near + 8 * i) (if backwards && h >>> 56 == 246 then c ||| 1 else c)
+      wr32 (counts + 4 * i) n.toUInt32
+      wr32 c (i ||| 0x80000000).toUInt32
+      place.set (i + 1)
+      return i
+    let edge (backwards : Bool) (c h : USize) : BaseIO Unit := do
+      if h &&& (metBit ||| aliveBit) == metBit then
+        let i ← number c h backwards
+        out.modify (·.push i.toNat)
+    for o in owners do
+      places := places.push ((← number o (← rd o) false).toNat, ← rd (o + 24))
     let mut starts := #[0]
-    for h : i in [0:nodes.size] do
-      let o := nodes[i]
-      let add (h : USize) : BaseIO Unit := if dead h then out.modify (·.push (h &&& 0xFFFFFFFF).toNat) else pure ()
-      if backwards[i]! then
+    for i in [0:num.toNat] do
+      if i.toUSize == (← place.get) then break
+      let o ← rd (near + 8 * i.toUSize)
+      if o &&& 1 != 0 then
+        let o := o - 1
         let n ← rd (o + 8)
         for i in [0:n.toNat] do
           let c ← rd (o + 24 + 8 * (n - 1 - i.toUSize))
-          if c &&& 1 == 0 && c != 0 then add (← rd c)
-      else kids own o g ext (fun _ => pure ()) fun _ h => add h
+          if c &&& 1 == 0 && c != 0 then edge false c (← rd c)
+      else
+        let tag := (← rd o) >>> 56
+        kids own o g ext (fun _ => pure ()) (edge (tag == 253 || tag == tupleTag))
       starts := starts.push (← out.get).size
+    for i in [0:(← place.get).toNat] do wr32 ((← rd (near + 8 * i.toUSize)) &&& ~~~1) (← rd32 (counts + 4 * i.toUSize))
+    freePrim near
     graph := { starts, kids := ← out.get }
-    for o in owners do places := places.push (((← rd o) &&& 0xFFFFFFFF).toNat, ← rd (o + 24))
-    for o in nodes, n in counts do wr32 o n
   let rec pack (i n : USize) : BaseIO USize := do
     if i < numCells then
       let c ← rd (cellPlace cells i)
@@ -1527,18 +1533,27 @@ made that would have made CPython collect since the last search. -/
   let sorted := Order.order f.graph items fresh
   -- none may be missed: it would never be finalized
   if sorted.size != items.size then return f
-  return { f with owners := sorted.map (at_[·.node]!) }
+  return { f with owners := sorted.map (at_[·.node]!), graph := {}, places := #[] }
 
-/-- Contents of the garbage owners; the owners are disarmed. -/
-@[noinline] def Found.owned (f : Found) : BaseIO (Array (Cell Unit)) := do
+/-- Has the owner at this address nothing to own? -/
+def disarmed (o : USize) : BaseIO Bool := return (← rd (o + 16)) &&& ~~~placeBits == 0
+/-- What the garbage owners own. -/
+@[noinline] def Found.owns (f : Found) : BaseIO (Array U) := do
+  f.owners.mapM fun o => do cellAt ((← rd (o + 16)) &&& ~~~placeBits)
+
+/-- Contents of the garbage owners, but of those where `skip` says so; the owners are disarmed, and `after` gets each with its content. What it answers is taken in place
+of this one. -/
+@[noinline] def Found.owned (f : Found) (skip : U → BaseIO Bool := fun _ => pure false) (after : Guard → U → BaseIO U := fun _ u => pure u) :
+    BaseIO (Array (Cell Unit)) := do
   let mut out := #[]
   for o in f.owners do
+    if ← skip (← cellAt ((← rd (o + 16)) &&& ~~~placeBits)) then continue
     -- the reference held by the owner is handed over
     let u := (← rd (o + 16)) &&& ~~~placeBits
     wr (o + 16) 0
     let c ← cellAt u
     decPrim u
-    out := out.push ⟨c, ⟨()⟩⟩
+    out := out.push ⟨← after (← reviveGuard o) c, ⟨()⟩⟩
   return out
 
 /-- Empty the garbage cells, which frees them; `before` runs while they are held and still full. What reads a cell later must find something of its kind
@@ -1607,6 +1622,11 @@ def remind : BaseIO Unit := setDue
   if (#1) { long u_[40] = {0}; if (getrusage(0, u_) == 0) k_ = (size_t)u_[4] / 1024; } else { /* TASK_VM_INFO, phys_footprint */ uint32_t t_[100]; unsigned c_ = 38; if (task_info(mach_task_self_, 22, t_, &c_) == 0) k_ = *(uint64_t*)(t_ + 36) / 1024; } k_;\n%:else\n extern int getrusage(int, void*); extern int open(const char*, int, ...); extern long read(int, void*, size_t); extern int close(int); extern long sysconf(int); size_t k_ = 0; if (#1) { long u_[40] = {0}; if (getrusage(0, u_) == 0) k_ = u_[4]; } else { char b_[100]; int f_ = open(\"/proc/self/statm\", 02000000); if (f_ >= 0) { long n_ = read(f_, b_, 99); close(f_); if (n_ > 0) { b_[n_] = 0; char* p_ = b_; while (*p_ && *p_ != ' ') p_++; while (*p_ == ' ') p_++; while (*p_ >= '0' && *p_ <= '9') k_ = 10 * k_ + (*p_++ - '0'); k_ *= sysconf(30) / 1024; } } } k_; \n%:endif\n})"]
 private opaque memoryPrim (most : Bool) : BaseIO USize
 @[noinline] def memory (most : Bool) : BaseIO Nat := return (← memoryPrim most).toNat
+/-- Addresses that the process has, in KB; 0 if the system does not tell (macOS, which has no limit of them either). -/
+@[extern c inline "({ size_t k_ = 0;\n%:ifndef __APPLE__\nextern int open(const char*, int, ...); extern long read(int, void*, size_t); extern int close(int); extern long sysconf(int); char b_[32]; \
+  int f_ = open(\"/proc/self/statm\", 02000000); if (f_ >= 0) { long n_ = read(f_, b_, 31); close(f_); for (long i_ = 0; i_ < n_ && b_[i_] >= '0' && b_[i_] <= '9'; i_++) k_ = 10 * k_ + (b_[i_] - '0'); k_ *= sysconf(30) / 1024; }\n%:endif\n k_; })"]
+private opaque addressesPrim : BaseIO USize
+@[noinline] def addresses : BaseIO Nat := return (← addressesPrim).toNat
 /-- Processor time of the process, in microseconds. -/
 @[extern c inline "({ extern int clock_gettime(int, void*); long t_[2] = {0}; clock_gettime(\n%:ifdef __APPLE__\n12\n%:else\n2\n%:endif\n, t_); (size_t)(t_[0] * 1000000 + t_[1] / 1000); })"]
 private opaque cpuPrim : BaseIO USize

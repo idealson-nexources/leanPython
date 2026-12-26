@@ -60,7 +60,7 @@ def keysTag (d : Dict) : BaseIO Nat := do
   keyTags.modify (·.insert h n)
   return n
 /-- Changes with the keys of a dict. -/
-def sizes (d : Dict) : Nat := d.entries.size <<< 32 ||| d.live
+def sizes (d : Dict) : Nat := d.size <<< 32 ||| d.live
 
 /-- `co_version`, which a function takes from its code object. -/
 def codeTag (c : Code) : BaseIO Nat := do
@@ -86,6 +86,9 @@ initialize flagsOfNames : Thunk (Std.HashMap String Char) ← pure (Thunk.mk fun
   return m)
 /-- How a native function takes its arguments (`ml_flags`): letters of `tools/method_flags.py`, `V` for the other ways. `self`: the object of a bound method. -/
 def wayOf (n : String) (f : U) (self : Option Value) : BaseIO Char := do
+  let w ← anyWay n f self
+  return if "NOFK".contains w then w else 'V'
+where anyWay (n : String) (f : U) (self : Option Value) : BaseIO Char := do
   let d ← rdFn f
   if d.cdef != 0 then
     return match (← Ffi.peek32 (d.cdef + 16)) &&& 0x28F with | 4 => 'N' | 8 => 'O' | 0x80 => 'F' | 0x82 => 'K' | _ => 'V'
@@ -140,7 +143,7 @@ def analyze (t : Value) (n : Nm) (store : Bool) : BaseIO (Found × Value) := do
     | _ => pure ()
     return (.otherSlot, d)
   | .desc false _ =>
-    if n.s == "__class__" then if d.is (← mroStr (match objectT with | .cls o => o | _ => r) n.h n.s) then return (.dunderClass, d)
+    if n.s == "__class__" then if (← d.is (← mroStr (match objectT with | .cls o => o | _ => r) n.h n.s)) then return (.dunderClass, d)
     return (if store then .overriding else .nonOverriding, d)
   | .prop _ => return (if hasGetattr then .overridden else .property, d)
   | .classm _ => return (.classMethod, d)
@@ -168,14 +171,14 @@ def attrsOf (o : Value) : BaseIO Attrs := do
   let cd ← rdCls r
   if !cd.hasDict then return .no
   -- a class written in C, `object` aside, that gives its instances a dict
-  let own ← cd.mro.anyM fun c => do match c with | .cls b => let d ← rdCls b; return (d.builtin || d.native) && d.hasDict && !c.is objectT | _ => return false
+  let own ← cd.mro.anyM fun c => do match c with | .cls b => let d ← rdCls b; return (d.builtin || d.native) && d.hasDict && (!isCls c objectT) | _ => return false
   match o with
   | .obj _ a _ =>
     let d ← rdDict a
     if cd.builtin || cd.native || own then return .lazy (d.fwd.isNone && d.live == 0)
     -- a dict set by the program, or more names than are shared (`SHARED_KEYS_MAX_SIZE`)
     if let some f := d.fwd then return .dict (← rdDict f)
-    if d.entries.size > 30 then return .dict d
+    if d.size > 30 then return .dict d
     return .values d
   | .func f => return .lazy ((← rdDict (← funcDict f)).live == 0)
   | _ => return .lazy true
@@ -198,13 +201,13 @@ def loadAttr (o : Value) (n : Nm) (call : Bool) (s : Site) : BaseIO (Option Site
     return some { s with form := 76, tv := v, idx := i, obj := 0, a := sizes d }
   | .cls r =>
     -- `specialize_class_load_attr`
-    if !(← typeOfM o).is typeT then return none
+    if !(isCls (← typeOfM o) typeT) then return none
     if let .cls t := typeT then if !((← mroStr t n.h n.s) matches .unbound) then return none
     let (k, d) ← analyze (.cls r) n false
     let v ← (← typeTag.get) o
     if v == 0 then return none
     match k with
-    | .method | .plain => return some { s with form := 70, tv := v, kv := 0, obj := idOf d }
+    | .method | .plain => return some { s with form := 70, tv := v, kv := 0, obj := ← idOf d }
     | _ => return none
   | _ =>
     let t := typeOf o
@@ -219,18 +222,18 @@ def loadAttr (o : Value) (n : Nm) (call : Bool) (s : Site) : BaseIO (Option Site
         if (at_ a n).isSome then return none
         let kv ← keysTag a
         if kv == 0 then return none
-        return some { s with form := 82, tv := v, kv, obj := idOf d }
+        return some { s with form := 82, tv := v, kv, obj := ← idOf d }
       | .dict _ | .lazy false => return none
-      | .lazy true => return some { s with form := 80, tv := v, obj := idOf d }
-      | .no => return some { s with form := 81, tv := v, obj := idOf d }
+      | .lazy true => return some { s with form := 80, tv := v, obj := ← idOf d }
+      | .no => return some { s with form := 81, tv := v, obj := ← idOf d }
     | .property =>
       let some (g, w) ← getter d 1 | return none
-      return some { s with form := 77, tv := v, kv := w, obj := idOf g }
+      return some { s with form := 77, tv := v, kv := w, obj := ← idOf g }
     | .slot i => return some { s with form := 78, tv := v, idx := i, obj := 0 }
     | .dunderClass => return some { s with form := 78, tv := v, idx := 8, obj := 0 }
     | .getattribute =>
       let some w ← fn d 2 | return none
-      return some { s with form := 72, tv := v, kv := w, obj := idOf d }
+      return some { s with form := 72, tv := v, kv := w, obj := ← idOf d }
     | .absent =>
       match ← attrsOf o with
       | .values a => return (at_ a n).map fun i => { s with form := 73, tv := v, idx := i, obj := 0 }
@@ -292,7 +295,7 @@ def storeAttr (o : Value) (n : Nm) (s : Site) : BaseIO (Option Site) := do
     -- a new name is known to the class if this instruction gave it to another instance
     | .values a => match at_ a n with
       | some i => return some { s with form := 113, tv := v, idx := i }
-      | none => return if s.a == idOf t && a.entries.size < 30 then some { s with form := 113, tv := v, idx := a.entries.size } else none
+      | none => return if s.a == t.addr.toNat && a.size < 30 then some { s with form := 113, tv := v, idx := a.size } else none
     | .dict a => return (at_ a n).map fun i => { s with form := 153, tv := v, idx := i }
     | _ => return none
   | _ => return none
@@ -404,7 +407,7 @@ def callForm (f : Value) (self : Bool) (n : Nat) (kw popped : Bool) : BaseIO (Na
     | 'N' => return (if n == 1 then 45 else 0, 0)
     | 'O' =>
       if n != 2 then return (0, 0)
-      let list ← match (← rdFn u).owner with | o@(.cls _) => pure (o.is listT) | _ => pure false
+      let list ← match (← rdFn u).owner with | o@(.cls _) => pure ((isCls o listT)) | _ => pure false
       return (if list && name == "append" && self && popped then 43 else 46, 0)
     | 'F' => return (44, 0)
     | 'K' => return (38, 0)

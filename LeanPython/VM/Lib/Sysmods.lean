@@ -140,7 +140,7 @@ def abcSubclass (self sub : Value) : M Bool := do
   | .bool false => return ← no
   | .notImpl => pure ()
   | _ => raise "AssertionError" "__subclasshook__ must return either False, True, or NotImplemented"
-  if (← rdCls sr).mro.any (·.is self) then return ← yes
+  if ← self.isIn (← rdCls sr).mro then return ← yes
   if ← inSet (← d.get).registry sub then return ← yes
   for r in ← liveRefs (← d.get).registry do if ← isSubclass sub r then return ← yes
   let subs ← callMeth self "__subclasses__" #[]
@@ -179,7 +179,7 @@ def initAbc : BaseIO Unit := do
         let d ← abcData self
         if ← inSet (← d.get).cache sub then return .bool true
         let t ← typeOfM x
-        if t.is sub then
+        if (← t.is sub) then
           if (← d.get).ver == (← abcCounter.get) then if ← inSet (← d.get).neg sub then return .bool false
           return ← callMeth self "__subclasscheck__" #[sub]
         let r ← callMeth self "__subclasscheck__" #[sub]
@@ -443,7 +443,7 @@ def proxied (v : Value) : M Value := do
 def initWeakref : BaseIO Unit := do
   for t in [proxyT, callProxyT] do
     if let .cls r := t then modCls r ({ · with hasGetattribute := true, hasSetattr := true })
-    regStatic t "__new__" fun _ _ => do typeError s!"cannot create '{← clsName t}' instances"
+    regNoNew [t]
     regS t "__getattribute__" "name, /" fun v a => do getattr (← proxied v) (← strArg a[0]! "attribute name")
     regS t "__setattr__" "name, value, /" fun v a => do setattr (← proxied v) (← strArg a[0]! "attribute name") a[1]!; return .none
     regS t "__delattr__" "name, /" fun v a => do discard <| call (← getattr (.module builtinsD) "delattr") #[← proxied v, a[0]!]; return .none
@@ -451,8 +451,8 @@ def initWeakref : BaseIO Unit := do
     regS t "__repr__" "" fun v _ => do
       try
         let x ← proxied v
-        return .str s!"<weakproxy at {addrText v} to {← typeName x} at {← idText x}>"
-      catch _ => return .str s!"<weakproxy at {addrText v} to NoneType at 0x0>"
+        return .str s!"<weakproxy at {← addrText v} to {← typeName x} at {← idText x}>"
+      catch _ => return .str s!"<weakproxy at {← addrText v} to NoneType at 0x0>"
     regS t "__bool__" "" fun v _ => do return .bool (← truthy (← proxied v))
     regS t "__len__" "" fun v _ => do return .int (← pyLen (← proxied v))
     regS t "__iter__" "" fun v _ => do getIter (← proxied v)
@@ -461,11 +461,11 @@ def initWeakref : BaseIO Unit := do
       if (← special x "__next__").isNone then typeError "Weakref proxy referenced a non-iterator '{}' object" |> fun (_ : M Value) => do typeError s!"Weakref proxy referenced a non-iterator '{← typeName x}' object"
       callMeth x "__next__" #[]
     regS t "__getitem__" "key, /" fun v a => do getitem (← proxied v) a[0]!
-    if t.is proxyT then regS t "__reversed__" "" fun v _ => do callMeth (← proxied v) "__reversed__" #[]
+    if (isCls t proxyT) then regS t "__reversed__" "" fun v _ => do callMeth (← proxied v) "__reversed__" #[]
     regS t "__setitem__" "key, value, /" fun v a => do setitem (← proxied v) a[0]! a[1]!; return .none
     regS t "__delitem__" "key, /" fun v a => do delitem (← proxied v) a[0]!; return .none
     regS t "__contains__" "key, /" fun v a => do return .bool (← contains (← proxied v) a[0]!)
-    if t.is proxyT then regS t "__bytes__" "" fun v _ => do callMeth (← proxied v) "__bytes__" #[]
+    if (isCls t proxyT) then regS t "__bytes__" "" fun v _ => do callMeth (← proxied v) "__bytes__" #[]
     regV t "__hash__" .none
     for n in ["__int__", "__float__", "__index__"] do regS t n "" fun v _ => do callMeth (← proxied v) n #[]
     for (n, op) in cmpOps do regS t n "other, /" fun v a => do compareOp op (← proxied v) (← proxied a[0]!)
@@ -603,22 +603,22 @@ def initContext : BaseIO Unit := do
     let c ← payload CTok a[0]!
     let t ← c.get
     if t.used then raise "RuntimeError" s!"{← reprV a[0]!} has already been used once"
-    if !t.var.is v then valueError s!"{← reprV a[0]!} was created by a different ContextVar"
-    if !t.ctx.is (← curCtx.get) then valueError s!"{← reprV a[0]!} was created in a different Context"
+    if !(← t.var.is v) then valueError s!"{← reprV a[0]!} was created by a different ContextVar"
+    if !(← t.ctx.is (← curCtx.get)) then valueError s!"{← reprV a[0]!} was created in a different Context"
     c.modify ({ · with used := true })
     setV v t.old
     return .none
   regS contextVarT "__repr__" "" fun v _ => do
     let d ← vd v
-    let df ← if d.default matches .unbound then pure "" else return .str s!"<ContextVar name={← reprV d.name} default={← reprV d.default} at {addrText v}>"
-    return .str s!"<ContextVar name={← reprV d.name}{df} at {addrText v}>"
+    let df ← if d.default matches .unbound then pure "" else return .str s!"<ContextVar name={← reprV d.name} default={← reprV d.default} at {← addrText v}>"
+    return .str s!"<ContextVar name={← reprV d.name}{df} at {← addrText v}>"
   regStatic ctxTokenT "__new__" fun _ _ => raise "RuntimeError" "Tokens can only be created by ContextVars"
   regV ctxTokenT "MISSING" ctxMissing
   regGet ctxTokenT "var" (fun v => return (← (← payload CTok v).get).var)
   regGet ctxTokenT "old_value" (fun v => return dUnb (← (← payload CTok v).get).old ctxMissing)
   regS ctxTokenT "__repr__" "" fun v _ => do
     let t ← (← payload CTok v).get
-    return .str s!"<Token{if t.used then " used" else ""} var={← reprV t.var} at {addrText v}>"
+    return .str s!"<Token{if t.used then " used" else ""} var={← reprV t.var} at {← addrText v}>"
   regV ctxTokenT "__hash__" .none
   defMod "_contextvars" do
     return [("Context", contextT), ("ContextVar", contextVarT), ("Token", ctxTokenT), ← fnS "_contextvars" "copy_context" "" fun _ => do copy (← curCtx.get)]
@@ -647,12 +647,129 @@ partial def tracked (v : Value) : M Bool := do
     if p matches .owned .. then if let some b ← (← nativeTracked.get) v then return b
     if let some b ← (← gcClass.get) r then return b
     if (← rdCls r).builtin then if let some (.int f) ← tryAttr (.cls r) "__flags__" then return f.toNat &&& 0x4000 != 0
-    return !(p matches .unbound) || !(Value.cls r).is objectT
+    return !(p matches .unbound) || !(isCls (Value.cls r) objectT)
   | .int _ | .float _ | .str _ | .bytes _ | .none | .bool _ | .complex .. | .ellipsis | .notImpl | .bytearray _ | .range .. => return false
   | _ => return true
 where
   -- a dict may change later
   inside (x : Value) : M Bool := match x with | .dict _ => pure true | x => tracked x
+
+/-- The attributes that the `tp_traverse` of an exception visits before those of `BaseException`, for each class that adds some. -/
+def excVisits : List (String × List Nm) := [("StopIteration", ["value"]), ("SystemExit", ["code"]), ("BaseExceptionGroup", ["message", "exceptions"]),
+  ("ImportError", ["msg", "name", "path", "name_from"]), ("OSError", ["errno", "strerror", "filename", "filename2"]), ("NameError", ["name"]), ("AttributeError", ["obj", "name"]),
+  ("SyntaxError", ["msg", "filename", "lineno", "offset", "end_lineno", "end_offset", "text", "print_file_and_line"]), ("UnicodeError", ["encoding", "object", "reason"])]
+
+/-- What `tp_traverse` visits in CPython, in its order, for `gc.get_referents`. For the types that are not named here it is `allReferents`. Two things are not known here: whether the
+`__dict__` of an instance was asked for and dropped (CPython visits the dict from then on, and its values before), and the function of a generator. -/
+def visits (v : Value) : M (Array Value) := do
+  match v with
+  | .list _ | .tuple _ | .dict _ => inside v .none
+  | .cls _ =>
+    if (← flagsOf v) &&& 0x200 == 0 then return #[]
+    let own := (← allReferents v).filter (· matches .dict _)
+    attrs v ["__mro__", "__bases__", "__base__"] own
+  | .func r =>
+    let o ← attrs v ["__code__", "__globals__", "__builtins__", "__module__", "__defaults__", "__kwdefaults__"] #[]
+    let o ← attrs v ["__name__"] (o.push (← getattr v "__doc__"))
+    let d ← funcDict r
+    let o := if (← rdDict d).live == 0 then o else o.push (.dict d)
+    let o ← attrs v ["__closure__"] o
+    let f ← rdFunc r
+    let o ← if f.ann matches .none then pure o else attrs v ["__annotations__"] o
+    let o ← if f.typeParams matches .none then pure o else attrs v ["__type_params__"] o
+    attrs v ["__qualname__"] o
+  | .gen k r =>
+    let o ← attrs v ["__name__", "__qualname__"] #[]
+    let st ← (r.ref GenState).get
+    if st.status matches .done then return o
+    let o ← attrs v [if k == 0 then "gi_code" else if k == 1 then "cr_code" else "ag_code"] o
+    if st.status matches .running then return o
+    return o ++ (← st.frame.locals.get).extract 0 st.frame.code.info.slotNames.size
+  | .iter _ u =>
+    match ← (u.ref Iter).get with
+    | .map f its => return #[.tuple its, f]
+    | .filter f it => return #[it, f]
+    | .zip its _ last => return #[.tuple its, .tuple (← filled (← last.get) its.size)]
+    | .enum it _ last => return #[it, .tuple (← filled (← last.get) 2)]
+    | _ => allReferents v
+  | .obj c _ _ =>
+    if (cell? v).isSome then return ← allReferents v
+    if (← flagsOf c) &&& 0x4000 == 0 then return #[]
+    if let .obj _ _ (.owned g .unbound) := v then if g.block != 0 then
+      -- the block shows all but the dict that Lean has, which comes before the class
+      let r ← (← blockRefs.get) g.block
+      let some d ← dictOf? v | return r
+      if (← rdDict d).live == 0 || r.any (fun x => x matches .dict _) then return r
+      let i := (r.findIdx? fun x => match x, c with | .cls a, .cls b => a.addr == b.addr | _, _ => false).getD r.size
+      return r.extract 0 i ++ #[.dict d] ++ r.extract i
+    -- the slots of each class, the last class first
+    let mut out := #[]
+    let mut k := c
+    let mut first := true
+    repeat
+      let .cls r := k | break
+      let d ← rdCls r
+      if d.builtin || d.native then break
+      first := false
+      let .obj _ a _ := v | break
+      out := out ++ (← rdDict a).slots.extract (d.nslots - d.members.size) d.nslots
+      k ← getattr k "__base__"
+    if first then
+      -- `ExceptionGroup` is a class like those of a program
+      let own ← if v.prim matches .exc _ then pure ((← flagsOf c) &&& 0x200 != 0) else pure false
+      return (if own then #[c] else #[]) ++ (← inside v c)
+    let has (k : Value) : BaseIO Bool := do match k with | .cls r => return (← rdCls r).hasDict | _ => return false
+    if (← has c) then if !(← has k) then if let some d ← dictOf? v then
+      let x ← rdDict d
+      if x.live != 0 then out := if bare v then out ++ x.items.map (·.2) else out.push (.dict d)
+    if (← flagsOf k) &&& 0x200 == 0 then out := out.push c
+    return out ++ (← inside v c)
+  | .bi _ k _ => attrs v (if k == 0 then ["__self__", "__module__"] else ["__objclass__"]) #[]
+  | .meth a b _ => if b matches .bi _ 2 _ then return #[b, a] else allReferents v
+  | _ => allReferents v
+where
+  flagsOf (c : Value) : M Nat := return match ← tryAttr c "__flags__" with | some (.int f) => f.toNat | _ => 0
+  /-- An instance with nothing but its attributes and slots. -/
+  bare (v : Value) : Bool := v matches .obj _ _ .unbound | .obj _ _ (.owned _ .unbound)
+  filled (a : Array Value) (n : Nat) : BaseIO (Array Value) := return if a.isEmpty then .replicate n .none else a
+  /-- The attributes that are not `None`, after `out`. -/
+  attrs (v : Value) (names : List Nm) (out : Array Value) : M (Array Value) :=
+    names.foldlM (init := out) fun o n => do match ← tryAttr v n with | some .none | none => return o | some x => return o.push x
+  /-- A table whose keys are all texts shows its values only. -/
+  table (r : U) : BaseIO (Array Value) := do
+    let its := (← rdDict r).items
+    return if its.all fun (k, _) => k matches .str _ then its.map (·.2) else its.foldl (fun a (k, x) => (a.push x).push k) #[]
+  /-- What the built-in part of an object shows; `c` is its class. -/
+  inside (v c : Value) : M (Array Value) := do
+    let named (m n : String) : M Bool := do if c matches .none then pure false else isSubclassRaw c (← getattr (← importModule m) n)
+    match v.prim with
+    | .list r => return (← rdList r).reverse
+    | .tuple t => return t.reverse
+    | .dict r =>
+      if ← named "_collections" "defaultdict" then return (← attrs v ["default_factory"] #[c]) ++ (← table r)
+      if ← named "_collections" "OrderedDict" then return (← rdDict r).items.map (·.1) ++ (← table r)
+      table r
+    | .exc _ =>
+      let mut out := #[]
+      for (n, names) in excVisits do if ← named "builtins" n then out ← attrs v names out
+      if out.isEmpty then if ← named "builtins" "StopIteration" then out := #[.none]
+      if let some d ← dictOf? v then if (← rdDict d).live != 0 then out := out.push (.dict d)
+      attrs v ["args", "__traceback__", "__cause__", "__context__"] out
+    | .staticm r | .classm r =>
+      let o := #[← (r.ref Value).get]
+      if let some d ← dictOf? v then if (← rdDict d).live != 0 then return o.push (.dict d)
+      return o
+    | .super .. => allReferents v
+    | .prop _ => return (← allReferents v).extract 1
+    | _ =>
+      if ← named "_collections" "deque" then return #[c] ++ (← toArr (← call (← getattr (← getattr (← importModule "_collections") "deque") "__iter__") #[v]))
+      if ← named "functools" "partial" then
+        let o ← attrs v ["func", "args", "keywords"] #[c]
+        if let some d ← dictOf? v then if (← rdDict d).live != 0 then return o.push (.dict d)
+        return o
+      if bare v then return #[]
+      let r ← allReferents v
+      return if (← flagsOf c) &&& 0x200 == 0 then r.extract 1 else r
 
 /-- `gc.set_debug`, `gc.set_threshold`. -/
 initialize gcDebug : Cell Int ← mkCell 0
@@ -691,7 +808,7 @@ def initSmall : BaseIO Unit := do
     gcHeard.set do match ← (toArr cbs : M _).toBaseIO with | .ok fs => return !fs.isEmpty | _ => return false
     followHook.set fun v => do match ← (tracked v).toBaseIO with | .ok b => return b | _ => return false
     let say (what : String) (v : Value) : BaseIO Unit := do
-      discard <| (do (← IO.getStderr).putStr s!"gc: {what} <{← typeName v} {addrText v}>\n" : IO Unit).toBaseIO
+      discard <| (do (← IO.getStderr).putStr s!"gc: {what} <{← typeName v} {← addrText v}>\n" : IO Unit).toBaseIO
     legacyKeep.set fun vs => do
       let bad ← vs.filterM isLegacy
       if bad.isEmpty then return 0
@@ -777,14 +894,14 @@ def initSmall : BaseIO Unit := do
           return .dict (← mkU (Dict.ofStrs [("collections", .int a), ("collected", .int b), ("uncollectable", .int c)]))),
       -- frozen objects are examined all the same: only their number is known
       ← f "freeze" "" fun _ => do
-        let ids := (← liveObjects).map idOf
+        let ids ← (← liveObjects).mapM fun v => idOf v
         frozen.modify (·.insertMany ids)
         return .none,
       ← f "unfreeze" "" fun _ => do frozen.set {}; return .none,
       ← f "get_freeze_count" "" fun _ => do
         let s ← frozen.get
         if s.isEmpty then return .int 0
-        return .int ((← liveObjects).filter fun v => s.contains (idOf v)).size,
+        return .int (← (← liveObjects).filterM fun v => return s.contains (← idOf v)).size,
       ← f "is_tracked" "obj, /" fun a => return .bool (← tracked a[0]!),
       ← f "is_finalized" "obj, /" fun a => do
         -- objects with a finalizer are marked until it has run
@@ -809,14 +926,14 @@ def initSmall : BaseIO Unit := do
         audit "gc.get_referrers" #[.tuple a]
         let mut out := #[]
         for v in ← liveObjects do
-          if (← allReferents v).any fun x => a.any (·.is x) then out := out.push (cellV v)
+          if ← (← allReferents v).anyM (·.isIn a) then out := out.push (cellV v)
         mkList out),
       ("get_referents", ← fnV "get_referents" fun a kw => do
         if !kw.isEmpty then typeError "get_referents() takes no keyword arguments"
         audit "gc.get_referents" #[.tuple a]
         let mut out := #[]
         for v in a do
-          for x in ← allReferents v do
+          for x in ← visits v do
             if let .dict d := x then handOut d
             if !(x matches .unbound | .dummy) then out := out.push (cellV x)
         mkList out)]

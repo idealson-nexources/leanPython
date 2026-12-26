@@ -336,7 +336,7 @@ def locSwitch (v : Value) : M Unit := do
   c.modify fun s => { s with dicts := s.dicts.insert me u }
   show_ u
   let some f ← lookupMro (typeOf v) "__init__" | return
-  if (← lookupMro objectT "__init__").any (f.is ·) then return
+  if let some g ← lookupMro objectT "__init__" then if ← f.is g then return
   let s ← c.get
   try discard <| callKw (← getattr (typeOf v) "__init__") (#[v] ++ s.args) s.kw
   catch e =>
@@ -522,7 +522,7 @@ def initThread : BaseIO Unit := do
     return out
   -- plain locks
   let t := lockT
-  regStatic t "__new__" fun _ _ => typeError "cannot create '_thread.lock' instances"
+  regNoNew [t]
   let acq (v : Value) (a : Array Value) : M Value := do
     let ns ← acquireArgs a
     let c ← payload Bool v
@@ -537,7 +537,7 @@ def initThread : BaseIO Unit := do
     notHanded c.ref.addr
     c.set false
     return .none
-  regS t "__repr__" "" fun v _ => do return .str s!"<{if ← (← payload Bool v).get then "locked" else "unlocked"} _thread.lock object at {addrText v}>"
+  regS t "__repr__" "" fun v _ => do return .str s!"<{if ← (← payload Bool v).get then "locked" else "unlocked"} _thread.lock object at {← addrText v}>"
   -- recursive ones
   let t := rlockT
   regStatic t "__new__" fun a _ => mkInst a[0]! ({} : RL)
@@ -587,14 +587,14 @@ def initThread : BaseIO Unit := do
   regS t "__repr__" "" fun v _ => do
     let s ← (← payload RL v).get
     let c := typeOf v
-    return .str s!"<{if s.count > 0 then "locked" else "unlocked"} {← strV (← getattr c "__module__")}.{← clsName c} object owner={s.owner} count={s.count} at {addrText v}>"
+    return .str s!"<{if s.count > 0 then "locked" else "unlocked"} {← strV (← getattr c "__module__")}.{← clsName c} object owner={s.owner} count={s.count} at {← addrText v}>"
   -- thread-local data
   let t := localT
   regStatic t "__new__" fun a kw => do
     let args := a.extract 1 a.size
     if !(args.isEmpty && kw.isEmpty) then
       if let some i ← lookupMro a[0]! "__init__" then
-        if let some o ← lookupMro objectT "__init__" then if i.is o then typeError "Initialization arguments are not supported"
+        if let some o ← lookupMro objectT "__init__" then if (← i.is o) then typeError "Initialization arguments are not supported"
     let id ← locIds.modifyGet fun n => (n, n + 1)
     let me ← ident
     let u ← mkU Dict.empty
@@ -603,7 +603,7 @@ def initThread : BaseIO Unit := do
     let w ← ownWeak v
     locObjs.modify (·.insert id w)
     return v
-  regS t "__del__" "" fun v _ => do
+  regEnd t fun v => do
     locDrop (← (← payload Loc v).get).id
     return .none
   let base (n : String) : M Value := do return (← lookupMro objectT n).getD .none

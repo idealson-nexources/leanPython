@@ -144,8 +144,8 @@ initialize do
   for k in [gKind, dKind] do
     let t := k.cls
     let n := if k.gdbm then "gdbm" else "dbm"
-    regStatic t "__new__" fun _ _ => typeError s!"cannot create '_{n}.{n}' instances"
-    regS t "__del__" "" fun v _ => close k v
+    regNoNew [t]
+    regEnd t fun v => close k v
     regS t "close" "" fun v _ => close k v
     regS t "__enter__" "" fun v _ => return v
     reg t "__exit__" fun a _ => close k a[0]!

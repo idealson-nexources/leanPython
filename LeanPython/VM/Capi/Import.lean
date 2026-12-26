@@ -20,7 +20,7 @@ where
 
 @[export PyImport_GetModuleDict] def importModuleDict : BaseIO USize := api 0 lendModule.modulesDict
 def addModule (name : Value) : M Value := do
-  if let some m ← dictGet? (← rdDict sysModules) name then if (← typeOfM m).is moduleT || (m.prim matches .module _) then return m
+  if let some m ← dictGet? (← rdDict sysModules) name then if (isCls (← typeOfM m) moduleT) || (m.prim matches .module _) then return m
   let m ← freshModule name
   dictSetR sysModules name m
   return m

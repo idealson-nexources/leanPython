@@ -31,7 +31,7 @@ deriving BEq
 
 /-- Fields of `PyConfig` in the order of `_PyConfig_AsDict`. -/
 def configFields : List (String × CfgKind) :=
-  let k (kind : CfgKind) (s : String) := (s.splitOn " ").map (·, kind)
+  let k (kind : CfgKind) (s : String) := (pieces s 32).map (·, kind)
   k .nat "_config_init isolated use_environment dev_mode install_signal_handlers use_hash_seed" ++ k .ulong "hash_seed" ++
   k .nat "faulthandler tracemalloc perf_profiling import_time code_debug_ranges show_ref_count dump_refs malloc_stats" ++
   k .text "filesystem_encoding filesystem_errors" ++ k .opt "pycache_prefix" ++ k .text "program_name" ++ k .nat "parse_argv" ++

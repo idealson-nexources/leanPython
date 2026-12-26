@@ -269,7 +269,7 @@ def floatOp (op : BinOp) (a b : Float) : M (Option Value) := do
   | .mult => r (a * b)
   | .div => if b == 0 then zeroDiv "float division by zero" else r (a / b)
   | .floorDiv => if b == 0 then zeroDiv "float floor division by zero" else r (ffloorDiv a b)
-  | .mod => if b == 0 then zeroDiv "float modulo by zero" else r (fmodPy a b)
+  | .mod => if b == 0 then zeroDiv "float modulo" else r (fmodPy a b)
   | .pow =>
     let odd := b.abs.isFinite && fmodC b.abs 2 == 1
     if b == 0 then r 1
@@ -307,12 +307,26 @@ def isNum : Value → Bool | .int _ | .float _ | .bool _ => true | _ => false
 def isBool : Value → Bool | .bool _ => true | _ => false
 def intOf : Value → Int | .int n => n | .bool b => (if b then 1 else 0) | _ => 0
 
+/-- `x % y` gives `x` itself, as CPython's does when it sees by its digits that it is the smaller one (`long_rem`). -/
+def modGives (x y : Int) : Bool :=
+  let (a, b) := (x.natAbs, y.natAbs)
+  let (m, n) := (a.log2 / 30, b.log2 / 30)
+  a != 0 && (x < 0) == (y < 0) && n > 0 && (m < n || m == n && a >>> (30 * m) < b >>> (30 * n))
+
 /-- Operators on plain builtin values other than sets and `|` on dicts and types. -/
 def primOp (op : BinOp) (a b : Value) : M (Option Value) := do
   match a, b with
-  | .int x, .int y => intOp op x y
+  | .int x, .int y => match op with
+    | .mod => if y.natAbs > 0x3FFFFFFF && modGives x y then return some a else intOp .mod x y
+    | op => intOp op x y
   | .float x, .float y => floatOp op x y
-  | .str x, .str y => if op == .add then textRoom x y.utf8ByteSize; return some (.str (x ++ y)) else return none
+  | .str x, .str y =>
+    if op == .add then
+      -- the other one if one is empty, as CPython gives it
+      if y.isEmpty then return some a
+      if x.isEmpty then return some b
+      textRoom x y.utf8ByteSize; return some (.str (x ++ y))
+    else return none
   | .tuple x, .tuple y => if op == .add then sizeOk (x.size + y.size) 8; return some (.tuple (if x.isEmpty then y else x ++ y)) else return none
   | .list x, .list y => if op == .add then let (x, y) := (← rdList x, ← rdList y); sizeOk (x.size + y.size) 8; return some (← mkList (x ++ y)) else return none
   | _, _ => other
@@ -343,7 +357,7 @@ where
         sizeOk (k * n.toNat) w
     match op, a, b with
     | .mult, .int n, .str s | .mult, .str s, .int n =>
-      return some (.str (if s.length == 1 then rep (s.toList.head!) n.toNat else if s.isEmpty then s else Nat.fold n.toNat (fun _ _ acc => acc ++ s) ""))
+      return some (.str (if n == 1 then s else if s.length == 1 then rep (s.toList.head!) n.toNat else if s.isEmpty then s else Nat.fold n.toNat (fun _ _ acc => acc ++ s) ""))
     | .mult, .int n, .tuple s | .mult, .tuple s, .int n => return some (if n == 1 then (if a matches .tuple _ then a else b) else .tuple (repArr s n))
     | .mult, .int n, .list s | .mult, .list s, .int n =>
       let s ← rdList s
@@ -372,7 +386,7 @@ where
     let isInt : Value → Bool := fun | .int _ | .bool _ => true | _ => false
     if !(match op with | .add => isBytes a && isBytes b | .mult => isBytes a && isInt b || isInt a && isBytes b | _ => false) then return none
     match ← bytesPlain? a, ← bytesPlain? b, op with
-    | some x, some y, .add => sizeOk (x.size + y.size); if a matches .bytes _ then return some (addBytes a b x y) else if isBytes a then wrapB (x ++ y) else return none
+    | some x, some y, .add => sizeOk (x.size + y.size); if a matches .bytes _ then return some (addBytes a b x y) else if isBytes a then wrapB (catBytes x y) else return none
     | some x, none, .mult =>
       if !(isBytes a && b matches .int _ | .bool _) then return none
       if a matches .bytes _ && intOf b == 1 then return some a else wrapB (repBytes x (intOf b))
@@ -501,7 +515,7 @@ def binop (op : BinOp) (a b : @& Value) (inplace : Bool := false) : M Value := d
     let rfirst ← if same then pure false else do
       if !(← isSubclassRaw tb ta) then pure false else
       match ← lookupMro ta rn, ← lookupMro tb rn with
-        | some x, some y => pure !(x.is y)
+        | some x, some y => pure !((← x.is y))
         | none, some _ => pure true
         | _, _ => pure false
     if rfirst then if let some r ← binTry op a b b a rn true then return r
@@ -592,7 +606,7 @@ def odState (d : Dict) : Nat :=
   let moves := match d.slots[0]? with
     | some (Value.int n) => n.toNat
     | _ => 0
-  d.entries.size + moves * 2 ^ 32
+  d.size + moves * 2 ^ 32
 /-- Is it a key whose hash is always the same? An `OrderedDict` looks for the others again when it gives its keys. -/
 def fixedHash : Value → Bool
   | .unbound | .str _ | .int _ | .bool _ | .bytes _ | .float _ | .none => true
@@ -1064,30 +1078,27 @@ def mixed (a b : UInt64) : UInt64 :=
   let x := a * 0x9E3779B97F4A7C15
   let x := ((x ^^^ (x >>> 32)) + b) * 0xC2B2AE3D27D4EB4F
   ((x ^^^ (x >>> 29)) * 0x9E3779B97F4A7C15) >>> 24
-partial def idOf (v : Value) : Nat :=
+def idOf (v : Value) : BaseIO Nat := do
   let c : USize := match v with | .obj _ _ (.owned g _) => g.block | _ => 0
   -- what stands for an object of C may be made again
-  if c != 0 then c.toNat else
+  if c != 0 then return c.toNat
   match v.handle? with
   -- the attributes of an object share its address
-  | some u => u.addr.toNat + (if v matches .dict _ then 8 else 0)
+  | some u => return u.addr.toNat + (if v matches .dict _ then 8 else 0)
   | none => match v with
-    | .tuple a => if a.isEmpty then 0x7F0000001000 else (arrAddr a).toNat
-    | .none => 0x7F0000000010 | .bool b => if b then 0x7F0000000020 else 0x7F0000000030
-    | .ellipsis => 0x7F0000000040 | .notImpl => 0x7F0000000050
-    | .int n => 0x600000000000 + ((32 * hashInt n) &&& 0xFFFFFFFFFFF).toNat
-    | .str s => 0x500000000000 + ((16 * hashStr s) &&& 0xFFFFFFFFFFF).toNat
-    | .float f => 0x400000000000 + ((16 * f.toBits) &&& 0xFFFFFFFFFFF).toNat
-    | .bytes b => if b.size > 1 then (bytesAddr b).toNat else 0x300000000000 + ((16 * hashBytes b) &&& 0xFFFFFFFFFFF).toNat
-    | .meth .. | .mproxy _ | .dview .. => v.raw.toNat
-    | .slice a b c => (idOf a * 961 + idOf b * 31 + idOf c) % 0x7FFFFFFFFFFF
-    | .super a b => (idOf a * 37 + idOf b) % 0x7FFFFFFFFFFF
-    | .complex a b => 0x200000000000 + (16 * mixed a.toBits b.toBits).toNat
-    | .range a b c => 0x100000000000 + (a.natAbs * 961 + b.natAbs * 31 + c.natAbs) % 0x100000000000
-    | _ => 0
+    | .none => return 0x7F0000000010
+    | .bool b => return if b then 0x7F0000000020 else 0x7F0000000030
+    | .ellipsis => return 0x7F0000000040
+    | .notImpl => return 0x7F0000000050
+    | .int n => if oneInt n then return 0x600000000000 + 32 * (n + 5).toNat else return (← v.raw).toNat
+    | .str s => if oneText s then return 0x500000000000 + ((16 * hashStr s) &&& 0xFFFFFFFFFFF).toNat else return (← strAddr s).toNat
+    | .bytes b => if b.size ≤ 1 then return 0x300000000000 + ((16 * hashBytes b) &&& 0xFFFFFFFFFFF).toNat else return (← bytesAddr b).toNat
+    | .tuple a => if a.isEmpty then return 0x7F0000001000 else return (← arrAddr a).toNat
+    | .float _ | .complex .. | .slice .. | .range .. | .meth .. | .mproxy _ | .dview .. | .super .. => return (← v.raw).toNat
+    | _ => return 0
 
 /-- `id()` of a `mappingproxy`: programs read the dict of a class from the memory at that address (`Capi/TypeApi.lean`). -/
-initialize proxyId : Cell (Value → BaseIO Nat) ← mkCell fun v => pure (idOf v)
+initialize proxyId : Cell (Value → BaseIO Nat) ← mkCell fun v => idOf v
 /-- Where the block of a class or of a constant is, or will be if C code gets it (0 for other values), and the class of such a place (`Capi/Core.lean`). -/
 initialize blockPlace : Cell (Value → BaseIO USize) ← mkCell fun _ => return 0
 initialize classAt : Cell (USize → BaseIO (Option U)) ← mkCell fun _ => return none
@@ -1102,9 +1113,9 @@ def pyId (v : Value) : BaseIO Nat := do
   match v with
   | .cls _ | .none | .bool _ | .ellipsis | .notImpl =>
     let p ← (← blockPlace.get) v
-    return if p == 0 then idOf v else p.toNat
+    if p == 0 then idOf v else return p.toNat
   | .gen _ r => genAddr r
-  | _ => return idOf v
+  | _ => idOf v
 
 /-- `contains`, below. -/
 initialize hasHook : Cell (Value → Value → M Bool) ← mkCell fun _ _ => pure false
@@ -1113,33 +1124,34 @@ initialize viewEqHook : Cell (Value → Value → M (Option Bool)) ← mkCell fu
 
 /-- Where the walk through a dict goes on after the entry `i`, whose key is `k`, once the dict has changed; it had `size` entries, with those that went. -/
 private def entryAfter (s : U) (strict : Bool) (k : Value) (i size : Nat) : M Nat := do
-  let now := (← rdDict s).entries
+  let now ← rdDict s
   if strict && (now.size > size || now.size == 0) then raise "RuntimeError" "dict mutated during update"
   if now.size ≥ size then return i + 1
   -- the table was made again without the entries that went
-  return match now.findIdx? (·.k.is k) with | some j => j + 1 | none => 0
+  for j in [0:now.size] do if ← (now.keyAt j.toUSize).is k then return j + 1
+  return 0
 private partial def restEntries (s : U) (strict : Bool) (i : Nat) (f : Entry → M Bool) : M Bool := do
-  let es := (← rdDict s).entries
-  let some e := es[i]? | return true
-  let size := es.size
+  let d ← rdDict s
+  let some e := d.at? i | return true
+  let size := d.size
   if e.k matches .unbound then return ← restEntries s strict (i + 1) f
   if !(← f e) then return false
   restEntries s strict (← entryAfter s strict e.k i size) f
 /-- The entries `es` that a dict has, from `i` on, as long as it has them: 0 if `f` had them all, 1 if it said `false`, `n + 2` if the dict changed and the walk goes on at `n`
 (apart, for `f` to be no closure here). `es` is held: a change makes another array. -/
-@[specialize] private partial def entriesFrom (s : U) (strict : Bool) (es : Array Entry) (i : Nat) (f : Entry → M Bool) : M Nat := do
-  if h : i < es.size then
-    let e := es[i]
+@[specialize] private partial def entriesFrom (s : U) (strict : Bool) (es : Dict) (i : Nat) (f : Entry → M Bool) : M Nat := do
+  if i < es.size then
+    let e := es.at! i
     if e.k matches .unbound then entriesFrom s strict es (i + 1) f
     else if !(← f e) then return 1
     else if ← holdsEntries s es then entriesFrom s strict es (i + 1) f
-    else if sameEntries es (← rdDict s).entries then entriesFrom s strict es (i + 1) f
+    else if ← sameEntries es (← rdDict s) then entriesFrom s strict es (i + 1) f
     else return (← entryAfter s strict e.k i es.size) + 2
   else return 0
 /-- Calls `f` with the entries of a dict, until it says `false`, as `_PyDict_Next` gives them: `f` may run code that changes the dict, and then what follows
 is read as it is by then. `strict`: a key that comes meanwhile is an error, as it is for `dict_merge`. -/
 @[inline] def allEntries (s : U) (strict : Bool) (f : Entry → M Bool) : M Bool := do
-  match ← entriesFrom s strict (← rdDict s).entries 0 f with
+  match ← entriesFrom s strict (← rdDict s) 0 f with
   | 0 => return true
   | 1 => return false
   | n + 2 => restEntries s strict n f
@@ -1226,9 +1238,9 @@ where
     | _ => return none
   idCmp (isEq : Bool) : M (Option Bool) := do
     if isEq then
-      if a.is b then return some (op == .eq)
+      if (← a.is b) then return some (op == .eq)
       if let .meth s f _ := a then if let .meth t g _ := b then
-        if s.is t then if ← (if f matches .bi .. then pure (f.is g) else recurse " in comparison" (eqv f g)) then return some (op == .eq)
+        if (← s.is t) then if ← (if f matches .bi .. then (f.is g : BaseIO Bool) else recurse " in comparison" (eqv f g)) then return some (op == .eq)
     return none
   flt (x y : Float) : Bool :=
     match op with
@@ -1262,13 +1274,13 @@ partial def dictEq (x y : U) : M Bool := do
   if (← rdDict x).live != (← rdDict y).live then return false
   allEntries x false fun e => do
     let some i ← Dict.findIn y e.h e.k eqv | return false
-    eqv e.v (← rdDict y).entries[i]!.v
+    eqv e.v ((← rdDict y).valAt i.toUSize)
 
 partial def seqCmp (op : CmpOp) (a b : Array Value) : M Bool := do
   if op == .eq || op == .notEq then
     if a.size != b.size then return op == .notEq
     -- each item is the same object: nothing to go down into
-    if sameArr a b then return op == .eq
+    if (← sameArr a b).1 then return op == .eq
     for h : i in [0:a.size] do
       if !(← eqv a[i] b[i]!) then return op == .notEq
     return op == .eq
@@ -1326,8 +1338,8 @@ partial def richcmp (op : CmpOp) (a b : @& Value) : M Value := do
     if let some r ← cmpTry op a b a b n then return r
     if !rfirst then if let some r ← cmpTry op a b b a rn then return r
   match op with
-  | .eq => return .bool (a.is b)
-  | .notEq => return .bool !(a.is b)
+  | .eq => return .bool ((← a.is b))
+  | .notEq => return .bool !((← a.is b))
   | _ => typeError s!"'{(cmpNames op).2.2}' not supported between instances of '{← typeName a}' and '{← typeName b}'"
 
 /-- What the method `name` of `x` answers about `y`; the comparison is `a op b`. The operands are borrowed, here as in all that calls a special
@@ -1354,8 +1366,9 @@ partial def eqv (a b : @& Value) : M Bool := do
   match keyEqFast a b with
   | some r => return r
   | none =>
-    -- a complex number may hold a NaN, which is not equal to itself
-    if (if a matches .complex .. then sameObj a b else a.handle?.isSome && a.is b) then return true
+    if ← a.is b then return true
+    -- two numbers, neither equal to itself
+    if let .float _ := a then if let .float _ := b then return false
     truthy (← richcmp .eq a b)
 
 partial def hashItems (a : @& Array Value) (i : Nat) (acc : UInt64) : M UInt64 := do
@@ -1371,7 +1384,7 @@ partial def hashV (v : @& Value) : M UInt64 := do
   | .int n => return hashInt n
   | .bool b => return if b then 1 else 0
   | .none => return 0xFCA86420
-  | .float f => return if f.isNaN then ofInt (idOf v / 16) else hashFloat f
+  | .float f => if f.isNaN then return ofInt ((← idOf v) / 16) else return hashFloat f
   | .complex a b => let h := hashFloat a + 1000003 * hashFloat b; return if h == 0xFFFFFFFFFFFFFFFF then 0xFFFFFFFFFFFFFFFE else h
   | .bytes b => return hashBytes b
   | .tuple a =>
@@ -1397,7 +1410,7 @@ partial def hashV (v : @& Value) : M UInt64 := do
     hashV (.tuple #[.int n, if n == 0 then .none else .int a, if n ≤ 1 then .none else .int s])
   | .obj .. | .cls _ => match ← lookupMro (← typeOfM v) "__hash__" with
     | some (.bi "__hash__" k r) =>
-      if (← rdFn r).owner.is objectT then if !(v.prim matches .float _) then return ofId v
+      if (isCls (← rdFn r).owner objectT) then if !(v.prim matches .float _) then return ← ofId v
       hashBy (.bi "__hash__" k r)
     | some .none | none => typeError s!"unhashable type: '{← typeName v}'"
     | some f => hashBy f
@@ -1412,7 +1425,7 @@ partial def hashV (v : @& Value) : M UInt64 := do
     let h := hashBytes (← m.bytes)
     (r.ref MView).modify ({ · with hash := some h })
     return h
-  | .dview 1 _ | .dview 5 _ => return v.raw.toUInt64 >>> 4
+  | .dview 1 _ | .dview 5 _ => return (← v.raw).toUInt64 >>> 4
   | .list _ | .dict _ | .set _ | .bytearray _ | .dview .. => typeError s!"unhashable type: '{← typeName v}'"
   | .ellipsis => return 7
   | .notImpl => return 11
@@ -1421,15 +1434,15 @@ partial def hashV (v : @& Value) : M UInt64 := do
   | _ => ident
 where
   /-- By the identity. -/
-  ofId (v : Value) : UInt64 := match v with
-    | .obj _ _ (.owned g _) => if g.block != 0 then g.block.toUInt64 >>> 4 else ofInt (idOf v / 16)
-    | .obj _ d _ => d.addr.toUInt64 >>> 4
-    | .cls r => r.addr.toUInt64 >>> 4
-    | _ => ofInt (idOf v / 16)
+  ofId (v : Value) : BaseIO UInt64 := do match v with
+    | .obj _ _ (.owned g _) => if g.block != 0 then return g.block.toUInt64 >>> 4 else return ofInt ((← idOf v) / 16)
+    | .obj _ d _ => return d.addr.toUInt64 >>> 4
+    | .cls r => return r.addr.toUInt64 >>> 4
+    | _ => return ofInt ((← idOf v) / 16)
   hashBy (f : Value) : M UInt64 := do
     if f matches .bi .. then
-      if let .float x := v.prim then if x.isNaN then return ofInt (idOf v / 16)
-      if ← isObjectFn f "__hash__" then return ofInt (idOf v / 16)
+      if let .float x := v.prim then if x.isNaN then return ofInt ((← idOf v) / 16)
+      if ← isObjectFn f "__hash__" then return ofInt ((← idOf v) / 16)
     match (← call (← match f with | .func _ | .bi _ 1 _ | .bi _ 2 _ => pure f | _ => return ← viaBind f) #[v]).prim with  -- leaves: that is the hash
     | .int n => return ofInt n
     | .bool b => return if b then 1 else 0
@@ -1488,7 +1501,7 @@ def setFindIn (c : Cell PSet) (x : @& Value) : M (Bool × Nat) := lookFor (fun h
   if ← f e then eachOf c f j
 /-- `f` for each entry of a dict from place `i` on, as the dict is at that time (`_PyDict_Next`). -/
 @[specialize] partial def eachEntry (r : U) (f : Entry → M Unit) (i : Nat := 0) : M Unit := do
-  let some e := (← rdDict r).entries[i]? | return
+  let some e := (← rdDict r).at? i | return
   if !(e.k matches .unbound) then f e
   eachEntry r f (i + 1)
 /-
@@ -1521,7 +1534,7 @@ def setJoin (s : PSet) (v : @& Value) : M PSet := do
       let mut s := s.reserve (← rdDict r).live
       let mut i := 0
       repeat do
-        let some e := (← rdDict r).entries[i]? | break
+        let some e := (← rdDict r).at? i | break
         i := i + 1
         if !(e.k matches .unbound) then s ← setAddH s e.h e.k
       return s
@@ -1687,16 +1700,16 @@ def dictGetR (r : U) (k : @& Value) : M (Option Value) := do
     let h := hashStr s
     let d ← rdDict r
     let i := d.findStrU h s
-    if i < Dict.unsure then return some d.entries[i.toNat]!.v else if i == Dict.nowhere then return none else asked h
+    if i < Dict.unsure then return some (d.valAt i) else if i == Dict.nowhere then return none else asked h
   | _ =>
     let h ← hashV k
     let d ← rdDict r
     let i := d.findFast h k
-    if i < Dict.unsure then return some d.entries[i.toNat]!.v else if i == Dict.nowhere then return none else asked h
+    if i < Dict.unsure then return some (d.valAt i) else if i == Dict.nowhere then return none else asked h
 where
   asked (h : UInt64) : M (Option Value) := do
     let some i ← Dict.findIn r h k eqv | return none
-    return some (← rdDict r).entries[i]!.v
+    return some ((← rdDict r).valAt i.toUSize)
 /-- `hashV` of a key to store: the function that stores it has taken its reference. -/
 def hashKey (k : @& Value) : M UInt64 := do
   let k' ← oneMore k
@@ -1704,15 +1717,20 @@ def hashKey (k : @& Value) : M UInt64 := do
   held k'
   return h
 def dictSet (d : Dict) (k v : Value) : M Dict := do
-  do
     let h ← hashKey k
+    if let .str s := k then if ← d.nextIs h s then return d.fill v
     match ← d.find h k eqv with
     | some i => return d.setAt i v
     | none => return d.push h k v
 /-- The dictionary of keyword arguments, under the keys that the caller gave. -/
 def dictOfKw (kw : Kw) : M Dict := do
   if ← anyOwn.get then kw.foldlM (fun d (n, v) => do dictSet d (← argKey n) v) Dict.empty
-  else return kw.foldl (fun d (n, v) => d.setStr n v) Dict.empty
+  else
+    let some (n, _) := kw[0]? | return Dict.empty
+    let h := hashStr n
+    let d ← kw.foldlM (fun d (n, v) => d.putStr (.plain n) v) (← Dict.begin h kw.size)
+    d.finish h kw.size
+    return d
 /-- Set with a known hash, keeping the dict unshared. -/
 def dictSetH (r : U) (h : UInt64) (k v : Value) : M Unit := do
   match ← Dict.findIn r h k eqv with
@@ -1722,11 +1740,35 @@ def dictSetR (r : U) (k v : Value) : M Unit := do
   match k with
   | .obj .. => dictSetH r (← hashKey k) k v
   | _ => dictSetH r (← hashV k) k v
+/-- Put the keys and values of `xs`, from the place `i` on, into a dict. The objects of a class often come with the same names. -/
+partial def dictFill (r : U) (xs : @& Array Value) (i : USize := 0) : M Unit := do
+  let x ← rdDict r
+  if h : i.toNat < xs.size then
+    if x.size == 0 && x.slots.isEmpty && x.guard.isNone && x.fwd.isNone then if let .str s := xs[i] then
+      let h := hashStr s
+      let n := (xs.size - i.toNat) / 2
+      let (d, i) ← names i (← Dict.begin h n)
+      if i + 1 < xs.usize then modDict r fun _ => d; return ← rest i
+      d.finish h n
+      modDict r fun _ => d
+      return
+  rest i
+where
+  -- as long as the keys are texts, nobody sees the dict
+  names (i : USize) (d : Dict) : M (Dict × USize) := do
+    if i + 1 < xs.usize then if let .str s := xs[i.toNat]! then
+      let v := xs[i.toNat + 1]!
+      let h := hashStr s
+      if ← d.nextIs h s then return ← names (i + 2) (d.fill v)
+      return ← names (i + 2) (← dictSet d (.str s) v)
+    return (d, i)
+  rest (i : USize) : M Unit := do
+    if i + 1 < xs.usize then dictSetR r xs[i.toNat]! xs[i.toNat + 1]!; rest (i + 2)
 def dictDel (r : U) (k : @& Value) : M (Option Value) := do
   let h ← hashV k
   match ← Dict.findIn r h k eqv with
   | some i =>
-    let v := (← rdDict r).entries[i]!.v
+    let v := (← rdDict r).valAt i.toUSize
     modDict r (·.eraseAt i)
     return some v
   | none => return none
@@ -1761,7 +1803,7 @@ def withReprGuard (v : Value) (rec_ : String) (x : M String) : M String := do
       throw e
 
 /-- `id()`: an address, or a number derived from the value of immutable objects without one. -/
-def addrText (v : Value) : String := "0x" ++ hexPad (idOf v) 1
+def addrText (v : Value) : BaseIO String := return "0x" ++ hexPad (← idOf v) 1
 /-- The same for what may be a class. -/
 def idText (v : Value) : BaseIO String := return "0x" ++ hexPad (← pyId v) 1
 
@@ -1806,7 +1848,7 @@ partial def reprV (v : @& Value) : M String := do
     let mut out := #[]
     let mut i := 0
     repeat
-      let some e := (← rdDict r).entries[i]? | break
+      let some e := (← rdDict r).at? i | break
       i := i + 1
       memoryLeft
       if !(e.k matches .unbound) then out := out.push s!"{← reprV e.k}: {← reprV e.v}"
@@ -1838,8 +1880,8 @@ partial def reprV (v : @& Value) : M String := do
         | .bi .. => match v.prim with | .list _ | .tuple _ | .dict _ | .set _ | .fset _ => true | _ => false
         | _ => false
       strOf (← if own then call f #[v] else recurse " while getting the repr of an object" (call f #[v]))
-    | none => return s!"<{← qualName (typeOf v)} object at {addrText v}>"
-  | .func r => return s!"<function {(← rdFunc r).qual} at {addrText v}>"
+    | none => return s!"<{← qualName (typeOf v)} object at {← addrText v}>"
+  | .func r => return s!"<function {(← rdFunc r).qual} at {← addrText v}>"
   | .bi n k r => do
     let nf ← rdFn r
     if k == 1 || k == 3 then return s!"<method '{n}' of '{← tpName nf.owner}' objects>"
@@ -1885,7 +1927,7 @@ partial def reprV (v : @& Value) : M String := do
     let own ← if s matches .cls _ then isSubclassRaw s c else pure false
     let t ← if own then pure s else typeOfM s
     return s!"<super: {cr}, <{← tpName t} object>>"
-  | .mview r => return s!"<{if (← (r.ref MView).get).released then "released memory" else "memory"} at {addrText v}>"
+  | .mview r => return s!"<{if (← (r.ref MView).get).released then "released memory" else "memory"} at {← addrText v}>"
   | .iter "count" _ | .iter "repeat" _ => match ← special v "__repr__" with
     | some f => strOf (← call f #[v])
     | none => return "<iterator>"
@@ -1893,7 +1935,7 @@ partial def reprV (v : @& Value) : M String := do
   | .desc m r => do
     let d ← (r.ref DescData).get
     return s!"<{if m then "member" else "attribute"} '{d.name}' of '{← tpName d.owner}' objects>"
-  | _ => return s!"<{← typeName v} object at {addrText v}>"
+  | _ => return s!"<{← typeName v} object at {← addrText v}>"
 where
   methodText (s f : Value) : M String := do
     let q ← match ← getattr? f "__qualname__" with | some (.str q) => pure q | _ => match ← getattr? f "__name__" with | some (.str q) => pure q | _ => pure "?"
@@ -2073,19 +2115,22 @@ def isAsciiS (s : String) : Bool := s.length == s.utf8ByteSize
 /-- The last few long texts for which something was made, the newest first. The newest is always kept, the others only when they are not large. -/
 def recentPut {α : Type} (l : Array (String × α)) (s : String) (a : α) : Array (String × α) :=
   #[(s, a)] ++ (l.filter fun (t, _) => t.utf8ByteSize ≤ 0x100000).extract 0 3
+/-- A text and its `charPlaces`, which the type says. -/
+abbrev TextPlaces := { e : String × ByteArray // e.2 = charPlaces e.1 }
 /-- Texts that are not ASCII, with their `charPlaces`. A cache: programs cannot see it, but by the time.
-Invariant: in each entry `(s, p)`, `p = charPlaces s`. It is made so (`placesOf`, the only writer), and stays so: `s` is a value of Lean, and the entry has a reference to it, so
-that nothing changes it in place (what does asks first whether it is alone) and its address is not given to another text. An entry is used for `t` only when `sameStr s t`, which proves `s = t`.
-It ends when `recentPut` lets it go. -/
-initialize textPlaces : Cell (Array (String × ByteArray)) ← mkCell #[]
+Invariant: in each entry `(s, p)`, `p = charPlaces s`: no other can be written. It stays so in memory too: `s` is a value of Lean, and the entry has a reference to it, so
+that nothing changes it in place (what does asks first whether it is alone) and its address is not given to another text. An entry is used for `t` only when `sameStr s t` says yes, which proves `s = t`.
+It ends when `placesOf`, the only writer, lets it go (as `recentPut` does). -/
+initialize textPlaces : Cell (Array TextPlaces) ← mkCell #[]
 /-- Which texts were asked for a place in their middle: their address and size. Nothing is true of a mark, whose text may be gone: it only decides whether a table is made now, never what is answered. -/
 initialize placesAsked : Cell (Array USize) ← mkCell (.replicate 16 0)
 @[extern c inline "((size_t)#1 ^ lean_string_size(#1) << 48)"] private opaque textMark (s : @& String) : USize
 /-- The table of a text that is asked for the second time: the first time is a walk, and does not keep the text. -/
-@[noinline] private def placesOf (s : String) : BaseIO (Option ByteArray) := do
+@[noinline] private def placesOf (s : String) : BaseIO (Option { p : ByteArray // p = charPlaces s }) := do
   let l ← textPlaces.get
-  if h : 0 < l.size then if sameStr s l[0].1 then return some l[0].2
-  if let some (_, p) := l.find? fun (t, _) => sameStr s t then return some p
+  for t in l do
+    let r ← sameStr s t.1.1
+    if e : r.1 = true then return some ⟨t.1.2, by rw [t.2, ← r.2 e]⟩
   let k := textMark s
   let h := ((k >>> 4) ^^^ (k >>> 12)).toNat % 16
   if (← placesAsked.get)[h]! != k then
@@ -2094,36 +2139,67 @@ initialize placesAsked : Cell (Array USize) ← mkCell (.replicate 16 0)
   -- no table when memory is short; nothing is said of it, since the walk does without
   if s.length > 0x400000 then if (← keepAside 10) != 0 || !(← hasRoom (s.length / 4 + 64).toUSize) then return none
   let p := charPlaces s
-  textPlaces.modify (recentPut · s p)
-  return some p
+  textPlaces.modify fun l => #[⟨(s, p), rfl⟩] ++ (l.filter fun t => t.1.1.utf8ByteSize ≤ 0x100000).extract 0 3
+  return some ⟨p, rfl⟩
+/-- The offset of the character `i` of `s`, or of its end. -/
+abbrev Offset (s : String) (i : Nat) := { a : USize // Ref.Fits s → Ref.IsOffset s (min i s.length) a }
 /-- Offset of the character `i` in a text that is not ASCII, or its end. -/
-@[noinline] private def placeOf (s : String) (i : Nat) : BaseIO USize := do
-  let n := s.length
+@[noinline] private def placeOf (s : String) (i : Nat) : BaseIO (Offset s i) := do
   let z := s.utf8ByteSize.toUSize
-  if i ≥ n then return z
-  if i ≤ 128 then return charsForth s 0 i.toUSize
-  if n - i ≤ 128 then return charsBack s z (n - i).toUSize
+  if h : i ≥ s.length then return ⟨z, fun f => by rw [Nat.min_eq_right h]; exact Ref.isOffset_end f⟩ else
+  if i ≤ 128 then return ⟨charsForth s 0 i.toUSize, forth h⟩
+  if s.length - i ≤ 128 then return ⟨charsBack s z (s.length - i).toUSize, back h⟩
   match ← placesOf s with
-  | some p => return placeIn s p i.toUSize
-  | none => return if i ≤ n / 2 then charsForth s 0 i.toUSize else charsBack s z (n - i).toUSize
+  | some p => return ⟨placeIn s p.1 i.toUSize, fun f => by
+    have a := size f (Nat.le_of_not_ge h)
+    have b := placeIn_eq (i := i.toUSize) f (by omega)
+    have e : min i s.length = i := by omega
+    rw [← p.2, a] at b; rw [e]; exact b⟩
+  | none => return if i ≤ s.length / 2 then ⟨charsForth s 0 i.toUSize, forth h⟩ else ⟨charsBack s z (s.length - i).toUSize, back h⟩
+where
+  size {s : String} {n : Nat} (f : Ref.Fits s) (h : n ≤ s.length) : n.toUSize.toNat = n :=
+    Ref.toNat_toUSize (Nat.lt_of_le_of_lt (Nat.le_trans h (Ref.length_le s)) f.lt)
+  forth {s : String} {i : Nat} (h : ¬ i ≥ s.length) (f : Ref.Fits s) : Ref.IsOffset s (min i s.length) (charsForth s 0 i.toUSize) := by
+    have b := charsForth_eq (n := i.toUSize) f (Ref.isOffset_zero s)
+    rwa [size f (Nat.le_of_not_ge h), Nat.zero_add] at b
+  back {s : String} {i : Nat} (h : ¬ i ≥ s.length) (f : Ref.Fits s) :
+      Ref.IsOffset s (min i s.length) (charsBack s s.utf8ByteSize.toUSize (s.length - i).toUSize) := by
+    have b := charsBack_eq (n := (s.length - i).toUSize) f (Ref.isOffset_end f)
+    rw [size f (by omega)] at b
+    have e : s.length - (s.length - i) = min i s.length := by omega
+    rwa [e] at b
 /-- Offset of the character `i`, or the end of the text. -/
-@[inline] def offsetOf (s : String) (i : Nat) : BaseIO USize := do
-  if isAsciiS s then return (min i s.length).toUSize else placeOf s i
+@[inline] def offsetOf (s : String) (i : Nat) : BaseIO (Offset s i) := do
+  if h : isAsciiS s = true then return ⟨(min i s.length).toUSize, fun f => Ref.isOffset_ascii f (by simpa [isAsciiS] using h) (by omega)⟩ else placeOf s i
 /-- Offset of the character `n` further than `i`, which is at the offset `a`. -/
-def offsetPast (s : String) (i : Nat) (a : USize) (n : Nat) : BaseIO USize := do
-  if isAsciiS s then return (min (i + n) s.length).toUSize
-  if n ≤ 256 then return charsForth s a n.toUSize else placeOf s (i + n)
+def offsetPast (s : String) (i : Nat) (a : Offset s i) (n : Nat) : BaseIO (Offset s (i + n)) := do
+  if h : isAsciiS s = true then return ⟨(min (i + n) s.length).toUSize, fun f => Ref.isOffset_ascii f (by simpa [isAsciiS] using h) (by omega)⟩ else
+  if h : n ≤ 256 then return ⟨charsForth s a.1 n.toUSize, fun f => by
+    have b := charsForth_eq (n := n.toUSize) f (a.2 f)
+    rw [Ref.toNat_toUSize (by rcases USize.size_eq with q | q <;> omega)] at b
+    have e : min (min i s.length + n) s.length = min (i + n) s.length := by omega
+    rwa [e] at b⟩
+  else placeOf s (i + n)
 
-def strAt (s : String) (i : Nat) : BaseIO Char := return String.Pos.Raw.get s ⟨(← offsetOf s i).toNat⟩
+def strAt (s : String) (i : Nat) : BaseIO Char := return String.Pos.Raw.get s ⟨(← offsetOf s i).1.toNat⟩
 
 /-- The characters from `lo` to `hi`, both at most the length. -/
-def strPart (s : String) (lo hi : Nat) : BaseIO String := do
-  if lo ≥ hi then return ""
+def strCut (s : String) (lo hi : Nat) : BaseIO { r : String // Ref.Fits s → hi ≤ s.length → r = Ref.part s lo hi } := do
+  if h : lo ≥ hi then return ⟨"", fun _ _ => by rw [Ref.part, List.drop_of_length_le (by rw [List.length_take]; omega)]⟩ else
   let a ← offsetOf s lo
-  return textCut s a (← offsetPast s lo a (hi - lo)) (hi - lo).toUSize
+  let b ← offsetPast s lo a (hi - lo)
+  return ⟨textCut s a.1 b.1 (hi - lo).toUSize, fun f l => by
+    have x := a.2 f; have y := b.2 f
+    have ex : min lo s.length = lo := by omega
+    have ey : min (lo + (hi - lo)) s.length = hi := by omega
+    generalize a.1 = a at *; generalize b.1 = b at *
+    rw [ex] at x; rw [ey] at y
+    exact textCut_eq x y (by omega) (Ref.toNat_toUSize (by have := Ref.length_le s; have := f.lt; omega))⟩
+@[inline] def strPart (s : String) (lo hi : Nat) : BaseIO String := return (← strCut s lo hi).1
 def strSlice (s : String) (sp : Int × Int × Nat) : BaseIO String := do
   let (st, step, n) := sp
   if n == 0 then return ""
+  if step == 1 && n == s.length then return s
   if step == 1 then return ← strPart s st.toNat (st.toNat + n)
   -- only what lies between the first and the last one
   let last := st + step * (n - 1 : Nat)
@@ -2149,7 +2225,7 @@ def needIdx (v : @& Value) (what : String) : M Int := do
       return n
     | none =>
       let t ← typeName v
-      typeError (what ++ " indices must be integers" ++ (if what == "string" then s!", not '{t}'" else if what == "range" then s!", not {t}" else s!" or slices, not {t}"))
+      typeError (what ++ " indices must be integers" ++ (if what == "string" then s!", not '{t}'" else s!" or slices, not {t}"))
 
 /-- `cls[item]` for classes without `__class_getitem__`. -/
 initialize aliasHook : Cell (Value → Value → M Value) ← mkCell fun a _ => pure a
@@ -2458,8 +2534,8 @@ where
 /-- One link of a comparison chain. -/
 def compareOp (op : CmpOp) (a b : @& Value) : M Value := do
   match op with
-  | .is_ => return .bool (a.is b)
-  | .isNot => return .bool !(a.is b)
+  | .is_ => return .bool ((← a.is b))
+  | .isNot => return .bool !((← a.is b))
   | .in_ => return .bool (← contains b a)
   | .notIn => return .bool !(← contains b a)
   | _ => match a, b with
@@ -2475,7 +2551,7 @@ def basesOf? (v : Value) : M (Option (Array Value)) := do
   match ← tryAttr v "__bases__" with | some (.tuple bs) => return some bs | _ => return none
 /-- Search among objects that describe classes through `__bases__`. -/
 partial def abstractSub (a c : Value) : M Bool := do
-  if a.is c then return true
+  if (← a.is c) then return true
   match ← basesOf? a with
   | some #[b] => abstractSub b c
   | some bs => if bs.isEmpty then return false else recurse " in __issubclass__" (bs.anyM (abstractSub · c))
@@ -2489,6 +2565,9 @@ def plainSubclass (a c : Value) : M Bool := do
     if (← basesOf? c).isNone then typeError "issubclass() arg 2 must be a class, a tuple of classes, or a union"
     abstractSub a c
 
+/-- `_Py_union_args`: the classes of `X | Y` (set by `Lib/Generic.lean`). -/
+initialize unionArgs : Cell (Value → M (Option (Array Value))) ← mkCell fun _ => pure none
+
 /-- The answer of the special method `f` of `c`, which CPython calls as a bound method: `c` is borrowed, so that the caller's reference counts too. -/
 private def bound (f : Value) (c x : @& Value) : M Bool := do truthy (← call f #[c, x])
 
@@ -2499,7 +2578,11 @@ partial def isSubclass (a c : Value) : M Bool := do
   | _ =>
     match ← special c "__subclasscheck__" with
     | some f => bound f c a
-    | none => plainSubclass a c
+    | none =>
+      if let some cs ← (← unionArgs.get) c then
+        if !(a matches .cls _) then typeError "issubclass() arg 1 must be a class"
+        return ← cs.anyM (isSubclass a)
+      plainSubclass a c
 
 def instByClass (v c : Value) : M Bool := do
   let t ← typeOfM v
@@ -2529,6 +2612,8 @@ partial def isInstance (v c : Value) : M Bool := do
   | _ => match ← special c "__instancecheck__" with
     | some f => bound f c v
     | none => do
+      if let some cs ← (← unionArgs.get) c then
+        return ← cs.anyM (isInstance v)
       if (← basesOf? c).isNone then typeError "isinstance() arg 2 must be a type, a tuple of types, or a union"
       match ← tryAttr v "__class__" with | some k => abstractSub k c | none => return false
 

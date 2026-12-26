@@ -208,11 +208,11 @@ where
   whole (s : Value) (r : Run) : Value := if s matches .str _ | .bytes _ then s else r.slice 0 r.endpos
 
 def initSre : BaseIO Unit := do
-  regStatic templateT "__new__" fun _ _ => typeError "cannot create '_sre.SRE_Template' instances"
+  regNoNew [templateT]
   let t := patternT
-  regStatic t "__new__" fun _ _ => typeError "cannot create 're.Pattern' instances"
-  regStatic scannerT "__new__" fun _ _ => typeError "cannot create '_sre.SRE_Scanner' instances"
-  regStatic matchT "__new__" fun _ _ => typeError "cannot create 're.Match' instances"
+  regNoNew [t]
+  regNoNew [scannerT]
+  regNoNew [matchT]
   let one (n : String) (f : Run → Sre.Hit) : BaseIO Unit := regS t n "string, pos=, endpos=" fun v a => do
     let r ← startRun v a[0]! (← match a[1]! with | .unbound => pure 0 | x => ssize x) (← match a[2]! with | .unbound => pure 0x7FFFFFFFFFFFFFFF | x => ssize x)
     match f r with
@@ -273,8 +273,8 @@ def initSre : BaseIO Unit := do
   let same (a b : Value) : M Bool := do
     let x ← rdPat a; let y ← rdPat b
     return x.flags == y.flags && x.bytes == y.bytes && x.groups == y.groups && x.code == y.code && (← eqv x.pattern y.pattern)  -- read anyway: patterns are texts
-  regS t "__eq__" "other, /" fun v a => do if !isCls (typeOf a[0]!) patternT then return .notImpl else return .bool (v.is a[0]! || (← same v a[0]!))
-  regS t "__ne__" "other, /" fun v a => do if !isCls (typeOf a[0]!) patternT then return .notImpl else return .bool !(v.is a[0]! || (← same v a[0]!))
+  regS t "__eq__" "other, /" fun v a => do if !isCls (typeOf a[0]!) patternT then return .notImpl else return .bool ((← v.is a[0]!) || (← same v a[0]!))
+  regS t "__ne__" "other, /" fun v a => do if !isCls (typeOf a[0]!) patternT then return .notImpl else return .bool !((← v.is a[0]!) || (← same v a[0]!))
   regS t "__hash__" "" fun v _ => do
     let p ← rdPat v
     return .int ((← hashV p.pattern) ^^^ hash p.code ^^^ hash p.flags).toInt64.toInt

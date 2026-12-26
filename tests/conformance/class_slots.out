@@ -1,0 +1,170 @@
+_asyncio Task __await__ __init__ __iter__ __module__ __new__ __repr__ result
+_asyncio Future __await__ __init__ __iter__ __module__ __new__ __repr__ result
+array array __ge__ __getattribute__ __iter__ __lt__ __module__ __ne__ __new__ __reduce_ex__ __repr__ __sizeof__
+_ctypes CFuncPtr __new__ __repr__
+builtins ExceptionGroup __module__ __weakref__
+builtins coroutine_wrapper __iter__
+builtins async_generator_asend __await__ __iter__
+builtins async_generator_athrow __await__ __iter__
+builtins method __ge__ __getattribute__ __lt__ __ne__ __new__ __reduce__ __repr__
+_io BufferedWriter __init__ __module__ __reduce__ __reduce_ex__ __repr__ __sizeof__ _finalizing writable
+_io BufferedReader __init__ __module__ __reduce__ __reduce_ex__ __repr__ __sizeof__ _finalizing readable read
+_io BufferedRWPair __init__ __module__ readable writable read
+_io BufferedRandom __init__ __module__ __reduce__ __reduce_ex__ __repr__ __sizeof__ _finalizing readable writable read
+_io FileIO __init__ __module__ __new__ __reduce__ __reduce_ex__ __repr__ _finalizing readable writable read
+_io TextIOWrapper __init__ __module__ __reduce__ __reduce_ex__ __repr__ _finalizing readable writable read
+_io BytesIO __init__ __iter__ __module__ __new__ __setstate__ __sizeof__ readable writable read
+decimal Context __delattr__ __getattribute__ __init__ __module__ __new__ __reduce__ __repr__ __setattr__
+types UnionType __ge__ __getattribute__ __lt__ __ne__ __repr__
+types GenericAlias __ge__ __getattribute__ __instancecheck__ __iter__ __lt__ __ne__ __new__ __reduce__ __repr__ __subclasscheck__
+builtins odict_items __iter__
+builtins odict_keys __iter__
+builtins odict_values __iter__
+builtins bytes __ge__ __getattribute__ __iter__ __lt__ __ne__ __new__ __repr__
+builtins tuple __ge__ __getattribute__ __iter__ __lt__ __ne__ __new__ __repr__
+builtins memoryview __ge__ __getattribute__ __iter__ __lt__ __ne__ __new__ __repr__
+mmap mmap __getattribute__ __module__ __new__ __repr__ read
+collections _deque_iterator __getattribute__ __iter__ __length_hint__ __module__ __new__ __reduce__
+collections _deque_reverse_iterator __getattribute__ __iter__ __length_hint__ __module__ __new__ __reduce__
+_struct unpack_iterator __getattribute__ __iter__ __length_hint__ __module__
+builtins memory_iterator __iter__
+posix ScandirIterator __iter__ __module__
+builtins classmethod_descriptor __get__ __repr__
+_hashlib HASHXOF __module__ digest_size
+sqlite3 PrepareProtocol __init__ __module__
+sqlite3 Row __ge__ __iter__ __lt__ __module__ __ne__ __new__
+sqlite3 Error __module__ __weakref__
+sqlite3 DataError __module__
+ssl SSLError __module__
+ssl SSLZeroReturnError __module__ __weakref__
+_csv Error __module__
+_struct Struct __delattr__ __getattribute__ __init__ __module__ __new__ __setattr__ __sizeof__
+functools partial __delattr__ __dict__ __getattribute__ __module__ __new__ __reduce__ __repr__ __setattr__ __setstate__
+operator itemgetter __getattribute__ __module__ __new__ __reduce__ __repr__
+itertools chain __getattribute__ __iter__ __module__ __new__ __reduce__ __setstate__
+ast AST __delattr__ __dict__ __getattribute__ __init__ __module__ __new__ __reduce__ __setattr__
+ast expr __module__ __weakref__
+ast Name __module__
+ast arg __module__ __weakref__
+re Pattern __ge__ __lt__ __module__ __ne__ __repr__ flags
+zoneinfo ZoneInfo __getattribute__ __module__ __new__ __reduce__ __repr__
+sys flags __reduce__ __repr__
+typing ParamSpecArgs __ge__ __lt__ __module__ __ne__ __new__ __repr__
+types SimpleNamespace __dict__ __ge__ __init__ __lt__ __ne__ __new__ __reduce__ __repr__
+io UnsupportedOperation __module__ __weakref__
+ctypes ArgumentError __module__ __weakref__
+None <slot wrapper '__iter__' of '_asyncio.Task' objects> None <attribute '_state' of '_asyncio.Task' objects>
+<slot wrapper '__getattribute__' of 'functools.partial' objects> None None None
+<slot wrapper '__getattribute__' of 'ast.AST' objects> None None None
+None None <slot wrapper '__ge__' of 're.Pattern' objects> None
+builtins builtins builtins
+none sys False
+int | str -> True
+int | str -> True
+int | str -> False
+int | str -> True
+int | str -> TypeError issubclass() arg 1 must be a class
+int | str -> True
+int | str -> False
+int | str -> AttributeError 'types.UnionType' object has no attribute '__subclasscheck__'
+int | None -> True
+int | None -> False
+int | None -> True
+int | None -> True
+int | None -> TypeError issubclass() arg 1 must be a class
+int | None -> True
+int | None -> False
+int | None -> AttributeError 'types.UnionType' object has no attribute '__subclasscheck__'
+int | list[int] -> True
+int | list[int] -> TypeError isinstance() argument 2 cannot be a parameterized generic
+int | list[int] -> TypeError isinstance() argument 2 cannot be a parameterized generic
+int | list[int] -> True
+int | list[int] -> TypeError issubclass() arg 1 must be a class
+int | list[int] -> True
+int | list[int] -> False
+int | list[int] -> AttributeError 'types.UnionType' object has no attribute '__subclasscheck__'
+meta -> (True, False, True)
+coroutine_wrapper -> TypeError cannot pickle 'coroutine_wrapper' object
+coroutine_wrapper -> TypeError cannot pickle 'coroutine_wrapper' object
+coroutine_wrapper -> TypeError cannot pickle 'coroutine_wrapper' object
+coroutine_wrapper -> TypeError cannot pickle 'coroutine_wrapper' object
+coroutine_wrapper -> False
+async_generator_asend -> TypeError cannot pickle 'async_generator_asend' object
+async_generator_asend -> TypeError cannot pickle 'async_generator_asend' object
+async_generator_asend -> TypeError cannot pickle 'async_generator_asend' object
+async_generator_asend -> TypeError cannot pickle 'async_generator_asend' object
+async_generator_asend -> False
+memory_iterator -> TypeError cannot pickle 'memory_iterator' object
+memory_iterator -> TypeError cannot pickle 'memory_iterator' object
+memory_iterator -> TypeError cannot pickle 'memory_iterator' object
+memory_iterator -> TypeError cannot pickle 'memory_iterator' object
+memory_iterator -> False
+ScandirIterator -> (<function _reconstructor at 0x>, (<class 'posix.ScandirIterator'>, <class 'object'>, None))
+ScandirIterator -> TypeError cannot pickle 'posix.ScandirIterator' object
+ScandirIterator -> (<function _reconstructor at 0x>, (<class 'posix.ScandirIterator'>, <class 'object'>, None))
+ScandirIterator -> TypeError cannot pickle 'posix.ScandirIterator' object
+ScandirIterator -> False
+unpack_iterator -> (<function _reconstructor at 0x>, (<class '_struct.unpack_iterator'>, <class 'object'>, None))
+unpack_iterator -> TypeError cannot pickle '_struct.unpack_iterator' object
+unpack_iterator -> (<function _reconstructor at 0x>, (<class '_struct.unpack_iterator'>, <class 'object'>, None))
+unpack_iterator -> TypeError cannot pickle '_struct.unpack_iterator' object
+unpack_iterator -> False
+classmethod_descriptor -> TypeError cannot pickle 'classmethod_descriptor' object
+classmethod_descriptor -> TypeError cannot pickle 'classmethod_descriptor' object
+classmethod_descriptor -> TypeError cannot pickle 'classmethod_descriptor' object
+classmethod_descriptor -> TypeError cannot pickle 'classmethod_descriptor' object
+classmethod_descriptor -> False
+BufferedRWPair -> (<function _reconstructor at 0x>, (<class '_io.BufferedRWPair'>, <class 'object'>, None))
+BufferedRWPair -> TypeError cannot pickle '_io.BufferedRWPair' object
+BufferedRWPair -> (<function _reconstructor at 0x>, (<class '_io.BufferedRWPair'>, <class 'object'>, None))
+BufferedRWPair -> TypeError cannot pickle '_io.BufferedRWPair' object
+BufferedRWPair -> False
+memoryview -> TypeError cannot pickle 'memoryview' object
+memoryview -> TypeError cannot pickle memoryview objects
+memoryview -> TypeError cannot pickle 'memoryview' object
+memoryview -> TypeError cannot pickle memoryview objects
+memoryview -> False
+async_generator -> TypeError cannot pickle 'async_generator' object
+async_generator -> TypeError cannot pickle 'async_generator' object
+async_generator -> TypeError cannot pickle 'async_generator' object
+async_generator -> TypeError cannot pickle 'async_generator' object
+async_generator -> False
+bytes 33 33 33
+bytes 36 36 36
+tuple 24 40 24
+tuple 40 56 40
+memoryview 168 184 168
+mmap 80 96 80
+array -> TypeError object.__init__() takes exactly one argument (the instance to initialize)
+array -> A('i', [1])
+array -> A('i', [1])
+array -> None
+ctx -> ('SignalDict', True, 28)
+ctx -> AttributeError type object 'decimal.Context' has no attribute 'flags'
+ctx -> KeyError 'invalid signal dict'
+ctx -> TypeError argument must be a signal dict
+ctx -> AttributeError 'decimal.Context' object has no attribute 'nothing'
+ctx -> None
+ctx -> 5
+ctx -> AttributeError context attributes cannot be deleted
+ctx -> AttributeError context attributes cannot be deleted
+ctx -> AttributeError 'decimal.Context' object has no attribute 'nothing'
+ctx -> (3, 1, False)
+False {} <member '_finalizing' of '_io.TextIOWrapper' objects>
+fin -> TypeError attribute value type must be bool
+fin -> TypeError can't delete numeric/char attribute
+fin -> None
+True
+fin -> None
+w -> UnsupportedOperation read
+w -> False
+r -> False
+AST -> TypeError cannot create weak reference to 'ast.AST' object
+expr -> True
+Name -> True
+N -> True
+True 0 True
+False False PENDING
+7 7 7
+task -> TypeError descriptor 'done' for '_asyncio.Task' objects doesn't apply to a '_asyncio.Future' object
+iter -> []

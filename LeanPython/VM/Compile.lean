@@ -60,7 +60,7 @@ structure St where
   codeNo : Nat := 0
   /-- `_co_code_adaptive` or an argument `adaptive=` was met. -/
   adaptive : Bool := false
-  /-- The tuples and the bytes among the constants of the module, by `shapeHash`: equal ones are one object. -/
+  /-- The constants of the module, by `shapeHash`: equal ones are one object. -/
   tuples : Std.HashMap UInt64 (List Value) := {}
 
 structure Env where
@@ -76,8 +76,8 @@ structure Env where
   origin : Option Origin := none
   /-- Keep the code objects in `St.codes`. -/
   collect : Bool := false
-  /-- See `Options.given`. -/
-  given : Array (Constant × Value) := #[]
+  /-- See `Options.given`; by `shapeHash`, the first ones first. -/
+  given : Std.HashMap UInt64 (List (Constant × Value)) := {}
 
 abbrev CM := ReaderT Env (EIO Err)
 
@@ -144,11 +144,14 @@ partial def sameShape : Value → Value → Bool
   | .none, .none | .ellipsis, .ellipsis => true
   | .tuple a, .tuple b => a.size == b.size && (Array.range a.size).all fun i => sameShape a[i]! b[i]!
   | _, _ => false
-/-- The tuple or the bytes of the module that equal this constant, the same for the items of a tuple. -/
+/-- The constant of the module that equals this one, as `merge_const_one` gives it, the same for the items of a tuple. -/
 partial def shared (v : Value) : CM Value := do
   let v ← match v with
     | .tuple xs => if xs.isEmpty then return v else pure (Value.tuple (← xs.mapM shared))
     | .bytes b => if b.size ≤ 1 then return v else pure v
+    | .str s => if nameChars s then return .str (interned s) else pure v
+    | .int n => if oneInt n then return v else pure v
+    | .float _ | .complex .. => pure v
     | _ => return v
   let h := shapeHash v
   let l := (← getSt).tuples.getD h []
@@ -590,10 +593,16 @@ partial def display (es : List Expr) (whole : Sp) : CM (Array E) := do
   if xs.all isConstE then discard <| constE (.tuple (xs.map constOf))
   return xs
 
+/-- The object that the tree of a program has for this constant. -/
+partial def givenAs (c : Constant) : CM (Option Value) := do
+  let g := (← read).given
+  if g.isEmpty then return none
+  return ((g.getD (shapeHash (constV c)) []).find? (·.1.same c)).map (·.2)
+
 /-- A constant with frozen sets, built once per evaluation: such constants only come from hand-made trees. -/
 partial def deepConst (c : Constant) : CM E := do
   let rec sets : Constant → Bool | .frozenset _ => true | .tuple cs => cs.any sets | _ => false
-  if let some (_, v) := (← read).given.find? (·.1.same c) then return ← constE v true
+  if let some v ← givenAs c then return ← constE v true
   match c with
   | .frozenset cs => return .call 0 (← constE fsetT) #[.tuple (← cs.toArray.mapM deepConst)]
   | .tuple cs => if sets c then return .tuple (← cs.toArray.mapM deepConst) else constE (constV c)
@@ -605,8 +614,9 @@ partial def expr1 (e : Expr) : CM E := do
   match e with
   | .name n p => loadName n p
   | .constant c _ => match c with
-    | .frozenset _ | .tuple _ => deepConst c
-    | c => constE (constV c)
+    | .none_ | .true_ | .false_ | .ellipsis => constE (constV c)
+    | .string .. | .int _ => constE ((← givenAs c).getD (constV c))
+    | c => deepConst c
   | .binOp a op b p => do
     let x ← expr a
     let y ← expr b
@@ -862,20 +872,21 @@ partial def funcE (ste : Nat) (name : String) (ps : Arguments) (body : List Stmt
   return .fn code ds ks ann
 
 /-- Annotations of a function, in the current scope. -/
-partial def annsE (ps : Arguments) (returns : Option Expr) (pre : List Expr) : CM (Option E) := do
+partial def annsE (ps : Arguments) (returns : Option Expr) (pre : List Expr) (p : Sp) : CM (Option E) := do
   let order := ps.posOnlyArgs ++ ps.args ++ ps.varArg.toList ++ ps.kwOnlyArgs ++ ps.kwArg.toList
   let names ← (order.filter (·.annotation.isSome)).mapM fun a => mangle a.name
   let names := names ++ (if returns.isSome then ["return"] else [])
   if names.isEmpty then return none
-  let items ← (names.zip pre).toArray.mapM fun (n, x) => return (n, ← annE x)
+  let items ← (names.zip pre).toArray.mapM fun (n, x) => return (n, ← annE x p)
   return some (.annDict items)
 partial def annsOf (ps : Arguments) (returns : Option Expr) : List Expr :=
   (ps.posOnlyArgs ++ ps.args ++ ps.varArg.toList ++ ps.kwOnlyArgs ++ ps.kwArg.toList).filterMap (·.annotation) ++ returns.toList
 
-partial def annE (x : Expr) : CM E := do
+/-- `p`: the place of the function, where CPython puts an error in unpacking `*args: *b`. -/
+partial def annE (x : Expr) (p : Sp) : CM E := do
   if (← read).future.annotations then return ← constE (.str (Unparse.expr x))
   match x with
-  | .starred y p => return .sub (pk p) (.tuple #[.star (pk p) (← expr y)]) (.const (.int 0))
+  | .starred y _ => return .star (pk p) (← expr y)
   | x => expr x
 
 -- ------------------------------------------------------------
@@ -1265,8 +1276,8 @@ partial def asyncWith (is_ : List WithItem) (body : CM Unit) (p : Sp) : CM Unit 
 /-- Store an annotation in `__annotations__`. -/
 partial def annotate (n : String) (a : Expr) (p : Sp) : CM Unit := do
   let e ← match a with
-    | .starred .. => annE a
-    | a => if (← read).future.annotations then annE a else hexpr a
+    | .starred .. => annE a p
+    | a => if (← read).future.annotations then annE a p else hexpr a
   let ns ← loadName "__annotations__" p
   emit (.assign #[.sub (pk p) ns (.const (.str (← mangle n)))] e)
 
@@ -1500,12 +1511,12 @@ partial def funcDef (f : FunctionDef) (isAsync : Bool) : CM Unit := do
         let mut i := np
         for k in ks do
           if k.isSome then ks' := ks'.push (some (E.loc i "" 0)); i := i + 1 else ks' := ks'.push none
-        let ann ← annsE ps f.returns anns
+        let ann ← annsE ps f.returns anns p
         let s ← kid .func 0 p
         let fe ← funcE s f.name ps (.inl f.body) isAsync p line ds ks' ann
         return .intr (pk p) .setParams #[fe, ts]
     else
-      let ann ← annsE ps f.returns anns
+      let ann ← annsE ps f.returns anns p
       let s ← kid .func 0 p
       funcE s f.name ps (.inl f.body) isAsync p line ds ks ann
 
@@ -1632,9 +1643,9 @@ partial def pat (q : MatchPattern) (last : Bool := true) : CM (P × List String)
     checkComplex e
     let e' ← expr e
     match e, e' with
-    | .attribute .., _ | _, .const _ => return (.val e', [])
+    | .attribute .., _ | _, .const _ => return (.val (pk p) e', [])
     | _, _ => err "patterns may only match literals and attribute lookups" p
-  | .matchSingleton c _ => return (.val (.const (constV c)), [])
+  | .matchSingleton c p => return (.val (pk p) (.const (constV c)), [])
   | .matchAs none none p =>
     if !last then err "wildcard makes remaining patterns unreachable" p
     return (.wild, [])
@@ -1663,7 +1674,7 @@ partial def pat (q : MatchPattern) (last : Bool := true) : CM (P × List String)
   | .matchSequence ps p =>
     if (ps.filter fun x => match x with | .matchStar .. => true | _ => false).length > 1 then err "multiple starred names in sequence pattern" p
     let (out, b) ← many ps []
-    return (.seq out, b)
+    return (.seq (pk p) out, b)
   | .matchStar n p => match n with
     | some n => let (t, b) ← store n p []; return (.star (some t), b)
     | none => return (.star none, [])
@@ -1676,7 +1687,7 @@ partial def pat (q : MatchPattern) (last : Bool := true) : CM (P × List String)
     let c ← expr c
     let (a, b) ← many ps []
     let (k, b) ← many kps b
-    return (.cls c a ns.toArray k, b)
+    return (.cls (pk p) c a ns.toArray k, b)
   | .matchMapping ks ps r p =>
     let mut keys := #[]
     let mut seen := PSet.empty
@@ -1696,8 +1707,8 @@ partial def pat (q : MatchPattern) (last : Bool := true) : CM (P × List String)
       keys := keys.push e
     let (out, b) ← many ps []
     match r with
-    | some n => let (t, b) ← store n p b; return (.map keys out (some t), b)
-    | none => return (.map keys out none, b)
+    | some n => let (t, b) ← store n p b; return (.map (pk p) keys out (some t), b)
+    | none => return (.map (pk p) keys out none, b)
 
 end
 
@@ -1730,7 +1741,7 @@ def program (body : List Stmt ⊕ Expr) (o : Options) : EIO Err (Code × Array (
   let ss := match body with | .inl ss => ss | .inr e => [.expr e e.p]
   let table ← Symtab.build ss fut.annotations (← stackRoom 256)
   if let some r := o.table then r.set (some table)
-  let env : Env := { table, file := o.file, future := fut, st := ← mkCell {}, optimize := o.optimize, interactive := o.interactive, topAwait := o.topAwait, origin := o.origin, given := o.given, collect := o.codes.isSome }
+  let env : Env := { table, file := o.file, future := fut, st := ← mkCell {}, optimize := o.optimize, interactive := o.interactive, topAwait := o.topAwait, origin := o.origin, given := o.given.foldr (fun (c, v) m => let h := shapeHash (constV c); m.insert h ((c, v) :: m.getD h [])) {}, collect := o.codes.isSome }
   let go : CM Code := do
     let (b, u) ← withUnit 0 "<module>" "<module>" #[] false false do
       match body with

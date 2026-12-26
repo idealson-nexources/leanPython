@@ -89,7 +89,7 @@ def cur : M (Cell DCtx) := do
 def setCur (v : Value) : M Unit := do
   if !(← isA v ctxT) then typeError "argument must be a context"
   let e ← envC.get
-  cvarSet e.var (← if v.is e.dflt || v.is e.basic || v.is e.extended then copyCtx v true else pure v)
+  cvarSet e.var (← if (← v.is e.dflt) || (← v.is e.basic) || (← v.is e.extended) then copyCtx v true else pure v)
 /-- Optional context argument. -/
 def ctxArg (v : Value) : M (Cell DCtx) := do
   match v with
@@ -115,15 +115,15 @@ def done (c : Cell DCtx) (r : Num × UInt32) : M Value := do
   addStatus c r.2
   mkDec r.1
 
-def rounds : Array (String × Rnd) := #[("ROUND_UP", .up), ("ROUND_DOWN", .down), ("ROUND_CEILING", .ceiling), ("ROUND_FLOOR", .floor),
-  ("ROUND_HALF_UP", .halfUp), ("ROUND_HALF_DOWN", .halfDown), ("ROUND_HALF_EVEN", .halfEven), ("ROUND_05UP", .r05up)]
+def rounds : Array (String × Rnd) := #[(interned "ROUND_UP", .up), (interned "ROUND_DOWN", .down), (interned "ROUND_CEILING", .ceiling), (interned "ROUND_FLOOR", .floor),
+  (interned "ROUND_HALF_UP", .halfUp), (interned "ROUND_HALF_DOWN", .halfDown), (interned "ROUND_HALF_EVEN", .halfEven), (interned "ROUND_05UP", .r05up)]
 def roundName (r : Rnd) : String := ((rounds.find? (·.2 == r)).map (·.1)).getD "?"
 def getRound (v : Value) : M Rnd := do
   if let .str s := v.prim then if let some (_, r) := rounds.find? (·.1 == s) then return r
   typeError "valid values for rounding are:\n  [ROUND_CEILING, ROUND_FLOOR, ROUND_UP, ROUND_DOWN,\n   ROUND_HALF_UP, ROUND_HALF_DOWN, ROUND_HALF_EVEN,\n   ROUND_05UP]"
 
 def keyFlag (v : Value) : M UInt32 := do
-  match (← envC.get).signals.find? (fun (_, _, c) => c.is v) with
+  match (← envC.get).signals.find? (fun (_, _, c) => isCls c v) with
   | some (_, f, _) => return f
   | none => raise "KeyError" "valid values for signals are:\n  [InvalidOperation, FloatOperation, DivisionByZero,\n   Overflow, Underflow, Subnormal, Inexact, Rounded,\n   Clamped]"
 def sig (v : Value) : M (Cell DCtx × Bool) := do
@@ -479,7 +479,7 @@ def initDec : BaseIO Unit := do
   reg t "__hash__" fun a _ => do
     let x ← rd a[0]!
     if x.isSnan then typeError "Cannot hash a signaling NaN value"
-    if x.isNan then return .int (idOf a[0]! / 16)
+    if x.isNan then return .int ((← idOf a[0]!) / 16)
     return .int (Dec.hash x)
   let text (v : Value) : M String := do return Dec.toText (← rd v) (← (← cur).get).caps
   reg t "__str__" fun a _ => do return .str (← text a[0]!)
@@ -574,7 +574,7 @@ def signalText (f : UInt32) : String :=
   "[" ++ ", ".intercalate bits ++ "]"
 
 def initCtx : BaseIO Unit := do
-  regStatic mgrT "__new__" fun _ _ => typeError "cannot create 'decimal.ContextManager' instances"
+  regNoNew [mgrT]
   let t := ctxT
   let kws := "prec=, rounding=, Emin=, Emax=, capitals=, clamp=, flags=, traps="
   regStatic t "__new__" fun a _ => do
@@ -597,9 +597,28 @@ def initCtx : BaseIO Unit := do
       | "traps" => return o.traps
       | "flags" => return o.flags
       | _ => return get n (← o.data.get)
-    regGet t n g (some fun v x => do
+    if n != "flags" && n != "traps" then regGet t n g (some fun v x => do
       if x matches .unbound then raise "AttributeError" "context attributes cannot be deleted"
       f (← ctxOf v) x)
+  -- `context_getattr`, `context_setattr`: these two are no descriptors
+  if let .cls r := t then modCls r ({ · with hasGetattribute := true, hasSetattr := true })
+  let base (n : String) : M Value := do return (← lookupMro objectT n).getD .none
+  let two (n : Value) : Option String := match n.prim with
+    | .str s => if s == "traps" then some "traps" else if s == "flags" then some "flags" else none
+    | _ => none
+  regS t "__getattribute__" "name, /" fun v a => do
+    match two a[0]! with
+    | some "traps" => return (← ctxObj v).traps
+    | some _ => return (← ctxObj v).flags
+    | none => call (← base "__getattribute__") #[v, a[0]!]
+  regS t "__setattr__" "name, value, /" fun v a => do
+    match two a[0]! with
+    | some n => for (k, f) in setters do if k == n then f (← ctxOf v) a[1]!
+    | none => discard <| call (← base "__setattr__") #[v, a[0]!, a[1]!]
+    return .none
+  regS t "__delattr__" "name, /" fun v a => do
+    if (two a[0]!).isSome then raise "AttributeError" "context attributes cannot be deleted"
+    call (← base "__delattr__") #[v, a[0]!]
   reg t "__repr__" fun a _ => do
     let x ← (← ctxOf a[0]!).get
     return .str s!"Context(prec={x.prec}, rounding={roundName x.round}, Emin={x.emin}, Emax={x.emax}, capitals={if x.caps then 1 else 0}, clamp={if x.clamp then 1 else 0}, flags={signalText x.status}, traps={signalText x.traps})"

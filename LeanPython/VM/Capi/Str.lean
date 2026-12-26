@@ -62,6 +62,7 @@ def maxOf (o : USize) : BaseIO UInt32 := do
   return 0xFFFFFFFF
 /-- Writes are for texts that nobody has read yet. -/
 def writable (o : USize) : M Unit := do
+  if ← isGuest o then return
   if (← peek (wordAt o)) != 0 || (← peek o) != 1 then raise "SystemError" "Cannot modify a string currently used"
 @[export PyUnicode_WriteChar] def unicodeWrite (o i : USize) (c : UInt32) : BaseIO USize := leaf (0 - 1) do
   if !(← isText o) then typeError "bad argument type for built-in operation"
@@ -341,8 +342,11 @@ def anyCodec (f name advice : String) (o enc e : USize) (text : Bool := false) :
   Gc.hold m
   return .str s
 @[export PyUnicode_FromObject] def fromObject (o : USize) : BaseIO USize := obj do
-  match (← fromC o).prim with
+  match ← fromC o with
   | .str s => return .str s
+  | v => match v.prim with
+  -- a new text for an instance of a subclass
+  | .str s => return .str (← newText s)
   | _ => typeError s!"Can't convert '{← nameOf o}' object to str implicitly"
 
 /-- Names of files: UTF-8, other bytes as surrogates. -/

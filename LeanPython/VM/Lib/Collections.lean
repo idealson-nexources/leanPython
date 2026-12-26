@@ -14,14 +14,16 @@ structure Deque where
   ver : Nat := 0
 instance : Inhabited Deque := ⟨{}⟩
 
+/-- The entry `i`, read before what follows. -/
+@[noinline] def entryOf (d : Dict) (i : Nat) : BaseIO Entry := return d.at! i
 /-- Add 1 to the count of `k`. -/
 def bump (r : U) (k : Value) : M Bool := do
   let h ← hashV k
   match ← (← rdDict r).find h k eqv with
-  | some i => match ← readAt (← rdDict r).entries i with
-    | { v := .int n, .. } => modDict r (·.setAt i (.int (n + 1)))
+  | some i => match (← rdDict r).valAt i.toUSize with
+    | .int n => modDict r (·.setAt i (.int (n + 1)))
     -- adding may run a program, which may change the dict
-    | e => dictSetH r h k (← binop .add e.v (.int 1))
+    | v => dictSetH r h k (← binop .add v (.int 1))
   | none => dictRoom r; modDict r (·.push h k (.int 1))
   return true
 
@@ -153,7 +155,7 @@ def initDeque : BaseIO Unit := do
       | some true => return some i
       | some false => if d.ver != ver then changed
       | none =>
-        if ← if y.is x then pure true else eqv y x then return some i
+        if ← if (← y.is x) then pure true else eqv y x then return some i
         d ← c.get
         if d.ver != ver then changed
     return none
@@ -167,7 +169,7 @@ def initDeque : BaseIO Unit := do
       match seenEq y a[0]! with
       | some same => if same then n := n + 1
       | none =>
-        let same ← if y.is a[0]! then pure true else eqv y a[0]!
+        let same ← if (← y.is a[0]!) then pure true else eqv y a[0]!
         d ← c.get
         if d.ver != ver then changed
         if same then n := n + 1
@@ -197,7 +199,7 @@ def initDeque : BaseIO Unit := do
     let (n, ver) := (d.size, d.ver)
     for i in [0:n] do
       let y := (← c.get).get! i
-      let same ← if y.is a[0]! then pure true else eqv y a[0]!
+      let same ← if (← y.is a[0]!) then pure true else eqv y a[0]!
       if (← c.get).ver != ver then indexError "deque mutated during iteration"
       if same then c.modify fun d => d.ofArray (arrErase d.toArray i); return .none
     valueError s!"{← reprV a[0]!} is not in deque"
@@ -250,7 +252,7 @@ def initDeque : BaseIO Unit := do
       let x ← (← dq v).get
       let y ← (← dq a[0]!).get
       if op == .eq || op == .notEq then
-        if v.is a[0]! then return .bool (op == .eq)
+        if (← v.is a[0]!) then return .bool (op == .eq)
         if x.size != y.size then return .bool (op == .notEq)
       recurse " in comparison" do
         if isCls (typeOf v) dequeT && isCls (typeOf a[0]!) dequeT then
@@ -264,7 +266,7 @@ def initDeque : BaseIO Unit := do
           if x matches .unbound || y matches .unbound then
             let (x, y) := (!(x matches .unbound), !(y matches .unbound))
             return .bool (match op with | .eq => x == y | .notEq => x != y | .lt => y | .ltE => !x | .gt => x | _ => !y)
-          if !(← if x.is y then pure true else eqv x y) then return .bool (← truthy (← richcmp op x y))
+          if !(← if (← x.is y) then pure true else eqv x y) then return .bool (← truthy (← richcmp op x y))
         return .none
   let limit (d : Deque) (xs : Array Value) : Deque :=
     { d with front := #[], back := match d.max with | some m => xs.extract (xs.size - m) xs.size | none => xs, ver := d.ver + 1 }
@@ -321,7 +323,7 @@ def initDicts : BaseIO Unit := do
     if let .obj _ d _ := v then modDict d fun d => { d with slots := if d.slots.isEmpty then #[f] else d.slots.set! 0 f }
   let dictInit ← match dictT with | .cls r => pure (((← rdDict (← rdCls r).ns).getStr? "__init__").getD .none) | _ => pure .none
   let dOf (v : Value) : M U := do match v.prim with | .dict r => return r | _ => typeError "expected a dict"
-  regStatic defaultdictT "__new__" fun a _ => do newObj a[0]! (← newDict Dict.empty)
+  regMaker defaultdictT fun c _ _ => do newObj c (← newDict Dict.empty)
   reg defaultdictT "__init__" fun a kw => do
     let f := opt a 1
     if !(f matches .none) && !(← isCallable f) then typeError "first argument must be callable or None"
@@ -360,7 +362,7 @@ def initDicts : BaseIO Unit := do
   let plain (v : Value) : BaseIO Bool := do
     -- subclasses may override item access
     return isCls (typeOf v) odictT
-  regStatic odictT "__new__" fun a _ => do newObj a[0]! (← newDict { Dict.empty with slots := #[.int 0] })
+  regMaker odictT fun c _ _ => do newObj c (← newDict { Dict.empty with slots := #[.int 0] })
   let update (v : Value) (args : Array Value) (kw : Kw) (fn : String) : M Unit := do
     if args.size > 1 then typeError s!"{fn}() takes at most 1 positional argument ({args.size} given)"
     if let some o := args[0]? then
@@ -393,11 +395,11 @@ def initDicts : BaseIO Unit := do
     let toEnd ← optBool a[1]! true
     let edge (d : Dict) : Option (Nat × Entry) := if toEnd then prevEntry d 0 else nextEntry d 0
     let some (_, x) := edge (← rdDict r) | keyError k
-    if x.k.is k then return .none
+    if (← x.k.is k) then return .none
     let some i ← Dict.findIn r (← hashV k) k eqv | keyError k
     let d ← rdDict r
-    let e ← readAt d.entries i
-    if let some (_, x) := edge d then if x.h == e.h && x.k.is e.k then return .none
+    let e ← entryOf d i
+    if let some (_, x) := edge d then if x.h == e.h && (← x.k.is e.k) then return .none
     if toEnd then modDict r fun d => (d.eraseAt i).push e.h e.k e.v
     else modDict r fun d =>
       let slots := d.slots.set! 0 (.int (odState d / 2 ^ 32 + 1))
@@ -409,7 +411,7 @@ def initDicts : BaseIO Unit := do
     let d ← rdDict r
     if d.live == 0 then keyError (.str "dictionary is empty")
     let some (i, e) := if last then prevEntry d 0 else nextEntry d 0 | return .none
-    modDict r fun d => if last then d.dropLast (d.entries.size - 1 - i) else d.dropFirst i
+    modDict r fun d => if last then d.dropLast (d.size - 1 - i) else d.dropFirst i
     return .tuple #[e.k, e.v]
   regS odictT "__delitem__" "key, /" fun v a => do
     if (← dictDel (← dOf v) a[0]!).isNone then keyError a[0]!
@@ -427,7 +429,7 @@ def initDicts : BaseIO Unit := do
     return x
   regS odictT "clear" "" fun v _ => do
     let r ← dOf v
-    if (← rdDict r).entries.size > 0 then tellDict r .unbound
+    if (← rdDict r).size > 0 then tellDict r .unbound
     modDict r fun d => { Dict.empty with slots := #[.int (odState d / 2 ^ 32 + 1)], guard := d.guard }
     return .none
   regS odictT "copy" "" fun v _ => do
@@ -449,7 +451,6 @@ def initDicts : BaseIO Unit := do
   for (n, base, k) in [("keys", keysT, 0), ("values", valuesT, 1), ("items", itemsT, 2)] do
     let t ← mkCls "builtins" s!"odict_{n}" base (final := true)
     regS odictT n "" fun v _ => Containers.ownView k t v
-    regS t "__repr__" "" fun v _ => do let s ← reprV v.prim; return .str (if s.startsWith "dict_" then "o" ++ s else s)
   regS odictT "__reversed__" "" fun v _ => do heldIter v (← odictIter (← dOf v) 9)
   regS odictT "__sizeof__" "" fun v _ => do
     let d ← rdDict (← dOf v)

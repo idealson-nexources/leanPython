@@ -20,6 +20,9 @@ def newAny (t : Value) (f : BaseIO Value) : BaseIO Unit := do
     if a.isEmpty then typeError s!"{cn}.__new__(): not enough arguments"
     if !(a[0]! matches .cls _) then typeError s!"{cn}.__new__(X): X is not a type object ({← typeName a[0]!})"
     if !(← isSubclassRaw a[0]! t) then typeError s!"{cn}.__new__({← clsName a[0]!}): {← clsName a[0]!} is not a subtype of {cn}"
+    if let .cls s := a[0]! then
+      let m := (← rdCls s).tpNew
+      if !(m matches .unbound) then return ← call m a
     wrapAs a[0]! t (← f)
 
 /-- `__init__` with one optional positional argument. -/
@@ -30,7 +33,7 @@ def init1 (t : Value) (f : Value → Value → M Unit) : BaseIO Unit := do
       if isCls t setT || a[0]?.any (fun v => isCls (typeOf v) t) || a.size == 0 then typeError s!"{cn}() takes no keyword arguments"
       -- a subclass with its own `__new__` may take any
       let base ← lookupMro t "__new__"
-      if (← lookupMro (typeOf a[0]!) "__new__").any (fun f => base.any (·.is f)) then typeError s!"{cn}() takes no keyword arguments"
+      if let some f ← lookupMro (typeOf a[0]!) "__new__" then if let some b := base then if ← b.is f then typeError s!"{cn}() takes no keyword arguments"
     if a.size > 2 then typeError s!"{cn} expected at most 1 argument, got {a.size - 1}"
     f a[0]! (a[1]?.getD .unbound)
     return .none
@@ -111,7 +114,7 @@ def initSeqs : BaseIO Unit := do
     let put (ys : Array Value) : M Bool := do
       -- keys that are finalized now may still change the list
       if ← attending then runPending
-      let touched := !sameArr (← r.get) mark || mark.size > 0
+      let touched := !(← sameArr (← r.get) mark).1 || mark.size > 0
       r.set ys
       return touched
     let (ys, failed) ← try sortKeyed xs (dUnb a[0]! .none) rev catch e => discard <| put xs; throw e
@@ -208,7 +211,7 @@ def initSeqs : BaseIO Unit := do
   regS rangeT "index" "value, /" fun v a => do
     match ← find v a[0]! with
     | some i => return .int i
-    | none => valueError s!"{← reprV a[0]!} is not in range"
+    | none => if a[0]! matches .int _ | .bool _ then valueError s!"{← reprV a[0]!} is not in range" else valueError "sequence.index(x): x not in sequence"
   regS rangeT "count" "value, /" fun v a => do
     if a[0]! matches .int _ | .bool _ then return .int (if ← contains v a[0]! then 1 else 0)
     let mut n := 0
@@ -281,7 +284,7 @@ def initDicts : BaseIO Unit := do
   regS dictT "setdefault" "key, default=None, /" fun d a => do
     let r ← dref d
     let h ← hashV a[0]!
-    if let some i ← Dict.findIn r h a[0]! eqv then return (← rdDict r).entries[i]!.v
+    if let some i ← Dict.findIn r h a[0]! eqv then return (← rdDict r).valAt i.toUSize
     let v := dUnb a[1]! .none
     modDict r (·.push h a[0]! v)
     return v
@@ -295,16 +298,16 @@ def initDicts : BaseIO Unit := do
     let r ← dref d
     match prevEntry (← rdDict r) 0 with
     | some (i, e) =>
-      modDict r fun d => d.dropLast (d.entries.size - 1 - i)
+      modDict r fun d => d.dropLast (d.size - 1 - i)
       odLost r e.k
       return .tuple #[e.k, e.v]
     | none => keyError (.str "popitem(): dictionary is empty")
   regS dictT "clear" "" fun d _ => do
     let r ← dref d
     -- nothing changes for those who watch its version
-    let old := (← rdDict r).entries
-    if old.size > 0 then
+    if (← rdDict r).size > 0 then
       tellDict r .unbound
+      let old := (← rdDict r).entries
       modDict r fun d => { Dict.empty with slots := d.slots, guard := d.guard, fwd := d.fwd }
       release old
     return .none
@@ -623,7 +626,7 @@ def initText : BaseIO Unit := do
   regS bytearrayT "__reduce_ex__" "proto=0, /" fun v a => do baReduce v (← optInt a[0]! 0)
   regS bytesT "__bytes__" "" fun v _ => do anew v (.bytes (← selfB #[v.prim]))
   for t in [bytesT, tupleT] do regS t "__getitem__" "key, /" fun v a => do anew v (← getitem v.prim a[0]!)
-  regS strT "__getnewargs__" "" fun v _ => return .tuple #[v.prim]
+  regS strT "__getnewargs__" "" fun v _ => do match v.prim with | .str s => return .tuple #[.str (← newText s)] | x => return .tuple #[x]
   regS bytesT "__getnewargs__" "" fun v _ => do let b ← selfB #[v.prim]; return .tuple #[.bytes (b.extract 0 b.size)]
   regS strT "__sizeof__" "" fun v _ => do
     let .str s := v.prim | return .none

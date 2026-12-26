@@ -156,7 +156,7 @@ def viewEq (a b : Value) : M (Option Bool) := do
     | v => try bufOf? v catch _ => return none
   let some x ← get a | return none
   let some y ← get b | return none
-  if x.released || y.released then return some (a.is b)
+  if x.released || y.released then return some ((← a.is b))
   some <$> same x y
 where
  same (x y : MView) : M Bool := do
@@ -235,7 +235,7 @@ def regBufferMethods (t : Value) (give : Value → M MView) (release : Bool) : B
     let .mview r := a[0]! | typeError "expected a memoryview object"
     let m ← (r.ref MView).get
     if m.released then valueError "memoryview's buffer has already been released"
-    if !m.obj.is v then valueError "memoryview's buffer is not this object"
+    if !(← m.obj.is v) then valueError "memoryview's buffer is not this object"
     (r.ref MView).modify MView.shut
     return .none
 /-- A class implemented in Lean that has a buffer. -/
@@ -253,7 +253,7 @@ def initMemview : BaseIO Unit := do
     | some g => return g.key
     | none => let g ← fresh; (r.ref MView).modify ({ · with guard := some g }); return g.key
   -- the last view of a buffer lent by a Python class is gone
-  regS leaseT "__del__" "" fun v _ => do
+  regEnd leaseT fun v => do
     let l ← payload Lease v
     let l ← l.get
     let some f ← special l.obj "__release_buffer__" | return .none
@@ -354,7 +354,7 @@ def initMemview : BaseIO Unit := do
   -- PEP 688
   for t in [bytesT, bytearrayT, mviewT] do regBufferMethods t (fun v => do
       let some m ← bufOf? v.prim | typeError "a bytes-like object is required"
-      return if v matches .mview _ || m.obj.is v then m else { m with owner := v }) (!isCls t bytesT)
+      return if v matches .mview _ || (← m.obj.is v) then m else { m with owner := v }) (!isCls t bytesT)
 
 initialize initMemview
 

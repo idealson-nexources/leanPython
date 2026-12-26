@@ -392,8 +392,20 @@ def initMath : BaseIO Unit := do
       if x.isInf || y.isInf then return .bool false
       let d := (y - x).abs
       return .bool (d ≤ (rt * y).abs || d ≤ (rt * x).abs || d ≤ at_),
-    ← varFold "gcd" fun a => return .int (← a.foldlM (fun g x => return Nat.gcd g (← index x).natAbs) 0),
-    ← varFold "lcm" fun a => return .int (← a.foldlM (fun g x => return Nat.lcm g (← index x).natAbs) 1),
+    ← varFold "gcd" fun a => do
+      -- the number itself where CPython gives it: the only one, or a long one that divides the others
+      let mut (r, g) := (Value.int 0, 0)
+      for x in a do
+        let v ← if x matches .int _ then pure x else do pure (.int (← index x))
+        let .int n := v | break
+        let k := Nat.gcd g n.natAbs
+        if n ≥ 0 && k == n.natAbs && (a.size == 1 || k ≥ 0x1000000000000000) then r := v
+        else if k != g || k < 0x1000000000000000 then r := .int k
+        g := k
+      return r,
+    ← varFold "lcm" fun a => do
+      if h : a.size = 1 then if let .int n := a[0] then if n ≥ 0 then return a[0]
+      return .int (← a.foldlM (fun g x => return Nat.lcm g (← index x).natAbs) 1),
     ← fnS "math" "isqrt" "n, /" fun a => return .int (isqrtN (← natOf a[0]! "isqrt() argument must be nonnegative")),
     ← fnS "math" "factorial" "n, /" fun a => do
       let n ← natOf a[0]! "factorial() not defined for negative values"
@@ -495,16 +507,17 @@ def specialTab (f : String) : String := match f with
 
 def specialKind (d : Float) : Nat :=
   if d.isNaN then 6 else if d.isInf then (if d > 0 then 5 else 0) else if d == 0 then (if isNegF d then 2 else 3) else if d > 0 then 4 else 1
-def tables : Std.HashMap String (Array C) := Id.run do
+/-- Made when it is first used. -/
+def tables : Thunk (Std.HashMap String (Array C)) := Thunk.mk fun _ => Id.run do
   let mut m : Std.HashMap String (Array C) := {}
   let num (s : String) : Float :=
     let v := match s.back with | 'i' => inf | 'n' => nan | 'z' => 0.0 | 'p' => pi | 'h' => 0.5 * pi | 'q' => 0.25 * pi | 't' => 0.75 * pi | _ => 1.0
     if s.startsWith "-" then -v else v
   for f in ["acos", "acosh", "asinh", "atanh", "cosh", "exp", "log", "sinh", "sqrt", "tanh", "rect"] do
-    let ns := ((specialTab f).splitOn " ").toArray.map num
+    let ns := (pieces (specialTab f) 32).toArray.map num
     m := m.insert f ((Array.range 49).map fun i => ⟨ns[2 * i]!, ns[2 * i + 1]!⟩)
   return m
-def look (f : String) (z : C) : C := (tables[f]?.getD #[])[specialKind z.re * 7 + specialKind z.im]!
+def look (f : String) (z : C) : C := (tables.get[f]?.getD #[])[specialKind z.re * 7 + specialKind z.im]!
 def C.finite (z : C) : Bool := z.re.isFinite && z.im.isFinite
 def C.neg (z : C) : C := ⟨-z.re, -z.im⟩
 /-- `i * z` and `-i * z`. -/

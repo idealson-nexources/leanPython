@@ -30,8 +30,8 @@ def clockNs (id : Int) : M Int := do
   let b ← room 16
   discard <| sys "clock_gettime" #[.i id, .b b]
   return i64 b 0 * 1000000000 + i64 b 8
-/-- Exact conversion of nanoseconds to seconds. -/
-def nsFloat (n : Int) : Float := Float.ofInt n / 1e9
+/-- Nanoseconds to seconds, as `_PyTime_AsSecondsDouble`: they have 64 bits. (`Float.ofInt` takes 8 µs for the number of today.) -/
+def nsFloat (n : Int) : Float := let t := n.toInt64; if t % 1000000000 == 0 then (t / 1000000000).toFloat else t.toFloat / 1e9
 /-- Numbers of the clocks: on macOS the monotonic one is that of `mach_absolute_time`, as in CPython. -/
 def monoClock : Int := plat 1 8
 def procClock : Int := plat 2 12
@@ -582,7 +582,7 @@ def initKqueue : BaseIO Unit := do
     queue c (int32 fd)
   regSClass kqueueT "fromfd" "fd, /" fun c a => do queue c (← cInt a[0]!)
   regS kqueueT "close" "" fun v _ => do close v; return .none
-  regS kqueueT "__del__" "" fun v _ => do close v; return .none
+  regEnd kqueueT fun v => do close v; return .none
   regS kqueueT "fileno" "" fun v _ => return .int (← kfd v)
   regGet kqueueT "closed" fun v => return .bool ((← (← kq v).get) < 0)
   regS kqueueT "control" "changelist, maxevents, timeout=, /" fun v a => do
@@ -625,7 +625,7 @@ def initSelect : BaseIO Unit := do
       if n < 0 then valueError "value must be positive"
       if n > 65535 then raise "OverflowError" "Python int too large for C unsigned short"
       return n.toNat
-  regStatic pollT "__new__" fun _ _ => typeError "cannot create 'select.poll' instances"
+  regNoNew [pollT]
   regS pollT "register" "fd, eventmask=, /" fun v a => do
     let fd ← fdPos a[0]!
     let e ← evs a[1]! 7
@@ -688,7 +688,7 @@ def initSelect : BaseIO Unit := do
   regGet epollT "closed" fun v => return .bool ((← (← ep v).get) < 0)
   regS epollT "__enter__" "" fun v _ => do discard <| efd v; return v
   regS epollT "__exit__" "a=, b=, c=, /" fun v _ => do close v; return .none
-  regS epollT "__del__" "" fun v _ => do close v; return .none
+  regEnd epollT fun v => do close v; return .none
   let ctl (op : Int) (v fd : Value) (e : Nat) : M Value := do
     let n ← efd v
     let fd ← fdPos fd
@@ -780,8 +780,8 @@ def forkExec (a : Array Value) : M Value := do
     execs := execs.push (← bufArg (← getitem a[1]! (.int i)))
   let args ← match a[0]!.prim with
     | .none => pure #[]
-    | _ => (← toArr a[0]!).mapM fun x => return (← pathOf (← fspathV x) "fork_exec").b
-  let cwd ← match a[4]! with | .none => pure none | v => do pure (some (← pathOf (← fspathV v) "fork_exec").b)
+    | _ => (← toArr a[0]!).mapM fun x => return (← fsPath x).b
+  let cwd ← match a[4]! with | .none => pure none | v => do pure (some (← fsPath v).b)
   let env ← match a[5]! with
     | .none => pure none
     | v => do pure (some (← (← toArr v).mapM fun x => bufArg x))
@@ -966,7 +966,7 @@ def initSystem : BaseIO Unit := do
           | 1 => valueError "not allowed to raise maximum limit"
           | _ => osErr
         given r new
-        discard <| keepAside 0
+        limitSet
         return .none,
       ← f "prlimit" "pid, resource, limits=, /" fun a => do
         let b ← room 16
@@ -978,7 +978,7 @@ def initSystem : BaseIO Unit := do
         let old ← if r' == -1 then pure .none else do discard <| sys "getrlimit" #[.i r, .b b]; told r b
         discard <| sys "prlimit" #[.i pid, .i r, ← match new with | some n => do pure (Arg.b (← kept r' n)) | none => pure .null, .b b]
         if r' == -1 then return pair b
-        if let some n := new then given r n; discard <| keepAside 0
+        if let some n := new then given r n; limitSet
         return old]
   let listAll (set next end_ : String) (g : Int → M Value) : M Value := do
     discard <| c set

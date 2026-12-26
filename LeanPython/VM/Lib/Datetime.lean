@@ -476,7 +476,7 @@ def cmpDt (a b : DT) : Ordering :=
 def ops : List (String × CmpOp) := [("__eq__", .eq), ("__ne__", .notEq), ("__lt__", .lt), ("__le__", .ltE), ("__gt__", .gt), ("__ge__", .gtE)]
 def isEqOp (op : CmpOp) : Bool := op == .eq || op == .notEq
 def sameOffset (a b : Value) : M Bool := do
-  if a.is b then return true
+  if (← a.is b) then return true
   if (a matches .none) || (b matches .none) then return false
   return (← td a) == (← td b)
 
@@ -505,7 +505,7 @@ def dtSub (a b : Value) : M Value := do
   let x ← dt a
   let y ← dt b
   let mut off : Int := 0
-  if !x.tz.is y.tz then
+  if !(← x.tz.is y.tz) then
     let o1 ← utcoffset a
     let o2 ← utcoffset b
     if (o1 matches .none) != (o2 matches .none) then typeError "can't subtract offset-naive and offset-aware datetimes"
@@ -521,7 +521,7 @@ def dtCmp (op : CmpOp) (a b : Value) : M Value := do
     return .notImpl
   let x ← dt a
   let y ← dt b
-  if x.tz.is y.tz then return ord op (cmpDt x y)
+  if (← x.tz.is y.tz) then return ord op (cmpDt x y)
   let o1 ← utcoffset a
   let o2 ← utcoffset b
   let settle (c : Ordering) : M Value := do
@@ -537,7 +537,7 @@ def timeCmp (op : CmpOp) (a b : Value) : M Value := do
   if !(← isA b timeT) then return .notImpl
   let x ← dt a
   let y ← dt b
-  if x.tz.is y.tz then return ord op (cmpDt x y)
+  if (← x.tz.is y.tz) then return ord op (cmpDt x y)
   let o1 ← tzCall x.tz "utcoffset" .none
   let o2 ← tzCall y.tz "utcoffset" .none
   if ← sameOffset o1 o2 then return ord op (cmpDt x y)
@@ -832,7 +832,7 @@ def initZones : BaseIO Unit := do
     let d := a[0]!
     if !(← isA d dtT) then typeError "fromutc: argument must be a datetime"
     let x ← dt d
-    if !x.tz.is v then valueError "fromutc: dt.tzinfo is not self"
+    if !(← x.tz.is v) then valueError "fromutc: dt.tzinfo is not self"
     let off ← utcoffset d
     if off matches .none then valueError "fromutc: non-None utcoffset() result required"
     let dst ← tzCall x.tz "dst" d
@@ -861,7 +861,7 @@ def initZones : BaseIO Unit := do
   reg t "__hash__" fun a _ => do return hashInt' (← deltaHash (← td (← zone a[0]!).offset))
   reg t "__repr__" fun a _ => do
     let n ← nameOf a[0]!
-    if a[0]!.is (← utcC.get) then return .str (n ++ ".utc")
+    if (← a[0]!.is (← utcC.get)) then return .str (n ++ ".utc")
     let z ← zone a[0]!
     match z.name with
     | none => return .str s!"{n}({← reprV z.offset})"
@@ -877,7 +877,7 @@ def initZones : BaseIO Unit := do
   regS t "dst" "dt, /" fun _ a => do checkArg a[0]! "dst"; return .none
   regS t "fromutc" "dt, /" fun v a => do
     if !(← isA a[0]! dtT) then typeError "fromutc: argument must be a datetime"
-    if !(← dt a[0]!).tz.is v then valueError "fromutc: dt.tzinfo is not self"
+    if !(← (← dt a[0]!).tz.is v) then valueError "fromutc: dt.tzinfo is not self"
     dtAdd a[0]! (← td (← zone v).offset) 1
   regS t "__getinitargs__" "" fun v _ => do
     let z ← zone v
@@ -1064,11 +1064,11 @@ def initDatetime : BaseIO Unit := do
     let x ← dt v
     let mut own := x.tz
     if own matches .none then own ← zoneOfLocal x
-    if own.is tz then return v
+    if (← own.is tz) then return v
     let mut off ← tzCall own "utcoffset" v
     if off matches .none then
       own ← zoneOfLocal x
-      if own.is tz then return v
+      if (← own.is tz) then return v
       off ← tzCall own "utcoffset" v
     let r ← dtAdd v (← td off) (-1)
     let u ← dt r

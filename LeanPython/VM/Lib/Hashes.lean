@@ -66,7 +66,7 @@ def common (t : Value) (name : St → String) : BaseIO Unit := do
   regGet t "block_size" fun v => return .int (size (← sig v)).2
 
 def hidden (t : Value) (what : String) : BaseIO Unit := do
-  regStatic t "__new__" fun _ _ => typeError s!"cannot create '{what}' instances"
+  regNoNew [t]
 
 initialize do
   for (m, l) in [("_md5", [("md5", "md5", "MD5Type")]), ("_sha1", [("sha1", "sha1", "SHA1Type")]),
@@ -299,7 +299,7 @@ initialize do
   hidden hmacT "_hashlib.HMAC"
   reg hashT "__repr__" fun a _ => do
     let s ← (← payload St a[0]!).get
-    return .str s!"<{s.alg} {← qualName (typeOf a[0]!)} object @ {addrText a[0]!}>"
+    return .str s!"<{s.alg} {← qualName (typeOf a[0]!)} object @ {← addrText a[0]!}>"
   let mk (alg : String) (v : Value) : M Value := do
     mkInst (if alg.startsWith "shake" then xofT else hashT) (fresh alg (← if v matches .unbound then pure ByteArray.empty else input v))
   let mc (v : Value) : M (Cell Mac) := payload Mac v
@@ -313,7 +313,7 @@ initialize do
   regGet hmacT "digest_size" fun v => return .int (← (← mc v).get).mac.outer.size
   regGet hmacT "block_size" fun v => return .int ((← (← mc v).get).mac.outer.block)
   regGet hmacT "name" fun v => return .str ("hmac-" ++ (← (← mc v).get).alg)
-  reg hmacT "__repr__" fun a _ => return .str s!"<{(← (← mc a[0]!).get).alg} HMAC object @ {addrText a[0]!}>"
+  reg hmacT "__repr__" fun a _ => return .str s!"<{(← (← mc a[0]!).get).alg} HMAC object @ {← addrText a[0]!}>"
   let ctors ← (algs.map (·.1)).mapM fun alg => fnS "_hashlib" ("openssl_" ++ alg) "string=b'', *, usedforsecurity=True" fun a => mk alg a[0]!
   defMod "_hashlib" do return ctors ++ [("HASH", hashT), ("HASHXOF", xofT), ("HMAC", hmacT), ("UnsupportedDigestmodError", unsupT), ("_GIL_MINSIZE", .int 2048),
     ("openssl_md_meth_names", ← (do

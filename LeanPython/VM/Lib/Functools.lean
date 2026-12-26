@@ -66,12 +66,12 @@ def lruCall (cell : Cell LruCache) (args : Array Value) (kw : Kw) : M Value := d
   let h ← hashV key
   match ← c.tab.find h key eqv with
   | some i =>
-    let v := c.tab.entries[i]!.v
+    let v := c.tab.valAt i.toUSize
     cell.modify fun c =>
       let c := { c with hits := c.hits + 1 }
       -- the table may have changed while keys were compared
-      if c.max.isNone || c.tab.entries.size ≤ i || c.tab.entries[i]!.h != h then c
-      else if i + 1 == c.tab.entries.size then c
+      if c.max.isNone || c.tab.size ≤ i || c.tab.hashAt i.toUSize != h then c
+      else if i + 1 == c.tab.size then c
       else
         let tab := c.tab
         let c := { c with tab := Dict.empty }
@@ -92,7 +92,7 @@ def lruCall (cell : Cell LruCache) (args : Array Value) (kw : Kw) : M Value := d
     return v
 
 def initFunctools : BaseIO Unit := do
-  regStatic keyWrapT "__new__" fun _ _ => typeError "cannot create 'functools.KeyWrapper' instances"
+  regNoNew [keyWrapT]
   regStatic partialT "__new__" fun a kw => do
     if a.size < 2 then typeError "type 'partial' takes at least one argument"
     let f := a[1]!
@@ -171,7 +171,7 @@ def initFunctools : BaseIO Unit := do
     let o ← mkInst c ({ fn := a[0]!, max, typed := ← truthy a[2]!, infoT := a[3]! } : LruCache)
     if let some (.dict d) ← tryAttr a[0]! "__dict__" then
       let d ← rdDict d
-      if let .obj _ od _ := o then modDict od fun x => { d with slots := x.slots, guard := x.guard, fwd := none }
+      if d.size != 0 then if let .obj _ od _ := o then modDict od fun x => { d with slots := x.slots, guard := x.guard, fwd := none }
     return o
   reg lruT "__call__" fun a kw => do lruCall (← ld a[0]!) (a.extract 1 a.size) kw
   if let .cls r := lruT then lruClass.set r.addr
@@ -214,7 +214,7 @@ def seqIndex (a b : Value) (count : Bool) : M Value := do
     | none => typeError s!"argument of type '{← typeName a}' is not iterable"
   repeat
     let some x ← next? it | break
-    if ← if x.is b then pure true else eqv x b then
+    if ← if (← x.is b) then pure true else eqv x b then
       if !count then return .int i
       n := n + 1
     i := i + 1
@@ -295,8 +295,8 @@ def initOperator : BaseIO Unit := do
     return out ++ [
       ← one "neg" (unop .uSub), ← one "pos" (unop .uAdd), ← one "invert" (unop .invert), ← one "inv" (unop .invert), ← one "not_" fun v => return .bool !(← truthy v),
       ← one "truth" fun v => return .bool (← truthy v), ← one "abs" fun v => do call (← getattr (.module builtinsD) "abs") #[v],
-      ← one "index" fun v => return .int (← index v),
-      ← two "is_" fun a b => return .bool (a.is b), ← two "is_not" fun a b => return .bool !(a.is b),
+      ← one "index" fun v => do if v matches .int _ then return v else return .int (← index v),
+      ← two "is_" fun a b => return .bool ((← a.is b)), ← two "is_not" fun a b => return .bool !((← a.is b)),
       ← two "getitem" getitem, ← fnS "_operator" "setitem" "a, b, c, /" fun a => do setitem a[0]! a[1]! a[2]!; return .none,
       ← two "delitem" fun a b => do delitem a b; return .none,
       ← two "contains" fun a b => return .bool (← contains a b),

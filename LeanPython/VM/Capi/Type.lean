@@ -116,7 +116,7 @@ def nativeFlags (t b : USize) (hasDict : Bool) : M Unit := do
   -- the value may come from another base than the first: `numpy.float64`
   if let .cls r ← clsOf t then
     for m in (← rdCls r).mro do
-      if f &&& fPayload == 0 && !m.is (.cls r) then
+      if f &&& fPayload == 0 && (!isCls m (.cls r)) then
         let m ← typeC m
         if m != ob then if ← tyHas m fMirror then f := f ||| fPayload
   -- weak references know an object by its attributes: here too when the list of them is not in the object (Py_TPFLAGS_MANAGED_WEAKREF);
@@ -222,6 +222,9 @@ partial def ready (t : USize) : M Unit := do
       final := fl &&& fBase == 0, abstract := fl &&& (0x100000 : USize) != 0
       -- every instance is made by `tp_alloc`: see `newObj`
       hasDel := true, hasDict := false, hasWeak := false }
+    if let .cls r := bases[0]?.getD .none then
+      let bd ← rdCls r
+      cd := { cd with tpNew := bd.tpNew, ends := bd.ends }
     let mut mros := []
     for b in bases do
       let .cls br := b | typeError "bases must be types"
@@ -259,6 +262,7 @@ partial def ready (t : USize) : M Unit := do
     if (← get ty.tp_new) == 0 && b == objT && !heap then addFlags t fNoNew
     if (← flagsOf t) &&& fNoNew != 0 then put ty.tp_new 0
     else if (← get ty.tp_new) != 0 then
+      modCls r ({ · with tpNew := .unbound })
       if ((← rdDict ns).getStr? "__new__").isNone then modDict ns (·.setStr "__new__" (← newWrapper c t))
     else put ty.tp_new (← peek (b + ty.tp_new))
     -- the dictionary
@@ -396,12 +400,13 @@ def slotRoom (t : USize) (heapBlock : Bool) : BaseIO Unit := do
 initialize filled : Cell (Std.HashSet USize) ← mkCell {}
 initialize waiting : Cell (Array (USize × USize)) ← mkCell #[]
 
-/-- `type_new_set_attrs`: `tp_new` comes from the base, except from `object`. C code calls the one of `Exception`. -/
+/-- `type_new_set_attrs`: `tp_new` comes from the base, except from `object`; none if the type says so (`Py_TPFLAGS_DISALLOW_INSTANTIATION`). C code calls the one of `Exception`. -/
 private def inheritNew (t : USize) : M Unit := do
-  if (← peek (t + ty.tp_new)) != 0 then return
+  if (← peek (t + ty.tp_new)) != 0 || (← tyHas t 0x80) then return
   let b ← peek (t + ty.tp_base)
   if b == 0 then return
-  if b != (← typeC objectT) then poke (t + ty.tp_new) (← peek (b + ty.tp_new))
+  -- `type_ready_set_new`: from `object` too for a heap type
+  if b != (← typeC objectT) || (← tyHas t fHeap) then poke (t + ty.tp_new) (← peek (b + ty.tp_new))
 
 /-- Completes the type made for a class of Lean. -/
 def fill (c : Value) (t : USize) : M Unit := do
@@ -418,10 +423,27 @@ def fill (c : Value) (t : USize) : M Unit := do
       | none => ((slotDefs.filter fun (s : SlotDef) => s.gen && (ns.getStr? s.name).isSome).map fun (s : SlotDef) => s.slot)
     -- structures that are absent in CPython stay so, for the macros that test them
     let own := names.filter fun n => (slotOff n).1 != 0
-    let room ← calloc htSize
+    -- those of a heap type stand in it, and none is absent; C code reads its other fields without a test
+    let heap ← tyHas t fHeap
+    let room ← if heap then pure t else calloc htSize
+    if heap then
+      poke (t + ht.ht_name) (← toC (.str d.name))
+      poke (t + ht.ht_qualname) (← toC (.str (if d.qual.isEmpty then d.name else d.qual)))
+      if (ns.getStr? "__slots__").isSome then poke (t + ht.ht_slots) (← toC (.tuple (d.members.map Value.str)))
+      if let some i := (typeInfos.get)[full]? then
+        -- `PyType_FromSpec` keeps the name that it was given
+        if i.tpName.contains '.' then poke (t + ht._ht_tpname) (← peek (t + ty.tp_name))
+        let own : M Unit := do if let some m := (← rdDict sysModules).getStr? i.owner then poke (t + ht.ht_module) (← toC m)
+        if !i.owner.isEmpty then
+          own
+          -- a type that a table shows (`_socket.CAPI`) may be made before its module
+          if (← peek (t + ht.ht_module)) == 0 then
+            let next := (← nativeExec.get)[i.owner]?
+            nativeExec.modify (·.insert i.owner do if (← peek (t + ht.ht_module)) == 0 then own
+                                                   if let some f := next then f)
     for (g, h) in [(ty.tp_as_async, ht.as_async), (ty.tp_as_number, ht.as_number), (ty.tp_as_sequence, ht.as_sequence),
         (ty.tp_as_mapping, ht.as_mapping), (ty.tp_as_buffer, ht.as_buffer)] do
-      if own.any fun n => (slotOff n).1 == g then poke (t + g) (room + h)
+      if heap || own.any fun n => (slotOff n).1 == g then poke (t + g) (room + h)
     for n in names do
       let (g, o) := match slotOff n with | (0, 0) => (0, 0) | x => x
       if g == 0 && o == 0 then continue
@@ -429,6 +451,8 @@ def fill (c : Value) (t : USize) : M Unit := do
       if ← pure (q == 0) <||> (· != 0) <$> peek q then continue
       if n == "bf_getbuffer" then poke q (← symAddr "PyLean_getbuffer"); continue
       if n == "bf_releasebuffer" then poke q (← symAddr "PyLean_releasebuffer"); continue
+      -- a type outside of the collector may have them too, and a type written in C with this base call them
+      if n == "tp_traverse" || n == "tp_clear" then poke q (← symAddr (if n == "tp_clear" then "PyLean_noClear" else "PyLean_noTraverse")); continue
       if n == "tp_hash" then if ((ns.getStr? "__hash__").map (· matches .none)).getD false then
         poke q (← symAddr "PyObject_HashNotImplemented")
         continue
@@ -447,6 +471,8 @@ def fill (c : Value) (t : USize) : M Unit := do
         let m ← typeC m
         if (← filled.get).contains m then inheritSlots t m else waiting.modify (·.push (t, m))
       inheritStructs t b
+      -- the table names them where they are not those of the base
+      for o in [ty.tp_traverse, ty.tp_clear] do if (← peek (t + o)) == 0 then poke (t + o) (← peek (b + o))
       inheritNew t
     filled.modify (·.insert t)
     for (u, m) in ← waiting.get do if m == t then
@@ -587,7 +613,7 @@ where
     if t != 0 then return ← isNative t
     if (← rdCls r).builtin then return false
     for b in (← rdCls r).mro do
-      if !(b.is c) then if let .cls br := b then
+      if !((← b.is c)) then if let .cls br := b then
         let t ← mirrorGet br.raw
         if t != 0 then if ← isNative t then return true
     return false

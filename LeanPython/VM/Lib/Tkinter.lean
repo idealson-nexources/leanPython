@@ -26,7 +26,7 @@ initialize errT : Value ← mkExcClass "TclError" "_tkinter" (excT "Exception")
 def finalT (name : String) : BaseIO Value := do
   let t ← mkCls "_tkinter" name
   if let .cls r := t then modCls r ({ · with hasDel := true })
-  regStatic t "__new__" fun _ _ => typeError s!"cannot create '_tkinter.{name}' instances"
+  regNoNew [t]
   return t
 initialize appT : Value ← finalT "tkapp"
 initialize timerT : Value ← finalT "tktimertoken"
@@ -503,7 +503,7 @@ initialize
     if !kw.isEmpty then typeError s!"_tkinter.tkapp.{n}() takes no keyword arguments"
     f (← app a[0]!) (a.extract 1 a.size)
   lateClasses.modify (·.push appT)
-  regS appT "__del__" "" fun v _ => do
+  regEnd appT fun v => do
     let r ← payload App v
     let i := (← r.get).interp
     if i != 0 then
@@ -646,7 +646,7 @@ initialize
     timers.modify (·.erase t.id)
     return .none
   regS timerT "__repr__" "" fun v _ => do
-    return .str s!"<tktimertoken at {addrText v}{if (← (← payload Timer v).get).func.isNone then ", handler deleted" else ""}>"
+    return .str s!"<tktimertoken at {← addrText v}{if (← (← payload Timer v).get).func.isNone then ", handler deleted" else ""}>"
 
   let str (v : Value) : M Value := do
     let r ← payload TclObj v
@@ -654,7 +654,7 @@ initialize
   let kind (v : Value) : M String := do
     let t ← typeOfObj (← (← payload TclObj v).get).value
     if t == 0 then return "" else return fromTcl (← cstrAt (← peek t))
-  regS objT "__del__" "" fun v _ => do
+  regEnd objT fun v => do
     let r ← payload TclObj v
     let o := (← r.get).value
     if o != 0 then

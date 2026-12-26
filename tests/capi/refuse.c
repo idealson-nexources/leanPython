@@ -36,12 +36,27 @@ static PyObject *watch(PyObject *self, PyObject *t)
     Py_RETURN_NONE;
 }
 
+/* Types that a program may not call: C code makes their instances with the tp_new of the base. */
+static PyType_Slot none[] = {{0}};
+static PyType_Spec plain = {"refuse.Plain", 0, 0, Py_TPFLAGS_DEFAULT | Py_TPFLAGS_DISALLOW_INSTANTIATION, none};
+static PyType_Spec tuple = {"refuse.Tuple", 0, 0, Py_TPFLAGS_DEFAULT | Py_TPFLAGS_DISALLOW_INSTANTIATION, none};
+static PyObject *make(PyObject *self, PyObject *args)
+{
+    PyTypeObject *base, *t;
+    PyObject *a;
+    if (!PyArg_ParseTuple(args, "O!O!O!", &PyType_Type, &base, &PyType_Type, &t, &PyTuple_Type, &a)) return NULL;
+    return base->tp_new(t, a, NULL);
+}
+
 static PyMethodDef defs[] = {
+    {"make", make, METH_VARARGS},
     {"put", put, METH_O}, {"off", off, METH_NOARGS}, {"watch", watch, METH_O}, {NULL}};
 static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "refuse", NULL, -1, defs};
 PyMODINIT_FUNC PyInit_refuse(void)
 {
     PyObject *m = PyModule_Create(&def);
     if (m && (!(seen = PyList_New(0)) || PyModule_AddObjectRef(m, "seen", seen) < 0)) return NULL;
+    if (m && PyModule_AddObject(m, "Plain", PyType_FromSpec(&plain)) < 0) return NULL;
+    if (m && PyModule_AddObject(m, "Tuple", PyType_FromSpecWithBases(&tuple, (PyObject *)&PyTuple_Type)) < 0) return NULL;
     return m;
 }

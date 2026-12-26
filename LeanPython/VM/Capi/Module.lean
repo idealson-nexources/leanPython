@@ -1,7 +1,7 @@
 /- C API: functions of C code, modules and their loading (`Objects/moduleobject.c`, `Python/modsupport.c`, `Python/import.c`, `Python/importdl.c`).
 
 `md_def` and `md_state` stand in the block of the module, which is kept for ever once they are set. -/
-import LeanPython.VM.Capi.Errors
+import LeanPython.VM.Capi.Mem
 import LeanPython.VM.Lib.Marshal
 set_option autoImplicit false
 
@@ -122,13 +122,15 @@ structure MethodDef where
   doc : USize
 def readDef (p : USize) : BaseIO MethodDef := do
   return { addr := p, name := ← cstr (← peek p), fn := ← peek (p + 8), flags := (← peek32 (p + 16)).toNat, doc := ← peek (p + 24) }
+/-- The function that the definition holds at the time of a call: C code may put another one there. -/
+@[inline] def MethodDef.now (d : MethodDef) : BaseIO USize := peek (d.addr + 8)
 /-- Function of a module, or bound to some object. -/
 def cfunction (d : MethodDef) (self : Value) (module : Option String) : M Value := do
   let (doc, sig) ← if d.doc == 0 then pure (Value.none, Value.none) else pure (splitDoc d.name (← cstr d.doc))
   let full : BaseIO String := return match module with | some m => m ++ "." ++ d.name | none => d.name
   let fn : Fn := fun a kw => do
     let s ← if self matches .unbound then pure 0 else toC self
-    let r ← (callDef d.fn d.flags full s 0 a kw).toBaseIO
+    let r ← (callDef (← d.now) d.flags full s 0 a kw).toBaseIO
     decRef? s
     match r with
     | .ok v => return v
@@ -400,7 +402,9 @@ def entry (name file hook : String) : M USize := do
     let e ← Ffi.c "dlerror"
     let msg ← if e == 0 then pure "unknown dlopen() error" else cstr (Ffi.usz e)
     importError msg name file
-  return Ffi.usz (← Ffi.c "dlsym" #[.i h, .b ((hook.toUTF8.push 0))])
+  let f := Ffi.usz (← Ffi.c "dlsym" #[.i h, .b ((hook.toUTF8.push 0))])
+  if f != 0 then findStatics f
+  return f
 
 /-- Make a module with its entry point (`_PyImport_LoadDynamicModuleWithSpec`); new reference. -/
 def loadDynamic (spec : Value) (name file : String) (known : Option USize) : M USize := do

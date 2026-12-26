@@ -1,0 +1,42 @@
+SIGSEGV True
+('SIGSEGV', '', [])
+('SIGSEGV', '', [])
+('SIGSEGV', '', ['Fatal Python error: Segmentation fault'])
+('SIGSEGV', '', [])
+('SIGSEGV', '11\nalive\n', [])
+(0, 'alive\n', [])
+SIGSEGV
+SIGBUS True
+('SIGBUS', '', [])
+('SIGBUS', '', [])
+('SIGBUS', '', ['Fatal Python error: Bus error'])
+('SIGBUS', '', [])
+('SIGBUS', '10\nalive\n', [])
+(0, 'alive\n', [])
+SIGBUS
+SIGFPE True
+('SIGFPE', '', [])
+('SIGFPE', '', [])
+('SIGFPE', '', ['Fatal Python error: Floating-point exception'])
+('SIGFPE', '', [])
+('SIGFPE', '8\nalive\n', [])
+(0, 'alive\n', [])
+SIGFPE
+SIGILL True
+('SIGILL', '', [])
+('SIGILL', '', [])
+('SIGILL', '', ['Fatal Python error: Illegal instruction'])
+('SIGILL', '', [])
+('SIGILL', '4\nalive\n', [])
+(0, 'alive\n', [])
+SIGILL
+('SIGABRT', '', [])
+Fatal Python error: Aborted
+('SIGABRT', '', [])
+Fatal Python error: Aborted
+[<Handlers.SIG_DFL: 0>, <Handlers.SIG_DFL: 0>, <Handlers.SIG_DFL: 0>, <Handlers.SIG_DFL: 0>, <Handlers.SIG_DFL: 0>, <Handlers.SIG_DFL: 0>]
+0 0 0
+
+[None, None, None, None, None, <Handlers.SIG_DFL: 0>]
+None None 0
+

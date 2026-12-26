@@ -1,4 +1,6 @@
 -- Searches in text that are done byte by byte in C, for the paths that go through whole files
+import LeanPython.VM.Ref
+import LeanPython.VM.Pieces
 set_option autoImplicit false
 
 namespace LeanPython.VM
@@ -166,59 +168,97 @@ private opaque textPrim (b : @& ByteArray) (lo hi : USize) : String
 /-- The text in the bytes from `lo` to `hi`, known to be UTF-8 that is cut between characters. -/
 def textAt (b : ByteArray) (lo hi : Nat) : String := if lo < hi && hi ≤ b.size then textU b lo.toUSize hi.toUSize else ""
 
--- All that follows in C is `opaque`: no theorem says anything of it, its comments are what it is trusted for (`tests/conformance/text_positions.py` compares it with lists of characters).
+-- What follows in C is `opaque`. What is believed of it stands in its type, in the words of `Ref.lean`, and in a theorem beside it; where there is none, only the comment says it.
+-- `LeanPythonTest/Texts.lean` compares it with the reference, `tests/conformance/text_positions.py` with lists of characters.
 -- characters begin at the bytes that are not 10xxxxxx; eight bytes are looked at together
 @[extern c inline "({ const uint8_t* p_ = (const uint8_t*)lean_string_cstr(#1); size_t i_ = #2, e_ = #3, l_ = 0; \
   for (; i_ + 8 <= e_; i_ += 8) { uint64_t x_; __builtin_memcpy(&x_, p_ + i_, 8); l_ += ((~x_ >> 7 | x_ >> 6) & 0x0101010101010101ull) * 0x0101010101010101ull >> 56; } \
   for (; i_ < e_; i_++) l_ += (p_[i_] & 0xC0) != 0x80; l_; })"]
-private opaque charsPrim (s : @& String) (lo hi : USize) : USize
+private opaque charsPrim (s : @& String) (lo hi : USize) :
+    { r : USize // ∀ i j, Ref.Fits s → Ref.IsOffset s i lo → Ref.IsOffset s j hi → i ≤ j → r.toNat = j - i } :=
+  ⟨Ref.count s lo hi, fun _ _ f a b _ => Ref.count_ok f a b⟩
 /-- Number of characters between two offsets. -/
-@[noinline] def charsIn (s : @& String) (lo hi : USize) : USize := charsPrim s lo hi
+@[noinline] def charsIn (s : @& String) (lo hi : USize) : USize := (charsPrim s lo hi).1
+theorem charsIn_eq {s : String} {lo hi : USize} {i j : Nat} (f : Ref.Fits s) (a : Ref.IsOffset s i lo) (b : Ref.IsOffset s j hi) (le : i ≤ j) :
+    (charsIn s lo hi).toNat = j - i := (charsPrim s lo hi).2 i j f a b le
 @[extern c inline "({ const uint8_t* p_ = (const uint8_t*)lean_string_cstr(#1); size_t z_ = lean_string_size(#1) - 1, i_ = #2, k_ = #3; \
   for (; i_ + 8 <= z_; i_ += 8) { uint64_t x_; __builtin_memcpy(&x_, p_ + i_, 8); size_t c_ = ((~x_ >> 7 | x_ >> 6) & 0x0101010101010101ull) * 0x0101010101010101ull >> 56; if (c_ > k_) break; k_ -= c_; } \
   for (; i_ < z_; i_++) if ((p_[i_] & 0xC0) != 0x80) { if (!k_) break; k_--; } i_; })"]
-private opaque forthPrim (s : @& String) (i n : USize) : USize
+private opaque forthPrim (s : @& String) (i n : USize) :
+    { r : USize // ∀ k, Ref.Fits s → Ref.IsOffset s k i → Ref.IsOffset s (min (k + n.toNat) s.length) r } :=
+  ⟨Ref.forth s i n, fun _ f a => Ref.forth_ok f n a⟩
 /-- Offset of the character that is `n` further than the one at the offset `i`, or the end. -/
-@[noinline] def charsForth (s : @& String) (i n : USize) : USize := forthPrim s i n
+@[noinline] def charsForth (s : @& String) (i n : USize) : USize := (forthPrim s i n).1
+theorem charsForth_eq {s : String} {i n : USize} {k : Nat} (f : Ref.Fits s) (a : Ref.IsOffset s k i) :
+    Ref.IsOffset s (min (k + n.toNat) s.length) (charsForth s i n) := (forthPrim s i n).2 k f a
 @[extern c inline "({ const uint8_t* p_ = (const uint8_t*)lean_string_cstr(#1); size_t i_ = #2, k_ = #3; \
   for (; i_ >= 8; i_ -= 8) { uint64_t x_; __builtin_memcpy(&x_, p_ + i_ - 8, 8); size_t c_ = ((~x_ >> 7 | x_ >> 6) & 0x0101010101010101ull) * 0x0101010101010101ull >> 56; if (c_ >= k_) break; k_ -= c_; } \
   while (k_ && i_) { i_--; if ((p_[i_] & 0xC0) != 0x80) k_--; } i_; })"]
-private opaque charsBackPrim (s : @& String) (i n : USize) : USize
+private opaque charsBackPrim (s : @& String) (i n : USize) :
+    { r : USize // ∀ k, Ref.Fits s → Ref.IsOffset s k i → Ref.IsOffset s (k - n.toNat) r } :=
+  ⟨Ref.back s i n, fun _ f a => Ref.back_ok f n a⟩
 /-- Offset of the character that is `n` before the offset `i`, or the start. -/
-@[noinline] def charsBack (s : @& String) (i n : USize) : USize := charsBackPrim s i n
+@[noinline] def charsBack (s : @& String) (i n : USize) : USize := (charsBackPrim s i n).1
+theorem charsBack_eq {s : String} {i n : USize} {k : Nat} (f : Ref.Fits s) (a : Ref.IsOffset s k i) :
+    Ref.IsOffset s (k - n.toNat) (charsBack s i n) := (charsBackPrim s i n).2 k f a
 -- the offsets of the characters 0, 32, 64…, each in 8 bytes
 @[extern c inline "({ const uint8_t* p_ = (const uint8_t*)lean_string_cstr(#1); size_t z_ = lean_string_size(#1) - 1, n_ = (lean_to_string(#1)->m_length + 31) / 32, c_ = 0; lean_object* r_ = lean_alloc_sarray(1, n_ * 8, n_ * 8); \
   uint64_t* o_ = (uint64_t*)lean_sarray_cptr(r_); size_t k_ = 0; for (size_t i_ = 0; i_ < z_ && k_ < n_; i_++) if ((p_[i_] & 0xC0) != 0x80) { if (!(c_ & 31)) o_[k_++] = i_; c_++; } while (k_ < n_) o_[k_++] = z_; r_; })"]
 private opaque placesPrim (s : @& String) : ByteArray
 /-- Offsets of every 32nd character of a text. -/
 @[noinline] def charPlaces (s : @& String) : ByteArray := placesPrim s
-@[extern c inline "(size_t)((const uint64_t*)lean_sarray_cptr(#1))[#2 >> 5]"]
-private opaque placePrim (t : @& ByteArray) (i : USize) : USize
+@[extern c inline "(size_t)((const uint64_t*)lean_sarray_cptr(#2))[#3 >> 5]"]
+private opaque placePrim (s : @& String) (t : @& ByteArray) (i : USize) :
+    { r : USize // Ref.Fits s → t = charPlaces s → i.toNat < s.length → Ref.IsOffset s (i.toNat - (i &&& 31).toNat) r } :=
+  ⟨(Ref.offs s.toList (i.toNat - (i &&& 31).toNat)).toUSize, fun f _ h => Ref.isOffset f (by rw [String.length_toList]; omega)⟩
 /-- Offset of the character `i`, which must be one of the text's, with its `charPlaces`. -/
-@[noinline] def placeIn (s : @& String) (t : @& ByteArray) (i : USize) : USize := charsForth s (placePrim t i) (i &&& 31)
+@[noinline] def placeIn (s : @& String) (t : @& ByteArray) (i : USize) : USize := charsForth s (placePrim s t i).1 (i &&& 31)
+theorem placeIn_eq {s : String} {i : USize} (f : Ref.Fits s) (h : i.toNat < s.length) : Ref.IsOffset s i.toNat (placeIn s (charPlaces s) i) := by
+  have a := charsForth_eq (n := i &&& 31) f ((placePrim s (charPlaces s) i).2 f rfl h)
+  have le : (i &&& 31).toNat ≤ i.toNat := by rw [USize.toNat_and]; exact Nat.and_le_left
+  rwa [Nat.sub_add_cancel le, Nat.min_eq_left (Nat.le_of_lt h)] at a
 
 @[extern c inline "lean_mk_string_unchecked(lean_string_cstr(#1) + #2, #3 - #2, #4)"]
-private opaque cutPrim (s : @& String) (lo hi n : USize) : String
+private opaque cutPrim (s : @& String) (lo hi n : USize) :
+    { r : String // ∀ i j, Ref.IsOffset s i lo → Ref.IsOffset s j hi → i ≤ j → n.toNat = j - i → r = Ref.part s i j } :=
+  ⟨Ref.cut s lo hi, fun i j a b _ _ => Ref.cut_eq s lo hi i j a b⟩
 /-- The `n` characters between two offsets. -/
-@[noinline] def textCut (s : @& String) (lo hi n : USize) : String := cutPrim s lo hi n
+@[noinline] def textCut (s : @& String) (lo hi n : USize) : String := (cutPrim s lo hi n).1
+/-- What is believed of the C above: from the offset of the character `i` to that of `j`, it gives the characters from `i` to `j`. Nothing is said of other offsets, nor of another `n`. -/
+theorem textCut_eq {s : String} {lo hi n : USize} {i j : Nat} (a : Ref.IsOffset s i lo) (b : Ref.IsOffset s j hi) (le : i ≤ j) (h : n.toNat = j - i) :
+    textCut s lo hi n = Ref.part s i j := (cutPrim s lo hi n).2 i j a b le h
 /-- `n` characters from the character `i`. -/
 def charSlice (s : String) (i n : Nat) : String :=
   let a := charsForth s 0 i.toUSize
   let b := charsForth s a n.toUSize
   textCut s a b (charsIn s a b)
 @[extern c inline "(uint8_t)(#3 <= #4 && lean_string_size(#2) - 1 <= #4 - #3 && __builtin_memcmp(lean_string_cstr(#1) + #3, lean_string_cstr(#2), lean_string_size(#2) - 1) == 0)"]
-private opaque beginsPrim (s p : @& String) (lo hi : USize) : Bool
+private opaque beginsPrim (s p : @& String) (lo hi : USize) :
+    { r : Bool // (hi < lo → r = false) ∧ ∀ i j, Ref.IsOffset s i lo → Ref.IsOffset s j hi → r = Ref.begins s p i j } :=
+  ⟨Ref.beginsAt s p lo hi, fun h => by simp [Ref.beginsAt, USize.not_le.mpr h], fun _ _ a b => Ref.beginsAt_ok a b⟩
 /-- Does `p` stand at the offset `lo` of `s`, and end at `hi` or before? No if `lo > hi`. -/
-@[noinline] def textBegins (s p : @& String) (lo hi : USize) : Bool := beginsPrim s p lo hi
+@[noinline] def textBegins (s p : @& String) (lo hi : USize) : Bool := (beginsPrim s p lo hi).1
+theorem textBegins_eq {s p : String} {lo hi : USize} {i j : Nat} (a : Ref.IsOffset s i lo) (b : Ref.IsOffset s j hi) :
+    textBegins s p lo hi = Ref.begins s p i j := (beginsPrim s p lo hi).2.2 i j a b
+theorem textBegins_none (s p : String) {lo hi : USize} (h : hi < lo) : textBegins s p lo hi = false := (beginsPrim s p lo hi).2.1 h
 @[extern c inline "(uint8_t)(#3 <= #4 && lean_string_size(#2) - 1 <= #4 - #3 && __builtin_memcmp(lean_string_cstr(#1) + #4 - (lean_string_size(#2) - 1), lean_string_cstr(#2), lean_string_size(#2) - 1) == 0)"]
-private opaque endsPrim (s p : @& String) (lo hi : USize) : Bool
+private opaque endsPrim (s p : @& String) (lo hi : USize) :
+    { r : Bool // (hi < lo → r = false) ∧ ∀ i j, Ref.IsOffset s i lo → Ref.IsOffset s j hi → r = Ref.ends s p i j } :=
+  ⟨Ref.endsAt s p lo hi, fun h => by simp [Ref.endsAt, USize.not_le.mpr h], fun _ _ a b => Ref.endsAt_ok a b⟩
 /-- Does `p` end at the offset `hi` of `s`, and begin at `lo` or after? No if `lo > hi`. -/
-@[noinline] def textEnds (s p : @& String) (lo hi : USize) : Bool := endsPrim s p lo hi
+@[noinline] def textEnds (s p : @& String) (lo hi : USize) : Bool := (endsPrim s p lo hi).1
+theorem textEnds_eq {s p : String} {lo hi : USize} {i j : Nat} (a : Ref.IsOffset s i lo) (b : Ref.IsOffset s j hi) :
+    textEnds s p lo hi = Ref.ends s p i j := (endsPrim s p lo hi).2.2 i j a b
+theorem textEnds_none (s p : String) {lo hi : USize} (h : hi < lo) : textEnds s p lo hi = false := (endsPrim s p lo hi).2.1 h
 @[extern c inline "({ const char* s_ = lean_string_cstr(#1); const char* p_ = lean_string_cstr(#2); size_t m_ = lean_string_size(#2) - 1, r_ = (size_t)-1; if (m_ <= #4 - #3) \
-  for (size_t i_ = #4 - m_ + 1; i_ > #3; i_--) if ((!m_ || s_[i_ - 1] == p_[0]) && __builtin_memcmp(s_ + i_ - 1, p_, m_) == 0) { r_ = i_ - 1; break; } r_; })"]
-private opaque textLastPrim (s p : @& String) (lo hi : USize) : USize
-/-- Offset of the last place of `p` between two offsets of `s`, by trying each; -1 when there is none. -/
-@[noinline] def textLast (s p : @& String) (lo hi : USize) : USize := textLastPrim s p lo hi
+  for (size_t i_ = #4 - m_ + 1; i_ > #3; i_--) if ((!m_ || (s_[i_ - 1] == p_[0] && s_[i_ + m_ - 2] == p_[m_ - 1])) && __builtin_memcmp(s_ + i_ - 1, p_, m_) == 0) { r_ = i_ - 1; break; } r_; })"]
+private opaque textLastPrim (s p : @& String) (lo hi : USize) :
+    { r : USize // ∀ i j, Ref.Fits s → Ref.IsOffset s i lo → Ref.IsOffset s j hi → i ≤ j → Ref.Found s (Ref.rfind s p i j) r } :=
+  ⟨Ref.rfindAt s p lo hi, fun _ _ f a b _ => Ref.rfindAt_ok f a b⟩
+/-- Offset of the last place of `p` between two offsets of `s`, by trying each, as CPython's `rfind` does: both take long when each place but the middle of a long `p` fits; -1 when there is none. -/
+@[noinline] def textLast (s p : @& String) (lo hi : USize) : USize := (textLastPrim s p lo hi).1
+theorem textLast_eq {s p : String} {lo hi : USize} {i j : Nat} (f : Ref.Fits s) (a : Ref.IsOffset s i lo) (b : Ref.IsOffset s j hi) (le : i ≤ j) :
+    Ref.Found s (Ref.rfind s p i j) (textLast s p lo hi) := (textLastPrim s p lo hi).2 i j f a b le
 -- writes: a text that nothing else has, which `Cell.modify` puts back
 @[extern c inline "({ lean_object* a_ = #1; size_t i_ = #2, j_ = #3; lean_object* x_ = (lean_object*)#4; size_t m_ = lean_string_size(x_) - 1, n_ = lean_string_size(a_), t_ = n_ - (j_ - i_) + m_, l_ = #5; const char* p_ = lean_string_cstr(a_); \
   if (!lean_is_exclusive(a_) || lean_string_capacity(a_) < t_) { size_t c_ = t_ > n_ ? t_ + t_ / 4 + 16 : t_; lean_object* r_ = lean_alloc_object(sizeof(lean_string_object) + c_); lean_set_st_header(r_, LeanString, 0); \
@@ -313,40 +353,93 @@ partial def putNat (m k : Nat) (big : Bool) (out : ByteArray) : ByteArray :=
   else putWord out m.toUInt64 k.toUSize big
 
 /- A text in fewer bytes, as LZ4 does: what was there before, up to 65,535 bytes back, is named by its distance and its length. Python sources take 0.37 of their
-size, 175 MB are packed in a second and 1 GB read. First 16 bytes: the size in bytes, the number of characters. Then, for each piece: a byte, the number of plain
+size. First 16 bytes: the size in bytes, the number of characters. Then, for each piece: a byte, the number of plain
 bytes (4 bits) and the length of the copy less 4 (4 bits), 15 being continued in the bytes that follow; the plain bytes; the distance, 2 bytes. The last piece has no copy. -/
-@[extern c inline "({ typedef struct { uint32_t head[16384]; uint16_t back[65536]; } W_; static W_ w_; extern void* malloc(size_t); extern void free(void*); \
-  const uint8_t* s_ = (const uint8_t*)lean_string_cstr(#1); size_t n_ = lean_string_size(#1) - 1, i_ = 0, a_ = 0, q_ = 16, end_ = n_ > 12 ? n_ - 12 : 0; \
-  uint8_t* o_ = n_ < 0x7fffffff ? (uint8_t*)malloc(n_ + n_ / 255 + 48) : 0; lean_object* r_; \
-  if (!o_) r_ = lean_alloc_sarray(1, 0, 0); else { \
-    uint64_t t_ = n_; __builtin_memcpy(o_, &t_, 8); t_ = lean_string_len(#1); __builtin_memcpy(o_ + 8, &t_, 8); __builtin_memset(w_.head, 255, sizeof w_.head); \
-    for (;;) { size_t len_ = 0, at_ = 0; \
-      while (i_ < end_) { uint64_t x_; __builtin_memcpy(&x_, s_ + i_, 8); uint32_t h_ = (uint32_t)(((x_ << 24) * 889523592379ull) >> 50), c_ = w_.head[h_], k_ = c_; \
-        for (int d_ = 0; d_ < 4 && k_ != 0xffffffffu && i_ - k_ < 65536; d_++) { size_t l_ = 0; \
-          while (i_ + l_ + 8 <= n_) { uint64_t u_, v_; __builtin_memcpy(&u_, s_ + k_ + l_, 8); __builtin_memcpy(&v_, s_ + i_ + l_, 8); if (u_ ^= v_) { l_ += __builtin_ctzll(u_) >> 3; break; } l_ += 8; } \
-          if (l_ > len_) { len_ = l_; at_ = k_; } uint32_t b_ = w_.back[k_ & 65535]; if (!b_) break; k_ -= b_; } \
-        w_.back[i_ & 65535] = c_ != 0xffffffffu && i_ - c_ < 65536 ? (uint16_t)(i_ - c_) : 0; w_.head[h_] = (uint32_t)i_; \
-        if (len_ >= 4) break; len_ = 0; i_++; } \
-      if (!len_) i_ = n_; \
-      size_t p_ = i_ - a_, m_ = len_ ? len_ - 4 : 0; o_[q_++] = (uint8_t)((p_ < 15 ? p_ : 15) << 4 | (m_ < 15 ? m_ : 15)); \
-      if (p_ >= 15) { size_t z_ = p_ - 15; for (; z_ >= 255; z_ -= 255) o_[q_++] = 255; o_[q_++] = (uint8_t)z_; } \
-      __builtin_memcpy(o_ + q_, s_ + a_, p_); q_ += p_; if (!len_) break; \
-      size_t g_ = i_ - at_; o_[q_++] = (uint8_t)g_; o_[q_++] = (uint8_t)(g_ >> 8); if (m_ >= 15) { size_t z_ = m_ - 15; for (; z_ >= 255; z_ -= 255) o_[q_++] = 255; o_[q_++] = (uint8_t)z_; } \
-      a_ = i_ + len_; for (i_++; i_ < a_ && i_ < end_; i_++) { uint64_t x_; __builtin_memcpy(&x_, s_ + i_, 8); uint32_t h_ = (uint32_t)(((x_ << 24) * 889523592379ull) >> 50), c_ = w_.head[h_]; \
-        w_.back[i_ & 65535] = c_ != 0xffffffffu && i_ - c_ < 65536 ? (uint16_t)(i_ - c_) : 0; w_.head[h_] = (uint32_t)i_; } i_ = a_; } \
-    r_ = lean_alloc_sarray(1, q_, q_); __builtin_memcpy(lean_sarray_cptr(r_), o_, q_); free(o_); } r_; })"]
-private opaque packPrim (s : @& String) : ByteArray
-/-- Empty if there is no memory for it, or for a text of 2 GB. -/
-@[noinline] def packText (s : @& String) : ByteArray := packPrim s
-@[extern c inline "({ const uint8_t* s_ = lean_sarray_cptr(#1); const uint8_t* e_ = s_ + lean_sarray_size(#1); uint64_t n_, c_; __builtin_memcpy(&n_, s_, 8); __builtin_memcpy(&c_, s_ + 8, 8); s_ += 16; \
-  lean_object* r_ = lean_alloc_string(n_ + 1, n_ + 1, c_); uint8_t* b_ = (uint8_t*)lean_string_cstr(r_); uint8_t* o_ = b_; \
-  for (;;) { uint8_t t_ = *s_++; size_t p_ = t_ >> 4; if (p_ == 15) { uint8_t x_; do { x_ = *s_++; p_ += x_; } while (x_ == 255); } __builtin_memcpy(o_, s_, p_); o_ += p_; s_ += p_; if (s_ >= e_) break; \
-    size_t g_ = s_[0] | (size_t)s_[1] << 8; s_ += 2; size_t l_ = (t_ & 15) + 4; if (l_ == 19) { uint8_t x_; do { x_ = *s_++; l_ += x_; } while (x_ == 255); } \
-    if (g_ >= l_) { __builtin_memcpy(o_, o_ - g_, l_); o_ += l_; } else for (; l_; l_--, o_++) *o_ = o_[-(ptrdiff_t)g_]; } \
-  *o_ = 0; r_; })"]
-private opaque unpackPrim (b : @& ByteArray) : String
+namespace Pack
+/-- The byte at `i`, 0 after the end. -/
+@[inline] def byte (b : @& ByteArray) (i : USize) : UInt8 :=
+  if h : i < b.usize then b.uget i (Nat.lt_of_lt_of_le (USize.lt_iff_toNat_lt.mp h) (Nat.mod_le ..)) else 0
+/-- The first offset from `i` on, up to `lim`, whose byte is not that at the same distance from `k`. -/
+partial def equalTo (b : @& ByteArray) (k i lim : USize) : USize :=
+  if i < lim && byte b k == byte b i then equalTo b (k + 1) (i + 1) lim else i
+-- Where five bytes were seen last: `head`, by a number made of them, the place after it, 0 for none; `back`, by the last 16 bits of a place, how far before it
+-- another one with the same number was, 0 for too far.
+/-- The five bytes from `i` on, in the high bits. `next` has them for `i` when `w` was for `i - 1`. -/
+@[inline] def next (b : @& ByteArray) (w : UInt64) (i : USize) : UInt64 := ((w >>> 8) &&& (0xFFFFFFFFFF000000 : UInt64)) ||| ((byte b (i + 4)).toUInt64 <<< 56)
+@[inline] def first (b : @& ByteArray) (i : USize) : UInt64 := next b (next b (next b (next b (next b 0 (i - 4)) (i - 3)) (i - 2)) (i - 1)) i
+@[inline] def slot (w : UInt64) : Nat := ((w * 889523592379) >>> 50).toNat
+/-- What `back` gets for the place `i`, when `c` was in `head`. -/
+@[inline] def far (c i : USize) : Nat := if c != 0 && i + 1 - c < 65536 then (i + 1 - c).toNat else 0
+/-- The longest of four places where `i` stood before: how much longer than 0, and in the 32 bits above, that place plus 1. -/
+partial def best (b : @& ByteArray) (back : @& Array Nat) (i lim k tries r : USize) : USize :=
+  if tries == 0 || i + 1 - k ≥ 65536 then r else
+  let l := equalTo b (k - 1) i lim - i
+  let r := if l > (r &&& 0xFFFFFFFF) then (k <<< (32 : USize)) ||| l else r
+  let d := back[((k - 1) &&& 65535).toNat]!
+  if d == 0 then r else best b back i lim (k - d.toUSize) (tries - 1) r
+/-- What a number has beyond 15. -/
+partial def more (o : ByteArray) (z : USize) : ByteArray := if z ≥ 255 then more (o.push 255) (z - 255) else o.push z.toUInt8
+def nat8 (o : ByteArray) (n : Nat) : ByteArray := (List.range 8).foldl (fun o i => o.push (n >>> (8 * i)).toUInt8) o
+/-- A piece: the plain bytes from `a` to `i`; then the copy of `len` bytes, `far` before, if `len` is not 0. -/
+def piece (b : @& ByteArray) (o : ByteArray) (a i len far : USize) : ByteArray :=
+  let p := i - a
+  let m := if len == 0 then 0 else len - 4
+  let o := o.push ((min p 15).toUInt8 <<< 4 ||| (min m 15).toUInt8)
+  let o := if p ≥ 15 then more o (p - 15) else o
+  let o := b.copySlice a.toNat o o.size p.toNat (exact := false)
+  if len == 0 then o else
+  let o := (o.push far.toUInt8).push (far >>> 8).toUInt8
+  if m ≥ 15 then more o (m - 15) else o
+mutual
+/-- Go on at `i`, with `w` for it; the plain bytes since `a` are not written yet. No copy begins in the last 12 bytes. -/
+partial def go (b : @& ByteArray) (head back : Array Nat) (o : ByteArray) (a i : USize) (w : UInt64) : ByteArray :=
+  if i + 12 ≥ b.usize then piece b o a b.usize 0 0 else
+  let h := slot w
+  let c := head[h]!.toUSize
+  let r := if c == 0 then 0 else best b back i (i + (b.usize - i) / 8 * 8) c 4 0
+  let head := head.set! h (i + 1).toNat
+  let back := back.set! (i &&& 65535).toNat (far c i)
+  let l := r &&& 0xFFFFFFFF
+  if l ≥ 4 then through b head back (piece b o a i l ((i + 1 : USize) - (r >>> (32 : USize)))) (i + l) (i + 1) (next b w (i + 1))
+  else go b head back o a (i + 1) (next b w (i + 1))
+/-- Note the places up to `e`, the end of a copy, and go on there. -/
+partial def through (b : @& ByteArray) (head back : Array Nat) (o : ByteArray) (e i : USize) (w : UInt64) : ByteArray :=
+  if i ≥ e then go b head back o e e w else
+  if i + 12 ≥ b.usize then through b head back o e (i + 1) (next b w (i + 1)) else
+  let h := slot w
+  let c := head[h]!.toUSize
+  through b (head.set! h (i + 1).toNat) (back.set! (i &&& 65535).toNat (far c i)) o e (i + 1) (next b w (i + 1))
+end
+def pack (s : String) : ByteArray :=
+  let b := s.toUTF8
+  let o := nat8 (nat8 (ByteArray.emptyWithCapacity (b.size / 2 + 48)) b.size) s.length
+  let o := go b (Array.replicate 16384 0) (Array.replicate (min 65536 b.size) 0) o 0 0 (first b 0)
+  o.extract 0 o.size
+/-- A number of 4 bits, that goes on from `i` if it is 15, and where the next byte is. -/
+partial def number (b : @& ByteArray) (i n : USize) : USize × USize :=
+  if n != 15 then (n, i) else rest i n
+where
+  rest (i n : USize) : USize × USize := let x := byte b i; if x == 255 then rest (i + 1) (n + 255) else (n + x.toUSize, i + 1)
+/-- The last bytes again, `l` of them from `k` on. -/
+partial def again (o : ByteArray) (k l : USize) : ByteArray := if l == 0 then o else let x := byte o k; again (o.push x) (k + 1) (l - 1)
+partial def unpack (b : @& ByteArray) (i : USize) (o : ByteArray) : ByteArray :=
+  let t := byte b i
+  let (p, i) := number b (i + 1) (t >>> 4).toUSize
+  let o := b.copySlice i.toNat o o.size p.toNat (exact := false)
+  let i := i + p
+  if i ≥ b.usize then o else
+  let far := (byte b i).toUSize ||| (byte b (i + 1)).toUSize <<< 8
+  let (l, i) := number b (i + 2) (t &&& 15).toUSize
+  let l := l + 4
+  let k := o.usize - far
+  unpack b i (if l ≥ 48 && far ≥ l then let c := o.extract k.toNat (k + l).toNat; c.copySlice 0 o o.size l.toNat (exact := false) else again o k l)
+end Pack
+/-- Empty for a text of 2 GB. -/
+@[noinline] def packText (s : @& String) : ByteArray := if s.utf8ByteSize ≥ 0x7fffffff then .empty else Pack.pack s
 /-- The text that `packText` packed. -/
-@[noinline] def unpackText (b : @& ByteArray) : String := unpackPrim b
+@[noinline] def unpackText (b : @& ByteArray) : String :=
+  let n := (List.range 8).foldl (fun n i => n ||| (Pack.byte b i.toUSize).toNat <<< (8 * i)) 0
+  (String.fromUTF8? (Pack.unpack b 16 (.emptyWithCapacity n))).getD ""
 @[extern c inline "({ size_t n_ = lean_sarray_size(#1); (uint8_t)(n_ == lean_sarray_size(#2) && !__builtin_memcmp(lean_sarray_cptr(#1), lean_sarray_cptr(#2), n_)); })"]
 private opaque samePackedPrim (a b : @& ByteArray) : Bool
 @[noinline] def samePacked (a b : @& ByteArray) : Bool := samePackedPrim a b

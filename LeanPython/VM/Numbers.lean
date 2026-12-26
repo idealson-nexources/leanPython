@@ -157,14 +157,16 @@ initialize do
   bin boolT [.bitOr, .bitXor, .bitAnd] isInt
   for (t, ok) in [(intT, isInt), (floatT, isReal)] do
     let dm (a b : Value) : M Value := do
+      let zero := match b with | .float x => x == 0 | .int n => n == 0 | .bool x => !x | _ => false
+      if zero then if isCls t floatT then zeroDiv "float divmod()"
       match ← primOp .floorDiv a b, ← primOp .mod a b with
       | some q, some r => return .tuple #[q, r]
       | _, _ => return .notImpl
     regS t "__divmod__" "value, /" fun v a => do if ok a[0]! then dm v.prim a[0]!.prim else return .notImpl
     regS t "__rdivmod__" "value, /" fun v a => do if ok a[0]! then dm a[0]!.prim v.prim else return .notImpl
-    regS t "__float__" "" fun v _ => return .float (← toFloat v.prim)
-    regS t "__int__" "" fun v _ => return .int (← toInt v.prim)
-    regS t "__trunc__" "" fun v _ => return .int (← toInt v.prim)
+    -- a number that is asked for what it is gives itself
+    regS t "__float__" "" fun v _ => do if v.prim matches .float _ then return v.prim else return .float (← toFloat v.prim)
+    for n in ["__int__", "__trunc__"] do regS t n "" fun v _ => do if v.prim matches .int _ then return v.prim else return .int (← toInt v.prim)
     regS t "__round__" "ndigits=None, /" fun v a => pyRound v.prim (dUnb a[0]! .none)
     regS t "conjugate" "" fun v _ => unop .uAdd v.prim
     regGet t "real" fun v => unop .uAdd v.prim
@@ -175,7 +177,7 @@ initialize do
     regS t "__bool__" "" fun v _ => return .bool (← truthy v.prim)
     regS t "__abs__" "" fun v _ => do
       match v.prim with
-      | .int n => return .int n.natAbs
+      | v@(.int n) => return if n ≥ 0 then v else .int n.natAbs
       | .bool b => return .int (if b then 1 else 0)
       | .float f => return .float f.abs
       | .complex a b =>
@@ -183,7 +185,7 @@ initialize do
         if r.isInf && !a.isInf && !b.isInf then raise "OverflowError" "absolute value too large"
         return .float r
       | v => typeError s!"bad operand type for abs(): '{← typeName v}'"
-    regS t "__getnewargs__" "" fun v _ => return .tuple (match v.prim with | .complex a b => #[.float a, .float b] | .bool b => #[.int (if b then 1 else 0)] | v => #[v])
+    regS t "__getnewargs__" "" fun v _ => return .tuple (match v.prim with | .complex a b => #[.float a, .float b] | .bool b => #[.int (if b then 1 else 0)] | .int n => #[freshInt n] | .float f => #[freshFloat f] | v => #[v])
   -- int
   regNew intT "x=0, /, base=10" fun cls a => do
     match a[0]!, a[1]! with
@@ -197,7 +199,8 @@ initialize do
       wrapAs cls intT (.int n)
     | x, b => wrapAs cls intT (.int (← intParse x (← index b)))
   let fl (t : Value) (n : String) (f : Value → M Int) := regS t n "" fun v _ => return .int (← f v.prim)
-  for n in ["__floor__", "__ceil__", "__index__"] do fl intT n index
+  let itself (v : Value) : M Value := do if v.prim matches .int _ then return v.prim else return .int (← index v.prim)
+  for n in ["__floor__", "__ceil__", "__index__"] do regS intT n "" fun v _ => itself v
   fl floatT "__floor__" fun v => do floatToInt (← toFloat v).floor
   fl floatT "__ceil__" fun v => do floatToInt (← toFloat v).ceil
   regS intT "__invert__" "" fun v _ => return .int (-(← index v.prim) - 1)
@@ -211,8 +214,8 @@ initialize do
       k := k + d % 2 + d / 2 % 2 + d / 4 % 2 + d / 8
     return k
   regS intT "is_integer" "" fun _ _ => return .bool true
-  regS intT "as_integer_ratio" "" fun v _ => return .tuple #[.int (← index v.prim), .int 1]
-  regGet intT "numerator" fun v => return .int (← index v.prim)
+  regS intT "as_integer_ratio" "" fun v _ => return .tuple #[← itself v, .int 1]
+  regGet intT "numerator" itself
   regGet intT "denominator" fun _ => return .int 1
   regS intT "__sizeof__" "" fun v _ => do
     let n := (← index v.prim).natAbs

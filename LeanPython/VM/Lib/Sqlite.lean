@@ -112,7 +112,7 @@ initialize tracebacks : Cell Bool ← mkCell false
 -- Constants
 -- ============================================================
 
-def errorCodes : List (String × Nat) := ("ABORT=4 AUTH=23 BUSY=5 CANTOPEN=14 CONSTRAINT=19 CORRUPT=11 DONE=101 EMPTY=16 ERROR=1 FORMAT=24 FULL=13 INTERNAL=2 INTERRUPT=9 IOERR=10 LOCKED=6 \
+def errorCodes : Thunk (List (String × Nat)) := Thunk.mk fun _ => ("ABORT=4 AUTH=23 BUSY=5 CANTOPEN=14 CONSTRAINT=19 CORRUPT=11 DONE=101 EMPTY=16 ERROR=1 FORMAT=24 FULL=13 INTERNAL=2 INTERRUPT=9 IOERR=10 LOCKED=6 \
   MISMATCH=20 MISUSE=21 NOLFS=22 NOMEM=7 NOTADB=26 NOTFOUND=12 OK=0 PERM=3 PROTOCOL=15 RANGE=25 READONLY=8 ROW=100 SCHEMA=17 TOOBIG=18 NOTICE=27 \
   WARNING=28 ABORT_ROLLBACK=516 BUSY_RECOVERY=261 CANTOPEN_FULLPATH=782 CANTOPEN_ISDIR=526 CANTOPEN_NOTEMPDIR=270 CORRUPT_VTAB=267 IOERR_ACCESS=3338 \
   IOERR_BLOCKED=2826 IOERR_CHECKRESERVEDLOCK=3594 IOERR_CLOSE=4106 IOERR_DELETE=2570 IOERR_DELETE_NOENT=5898 IOERR_DIR_CLOSE=4362 IOERR_DIR_FSYNC=1290 \
@@ -124,9 +124,9 @@ def errorCodes : List (String × Nat) := ("ABORT=4 AUTH=23 BUSY=5 CANTOPEN=14 CO
   WARNING_AUTOINDEX=284 CANTOPEN_CONVPATH=1038 IOERR_CONVPATH=6666 CONSTRAINT_ROWID=2579 READONLY_DBMOVED=1032 AUTH_USER=279 IOERR_VNODE=6922 \
   IOERR_AUTH=7178 OK_LOAD_PERMANENTLY=256 IOERR_BEGIN_ATOMIC=7434 IOERR_COMMIT_ATOMIC=7690 IOERR_ROLLBACK_ATOMIC=7946 ERROR_MISSING_COLLSEQ=257 \
   ERROR_RETRY=513 READONLY_CANTINIT=1288 READONLY_DIRECTORY=1544 CORRUPT_SEQUENCE=523 LOCKED_VTAB=518 CANTOPEN_DIRTYWAL=1294 ERROR_SNAPSHOT=769 \
-  CANTOPEN_SYMLINK=1550 CONSTRAINT_PINNED=2835 OK_SYMLINK=512 BUSY_TIMEOUT=773 CORRUPT_INDEX=779 IOERR_DATA=8202 IOERR_CORRUPTFS=8458".splitOn " ").filterMap fun p => match p.splitOn "=" with
+  CANTOPEN_SYMLINK=1550 CONSTRAINT_PINNED=2835 OK_SYMLINK=512 BUSY_TIMEOUT=773 CORRUPT_INDEX=779 IOERR_DATA=8202 IOERR_CORRUPTFS=8458" |> (pieces · 32)).filterMap fun p => match pieces p 61 with
   | [k, v] => some ("SQLITE_" ++ k, v.toNat!) | _ => none
-def otherCodes : List (String × Nat) := ("DENY=1 IGNORE=2 CREATE_INDEX=1 CREATE_TABLE=2 CREATE_TEMP_INDEX=3 CREATE_TEMP_TABLE=4 CREATE_TEMP_TRIGGER=5 CREATE_TEMP_VIEW=6 CREATE_TRIGGER=7 \
+def otherCodes : Thunk (List (String × Nat)) := Thunk.mk fun _ => ("DENY=1 IGNORE=2 CREATE_INDEX=1 CREATE_TABLE=2 CREATE_TEMP_INDEX=3 CREATE_TEMP_TABLE=4 CREATE_TEMP_TRIGGER=5 CREATE_TEMP_VIEW=6 CREATE_TRIGGER=7 \
   CREATE_VIEW=8 DELETE=9 DROP_INDEX=10 DROP_TABLE=11 DROP_TEMP_INDEX=12 DROP_TEMP_TABLE=13 DROP_TEMP_TRIGGER=14 DROP_TEMP_VIEW=15 DROP_TRIGGER=16 \
   DROP_VIEW=17 INSERT=18 PRAGMA=19 READ=20 SELECT=21 TRANSACTION=22 UPDATE=23 ATTACH=24 DETACH=25 ALTER_TABLE=26 REINDEX=27 ANALYZE=28 CREATE_VTABLE=29 \
   DROP_VTABLE=30 FUNCTION=31 SAVEPOINT=32 RECURSIVE=33 LIMIT_LENGTH=0 LIMIT_SQL_LENGTH=1 LIMIT_COLUMN=2 LIMIT_EXPR_DEPTH=3 LIMIT_COMPOUND_SELECT=4 \
@@ -134,10 +134,10 @@ def otherCodes : List (String × Nat) := ("DENY=1 IGNORE=2 CREATE_INDEX=1 CREATE
   LIMIT_WORKER_THREADS=11 DBCONFIG_ENABLE_FKEY=1002 DBCONFIG_ENABLE_TRIGGER=1003 DBCONFIG_ENABLE_FTS3_TOKENIZER=1004 DBCONFIG_ENABLE_LOAD_EXTENSION=1005 \
   DBCONFIG_NO_CKPT_ON_CLOSE=1006 DBCONFIG_ENABLE_QPSG=1007 DBCONFIG_TRIGGER_EQP=1008 DBCONFIG_RESET_DATABASE=1009 DBCONFIG_DEFENSIVE=1010 \
   DBCONFIG_WRITABLE_SCHEMA=1011 DBCONFIG_DQS_DDL=1014 DBCONFIG_DQS_DML=1013 DBCONFIG_LEGACY_ALTER_TABLE=1012 DBCONFIG_ENABLE_VIEW=1015 \
-  DBCONFIG_LEGACY_FILE_FORMAT=1016 DBCONFIG_TRUSTED_SCHEMA=1017".splitOn " ").filterMap fun p => match p.splitOn "=" with
+  DBCONFIG_LEGACY_FILE_FORMAT=1016 DBCONFIG_TRUSTED_SCHEMA=1017" |> (pieces · 32)).filterMap fun p => match pieces p 61 with
   | [k, v] => some ("SQLITE_" ++ k, v.toNat!) | _ => none
 /-- Codes of `sqlite3_db_config` that take an integer. -/
-def intConfigs : List Nat := (otherCodes.filter (·.1.startsWith "SQLITE_DBCONFIG_")).map (·.2)
+def intConfigs (_ : Unit) : List Nat := (otherCodes.get.filter (·.1.startsWith "SQLITE_DBCONFIG_")).map (·.2)
 
 -- ============================================================
 -- Errors
@@ -164,7 +164,7 @@ def dbError? (db : USize) : M (Option Value) := do
   let ext ← ci "sqlite3_extended_errcode" #[.p db]
   let e ← call cls #[.str (← textAt (← c "sqlite3_errmsg" #[.p db]))]
   setattr e "sqlite_errorcode" (.int ext)
-  setattr e "sqlite_errorname" (.str (((errorCodes.find? fun (_, n) => (n : Int) == ext).map (·.1)).getD "unknown"))
+  setattr e "sqlite_errorname" (.str (((errorCodes.get.find? fun (_, n) => (n : Int) == ext).map (·.1)).getD "unknown"))
   return some e
 def dbError {α : Type} (db : USize) : M α := do
   match ← dbError? db with
@@ -739,7 +739,11 @@ partial def fetch (v : Value) (max : Int) : M Value := do
   mkList out
 
 initialize do
-  regS curT "__init__" "connection, /" fun v a => do
+  reg curT "__init__" fun all kw => do
+    if !kw.isEmpty then typeError "Cursor() takes no keyword arguments"
+    if all.size != 2 then typeError s!"Cursor expected 1 argument, got {all.size - 1}"
+    let v := all[0]!
+    let a := #[all[1]!]
     if !(← isSubclassRaw (typeOf a[0]!) conT) then typeError s!"Cursor() argument 1 must be sqlite3.Connection, not {← typeName a[0]!}"
     let r ← cur v
     notRecursive (← r.get)
@@ -747,8 +751,9 @@ initialize do
     checkThread (← conOf a[0]!)
     r.modify ({ · with inited := true })
     return .none
-  regStatic curT "__new__" fun a _ => mkInst (a[0]?.getD curT) ({} : Cur)
-  regS curT "__del__" "" fun v _ => do
+  reg protoT "__init__" fun _ _ => return .none
+  regMaker curT fun c _ _ => mkInst c ({} : Cur)
+  regEnd curT fun v => do
     let r ← cur v
     let s ← r.get
     r.set { s with stmt := none }
@@ -848,14 +853,14 @@ def blobIndex (v x : Value) : M Nat := do
 
 initialize do
   for (t, n) in [(stmtT, "Statement"), (blobT, "Blob")] do
-    regStatic t "__new__" fun _ _ => typeError s!"cannot create 'sqlite3.{n}' instances"
-  regS stmtT "__del__" "" fun v _ => do
+    regNoNew [t]
+  regEnd stmtT fun v => do
     let r ← payload Stmt v
     let s ← r.get
     r.set { s with st := 0 }
     if s.st != 0 then discard <| blockingInt "sqlite3_finalize" #[.p s.st]
     return .none
-  regS blobT "__del__" "" fun v _ => do closeBlob (← payload Blob v); return .none
+  regEnd blobT fun v => do closeBlob (← payload Blob v); return .none
   regS blobT "close" "" fun v _ => do
     let r ← payload Blob v
     let k ← conOf (← r.get).con
@@ -1063,7 +1068,7 @@ def createFn (db : USize) (name : ByteArray) (n flags : Int) (ctx : USize) (f st
   return if nm.size == 0 then 1 else int32 (toI r)
 
 initialize do
-  regStatic conT "__new__" fun a _ => mkInst (a[0]?.getD conT) ({} : Con)
+  regMaker conT fun c _ _ => mkInst c ({} : Con)
   regS conT "__init__" "database, timeout=, detect_types=, isolation_level=, check_same_thread=, factory=, cached_statements=, uri=, *, autocommit=" fun v a => do
     let r ← payload Con v
     let or (i : Nat) (d : Value) := dUnb a[i]! d
@@ -1076,10 +1081,7 @@ initialize do
     let auto ← autoMode (or 8 (.int (-1)))
     VM.audit "sqlite3.connect" #[a[0]!]
     let path ← do
-      match (← fspathV a[0]!).prim with
-      | .str s => noNul (← fsEncode s) "embedded null byte"
-      | .bytes b => noNul b "embedded null byte"
-      | _ => pure .empty
+      pure (← fsPath a[0]!).b
     if (← r.get).inited then
       r.modify ({ · with inited := false, cache := .none, rowFactory := .none, textFactory := .none })
       closeDb r
@@ -1269,7 +1271,7 @@ initialize do
   regS conT "getlimit" "category, /" fun v a => do limit v (← cInt a[0]!) (-1)
   let config (v : Value) (op : Int) (on : Int) : M Int := do
     let s ← con v
-    if !(intConfigs.any fun n => (n : Int) == op) then valueError s!"unknown config 'op': {op}"
+    if !((intConfigs ()).any fun n => (n : Int) == op) then valueError s!"unknown config 'op': {op}"
     let out ← room 16
     if (← ci "sqlite3_db_config" #[.p s.db, .i op, .i on, .b out]) != 0 then dbError s.db
     return i32 out 0
@@ -1332,7 +1334,7 @@ initialize do
     let m := "_sqlite3"
     let safe := match (← c? "sqlite3_threadsafe" #[]).map int32 with | some 1 => 3 | some 2 => 1 | _ => 0
     let version ← match ← c? "sqlite3_libversion" #[] with | some p => textAt p | none => pure ""
-    return (errorCodes ++ otherCodes).map (fun (k, n) => (k, Value.int n)) ++ excClasses ++ [
+    return (errorCodes.get ++ otherCodes.get).map (fun (k, n) => (k, Value.int n)) ++ excClasses ++ [
       ("PARSE_DECLTYPES", .int 1), ("PARSE_COLNAMES", .int 2), ("LEGACY_TRANSACTION_CONTROL", .int (-1)),
       ("Connection", conT), ("Cursor", curT), ("Blob", blobT), ("Row", rowT), ("PrepareProtocol", protoT),
       ("adapters", adapters), ("converters", converters), ("_deprecated_version", .str "2.6.0"),

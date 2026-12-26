@@ -698,7 +698,7 @@ def without (a b : Nat) : Nat := a ^^^ (a &&& b)
 
 def fsArg (v : Value) (bad : String) : M (Option ByteArray) := do
   if v matches .none | .unbound then return none
-  try return some (← pathOf v "path").b
+  try return some (← fsPath v).b
   catch e => if ← isExc e "TypeError" then typeError bad else throw e
 
 -- ============================================================
@@ -745,7 +745,7 @@ initialize do
     discard <| c "X509_VERIFY_PARAM_set_hostflags" #[.i param, .i 4]
     discard <| c "SSL_CTX_set_post_handshake_auth" #[.p ctx, .i 0]
     return v
-  regS ctxT "__del__" "" fun v _ => do
+  regEnd ctxT fun v => do
     let r ← cell v
     let s ← r.get
     if s.ctx != 0 then
@@ -824,7 +824,7 @@ initialize do
     r.set { s with keylogName := .none, keylogBio := 0 }
     if s.keylogBio != 0 then discard <| c "BIO_free_all" #[.p s.keylogBio]
     if x matches .none then return
-    let p ← pathOf x "open"
+    let p ← fsPath x
     audit "open" #[x, .str "a", .int 0]
     let f ← c "fopen" #[z p.b, z "a".toUTF8]
     if f == 0 then osErr x
@@ -953,7 +953,7 @@ initialize do
     keep v
     return .none
   regS ctxT "load_dh_params" "path, /" fun v a => do
-    let p ← pathOf a[0]! "open"
+    let p ← fsPath a[0]!
     audit "open" #[a[0]!, .str "rb", .int 0]
     let f ← c "fopen" #[z p.b, z "rb".toUTF8]
     if f == 0 then osErr a[0]!
@@ -988,7 +988,7 @@ initialize do
     if int32 r == 0 then lastError 4363
     return .none
   regS ctxT "set_ecdh_curve" "name, /" fun v a => do
-    let p ← pathOf a[0]! "set_ecdh_curve"
+    let p ← fsPath a[0]!
     let nid ← ci "OBJ_sn2nid" #[z p.b]
     if nid == 0 then valueError s!"unknown elliptic curve name {← reprV a[0]!}"
     if (← c "SSL_CTX_ctrl" #[.p (← get v).ctx, .i 91, .i 1, .b (leBytes nid 4)]) == 0 then lastError 4402
@@ -1019,10 +1019,10 @@ initialize do
 
 initialize do
   for (t, n) in [(sslT, "_SSLSocket"), (sessT, "SSLSession"), (certT, "Certificate")] do
-    regStatic t "__new__" fun _ _ => typeError s!"cannot create '_ssl.{n}' instances"
+    regNoNew [t]
   let cell (v : Value) : M (Cell Ssl) := payload Ssl v
   let get (v : Value) : M Ssl := do (← cell v).get
-  regS sslT "__del__" "" fun v _ => do
+  regEnd sslT fun v => do
     let r ← cell v
     let s ← r.get
     if s.ssl != 0 then
@@ -1220,7 +1220,7 @@ initialize do
     discard <| c "BIO_set_flags" #[.p b, .i 9]
     discard <| c "BIO_ctrl" #[.p b, .i 130, .i (-1), .null]
     mkInst a[0]! ({ bio := b } : Mbio)
-  regS bioT "__del__" "" fun v _ => do
+  regEnd bioT fun v => do
     let r ← bio v
     let s ← r.get
     r.set { s with bio := 0 }
@@ -1260,7 +1260,7 @@ initialize do
     let n ← room 4
     let p ← c "SSL_SESSION_get_id" #[.p (← sess v), .b n]
     memRead (usz p) (u32 n 0)
-  regS sessT "__del__" "" fun v _ => do
+  regEnd sessT fun v => do
     let r ← payload Sess v
     let s ← r.get
     r.set { s with sess := 0 }
@@ -1280,7 +1280,7 @@ initialize do
   regGet sessT "timeout" fun v => do return .int (← c "SSL_SESSION_get_timeout" #[.p (← sess v)])
   -- certificates
   let cert (v : Value) : M USize := do (← payload USize v).get
-  regS certT "__del__" "" fun v _ => do
+  regEnd certT fun v => do
     let r ← payload USize v
     let p ← r.get
     r.set 0
@@ -1400,7 +1400,7 @@ initialize do
       if o == 0 then clearErr; valueError s!"unknown NID {n}"
       objInfo o,
     ← fnS "_ssl" "_test_decode_cert" "path, /" fun a => do
-      let p ← pathOf a[0]! "_test_decode_cert"
+      let p ← fsPath a[0]!
       let b ← c "BIO_new" #[.i (← c "BIO_s_file")]
       try
         -- BIO_C_SET_FILENAME, BIO_CLOSE | BIO_FP_READ

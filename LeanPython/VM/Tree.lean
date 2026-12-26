@@ -141,14 +141,14 @@ partial def putT (w : W) : T → Put
   | .drop => do w.byte 6
   | .at_ p t => do w.byte 7; putPos w p; putT w t
 partial def putP (w : W) : P → Put
-  | .val e => do w.byte 0; putE w e
-  | .cls c pos names pats => do w.byte 1; putE w c; (putArray putP) w pos; (putArray putStr) w names; (putArray putP) w pats
+  | .val p e => do w.byte 0; putPos w p; putE w e
+  | .cls p c pos names pats => do w.byte 1; putPos w p; putE w c; (putArray putP) w pos; (putArray putStr) w names; (putArray putP) w pats
   | .wild => do w.byte 2
   | .cap t p => do w.byte 3; putT w t; (putOption putP) w p
   | .or ps => do w.byte 4; (putArray putP) w ps
-  | .seq ps => do w.byte 5; (putArray putP) w ps
+  | .seq p ps => do w.byte 5; putPos w p; (putArray putP) w ps
   | .star t => do w.byte 6; (putOption putT) w t
-  | .map keys pats rest => do w.byte 7; (putArray putE) w keys; (putArray putP) w pats; (putOption putT) w rest
+  | .map p keys pats rest => do w.byte 7; putPos w p; (putArray putE) w keys; (putArray putP) w pats; (putOption putT) w rest
 partial def putS (w : W) : S → Put
   | .expr e => do w.byte 0; putE w e
   | .assign ts e => do w.byte 1; (putArray putT) w ts; putE w e
@@ -377,14 +377,14 @@ partial def getT (r : R) : BaseIO T := do
   | _ => return default
 partial def getP (r : R) : BaseIO P := do
   match ← r.byte with
-  | 0 => return .val (← getE r)
-  | 1 => return .cls (← getE r) (← (getArray getP) r) (← (getArray getStr) r) (← (getArray getP) r)
+  | 0 => return .val (← getPos r) (← getE r)
+  | 1 => return .cls (← getPos r) (← getE r) (← (getArray getP) r) (← (getArray getStr) r) (← (getArray getP) r)
   | 2 => return .wild
   | 3 => return .cap (← getT r) (← (getOption getP) r)
   | 4 => return .or (← (getArray getP) r)
-  | 5 => return .seq (← (getArray getP) r)
+  | 5 => return .seq (← getPos r) (← (getArray getP) r)
   | 6 => return .star (← (getOption getT) r)
-  | 7 => return .map (← (getArray getE) r) (← (getArray getP) r) (← (getOption getT) r)
+  | 7 => return .map (← getPos r) (← (getArray getE) r) (← (getArray getP) r) (← (getOption getT) r)
   | _ => return default
 partial def getS (r : R) : BaseIO S := do
   match ← r.byte with
@@ -497,8 +497,8 @@ def decode (b : ByteArray) (src : Option String) (file : String) (stamp : UInt64
   let annotations := (← getNat r) == 1
   let barry := (← getNat r) == 1
   let origin := some { source := if long.isEmpty then .plain (src.getD own) else .packed long, mode, optimize, topAwait, annotations, barry }
-  -- the names of all modules are the same objects
-  let mut r := { r with nms := ← getArray (fun r => return Nm.of (← getText r)) r }
+  -- the names of all modules are the same objects; two modules have each their own of another text
+  let mut r := { r with nms := ← getArray (fun r => do let s ← getText r; return if nameChars s then Nm.of s else { s, h := hashStr s }) r }
   let n ← getNat r
   r := { r with vals := Array.mkEmpty n }
   for _ in [0:n] do
@@ -526,7 +526,9 @@ def getCacheDir : BaseIO (Option String) := do
       let x ← var "XDG_CACHE_HOME"
       if x.startsWith "/" then pure (x ++ "/leanpython") else
         let h ← var "HOME"
-        pure (if h.startsWith "/" then h ++ "/.cache/leanpython" else "")
+        let there ← if h.startsWith "/" then System.FilePath.isDir h else pure false
+        -- a home that does not exist is not ours to make
+        pure (if there then h ++ "/.cache/leanpython" else "")
   let d := if base.isEmpty then none else some s!"{base}/{version.toNat}"
   cacheDir.set (some d)
   return d

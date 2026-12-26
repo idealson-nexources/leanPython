@@ -90,7 +90,7 @@ initialize extraT : Value ← mkType "codeextra" (some objectT)
 /-- The functions that free them, one for each index given out. -/
 initialize freeExtra : Cell (Array USize) ← mkCell #[]
 initialize
-  regS extraT "__del__" "" fun v _ => do
+  regEnd extraT fun v => do
     let a ← (← payload (Array USize) v).get
     let fs ← freeExtra.get
     for x in a, i in [0:a.size] do if x != 0 && fs[i]?.getD 0 != 0 then discard <| callC fs[i]! x
@@ -475,7 +475,7 @@ initialize evalHook.set fun g e => do
         let now ← peek (f + top)
         let was := match e.sent with | some (.ok v) => v | _ => .none
         let v ← if now == 0 then pure was else fromC now
-        if v.is was then pure (e.run none) else raise "NotImplementedError" "C code cannot change the value sent to a generator"
+        if (← v.is was) then pure (e.run none) else raise "NotImplementedError" "C code cannot change the value sent to a generator"
       else pure (e.run exc)
     drop
     if let .error x := r then throw x
@@ -673,7 +673,7 @@ initialize
   reg t "__call__" fun a kw => do callKw (← instanceFunc a[0]!) (a.extract 1 a.size) kw
   reg t "__get__" fun a _ => do
     let f ← instanceFunc a[0]!
-    return match a[1]?.getD .none with | .none => f | o => .meth o f
+    return match a[1]?.getD .none with | .none => f | o => LeanPython.VM.methodOf o f
   regGet t "__func__" instanceFunc none true
   regNew t "function, /" fun c a => do
     if !(← isCallable a[0]!) then typeError "first argument must be callable"
@@ -690,7 +690,7 @@ initialize
   reg t "__repr__" fun a _ => do
     let f ← instanceFunc a[0]!
     let n ← match ← getattr? f "__name__" with | some (.str s) => pure s | _ => pure "?"
-    return .str s!"<instancemethod {n} at {addrText f}>"
+    return .str s!"<instancemethod {n} at {← addrText f}>"
 @[export PyInstanceMethod_New] def instanceMethodNew (f : USize) : BaseIO USize := obj do mkInst instanceMethodT (← fromC f)
 @[export PyInstanceMethod_Function] def instanceMethodFunction (p : USize) : BaseIO USize := leaf 0 do lend p 1 (← instanceFunc (← fromC p))
 
@@ -833,8 +833,18 @@ def fillRuntime (v : Value) (p : USize) : M Unit := do
     if !(d.defaultsV matches .none) then ob func.func_defaults d.defaultsV
     ob func.func_kwdefaults d.kwDefaults
     if !d.caps.isEmpty then ob func.func_closure (.tuple (d.caps.map cellV))
+    match ← (if d.module matches .unbound then do pure (((← rdDict d.globals).getStr? "__name__").getD .none) else pure d.module) with
+    | .str s => text func.func_module s
+    | m =>
+      let old ← peek (p + func.func_module)
+      poke (p + func.func_module) 0
+      decRef? old
+      ob func.func_module m
+    ob func.func_annotations d.ann
   | .obj c _ (.opq u) =>
     if isCls c codeT then fillCode v p
+    -- `PyInstanceMethod_GET_FUNCTION` reads it (pybind11, for each method that it adds to those of the same name)
+    else if isCls c instanceMethodT then poke (p + Off.meth.im_func) (← toC (← (u.ref Value).get))
     else if isCls c cellT then
       let x ← (u.ref Value).get
       if !(x matches .unbound) then poke (p + cellRef) (← toC x)
@@ -844,10 +854,12 @@ def fillRuntime (v : Value) (p : USize) : M Unit := do
 def freeRuntime (v : Value) (p : USize) : BaseIO Unit := do
   match v with
   | .func _ =>
-    for o in [func.func_globals, func.func_builtins, func.func_name, func.func_qualname, func.func_code, func.func_defaults, func.func_kwdefaults, func.func_closure] do
+    for o in [func.func_globals, func.func_builtins, func.func_name, func.func_qualname, func.func_code, func.func_defaults, func.func_kwdefaults, func.func_closure,
+        func.func_module, func.func_annotations] do
       decRef? (← peek (p + o))
   | .obj c _ (.opq _) =>
     if isCls c codeT then freeCode p
+    else if isCls c instanceMethodT then decRef? (← peek (p + Off.meth.im_func))
     else if isCls c cellT then
       forgetCell p
       dropWord (← peek (cellSeen p))
@@ -860,7 +872,11 @@ initialize
   moreRest.set fun v p => do
     match v with
     | .func _ =>
-      for o in [func.func_globals, func.func_builtins, func.func_code, func.func_defaults, func.func_kwdefaults, func.func_closure] do
+      -- its module stays when it is a text, which holds nothing
+      let m ← peek (p + func.func_module)
+      let keep ← if m == 0 then pure true else pure ((← getV (← peek (wordAt m))) matches .str _)
+      for o in [func.func_globals, func.func_builtins, func.func_code, func.func_defaults, func.func_kwdefaults, func.func_closure, func.func_annotations] ++
+          (if keep then [] else [func.func_module]) do
         let q ← peek (p + o)
         poke (p + o) 0
         decRef? q

@@ -1,0 +1,345 @@
+re.Match object False False True object.__new__
+re.Match -> TypeError cannot create 're.Match' instances
+re.Match -> TypeError cannot create 're.Match' instances
+new re.Match -> TypeError object.__new__(re.Match) is not safe, use re.Match.__new__()
+sig re.Match -> ()
+reduce re.Match -> TypeError object.__new__(re.Match) is not safe, use re.Match.__new__()
+re.Pattern object False False True object.__new__
+re.Pattern -> TypeError cannot create 're.Pattern' instances
+re.Pattern -> TypeError cannot create 're.Pattern' instances
+new re.Pattern -> TypeError object.__new__(re.Pattern) is not safe, use re.Pattern.__new__()
+sig re.Pattern -> ()
+reduce re.Pattern -> TypeError object.__new__(re.Pattern) is not safe, use re.Pattern.__new__()
+_sre.SRE_Scanner object False False True object.__new__
+_sre.SRE_Scanner -> TypeError cannot create '_sre.SRE_Scanner' instances
+_sre.SRE_Scanner -> TypeError cannot create '_sre.SRE_Scanner' instances
+new _sre.SRE_Scanner -> TypeError object.__new__(_sre.SRE_Scanner) is not safe, use _sre.SRE_Scanner.__new__()
+sig _sre.SRE_Scanner -> ()
+reduce _sre.SRE_Scanner -> TypeError object.__new__(_sre.SRE_Scanner) is not safe, use _sre.SRE_Scanner.__new__()
+_thread.lock object False False True object.__new__
+_thread.lock -> TypeError cannot create '_thread.lock' instances
+_thread.lock -> TypeError cannot create '_thread.lock' instances
+new _thread.lock -> TypeError object.__new__(_thread.lock) is not safe, use _thread.lock.__new__()
+sig _thread.lock -> ()
+reduce _thread.lock -> TypeError object.__new__(_thread.lock) is not safe, use _thread.lock.__new__()
+_csv.reader object False False True object.__new__
+_csv.reader -> TypeError cannot create '_csv.reader' instances
+_csv.reader -> TypeError cannot create '_csv.reader' instances
+new _csv.reader -> TypeError object.__new__(_csv.reader) is not safe, use _csv.reader.__new__()
+sig _csv.reader -> ()
+reduce _csv.reader -> TypeError object.__new__(_csv.reader) is not safe, use _csv.reader.__new__()
+_csv.writer object False False True object.__new__
+_csv.writer -> TypeError cannot create '_csv.writer' instances
+_csv.writer -> TypeError cannot create '_csv.writer' instances
+new _csv.writer -> TypeError object.__new__(_csv.writer) is not safe, use _csv.writer.__new__()
+sig _csv.writer -> ()
+reduce _csv.writer -> TypeError object.__new__(_csv.writer) is not safe, use _csv.writer.__new__()
+_hashlib.HASH object False False True object.__new__
+_hashlib.HASH -> TypeError cannot create '_hashlib.HASH' instances
+_hashlib.HASH -> TypeError cannot create '_hashlib.HASH' instances
+new _hashlib.HASH -> TypeError object.__new__(_hashlib.HASH) is not safe, use _hashlib.HASH.__new__()
+sig _hashlib.HASH -> (name, string=b'')
+reduce _hashlib.HASH -> TypeError object.__new__(_hashlib.HASH) is not safe, use _hashlib.HASH.__new__()
+_hashlib.HASH object False False True object.__new__
+_hashlib.HASH -> TypeError cannot create '_hashlib.HASH' instances
+_hashlib.HASH -> TypeError cannot create '_hashlib.HASH' instances
+new _hashlib.HASH -> TypeError object.__new__(_hashlib.HASH) is not safe, use _hashlib.HASH.__new__()
+sig _hashlib.HASH -> (name, string=b'')
+reduce _hashlib.HASH -> TypeError object.__new__(_hashlib.HASH) is not safe, use _hashlib.HASH.__new__()
+zlib.Compress object False False True object.__new__
+zlib.Compress -> TypeError cannot create 'zlib.Compress' instances
+zlib.Compress -> TypeError cannot create 'zlib.Compress' instances
+new zlib.Compress -> TypeError object.__new__(zlib.Compress) is not safe, use zlib.Compress.__new__()
+sig zlib.Compress -> ()
+reduce zlib.Compress -> TypeError object.__new__(zlib.Compress) is not safe, use zlib.Compress.__new__()
+zlib.Decompress object False False True object.__new__
+zlib.Decompress -> TypeError cannot create 'zlib.Decompress' instances
+zlib.Decompress -> TypeError cannot create 'zlib.Decompress' instances
+new zlib.Decompress -> TypeError object.__new__(zlib.Decompress) is not safe, use zlib.Decompress.__new__()
+sig zlib.Decompress -> ()
+reduce zlib.Decompress -> TypeError object.__new__(zlib.Decompress) is not safe, use zlib.Decompress.__new__()
+select.poll object False False True object.__new__
+select.poll -> TypeError cannot create 'select.poll' instances
+select.poll -> TypeError cannot create 'select.poll' instances
+new select.poll -> TypeError object.__new__(select.poll) is not safe, use select.poll.__new__()
+sig select.poll -> ()
+reduce select.poll -> TypeError object.__new__(select.poll) is not safe, use select.poll.__new__()
+array.arrayiterator object False False True object.__new__
+array.arrayiterator -> TypeError cannot create 'array.arrayiterator' instances
+array.arrayiterator -> TypeError cannot create 'array.arrayiterator' instances
+new array.arrayiterator -> TypeError object.__new__(array.arrayiterator) is not safe, use array.arrayiterator.__new__()
+sig array.arrayiterator -> ()
+reduce array.arrayiterator -> TypeError object.__new__(array.arrayiterator) is not safe, use array.arrayiterator.__new__()
+_struct.unpack_iterator object False False True object.__new__
+_struct.unpack_iterator -> TypeError cannot create '_struct.unpack_iterator' instances
+_struct.unpack_iterator -> TypeError cannot create '_struct.unpack_iterator' instances
+new _struct.unpack_iterator -> TypeError object.__new__(_struct.unpack_iterator) is not safe, use _struct.unpack_iterator.__new__()
+sig _struct.unpack_iterator -> ()
+reduce _struct.unpack_iterator -> TypeError object.__new__(_struct.unpack_iterator) is not safe, use _struct.unpack_iterator.__new__()
+pyexpat.xmlparser object False False True object.__new__
+pyexpat.xmlparser -> TypeError cannot create 'pyexpat.xmlparser' instances
+pyexpat.xmlparser -> TypeError cannot create 'pyexpat.xmlparser' instances
+new pyexpat.xmlparser -> TypeError object.__new__(pyexpat.xmlparser) is not safe, use pyexpat.xmlparser.__new__()
+sig pyexpat.xmlparser -> ()
+reduce pyexpat.xmlparser -> TypeError object.__new__(pyexpat.xmlparser) is not safe, use pyexpat.xmlparser.__new__()
+sys.flags tuple False False True tuple.__new__
+sys.flags -> TypeError cannot create 'sys.flags' instances
+sys.flags -> TypeError cannot create 'sys.flags' instances
+new sys.flags -> TypeError tuple.__new__(sys.flags) is not safe, use sys.flags.__new__()
+sig sys.flags -> (iterable=(), /)
+reduce sys.flags -> TypeError tuple.__new__(sys.flags) is not safe, use sys.flags.__new__()
+sys.version_info tuple False False True tuple.__new__
+sys.version_info -> TypeError cannot create 'sys.version_info' instances
+sys.version_info -> TypeError cannot create 'sys.version_info' instances
+new sys.version_info -> TypeError tuple.__new__(sys.version_info) is not safe, use sys.version_info.__new__()
+sig sys.version_info -> (iterable=(), /)
+reduce sys.version_info -> TypeError tuple.__new__(sys.version_info) is not safe, use sys.version_info.__new__()
+unicodedata.UCD object False False True object.__new__
+unicodedata.UCD -> TypeError cannot create 'unicodedata.UCD' instances
+unicodedata.UCD -> TypeError cannot create 'unicodedata.UCD' instances
+new unicodedata.UCD -> TypeError object.__new__(unicodedata.UCD) is not safe, use unicodedata.UCD.__new__()
+sig unicodedata.UCD -> ()
+reduce unicodedata.UCD -> TypeError object.__new__(unicodedata.UCD) is not safe, use unicodedata.UCD.__new__()
+functools.KeyWrapper object False False True object.__new__
+functools.KeyWrapper -> TypeError cannot create 'functools.KeyWrapper' instances
+functools.KeyWrapper -> TypeError cannot create 'functools.KeyWrapper' instances
+new functools.KeyWrapper -> TypeError object.__new__(functools.KeyWrapper) is not safe, use functools.KeyWrapper.__new__()
+sig functools.KeyWrapper -> ()
+reduce functools.KeyWrapper -> TypeError object.__new__(functools.KeyWrapper) is not safe, use functools.KeyWrapper.__new__()
+decimal.ContextManager object False False True object.__new__
+decimal.ContextManager -> TypeError cannot create 'decimal.ContextManager' instances
+decimal.ContextManager -> TypeError cannot create 'decimal.ContextManager' instances
+new decimal.ContextManager -> TypeError object.__new__(decimal.ContextManager) is not safe, use decimal.ContextManager.__new__()
+sig decimal.ContextManager -> ()
+reduce decimal.ContextManager -> TypeError object.__new__(decimal.ContextManager) is not safe, use decimal.ContextManager.__new__()
+weakref.ProxyType object False False True object.__new__
+weakref.ProxyType -> TypeError cannot create 'weakref.ProxyType' instances
+weakref.ProxyType -> TypeError cannot create 'weakref.ProxyType' instances
+new weakref.ProxyType -> TypeError object.__new__(weakref.ProxyType) is not safe, use weakref.ProxyType.__new__()
+sig weakref.ProxyType -> ()
+reduce weakref.ProxyType -> TypeError object.__new__(weakref.ProxyType) is not safe, use weakref.ProxyType.__new__()
+weakref.CallableProxyType object False False True object.__new__
+weakref.CallableProxyType -> TypeError cannot create 'weakref.CallableProxyType' instances
+weakref.CallableProxyType -> TypeError cannot create 'weakref.CallableProxyType' instances
+new weakref.CallableProxyType -> TypeError object.__new__(weakref.CallableProxyType) is not safe, use weakref.CallableProxyType.__new__()
+sig weakref.CallableProxyType -> ()
+reduce weakref.CallableProxyType -> TypeError object.__new__(weakref.CallableProxyType) is not safe, use weakref.CallableProxyType.__new__()
+posix.DirEntry object False False True object.__new__
+posix.DirEntry -> TypeError cannot create 'posix.DirEntry' instances
+posix.DirEntry -> TypeError cannot create 'posix.DirEntry' instances
+new posix.DirEntry -> TypeError object.__new__(posix.DirEntry) is not safe, use posix.DirEntry.__new__()
+sig posix.DirEntry -> ()
+reduce posix.DirEntry -> TypeError object.__new__(posix.DirEntry) is not safe, use posix.DirEntry.__new__()
+posix.ScandirIterator object False True True object.__new__
+posix.ScandirIterator -> TypeError cannot create 'posix.ScandirIterator' instances
+posix.ScandirIterator -> TypeError cannot create 'posix.ScandirIterator' instances
+new posix.ScandirIterator -> TypeError object.__new__(posix.ScandirIterator) is not safe, use posix.ScandirIterator.__new__()
+sig posix.ScandirIterator -> ()
+reduce posix.ScandirIterator -> TypeError object.__new__(posix.ScandirIterator) is not safe, use posix.ScandirIterator.__new__()
+builtins.PyCapsule object False False True object.__new__
+builtins.PyCapsule -> TypeError cannot create 'PyCapsule' instances
+builtins.PyCapsule -> TypeError cannot create 'PyCapsule' instances
+new builtins.PyCapsule -> TypeError object.__new__(PyCapsule) is not safe, use PyCapsule.__new__()
+sig builtins.PyCapsule -> ()
+reduce builtins.PyCapsule -> TypeError object.__new__(PyCapsule) is not safe, use PyCapsule.__new__()
+sqlite3.Blob object False False True object.__new__
+sqlite3.Blob -> TypeError cannot create 'sqlite3.Blob' instances
+sqlite3.Blob -> TypeError cannot create 'sqlite3.Blob' instances
+new sqlite3.Blob -> TypeError object.__new__(sqlite3.Blob) is not safe, use sqlite3.Blob.__new__()
+sig sqlite3.Blob -> ()
+reduce sqlite3.Blob -> TypeError object.__new__(sqlite3.Blob) is not safe, use sqlite3.Blob.__new__()
+_ssl.SSLSession object False False True object.__new__
+_ssl.SSLSession -> TypeError cannot create '_ssl.SSLSession' instances
+_ssl.SSLSession -> TypeError cannot create '_ssl.SSLSession' instances
+new _ssl.SSLSession -> TypeError object.__new__(_ssl.SSLSession) is not safe, use _ssl.SSLSession.__new__()
+sig _ssl.SSLSession -> ()
+reduce _ssl.SSLSession -> TypeError object.__new__(_ssl.SSLSession) is not safe, use _ssl.SSLSession.__new__()
+_io._BytesIOBuffer object False False True object.__new__
+_io._BytesIOBuffer -> TypeError cannot create '_io._BytesIOBuffer' instances
+_io._BytesIOBuffer -> TypeError cannot create '_io._BytesIOBuffer' instances
+new _io._BytesIOBuffer -> TypeError object.__new__(_io._BytesIOBuffer) is not safe, use _io._BytesIOBuffer.__new__()
+sig _io._BytesIOBuffer -> ()
+reduce _io._BytesIOBuffer -> TypeError object.__new__(_io._BytesIOBuffer) is not safe, use _io._BytesIOBuffer.__new__()
+builtins.symtable entry object False False True object.__new__
+builtins.symtable entry -> TypeError cannot create 'symtable entry' instances
+builtins.symtable entry -> TypeError cannot create 'symtable entry' instances
+new builtins.symtable entry -> TypeError object.__new__(symtable entry) is not safe, use symtable entry.__new__()
+sig builtins.symtable entry -> ()
+reduce builtins.symtable entry -> TypeError object.__new__(symtable entry) is not safe, use symtable entry.__new__()
+_asyncio.FutureIter object False False True object.__new__
+_asyncio.FutureIter -> FutureIter
+_asyncio.FutureIter -> TypeError _asyncio.FutureIter() takes no arguments
+new _asyncio.FutureIter -> FutureIter
+sig _asyncio.FutureIter -> ()
+reduce _asyncio.FutureIter -> TypeError cannot pickle '_asyncio.FutureIter' object
+_io.BufferedReader _BufferedIOBase False False True object.__new__
+new _io.BufferedReader -> BufferedReader
+sig _io.BufferedReader -> (raw, buffer_size=8192)
+reduce _io.BufferedReader -> TypeError cannot pickle 'BufferedReader' instances
+_io.BufferedWriter _BufferedIOBase False False True object.__new__
+new _io.BufferedWriter -> BufferedWriter
+sig _io.BufferedWriter -> (raw, buffer_size=8192)
+reduce _io.BufferedWriter -> TypeError cannot pickle 'BufferedWriter' instances
+_io.BufferedRandom _BufferedIOBase False False True object.__new__
+new _io.BufferedRandom -> BufferedRandom
+sig _io.BufferedRandom -> (raw, buffer_size=8192)
+reduce _io.BufferedRandom -> TypeError cannot pickle 'BufferedRandom' instances
+_io.BufferedRWPair _BufferedIOBase False False True object.__new__
+new _io.BufferedRWPair -> BufferedRWPair
+sig _io.BufferedRWPair -> (reader, writer, buffer_size=8192, /)
+reduce _io.BufferedRWPair -> TypeError cannot pickle '_io.BufferedRWPair' object
+_io.TextIOWrapper _TextIOBase False False True object.__new__
+new _io.TextIOWrapper -> TextIOWrapper
+sig _io.TextIOWrapper -> (buffer, encoding=None, errors=None, newline=None, line_buffering=False, write_through=False)
+reduce _io.TextIOWrapper -> TypeError cannot pickle 'TextIOWrapper' instances
+_io.IncrementalNewlineDecoder object False False True object.__new__
+new _io.IncrementalNewlineDecoder -> IncrementalNewlineDecoder
+sig _io.IncrementalNewlineDecoder -> (decoder, translate, errors='strict')
+reduce _io.IncrementalNewlineDecoder -> TypeError cannot pickle '_io.IncrementalNewlineDecoder' object
+sqlite3.Connection object False True True object.__new__
+new sqlite3.Connection -> Connection
+sig sqlite3.Connection -> ValueError no signature found for builtin type <class 'sqlite3.Connection'>
+reduce sqlite3.Connection -> TypeError cannot pickle 'sqlite3.Connection' object
+sqlite3.Cursor object False False True object.__new__
+new sqlite3.Cursor -> Cursor
+sig sqlite3.Cursor -> ValueError no signature found for builtin type <class 'sqlite3.Cursor'>
+reduce sqlite3.Cursor -> TypeError cannot pickle 'sqlite3.Cursor' object
+collections.OrderedDict dict False False True dict.__new__
+new collections.OrderedDict -> OrderedDict
+sig collections.OrderedDict -> ValueError no signature found for builtin type <class 'collections.OrderedDict'>
+reduce collections.OrderedDict -> (<class 'collections.OrderedDict'>, (), None, None, <odict_iterator object at 0x>)
+collections.defaultdict dict False False True dict.__new__
+new collections.defaultdict -> defaultdict
+sig collections.defaultdict -> ValueError no signature found for builtin type <class 'collections.defaultdict'>
+reduce collections.defaultdict -> (<class 'collections.defaultdict'>, (), None, None, <dict_itemiterator object at 0x>)
+new 1
+S BufferedReader -> TypeError object.__new__() takes exactly one argument (the type to instantiate)
+M BufferedReader -> M
+init 1
+I BufferedReader -> ValueError I/O operation on closed file.
+raw BufferedReader -> ValueError I/O operation on uninitialized object
+other BufferedReader -> TypeError int.__new__(_io.BufferedReader): _io.BufferedReader is not a subtype of int
+new 1
+S TextIOWrapper -> TypeError object.__new__() takes exactly one argument (the type to instantiate)
+M TextIOWrapper -> M
+init 1
+I TextIOWrapper -> ValueError I/O operation on closed file.
+raw TextIOWrapper -> ValueError I/O operation on uninitialized object
+other TextIOWrapper -> TypeError int.__new__(_io.TextIOWrapper): _io.TextIOWrapper is not a subtype of int
+new 1
+S Connection -> TypeError object.__new__() takes exactly one argument (the type to instantiate)
+M Connection -> M
+init 1
+I Connection -> I
+raw Connection -> TypeError len() takes exactly one argument (0 given)
+other Connection -> TypeError int.__new__(sqlite3.Connection): sqlite3.Connection is not a subtype of int
+new 1
+S Cursor -> TypeError object.__new__() takes exactly one argument (the type to instantiate)
+M Cursor -> M
+init 1
+I Cursor -> I
+raw Cursor -> TypeError len() takes exactly one argument (0 given)
+other Cursor -> TypeError int.__new__(sqlite3.Cursor): sqlite3.Cursor is not a subtype of int
+new 1
+S OrderedDict -> S
+M OrderedDict -> M
+init 1
+I OrderedDict -> I
+raw OrderedDict -> TypeError len() takes exactly one argument (0 given)
+other OrderedDict -> TypeError int.__new__(collections.OrderedDict): collections.OrderedDict is not a subtype of int
+new 2
+S defaultdict -> S
+M defaultdict -> M
+init 2
+I defaultdict -> I
+raw defaultdict -> TypeError len() takes exactly one argument (0 given)
+other defaultdict -> TypeError int.__new__(collections.defaultdict): collections.defaultdict is not a subtype of int
+dict -> True
+dict -> OrderedDict
+order -> OrderedDict({'a': 2, 'b': 1})
+default -> defaultdict(<class 'list'>, {1: 2})defaultdict(<class 'list'>, {1: 2})
+order -> OrderedDict({'a': []})OrderedDict({'a': 1})
+del False 10
+b'abc' False
+(0,)
+end of a cursor
+dropped
+MemoryBIO False False
+SSLContext False 
+mmap False 
+Cursor False 
+Blob False 
+generator -> TypeError cannot create 'generator' instances
+generator -> TypeError object.__new__(generator) is not safe, use generator.__new__()
+generator -> TypeError cannot pickle 'generator' object
+async_generator -> TypeError cannot create 'async_generator' instances
+async_generator -> TypeError object.__new__(async_generator) is not safe, use async_generator.__new__()
+async_generator -> TypeError cannot pickle 'async_generator' object
+code -> TypeError code expected at least 16 arguments, got 0
+code -> TypeError object.__new__(code) is not safe, use code.__new__()
+code -> TypeError cannot pickle code objects
+builtin_function_or_method -> TypeError cannot create 'builtin_function_or_method' instances
+builtin_function_or_method -> TypeError object.__new__(builtin_function_or_method) is not safe, use builtin_function_or_method.__new__()
+builtin_function_or_method -> print
+method_descriptor -> TypeError cannot create 'method_descriptor' instances
+method_descriptor -> TypeError object.__new__(method_descriptor) is not safe, use method_descriptor.__new__()
+method_descriptor -> (<built-in function getattr>, (<class 'str'>, 'join'))
+wrapper_descriptor -> TypeError cannot create 'wrapper_descriptor' instances
+wrapper_descriptor -> TypeError object.__new__(wrapper_descriptor) is not safe, use wrapper_descriptor.__new__()
+wrapper_descriptor -> (<built-in function getattr>, (<class 'str'>, '__add__'))
+method-wrapper -> TypeError cannot create 'method-wrapper' instances
+method-wrapper -> TypeError object.__new__(method-wrapper) is not safe, use method-wrapper.__new__()
+method-wrapper -> (<built-in function getattr>, ('', '__add__'))
+getset_descriptor -> TypeError cannot create 'getset_descriptor' instances
+getset_descriptor -> TypeError object.__new__(getset_descriptor) is not safe, use getset_descriptor.__new__()
+getset_descriptor -> TypeError cannot pickle 'getset_descriptor' object
+mappingproxy -> TypeError mappingproxy() missing required argument 'mapping' (pos 1)
+mappingproxy -> TypeError object.__new__(mappingproxy) is not safe, use mappingproxy.__new__()
+mappingproxy -> TypeError cannot pickle 'mappingproxy' object
+list_iterator -> TypeError cannot create 'list_iterator' instances
+list_iterator -> TypeError object.__new__(list_iterator) is not safe, use list_iterator.__new__()
+list_iterator -> (<built-in function iter>, ([],), 0)
+dict_keyiterator -> TypeError cannot create 'dict_keyiterator' instances
+dict_keyiterator -> TypeError object.__new__(dict_keyiterator) is not safe, use dict_keyiterator.__new__()
+dict_keyiterator -> (<built-in function iter>, ([],))
+dict_keys -> TypeError cannot create 'dict_keys' instances
+dict_keys -> TypeError object.__new__(dict_keys) is not safe, use dict_keys.__new__()
+dict_keys -> TypeError cannot pickle 'dict_keys' object
+frame -> TypeError cannot create 'frame' instances
+frame -> TypeError object.__new__(frame) is not safe, use frame.__new__()
+frame -> TypeError cannot pickle 'frame' object
+UnionType -> TypeError cannot create 'types.UnionType' instances
+UnionType -> TypeError object.__new__(types.UnionType) is not safe, use types.UnionType.__new__()
+UnionType -> TypeError cannot pickle 'types.UnionType' object
+odict_items -> TypeError cannot create 'odict_items' instances
+odict_items -> TypeError object.__new__(odict_items) is not safe, use odict_items.__new__()
+odict_items -> TypeError cannot pickle 'odict_items' object
+callable_iterator -> TypeError cannot create 'callable_iterator' instances
+callable_iterator -> TypeError object.__new__(callable_iterator) is not safe, use callable_iterator.__new__()
+callable_iterator -> (<built-in function iter>, (<class 'int'>, 1))
+function -> TypeError function() missing required argument 'code' (pos 1)
+function -> TypeError function() missing required argument 'globals' (pos 2)
+base -> TypeError _io._IOBase() takes no arguments
+cursor -> TypeError Cursor expected 1 argument, got 0
+cursor -> TypeError Cursor expected 1 argument, got 2
+cursor -> TypeError Cursor() takes no keyword arguments
+del a (1,)
+del b (1,)
+drop -> None
+drop -> None
+del a (1,)
+del b (1,)
+drop -> OperationalError database table is locked
+b (2,)
+drop -> None
+bad
+True
+40 True
+param -> ('typing', 'T')
+param -> ('typing', 'P')
+param -> ('typing', 'Q')
+param -> ('typing', 'T')
+param -> ('typing', 'T')
+param -> ('__main__', '~T')
+param -> AttributeError 'typing.TypeVar' object has no attribute '__module__'
+param -> GenericAlias

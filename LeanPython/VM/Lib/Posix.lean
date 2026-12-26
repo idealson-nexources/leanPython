@@ -29,6 +29,13 @@ def noNul (b : ByteArray) (what : String := "embedded null character") : M ByteA
   if b.data.contains 0 then valueError what
   return b
 
+/-- `PyUnicode_FSConverter`: other words than those of `pathOf`. -/
+def fsPath (v : Value) : M Path := do
+  match (← fspathV v).prim with
+  | .str s => return { b := ← noNul (← fsEncode s) "embedded null byte", v }
+  | .bytes b => return { b := ← noNul b "embedded null byte", isB := true, v }
+  | _ => return { v }
+
 /-- Argument naming a file. -/
 def pathOf (v : Value) (fn : String) (arg : String := "path") (fd none : Bool := false) : M Path := do
   let bad {α : Type} (v : Value) : M α := do
@@ -43,8 +50,8 @@ def pathOf (v : Value) (fn : String) (arg : String := "path") (fd none : Bool :=
     let some f ← special v "__fspath__" | bad v
     let r ← call f #[v]
     match r.prim with
-    | .str s => return { b := ← noNul (← fsEncode s), v := v }
-    | .bytes b => return { b := ← noNul b, isB := true, v := v }
+    | .str s => return { b := ← noNul (← fsEncode s) s!"{fn}: embedded null character in {arg}", v := v }
+    | .bytes b => return { b := ← noNul b s!"{fn}: embedded null character in {arg}", isB := true, v := v }
     | _ => typeError s!"expected {← typeName v}.__fspath__() to return str or bytes, not {← typeName r}"
 
 def AT_FDCWD : Int := if isMac then -2 else -100
@@ -354,7 +361,7 @@ def argvOf (fn : String) (v : Value) : M (Array ByteArray) := do
   if !(v.prim matches .list _ | .tuple _) then typeError s!"{fn}() arg 2 must be a tuple or list"
   let xs ← toArr v
   if xs.isEmpty then valueError s!"{fn}() arg 2 must not be empty"
-  let out ← xs.mapM fun x => return (← pathOf (← fspathV x) fn).b
+  let out ← xs.mapM fun x => return (← fsPath x).b
   if out[0]!.isEmpty then valueError s!"{fn}() arg 2 first element cannot be empty"
   return out
 def envOf (v : Value) : M (Array ByteArray) := do
@@ -363,8 +370,8 @@ def envOf (v : Value) : M (Array ByteArray) := do
   let vs ← keysOf v (← getattr v "values") "values"
   let mut out := #[]
   for k in ks, x in vs do
-    let k := (← pathOf (← fspathV k) "execve").b
-    let x := (← pathOf (← fspathV x) "execve").b
+    let k := (← fsPath k).b
+    let x := (← fsPath x).b
     if k.isEmpty || k.data.contains 61 then valueError "illegal environment variable name"
     out := out.push (k ++ "=".toUTF8 ++ x)
   return out
@@ -376,7 +383,7 @@ def spawn (search : Bool) (a : Array Value) : M Value := do
   if !(a[1]!.prim matches .list _ | .tuple _) then typeError s!"{fn}: argv must be a tuple or list"
   let args ← toArr a[1]!
   if args.isEmpty then valueError s!"{fn}: argv must not be empty"
-  let args ← args.mapM fun x => return (← pathOf (← fspathV x) fn).b
+  let args ← args.mapM fun x => return (← fsPath x).b
   if args[0]!.isEmpty then valueError s!"{fn}: argv first element cannot be empty"
   audit "os.posix_spawn" #[a[0]!, a[1]!, a[2]!]
   if !(a[2]!.prim matches .none) && (← special a[2]! "__getitem__").isNone then typeError s!"{fn}: environment must be a mapping object or None"  -- read anyway: `None` has no such attribute
@@ -473,12 +480,12 @@ def passwdStr (p : ByteArray) (o : Nat) : BaseIO Value := do
 
 def initPosix : BaseIO Unit := do
   let ent (v : Value) : M (Cell DirEnt) := payload DirEnt v
-  regStatic dirEntryT "__new__" fun _ _ => typeError "cannot create 'posix.DirEntry' instances"
+  regNoNew [dirEntryT]
   regStatic schedParamT "__new__" fun a kw => do
     let x ← bindSig "sched_param" "sched_param" (parseSig "sched_priority") (a.extract 1 a.size) kw
     structSeq schedParamT 1 #[x[0]!]
   reg schedParamT "__reduce__" fun a _ => do return .tuple #[schedParamT, .tuple (← toArr a[0]!)]
-  regStatic scandirT "__new__" fun _ _ => typeError "cannot create 'posix.ScandirIterator' instances"
+  regNoNew [scandirT]
   regGet dirEntryT "name" (fun v => do let e ← (← ent v).get; return nameOf e.dir e.name) none true
   regGet dirEntryT "path" (fun v => return (← (← ent v).get).path) none true
   regS dirEntryT "__fspath__" "" fun v _ => return (← (← ent v).get).path
@@ -940,7 +947,7 @@ def initPosix : BaseIO Unit := do
         let (x, y) := (← part a[0]!, ← part a[1]!)
         if x == noDev && y == x then return .int (-1)
         return .int (makedev x y),
-      ← f "memfd_create" "name, flags=" fun a => do return .int (int32 (← sys "memfd_create" #[z (← pathOf a[0]! "memfd_create").b, .i (← optInt a[1]! 1)])),
+      ← f "memfd_create" "name, flags=" fun a => do return .int (int32 (← sys "memfd_create" #[z (← fsPath a[0]!).b, .i (← optInt a[1]! 1)])),
       ← f "mkdir" "path, mode=, *, dir_fd=" fun a => do
         let p ← pathOf a[0]! "mkdir"
         audit "os.mkdir" #[a[0]!, .int (← optInt a[1]! 0o777), dirA a[2]!]
@@ -1020,13 +1027,13 @@ def initPosix : BaseIO Unit := do
           Gc.hold b
           return .int r,
       ← f "putenv" "name, value, /" fun a => do
-        let k := (← pathOf a[0]! "putenv" "name").b
-        let v := (← pathOf a[1]! "putenv" "value").b
+        let k := (← fsPath a[0]!).b
+        let v := (← fsPath a[1]!).b
         if k.data.contains 61 then valueError "illegal environment variable name"
         audit "os.putenv" #[.bytes k, .bytes v]
         sys0 "setenv" #[z k, z v, .i 1],
       ← f "unsetenv" "name, /" fun a => do
-        let k := (← pathOf a[0]! "unsetenv" "name").b
+        let k := (← fsPath a[0]!).b
         audit "os.unsetenv" #[.bytes k]
         sys0 "unsetenv" #[z k],
       ← f "sched_get_priority_max" "policy" fun a => return .int (int32 (← sys "sched_get_priority_max" #[.i (← cInt a[0]!)])),
@@ -1092,7 +1099,7 @@ def initPosix : BaseIO Unit := do
       ← ints "setns" "fd, nstype=", ← ints "unshare" "flags",
       ← f "strerror" "code, /" fun a => return .str (← Ffi.strerror (← cInt a[0]!)),
       ← f "system" "command" fun a => do
-        let p ← pathOf (← fspathV a[0]!) "system"
+        let p ← fsPath a[0]!
         audit "os.system" #[.bytes p.b]
         io (do (← IO.getStdout).flush)
         return .int (← system p.b),
