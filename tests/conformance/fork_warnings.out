@@ -1,6 +1,3 @@
-isolated False, forkpty: fork not supported for subinterpreters
-isolated True, forkpty: fork not supported for subinterpreters
-isolated True, fork: fork not supported for isolated subinterpreters
 alone, always, fork: 0 []
 alone, always, forkpty: 0 []
 alone, error, fork: 0 []
@@ -24,3 +21,6 @@ cancelled, always, fork: 0 []
 cancelled, always, forkpty: 0 []
 cancelled, error, fork: 0 []
 cancelled, error, forkpty: 0 []
+isolated False, forkpty: fork not supported for subinterpreters
+isolated True, forkpty: fork not supported for subinterpreters
+isolated True, fork: fork not supported for isolated subinterpreters

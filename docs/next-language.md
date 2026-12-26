@@ -60,7 +60,7 @@ CPython: f
 here:    <module>
 ```
 
-What the last statement of a generator released is finalized once the generator is left, so a `ResourceWarning` names the line of the caller. A function does as in CPython. What was tried: `docs/language.md`, "What remains", point 3.
+What the last statement of a generator released is finalized once the generator is left, so a `ResourceWarning` names the line of the caller. A function does as in CPython. What was tried: `docs/language.md`, "What remains", point 2.
 
 ### 1.4 Finalizers: in what order
 
@@ -167,26 +167,16 @@ A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.le
 ### 3.1 Attributes and types
 
 ```python
-import types, weakref, sqlite3
-def t(f):
-    try: return f()
-    except Exception as e: return type(e).__name__
-class N:
-    def __divmod__(s, o): return "divmod"
-n = N()
-print("divmod of a proxy:", t(lambda: divmod(weakref.proxy(n), 1)))
-print("GeneratorType[int]:", t(lambda: types.GeneratorType[int]), "reversed[int]:", t(lambda: reversed[int]))
+import sqlite3
 print("enable_load_extension:", hasattr(sqlite3.Connection, "enable_load_extension"))
 ```
 
 ```text
-CPython: divmod of a proxy: divmod / GeneratorType[int]: TypeError reversed[int]: TypeError / enable_load_extension: False
-here:    divmod of a proxy: TypeError / GeneratorType[int]: generator[int] reversed[int]: reversed[int] / enable_load_extension: True
+CPython: enable_load_extension: False
+here:    enable_load_extension: True
 ```
 
-- `__divmod__` is missing in `ProxyType` and `CallableProxyType`.
-- `__class_getitem__` is too much in generators, coroutines, `reversed` and the wrapper of `lru_cache`.
-- CPython has `enable_load_extension` only when built with `--enable-loadable-sqlite-extensions`, as distributions do: keep it.
+CPython has it only when built with `--enable-loadable-sqlite-extensions`, as distributions do: keep it.
 
 ### 3.2 Members that a class inherits instead of having them
 
@@ -287,7 +277,7 @@ CPython: bytes: True
 here:    bytes: False
 ```
 
-`docs/language.md`, point 5.
+`docs/language.md`, point 4.
 
 ### 3.8 Texts of errors
 
@@ -433,14 +423,14 @@ print("frozen:", __import__("_imp").is_frozen("os"), type(__import__("json").__s
 
 ```text
 CPython: collect(0): 0 id() used again: True / sizes: 1704 88 288 432 / frozen: True SourceFileLoader
-here:    collect(0): 1 id() used again: False / sizes: 1704 80 64 432 / frozen: False EmbeddedLoader (since corrected: frozen: True SourceFileLoader)
+here:    collect(0): 1 id() used again: False / sizes: 1704 80 64 432 / frozen: True SourceFileLoader
 ```
 
 The collector has no generations: `gc.collect(0)` finds all the garbage. The memory of an object that ended is not given at once to the next one. The library is in the binary, with a finder of its own. All of this is in the README.
 
 The sizes that remain follow no rule that could be written without the history of the object: a list has in advance what CPython's way of growing it gave (88 bytes for `[1, 2, 3]`, 80 for `[a, b, c]`), a `__dict__` the room that the other instances of the class made for the shared keys. They are not copied for the tests that ask them (`test_dict.test_splittable`, `test_sys.test_objecttypes`).
 
-On macOS the runtime of Lean opens descriptors of its own before the program; on Linux the first file opened is number 3.
+On macOS the runtime of Lean opens descriptors of its own before the program; on Linux the first file opened is number 3, but not in a program that embeds `libpython3.12` (Lean's shared runtime starts them itself).
 
 A program that closes all its descriptors to become a daemon (`os.closerange(3, 1024)`) works: threads, `subprocess`, `asyncio`, signals and imports were tried after it.
 
@@ -468,7 +458,6 @@ What a statement of several lines makes is counted at its first line. `perf` wou
 
 - A function that already runs when `sys.settrace` is called by another function gets no `opcode` event (`test_sys_settrace`, `test_09`): `docs/language.md`, point 1.
 - Interpreters of one process share one lock: they never run Python code at the same time, also when they ask for their own (`Lib/Thread.lean`, `Lib/Interps.lean`).
-- After `gc.set_threshold(1, 0, 0)` a collection does not begin at the very next object (`test_frame`, `test_sneaky_frame_object`): `docs/language.md`, point 2.
 - `nis`, `_testcapi`, `_testinternalcapi` in part and `_xxtestfuzz` are absent.
 - The parts of a cycle are emptied in another order, and a weak reference that a finalizer makes to one of them is dead once they are emptied: CPython may still give the object, half cleared (`test_gc`, `test_function_tp_clear`, a function without a name). To give it, every kind of object would need a state "emptied" that all its users expect.
 - `Unpickler.memo = {…}` keeps the values given; CPython 3.12 loses them, and may crash at the next `load`. Ours is right on purpose.

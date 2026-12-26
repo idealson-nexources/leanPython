@@ -80,6 +80,8 @@ partial def looseFrame (fr : Frame) : BaseIO Frame := do
   | _ => return fr
 /-- The object of a frame. -/
 def frameObj (fr : Frame) : BaseIO Value := do
+  -- the first one counts for the collector, as in CPython
+  if !(((← fr.locals.get)[fr.code.info.slotNames.size]?.getD .unbound) matches .dict _) then Gc.tick 0
   let fr ← looseFrame fr
   return .obj frameT (← frameDict fr) (.opq (← mkU fr))
 /-- The generator of a frame, if it still lives. -/
@@ -224,8 +226,9 @@ def traceCall (fr : Frame) (f : Value) (event : String) (arg : Value) (kind : St
   traceEvent.set (if kind.isEmpty then event else kind)
   tracedFrame.set (some fr)
   try
+    let o ← frameObj fr
     if ((← rdDict (← frameDict fr)).getStr? "f_locals").isSome then discard <| localsOf fr
-    let r ← call f #[← frameObj fr, .str event, arg]
+    let r ← call f #[o, .str event, arg]
     storeLocals fr
     traceEvent.set old
     tracedFrame.set oldFr

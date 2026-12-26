@@ -6,7 +6,6 @@ WANT = {
     "C code that writes into a tuple that the program holds changes only what C sees; the content of a tuple is immutable here, so that another representation would be needed": "C code that writes into a tuple.*changes only what C code sees",
     "Python code does not run on the first thread of the process": "Python code does not run on the first thread",
     "`Py_REFCNT` in C counts the references of C only: it is not what `sys.getrefcount` says of the class; the macro reads `ob_refcnt`, which would have to follow each copy of a reference in Lean": "`Py_REFCNT` in C counts",
-    "after `gc.set_threshold(1)` a collection does not begin at the very next object: they are counted by 1024": r"after `gc\.set_threshold\(1\)` a collection does not begin",
     "`PyUnstable_GC_VisitObjects` does not see a list that only C holds; each list that C makes would have to be put in a chain and taken out again, at the cost of all extension modules, for a function of debugging": "`PyUnstable_GC_VisitObjects` does not see a list",
     "dicts have one form of table: `sys.getsizeof` does not change with it": "[Dd]icts have one form of table",
     "`sys.getsizeof` of a list or of the dict of an instance: what CPython has in advance depends on how the list grew and on how many instances the class had": "`sys.getsizeof`.*for lists and instance dictionaries",
