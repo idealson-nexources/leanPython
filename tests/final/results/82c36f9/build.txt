@@ -1,0 +1,4 @@
+lake build: status 0, 343 s, 4 processors, Build completed successfully (707 jobs).
+after strip -s: 386d4cc472cfb59b2f6ac970ea1c7d3af3e3f7e557dcf745b6d4206c41a7c8be
+STEP build good  02:02:41
+VERSION DONE
