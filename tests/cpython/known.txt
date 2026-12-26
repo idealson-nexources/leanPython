@@ -25,6 +25,8 @@ test_sys_settrace\.TraceOpcodesTestCase\.test_09 | limit | no `opcode` events in
 test_ast\.\S*test_stdlib_validates | cpython | our library is not in the directory of the tests
 test_sysconfig\.\S*test_user_similar | limit | our library is seen in the binary and not below `sys.prefix`, where CPython has it
 # CPython fails there too, on the same 20 subtests, when the suite is not beside its library: they compare with the directory above `test`. They pass with `LEANPYTHON_LIB`.
+# Seen on b25a4ef with real files, `PREFIX/bin/python3.12` and `PREFIX/lib/python3.12` with the suite in it, and LEANPYTHON_LIB naming that directory: test_ast, test_sysconfig, the four of
+# test_finder and test_mixed_case_module_names pass, with nothing changed in the interpreter. Only test_synopsis_sourceless still fails: it wants the `.pyc` file of `os` beside it.
 test_importlib\.frozen\.test_finder\.\S*test_(module|package) | cpython | our library is not in the directory of the tests
 test_pydoc\.\S*(test_mixed_case_module_names|test_synopsis_sourceless) | cpython | the library of the run is not an installed one, and compiled code is kept elsewhere
 test_unicodedata\.\S*test_(function|method)_checksum | limit | surrogates are kept as private characters
@@ -46,3 +48,5 @@ test_lib2to3\.\S*test_all_project_files | limit | slower: 106 s alone on an M1 P
 # Only when CPython's program `Programs/_testembed`, linked with our `libpython3.12`, is there: otherwise these tests are skipped or cannot start. See "Embedding the interpreter in a C program" in README.md.
 # The seed stays so, because of its price. The interpreter would have to start at `Py_InitializeFromConfig` and not when the library is loaded, and some forty functions that C may call before would have to be written in C.
 test_embed\.\S*test_init_(compat_env|from_config|python_env)$ | limit | embedding: the hash seed is chosen before the library is loaded, not in `PyConfig`
+# With a machine where /nonexistent exists CPython fails too (seen on 26 December 2026); with another name in its place both pass.
+test_posixpath\.\S*test_realpath_invalid_paths | cpython | the machine has a directory `/nonexistent`, which the test takes for missing
