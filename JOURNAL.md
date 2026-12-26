@@ -132,6 +132,10 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **Two faults at the end of the memory**, both older than bc4e55e, rare, and dependent on where the system puts things (`tests/conformance/memory_calls.py` failed now and then).
   A collection that came by itself in the `except` of a `MemoryError` lacked memory to note what it had gone through (`Gc.anchor`), and the program got a second `MemoryError` for it.
   And `mi_heap_malloc` read address 0x10 when the allocator had made a heap but not what the thread keeps of it: signal 11. With addresses moved at random and 1,900 limits: 10 bad ends before, none after.
+- **Large data in a thread ended the interpreter** (signal 11), in every version so far, found with the tests of starlette: `zlib.compress` of more than 20 to 30 KB that compress badly,
+  `lzma.decompress`, and Asian encodings over many wrong bytes. Two functions that call each other last are no loop when something is given back after the call; each pair is one function now
+  (`tests/conformance/large_in_thread.py`). The other pairs of the generated C were tried in a thread with 1 MB: json, sqlite3, ElementTree, tokenize, compile, re, sets: no such end.
+- **What the suite of CPython does not show**: operations whose cost grows with the square of the size (`dict.popitem`, full `lru_cache`, positions in a text that is not ASCII). Measured by the session of the suite; corrections under way.
 
 ## Decisions that still hold
 
