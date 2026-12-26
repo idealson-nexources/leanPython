@@ -60,7 +60,7 @@ def keysTag (d : Dict) : BaseIO Nat := do
   keyTags.modify (·.insert h n)
   return n
 /-- Changes with the keys of a dict. -/
-def sizes (d : Dict) : Nat := d.entries.size <<< 32 ||| d.live
+def sizes (d : Dict) : Nat := d.size <<< 32 ||| d.live
 
 /-- `co_version`, which a function takes from its code object. -/
 def codeTag (c : Code) : BaseIO Nat := do
@@ -175,7 +175,7 @@ def attrsOf (o : Value) : BaseIO Attrs := do
     if cd.builtin || cd.native || own then return .lazy (d.fwd.isNone && d.live == 0)
     -- a dict set by the program, or more names than are shared (`SHARED_KEYS_MAX_SIZE`)
     if let some f := d.fwd then return .dict (← rdDict f)
-    if d.entries.size > 30 then return .dict d
+    if d.size > 30 then return .dict d
     return .values d
   | .func f => return .lazy ((← rdDict (← funcDict f)).live == 0)
   | _ => return .lazy true
@@ -292,7 +292,7 @@ def storeAttr (o : Value) (n : Nm) (s : Site) : BaseIO (Option Site) := do
     -- a new name is known to the class if this instruction gave it to another instance
     | .values a => match at_ a n with
       | some i => return some { s with form := 113, tv := v, idx := i }
-      | none => return if s.a == idOf t && a.entries.size < 30 then some { s with form := 113, tv := v, idx := a.entries.size } else none
+      | none => return if s.a == idOf t && a.size < 30 then some { s with form := 113, tv := v, idx := a.size } else none
     | .dict a => return (at_ a n).map fun i => { s with form := 153, tv := v, idx := i }
     | _ => return none
   | _ => return none

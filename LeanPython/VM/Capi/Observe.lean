@@ -222,7 +222,6 @@ def attachCode (v : Value) : M Unit := do
 /-- The address of a dict, with the reference to it. -/
 @[extern c inline "((size_t)#1)"] private opaque giveDict (d : Dict) : BaseIO USize
 @[extern c inline "({ lean_dec((lean_object*)#1); lean_box(0); })"] private opaque dropDict (a : USize) : BaseIO Unit
-@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameEntry (a b : @& Entry) : Bool
 
 /-- Is this the content at the address? It lives up to this question, so that no later one can have come to its place. -/
 @[extern c inline "((uint8_t)((size_t)#1 == #2))"] private opaque isAt (d : @& Dict) (a : USize) : Bool
@@ -237,9 +236,6 @@ def changes (old new : Array Entry) : Array (Nat × Entry) := Id.run do
     while j < new.size && new[j]!.k matches .unbound do j := j + 1
     if j < new.size then
       let f := new[j]!
-      if sameEntry e f then
-        j := j + 1
-        continue
       if e.h == f.h && e.k.is f.k then
         if !e.v.is f.v then out := out.push (1, f)
         j := j + 1

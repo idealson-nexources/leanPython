@@ -22,14 +22,14 @@ def keyHash (p : USize) (v : Value) : M UInt64 := do
 def lookup (r : U) (k : USize) : M (Option (Nat × Value)) := do
   let v ← fromC k
   match ← Dict.findIn r (← keyHash k v) v eqv with
-  | some i => return some (i, (← rdDict r).entries[i]!.v)
+  | some i => return some (i, (← rdDict r).valAt i.toUSize)
   | none => return none
 def lendAt (o : USize) (i : Nat) (v : Value) : BaseIO USize := lend o (2 * i + 1).toUInt64 v
 /-- What the dict has under a key whose hash is known: a `__hash__` of Python runs once a call. -/
 def foundBy (o : USize) (h : UInt64) (k : Value) : M USize := do
   let r ← dictOf o
   match ← Dict.findIn r h k eqv with
-  | some i => lendAt o i (← rdDict r).entries[i]!.v
+  | some i => lendAt o i ((← rdDict r).valAt i.toUSize)
   | none => return 0
 
 /- Tables of C code, as that of the adapters of psycopg2 by type and protocol, are asked for the same keys again and again, and seldom change. An answer
@@ -79,7 +79,7 @@ def found (o k : USize) : M USize := do
     | .error _ => return ← foundBy o h v
   match at_ with
   | some i =>
-    let q ← lendAt o i d.entries[i]!.v
+    let q ← lendAt o i (d.valAt i.toUSize)
     if ← lasts q then if (← peek (o + Off.dict.ma_version_tag)) == tag then discard <| memo o k 1 q
     return q
   | none =>
@@ -98,16 +98,15 @@ def settleTag (o : USize) (d : Dict) (tag : UInt64) (moved := false) (late := fa
   if tag > 0xFFFFFFFFFF then return
   let e ← extraOf o
   let some q := (← e.get).lent[tag]? | return
-  let now := match d.entries[(tag / 2).toNat]? with
-    | some x => if tag &&& 1 == 1 then x.v else x.k
-    | none => .unbound
+  let at_ := (tag / 2).toUSize
+  let now := if tag &&& 1 == 1 then d.valAt at_ else d.keyAt at_
   let w ← peek (wordAt q)
   let mirror := (← flagsOf (← tyOf q)) &&& fMirror != 0
   let is (now : Value) : BaseIO Bool := do
     if !mirror then (· == q) <$> nativeOf now
     else if w == 0 then pure !(now matches .unbound) else pure (sameObj (← getV w) now)
   let mut kept ← is now
-  if !kept && moved && !(now matches .unbound && (tag / 2).toNat < d.entries.size) then
+  if !kept && moved && !(now matches .unbound && (tag / 2).toNat < d.size) then
     kept ← d.entries.anyM fun x => is (if tag &&& 1 == 1 then x.v else x.k)
   if !kept then
     e.modify fun e => { e with lent := e.lent.erase tag }
@@ -134,7 +133,7 @@ def putAt (r : U) (h : UInt64) (k v : Value) (replace := true) : M Nat := do
     return i
   | none =>
     modDict r (·.push h k v)
-    return (← rdDict r).entries.size - 1
+    return (← rdDict r).size - 1
 def dictPut (o : USize) (r : U) (h : UInt64) (k v : Value) : M Nat := do
   let i ← putAt r h k v
   if ← lends o then settleAt o r i
@@ -231,7 +230,7 @@ def dictDelV (o : USize) (k : Value) : M Unit := do
   let h ← keyHash k key
   let v ← fromC v
   let i ← putAt r h key v (replace := false)
-  lendAt o i (← rdDict r).entries[i]!.v
+  lendAt o i ((← rdDict r).valAt i.toUSize)
 /-- The dict itself, whatever its class redefines. -/
 def dictIt (o : USize) : M Value := return .dict (← dictOf o)
 @[export PyDict_Clear] def dictClear (o : USize) : BaseIO Unit := do
@@ -243,10 +242,10 @@ def dictNextC (o pos key val hash : USize) : BaseIO USize := do
   match ← (dictOf o).toBaseIO with
   | .error _ => return 0
   | .ok r =>
-    let es := (← rdDict r).entries
+    let d ← rdDict r
     let mut i := (← peek pos).toNat
-    while i < es.size do
-      let e := es[i]!
+    while i < d.size do
+      let e := d.at! i
       if !(e.k matches .unbound) then
         poke pos (i + 1).toUSize
         if key != 0 then poke key (← lend o (2 * i).toUInt64 e.k)
@@ -309,7 +308,7 @@ def merge (o other : USize) (how : UInt32) : BaseIO USize := int0 do
   let missing : M Value := if dflt != 0 then fromC dflt else do throw (← mkExc (excT "KeyError") #[k])
   if (← rdDict r).live == 0 then return ← missing
   let some i ← Dict.findIn r (← hashV k) k eqv | missing
-  let v := (← rdDict r).entries[i]!.v
+  let v := (← rdDict r).valAt i.toUSize
   dropAt o r i
   return v
 @[export PyLean_PyDict_HasOnlyStringKeys] def dictOnlyStr (o : USize) : BaseIO USize := test do

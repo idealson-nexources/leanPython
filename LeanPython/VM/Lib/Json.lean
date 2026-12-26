@@ -180,7 +180,7 @@ where
       let ps ← if d.at i == 125 then d.done (i + 1); pure #[] else pairs i #[]
       -- the hook may read other texts, not this one
       return ← call h.pairs #[← mkList ps]
-    let r ← if d.at i == 125 then d.done (i + 1); pure Dict.empty else entries i Dict.empty
+    let r ← if d.at i == 125 then d.done (i + 1); pure Dict.empty else first i
     let v ← newDict r
     if h.obj matches .none then return v
     call h.obj #[v]
@@ -199,8 +199,15 @@ where
     if d.at i != 125 then bad "Expecting ',' delimiter" d i
     d.done (i + 1)
     return 0
-  entries (i : USize) (r : Dict) : M Dict := do
+  -- the objects of a list often have the same keys
+  first (i : USize) : M Dict := do
     let k ← key i
+    let n := hashStr k
+    let r ← entriesOf k (← Dict.begin n 0)
+    r.finish n 0
+    return r
+  entries (i : USize) (r : Dict) : M Dict := do entriesOf (← key i) r
+  entriesOf (k : String) (r : Dict) : M Dict := do
     let v ← scan h d (← d.next)
     let r := r.setStr k v
     let i ← comma
@@ -267,7 +274,7 @@ partial def encode (e : Encoder) (out : Cell String) (v : Value) : M Unit := do
         -- `default` may change the dict
         let mut i := 0
         repeat
-          let some t := (← rdDict d).entries[i]? | break
+          let some t := (← rdDict d).at? i | break
           i := i + 1
           if !(t.k matches .unbound) then if ← entry t.k t.v first then first := false
       w "}"

@@ -110,7 +110,7 @@ static size_t done;
 static map<string, long> mismatches;
 static void give(u64 a, int t, uint32_t who) { long i = small(a) ? -1 : number(a); if (i < 0 || kind[i] >= 0) return; kind[i] = t; from[i] = who; found.push_back(i); }
 static bool is_dict(Object o) {
-  if (o.tag() || o.fields() != 6 || o.size() != 56 || !small(o.word(3)) || small(o.word(4))) return false;
+  if (o.tag() || o.fields() != 7 || o.size() != 64 || !small(o.word(3)) || small(o.word(4))) return false;
   long e = number(o.word(1)), x = number(o.word(2));
   if (e < 0 ? look(o.word(1)) != 0 : object(e).tag() != ARRAY) return false;
   return x < 0 || object(x).tag() == ARRAY || object(x).tag() == BYTES;
@@ -219,24 +219,19 @@ static void texts() {
   puts("\nTEXTS, by what refers to them; on the right, those that another block holds already"); int n = 0;
   for (auto &x : sorted(t, 1)) if (n++ < 12) printf("%9.2f MB %8lu, again %8.2f MB %8lu  %s\n", mb(x.second[1]), x.second[0], mb(x.second[3]), x.second[2], x.first.c_str());
 }
-/// What dicts would take if those with the same keys in the same order had them in common: an array of values each.
+/// Keys that dicts have in common, and those that they could have.
 static void shapes() {
-  static const char *names[] = {"DictInst", "DictPlain", "DictMod", "DictFn"};
-  puts("\nDICTS WITH THE SAME KEYS: number, of which not empty, lists of keys, MB now (entries, their array, table), MB with common keys, of which the keys; MB with own keys as columns, with common ones as columns");
-  for (auto nm : names) {
-    int ty = type(nm); map<vector<u64>, long> seen; long n = 0, full = 0; u64 now = 0, then = 0, keys = 0, holes = 0, own = 0, col = 0;
+  puts("\nKEYS OF DICTS: dicts that are not empty, lists of keys, arrays of keys and their tables, MB; those that a dict before it has too, in another array; dicts by size 1 2 3 4 5-8 9-16 17-");
+  for (string nm : {"DictInst", "DictCls", "DictMod", "DictFn", "DictPlain"}) {
+    int ty = type(nm); map<vector<u64>, long> seen; unordered_set<long> arrays; long full = 0, again = 0, by[7] = {0}; u64 all = 0, twice = 0;
     for (size_t i = 0; i < blocks.size(); i++) if (kind[i] == ty) {
-      Object o = object(i); if (o.tag() || o.fields() != 6) continue;
-      n++; long e = number(o.word(1)), x = number(o.word(2)); if (e < 0) continue; Object a = object(e); u64 l = a.word(1); if (!l) continue;
-      vector<u64> ks; u64 z = blocks[e].size + (x >= 0 ? blocks[x].size : 0); bool ok = true, gone = false;
-      for (u64 j = 0; j < l; j++) { long k = number(a.word(3 + j)); if (k < 0) { ok = false; break; } z += blocks[k].size; u64 key = object(k).word(1); if (small(key)) { gone = true; continue; }
-        long kb = number(key); if (kb >= 0 && object(kb).tag() == 7) key = object(kb).word(1); ks.push_back(key); }
-      if (!ok) continue; holes += gone; l = ks.size(); if (!l) { now += z; continue; } u64 kc = 48 + 16 * l + (l > 8 ? 24 + 4 * max<u64>(32, 1ull << (64 - __builtin_clzll(3 * l - 1))) : 0); own += 24 + 8 * l + kc;
-      full++; now += z; u64 v = 24 + 8 * l; bool fresh = !seen[ks]++; u64 k = fresh ? 24 + 32 * l + (l > 8 ? 24 + 4 * max<u64>(32, 1ull << (64 - __builtin_clzll(3 * l - 1))) : 0) : 0;
-      then += v + k; col += v + (fresh ? kc : 0); keys += k;
+      Object o = object(i); if (o.tag() || o.fields() != 7) continue;
+      long v = number(o.word(1)), x = number(o.word(2)), k = number(o.word(7)); if (v < 0 || k < 0) continue; u64 l = object(v).word(1); if (!l) continue;
+      full++; by[l < 5 ? l - 1 : l < 9 ? 4 : l < 17 ? 5 : 6]++; if (!arrays.insert(k).second) continue;
+      vector<u64> ks; children(k, [&](int, long y) { ks.push_back(object(y).tag() == 7 ? object(y).word(1) : object(y).word(0) ^ blocks[y].at); });
+      u64 z = blocks[k].size + (x >= 0 ? blocks[x].size : 0); all += z; if (seen[ks]++) again++, twice += z;
     }
-    long once = 0; for (auto &x : seen) once += x.second == 1;
-    printf("%-10s %8ld %8ld %7zu (%ld once) %8.2f MB %8.2f %8.2f; %8.2f %8.2f; %lu with an erased entry\n", nm, n, full, seen.size(), once, mb(now), mb(then), mb(keys), mb(own), mb(col), holes);
+    printf("%-10s %8ld %8zu %8zu %8.2f MB; %8ld %8.2f MB; ", nm.c_str(), full, seen.size(), arrays.size(), mb(all), again, mb(twice)); for (long b : by) printf(" %ld", b); puts("");
   }
 }
 /// The texts that several blocks hold: which ones, and through what.
@@ -253,7 +248,7 @@ static void repeated() {
   for (auto &x : sorted(by, 1)) if (n++ < 16) printf("%9.2f MB %8lu  %s\n", mb(x.second[1]), x.second[0], x.first.c_str());
 }
 static void dicts() {
-  puts("\nDICTS       number  entries      arrays, not filled         tables");
+  puts("\nDICTS       number  values       arrays, not filled   hashes, tables");
   for (string k : {"DictInst", "DictCls", "DictMod", "DictFn", "DictPlain"}) {
     u64 n = 0, len = 0, arr = 0, empty = 0, tab = 0; int t = type(k);
     for (size_t i = 0; i < blocks.size(); i++) if (kind[i] == t) {
@@ -277,12 +272,11 @@ static void instances() {
     string name = "?"; if (c >= 0 && object(c).tag() == 20) { long k = number(object(c).word(1)); uint8_t *d = k >= 0 ? look(object(k).word(1)) : 0; if (d) name = text(((u64 *)d)[1]); }
     auto &x = t[name]; x[0]++; u64 s = blocks[i].size + blocks[r].size; long d = number(object(r).word(1));
     if (d >= 0) {
-      Object D = object(d); s += blocks[d].size + size(D.word(1)) + size(D.word(2)) + size(D.word(4)); long e = number(D.word(1));
-      if (e >= 0) children(e, [&](int, long k) { x[2]++; s += blocks[k].size + size(object(k).word(1)); });
+      Object D = object(d); s += blocks[d].size + size(D.word(1)) + size(D.word(4)); if (number(D.word(7)) >= 0 && once.insert(number(D.word(7))).second) s += size(D.word(2)) + size(D.word(7));
     }
     x[1] += s;
   }
-  puts("\nINSTANCES, by class: the cell, the dict and its entries, not the values"); int n = 0;
+  puts("\nINSTANCES, by class: the cell, the dict and its keys, not the values"); int n = 0;
   for (auto &x : sorted(t, 1)) if (n++ < 24) printf("%9.2f MB %8lu  %6lu bytes each, %4.1f attributes  %s\n", mb(x.second[1]), x.second[0], x.second[1] / x.second[0], (double)x.second[2] / x.second[0], x.first.c_str());
 }
 static void unknown() {

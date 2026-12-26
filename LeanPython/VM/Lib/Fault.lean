@@ -97,49 +97,49 @@ private opaque endsSo (s : @& String) : Bool
 partial def among (s : String) (es : Array SEntry) (i : Nat) : Bool :=
   if h : i < es.size then if (match es[i].k with | .str t => s == t | _ => false) then true else among s es (i + 1) else false
 /-- Does the dict of a module say that it comes from a shared library? -/
-partial def fromC (es : Array Entry) (i : Nat) : Bool :=
-  if h : i < es.size then
-    match es[i].k with
-    | .str k => if k == "__file__" then (match es[i].v with | .str f => endsSo f | _ => false) else fromC es (i + 1)
+partial def fromC (es : Dict) (i : Nat) : Bool :=
+  if i < es.size then
+    match es.keyAt i.toUSize with
+    | .str k => if k == "__file__" then (match es.valAt i.toUSize with | .str f => endsSo f | _ => false) else fromC es (i + 1)
     | _ => fromC es (i + 1)
   else false
 /-- The names of the standard library, from the dict of `sys`. -/
-partial def libNames (es : Array Entry) (i : Nat) : BaseIO (Array SEntry) := do
-  if h : i < es.size then
-    match es[i].k with
+partial def libNames (es : Dict) (i : Nat) : BaseIO (Array SEntry) := do
+  if i < es.size then
+    match es.keyAt i.toUSize with
     | .str k =>
-      if k == "stdlib_module_names" then match es[i].v with
+      if k == "stdlib_module_names" then match es.valAt i.toUSize with
         | .set s | .fset s => return (← (s.ref PSet).get).tab
         | _ => return #[]
       else libNames es (i + 1)
     | _ => libNames es (i + 1)
   else return #[]
 /-- The modules that are neither of the standard library nor in Python. Extension modules in C are known by their file. -/
-partial def putExtensions (fd : UInt32) (es : Array Entry) (known : Array SEntry) (native : Std.HashMap String (M Dict)) (i n : Nat) : BaseIO Unit := do
-  if h : i < es.size then
-    let shown ← match es[i].k with
+partial def putExtensions (fd : UInt32) (es : Dict) (known : Array SEntry) (native : Std.HashMap String (M Dict)) (i n : Nat) : BaseIO Unit := do
+  if i < es.size then
+    let shown ← match es.keyAt i.toUSize with
       | .str s =>
         if among s known 0 || s == "_embed" || s == "_tools" then pure false
         else if native.contains s || s == "sys" || s == "builtins" then pure true
-        else match es[i].v with
-          | .module m => pure (fromC (← rdDict m).entries 0)
+        else match es.valAt i.toUSize with
+          | .module m => pure (fromC (← rdDict m) 0)
           | _ => pure false
       | _ => pure false
     if shown then
       put fd (if n == 0 then "\nExtension modules: " else ", ")
-      if let .str s := es[i].k then put fd s
+      if let .str s := es.keyAt i.toUSize then put fd s
       putExtensions fd es known native (i + 1) (n + 1)
     else putExtensions fd es known native (i + 1) n
   else if n != 0 then
     put fd " (total: "
     putNum fd n 1
     put fd ")\n"
-partial def putModules (fd : UInt32) (es : Array Entry) (i : Nat) : BaseIO Unit := do
-  if h : i < es.size then
-    match es[i].k with
+partial def putModules (fd : UInt32) (es : Dict) (i : Nat) : BaseIO Unit := do
+  if i < es.size then
+    match es.keyAt i.toUSize with
     | .str k =>
-      if k == "sys" then match es[i].v with
-        | .module m => putExtensions fd es (← libNames (← rdDict m).entries 0) (← natives.get) 0 0
+      if k == "sys" then match es.valAt i.toUSize with
+        | .module m => putExtensions fd es (← libNames (← rdDict m) 0) (← natives.get) 0 0
         | _ => pure ()
       else putModules fd es (i + 1)
     | _ => putModules fd es (i + 1)
@@ -197,7 +197,7 @@ initialize altStack : Cell (Option (USize × ByteArray)) ← mkCell none
     match ← on.get with
     | some o =>
       putText o.fd o.all (← selfPrim ()).toNat
-      putModules o.fd (← rdDict sysModules).entries 0
+      putModules o.fd (← rdDict sysModules) 0
     | none => pure ()
   discard <| act 3 s
   return 0
@@ -231,7 +231,7 @@ def fatalError (known : Bool) (msg : String) : BaseIO Unit := do
   put 2 (if ← finalizing.get then "\nPython runtime state: finalizing\n\n" else "\nPython runtime state: initialized\n\n")
   let me ← selfPrim ()
   putAll 2 (if known then me.toNat else 0)
-  putModules 2 (← rdDict sysModules).entries 0
+  putModules 2 (← rdDict sysModules) 0
   discard <| c? "abort" #[]
 initialize fatalReport.set (fatalError true)
 

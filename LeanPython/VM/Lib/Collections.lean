@@ -14,14 +14,16 @@ structure Deque where
   ver : Nat := 0
 instance : Inhabited Deque := ⟨{}⟩
 
+/-- The entry `i`, read before what follows. -/
+@[noinline] def entryOf (d : Dict) (i : Nat) : BaseIO Entry := return d.at! i
 /-- Add 1 to the count of `k`. -/
 def bump (r : U) (k : Value) : M Bool := do
   let h ← hashV k
   match ← (← rdDict r).find h k eqv with
-  | some i => match ← readAt (← rdDict r).entries i with
-    | { v := .int n, .. } => modDict r (·.setAt i (.int (n + 1)))
+  | some i => if !(← countAt r i.toUSize) then match (← rdDict r).valAt i.toUSize with
+    | .int n => modDict r (·.setAt i (.int (n + 1)))
     -- adding may run a program, which may change the dict
-    | e => dictSetH r h k (← binop .add e.v (.int 1))
+    | v => dictSetH r h k (← binop .add v (.int 1))
   | none => dictRoom r; modDict r (·.push h k (.int 1))
   return true
 
@@ -393,12 +395,12 @@ def initDicts : BaseIO Unit := do
     let h ← hashV k
     let d ← rdDict r
     let some i ← d.find h k eqv | keyError k
-    let e ← readAt d.entries i
+    let e ← entryOf d i
     if ← optBool a[1]! true then modDict r fun d => (d.eraseAt i).push e.h e.k e.v
     else
       modDict r fun d =>
         let rest := d.eraseAt i
-        rest.entries.foldl (fun n x => match x.k with | .unbound => n | _ => n.push x.h x.k x.v) ({ Dict.empty.push e.h e.k e.v with slots := d.slots.set! 0 (.int (odState d / 2 ^ 32 + 1)), guard := d.guard })
+        rest.foldEntries (fun n x => n.push x.h x.k x.v) ({ Dict.empty.push e.h e.k e.v with slots := d.slots.set! 0 (.int (odState d / 2 ^ 32 + 1)), guard := d.guard })
     return .none
   regS odictT "popitem" "last=" fun v a => do
     let r ← dOf v
@@ -424,7 +426,7 @@ def initDicts : BaseIO Unit := do
     return x
   regS odictT "clear" "" fun v _ => do
     let r ← dOf v
-    if (← rdDict r).entries.size > 0 then tellDict r .unbound
+    if (← rdDict r).size > 0 then tellDict r .unbound
     modDict r fun d => { Dict.empty with slots := #[.int (odState d / 2 ^ 32 + 1)], guard := d.guard }
     return .none
   regS odictT "copy" "" fun v _ => do

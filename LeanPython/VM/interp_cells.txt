@@ -88,3 +88,6 @@ listOpen
 
 the allocators that C code sets are those of the whole process, in CPython too
 otherAlloc
+
+keys for the next dicts, texts alone, looked at only to compare them
+Dict.shapes

@@ -586,7 +586,7 @@ def odState (d : Dict) : Nat :=
   let moves := match d.slots[0]? with
     | some (Value.int n) => n.toNat
     | _ => 0
-  d.entries.size + moves * 2 ^ 32
+  d.size + moves * 2 ^ 32
 /-- Is it a key whose hash is always the same? An `OrderedDict` looks for the others again when it gives its keys. -/
 def fixedHash : Value → Bool
   | .unbound | .str _ | .int _ | .bool _ | .bytes _ | .float _ | .none => true
@@ -661,22 +661,18 @@ initialize lineHook : Cell (Value → U → M Value) ← mkCell fun _ _ => pure 
 initialize hashHook : Cell (Value → M UInt64) ← mkCell fun _ => pure 0
 
 def nextEntry (d : Dict) (i : Nat) : Option (Nat × Entry) :=
-  if h : i < d.entries.size then
-    match d.entries[i].k with
-    | .unbound => nextEntry d (i + 1)
-    | _ => some (i, d.entries[i])
-  else none
-termination_by d.entries.size - i
+  let i := (d.skip i.toUSize).toNat
+  if i < d.size then some (i, d.at! i) else none
 
 /-- Like `nextEntry` from the end; `i` counts the entries already passed. -/
 def prevEntry (d : Dict) (i : Nat) : Option (Nat × Entry) :=
-  if _h : i < d.entries.size then
-    let e := d.entries[d.entries.size - 1 - i]!
-    match e.k with
+  if _h : i < d.size then
+    let j := d.size - 1 - i
+    match d.valAt j.toUSize with
     | .unbound => prevEntry d (i + 1)
-    | _ => some (i, e)
+    | _ => some (i, d.at! j)
   else none
-termination_by d.entries.size - i
+termination_by d.size - i
 
 def nextElem (s : PSet) (i : Nat) : Option (Nat × Value) :=
   if h : i < s.tab.size then
@@ -1101,33 +1097,33 @@ initialize viewEqHook : Cell (Value → Value → M (Option Bool)) ← mkCell fu
 
 /-- Where the walk through a dict goes on after the entry `i`, whose key is `k`, once the dict has changed; it had `size` entries, with those that went. -/
 private def entryAfter (s : U) (strict : Bool) (k : Value) (i size : Nat) : M Nat := do
-  let now := (← rdDict s).entries
+  let now ← rdDict s
   if strict && (now.size > size || now.size == 0) then raise "RuntimeError" "dict mutated during update"
   if now.size ≥ size then return i + 1
   -- the table was made again without the entries that went
-  return match now.findIdx? (·.k.is k) with | some j => j + 1 | none => 0
+  return match (Array.range now.size).findIdx? (fun j => (now.keyAt j.toUSize).is k) with | some j => j + 1 | none => 0
 private partial def restEntries (s : U) (strict : Bool) (i : Nat) (f : Entry → M Bool) : M Bool := do
-  let es := (← rdDict s).entries
-  let some e := es[i]? | return true
-  let size := es.size
+  let d ← rdDict s
+  let some e := d.at? i | return true
+  let size := d.size
   if e.k matches .unbound then return ← restEntries s strict (i + 1) f
   if !(← f e) then return false
   restEntries s strict (← entryAfter s strict e.k i size) f
 /-- The entries `es` that a dict has, from `i` on, as long as it has them: 0 if `f` had them all, 1 if it said `false`, `n + 2` if the dict changed and the walk goes on at `n`
 (apart, for `f` to be no closure here). `es` is held: a change makes another array. -/
-@[specialize] private partial def entriesFrom (s : U) (strict : Bool) (es : Array Entry) (i : Nat) (f : Entry → M Bool) : M Nat := do
-  if h : i < es.size then
-    let e := es[i]
+@[specialize] private partial def entriesFrom (s : U) (strict : Bool) (es : Dict) (i : Nat) (f : Entry → M Bool) : M Nat := do
+  if i < es.size then
+    let e := es.at! i
     if e.k matches .unbound then entriesFrom s strict es (i + 1) f
     else if !(← f e) then return 1
     else if ← holdsEntries s es then entriesFrom s strict es (i + 1) f
-    else if sameEntries es (← rdDict s).entries then entriesFrom s strict es (i + 1) f
+    else if ← sameEntries es (← rdDict s) then entriesFrom s strict es (i + 1) f
     else return (← entryAfter s strict e.k i es.size) + 2
   else return 0
 /-- Calls `f` with the entries of a dict, until it says `false`, as `_PyDict_Next` gives them: `f` may run code that changes the dict, and then what follows
 is read as it is by then. `strict`: a key that comes meanwhile is an error, as it is for `dict_merge`. -/
 @[inline] def allEntries (s : U) (strict : Bool) (f : Entry → M Bool) : M Bool := do
-  match ← entriesFrom s strict (← rdDict s).entries 0 f with
+  match ← entriesFrom s strict (← rdDict s) 0 f with
   | 0 => return true
   | 1 => return false
   | n + 2 => restEntries s strict n f
@@ -1250,7 +1246,7 @@ partial def dictEq (x y : U) : M Bool := do
   if (← rdDict x).live != (← rdDict y).live then return false
   allEntries x false fun e => do
     let some i ← Dict.findIn y e.h e.k eqv | return false
-    eqv e.v (← rdDict y).entries[i]!.v
+    eqv e.v ((← rdDict y).valAt i.toUSize)
 
 partial def seqCmp (op : CmpOp) (a b : Array Value) : M Bool := do
   if op == .eq || op == .notEq then
@@ -1475,7 +1471,7 @@ def setFindIn (c : Cell PSet) (x : @& Value) : M (Bool × Nat) := lookFor (fun h
   if ← f e then eachOf c f j
 /-- `f` for each entry of a dict from place `i` on, as the dict is at that time (`_PyDict_Next`). -/
 @[specialize] partial def eachEntry (r : U) (f : Entry → M Unit) (i : Nat := 0) : M Unit := do
-  let some e := (← rdDict r).entries[i]? | return
+  let some e := (← rdDict r).at? i | return
   if !(e.k matches .unbound) then f e
   eachEntry r f (i + 1)
 /-
@@ -1508,7 +1504,7 @@ def setJoin (s : PSet) (v : @& Value) : M PSet := do
       let mut s := s.reserve (← rdDict r).live
       let mut i := 0
       repeat do
-        let some e := (← rdDict r).entries[i]? | break
+        let some e := (← rdDict r).at? i | break
         i := i + 1
         if !(e.k matches .unbound) then s ← setAddH s e.h e.k
       return s
@@ -1674,16 +1670,16 @@ def dictGetR (r : U) (k : @& Value) : M (Option Value) := do
     let h := hashStr s
     let d ← rdDict r
     let i := d.findStrU h s
-    if i < Dict.unsure then return some d.entries[i.toNat]!.v else if i == Dict.nowhere then return none else asked h
+    if i < Dict.unsure then return some (d.valAt i) else if i == Dict.nowhere then return none else asked h
   | _ =>
     let h ← hashV k
     let d ← rdDict r
     let i := d.findFast h k
-    if i < Dict.unsure then return some d.entries[i.toNat]!.v else if i == Dict.nowhere then return none else asked h
+    if i < Dict.unsure then return some (d.valAt i) else if i == Dict.nowhere then return none else asked h
 where
   asked (h : UInt64) : M (Option Value) := do
     let some i ← Dict.findIn r h k eqv | return none
-    return some (← rdDict r).entries[i]!.v
+    return some ((← rdDict r).valAt i.toUSize)
 /-- `hashV` of a key to store: the function that stores it has taken its reference. -/
 def hashKey (k : @& Value) : M UInt64 := do
   let k' ← oneMore k
@@ -1691,15 +1687,20 @@ def hashKey (k : @& Value) : M UInt64 := do
   held k'
   return h
 def dictSet (d : Dict) (k v : Value) : M Dict := do
-  do
     let h ← hashKey k
+    if let .str s := k then if d.putNext h s v then return d
     match ← d.find h k eqv with
     | some i => return d.setAt i v
     | none => return d.push h k v
 /-- The dictionary of keyword arguments, under the keys that the caller gave. -/
 def dictOfKw (kw : Kw) : M Dict := do
   if ← anyOwn.get then kw.foldlM (fun d (n, v) => do dictSet d (← argKey n) v) Dict.empty
-  else return kw.foldl (fun d (n, v) => d.setStr n v) Dict.empty
+  else
+    let some (n, _) := kw[0]? | return Dict.empty
+    let h := hashStr n
+    let d := kw.foldl (fun d (n, v) => d.setStr n v) (← Dict.begin h kw.size)
+    d.finish h kw.size
+    return d
 /-- Set with a known hash, keeping the dict unshared. -/
 def dictSetH (r : U) (h : UInt64) (k v : Value) : M Unit := do
   match ← Dict.findIn r h k eqv with
@@ -1709,11 +1710,35 @@ def dictSetR (r : U) (k v : Value) : M Unit := do
   match k with
   | .obj .. => dictSetH r (← hashKey k) k v
   | _ => dictSetH r (← hashV k) k v
+/-- Put the keys and values of `xs`, from the place `i` on, into a dict. The objects of a class often come with the same names. -/
+partial def dictFill (r : U) (xs : @& Array Value) (i : USize := 0) : M Unit := do
+  let x ← rdDict r
+  if h : i.toNat < xs.size then
+    if x.size == 0 && x.slots.isEmpty && x.guard.isNone && x.fwd.isNone then if let .str s := xs[i] then
+      let h := hashStr s
+      let n := (xs.size - i.toNat) / 2
+      let (d, i) ← names i (← Dict.begin h n)
+      if i + 1 < xs.usize then modDict r fun _ => d; return ← rest i
+      d.finish h n
+      modDict r fun _ => d
+      return
+  rest i
+where
+  -- as long as the keys are texts, nobody sees the dict
+  names (i : USize) (d : Dict) : M (Dict × USize) := do
+    if i + 1 < xs.usize then if let .str s := xs[i.toNat]! then
+      let v := xs[i.toNat + 1]!
+      let h := hashStr s
+      if d.putNext h s v then return ← names (i + 2) d
+      return ← names (i + 2) (← dictSet d (.str s) v)
+    return (d, i)
+  rest (i : USize) : M Unit := do
+    if i + 1 < xs.usize then dictSetR r xs[i.toNat]! xs[i.toNat + 1]!; rest (i + 2)
 def dictDel (r : U) (k : @& Value) : M (Option Value) := do
   let h ← hashV k
   match ← Dict.findIn r h k eqv with
   | some i =>
-    let v := (← rdDict r).entries[i]!.v
+    let v := (← rdDict r).valAt i.toUSize
     modDict r (·.eraseAt i)
     return some v
   | none => return none
@@ -1795,7 +1820,7 @@ partial def reprV (v : @& Value) : M String := do
     let mut out := #[]
     let mut i := 0
     repeat
-      let some e := (← rdDict r).entries[i]? | break
+      let some e := (← rdDict r).at? i | break
       i := i + 1
       memoryLeft
       if !(e.k matches .unbound) then out := out.push s!"{← reprV e.k}: {← reprV e.v}"

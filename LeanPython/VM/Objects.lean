@@ -236,7 +236,7 @@ def tableSize (d : Dict) : Nat × Nat := Id.run do
     let used := size * 2 / 3
     while size < used * 3 do size := size * 2
   let index := if size ≤ 128 then 1 else if size ≤ 32768 then 2 else 4
-  let text := d.entries.all fun e => e.k matches .str _ | .unbound
+  let text := d.allKeys fun k => k matches .str _
   return (32 + size * index + size * 2 / 3 * (if text then 16 else 24), size)
 def initObject : BaseIO Unit := do
   regNewRaw objectT fun a kw => do

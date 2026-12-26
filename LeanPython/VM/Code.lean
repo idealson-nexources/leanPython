@@ -540,10 +540,10 @@ private opaque iterReadyPrim (r : @& U) : BaseIO Bool
     if ((uint8_t)c_ < 0x80) { x_ = lean_alloc_ctor(7, 1, 0); lean_ctor_set(x_, 0, lean_mk_string_unchecked(&c_, 1, 1)); lean_ctor_set(t_, 1, lean_box(lean_unbox(i_) + 1)); } } } \
   else if (k_ == 6) { lean_object* w_ = lean_ctor_get(t_, 0); lean_object* d_ = lean_ctor_get(t_, 1); lean_object* i_ = lean_ctor_get(t_, 2); lean_object* l_ = lean_ctor_get(t_, 4); lean_object* D_ = d_->m_other & 1 ? 0 : ((lean_ref_object*)d_)->m_value; \
     if (D_ && lean_is_scalar(w_) && lean_unbox(w_) < 3 && lean_is_scalar(i_) && lean_is_scalar(l_) && lean_unbox(l_) && lean_ctor_get(D_, 2) == lean_ctor_get(t_, 3)) { \
-      lean_object* e_ = lean_ctor_get(D_, 0); size_t n_ = lean_array_size(e_), j_ = lean_unbox(i_); while (j_ < n_ && lean_ctor_get(lean_array_get_core(e_, j_), 0) == lean_box(0)) j_++; \
-      if (j_ < n_) { e_ = lean_array_get_core(e_, j_); lean_ctor_set(t_, 2, lean_box(j_ + 1)); lean_ctor_set(t_, 4, lean_box(lean_unbox(l_) - 1)); \
-        if (lean_unbox(w_) == 2) { lean_object* p_ = lean_alloc_array(2, 2); for (int m_ = 0; m_ < 2; m_++) { lean_object* f_ = lean_ctor_get(e_, m_); lean_inc(f_); lean_array_set_core(p_, m_, f_); } x_ = lean_alloc_ctor(11, 1, 0); lean_ctor_set(x_, 0, p_); } \
-        else { x_ = lean_ctor_get(e_, lean_unbox(w_)); lean_inc(x_); } } } } \
+      lean_object* e_ = lean_ctor_get(D_, 0); size_t n_ = lean_array_size(e_), j_ = lean_unbox(i_); while (j_ < n_ && lean_array_get_core(e_, j_) == lean_box(0)) j_++; \
+      if (j_ < n_) { lean_object* q_[2] = {lean_array_get_core(lean_ctor_get(D_, 6), j_), lean_array_get_core(e_, j_)}; lean_ctor_set(t_, 2, lean_box(j_ + 1)); lean_ctor_set(t_, 4, lean_box(lean_unbox(l_) - 1)); \
+        if (lean_unbox(w_) == 2) { lean_object* p_ = lean_alloc_array(2, 2); for (int m_ = 0; m_ < 2; m_++) { lean_inc(q_[m_]); lean_array_set_core(p_, m_, q_[m_]); } x_ = lean_alloc_ctor(11, 1, 0); lean_ctor_set(x_, 0, p_); } \
+        else { x_ = q_[lean_unbox(w_)]; lean_inc(x_); } } } } \
   else if (k_ == 8) { lean_object* d_ = lean_ctor_get(t_, 0); lean_object* i_ = lean_ctor_get(t_, 1); lean_object* D_ = d_->m_other & 1 ? 0 : ((lean_ref_object*)d_)->m_value; if (D_ && lean_is_scalar(i_) && lean_ctor_get(D_, 2) == lean_ctor_get(t_, 2)) { \
       lean_object* e_ = lean_ctor_get(D_, 0); size_t n_ = lean_array_size(e_), j_ = lean_unbox(i_); while (j_ < n_ && (size_t)lean_ctor_get(lean_array_get_core(e_, j_), 0) <= (size_t)lean_box(1)) j_++; \
       if (j_ < n_) { x_ = lean_ctor_get(lean_array_get_core(e_, j_), 0); lean_inc(x_); lean_ctor_set(t_, 1, lean_box(j_ + 1)); } } } \

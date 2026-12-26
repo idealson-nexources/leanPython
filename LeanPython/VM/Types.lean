@@ -163,7 +163,7 @@ def sref (v : Value) : M U := do
 /-- `PyDict_Copy`: a class that redefines `__iter__` is asked for its keys. -/
 def dictCopy (v : Value) : M Value := do
   let d ← rdDict (← dref v)
-  sizeOk d.entries.size 40
+  sizeOk d.size 40
   if d.live == 0 || (← plainDict? v).isSome then return ← mkDict d.copy
   let r ← mkU Dict.empty
   dictUpdate r v
@@ -193,7 +193,7 @@ def itemsXor (a b : U) : M PSet := do
   let out ← mkCell PSet.empty
   let add (k v : Value) : M Unit := do let x := Value.tuple #[k, v]; setPut out (← hashV x) x
   discard <| allEntries b false fun e => do
-    let same ← match ← Dict.findIn rest e.h e.k eqv with | some i => eqv (← rdDict rest).entries[i]!.v e.v | none => pure false
+    let same ← match ← Dict.findIn rest e.h e.k eqv with | some i => eqv ((← rdDict rest).valAt i.toUSize) e.v | none => pure false
     -- looked for once more to be taken out
     if same then if let some i ← Dict.findIn rest e.h e.k eqv then modDict rest (·.eraseAt i)
     if !same then add e.k e.v

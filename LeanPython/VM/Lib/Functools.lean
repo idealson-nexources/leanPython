@@ -66,12 +66,12 @@ def lruCall (cell : Cell LruCache) (args : Array Value) (kw : Kw) : M Value := d
   let h ← hashV key
   match ← c.tab.find h key eqv with
   | some i =>
-    let v := c.tab.entries[i]!.v
+    let v := c.tab.valAt i.toUSize
     cell.modify fun c =>
       let c := { c with hits := c.hits + 1 }
       -- the table may have changed while keys were compared
-      if c.max.isNone || c.tab.entries.size ≤ i || c.tab.entries[i]!.h != h then c
-      else if i + 1 == c.tab.entries.size then c
+      if c.max.isNone || c.tab.size ≤ i || c.tab.hashAt i.toUSize != h then c
+      else if i + 1 == c.tab.size then c
       else { c with tab := (c.tab.eraseAt i).push h key v }
     return v
   | none =>

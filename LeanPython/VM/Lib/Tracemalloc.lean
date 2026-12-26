@@ -325,11 +325,11 @@ partial def seen (v : Value) : BaseIO Unit := do
     match v with
     | .tuple xs => todo.modify (· ++ xs)
     | .list r => let xs ← (r.ref (Array Value)).read; todo.modify (· ++ xs)
-    | .dict r => let d ← (r.ref Dict).get; todo.modify fun a => d.entries.foldl (fun a e => (a.push e.k).push e.v) a
+    | .dict r => let d ← (r.ref Dict).get; todo.modify fun a => d.foldEntries (fun a e => (a.push e.k).push e.v) a
     | .set r | .fset r => let s ← (r.ref PSet).get; todo.modify fun a => s.tab.foldl (fun a e => a.push e.k) a
     | .obj _ d p =>
       let d ← (d.ref Dict).get
-      todo.modify fun a => d.entries.foldl (fun a e => a.push e.v) (a ++ d.slots)
+      todo.modify fun a => d.foldEntries (fun a e => a.push e.v) (a ++ d.slots)
       match p with
       | .tuple _ | .str _ | .bytes _ | .list _ | .dict _ | .set _ | .fset _ => todo.modify (·.push p)
       | _ => pure ()

@@ -1090,10 +1090,8 @@ def setItems (u : Up) (i : Nat) : M Unit := do
   if (n - i) % 2 != 0 then uErr "odd number of items for SETITEMS"
   let xs ← popFrom u i
   let d := (← u.stack.get).back!
-  for k in [0:xs.size / 2] do
-    match d with
-    | .dict r => dictSetR r xs[2 * k]! xs[2 * k + 1]!
-    | _ => setitem d xs[2 * k]! xs[2 * k + 1]!
+  if let .dict r := d then return ← dictFill r xs
+  for k in [0:xs.size / 2] do setitem d xs[2 * k]! xs[2 * k + 1]!
 def append (u : Up) (i : Nat) : M Unit := do
   let n := (← u.stack.get).size
   if i > n || i ≤ (← u.fence.get) then underflow u
@@ -1263,7 +1261,7 @@ where
   fill (r : U) (i : Nat) (st : @& Array Value) : M Bool := do
     if (st.size - i) % 2 != 0 || (← rdDict r).live != 0 then return false
     for k in [0:(st.size - i) / 2] do if !(st[i + 2 * k]! matches .str _ | .int _) then return false
-    for k in [0:(st.size - i) / 2] do dictSetR r st[i + 2 * k]! st[i + 2 * k + 1]!
+    dictFill r st i.toUSize
     return true
 
 /-- `usual` from where the unpickler is, unless its memo has holes. -/
@@ -1414,7 +1412,7 @@ def load (u : Up) (self : Value) : M Value := do
       let xs ← popFrom u i
       if xs.size % 2 != 0 then uErr "odd number of items for DICT"
       let r ← mkU Dict.empty
-      for k in [0:xs.size / 2] do dictSetR r xs[2 * k]! xs[2 * k + 1]!
+      dictFill r xs
       push u (.dict r)
     | 0x8F => push u (← call setT #[])
     | 0x90 =>
