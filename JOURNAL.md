@@ -151,6 +151,11 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   Before, it was asked for when the program had used up what the limit left: refused for good, no collection any more, and `INTERNAL PANIC: out of memory` after some `MemoryError`.
   `bulky` then compares with the addresses that are left (`leeway`), not only with the memory in use. `tests/packages/limit.py`, 48 cases: 37 to 39 before, 42 and 43 after; `pandas` 300000/50 ends well without
   any `MemoryError`. `pandas` 300000/20 still ends badly: 1.6 million blocks, whose search takes 20 MB, all that the limit leaves. That it once ended by a `MemoryError` was the second one from the `except`, corrected since.
+- **The change above brought too many collections**: with the room of the search taken beforehand, `Gc.room` said no each time that it was asked, every 1024 objects (`tests/conformance/memory_collect.py`: 688 searches for 135 before).
+  It is asked again now when the process has grown by an eighth of what the limit leaves, 512 KB to 8 MB (`lastAfter`): 136 to 138 searches. A step of 8 MB in all cases lost what had been won (`tests/packages/limit.py`: 31 to 38 of 48; now 40 to 43, and 40 just before).
+- **A watcher in C (`PyFunction_AddWatcher`, `PyCode_AddWatcher`) was sometimes told of an end at an address that it did not know** (`tests/capi/watch`, 1 in 750). Two faults, each shown by a program, now
+  `tests/capi/told`: 633 ends of 24,000 were lost, none now. The block of an object whose end was told still slept under its key, and was taken for that of the next object at the same place (`attach` ends it now). And an object that
+  the collector found, still whole when that is told, was thought gone if something else had once had its place: `whole` looked at what else stood there. The collector says it now (`intact`, `VM/Value.lean`).
 - **A third join, 26 December**: memory of compiled code (sources kept packed, one `Nm` for each name, code read again from the bytes of the cache: Odoo's server 560 -> 493 MB after all pages, measured by its session),
   the third lot of the language (subclasses of iterators, slices with a step on millions of elements, methods of built-in types), `PySequence_Contains`. 179 files of CPython's suite as before.
 - **zlib lost the last byte** of a stored block when the output is asked for in small pieces (`decompressobj().decompress(x, 1)`; found with tornado): the byte read ahead to see the end of the stream is
@@ -181,7 +186,13 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **An environment for new sessions** (`leanPython`, in the owner's settings): Lean, CPython 3.12.16 in `/opt/cpython-3.12.16` and the libraries of the tests are there at the start.
 - **A shorter end for the blocks of C** (texts, tuples, lists; `shortEnd` says when a block may end this way) and small blocks from `malloc`: 7.9 % fewer instructions for `black` compiled by mypyc, less than half of what the study
   had foreseen for the first (`docs/c-api-cost.md`). Checked with `tests/freed.py`, the own tests of lxml, psycopg2, uvloop and gevent three times each, greenlet once. `test_trashcan_python_class2` is at the limit of its delay, before as after.
-- **The profile that clang reads was made again** on `6231cf9` (1,473 functions had changed since the last one).
+- **The profile that clang reads was made again** on `e9c0b31`, after the identity of objects (first on `6231cf9`: 2.35 % fewer instructions on the 64 programs).
+- **`is` and `id()` go by the address of the object** ([docs/identity.md](docs/identity.md)). Of the 179 files of CPython's suite that are run before each version, 23 tests fail instead of 50. Price: 0.8 % more instructions on the 64 programs, 4.7 % at worst (`fstring`), this join as a whole.
+- **A lock let go is handed to the thread that has waited for 1 ms**: before, a thread that took a lock again at once kept it for ever from the others (found by the tests of celery, `tests/final/starve.py`). A Ctrl-C at the end of a `with` no longer leaves the lock taken.
+- **`time.time()` took 8.5 µs**, for the nanoseconds of today have more than 53 bits: 0.2 µs now.
+- **macOS builds again** (pull request 7, `4954732` did not): the check of syntax for macOS had seen it, and its script said that all was well; it fails now.
+- **After `gc.collect()` the next collection comes within 8,000 objects** on both systems, but for a big heap; **under a limit of memory**, the collector asks for its room again only once the process has grown
+  (688 searches instead of 135 in `memory_collect.py` with the first form, 137 now).
 
 ## Decisions that still hold
 

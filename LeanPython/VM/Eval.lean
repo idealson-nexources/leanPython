@@ -1377,15 +1377,17 @@ def attendOf (v : Value) : M Unit := do
   memSee v
   (← attendHook.get)
 
-/-- Issued before the next statement when `attention` is set. -/
-def attend (fr : Frame) (p : Nat) (again : Bool := false) (onlyTrace : Bool := false) : M Unit := do
+/-- Issued before the next statement when `attention` is set. `leaving`: before the `__exit__` of a `with` whose body ended well. A signal is not answered there, nor
+is the turn given: what the handler raises would leave the object entered for ever (a lock taken), and CPython looks at signals in the body or after `__exit__`. -/
+def attend (fr : Frame) (p : Nat) (again : Bool := false) (onlyTrace : Bool := false) (leaving : Bool := false) : M Unit := do
   if ← onlyRefs then
     -- most often an object of an extension module, whose class is no business of ours
     freeRefs
     if !(← attending) then return
   owed.set false
   runPending
-  (← attendHook.get)
+  -- what is left out is for the next statement
+  if leaving then alert else (← attendHook.get)
   if ← tracing.get then
     traceLine fr p again onlyTrace
     if let some e ← traceErr.get then traceErr.set none; throw e
@@ -1395,13 +1397,13 @@ def attendIn (fr : Frame) (p : Nat) : M Unit := do
   attend fr p
   traceIn fr p
 /-- `attend`, then the line a trace function wants to go to. -/
-def attendJ (fr : Frame) (p : Nat) (again : Bool := false) : M (Option Nat) := do
+def attendJ (fr : Frame) (p : Nat) (again : Bool := false) (leaving : Bool := false) : M (Option Nat) := do
   -- back to the start of a loop
   if again then
     if ← tracing.get then if !fr.code.info.coded then if !(← Mon.wants Mon.jump) then if ← Mon.wants Mon.branch then
       if let some none ← monUnit fr Mon.jump p then modDict (← frameDict fr) (·.setStr "$turn" (.bool true))
     monTo fr Mon.jump p
-  attend fr p again
+  attend fr p again (leaving := leaving)
   -- the functions called by the trace function itself go on normally
   if (← jumpTo.get).isNone || (← tracedFrame.get).isSome then return none
   let j ← jumpTo.get
@@ -2992,7 +2994,7 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
     match r with
     | .ok (.jump l) => if l != posLine p then return .jump l else setPos p; leaveCtx m ex; return .next
     | .ok f =>
-      if ← attending then if let some l ← attendJ fr p then return .jump l
+      if ← attending then if let some l ← attendJ fr p (leaving := true) then return .jump l
       setPos p
       leaveCtx m ex
       return f
@@ -3938,8 +3940,11 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
           setPos q
           leaveCtx m ex
           return .go ks (.ok .next)
-      | f => guarded fr ks do
-          if ← attending then if let some l ← attendJ fr q then return .go ks (.ok (.jump l))
+      | f =>
+        -- a signal that came in the last statement is for `__exit__`
+        if ← hailed then if let .error e ← (← attendHook.get).toBaseIO then return .go (.with_ q m ex :: ks) (.error e)
+        guarded fr ks do
+          if ← attending then if let some l ← attendJ fr q (leaving := true) then return .go ks (.ok (.jump l))
           setPos q
           leaveCtx m ex
           return .go ks f

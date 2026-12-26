@@ -245,8 +245,13 @@ initialize place : Cell USize ← mkCell 0
 initialize awayKeys : Cell (Array USize) ← mkCell #[]
 initialize awayObjs : Cell (Array (USize × U)) ← mkCell #[]
 
+/-- Keys whose end was told while the object is still there, whole: by the collector, which tells weak references before it clears, and by what comes before `tp_del`.
+A key is here from then on until its guard is released, with the object. Nothing in memory tells the two cases apart: something else may stand at the place of
+an object that is gone. -/
+initialize intact : Cell (Std.HashSet USize) ← mkCell {}
 /-- The object with this key has ended. -/
 @[export lp_guard_dead] def guardDead (k : USize) : BaseIO Unit := do
+  if !(← intact.get).isEmpty then intact.modify (·.erase k)
   if k &&& placeBits == (← place.get) then deadKeys.modify (·.push k); attention.set true
   else awayKeys.modify (·.push k)
 @[export lp_guard_scan] private def guardScan (_ : USize) (_ : U) : BaseIO Unit := pure ()

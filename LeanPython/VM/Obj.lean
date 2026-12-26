@@ -1622,12 +1622,17 @@ initialize leeway : Cell Nat ← mkCell 0
 def leewayNow : BaseIO Unit := do
   let most ← Gc.limit true
   if most != 0 then leeway.set (max 1 (most - (← Gc.addresses)))
+/-- Under a limit of addresses: up to how many KB the process may grow before the room is asked for again, 0 if there was no collection since the limit was set. An eighth of what the
+limit still left at the end of the last collection, between 512 KB and 8 MB, above what the process had then: what that one freed is still counted, and is used again before
+the process asks for more. -/
+initialize lastAfter : Cell Nat ← mkCell 0
 /-- A limit was set or taken away. The desk comes first, while there is room: asked for later, when the program has used up what the limit leaves, it was refused for good, no collection
 came any more, and the program went from one `MemoryError` to the next until nothing was left. But not when less than half of what is kept aside would find room besides, or when less than 4 MB would be left
 to the program: with a margin of 1 to 3 MB, the desk took the addresses that the next failure needed, and the program was stopped (4 times in 6,080). -/
 def limitSet : BaseIO Unit := do
   if (← Gc.limit true) != 0 then discard <| Gc.deskFor (← searchExtra) else Gc.noDesk
   discard <| keepAside 0
+  lastAfter.set 0
   leewayNow
   if (← Gc.limit true) == 0 then leeway.set 0 else if (← keepAside 6) != 0 || (← leeway.get) < 4096 then
     Gc.noDesk
@@ -1680,12 +1685,15 @@ def bulky : BaseIO Bool := do
   if now > soon && time ≥ 50 * lost then return true
   if limit == 0 || (time < 10 * lost && 4 * now ≤ 5 * least) then return false
   if group != 0 && now + now / 3 + 65536 > group then return true
-  if addresses != 0 then return !(← Gc.room (← searchExtra))
-  return false
+  if addresses == 0 then return false
+  -- the answer about the room stays the same as long as the process does not grow, and would bring a collection every 1024 objects
+  let after ← lastAfter.get
+  if now ≤ after then return false
+  return !(← Gc.room (← searchExtra))
 /-- After how many objects a program that calls the collector may see it come by itself: soon, for it may wait for what the next collection does (10,000 lists at most
 in CPython's tests). But not before there was an object made for each cell that this one goes through, less 50,000, which take some milliseconds: with a big heap, each call of
-`gc.collect` or `gc.enable` would bring a second collection. -/
-def gcNear : BaseIO Nat := return max 2000 (max ((← gcStep.get) / 100) ((← Gc.nextCost.get) - 50000))
+`gc.collect` or `gc.enable` would bring a second collection. The share of the usual pace has a bound of its own: a program with little garbage has a pace of millions. -/
+def gcNear : BaseIO Nat := return max 2000 (max (min 8000 ((← gcStep.get) / 100)) ((← Gc.nextCost.get) - 50000))
 /-- The next collection comes soon: after `gc.collect`. The count begins again: never call this but after a collection. -/
 def gcSoon : BaseIO Unit := do
   let n := (← gcEvery.get).getD 0
@@ -2020,7 +2028,9 @@ partial def runPending : BaseIO Unit := do
     for (f, r) in cbs do protect (do discard <| call f #[r]) "Exception ignored in: " f
   -- a `tp_del` runs once the weak references are gone, and may bring the object back without them
   let legacyDel (v : Value) : BaseIO Unit := do
-    if let .obj _ d _ := v then if let some g := (← rdDict d).guard then tell (← loosen g.key #[])
+    if let .obj _ d _ := v then if let some g := (← rdDict d).guard then
+      intact.modify (·.insert g.key)
+      tell (← loosen g.key #[])
     finalizeAgain v (.tuple #[v]) (← legacyEnd.get)
   let mut cbs := #[]
   for k in keys do cbs ← loosen k cbs
@@ -2104,6 +2114,9 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     let ended ← Gc.cpu
     let limited := (← limits.get).1 != 0
     if (← leeway.get) != 0 then leewayNow
+    let most ← Gc.limit true
+    let free := most - (← Gc.addresses)
+    lastAfter.set (if limited && most != 0 then now + max 512 (min 8192 (free / 8)) else 0)
     leastRoom.set (← if n == 0 || now ≤ 262144 && !limited then pure now else if 4 * now ≤ 5 * was then pure (min was now) else do Gc.giveBack; Gc.memory false, 1)
     lookCost.modify fun (cost, _) => (cost, ended)
     (← gcTell.get) false gen n left
@@ -2176,6 +2189,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     -- the callbacks of references that are garbage too are not called
     for k in keys do for w in (← weakTab.get)[k]?.getD #[] do if f.isDead w.raw then (w.ref WeakData).modify ({ · with callback := .none, called := false })
     f.release
+    intact.modify (·.insertMany keys)
     deadKeys.modify (· ++ keys)
     runPending
     deadObjs.modify (· ++ owned)

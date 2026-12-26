@@ -55,7 +55,7 @@ LeanPython/
     Hash.lean, Zlib.lean, Bz2.lean, Lzma.lean — hashes and compression
     Mod.lean         — helpers for writing a module in Lean (`defMod`, `fnS`, `regS`, `mkCls`, `mkStructSeq`…)
     Ffi.lean         — functions of system libraries, found by name at run time (dlopen); `withTurn`: the one way in for C code that calls Python back
-    Vfs.lean         — the embedded library seen as files; Fast.lean — searches in text done in C
+    Vfs.lean         — the embedded library seen as files; Fast.lean — searches in text done in C; Ref.lean — what these mean, said with lists
     interp_cells.txt — global cells that all interpreters share, and why (checked by `tests/cells.py`)
     Lib/*.lean       — the modules CPython writes in C, one or a few per file; the first line of each file names them
     Lib.lean         — imports them all, registers the embedded library
