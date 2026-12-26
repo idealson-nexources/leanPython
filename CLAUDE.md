@@ -26,7 +26,7 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
 - On macOS: [docs/macos.md](docs/macos.md); the reference is Homebrew's `python3.12`, and `NAME.darwin.out` is the expected output of a program of `tests/conformance` that differs there
 - `export LEANPYTHON_LIB=$PWD/PythonLib/src:$PWD/PythonLib/cpython` — use the Python library from disk, to test edits there without rebuilding
 - Compiled code is kept in `~/.cache/leanpython` (`LEANPYTHON_CACHE=<dir>` moves it, `LEANPYTHON_CACHE=` turns it off; `-B` writes nothing)
-- `python3 tests/speed/profile/make.py` — makes again the profile that clang reads (`tools/profile/`, Linux x86-64), before each version; `LEANPYTHON_PROFILE= lake build` builds without it
+- `python3 tests/speed/profile/make.py` — makes again the profile that clang reads (`tools/profile/`, Linux x86-64), before each version; `LEANPYTHON_PROFILE= lake build` builds without it; `make.py --check`: do the functions find their counts?
 - `LAKE_ARTIFACT_CACHE=true LAKE_CACHE_DIR=<dir> lake build` — share build results between several worktrees
 
 ## Project Structure

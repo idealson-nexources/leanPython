@@ -275,6 +275,9 @@ Since 25 December 2026 the profile is in the repository, `tools/profile/linux-x8
 - No new tool for an ordinary build: Lean's clang reads the profile. Only who makes one needs more, and `make.py` fetches it (conda-forge, clang's exact version).
 - Read only on Linux x86-64, where it is made. Without the file, or with one that does not begin as a profile does (clang stops, or crashes on one that is cut short), the program is compiled as before. `LEANPYTHON_PROFILE= lake build` leaves it out.
 - `lakefile.lean` looks at the file each time Lake runs, and a hash of it is among the options: another profile, or none, compiles all the C again. Its path is not among them, so two clones can share their results (`LAKE_ARTIFACT_CACHE`).
+- With `LAKE_ARTIFACT_CACHE`, clang was given `artifacts/HASH.c`, and a `static` function is `Gc.c;name` in the profile: 9,383 of 10,743 had no counts, without a word (26 December). `restoreAllArtifacts` in
+  `lakefile.lean` puts the files under their names first, by hard links: 96 of 10,743 now, and the program is the same, byte for byte, with the cache, without it, and in a second clone that takes all from it.
+  What it had cost: 1.0002 on the mean of the 64 programs in instructions, 1.005 at most (`str+=`); the time was not measured. All figures of this page were taken without that cache. `make.py --check` fails where a file has lost its names.
 - After a change of the profile alone, 4.5 minutes on 4 processors.
 - Measured on the sources of `eb1547b` against the same without the profile, 64 programs, `pairs.py`, 3 rounds: 0.881 of the time (control: 1.000), from 0.74 to 1.04; above 1.02: `sort` 1.04, `split.join` 1.02. The study had 0.854, on another machine.
 - A change of Lean's version is the moment to make it again: `lean-toolchain` fixes the clang that reads it.
