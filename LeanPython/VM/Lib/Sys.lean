@@ -164,7 +164,7 @@ def venvOf (exe : String) : BaseIO (Option (String × String)) := do
   return none
 
 def pyVersion : String := "3.12.16"
-def stdlibNames : Array String := ((include_str "../stdlib_names.txt").trimAscii.toString.splitOn " ").toArray
+def stdlibNames : Array String := (pieces (include_str "../stdlib_names.txt").trimAscii.toString 32).toArray
 
 /-- Gives the other threads a trace function (true) or a profile function. -/
 initialize allThreadsHook : Cell (Bool → Value → BaseIO Unit) ← mkCell fun _ _ => pure ()

@@ -1,6 +1,6 @@
 # Passation
 
-*25 décembre 2026.* Pour reprendre leanPython : où en est le projet, ce qui reste, par où commencer. La version détaillée est en anglais, comme le reste du dépôt : [HANDOFF.md](HANDOFF.md).
+*26 décembre 2026.* Pour reprendre leanPython : où en est le projet, ce qui reste, par où commencer. La version détaillée est en anglais, comme le reste du dépôt : [HANDOFF.md](HANDOFF.md).
 
 ## Où en est le projet
 
@@ -17,7 +17,7 @@
 - **Odoo 20** tourne : une base avec 34 applications et leurs données de démonstration, 1 839 réponses du serveur et 40 étapes dans un navigateur comme avec CPython ; les tests d'Odoo prennent 2,7 fois le temps de CPython ([docs/odoo.md](docs/odoo.md)).
 - **Paquets** : les 133 paquets de notre liste s'installent avec `pip` et donnent la sortie de CPython. Dix paquets avec du code natif sont vérifiés en profondeur.
 - **Vitesse** : 2,8 fois le temps de CPython en moyenne sur 64 programmes, et 2,30 fois ses instructions, mesuré sur `e30da26`.
-- **Mesure finale**, sur `e30da26` : 99,49 % des 42 871 tests de CPython donnent son résultat, sans plantage ni test perdu ; 97 tests échouent ici seulement, chacun avec sa raison. Depuis, `39d4b93` (26 décembre) : 99,62 %, 38 tests échouent ici seulement, plus un dû à la machine de mesure ; 3 boucles sur 180 prennent de la mémoire autrement que CPython (15 avant). Paquets : 133 sur 133 ; suites de `gevent`, `greenlet`, `uvloop` et `msgspec` faites. Point faible : quand la mémoire est presque épuisée, 14 cas sur 60 s'arrêtent là où CPython continue. Avec `is` par l'adresse (`f08735f`, même jour), 23 échecs dans les 179 fichiers lancés avant chaque version, au lieu de 50 ; la suite entière n'a pas encore été refaite.
+- **Mesure finale**, sur `e30da26` : 99,49 % des 42 871 tests de CPython donnent son résultat, sans plantage ni test perdu ; 97 tests échouent ici seulement, chacun avec sa raison. Depuis, `b25a4ef` (26 décembre, `is` par l'adresse) : 99,66 %, 25 tests échouent ici seulement, dont un dû à la machine de mesure ; 122 sont sautés ici seulement ; 3 boucles sur 180 prennent de la mémoire autrement que CPython (15 avant). Paquets : 133 sur 133 ; suites de `gevent`, `greenlet`, `uvloop` et `msgspec` faites. Point faible : quand la mémoire est presque épuisée, 14 cas sur 60 s'arrêtent là où CPython continue.
 
 ## Ce qui reste
 
@@ -25,7 +25,11 @@
 
 1. Contrôler la version finale sur macOS (session du Mac).
 
-Les deux sessions durables, vitesse (`claude/vitesse`) et langage (`claude/langage`), travaillent depuis le 25 décembre au soir.
+2. Relire et contrôler le travail rangé sur `claude/langage` après `02668d3` (jusqu'à `911ba1b`, **pas contrôlé**, jamais compilé en entier) : chemins dans `OSError`, tranches de `range`, ordre et membres de `builtins`, exemples de la documentation de CPython, places des erreurs de syntaxe. Détail : la partie 3 de `docs/next-language.md` sur cette branche.
+
+**Le dernier assemblage du 26 décembre** réunit les lots des sessions : `gc.collect()` au-delà de 16 millions d'objets (il ne finissait pas), les champs que les paquets natifs lisent sans fonction (`simplejson`, `contourpy` et les énumérations de pybind11), `vars()` des classes intégrées, le lecteur de JSON et l'encodeur des sources en Lean, un démarrage avec 22 % d'instructions en moins, `count` et `split` prouvés.
+
+Les cinq sessions sont en veille depuis ce jour, à la demande du propriétaire ; leurs listes restent ci-dessous.
 
 **Juste après**
 
@@ -37,7 +41,7 @@ Les deux sessions durables, vitesse (`claude/vitesse`) et langage (`claude/langa
 
 Trois branches de GitHub, `stay` (`numba`), `watchers` (observateurs) et `wt/vitesse-gen`, sont dépassées : leur contenu est livré, sous une autre forme.
 
-**Sans fin prévue** : la vitesse et les derniers écarts avec CPython, version après version, dans deux sessions durables. Leurs listes : [docs/next-speed.md](docs/next-speed.md) et [docs/next-language.md](docs/next-language.md).
+**Sans fin prévue** : la vitesse et les derniers écarts avec CPython, version après version. Leurs listes : [docs/next-speed.md](docs/next-speed.md) et [docs/next-language.md](docs/next-language.md).
 
 ## Les 3 échecs attendus de `test_embed`
 

@@ -137,6 +137,58 @@ theorem IsOffset.le {s : String} {i j : Nat} {a b : USize} (h : IsOffset s i a) 
   rw [← h.2, ← g.2] at m
   exact absurd l (USize.not_lt.mpr (USize.le_iff_toNat_le.mpr m))
 
+/-- The places of `p` from the character `i` on, that end at `j` or before, each after the end of the one before it; at most `n` of them. -/
+def places (s p : String) : Nat → Nat → Nat → List Nat
+  | 0, _, _ => []
+  | n + 1, i, j => match find s p i j with
+    | none => []
+    | some k => k :: places s p n (k + p.length) j
+/-- What stands between places of `m` characters: from `i` to the first, from the end of one to the next, and what is left up to `j`. -/
+def between (s : String) (m j : Nat) : List Nat → Nat → List String
+  | [], i => [part s i j]
+  | k :: l, i => part s i k :: between s m j l (k + m)
+/-- `s.count(p, i, j)` for a `p` that is not empty: `j - i + 1` places are more than there can be (`places_all`). -/
+def occurrences (s p : String) (i j : Nat) : Nat := (places s p (j - i + 1) i j).length
+/-- `s.split(p, n)` -/
+def split (s p : String) (n : Nat) : List String := between s p.length s.length (places s p n 0 s.length) 0
+
+theorem find_begins {s p : String} {i j k : Nat} (h : find s p i j = some k) : begins s p k j = true := by
+  have a := List.find?_some h; simp at a; exact a.2
+/-- Where `p` stands, it takes its characters and its bytes. -/
+theorem begins_spec {s p : String} {k j : Nat} (h : begins s p k j = true) : k + p.length ≤ j ∧ p.toList = (s.toList.drop k).take p.length := by
+  simp only [begins, slice, Bool.and_eq_true, decide_eq_true_eq, List.isPrefixOf_iff_prefix] at h
+  have e := List.prefix_iff_eq_take.mp h.2
+  have l := h.2.length_le
+  rw [String.length_toList] at e l
+  rw [List.drop_take] at e l
+  rw [List.length_take] at l
+  refine ⟨by omega, ?_⟩
+  rw [e, List.take_take, Nat.min_eq_left (by omega)]
+theorem offs_add (l : List Char) (k m : Nat) : offs l (k + m) = offs l k + ((l.drop k |>.take m).map Char.utf8Size).sum := by
+  simp [offs, List.take_add]
+theorem IsOffset.after {s p : String} (f : Fits s) {k j : Nat} {r : USize} (h : IsOffset s k r) (b : begins s p k j = true) (l : j ≤ s.length) :
+    IsOffset s (k + p.length) (r + p.utf8ByteSize.toUSize) := by
+  obtain ⟨le, e⟩ := begins_spec b
+  have q : offs s.toList (k + p.length) = offs s.toList k + p.utf8ByteSize := by rw [offs_add, ← e, ← size_eq]
+  have m := offs_le s (k + p.length)
+  have g := f.lt
+  refine ⟨by rw [String.length_toList]; omega, ?_⟩
+  rw [USize.toNat_add, h.2, toNat_toUSize (by omega), q]
+  exact Nat.mod_eq_of_lt (show _ < USize.size by omega)
+/-- More than `j - i` places of what is not empty cannot be. -/
+theorem places_all {s p : String} (ne : 0 < p.length) (j n m i : Nat) (h : j - i < n) (g : j - i < m) : places s p n i j = places s p m i j := by
+  induction n generalizing m i with
+  | zero => omega
+  | succ n ih => cases m with
+    | zero => omega
+    | succ m =>
+      simp only [places]
+      cases w : find s p i j with
+      | none => rfl
+      | some k =>
+        have a := find_le w; have b := (begins_spec (find_begins w)).1
+        simp only [List.cons.injEq, true_and]; exact ih m _ (by omega) (by omega)
+
 -- Witnesses: with these, what the types in `Fast.lean` say can be true.
 def forth (s : String) (a n : USize) : USize := (offs s.toList (min (index s.toList a.toNat + n.toNat) s.length)).toUSize
 theorem forth_ok {s : String} (f : Fits s) {i : Nat} {a : USize} (n : USize) (h : IsOffset s i a) : IsOffset s (min (i + n.toNat) s.length) (forth s a n) := by

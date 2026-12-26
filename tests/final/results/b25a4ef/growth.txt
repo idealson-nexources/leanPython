@@ -1,0 +1,13 @@
+del b[:1] ## b=bytearray(n)
+    CPython  n=16000: 0.0009 s, 4 n: 0.0035 s
+    ours     n=16000: 0.0030 s, 4 n: 0.0381 s
+ev.call_soon(id) ## import asyncio;ev=asyncio.new_event_loop()
+    CPython  n=16000: 0.0107 s, 4 n: 0.0594 s
+    ours     n=16000: 0.0318 s, 4 n: 0.3300 s
+v.set(i); contextvars.copy_context() ## import contextvars;v=contextvars.ContextVar('v');[contextvars.ContextVar('v').set(1) for i in range(n)]
+    CPython  n=16000: 0.0126 s, 4 n: 0.0503 s
+    ours     n=2000: 0.0230 s, 4 n: 0.2692 s
+r.append([i,[i]]) ## r=[[j] for j in range(n)]
+    CPython  n=16000: 0.0116 s, 4 n: 0.0327 s
+    ours     n=16000: 0.0024 s, 4 n: 0.0391 s
+180 loops, 4 grow otherwise

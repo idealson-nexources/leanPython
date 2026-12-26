@@ -74,9 +74,9 @@ private def listSet (l : USize) (a : Array String) : BaseIO Unit := do
 
 /-- Fields of `PyConfig` with their sizes: `int`, a pointer or a `long`, a list. -/
 private def fields : List (String × Nat) :=
-  let ints (s : String) : List (String × Nat) := (s.splitOn " ").map (·, 4)
-  let ptrs (s : String) : List (String × Nat) := (s.splitOn " ").map (·, 8)
-  let lists (s : String) : List (String × Nat) := (s.splitOn " ").map (·, 16)
+  let ints (s : String) : List (String × Nat) := (pieces s 32).map (·, 4)
+  let ptrs (s : String) : List (String × Nat) := (pieces s 32).map (·, 8)
+  let lists (s : String) : List (String × Nat) := (pieces s 32).map (·, 16)
   ints "_config_init isolated use_environment dev_mode install_signal_handlers use_hash_seed" ++ ptrs "hash_seed" ++
   ints "faulthandler tracemalloc perf_profiling import_time code_debug_ranges show_ref_count dump_refs" ++ ptrs "dump_refs_file" ++ ints "malloc_stats" ++
   ptrs "filesystem_encoding filesystem_errors pycache_prefix" ++ ints "parse_argv" ++ lists "orig_argv argv xoptions warnoptions" ++

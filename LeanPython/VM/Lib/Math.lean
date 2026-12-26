@@ -507,16 +507,17 @@ def specialTab (f : String) : String := match f with
 
 def specialKind (d : Float) : Nat :=
   if d.isNaN then 6 else if d.isInf then (if d > 0 then 5 else 0) else if d == 0 then (if isNegF d then 2 else 3) else if d > 0 then 4 else 1
-def tables : Std.HashMap String (Array C) := Id.run do
+/-- Made when it is first used. -/
+def tables : Thunk (Std.HashMap String (Array C)) := Thunk.mk fun _ => Id.run do
   let mut m : Std.HashMap String (Array C) := {}
   let num (s : String) : Float :=
     let v := match s.back with | 'i' => inf | 'n' => nan | 'z' => 0.0 | 'p' => pi | 'h' => 0.5 * pi | 'q' => 0.25 * pi | 't' => 0.75 * pi | _ => 1.0
     if s.startsWith "-" then -v else v
   for f in ["acos", "acosh", "asinh", "atanh", "cosh", "exp", "log", "sinh", "sqrt", "tanh", "rect"] do
-    let ns := ((specialTab f).splitOn " ").toArray.map num
+    let ns := (pieces (specialTab f) 32).toArray.map num
     m := m.insert f ((Array.range 49).map fun i => ⟨ns[2 * i]!, ns[2 * i + 1]!⟩)
   return m
-def look (f : String) (z : C) : C := (tables[f]?.getD #[])[specialKind z.re * 7 + specialKind z.im]!
+def look (f : String) (z : C) : C := (tables.get[f]?.getD #[])[specialKind z.re * 7 + specialKind z.im]!
 def C.finite (z : C) : Bool := z.re.isFinite && z.im.isFinite
 def C.neg (z : C) : C := ⟨-z.re, -z.im⟩
 /-- `i * z` and `-i * z`. -/

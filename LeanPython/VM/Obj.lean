@@ -482,7 +482,7 @@ deriving BEq
 /-- Functions as `module.name` or `class.name`, those of `builtins` without a module. The lists come from calls of every function and method of the
 modules in C, by CPython 3.12.16. -/
 def argForms : Std.HashMap String ArgForm := Std.HashMap.ofList (
-  let l (f : ArgForm) (s : String) := (s.splitOn " ").map (·, f)
+  let l (f : ArgForm) (s : String) := (pieces s 32).map (·, f)
   l .key "Compress.__copy__ Compress.__deepcopy__ Compress.compress Compress.copy Compress.flush Decompress.__copy__ Decompress.__deepcopy__ Decompress.copy Decompress.flush \
 Element.__copy__ Element.__setstate__ Element.append Element.extend Element.itertext Element.makeelement BufferedRandom.truncate BufferedReader.truncate BufferedWriter.truncate \
 BytesIO.getbuffer FileIO.close FileIO.read FileIO.readinto FileIO.truncate FileIO.write _BufferedIOBase.detach _BufferedIOBase.read _BufferedIOBase.read1 _BufferedIOBase.write \
@@ -2662,7 +2662,7 @@ def referents (v : Value) : BaseIO (Array Value) := do
     return #[c] ++ (← plain v.prim) ++ x.slots ++ (← dict (x.fwd.getD d))
   | v => plain v
 
-/-- What the `tp_traverse` of an object of C code shows, given its block. -/
+/-- What the `tp_traverse` of an object of C code shows, given its block, in its order; its class too if it shows that. -/
 initialize blockRefs : Cell (USize → BaseIO (Array Value)) ← mkCell fun _ => pure #[]
 /-- Is this object of C followed by the collector? None: it is not one that C code gives to the collector or takes back. -/
 initialize nativeTracked : Cell (Value → BaseIO (Option Bool)) ← mkCell fun _ => pure none
@@ -2699,7 +2699,10 @@ partial def allReferents (v : Value) : BaseIO (Array Value) := do
   | .obj _ _ (.prop u) =>
     let p ← (u.ref PropData).get
     return r ++ #[p.get, p.set, p.del, p.doc].filter fun x => !(x matches .none)
-  | .obj _ _ (.owned g _) => if g.block == 0 then return r else return r ++ (← (← blockRefs.get) g.block)
+  | .obj c _ (.owned g _) =>
+    if g.block == 0 then return r
+    -- `r` has the class already
+    return r ++ (← (← blockRefs.get) g.block).filter fun x => match x, c with | .cls a, .cls b => a.addr != b.addr | _, _ => true
   | _ => return r
 
 /-- Identity of a container, 0 for what refers to nothing, `none` for one rebuilt at each use. -/

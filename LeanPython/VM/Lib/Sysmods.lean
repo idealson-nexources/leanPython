@@ -722,6 +722,13 @@ def visits (v : Value) : M (Array Value) := do
   | .obj c _ _ =>
     if (cell? v).isSome then return ← allReferents v
     if (← flagsOf c) &&& 0x4000 == 0 then return #[]
+    if let .obj _ _ (.owned g .unbound) := v then if g.block != 0 then
+      -- the block shows all but the dict that Lean has, which comes before the class
+      let r ← (← blockRefs.get) g.block
+      let some d ← dictOf? v | return r
+      if (← rdDict d).live == 0 || r.any (fun x => x matches .dict _) then return r
+      let i := (r.findIdx? fun x => match x, c with | .cls a, .cls b => a.addr == b.addr | _, _ => false).getD r.size
+      return r.extract 0 i ++ #[.dict d] ++ r.extract i
     -- the slots of each class, the last class first
     let mut out := #[]
     let mut k := c

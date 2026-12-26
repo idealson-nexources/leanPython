@@ -1,0 +1,25 @@
+good allocate_lock: taken for all others
+good allocate_lock: had
+good allocate_lock: limit
+good allocate_lock: child of a fork
+good allocate_lock: its parent
+good allocate_lock: made new
+good allocate_lock: made new, state
+good allocate_lock: made new, free
+good RLock: taken for all others
+good RLock: owner
+good RLock: had
+good RLock: limit
+good RLock: child of a fork
+good RLock: its parent
+good RLock: made new
+good RLock: made new, state
+good RLock: made new, free
+good Lock: released twice
+good Lock: released twice, state
+good Lock: two owners in a row
+good RLock: count
+good RLock: saved by another
+good Lock: end of the program
+good RLock: end of the program
+good interpreters

@@ -91,7 +91,7 @@ Odoo's server (`tests/odoo/drive.sh`, all pages), resident MB, side by side:
 Living blocks 436 → about 365 MB, compiled code 187 → about 133. Packing the sources took 0.2 s at each start and 1 s at the first one; now the cache keeps them packed: ready after 12.0 s of processor with an empty cache (13.2 before the lot, 14.1 with it), and with a full one 5.9 and 5.5 s (5.4 and 5.95; 6.3 and 6.4). It takes 4 MB more, and the cache 63 MB in place of 50.
 The 64 programs, instructions, without the profile: 0.997 on the mean, at most 1.009 (`pickle._dumps`), least 0.970 (`json.loads`). The code object, its bytecode and what `marshal` writes are the same (686 modules of the library).
 
-- `Origin.source`: the source of a code object, which only bytecode, `marshal` and comparisons read, is packed (LZ77 in C, `packText` in `Fast.lean`) after the first 4 MB: 38 → 16 MB. Not dropped, though the file has it: a file may have changed.
+- `Origin.source`: the source of a code object, which only bytecode, `marshal` and comparisons read, is packed (LZ77, `packText` in `Fast.lean`) after the first 4 MB: 38 → 16 MB. Not dropped, though the file has it: a file may have changed.
 - What waits to be decoded kept the texts and constants of its module too, two fifths of the bytes (`Tree.decode`): 40.6 → 24.7 MB.
 - One `Nm` for all occurrences of a name (`shareNm`), not only one text: 560,000 → 248,000 nodes.
 - Code that was just compiled is read again from the bytes written for the cache (`Tree.again`). Nothing changes when nothing is written: `-B`, no cache, a source that warns.
@@ -135,6 +135,32 @@ A prototype with 24 more pieces of C gave 27 MB instead of 17, on the state of t
 - Tried and left: adding a key in place to arrays that others have, which look at their own part only. As fast, and not one byte better; but what a value is would have changed under those who hold it.
 - What is left there: keys of 1 to 3 names in plain dicts (4 MB on Odoo's server), room not filled in the arrays (5 MB).
 
+## Two pieces of C written in Lean (26 December)
+Line 2 of [priorities.md](priorities.md): what runs is what is written, and it can be reasoned about. The limit was 10 % of what each does.
+- **The reader of JSON** (`Lib/Json.lean`): six expressions of C are gone, that read bytes, spaces, digits, runs of a string. `past` goes through a text and ends (`termination_by`), every byte that is read is
+  proved to be in the text (`below`). `json.loads` in instructions, against the C: a small object 1.012, rows 1.035, long strings 1.08, escapes 1.02, indented 1.01, integers 1.01. A position is an offset in the text itself: with
+  its bytes in an array, each call of `raw_decode(s, i)` in a loop would copy the whole text. 40,000 texts drawn at random, whole and broken, give what CPython gives: values, messages, places.
+- **The packing of sources** (`Pack`, `Fast.lean`): two expressions of C and their static tables are gone. The first compilation of 705 files of CPython's library, with nothing in the cache, takes 1.06 of the instructions (1.12 as first
+  written: a pair and a structure made for each byte); the bytes are the same ones in all 717 files that the cache got. `marshal.dumps` of 20 modules whose sources are packed: 1.05.
+- Not done: a proof that `unpackText (packText s) = s`. The functions are `partial`, which says nothing to the kernel; `LeanPythonTest/Packed.lean` tries it on texts.
+
+## lzma and zlib nearer to CPython (26 December)
+Lines 2 and 6. All in Lean, and one expression of C less (`matchLenPrim`). Same bytes as CPython: 700 compressions with lzma (presets, the five finders, both modes, small dictionaries, in pieces) and 1,500 with zlib (levels, strategies,
+windows, dictionaries, flushes), drawn at random. Instructions, the start of the interpreter (about 130 M) included:
+
+| | before | now | CPython |
+|---|---|---|---|
+| `lzma.compress`, 200 KB of Python, preset 6 | 2,550 M | 1,539 M | 349 M |
+| `lzma.compress`, 2 MB of zeros | 4,945 M (in the middle of the work) | 2,241 M | 370 M |
+| `zlib.compress`, 1 MB of Python, level 6 | 1,117 M | 836 M | 222 M |
+
+- **Places are machine words** (`byteU`, `get32`, `getU`, `setU` in `Zlib.lean`), tried against the size at each read, with the proof (`inside`): no branch for large integers.
+- **Eight bytes at a time** (`word`, `sameWords`): eight reads proved to be in the text, put together with shifts; clang makes one read of them. This took the place of the C in zlib, for 1.05 of the instructions.
+- **An encoder is changed where it is** (`Enc.write`): Lean uses the memory of a structure again only if nothing branches between where it is taken apart and where it is put together. Elsewhere sixteen fields were counted and copied for each byte.
+- A match that was found is one number (`pair`), not an object.
+- **No table made when the interpreter starts**: a `def` that is a value is filled at each start, used or not. One of 8,192 bytes cost 2.5 M instructions to every program; `USize.log2` in its place costs lzma 3 %.
+- What is left: `Plan` (the choice among the ways, `allReps`, `step`, `three`) still counts in `Nat`; `slideU` goes through arrays of `Nat`, where zlib has 16 bits; decompression takes 2 to 3 times CPython's time.
+
 ## The order of finalizers (26 December), what it costs
 `VM/Order.lean`; the reasons are in [runtime.md](runtime.md). Nothing without at least two objects with a finalizer among the garbage. 200,000 instances with `__del__` in cycles: 0.4 s for 0.29. **A cycle with few finalizers and very many other objects**, such as an asyncio loop dropped with 100,000 calls waiting: 1.6 µs a call for 1.1. The search notes what everything leads to that the owners lead to. The remedy, not written: walk from each owner to the next ones and note only these, and take the way of today when that visits too much.
 
@@ -143,6 +169,26 @@ A prototype with 24 more pieces of C gave 27 MB instead of 17, on the state of t
 - `del b[:1]` on a bytearray moves the rest: 64,000 times on 64,000 bytes, 29 ms (CPython: 2). An array of bytes of Lean cannot begin later; 75 places read a bytearray.
 - A `bytes` given to C is copied once (`Capi`): 0.38 s for 500 MB. gevent's `test_sendall_timeout` fails for this.
 
+
+## What the start of the interpreter filled for nothing (26 December)
+`leanPython -c 0`: 67.9 M instructions, now 53.0 (CPython: 32.4). A `def` that is a value is computed at each start, whether the program uses it or not. Found with callgrind, by what `lean_obj_once_cold` and the initializers of modules call.
+- The constants of SHA-2, found again as roots of prime numbers each time (7 M): written out, and `#guard` checks them against the roots when the file is compiled.
+- Texts cut with `splitOn`, which goes character by character (5 M): `pieces` and `beforeLast` (`VM/Pieces.lean`) go byte by byte; `LeanPythonTest/Pieces.lean` compares them with `splitOn`.
+- Tables that few programs need (`cmath`, the codes of sqlite, the fixed blocks of zlib, `--help`): a `Thunk`, or a function. What is kept: the value of the expression; it is made at the first use and never ends.
+- What is left: importing `site`, 22 M; classes and functions put in place, about 15; the nodes of `ast` 1.5; `Dec.pows` 0.4.
+
+## hypothesis, looked at (26 December)
+An example takes about 5 times CPython's time (lists of integers: 1.66 ms for 0.34; 6.179.0, with its native module). Nothing stands out: 14 M instructions an example, attributes 7.5 %, `evalB` 6 %, making and freeing objects about 15 %,
+and then functions of 2 % and less. It is the ordinary price of Python code here, not a fault of one thing. Two small ones: the order of finalizers (`Order.walk`, `survived`), and the state of `random`, copied as 625 numbers at each
+`getstate` and `setstate`: 1 to 3 % each.
+
+## Where the work stopped (26 December), and what could come next
+None of these is begun. Largest for a program first.
+- `json.dumps` and a class that is made: 1.05 of what they cost before the dicts in columns (with the profile).
+- Attribute search (`mroStr`, `ownStr`, `dictStr`): about 12 % of Odoo's server. It is also the first line of hypothesis.
+- `lzma`: `Plan` in machine words. `zlib`: the tables of places in 16 bits.
+- The start: `site`, 22 M instructions of 53.
+- The order of finalizers with very many other objects (above), and the proof of `unpackText (packText s) = s`.
 
 ## In order
 

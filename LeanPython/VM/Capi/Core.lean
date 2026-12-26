@@ -861,6 +861,10 @@ structure TypeInfo where
   vector : Nat
   /-- Slots that the class has in CPython, with spaces between them. -/
   slots : String
+  /-- `tp_name` -/
+  tpName : String := ""
+  /-- Name of `ht_module`, which `PyType_FromModuleAndSpec` was given, empty if there is none. -/
+  owner : String := ""
 def typeText : String := include_str "types.txt"
 /-- The type of a class is being made, from what the interpreter alone knows of the class. -/
 initialize asking : Cell Bool ← mkCell false
@@ -868,9 +872,9 @@ def typeInfos : Thunk (Std.HashMap String TypeInfo) := Thunk.mk fun _ => Id.run 
   let mut m := {}
   for l in Uni.split1 typeText '\n' do
     match Uni.split1 l '|' with
-    | sym :: name :: _ :: _ :: flags :: basic :: item :: dict :: weak :: vector :: more =>
+    | sym :: name :: tp :: _ :: flags :: basic :: item :: dict :: weak :: vector :: more =>
       let i (s : String) := (s.toInt?).getD 0
-      m := m.insert name { sym := if sym == "-" then "" else sym, flags := (i flags).toNat, basic := (i basic).toNat, item := (i item).toNat, dict := i dict, weak := i weak, vector := (i vector).toNat, slots := more.getD 1 "" }
+      m := m.insert name { sym := if sym == "-" then "" else sym, flags := (i flags).toNat, basic := (i basic).toNat, item := (i item).toNat, dict := i dict, weak := i weak, vector := (i vector).toNat, slots := more.getD 1 "", tpName := tp, owner := more.getD 2 "" }
     | _ => pure ()
   return m
 /-- Symbol of a class made for one, by the address of its cell. -/
@@ -903,14 +907,16 @@ abbrev Off.func.func_code : USize := 48
 abbrev Off.func.func_defaults : USize := 56
 abbrev Off.func.func_kwdefaults : USize := 64
 abbrev Off.func.func_closure : USize := 72
-/-- In the word of the sleeping block of a code object: it still owns its texts, which never change; of a function in Python: its two names, compared when
+abbrev Off.func.func_module : USize := 104
+abbrev Off.func.func_annotations : USize := 112
+/-- In the word of the sleeping block of a code object: it still owns its texts, which never change; of a function in Python: its names and that of its module, compared when
 it wakes. C code that calls functions in Python gives them back each time, and to fill these blocks again was most of the price of such a call. Nothing else
 is kept that way: these texts hold nothing. -/
 def codeRest : USize := (1 : USize) <<< 27
 def funcRest : USize := (1 : USize) <<< 28
 def restFields (w : USize) : List USize :=
   if w &&& codeRest != 0 then [Off.code.co_filename, Off.code.co_name, Off.code.co_qualname, Off.code.co_names]
-  else if w &&& funcRest != 0 then [Off.func.func_name, Off.func.func_qualname] else []
+  else if w &&& funcRest != 0 then [Off.func.func_name, Off.func.func_qualname, Off.func.func_module] else []
 /-- In the word of a sleeping block: it still has what C reads in it without a function (`staysFull`), and owns the object at 24, that at 32. -/
 def fullBit : USize := (1 : USize) <<< 24
 def held24 : USize := (1 : USize) <<< 25
@@ -1421,7 +1427,7 @@ partial def typeC (c : Value) : BaseIO USize := do
   poke p (if ours then 1 else immortal)
   mirrorSet r.raw p
   poke (p + Off.ty.tp_cache) (← ownV c)
-  poke (p + Off.ty.tp_name) (← cdup (← tpName c))
+  poke (p + Off.ty.tp_name) (← cdup (← match info with | some i => pure i.tpName | none => tpName c))
   let mtP ← typeC mt
   incRef mtP
   poke (p + 8) mtP

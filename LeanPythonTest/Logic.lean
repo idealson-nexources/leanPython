@@ -48,6 +48,10 @@ example {s : String} {lo hi : Nat} (p : String) (a : From s lo hi) (b : To s lo 
 #guard_msgs in #print axioms strCut
 /-- info: 'LeanPython.VM.strFindAt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms strFindAt
+/-- info: 'LeanPython.VM.strSplit_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms strSplit_eq
+/-- info: 'LeanPython.VM.countIn' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms countIn
 
 open Lean in
 /-- Definitions that the kernel unfolds although other code runs in their place. -/

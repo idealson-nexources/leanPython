@@ -64,6 +64,7 @@ abbrev ht.ht_slots : USize := 864
 abbrev ht.ht_qualname : USize := 872
 abbrev ht.ht_cached_keys : USize := 880
 abbrev ht.ht_module : USize := 888
+abbrev ht._ht_tpname : USize := 896
 abbrev var.ob_size : USize := 16
 abbrev long.lv_tag : USize := 16
 abbrev long.ob_digit : USize := 24

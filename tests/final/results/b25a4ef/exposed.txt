@@ -1,0 +1,30 @@
+measure-b25a4ef/exposed1.jsonl 155 parts; no result: []
+  better test_capi.test_unicode ('FAIL', 'test.test_capi.test_unicode.CAPITest.test_fromobject')
+  counts test_capi.test_unicode [47, 1, 0, 0] [47, 0, 0, 0]
+  better test_dict ('FAIL', 'test.test_dict.DictTest.test_str_nonstr')
+  counts test_dict [112, 17, 0, 0] [112, 1, 0, 0]
+  better test_marshal ('FAIL', 'test.test_marshal.InstancingTestCase.testFloat')
+  better test_marshal ('FAIL', 'test.test_marshal.InstancingTestCase.testInt')
+  better test_marshal ('FAIL', 'test.test_marshal.InstancingTestCase.testStr')
+  better test_marshal ('FAIL', 'test.test_marshal.InterningTestCase.testNoIntern')
+  counts test_marshal [64, 4, 0, 7] [64, 0, 0, 7]
+measure-b25a4ef/exposed2.jsonl 155 parts; no result: []
+  better test_capi.test_unicode ('FAIL', 'test.test_capi.test_unicode.CAPITest.test_fromobject')
+  counts test_capi.test_unicode [47, 1, 0, 0] [47, 0, 0, 0]
+  better test_dict ('FAIL', 'test.test_dict.DictTest.test_str_nonstr')
+  counts test_dict [112, 17, 0, 0] [112, 1, 0, 0]
+  better test_marshal ('FAIL', 'test.test_marshal.InstancingTestCase.testFloat')
+  better test_marshal ('FAIL', 'test.test_marshal.InstancingTestCase.testInt')
+  better test_marshal ('FAIL', 'test.test_marshal.InstancingTestCase.testStr')
+  better test_marshal ('FAIL', 'test.test_marshal.InterningTestCase.testNoIntern')
+  counts test_marshal [64, 4, 0, 7] [64, 0, 0, 7]
+measure-b25a4ef/exposed3.jsonl 155 parts; no result: []
+  better test_capi.test_unicode ('FAIL', 'test.test_capi.test_unicode.CAPITest.test_fromobject')
+  counts test_capi.test_unicode [47, 1, 0, 0] [47, 0, 0, 0]
+  better test_dict ('FAIL', 'test.test_dict.DictTest.test_str_nonstr')
+  counts test_dict [112, 17, 0, 0] [112, 1, 0, 0]
+  better test_marshal ('FAIL', 'test.test_marshal.InstancingTestCase.testFloat')
+  better test_marshal ('FAIL', 'test.test_marshal.InstancingTestCase.testInt')
+  better test_marshal ('FAIL', 'test.test_marshal.InstancingTestCase.testStr')
+  better test_marshal ('FAIL', 'test.test_marshal.InterningTestCase.testNoIntern')
+  counts test_marshal [64, 4, 0, 7] [64, 0, 0, 7]

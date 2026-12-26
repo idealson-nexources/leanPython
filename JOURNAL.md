@@ -194,12 +194,23 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **After `gc.collect()` the next collection comes within 8,000 objects** on both systems, but for a big heap; **under a limit of memory**, the collector asks for its room again only once the process has grown
   (688 searches instead of 135 in `memory_collect.py` with the first form, 137 now).
 - **The profile of `f08735f` was not that of its code**: made before the last join, clang threw away the counts of 17 functions, the evaluator among them (0.8 % on the 64 programs, which had been taken for the price of `is`).
-  Made again on `5a970a7`, last; `make.py --check` now fails on such a function.
+  Made again on `ccd688d`, last; `make.py --check` now fails on such a function.
 
 ## 26 December: aims in order, texts and objects of C
 
-- **Texts, believed and proved**: ten functions behind positions and searches in texts say in their types what is believed of C; `strPart`, `strFind`, `startswith` and `endswith` are proved above them (`VM/Ref.lean`).
+- **Texts, believed and proved**: nine functions behind positions and searches in texts say in their types what is believed of C; parts, `find`, `startswith`, `endswith`, `count` and `split` are proved above them (`VM/Ref.lean`).
 - **Objects of built-in types in memory of C code** (static, or `PyObject_Init` in a block of `malloc`) are known by their address, and the words before them are left alone: until now they were read as ours, a wrong value without an error.
+- **Dicts in columns, whose keys the instances of a class share** (`Dict` in `VM/Value.lean` says what must hold): an instance with six attributes takes 277 bytes instead of 597, Odoo's server 485 MB instead of 503. Price: `json.dumps` and
+  the creation of a class, 5 to 6 % more instructions before the profile was made again.
+- **`lzma` writes the very bytes of liblzma**, as `zlib` does of zlib. Price: level 6 on 200 KB takes 365 ms instead of 44 (CPython 63); being reduced.
+- **A long text made longer when memory ends**, by `+=` or in an f-string, raises `MemoryError`; the process ended.
+- **A collection of more than 16 million objects ends** (`8a3f3fd`): the hash of the collector's tables gave too few places above 2^24, and `gc.collect()` was quadratic. A fault of long standing, never met by a test.
+- **C API, what headers read without a function**: the fields of the types of built-in classes (`ht_name` was NULL: simplejson crashed), the function of an `instancemethod` (an enumeration of pybind11 was not equal
+  to itself, and only one overload was left), the module and annotations of a function. `tests/capi/typefields.c`, `fields.c`.
+- **`vars()` of the built-in classes is that of CPython**; `Base.__new__(Sub)` refuses what is not safe, but C code may call `tp_new` directly (PyO3 does).
+- **The reader of JSON and the packing of sources are Lean**, no C reads their bytes; the encoders of `lzma` and `zlib` count places in machine words.
+- **A program starts with 22 % fewer instructions** (67.9 M to 53.0 M in its session; here 52 M, CPython 38 to 47 M by its installation): tables written out and checked by `#guard`, or made at their first use.
+- **`count` and `split` are proved**, and each belief about the C of texts can be refuted: 24 falsified versions, all found (`tests/mutants.py`).
 
 ## Decisions that still hold
 
@@ -207,7 +218,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 | --- | --- |
 | The library is inside the binary | one file to install |
 | Bytecode is not what runs in normal use | the tree is three to five times faster here |
-| Numbers and texts compare by value with `is` | they are Lean's values, without an address of their own |
+| `is` compares the address of the object in Lean, as an action | proofs then speak of identity without assuming anything of equal values ([docs/identity.md](docs/identity.md)) |
 | All interpreters of a process share one lock | Lean's heap is common to them |
 | The former engine stays in the repository | asked for by the owner |
 | Speed and the last differences go on after the closing | asked for by the owner |

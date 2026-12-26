@@ -20,11 +20,11 @@ structure Kind where
 def parseKinds : Array Kind := Id.run do
   let mut out := #[]
   let mut loc := false
-  for l in (include_str "../ast_nodes.txt").splitOn "\n" do
-    match l.splitOn "|" with
+  for l in pieces (include_str "../ast_nodes.txt") 10 do
+    match pieces l 124 with
     | [n, s, f, a] =>
       if s == "AST" then loc := !a.isEmpty
-      let fs := (f.splitOn " ").filterMap fun x => match x.splitOn ":" with | [t, n] => some (t, n) | _ => none
+      let fs := (pieces f 32).filterMap fun x => match pieces x 58 with | [t, n] => some (t, n) | _ => none
       out := out.push { name := n, sum := s, fields := fs.toArray, located := loc }
     | _ => pure ()
   return out

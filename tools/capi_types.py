@@ -2,7 +2,8 @@
 
 usage: python3.12 capi_types.py [--check] LeanPython/VM/Capi/types.txt
 A line: symbol of the type or `-`, its full name, tp_name, name of the base, tp_flags, tp_basicsize, tp_itemsize, tp_dictoffset, tp_weaklistoffset,
-tp_vectorcall_offset, has it a tp_vectorcall, and the slots that differ from those of the base (`-`: the base has one, the type does not)."""
+tp_vectorcall_offset, has it a tp_vectorcall, the slots that differ from those of the base (`-`: the base has one, the type does not),
+and for a heap type that has an `ht_module` the name of that module."""
 import ctypes
 import importlib
 import os
@@ -32,7 +33,10 @@ def line(t):
         if x != y: out.append(n if x else "-" + n)
     # but for the version tag, which comes and goes
     return "|".join(map(str, ["-", f"{t.__module__}.{t.__qualname__}", ctypes.string_at(word(t, 24)).decode(), b.__name__, t.__flags__ & ~(1 << 19),
-                              t.__basicsize__, t.__itemsize__, t.__dictoffset__, t.__weakrefoffset__, word(t, 56), bool(word(t, 400)), " ".join(out)]))
+                              t.__basicsize__, t.__itemsize__, t.__dictoffset__, t.__weakrefoffset__, word(t, 56), bool(word(t, 400)), " ".join(out), *owner(t)]))
+def owner(t):
+    p = word(t, 888) if t.__flags__ & 1 << 9 else 0
+    return [ctypes.cast(p, ctypes.py_object).value.__name__] if p else []
 
 
 check, path = "--check" in sys.argv, sys.argv[-1]
