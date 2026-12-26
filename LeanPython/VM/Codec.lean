@@ -523,7 +523,7 @@ partial def decUtf7 (b0 : ByteArray) (errors : String) (final : Bool) : M (Strin
   let mut nb := 0
   let mut surr := 0
   let mut start := 0
-  let mut startOut := ""
+  let mut startOut := 0
   let val (c : UInt8) : Option Nat := (b64chars.data.idxOf? c)
   let st ← mkCell ({} : ErrState)
   repeat
@@ -571,7 +571,7 @@ partial def decUtf7 (b0 : ByteArray) (errors : String) (final : Bool) : M (Strin
         else
           inB := true
           bits := 0; nb := 0; surr := 0
-          startOut := out
+          startOut := out.utf8ByteSize
       else if c.toNat < 128 then
         i := i + 1
         out := out.push (Char.ofNat c.toNat)
@@ -590,7 +590,7 @@ partial def decUtf7 (b0 : ByteArray) (errors : String) (final : Bool) : M (Strin
       i := p
       surr := 0; nb := 0; bits := 0
   if inB && !final then
-    return (startOut, start)
+    return (String.Pos.Raw.extract out 0 ⟨startOut⟩, start)
   return (out, i)
 
 -- ============================================================

@@ -914,6 +914,14 @@ end Dict
 initialize eqHook : Cell (Value → Value → M Bool) ← mkCell fun _ _ => return false
 
 namespace Dict
+/-- Position of this very key, with hash `h`. -/
+partial def placeOf (d : Dict) (h : UInt64) (k : Value) : Option Nat := go (d.seek h nowhere)
+where
+  go (i : USize) : Option Nat :=
+    if i == nowhere then Option.none else
+    let p := (entryPrim d i).toNat
+    if sameObj d.entries[p]!.k k then some p else go (d.seek h i)
+
 /-- Position of the key `k` in the dict of a cell. As in CPython, the search starts again when the `__eq__` of a key changed the dict under it. -/
 partial def findIn (r : U) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Option Nat) := do
   let d ← (r.ref Dict).get
@@ -931,9 +939,29 @@ where
       let same ← eq ek k
       let now ← (r.ref Dict).get
       let there := now.idx.size == d.idx.size && p < now.entries.size && (d.idx.isEmpty || (entryPrim now i).toNat == p) && sameObj now.entries[p]!.k ek
-      if !there then findIn r h k eq
+      if !there then if now.slots.isEmpty then findIn r h k eq else moved now ek same
       else if same then return some p
       else go now (now.seek h i)
+  /-- The same, for an `OrderedDict`: a key put elsewhere meanwhile (`move_to_end`) has not left the table of CPython, which goes on. -/
+  moved (now : Dict) (ek : Value) (same : Bool) : M (Option Nat) := do
+    match now.placeOf h ek with
+    | Option.none => findIn r h k eq
+    | some p => if same then return some p else past now (now.seek h nowhere) #[ek]
+  /-- Search that leaves aside the keys compared already. -/
+  past (d : Dict) (i : USize) (seen : Array Value) : M (Option Nat) := do
+    if i == nowhere then return Option.none
+    let p := (entryPrim d i).toNat
+    let ek := d.entries[p]!.k
+    if seen.any (sameObj · ek) then return ← past d (d.seek h i) seen
+    let same ← match keyEqFast ek k with
+      | some b => pure b
+      | Option.none => eq ek k
+    let now ← (r.ref Dict).get
+    if same then
+      match now.placeOf h ek with
+      | some p => return some p
+      | Option.none => findIn r h k eq
+    else past now (now.seek h nowhere) (seen.push ek)
 
 @[noinline] private def askAll (d : Dict) (n : Nm) : M (Option Value) := do d.get? n.h (.str n.s) (← eqHook.get)
 /-- The value of a name. -/
@@ -1193,6 +1221,8 @@ structure ClassData where
   inC : Bool := false
   /-- `Py_TPFLAGS_METHOD_DESCRIPTOR` of a type made by C code: `o.f(x)` is `f(o, x)`, no method is bound (`plainMethod`). -/
   methDescr : Bool := false
+  /-- A `__new__` written in Python was taken away: `tp_new` stays the one that looks for it (`pyNew`). -/
+  hadNew : Bool := false
   /-- 1 for sequences and 2 for mappings, as seen by `match`. -/
   seqMap : Nat := 0
   /-- Addresses of the direct subclasses, with the key of their guard. -/
@@ -1344,6 +1374,8 @@ structure NFn where
   one : Option (Value → M Value) := none
   two : Option (Value → Value → M Value) := none
   cdef : USize := 0
+  /-- The `__new__` of an exception that only keeps its arguments. -/
+  keeps : Bool := false
 instance : Inhabited NFn := ⟨{ fn := fun _ _ => pure .none }⟩
 
 -- Accesses made for nearly every name, attribute and variable of a program: they read the structures above

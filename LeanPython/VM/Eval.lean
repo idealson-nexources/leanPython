@@ -3999,10 +3999,9 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
   let ini ← if plain || nw matches .bi _ 0 _ then lookupMro c "__init__" else pure none
   if kw.isEmpty && !plain then
     if let .bi _ 0 f := nw then
-      let (fn, fi) ← excFns.get
-      if samePtr (← rdFn f).fn fn then
+      if (← rdFn f).keeps then
         if let some (.bi _ _ g) := ini then
-          if samePtr (← rdFn g).fn fi then return ← newObj c (.exc (← mkU ({ args } : ExcData)))
+          if samePtr (← rdFn g).fn (← excInit.get) then return ← newObj c (.exc (← mkU ({ args } : ExcData)))
   -- the common case: `object.__new__` and an `__init__` written in Python
   if plain && !(← isAbstract c) then
     if ← attending then askBlocks c
@@ -4051,7 +4050,7 @@ where
     match ← lookupMro ac "__get__" with
       | some g => call g #[f, .none, c]
       | none => return f
-  isAbstract (c : Value) : BaseIO Bool := do match c with | .cls r => return (← rdCls r).abstract | _ => return false
+  isAbstract (c : Value) : BaseIO Bool := do match c with | .cls r => return let d := (← rdCls r); d.abstract || d.hadNew | _ => return false
   finish (r : Value) : M Unit := do
     if !(r matches .none) then typeError s!"__init__() should return None, not '{← typeName r}'"
 
