@@ -32,6 +32,11 @@ Compared test by test with CPython 3.12.16 (`tests/packages/pure.py`). Defects o
 | beside it | c4d76ce | Ctrl-C at the end of the body of a `with lock` | the lock is free | sometimes taken for ever | corrected |
 | mypy, teststubtest (1) | c4d76ce | `"__new__" in vars(re.Match)`, and of 59 other classes (`tests/final/special.py`) | False | True | told to « langage » |
 | sphinx, autodoc signatures (3) | c4d76ce | `def f[T](): pass`: `f.__type_params__[0].__module__` | `typing` | the module of the program | told to « langage » |
+| simplejson (2) | de79f57 | `Py_TPFLAGS_HEAPTYPE` of a built-in class (`deque`, `chain`…): `ht_name` | the name | NULL: signal 11 in `simplejson.dumps(itertools.chain())` | told to the pilot |
+| orjson, test_dict (never ends, 2 times of 3) | de79f57, c4d76ce, 39d4b93 | `gc.collect()` with 17,000,000 lists in one (`tests/final/bigheap.py`) | 1.3 s | no end after 100 s | told to the pilot, who corrects it |
+| pydantic-core (958 fail) | de79f57, not c4d76ce | `gc.get_referents` of an object of a module in C | what it holds | `[]` | told to the pilot, who corrects it |
+| contourpy (1123) | de79f57, c4d76ce | an enumeration of pybind11: `ZInterp.Linear == ZInterp.Linear` | True | False | told to the pilot; the cause was not looked for |
+| lz4, test_frame_5 (1) | de79f57 | the memory of `tracemalloc.take_snapshot()` | not counted | counted | told to « langage » |
 
 pylint, the 26 others: 11 are the names in the folder of the library (ours has `_dev`, `_repl`… and no `msilib`, `test`); 14 fail with the CPython used here because it runs
 from the folder where it was built: astroid opens no extension (`math`…) outside the standard library, seen with `--unsafe-load-any-extension=y`, checked on `math.nan` only
@@ -44,6 +49,10 @@ c4d76ce (locks and signals of `with` corrected there): celery, trio, dulwich, ji
 left of the two: `gc.collect()` returns 85 where CPython returns 77 and the test allows 79, as on b780162; the content of an object of a
 subclass of `dict`, `set`, `list`, `frozenset`, and of `defaultdict` and `OrderedDict`, is counted and kept in `gc.garbage` as one object more (`tests/final/counted.py`); told to « langage ». 4 tests of sqlalchemy end the process with signal 11, with CPython too when they run alone or in the first run; the cause was not looked for.
 pylint: the two of ours are gone; the 26 left are the names of the library and those that fail with the CPython used here.
+
+de79f57, packages with native code: msgpack, ujson, rpds-py, yarl, propcache, frozenlist, wrapt, regex, shapely, kiwisolver, zstandard, pynacl have no test that differs. The five
+files that do not run for lz4 miss `lz4.stream`, which the wheel does not have, with both. Not run, though they are in `pure.txt`: psutil (stopped), jsonschema, packaging, cattrs, marshmallow,
+httpx, uvicorn, fastapi, python-dateutil, typing-extensions, pydantic, scikit-learn, scipy. rich, hypothesis and protobuf have no tests on PyPI.
 
 Not a defect to correct: tornado asks for `gc.DEBUG_STATS` (NotImplementedError, on purpose).
 
