@@ -140,6 +140,12 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   the third lot of the language (subclasses of iterators, slices with a step on millions of elements, methods of built-in types), `PySequence_Contains`. 179 files of CPython's suite as before.
 - **zlib lost the last byte** of a stored block when the output is asked for in small pieces (`decompressobj().decompress(x, 1)`; found with tornado): the byte read ahead to see the end of the stream is
   no longer taken from such a block. `tests/conformance/zlib_pieces.py`. `TextIOWrapper.reconfigure` is refused only while a chunk is there, as in CPython (`text_reconfigure.py`; found with markdown-it-py).
+- **A sample of Odoo Community on `82c36f9`**: 4,992 of 4,994 tests as with CPython, no new difference; the server takes 14 % less time and 13 % less memory than with `e30da26` (`docs/odoo.md`).
+- **Extensions compiled by mypyc** (`black` 26.12.0 from PyPI, 23 tests of its own): 11.5 s, now 8.4; one file formatted takes 2.3 times fewer instructions after the first two corrections, a tenth less after the next two. The causes, by size: at the
+  end of each call the whole table of references that wait (`pool`) was copied, so calls within calls cost the square of their number (`poolDrop`); `PyIter_Next` and `PyIter_Send` went through the interpreter for generators of C;
+  the search of that table began again after each inner call; getters and `tp_str`; a new code object for each line of a traceback. `tests/capi/{send,fetch,empty}`. `lxml` and `psycopg2` do not change.
+  **Still slower than the same `black` in pure Python** (8.0 s against 6.7; CPython 1.2 and 1.9), and `mypy` takes 6.3 s (7.2 before; CPython 0.8 to 1.2). No single cause is left: the calls of the API that were looked at cost 1,000 to 4,000 instructions each,
+  spread over names, the passage between blocks and values, and what is released.
 
 ## Decisions that still hold
 
