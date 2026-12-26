@@ -167,26 +167,16 @@ A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.le
 ### 3.1 Attributes and types
 
 ```python
-import types, weakref, sqlite3
-def t(f):
-    try: return f()
-    except Exception as e: return type(e).__name__
-class N:
-    def __divmod__(s, o): return "divmod"
-n = N()
-print("divmod of a proxy:", t(lambda: divmod(weakref.proxy(n), 1)))
-print("GeneratorType[int]:", t(lambda: types.GeneratorType[int]), "reversed[int]:", t(lambda: reversed[int]))
+import sqlite3
 print("enable_load_extension:", hasattr(sqlite3.Connection, "enable_load_extension"))
 ```
 
 ```text
-CPython: divmod of a proxy: divmod / GeneratorType[int]: TypeError reversed[int]: TypeError / enable_load_extension: False
-here:    divmod of a proxy: TypeError / GeneratorType[int]: generator[int] reversed[int]: reversed[int] / enable_load_extension: True
+CPython: enable_load_extension: False
+here:    enable_load_extension: True
 ```
 
-- `__divmod__` is missing in `ProxyType` and `CallableProxyType`.
-- `__class_getitem__` is too much in generators, coroutines, `reversed` and the wrapper of `lru_cache`.
-- CPython has `enable_load_extension` only when built with `--enable-loadable-sqlite-extensions`, as distributions do: keep it.
+CPython has it only when built with `--enable-loadable-sqlite-extensions`, as distributions do: keep it.
 
 ### 3.2 Members that a class inherits instead of having them
 
@@ -440,7 +430,7 @@ The collector has no generations: `gc.collect(0)` finds all the garbage. The mem
 
 The sizes that remain follow no rule that could be written without the history of the object: a list has in advance what CPython's way of growing it gave (88 bytes for `[1, 2, 3]`, 80 for `[a, b, c]`), a `__dict__` the room that the other instances of the class made for the shared keys. They are not copied for the tests that ask them (`test_dict.test_splittable`, `test_sys.test_objecttypes`).
 
-On macOS the runtime of Lean opens descriptors of its own before the program; on Linux the first file opened is number 3.
+On macOS the runtime of Lean opens descriptors of its own before the program; on Linux the first file opened is number 3, but not in a program that embeds `libpython3.12` (Lean's shared runtime starts them itself).
 
 A program that closes all its descriptors to become a daemon (`os.closerange(3, 1024)`) works: threads, `subprocess`, `asyncio`, signals and imports were tried after it.
 

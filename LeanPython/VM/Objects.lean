@@ -1218,7 +1218,7 @@ def initGens : BaseIO Unit := do
       let (_, r) ← gs v; let s ← needStr "__name__" x; setStatus r ({ · with name := s }))
     regGet t "__qualname__" (st fun _ s => return .str s.qual) (some fun v x => do
       let (_, r) ← gs v; let s ← needStr "__qualname__" x; setStatus r ({ · with qual := s }))
-    regClass t "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
+    if p == "ag" then regClass t "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
   -- async generators
   let first (g : Value) : M Unit := do
     let (_, r) ← gs g
