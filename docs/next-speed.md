@@ -74,7 +74,7 @@ The 64 programs hardly change, they use none of this: 0.9996 on the mean without
 
 What is left in the C API, by what one call takes: `iter(e.attrib)` 10 times CPython (a list made by C and read by Lean, `listIn`), a compiled XPath 10.8 (76,351: four functions of Lean called through their slots, 4,800 each, `PyDict_Contains` 3,800 each, `PyEval_RestoreThread` 4,400 each), `html.fromstring` 8.4. `tests/speed/tree.py` shows such paths.
 
-Found on the way, not touched: a class whose `__new__` in Python was deleted says `B() takes no arguments`, CPython `object.__new__() takes exactly one argument (the type to instantiate)` (its slot stays the one of a class with `__new__`); `PySequence_Contains` gives 1 where a slot answers another number above 0, CPython gives that number.
+Found on the way, not touched: a class whose `__new__` in Python was deleted says `B() takes no arguments`, CPython `object.__new__() takes exactly one argument (the type to instantiate)` (its slot stays the one of a class with `__new__`).
 
 ## In order
 

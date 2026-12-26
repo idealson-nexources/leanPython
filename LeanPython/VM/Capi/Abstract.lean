@@ -358,12 +358,15 @@ def span (i j : USize) : Value := .slice (sz i) (sz j) .none
   if v matches .tuple _ | .list _ then return v
   let it ← try getIter v catch e => if ← isExc e "TypeError" then typeError (← cstr msg) else throw e
   mkList (← toArr it)
-@[export PySequence_Contains] def sContains (o x : USize) : BaseIO USize := bool0 do
-  let v ← fromC o
-  -- nothing is compared
-  if x == 0 then if (match v.prim with | .tuple a => a.isEmpty | .list _ => true | _ => false) then if (← pyLen v) == 0 then return false
-  contains v (← fromC x)
-@[export PySequence_In] def sIn (o x : USize) : BaseIO USize := bool0 do contains (← fromC o) (← fromC x)
+@[export PySequence_Contains] def sContains (o x : USize) : BaseIO USize := do
+  let r ← directHas o x
+  if r != notHere then return r
+  bool0 do
+    let v ← fromC o
+    -- nothing is compared
+    if x == 0 then if (match v.prim with | .tuple a => a.isEmpty | .list _ => true | _ => false) then if (← pyLen v) == 0 then return false
+    contains v (← fromC x)
+@[export PySequence_In] def sIn (o x : USize) : BaseIO USize := sContains o x
 @[export PySequence_Count] def sCount (o x : USize) : BaseIO USize := size0 do
   let x ← fromC x
   let it ← getIter (← fromC o)
