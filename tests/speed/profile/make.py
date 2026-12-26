@@ -6,6 +6,7 @@
   make.py --with FILE BIN   the program of the clone compiled with a profile, without Lake
   make.py --check           after `lake build`: do the functions find their counts? Compiles again (5 minutes, nothing is written) with the commands that Lake used, clang
                             naming each function without counts; fails where the `static` ones of a file lost theirs, which happens when the file has another name.
+                            It fails too where a function changed since the profile: make it last, on the very commit of the version.
 
 In the environment: WORK (.lake/profile), CPYTHON (checkout of CPython 3.12.16, as for test_cpython.sh), JOBS.
 The clang of Lean reads profiles but lacks the library that writes them and `llvm-profdata`: both are fetched from conda-forge, in clang's version.
@@ -102,7 +103,8 @@ def check():
     for n, x in bad: print(f"{n}: compiled as {x[0]}, {x[2]} of {x[1]} static functions without counts")
     print(f"{len(got)} files: {sum(x[2] for _, x in got)} of {sum(x[1] for _, x in got)} static functions without counts; {sum(x[3] for _, x in got)} functions in all; {sum(x[4] for _, x in got)} changed since the profile")
     if unknown: print(f"{len(unknown)} files not looked at: they come from Lake's cache, without their command")
-    sys.exit(bool(bad) or not got)
+    # clang throws the counts of these away: the profile was made before the last change of the code
+    sys.exit(bool(bad) or not got or any(x[4] for _, x in got))
 
 
 if __name__ == "__main__":

@@ -127,6 +127,13 @@ private def ownRealloc (p n : USize) : BaseIO USize := do
   return if q == 0 then 0 else q + prefixSize
 private def ownFree (p : USize) : BaseIO Unit := do
   if p != 0 then
+    if ← isGuest p then
+      -- as in CPython, where such a block goes to `free`
+      if let some g ← guestAt p then if !g.fixed then
+        guests.modify (·.erase p)
+        dropWord g.word
+        cfree p
+      return
     untrack p
     blockFree p
 @[export PyObject_Malloc] def objMalloc (n : USize) : BaseIO USize := viaAlloc 2 1 n 0 (ownMalloc n)
@@ -149,15 +156,80 @@ def initObj (p ty : USize) : BaseIO Unit := do
   if (← flagsOf ty) &&& fHeap != 0 then incRef ty
   poke p 1
 def noMemory : BaseIO USize := leaf 0 outOfMemory
-@[export PyObject_Init] def objInit (p ty : USize) : BaseIO USize := do
+@[extern c inline "({ extern int dladdr(const void*, void*); size_t i_[4]; dladdr((void*)#1, i_) ? i_[1] : (size_t)0; })"]
+private opaque libraryPrim (p : USize) : BaseIO USize
+/-- The library that has this address in its image: where it begins, or 0. -/
+@[noinline] def libraryAt (p : USize) : BaseIO USize := libraryPrim p
+/-- Did `malloc` give this very address? macOS says so. With glibc the word before a block has its size, where `PyObject_Malloc` leaves 0 and a block in use has 0 or an object of Lean
+(`extraAt`). At the start of a page that word may be in no memory, and then the block is not ours. With another allocator the answer may be a false no. -/
+@[extern c inline "({ uint8_t r_;\n%:ifdef __APPLE__\nextern size_t malloc_size(const void*); r_ = malloc_size((void*)#1) != 0;\n%:else\nextern int mincore(void*, size_t, unsigned char*); unsigned char v_; \
+if (#1 % 4096 == 0 && mincore((void*)(#1 - 4096), 1, &v_) != 0) r_ = 1; else { size_t h_ = *(size_t*)(#1 - 8); r_ = h_ != 0 && !mi_is_in_heap_region((void*)h_); }\n%:endif\nr_; })"]
+private opaque barePrim (p : USize) : BaseIO Bool
+@[noinline] def bare (p : USize) : BaseIO Bool := barePrim p
+/-- C code makes an object where it wants. One of a built-in type needs the words before it, as `PyObject_Malloc` leaves them; elsewhere it becomes a `Guest`. -/
+@[noinline] def settled (p ty : USize) : BaseIO Unit := do
+  if (← libraryAt p) != 0 then newGuest p ty true
+  else if ← bare p then
+    newGuest p ty false
+    poke p immortal
+def ownInit (p ty : USize) : BaseIO USize := do
   if p == 0 then return ← noMemory
   initObj p ty
   return p
-@[export PyObject_InitVar] def objInitVar (p ty n : USize) : BaseIO USize := do
+def ownInitVar (p ty n : USize) : BaseIO USize := do
   if p == 0 then return ← noMemory
   poke (p + Off.var.ob_size) n
   initObj p ty
   return p
+@[export PyObject_Init] def objInit (p ty : USize) : BaseIO USize := do
+  let r ← ownInit p ty
+  if r != 0 then if (← flagsOf ty) &&& fMirror != 0 then settled p ty
+  return r
+@[export PyObject_InitVar] def objInitVar (p ty n : USize) : BaseIO USize := do
+  let r ← ownInitVar p ty n
+  if r != 0 then if (← flagsOf ty) &&& fMirror != 0 then settled p ty
+  return r
+
+/-- From `p` to `stop`, the next object whose type is one of `n` at `types` and whose count is that of `PyObject_HEAD_INIT`, or 0. -/
+@[extern c inline "({ size_t *p_ = (size_t*)#1, *e_ = (size_t*)#2, *t_ = (size_t*)#3, r_ = 0; for (; p_ + 1 < e_; p_++) if (p_[0] == 1 || p_[0] == 0xFFFFFFFF) { size_t i_ = 0; while (i_ < #4 && t_[i_] != p_[1]) i_++; \
+if (i_ < #4) { r_ = (size_t)p_; break; } } r_; })"]
+private opaque nextHead (p stop types n : USize) : BaseIO USize
+/-- The static objects of built-in types that a library was compiled with (`PyObject_HEAD_INIT(&PyFloat_Type)`): they are where its data that may be written (ELF) has a count and
+the address of such a type. `at_` is in the library. Those of the types whose value cannot be read from their fields alone are let be when the words before them are zeros. -/
+def findStatics (at_ : USize) : BaseIO Unit := do
+  let base ← libraryAt at_
+  if base == 0 then return
+  if (← peek32 base) != 0x464C457F then return
+  let mut types : Array USize := #[]
+  for n in typeSymbols do
+    let t ← symAddr n
+    if t != 0 then if (← flagsOf t) &&& fMirror != 0 then types := types.push t
+  let list ← calloc (types.usize * 8 + 8)
+  for h : i in [0:types.size] do poke (list + 8 * i.toUSize) types[i]
+  let plain := #[← symAddr "PyFloat_Type", ← symAddr "PyLong_Type", ← symAddr "PyComplex_Type", ← symAddr "PyBytes_Type", ← symAddr "PyUnicode_Type", ← symAddr "PyTuple_Type"]
+  let heads := base + (← peek (base + 32))
+  let each := ((← peek32 (base + 52)) >>> 16).toUSize
+  let num := ((← peek32 (base + 56)) &&& 0xFFFF).toNat
+  let mut low := 0
+  let mut first := true
+  for i in [0:num] do
+    let h := heads + each * i.toUSize
+    if (← peek32 h) == 1 then
+      let v ← peek (h + 16)
+      if first then low := v &&& ~~~0xFFF
+      first := false
+      if (← peek32 (h + 4)) &&& 2 != 0 then
+        let start := base - low + v
+        let stop := start + (← peek (h + 32))
+        let mut p ← nextHead ((start + 7) &&& ~~~7) stop list types.usize
+        while p != 0 do
+          let ty ← peek (p + 8)
+          let mut mark := plain.contains ty
+          if !mark then for k in [1:7] do if (← peek (p - 8 * k.toUSize)) != 0 then mark := true
+          if mark then newGuest p ty true
+          p ← nextHead (p + 16) stop list types.usize
+  cfree list
+
 /-- `_PyObject_VAR_SIZE` -/
 def varSizeOf (ty n : USize) : BaseIO USize := do
   let n := if n.toNat ≥ 2 ^ 63 then 0 - n else n
@@ -186,14 +258,14 @@ def varSizeOf (ty n : USize) : BaseIO USize := do
     let others ← other 1 <||> other 2
     otherAlloc.set others
     if others then attention.set true
-@[export PyLean_PyObject_New] def objNew (ty : USize) : BaseIO USize := do objInit (← objMalloc (← peek (ty + Off.ty.tp_basicsize))) ty
-@[export PyLean_PyObject_NewVar] def objNewVar (ty n : USize) : BaseIO USize := do objInitVar (← objMalloc (← varSizeOf ty n)) ty n
-@[export PyLean_PyObject_GC_New] def gcNew (ty : USize) : BaseIO USize := do objInit (← leanGcAlloc (← peek (ty + Off.ty.tp_basicsize))) ty
+@[export PyLean_PyObject_New] def objNew (ty : USize) : BaseIO USize := do ownInit (← objMalloc (← peek (ty + Off.ty.tp_basicsize))) ty
+@[export PyLean_PyObject_NewVar] def objNewVar (ty n : USize) : BaseIO USize := do ownInitVar (← objMalloc (← varSizeOf ty n)) ty n
+@[export PyLean_PyObject_GC_New] def gcNew (ty : USize) : BaseIO USize := do ownInit (← leanGcAlloc (← peek (ty + Off.ty.tp_basicsize))) ty
 @[export PyLean_PyObject_GC_NewVar] def gcNewVar (ty n : USize) : BaseIO USize := do
   if n.toNat ≥ 2 ^ 63 then return ← leaf 0 do raise "SystemError" "bad argument to internal function"
-  objInitVar (← leanGcAlloc (← varSizeOf ty n)) ty n
+  ownInitVar (← leanGcAlloc (← varSizeOf ty n)) ty n
 @[export PyUnstable_Object_GC_NewWithExtraData] def gcNewExtra (ty extra : USize) : BaseIO USize := do
-  objInit (← leanGcAlloc ((← varSizeOf ty 0) + extra)) ty
+  ownInit (← leanGcAlloc ((← varSizeOf ty 0) + extra)) ty
 @[export PyLean_PyObject_GC_Resize] def gcResize (p n : USize) : BaseIO USize := do
   let q ← objRealloc p (← varSizeOf (← tyOf p) n)
   if q == 0 then return ← noMemory

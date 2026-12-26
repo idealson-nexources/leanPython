@@ -85,10 +85,16 @@ Nothing is done before the first load of a .so (`start`).
 ## Known limits
 - An `int` out of -5..256 or a `float` has no identity in Lean: crossing twice gives two addresses for one object. Read twice from the same container
   (`ob_item`, or a loan of `lend`) it keeps one address while the container's mirror lives.
-- An object of a built-in type (`str`, `bytes`, `tuple`, `int`, `float`, `list`…) that C code puts in memory of its own, static or from `malloc`, and not from
-  `PyObject_Malloc`, is not known as such: `fromC` reads the 48 bytes before it as ours (`wordAt`), and writes there. If they are 0 it works, and what stood there is written over;
-  otherwise the value is wrong, without an error. None of 1,418 native modules of PyPI and of CPython that we had has one that is initialized as static (relocations of 64 bits to `PyUnicode_Type` and the like);
-  one set up with `PyObject_Init` would not show there.
+- **Objects without a prefix** (`Guest`, in `Core.lean`): of a built-in type, in memory that `PyObject_Malloc` did not give. The words before them are neither read nor written; a table has
+  them by address, with the value first read, which stays the same object as long as the fields do not change. They are found where a library is loaded (`findStatics`: its data that may be
+  written has a count of `PyObject_HEAD_INIT` and the address of a built-in type) and in `PyObject_Init`, `PyObject_InitVar` (static data, or an address that `malloc` gave). `fromC` asks `apart`, the
+  one comparison that `_PyRuntime` needed already. What remains:
+  - only `float`, `int`, `complex`, `bytes`, `str` and `tuple` are read; another type (a static `list`) raises `NotImplementedError`, or is taken as ours when zeros stand before it;
+  - not found: a type written by hand in the head (`Py_SET_TYPE`), static objects of a library that the module is linked with, on macOS those that the compiler made, and with an allocator other than that of glibc or macOS
+    a block with 0 before it. These are read as ours still, with a wrong value if the 48 bytes before them are not 0;
+  - an instance of a subclass of a built-in type in such memory; the block of `malloc` is immortal, unless C code calls `PyObject_Free` for it;
+  - what C code gets back for such a value is another block than its own.
+  None of 1,418 native modules of PyPI and of CPython that we had has such a static object. `tests/capi/guest.c`.
 - Keys of the table: the address of the cell; + 2 for a module, + 4 for an instance, which share their cell with their `__dict__`.
 - A class that crossed has a block of 3 KB as long as it lives; asking its `id()` does not make it cross. Types made by C code stay for ever.
 - `_PyRuntime` (`tools/capi_data.py` measures its offsets with the internal headers; its locks have another size on each system, table `LOCKED`) is a block of zeros where `fillRuntime` writes what CPython has

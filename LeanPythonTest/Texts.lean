@@ -1,4 +1,4 @@
-import LeanPython.VM.Fast
+import LeanPython.VM.Text
 -- What C does with texts is what `VM/Ref.lean` says, which the types of `VM/Fast.lean` believe
 set_option autoImplicit false
 open LeanPython.VM
@@ -18,3 +18,34 @@ def allParts (f : String → Nat → Nat → USize → USize → Bool) : Bool :=
 
 -- also the length that Lean keeps beside the text, which `==` does not look at
 #guard allParts fun s i j a b => let r := textCut s a b (j - i).toUSize; r == Ref.part s i j && r.length == j - i
+#guard allParts fun s i j a b =>
+  (charsIn s a b).toNat == j - i && charsForth s a (j - i).toUSize == b && charsForth s b 1000 == s.utf8ByteSize.toUSize
+    && charsBack s b (j - i).toUSize == a && charsBack s a 1000 == 0
+#guard texts.all fun s => let t := charPlaces s; (List.range s.length).all fun i => placeIn s t i.toUSize == (Ref.offs s.toList i).toUSize
+
+/-- What to look for: parts of the texts, what begins or ends as one does, and nothing. -/
+def pieces : List String := ["", "a", "x", "é", "日", "\x00", "éé", "日日日", "😀x", "xé", "aé日", String.ofList (List.replicate 7 '日'), String.ofList (List.replicate 9 'a'), "no"]
+#guard pieces.all fun p => allParts fun s i j a b =>
+  textBegins s p a b == Ref.begins s p i j && textEnds s p a b == Ref.ends s p i j && Ref.offer s (Ref.rfind s p i j) == textLast s p a b
+#guard textBegins "abc" "" 2 1 == false && textEnds "abc" "" 2 1 == false
+
+/-- The functions that keep something between two calls, each asked more than once; the last text is long enough for a table. -/
+def askedTwice : IO Unit := do
+  let long := String.ofList ((List.range 700).map fun i => #['a', 'é', '日', '😀', 'b'][(i * i + i / 9) % 5]!)
+  let same (what : String) (ok : Bool) : IO Unit := unless ok do throw (IO.userError what)
+  for s in texts ++ [long] do
+    let n := s.length
+    let step := if n > 100 then 23 else 1
+    for i in (List.range (n + 1)).filter (· % step == 0) do
+      let a ← offsetOf s i
+      same "offsetOf" (a.1 == (Ref.offs s.toList i).toUSize)
+      for j in (List.range (n + 1)).filter (· % (step + 6) == 0) do
+        same "strPart" ((← strPart s i j) == Ref.part s i j)
+        if i ≤ j then same "offsetPast" ((← offsetPast s i a (j - i)).1 == (Ref.offs s.toList j).toUSize)
+        let f ← spanFrom s i j
+        let t ← spanTo s i j f
+        let own := if n > 100 then [String.ofList ((s.toList.drop 300).take 12), String.ofList ((s.toList.drop 40).take 3)] else []
+        for p in (if n > 100 then pieces.take 6 else pieces) ++ own do
+          same "strFind" ((← strFind s p i j false) == Ref.find s p i j && (← strFind s p i j true) == Ref.rfind s p i j)
+          same "begins, ends" (textBegins s p f.1 t.1 == Ref.begins s p i j && textEnds s p f.1 t.1 == Ref.ends s p i j)
+#eval askedTwice

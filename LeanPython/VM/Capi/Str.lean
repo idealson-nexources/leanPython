@@ -62,6 +62,7 @@ def maxOf (o : USize) : BaseIO UInt32 := do
   return 0xFFFFFFFF
 /-- Writes are for texts that nobody has read yet. -/
 def writable (o : USize) : M Unit := do
+  if ← isGuest o then return
   if (← peek (wordAt o)) != 0 || (← peek o) != 1 then raise "SystemError" "Cannot modify a string currently used"
 @[export PyUnicode_WriteChar] def unicodeWrite (o i : USize) (c : UInt32) : BaseIO USize := leaf (0 - 1) do
   if !(← isText o) then typeError "bad argument type for built-in operation"
