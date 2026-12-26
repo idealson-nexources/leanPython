@@ -194,12 +194,46 @@ def ownInitVar (p ty n : USize) : BaseIO USize := do
 @[extern c inline "({ size_t *p_ = (size_t*)#1, *e_ = (size_t*)#2, *t_ = (size_t*)#3, r_ = 0; for (; p_ + 1 < e_; p_++) if (p_[0] == 1 || p_[0] == 0xFFFFFFFF) { size_t i_ = 0; while (i_ < #4 && t_[i_] != p_[1]) i_++; \
 if (i_ < #4) { r_ = (size_t)p_; break; } } r_; })"]
 private opaque nextHead (p stop types n : USize) : BaseIO USize
-/-- The static objects of built-in types that a library was compiled with (`PyObject_HEAD_INIT(&PyFloat_Type)`): they are where its data that may be written (ELF) has a count and
+/-- Where the data that may be written stands in the library that begins at `base`, as its file fills it: the segments of an ELF file or of a Mach-O one, each from its start to its end. -/
+def writtenData (base : USize) : BaseIO (Array (USize × USize)) := do
+  let mut out := #[]
+  let magic ← peek32 base
+  if magic == 0x464C457F then
+    let heads := base + (← peek (base + 32))
+    let each := ((← peek32 (base + 52)) >>> 16).toUSize
+    let num := ((← peek32 (base + 56)) &&& 0xFFFF).toNat
+    let mut low := 0
+    let mut first := true
+    for i in [0:num] do
+      let h := heads + each * i.toUSize
+      if (← peek32 h) == 1 then
+        let v ← peek (h + 16)
+        if first then low := v &&& ~~~0xFFF
+        first := false
+        if (← peek32 (h + 4)) &&& 2 != 0 then
+          let start := base - low + v
+          out := out.push (start, start + (← peek (h + 32)))
+  else if magic == 0xFEEDFACF then
+    -- `LC_SEGMENT_64`: vmaddr at 24, filesize at 48, initprot at 60. The segment that begins the file has the head: `base` is its place in memory.
+    let num := (← peek32 (base + 16)).toNat
+    let mut h := base + 32
+    let mut low := 0
+    for _ in [0:num] do
+      if (← peek32 h) == 0x19 then
+        let v ← peek (h + 24)
+        let size ← peek (h + 48)
+        if (← peek (h + 40)) == 0 && size != 0 then low := v
+        if (← peek32 (h + 60)) &&& 2 != 0 then out := out.push (v, v + size)
+      h := h + (← peek32 (h + 4)).toUSize
+    out := out.map fun (a, b) => (base - low + a, base - low + b)
+  return out
+/-- The static objects of built-in types that a library was compiled with (`PyObject_HEAD_INIT(&PyFloat_Type)`): they are where its data that may be written has a count and
 the address of such a type. `at_` is in the library. Those of the types whose value cannot be read from their fields alone are let be when the words before them are zeros. -/
 def findStatics (at_ : USize) : BaseIO Unit := do
   let base ← libraryAt at_
   if base == 0 then return
-  if (← peek32 base) != 0x464C457F then return
+  let data ← writtenData base
+  if data.isEmpty then return
   let mut types : Array USize := #[]
   for n in typeSymbols do
     let t ← symAddr n
@@ -207,27 +241,14 @@ def findStatics (at_ : USize) : BaseIO Unit := do
   let list ← calloc (types.usize * 8 + 8)
   for h : i in [0:types.size] do poke (list + 8 * i.toUSize) types[i]
   let plain := #[← symAddr "PyFloat_Type", ← symAddr "PyLong_Type", ← symAddr "PyComplex_Type", ← symAddr "PyBytes_Type", ← symAddr "PyUnicode_Type", ← symAddr "PyTuple_Type"]
-  let heads := base + (← peek (base + 32))
-  let each := ((← peek32 (base + 52)) >>> 16).toUSize
-  let num := ((← peek32 (base + 56)) &&& 0xFFFF).toNat
-  let mut low := 0
-  let mut first := true
-  for i in [0:num] do
-    let h := heads + each * i.toUSize
-    if (← peek32 h) == 1 then
-      let v ← peek (h + 16)
-      if first then low := v &&& ~~~0xFFF
-      first := false
-      if (← peek32 (h + 4)) &&& 2 != 0 then
-        let start := base - low + v
-        let stop := start + (← peek (h + 32))
-        let mut p ← nextHead ((start + 7) &&& ~~~7) stop list types.usize
-        while p != 0 do
-          let ty ← peek (p + 8)
-          let mut mark := plain.contains ty
-          if !mark then for k in [1:7] do if (← peek (p - 8 * k.toUSize)) != 0 then mark := true
-          if mark then newGuest p ty true
-          p ← nextHead (p + 16) stop list types.usize
+  for (start, stop) in data do
+    let mut p ← nextHead ((start + 7) &&& ~~~7) stop list types.usize
+    while p != 0 do
+      let ty ← peek (p + 8)
+      let mut mark := plain.contains ty
+      if !mark then for k in [1:7] do if (← peek (p - 8 * k.toUSize)) != 0 then mark := true
+      if mark then newGuest p ty true
+      p ← nextHead (p + 16) stop list types.usize
   cfree list
 
 /-- `_PyObject_VAR_SIZE` -/
