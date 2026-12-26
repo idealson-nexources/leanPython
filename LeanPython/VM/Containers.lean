@@ -299,9 +299,9 @@ def initDicts : BaseIO Unit := do
   regS dictT "clear" "" fun d _ => do
     let r ← dref d
     -- nothing changes for those who watch its version
-    let old := (← rdDict r).entries
-    if old.size > 0 then
+    if (← rdDict r).size > 0 then
       tellDict r .unbound
+      let old := (← rdDict r).entries
       modDict r fun d => { Dict.empty with slots := d.slots, guard := d.guard, fwd := d.fwd }
       release old
     return .none

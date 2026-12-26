@@ -1092,8 +1092,8 @@ private def share (d : Dict) : BaseIO Dict := do
 /-- `share` for the dict of a cell. -/
 def shareIn (r : U) : BaseIO Unit := do
   if alone (← (r.ref Dict).get) then
-    let d ← share (← (r.ref Dict).modifyGet fun d => (d, empty))
-    (r.ref Dict).modify fun _ => d
+    let d ← (r.ref Dict).take
+    (r.ref Dict).set (← share d)
 
 def ofStrs (l : List (String × Value)) : Dict := l.foldl (fun d (k, v) => d.setStr k v) empty
 end Dict
