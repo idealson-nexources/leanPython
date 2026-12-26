@@ -29,6 +29,11 @@ def pieces : List String := ["", "a", "x", "é", "日", "\x00", "éé", "日日�
   textBegins s p a b == Ref.begins s p i j && textEnds s p a b == Ref.ends s p i j && Ref.offer s (Ref.rfind s p i j) == textLast s p a b
 #guard textBegins "abc" "" 2 1 == false && textEnds "abc" "" 2 1 == false
 
+/-- A long `p` beside texts that differ from it by one character, at each place. -/
+def long : String := "abcdéfgh日ijklmnopqrstuvwxyz"
+def almost : List String := (List.range long.length).map fun i => String.ofList (long.toList.set i '!')
+#guard almost.all fun t => [t ++ long, long ++ t, t ++ t, t].all fun s => let n := s.length; let e := s.utf8ByteSize.toUSize
+  textBegins s long 0 e == Ref.begins s long 0 n && textEnds s long 0 e == Ref.ends s long 0 n && textLast s long 0 e == Ref.offer s (Ref.rfind s long 0 n)
 /-- The functions that keep something between two calls, each asked more than once; the last text is long enough for a table. -/
 def askedTwice : IO Unit := do
   let long := String.ofList ((List.range 700).map fun i => #['a', 'é', '日', '😀', 'b'][(i * i + i / 9) % 5]!)
@@ -47,5 +52,19 @@ def askedTwice : IO Unit := do
         let own := if n > 100 then [String.ofList ((s.toList.drop 300).take 12), String.ofList ((s.toList.drop 40).take 3)] else []
         for p in (if n > 100 then pieces.take 6 else pieces) ++ own do
           same "strFind" ((← strFind s p i j false) == Ref.find s p i j && (← strFind s p i j true) == Ref.rfind s p i j)
+          unless p.isEmpty do same "count" ((← countIn s p i j).1 == Ref.occurrences s p i (min j s.length))
           same "begins, ends" (textBegins s p f.1 t.1 == Ref.begins s p i j && textEnds s p f.1 t.1 == Ref.ends s p i j)
 #eval askedTwice
+#eval show IO Unit from do
+  for t in almost do for s in [t ++ long, long ++ t, t ++ t, t] do for r in [false, true] do
+    unless (← strFind s long 0 s.length r) == (if r then Ref.rfind else Ref.find) s long 0 s.length do throw (IO.userError "a long text")
+
+/-- `split` puts texts in values. -/
+def textsOf (a : Array Value) : List String := a.toList.map fun | .str s => s | _ => "not a text"
+def cutTexts : List String := texts ++ ["aaaaa", "a,b,,c,", ",", ",,", "é, 日, 😀, é", "aéaéaéa"]
+#guard cutTexts.all fun s => (pieces.drop 1 ++ [",", ", ", "aa", "éa", s ++ "x", s]).all fun p => p.isEmpty || [0, 1, 2, 3, s.length + 1].all fun n =>
+  let r := textsOf (strSplit s p n)
+  r == Ref.split s p n && r.map (·.length) == (Ref.split s p n).map (·.length)
+-- the reference itself, by hand
+#guard Ref.split "a,b,,c" "," 9 == ["a", "b", "", "c"] && Ref.split "aaaaa" "aa" 9 == ["", "", "a"] && Ref.split "a,b,,c" "," 1 == ["a", "b,,c"] && Ref.occurrences "aaaaa" "aa" 0 5 == 2
+#guard Ref.find "abab" "ab" 1 4 == some 2 && Ref.find "abab" "ab" 1 3 == none && Ref.rfind "abab" "ab" 0 4 == some 2 && Ref.rfind "abab" "" 0 3 == some 3

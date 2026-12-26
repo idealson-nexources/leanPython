@@ -21,7 +21,7 @@ by the address of a lock and the number of a thread of the system, for the time 
 handed
 
 the heap, its collector and what waits for the end of an object are common
-worlds Gc.shown Gc.table Gc.grew Gc.seen Gc.base Gc.bigWords Gc.work Gc.nextCost Gc.spent Gc.inFrames classLeft Capi.cellsLent Gc.cWorld Gc.due Gc.lacking Gc.share Gc.grownUp middleAged legacyClasses collecting hosted gcStep gcHurry leastRoom lookCost limits owed anyDel lateClasses fileClasses Gc.metOwners weakTab deadKeys deadObjs deadRefs lastDead attention nextKey exportTab exportMax awayKeys awayObjs place Capi.reserved Capi.owners Capi.reservedMax leeway intact lastAfter Capi.guests
+worlds Capi.guests Gc.shown Gc.table Gc.grew Gc.seen Gc.base Gc.bigWords Gc.work Gc.nextCost Gc.spent Gc.inFrames classLeft Capi.cellsLent Gc.cWorld Gc.due Gc.lacking Gc.share Gc.grownUp middleAged legacyClasses collecting hosted gcStep gcHurry leastRoom lookCost lastAfter limits owed anyDel lateClasses fileClasses Gc.metOwners weakTab deadKeys deadObjs deadRefs lastDead attention nextKey exportTab exportMax awayKeys awayObjs place Capi.reserved Capi.owners Capi.reservedMax leeway intact
 
 found by the address of a text, which is one object for all of them
 ownNames anyOwn

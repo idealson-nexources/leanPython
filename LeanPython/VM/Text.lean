@@ -62,16 +62,6 @@ def rfindBytes (s p : ByteArray) (i : Nat) : Option Nat :=
 private opaque strmem (s p : @& String) (lo hi : USize) :
     { r : USize // ∀ i j, Ref.Fits s → Ref.IsOffset s i lo → Ref.IsOffset s j hi → i ≤ j → Ref.Found s (Ref.find s p i j) r } :=
   ⟨Ref.findAt s p lo hi, fun _ _ f a b _ => Ref.findAt_ok f a b⟩
-private unsafe def lastFarImpl (s p : String) (lo hi : USize) :
-    { r : USize // ∀ i j, Ref.Fits s → Ref.IsOffset s i lo → Ref.IsOffset s j hi → i ≤ j → Ref.Found s (Ref.rfind s p i j) r } :=
-  ⟨match rfindBytes (s.toUTF8.extract lo.toNat hi.toNat) p.toUTF8 (hi - lo).toNat with
-    | some r => lo + r.toUSize
-    | none => 0 - 1, lcProof⟩
-/-- As `textLast`, for a long `p`: not each place is tried. Believed like the functions in C, since `findBytes` is one, and tested with them. -/
-@[implemented_by lastFarImpl] private opaque lastFar (s p : String) (lo hi : USize) :
-    { r : USize // ∀ i j, Ref.Fits s → Ref.IsOffset s i lo → Ref.IsOffset s j hi → i ≤ j → Ref.Found s (Ref.rfind s p i j) r } :=
-  ⟨Ref.rfindAt s p lo hi, fun _ _ f a b _ => Ref.rfindAt_ok f a b⟩
-
 /-- Character index of `p` in `s[lo:hi]`, the first or the last, as the reference says. -/
 def strFindAt (s p : String) (lo hi : Nat) (right : Bool) : BaseIO { r : Option Nat //
     Ref.Fits s → r = if lo ≤ min hi s.length then (if right then Ref.rfind s p lo (min hi s.length) else Ref.find s p lo (min hi s.length)) else none } := do
@@ -90,8 +80,7 @@ def strFindAt (s p : String) (lo hi : Nat) (right : Bool) : BaseIO { r : Option 
   have le : lo ≤ e := Nat.le_of_not_gt h
   let r : { r : USize // Ref.Fits s → Ref.Found s (if right then Ref.rfind s p lo e else Ref.find s p lo e) r } :=
     if c : right = true then
-      if p.utf8ByteSize ≤ 16 then ⟨textLast s p a.1 b.1, fun f => by rw [ite_eq_left c]; exact textLast_eq f (oa f) (ob f) le⟩
-      else ⟨(lastFar s p a.1 b.1).1, fun f => by rw [ite_eq_left c]; exact (lastFar s p a.1 b.1).2 lo e f (oa f) (ob f) le⟩
+      ⟨textLast s p a.1 b.1, fun f => by rw [ite_eq_left c]; exact textLast_eq f (oa f) (ob f) le⟩
     else ⟨(strmem s p a.1 b.1).1, fun f => by rw [ite_eq_right c]; exact (strmem s p a.1 b.1).2 lo e f (oa f) (ob f) le⟩
   have is (f : Ref.Fits s) : (r.1 = 0 - 1 ∧ (if right then Ref.rfind s p lo e else Ref.find s p lo e) = none) ∨
       ∃ k, (if right then Ref.rfind s p lo e else Ref.find s p lo e) = some k ∧ lo ≤ k ∧ k ≤ e ∧ Ref.IsOffset s k r.1 ∧ r.1 ≠ 0 - 1 := by
@@ -153,6 +142,74 @@ theorem ends_span {s : String} {lo hi : Nat} (p : String) (a : From s lo hi) (b 
   by_cases h : lo > hi
   · rw [a.2.1 h, b.2.1 h, textEnds_none _ _ (USize.lt_iff_toNat_lt.mpr (by simp))]; simp [Ref.ends]; omega
   · exact textEnds_eq (a.2.2 f (Nat.le_of_not_gt h) l) (b.2.2 f (Nat.le_of_not_gt h) l)
+
+-- `count` and `split` go from place to place with the same search. `n` bounds the places: Lean sees that the loop ends, and `maxsplit` is one such bound.
+private def countGo (s p : String) (hi m : USize) : Nat → USize → Nat → Nat
+  | 0, _, c => c
+  | n + 1, a, c => let r := (strmem s p a hi).1; if r = 0 - 1 then c else countGo s p hi m n (r + m) (c + 1)
+private theorem countGo_eq {s p : String} {hi : USize} {j : Nat} (f : Ref.Fits s) (b : Ref.IsOffset s j hi) (n i c : Nat) (a : USize) (o : Ref.IsOffset s i a) (l : i ≤ j) :
+    countGo s p hi p.utf8ByteSize.toUSize n a c = c + (Ref.places s p n i j).length := by
+  induction n generalizing i a c with
+  | zero => simp [countGo, Ref.places]
+  | succ n ih =>
+    simp only [countGo, Ref.places]
+    rcases Ref.Found.cases f ((strmem s p a hi).2 i j f o b l) with ⟨r, w⟩ | ⟨k, w, x, ne⟩
+    · rw [ite_eq_left r, w]; rfl
+    · have g := Ref.find_begins w
+      have lj : j ≤ s.length := by rw [← String.length_toList]; exact b.1
+      rw [ite_eq_right ne, w, ih _ _ _ (x.after f g lj) (Ref.begins_spec g).1, List.length_cons]; omega
+/-- `s.count(p, lo, hi)`, for a `p` that is not empty. -/
+def countIn (s p : String) (lo hi : Nat) : BaseIO { r : Nat // Ref.Fits s → r = Ref.occurrences s p lo (min hi s.length) } := do
+  let e := min hi s.length
+  if h : lo > e then return ⟨0, fun _ => by
+    have z : e - lo + 1 = 1 := by omega
+    show 0 = (Ref.places s p (e - lo + 1) lo e).length
+    rw [z, Ref.places]
+    cases w : Ref.find s p lo e with
+    | none => rfl
+    | some k => have := Ref.find_le w; omega⟩ else
+  let a ← spanFrom s lo e
+  let b ← spanTo s lo e a
+  return ⟨countGo s p b.1 p.utf8ByteSize.toUSize (e - lo + 1) a.1 0, fun f => by
+    have l : lo ≤ e := Nat.le_of_not_gt h
+    have le : e ≤ s.length := Nat.min_le_right _ _
+    rw [countGo_eq f (b.2.2 f l le) _ _ _ _ (a.2.2 f l le) l, Nat.zero_add]; rfl⟩
+
+/-- The text between two offsets of `s`; `asc`: is `s` ASCII? Its characters need not be counted then. -/
+@[inline] private def cutIn (s : String) (asc : Bool) (a b : USize) : String := textCut s a b (if asc then b - a else charsIn s a b)
+private theorem cutIn_eq {s : String} (f : Ref.Fits s) {i j : Nat} {a b : USize} (x : Ref.IsOffset s i a) (y : Ref.IsOffset s j b) (l : i ≤ j) :
+    cutIn s (isAsciiS s) a b = Ref.part s i j := by
+  refine textCut_eq x y l ?_
+  split
+  · rename_i c
+    have e : s.length = s.utf8ByteSize := by simpa [isAsciiS] using c
+    have lj : j ≤ s.length := by rw [← String.length_toList]; exact y.1
+    have g := f.lt
+    have u := (Ref.isOffset_ascii f e (i := i) (by omega)).2
+    have v := (Ref.isOffset_ascii f e lj).2
+    rw [Ref.toNat_toUSize (by omega), ← x.2] at u
+    rw [Ref.toNat_toUSize (by omega), ← y.2] at v
+    rw [USize.toNat_sub_of_le _ _ (USize.le_iff_toNat_le.mpr (by omega))]; omega
+  · exact charsIn_eq f x y l
+private def splitGo (s p : String) (asc : Bool) (hi m : USize) : Nat → USize → Array Value → Array Value
+  | 0, a, out => out.push (.str (cutIn s asc a hi))
+  | n + 1, a, out => let r := (strmem s p a hi).1; if r = 0 - 1 then out.push (.str (cutIn s asc a hi)) else splitGo s p asc hi m n (r + m) (out.push (.str (cutIn s asc a r)))
+private theorem splitGo_eq {s p : String} (f : Ref.Fits s) (n i : Nat) (a : USize) (out : Array Value) (o : Ref.IsOffset s i a) (l : i ≤ s.length) :
+    (splitGo s p (isAsciiS s) s.utf8ByteSize.toUSize p.utf8ByteSize.toUSize n a out).toList = out.toList ++ (Ref.between s p.length s.length (Ref.places s p n i s.length) i).map .str := by
+  have b := Ref.isOffset_end f
+  induction n generalizing i a out with
+  | zero => simp [splitGo, Ref.places, Ref.between, cutIn_eq f o b l]
+  | succ n ih =>
+    simp only [splitGo, Ref.places]
+    rcases Ref.Found.cases f ((strmem s p a s.utf8ByteSize.toUSize).2 i s.length f o b l) with ⟨r, w⟩ | ⟨k, w, x, ne⟩
+    · rw [ite_eq_left r, w]; simp [Ref.between, cutIn_eq f o b l]
+    · have g := Ref.find_begins w
+      rw [ite_eq_right ne, w, ih _ _ _ (x.after f g (Nat.le_refl _)) (Ref.begins_spec g).1]
+      simp [Ref.between, cutIn_eq f o x (Ref.find_le w).1]
+/-- `s.split(p, n)`, for a `p` that is not empty; `s.length + 1` is without bound (`Ref.places_all`). -/
+@[noinline] def strSplit (s p : String) (n : Nat) : Array Value := splitGo s p (isAsciiS s) s.utf8ByteSize.toUSize p.utf8ByteSize.toUSize n 0 #[]
+theorem strSplit_eq {s : String} (p : String) (n : Nat) (f : Ref.Fits s) : (strSplit s p n).toList = (Ref.split s p n).map .str := by
+  rw [strSplit, splitGo_eq f n 0 0 _ (Ref.isOffset_zero s) (Nat.zero_le _)]; rfl
 
 partial def countSub (s p : ByteArray) (i acc : Nat) : Nat :=
   match findBytes s p i with
@@ -219,11 +276,6 @@ partial def splitWs (l : List Char) (m : Option Nat) (out : Array String := #[])
 private opaque wordsPrim (s : @& String) : Option (Array Value)
 /-- `s.split()` of an ASCII string. -/
 @[noinline] def asciiWords (s : @& String) : Option (Array Value) := wordsPrim s
-
-@[extern c inline "({ const char* c_ = lean_string_cstr(#1); size_t n_ = lean_string_size(#1) - 1; const char* p_ = lean_string_cstr(#2); size_t m_ = lean_string_size(#2) - 1; lean_object* a_ = lean_mk_empty_array(); size_t b_ = 0, i_ = 0; for (;;) { int hit_ = 0; while (i_ + m_ <= n_) { if (c_[i_] == p_[0]) { size_t k_ = 1; while (k_ < m_ && c_[i_ + k_] == p_[k_]) k_++; if (k_ == m_) { hit_ = 1; break; } } i_++; } size_t e_ = hit_ ? i_ : n_, l_ = 0; for (size_t k_ = b_; k_ < e_; k_++) l_ += (c_[k_] & 0xC0) != 0x80; lean_object* v_ = lean_alloc_ctor(7, 1, 0); lean_ctor_set(v_, 0, lean_mk_string_unchecked(c_ + b_, e_ - b_, l_)); a_ = lean_array_push(a_, v_); if (!hit_) break; i_ += m_; b_ = i_; } a_; })"]
-private opaque splitPrim (s sep : @& String) : Array Value
-/-- `s.split(sep)`, `sep` not being empty. -/
-@[noinline] def splitAll (s sep : @& String) : Array Value := if sep.isEmpty then #[.str s] else splitPrim s sep
 
 def splitSep (s sep : String) (m : Option Nat) (right : Bool) : List String :=
   let ps := s.splitOn sep
@@ -712,7 +764,7 @@ def initStr : BaseIO Unit := do
     let p ← strArg a[1]! "count() argument 1"
     let (lo, hi) ← span a 2 s.length
     if p.isEmpty then return .int (if lo ≤ hi then hi - lo + 1 else 0)
-    return .int (countSub (← subStr s lo hi).toUTF8 p.toUTF8 0 0)
+    return .int (← countIn s p lo hi).1
   for (n, pre) in [("startswith", true), ("endswith", false)] do
     regN strT n 1 3 fun a => do
       let s ← selfS a

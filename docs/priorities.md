@@ -36,7 +36,7 @@ Its commit says: which line of the table above it is; the invariant, if it keeps
 Counted on 26 December in `VM/`, `Interpreter/` and `PythonLib/`:
 
 - 7,569 `def`, of which 865 `partial`; 522 `@[extern]`, 10 `@[implemented_by]`, 529 `opaque`; no `sorry`, no `axiom`. Most `@[extern]` are calls of the system and of the C API.
-- **Aim 2 is far.** The evaluator is made of `partial` functions in `EIO`: the kernel of Lean knows their type and nothing of what they do. What is known of `is` stands in the types of `sameObj`, `sameArr`, `sameStr` and `Value.isSame`: the same object has the same value. The positions, parts, `find`, `startswith` and `endswith` of texts say what they give, above ten beliefs about C (`VM/Ref.lean`; [runtime.md](runtime.md), "Texts: believed and proved").
+- **Aim 2 is far.** The evaluator is made of `partial` functions in `EIO`: the kernel of Lean knows their type and nothing of what they do. What is known of `is` stands in the types of `sameObj`, `sameArr`, `sameStr` and `Value.isSame`: the same object has the same value. The positions, parts, `find`, `startswith`, `endswith`, `count` and `split` of texts say what they give, above nine beliefs about C (`VM/Ref.lean`; [runtime.md](runtime.md), "Texts: believed and proved").
   No semantics of cells, identity and mutation is written down. What is true today: no theorem that Lean accepts is false of the program because of code put in place of a definition (`Logic.lean`).
 - **Aim 3**: since 26 December 2026 every object has an identity, `is` compares addresses ([identity.md](identity.md)). It is tested, not proved: nothing says that an object which is passed on stays the same.
   left so for speed, which is no sufficient reason with this order: to be studied again, by measure.

@@ -198,7 +198,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 
 ## 26 December: aims in order, texts and objects of C
 
-- **Texts, believed and proved**: ten functions behind positions and searches in texts say in their types what is believed of C; `strPart`, `strFind`, `startswith` and `endswith` are proved above them (`VM/Ref.lean`).
+- **Texts, believed and proved**: nine functions behind positions and searches in texts say in their types what is believed of C; parts, `find`, `startswith`, `endswith`, `count` and `split` are proved above them (`VM/Ref.lean`).
 - **Objects of built-in types in memory of C code** (static, or `PyObject_Init` in a block of `malloc`) are known by their address, and the words before them are left alone: until now they were read as ours, a wrong value without an error.
 - **Dicts in columns, whose keys the instances of a class share** (`Dict` in `VM/Value.lean` says what must hold): an instance with six attributes takes 277 bytes instead of 597, Odoo's server 485 MB instead of 503. Price: `json.dumps` and
   the creation of a class, 5 to 6 % more instructions before the profile was made again.
