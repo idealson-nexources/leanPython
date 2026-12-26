@@ -78,7 +78,41 @@ mixed = [i * 7919 % 400_009 for i in range(n)]
 floats = [float(x) for x in mixed]
 text = "ab " * (8 * MB)
 data = text.encode()
+def local(start, *more):
+    s = start
+    for x in more:
+        s += x
+    return s
+
+
+class Own:
+    s = None
+
+
+def attribute(start, *more):
+    o = Own()
+    o.s = start
+    for x in more:
+        o.s += x
+    return o.s
+
+
+def item(start, *more):
+    o = [start]
+    for x in more:
+        o[0] += x
+    return o[0]
+
+
 finite = {
+    "+": lambda: len(text + "-" + text) == 2 * len(text) + 1,
+    "+= a little": lambda: len(local(text, "-", "+")) == len(text) + 2,
+    "+=": lambda: len(local("-", text, text)) == 2 * len(text) + 1,
+    "+= of an attribute": lambda: len(attribute(text, "-", text)) == 2 * len(text) + 1,
+    "+= of an item": lambda: len(item(text, "-", text)) == 2 * len(text) + 1,
+    "+= of bytes": lambda: len(local(data, b"-", data)) == 2 * len(data) + 1,
+    "+= of a list": lambda: len(local([], mixed, mixed)) == 2 * n,
+    "+= of a tuple": lambda: len(local((), tuple(mixed), (1,), tuple(mixed))) == 2 * n + 1,
     "sort": lambda: (s := mixed[:], s.sort(), s[0] <= s[1] <= s[-1])[2],
     "sorted, two kinds": lambda: sorted(mixed + floats[::8])[0] == 0,
     "sorted, reverse": lambda: sorted(mixed, reverse=True)[-1] == 0,

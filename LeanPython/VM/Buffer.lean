@@ -324,9 +324,12 @@ def anew (v r : Value) : BaseIO Value := do
     | .mview m => match (← (m.ref MView).get).store with | .mem _ => return r | s => s.get
     | _ => return r
   return if (← sameBytes held b).1 then .bytes (b.extract 0 b.size) else r
+/-- Both together, in a place of that size when it is a large one: `x ++ y` would copy `x`, then double it. -/
+def catBytes (x y : ByteArray) : ByteArray := if x.size + y.size > 0x40000 then ByteArray.emptyWithCapacity (x.size + y.size) ++ x ++ y else x ++ y
 /-- `a + b`, where `a` holds `x` and `b` holds `y`: one of them if the other is empty, as CPython does. -/
 def addBytes (a b : Value) (x y : ByteArray) : Value :=
-  if y.size == 0 && a matches .bytes _ then a else if x.size == 0 && b matches .bytes _ then b else .bytes (x ++ y)
+  if y.size == 0 && a matches .bytes _ then a else if x.size == 0 && b matches .bytes _ then b
+  else .bytes (catBytes x y)
 
 -- ============================================================
 -- Items

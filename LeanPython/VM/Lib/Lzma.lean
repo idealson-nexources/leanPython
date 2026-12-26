@@ -87,7 +87,7 @@ def chainOf (l : Array Spec) (encode one two : Bool) : Option (Array Filter × O
   none
 where ok (o : Opts) : Option Opts :=
   if o.lc + o.lp > 4 || o.pb > 4 then none
-  else if encode && (o.nice < 2 || o.nice > 273 || o.mode < 1 || o.mode > 2 || !([3, 4, 0x12, 0x13, 0x14].contains o.mf) || o.nice < o.mf % 16
+  else if encode && (o.nice < 2 || o.nice > 273 || o.mode < 1 || o.mode > 2 || !([3, 4, 0x12, 0x13, 0x14].contains o.mf)
     || o.dict < 4096 || o.dict > 0x60000000) then none
   else some o
 
@@ -440,7 +440,7 @@ initialize do
     let make (fmt : Nat) (specs : Array Spec) (id : Nat) : M Value := do
       if specs.isEmpty then lzErr Err.internal.msg
       let some (fs, o, _) := chainOf specs true (fmt != 1) (fmt != 2) | lzErr Err.options.msg
-      mkInst cls ({ fmt, specs, filters := fs, e := { o, re := { probs := o.probs } }, check := { id } } : C)
+      mkInst cls ({ fmt, specs, filters := fs, e := { o := { o with nice := max o.nice (o.mf % 16) }, re := { probs := o.probs } }, check := { id } } : C)
     match fmt with
     | 1 =>
       let specs ← if absent a[3]! then easy true else parseChain a[3]!

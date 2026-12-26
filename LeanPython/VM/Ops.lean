@@ -386,7 +386,7 @@ where
     let isInt : Value → Bool := fun | .int _ | .bool _ => true | _ => false
     if !(match op with | .add => isBytes a && isBytes b | .mult => isBytes a && isInt b || isInt a && isBytes b | _ => false) then return none
     match ← bytesPlain? a, ← bytesPlain? b, op with
-    | some x, some y, .add => sizeOk (x.size + y.size); if a matches .bytes _ then return some (addBytes a b x y) else if isBytes a then wrapB (x ++ y) else return none
+    | some x, some y, .add => sizeOk (x.size + y.size); if a matches .bytes _ then return some (addBytes a b x y) else if isBytes a then wrapB (catBytes x y) else return none
     | some x, none, .mult =>
       if !(isBytes a && b matches .int _ | .bool _) then return none
       if a matches .bytes _ && intOf b == 1 then return some a else wrapB (repBytes x (intOf b))

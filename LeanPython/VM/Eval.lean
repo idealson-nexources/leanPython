@@ -2919,6 +2919,10 @@ partial def execB (fr : @& Frame) (s : @& S) : M Flow := do
       if b.isEmpty then setLoc fr i x else if a.isEmpty then setLoc fr i y else
         -- drop the slot's reference first, so appending can happen in place
         setLoc fr i .none
+        if a.utf8ByteSize + b.utf8ByteSize > 0x40000 then
+          if let .error e := ← (textRoom a b.utf8ByteSize).toBaseIO then
+            setLoc fr i (.str a)
+            throw e
         setLoc fr i (.str (a ++ b))
       if ← attending then seenLoc fr i
     | _, _, _ =>
