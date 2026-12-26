@@ -12,7 +12,7 @@ WANT = {
     "macOS: the runtime of Lean opens descriptors of its own before the program": "On macOS, the Lean runtime.*opens descriptors .*before the program",
     "garbage is emptied in another order than by `tp_clear`": "parts are emptied in an order that is not CPython's",
     "no `opcode` events in a function that ran already when tracing began": "already running when tracing.*`opcode` events",
-    "numbers and strings compare by value with `is`": "Numbers, strings, ranges and slices compare by value with `is`",
+    "the table of interned texts is one for all interpreters of the process": "the table of interned texts is one for all interpreters of the process",
     "slower: the server of the test waits 1 ms for the client (three times of four; run without root only)": "LeanPython is slower than CPython 3.12",
     "slower: generators nested 20,000 deep take 2 to 6 minutes before the `RecursionError` (CPython: 3 to 11 s)": "Generators nested 20,000 deep",
     "slower: a million objects of C, one in the other, take 16 to 20 s: the delay of a test, on a loaded machine": "LeanPython is slower than CPython 3.12",
