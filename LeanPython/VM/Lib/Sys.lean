@@ -2,6 +2,7 @@
 import LeanPython.VM.Lib.Io
 import LeanPython.VM.Lib.Sysmods
 import LeanPython.VM.Lib.Generic
+import LeanPython.VM.Watched
 set_option autoImplicit false
 set_option maxRecDepth 4000
 
@@ -505,10 +506,10 @@ def initSys (path : Array String) : M Unit := do
     if !(a[2]! matches .none) then if let .exc x := a[1]!.prim then if (← rdExc x).tb matches .none then modExc x ({ · with tb := a[2]! })
     let e ← stdNow "stderr"
     if e matches .none then return .none
-    showExc a[1]! e
+    untold (showExc a[1]! e)
     return .none
   let display ← f "displayhook" "object, /" fun a => displayhook a[0]!
-  let unr ← f "unraisablehook" "unraisable, /" fun a => unraisable a[0]!
+  let unr ← f "unraisablehook" "unraisable, /" fun a => untold (unraisable a[0]!)
   let brk := ("breakpointhook", ← fnV "breakpointhook" breakpointHook (owner := .str "sys"))
   let trace (cell : Cell Value) (n : String) := f n "function, /" fun a => do
     audit s!"sys.{if n.endsWith "trace" || n == "_settraceallthreads" then "settrace" else "setprofile"}" #[]
