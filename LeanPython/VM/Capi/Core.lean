@@ -429,7 +429,48 @@ structure Extra where
   /-- Memory to free. -/
   mem : Array USize := #[]
 instance : Inhabited Extra := ⟨{}⟩
+/-- CPython's `_PyRuntime`: code compiled with its internal headers finds constant objects there (`_Py_ID`, `_Py_STR`, `_PyLong_GetZero`…). No prefix can
+stand before them: they have the address of their value nowhere. -/
+@[extern c inline "({ extern char _PyRuntime[]; (size_t)_PyRuntime; })"] opaque runtimeP (u : Unit) : USize
+def inRuntime (p : USize) : Bool := p - runtimeP () < rtSize
+
+-- Objects of built-in types whose memory did not come from `PyObject_Malloc`: static ones, and those that `PyObject_Init` made in a block of `malloc`. The words
+-- before them belong to somebody else, and are neither read nor written.
+/-- What is known of such an object. -/
+structure Guest where
+  ty : USize
+  /-- Its value, as `ownV` gives it, 0 before the first look. -/
+  word : USize := 0
+  /-- What goes with it, as for other blocks (`Extra`). -/
+  extra : U
+  /-- In the data of a library, where nothing else takes its place. -/
+  fixed : Bool
+/-- By address. Invariant: an entry is of the object that is there now. A library is never unloaded; what stands in a block of `malloc` was made immortal, so that
+nothing here frees it: when the count or the type is another one, C code gave the block back, and `guestAt` drops the entry. -/
+initialize guests : Cell (Std.HashMap USize Guest) ← mkCell {}
+/-- Must this address be looked at more closely, because of `_PyRuntime` or of `guests`? One comparison, with a size that is that of `_PyRuntime` as long as there is no guest, then as
+large as can be: a false yes costs time and nothing else. -/
+@[extern c inline "({ extern char _PyRuntime[]; extern size_t _PyLean_apart; (uint8_t)__builtin_expect((size_t)#1 - (size_t)_PyRuntime < _PyLean_apart, 0); })"] private opaque apartPrim (p : USize) : BaseIO Bool
+@[inline] def apart (p : USize) : BaseIO Bool := apartPrim p
+@[extern c inline "({ extern size_t _PyLean_apart; _PyLean_apart = #1; lean_box(0); })"] private opaque setApart (n : USize) : BaseIO Unit
+initialize setApart rtSize
+@[noinline] def guestAt (p : USize) : BaseIO (Option Guest) := do
+  let some g := (← guests.get)[p]? | return none
+  if !g.fixed then if (← peek (p + 8)) != g.ty || !neg32 (← peek p) then
+    guests.modify (·.erase p)
+    dropWord g.word
+    return none
+  return some g
+/-- Is it an object without a prefix? -/
+def isGuest (p : USize) : BaseIO Bool := do if ← apart p then return (← guestAt p).isSome else return false
+def newGuest (p ty : USize) (fixed : Bool) : BaseIO Unit := do
+  if let some g := (← guests.get)[p]? then dropWord g.word
+  let extra ← mkU ({} : Extra)
+  guests.modify (·.insert p { ty, extra, fixed })
+  setApart (0 - 1)
+
 def extraOf (p : USize) : BaseIO (Cell Extra) := do
+  if ← apart p then if let some g ← guestAt p then return g.extra.ref Extra
   let w ← peek (extraAt p)
   if w != 0 then return (← getU w).ref Extra
   let u ← mkU ({} : Extra)
@@ -1017,6 +1058,7 @@ def staysAt (q : USize) : BaseIO Bool := do
   if neg32 (← peek q) then return true
   let fl ← flagsOf (← tyOf q)
   if fl &&& fType != 0 || fl &&& fMirror == 0 then return true
+  if ← isGuest q then return true
   let w ← peek (wordAt q)
   if w == 0 then return false
   return hasCell (← getV w)
@@ -1506,7 +1548,7 @@ private opaque viewOfPrim (ty : USize) : BaseIO Bool
 def viewOf (ty : USize) : BaseIO Bool := viewOfPrim ty
 
 /-- Has C changed the tuple, text or bytes that it made since they were read? -/
-def refilled (p w : USize) : BaseIO Bool := do
+partial def refilled (p w : USize) : BaseIO Bool := do
   let a ← match (← getV w).prim with
     | .tuple a => pure a
     | .bytes b => return b.usize != (← peek (p + Off.var.ob_size)) || (← otherBytes b (p + Off.bytes.ob_sval))
@@ -1536,6 +1578,9 @@ where
     | .ellipsis => return q == ellipsisP ()
     | .complex a b => if (← tyOf q) == (← typeC complexT) then return (← peekF (q + Off.complex.cval)).toBits == a.toBits && (← peekF (q + Off.complex.cval + 8)).toBits == b.toBits else return false
     | _ =>
+      if ← apart q then if let some g ← guestAt q then
+        if g.word == 0 then return false
+        if (← sameObj (← getV g.word) x).1 then return !(← refilled q g.word) else return false
       let key ← keyOf x
       if key == 0 || (← peek (keyAt q)) == key then return true
       if (lasting x).isNone then return false
@@ -1551,11 +1596,6 @@ def unbindC (p : USize) : BaseIO Unit := do
   poke (wordAt p) 0
   dropWord w
 
-/-- CPython's `_PyRuntime`: code compiled with its internal headers finds constant objects there (`_Py_ID`, `_Py_STR`, `_PyLong_GetZero`…). No prefix can
-stand before them: they have the address of their value nowhere. -/
-@[extern c inline "({ extern char _PyRuntime[]; (size_t)_PyRuntime; })"] opaque runtimeP (u : Unit) : USize
-@[extern c inline "({ extern char _PyRuntime[]; (uint8_t)__builtin_expect((size_t)#1 - (size_t)_PyRuntime < #2, 0); })"] private opaque inRuntimePrim (p size : USize) : Bool
-@[inline] def inRuntime (p : USize) : Bool := inRuntimePrim p rtSize
 /-- Value of one of these objects, read each time. -/
 @[noinline] private def runtimeValue (p ty : USize) : BaseIO Value := do
   if ty == (← strTy) then return .str (← readStr p)
@@ -1570,7 +1610,7 @@ partial def fromC (p : USize) : M Value := .of do
   let ty ← tyOf p
   let fl ← flagsOf ty
   if fl &&& fMirror != 0 then
-    if inRuntime p then return .ok (← runtimeValue p ty)
+    if ← apart p then if let some r ← apartValue p ty fl then return r
     let w ← peek (wordAt p)
     if w != 0 then
       -- C code that sees no other reference to a tuple, text or bytes of its own fills it again, as the iterators of dicts do
@@ -1610,6 +1650,34 @@ where
       if !(← legacyClasses.get).contains r.raw then if (← flagsOf p) &&& (fMirror ||| fType) != 0 then
         legacyClasses.modify (·.push r.raw)
         modCls r ({ · with hasDel := true })
+
+/-- Value of an object without a prefix, or `none` for the others. The same one each time, as long as C code leaves the fields as they are. -/
+@[noinline] partial def apartValue (p ty fl : USize) : BaseIO (Option (Res Value)) := do
+  if inRuntime p then return some (.ok (← runtimeValue p ty))
+  let some g ← guestAt p | return none
+  if g.word != 0 then if !(← guestChanged p ty g.word) then return some (.ok (← getV g.word))
+  let r ← (guestValue p ty fl).run
+  if h : r.isErr then return some r else
+  let w ← ownV (r.get (by simpa using h))
+  guests.modify (·.insert p { g with word := w })
+  dropWord g.word
+  return some r
+where
+  guestChanged (p ty w : USize) : BaseIO Bool := do
+    if ty == (← tupleTy) || ty == (← strTy) || ty == (← bytesTy) then refilled p w else
+    match ← getV w with
+    | .float f => return f.toBits != (← peekF (p + Off.float.ob_fval)).toBits
+    | .int n => return n != (← readInt p)
+    | .complex a b => return a.toBits != (← peekF (p + Off.complex.cval)).toBits || b.toBits != (← peekF (p + Off.complex.cval + 8)).toBits
+    | _ => return true
+  guestValue (p ty _fl : USize) : M Value := do
+    if ty == (← strTy) then return .str (← readStr p)
+    if ty == (← intTy) then return .int (← readInt p)
+    if ty == (← floatTy) then return .float (← peekF (p + Off.float.ob_fval))
+    if ty == (← bytesTy) then return .bytes (← getBytes (p + Off.bytes.ob_sval) (← peek (p + Off.var.ob_size)))
+    if ty == (← tupleTy) then return .tuple (← items (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size)))
+    if ty == (← typeC complexT) then return .complex (← peekF (p + Off.complex.cval)) (← peekF (p + Off.complex.cval + 8))
+    raise "NotImplementedError" s!"an object of type '{← clsName (← clsOf ty)}' in memory that PyObject_Malloc did not give"
 
 /-- The value of a sleeping block whose address C had kept. -/
 partial def rouse (p ty : USize) : M Value := do
@@ -2514,6 +2582,8 @@ reference that the block had, and Lean ends it. This comes before the items: tho
   return true
 /-- `tp_dealloc` of every type of Lean. -/
 @[export PyLean_dealloc] def mirrorFree (p : USize) : BaseIO Unit := do
+  -- its memory is not ours to give back
+  if ← apart p then if ← isGuest p then return ← poke p 1
   let ty ← tyOf p
   let fl ← flagsOf ty
   if fl &&& fType != 0 then if (← flagsOf p) &&& fOurs != 0 then return ← endType p
