@@ -19,7 +19,7 @@ def tried(f):
 
 
 objects = [
-    (io.TextIOWrapper(io.BytesIO()), "buffer encoding line_buffering write_through errors"),
+    (io.TextIOWrapper(io.BytesIO(), "utf-8"), "buffer encoding line_buffering write_through errors"),
     (io.BufferedReader(io.BytesIO(b"abc")), "raw"),
     (io.BufferedWriter(io.BytesIO()), "raw"),
     (io.BufferedRandom(io.BytesIO()), "raw"),
