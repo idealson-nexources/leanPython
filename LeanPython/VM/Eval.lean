@@ -857,7 +857,7 @@ def store (o : @& Value) (n : Nm) (v : Value) : M Unit := do
     match a with
     | .unbound | .func _ | .none | .int _ | .str _ | .bool _ | .tuple _ | .dict _ | .list _ | .bi .. =>
       if (← rdDict d).fwd.isSome then setattr o n v
-      else putStr d n v
+      else putAttr cr d n v
     | a@(.obj (.cls ar) _ _) => match ← mroStr ar setNm.h setNm.s with
       | s@(.func _) => discard <| call s #[a, o, v]; held a; held v
       | _ => setattr o n v
@@ -981,7 +981,7 @@ partial def fillKwDefaults (d : @& Dict) (ps : @& Array String) (n j : Nat) (a :
     fillKwDefaults d ps n (j + 1) <| if a[j]! matches .unbound then
       let s := ps[j]!
       let i := d.findStrU (hashStr s) s
-      if i < Dict.unsure then a.set! j d.entries[i.toNat]!.v else if i == Dict.nowhere then a else a.set! j .dummy
+      if i < Dict.unsure then a.set! j (d.valAt i) else if i == Dict.nowhere then a else a.set! j .dummy
     else a
   else a
 def askKwDefaults (d : Dict) (ps : Array String) (n j : Nat) (a : Array Value) : M (Array Value) := do
@@ -1457,7 +1457,7 @@ def plainDict? (v : Value) : M (Option U) := do
     if !(← isStock v "__iter__") then return none
     let d ← rdDict r
     if d.slots.size > 0 then
-      if !d.entries.all (fixedHash ·.k) then return none
+      if !d.allKeys fixedHash then return none
       if !(← isStock v "keys") then return none
       if !(← isStock v "__getitem__") then return none
     return some r
@@ -1477,10 +1477,10 @@ def mapItems (v : Value) : M (Array (Value × Value)) := do
 def dictUpdate (r : U) (v : Value) (onlyMap : Bool := false) : M Unit := do
   let merge (s : U) : M Unit := do
     if s.addr == r.addr then return
-    let es := (← rdDict s).entries
+    let size := (← rdDict s).size
     let n := (← rdDict s).live
     let d ← rdDict r
-    if d.live == 0 && n == es.size && d.fwd.isNone && d.slots.isEmpty then
+    if d.live == 0 && n == size && d.fwd.isNone && d.slots.isEmpty then
       if n == 0 then return
       -- those who watch the dict are told of each item of an `OrderedDict`, which CPython does not copy
       if ← if (← rdDict s).slots.isEmpty then pure true else (·.isNone) <$> dictWatch.get then
@@ -1488,6 +1488,7 @@ def dictUpdate (r : U) (v : Value) (onlyMap : Bool := false) : M Unit := do
         let c := (← rdDict s).copy
         return ← modDict r fun d => { c with guard := d.guard }
     discard <| allEntries s true fun e => do dictSetH r e.h e.k e.v; return true
+    Dict.shareIn r
   if let some s ← plainDict? v then return ← merge s
   if let some ks ← tryAttr v "keys" then
     for k in ← keysOf v ks do dictSetR r k (← getitem v k)
@@ -2194,25 +2195,14 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       return ← newSet (← setOf a)
     evalSet fr p es
   | .dict p ps => do
-    let mut d := Dict.empty
-    for (k, v) in ps do
-      match k with
-      | some k =>
-        let k ← eval fr k
-        let v ← eval fr v
-        setPos p
-        d ← dictSet d k v
-      | none =>
-        let v ← eval fr v
-        setPos p
-        let s ← if d.entries.isEmpty then plainDict? v else pure none
-        if let some s := s then d := (← rdDict s).copy
-        else
-          let r ← mkU d
-          d := .empty
-          dictUpdate r v (onlyMap := true)
-          d ← rdDict r
-    newDict d
+    if let some (some (E.const (.str _)), _) := ps[0]? then
+      -- the keys of this place in the program
+      let h := (p.toUInt64 * (0x9E3779B97F4A7C15 : UInt64)) >>> 40
+      let n := ps.size
+      let d ← evalPairs p ps 0 (← Dict.begin h n) fr
+      d.finish h n
+      return ← newDict d
+    newDict (← evalPairs p ps 0 Dict.empty fr)
   | .callX p f args kw => do
     let packed := args.any (· matches .star ..) || kw.any (·.1.isNone)
     -- keywords without `*` or `**`: a method that need not be bound is not, as in `callOther`
@@ -2437,6 +2427,24 @@ where
     | .gen 0 r => isIterCoro r
     | .iter .. => return true
     | _ => return (← special v "__await__").isSome
+
+/-- The items of a dict display from `i` on, into `d`. -/
+partial def evalPairs (p : Nat) (ps : @& Array (Option E × E)) (i : Nat) (d : Dict) (fr : @& Frame) : M Dict := do
+  let some (k, v) := ps[i]? | return d
+  match k with
+  | some k =>
+    let k ← eval fr k
+    let v ← eval fr v
+    setPos p
+    evalPairs p ps (i + 1) (← dictSet d k v) fr
+  | none =>
+    let v ← eval fr v
+    setPos p
+    let s ← if d.size == 0 then plainDict? v else pure none
+    if let some s := s then return ← evalPairs p ps (i + 1) (← rdDict s).copy fr
+    let r ← mkU d
+    dictUpdate r v (onlyMap := true)
+    evalPairs p ps (i + 1) (← rdDict r) fr
 
 /-- A display of a set with a star or many items: what stands before the first star is put in once it is known, the rest one by one. -/
 partial def evalSet (fr : @& Frame) (p : Nat) (es : @& Array E) : M Value := do
