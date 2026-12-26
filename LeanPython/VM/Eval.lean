@@ -360,15 +360,19 @@ def traceLocal (fr : Frame) (event : String) (arg : Value) (kind : String := "")
     if !(r matches .none) then modDict u (·.setStr "f_trace" r)
 def traceEnter (fr : Frame) (kind : String := "") : M Unit := do
   if let some h ← profHook.get then h 0 fr.code.self
-  -- what is left of the line of a `yield` is not a new line
-  if kind == "resume" && !fr.code.info.coded then modDict (← frameDict fr) (·.setStr "$line" (.int (posLine (← curPos.get))))
   if (← Mon.wanted.get) != 0 && kind != "throw" then mon fr (if kind == "resume" then Mon.pyResume else Mon.pyStart)
   let f ← traceFn.get
   let p ← profFn.get
-  if f matches .none then if p matches .none then return
+  -- what is left of the line of a `yield` is not a new line
+  let mark : BaseIO Unit := do
+    if kind == "resume" && !fr.code.info.coded then modDict (← frameDict fr) (·.setStr "$line" (.int (posLine (← curPos.get))))
+  if f matches .none then
+    if ← Mon.wants Mon.line then mark
+    if p matches .none then return
   if !(f matches .none) then
     let r ← traceCall fr f "call" .none kind
     if !(r matches .none) then if !(← traceAll.get) then modDict (← frameDict fr) (·.setStr "f_trace" r)
+    mark
   if !(p matches .none) then discard <| traceCall fr p "call" .none
 def traceLeave (fr : Frame) (v : Value) (kind : String := "") : M Unit := do
   -- the generators the frame was the last to use end before it does
