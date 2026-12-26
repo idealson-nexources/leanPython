@@ -142,6 +142,11 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   `lzma.decompress`, and Asian encodings over many wrong bytes. Two functions that call each other last are no loop when something is given back after the call; each pair is one function now
   (`tests/conformance/large_in_thread.py`). The other pairs of the generated C were tried in a thread with 1 MB: json, sqlite3, ElementTree, tokenize, compile, re, sets: no such end.
 - **What the suite of CPython does not show**: operations whose cost grows with the square of the size (`dict.popitem`, full `lru_cache`, positions in a text that is not ASCII). Measured by the session of the suite; corrections under way.
+- **Positions in texts that are not ASCII** no longer cost a walk from the start: slices, `find`, `rfind`, `index`, `count`, `startswith` and `endswith` with bounds, `json`, `io.StringIO`
+  (`docs/runtime.md`, Texts). 32,000 operations on 32,000 characters, before and after: `s[i:i+3]` 0.60 -> 0.01 s, `find` 1.36 -> 0.01, `startswith` 1.33 -> 0.01, `StringIO.seek` 22.6 -> 0.01.
+  `re` was only slow when two texts took turns, even a short one between two places of a long one, as in parsers: 7.8 -> 0.03. `startswith` and `rfind` copied ASCII texts too.
+  `compressobj().compress` of one byte copied all that waits: the compiler had made a second buffer to ask it for its size (`Def.add`). `tests/conformance/text_positions.py`.
+- **A rare fault that is not explained**: `tests/capi` watch, "a function that holds itself": the end of the function is told with another address (1 run in 750 before this work, none in 750 after, one in a full run).
 - **A third join, 26 December**: memory of compiled code (sources kept packed, one `Nm` for each name, code read again from the bytes of the cache: Odoo's server 560 -> 493 MB after all pages, measured by its session),
   the third lot of the language (subclasses of iterators, slices with a step on millions of elements, methods of built-in types), `PySequence_Contains`. 179 files of CPython's suite as before.
 - **zlib lost the last byte** of a stored block when the output is asked for in small pieces (`decompressobj().decompress(x, 1)`; found with tornado): the byte read ahead to see the end of the stream is

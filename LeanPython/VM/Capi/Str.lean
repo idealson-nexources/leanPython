@@ -418,7 +418,7 @@ def appendC (at_ right : USize) : BaseIO Unit := do
 @[export PyUnicode_Substring] def unicodeSubstring (o i j : USize) : BaseIO USize := obj do
   let s ← textOnly o
   if toI i < 0 || toI j < 0 then indexError "string index out of range"
-  return .str (subStr s i.toNat (max i.toNat (min j.toNat s.length)))
+  return .str (← subStr s i.toNat (max i.toNat (min j.toNat s.length)))
 def meth (o : USize) (n : Nm) (a : Array Value) : BaseIO USize := obj do callMeth (.str (← mustBeStr o)) n a
 def sepOf (o : USize) : M Value := do if o == 0 then return .none else return .str (← mustBeStr o)
 @[export PyUnicode_Join] def unicodeJoin (sep seq : USize) : BaseIO USize := obj do
