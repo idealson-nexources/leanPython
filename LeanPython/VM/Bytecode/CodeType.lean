@@ -254,7 +254,7 @@ def codedInfo (i : CodeInfo) (r : Raw) : CodeInfo :=
 /-- The code object described by `i` and `r`, running what `like`, or another code object with that bytecode, runs. -/
 def build (i : CodeInfo) (r : Raw) (like : Option Value) : M Value := do
   if r.names.contains "_co_code_adaptive" || r.consts.any (fun | .tuple ks => ks.any (· matches .str "adaptive") | _ => false) then
-    if !Compile.ofLibrary i.file then Compile.observing.modify (max 2)
+    if !(← Compile.ofLibrary i.file) then Compile.observing.modify (max 2)
   let r := if ← noRanges then { r with lines := bareLines r.lines } else r
   let nargs := i.npos + i.nkw + (if i.hasVar then 1 else 0) + (if i.hasKw then 1 else 0)
   let vars := r.locals.filter (·.2 &&& 32 != 0)

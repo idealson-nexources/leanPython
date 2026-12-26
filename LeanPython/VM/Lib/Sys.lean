@@ -518,7 +518,10 @@ def initSys (path : Array String) : M Unit := do
   firstPlaces.set here
   places.set here
   frozenOff.set cf.noFrozen
-  if dirs != [""] then devLib.set (some (!cf.dontWrite, dirs.filterMap fun d => if d.isEmpty then none else some (d ++ "/")))
+  if dirs != [""] then
+    let dirs := dirs.filterMap fun d => if d.isEmpty then none else some (d ++ "/")
+    devLib.set (some (!cf.dontWrite, dirs))
+    Compile.libDirs.set dirs
   if cf.xopts.any (·.1 == "adaptive") || (!cf.ignoreEnv && !((← IO.getEnv "LEANPYTHON_ADAPTIVE").getD "").isEmpty) then Compile.observing.set 3
   let d := Dict.ofStrs [
     ("__name__", .str "sys"), ("__doc__", docOf "sys"),

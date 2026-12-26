@@ -4323,6 +4323,10 @@ def frozenSource (name : String) : BaseIO (Option String) := do
     if let .ok s ← (IO.FS.readFile (d ++ name.replace "." "/" ++ suffix)).toBaseIO then return some s
   return none
 
+/-- May the code of this file go to the cache? For the library that `LEANPYTHON_LIB` names, `sys.dont_write_bytecode` is true: that is about `.pyc` files. -/
+def cachesCode (file : String) : M Bool := do
+  if let some (b, dirs) := ← devLib.get then if dirs.any (file.startsWith ·) then return b
+  writesPyc
 /-- Code of a module of the library, from the cache of compiled code if it is there. -/
 def libCode (src file : String) (optimize : Nat := 0) : M Code :=
   Tree.cached src file optimize (do match ← devLib.get with | some (b, _) => return b | none => writesPyc) (parseCode src file .exec { file := "", optimize })
@@ -4332,7 +4336,7 @@ def sharedCode (src file : String) (optimize : Nat) : M Code := do
   if let some c ← Tree.shared src file optimize then return c
   setMine warned none
   let c ← parseCode src file .exec { file := "", optimize }
-  if (← mine warned).isNone then if ← writesPyc then try Tree.share c src optimize catch _ => pure ()
+  if (← mine warned).isNone then if ← cachesCode file then try Tree.share c src optimize catch _ => pure ()
   return c
 
 /-- The coroutine that a body with `await` outside of a function is. -/
