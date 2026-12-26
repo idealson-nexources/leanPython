@@ -382,12 +382,13 @@ partial def runAlts (rname : String) (alts : Alts) : R (Option Node) := do
   let m := (← get).mark
   for (its, act) in alts do
     modify fun s => { s with mark := m }
-    -- alternatives consisting of an `invalid_` rule only run in the second pass
+    -- alternatives consisting of an `invalid_` rule only run in the second pass; those that have something else besides run in both, as in the
+    -- parser that pegen writes: a missing `:` in a dict is told by the first
     let mut vars : Array (Char × Node) := #[]
     let mut ok := true
     let mut committed := false
     for (v, i) in its do
-      if let .rule r := i then
+      if its.size == 1 then if let .rule r := i then
         if !(← get).inv && (← read).rules.names[r]!.startsWith "invalid_" then ok := false; break
       if i matches .cut then committed := true
       match ← item i with
