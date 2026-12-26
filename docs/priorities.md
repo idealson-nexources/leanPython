@@ -25,6 +25,8 @@ Set by the owner of the project on 26 December 2026. When two aims disagree, the
 
 An object of Python as Lean represents it is one thing, its form in memory is another. Proofs are to bear on a stated semantics of identity and mutation, not on addresses.
 
+**No Mathlib**, for proofs either: the project has no dependency (`lake-manifest.json` is empty). What a proof needs comes from the library of Lean itself (`Init`, `Std`), or is written here.
+
 ## For each change made for speed
 
 Its commit says: which line of the table above it is; the invariant, if it keeps something; for code of C that stands for a definition, why both agree (`LeanPythonTest/Logic.lean` refuses what does not say it). A gain that needs a "no" is not taken, whatever its size.
