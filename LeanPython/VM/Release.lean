@@ -159,15 +159,17 @@ example (v : Value) (r : U) : (Value.obj v r v).ctorIdx = 21 ∧ (Value.meth v v
 example (r : U) : (Value.exc r).ctorIdx = 32 ∧ (Value.weak r).ctorIdx = 33 ∧ (Value.opq r).ctorIdx = 35 := ⟨rfl, rfl, rfl⟩
 example (g : Guard) (v : Value) : (Value.owned g v).ctorIdx = 36 := rfl
 /- Would something end with this value whose place in the order shows: an object with a finalizer, a weak reference with a callback? Reads only what nothing else
-holds, from array to array (`st_`, and the place in each, `ix_`). Where it cannot tell, the answer is yes: more than 32 arrays one in the other, a bound method, a generator that waits for another one.
+holds, from array to array (`st_`, and the place in each, `ix_`). Where it cannot tell, the answer is yes: more than 32 arrays one in the other, a bound method whose object goes with it, a generator that waits for another one.
 What stands twice in the same value is not seen: it is left to Lean. -/
 @[extern c inline "({ lean_object *st_[64], *x_ = (lean_object*)#1; size_t ix_[64]; unsigned n_ = 0; uint8_t r_ = 0; \
+  if (!lean_is_scalar(x_) && lean_ptr_tag(x_) == 11) { lean_object* a_ = lean_ctor_get(x_, 0); size_t z_ = a_->m_rc == 1 ? lean_array_size(a_) : 0, i_ = 0; lean_object** q_ = lean_array_cptr(a_); \
+    while (i_ < z_ && (lean_is_scalar(q_[i_]) || q_[i_]->m_rc != 1 || lean_ptr_tag(q_[i_]) < 11)) i_++; if (i_ == z_) x_ = lean_box(0); } \
   for (;;) { while (!lean_is_scalar(x_) && x_->m_rc == 1) { lean_object *d_ = 0, *e_ = 0, *f_ = 0; unsigned t_ = lean_ptr_tag(x_); if (n_ > 32) { r_ = 1; break; } \
       if (t_ == 11) { ix_[n_] = 0; st_[n_++] = lean_ctor_get(x_, 0); } \
       else if (t_ == 12) { ix_[n_] = 0; st_[n_++] = (lean_ctor_get(x_, 0)->m_rc == 1 ? ((lean_ref_object*)lean_ctor_get(x_, 0))->m_value : 0); } \
       else if (t_ == 13) d_ = (lean_ctor_get(x_, 0)->m_rc == 1 ? ((lean_ref_object*)lean_ctor_get(x_, 0))->m_value : 0); \
       else if (t_ == 25) { x_ = (lean_ctor_get(x_, 0)->m_rc == 1 ? ((lean_ref_object*)lean_ctor_get(x_, 0))->m_value : 0); if (x_) continue; x_ = lean_box(0); } \
-      else if (t_ == 24) r_ = 1; \
+      else if (t_ == 24) { if ((!lean_is_scalar(lean_ctor_get(x_, 0)) && lean_ctor_get(x_, 0)->m_rc == 1) || (!lean_is_scalar(lean_ctor_get(x_, 1)) && lean_ctor_get(x_, 1)->m_rc == 1) || !lean_is_scalar(lean_ctor_get(x_, 2))) r_ = 1; } \
       else if (t_ == 27) { lean_object* g_ = (lean_ctor_get(x_, 1)->m_rc == 1 ? ((lean_ref_object*)lean_ctor_get(x_, 1))->m_value : 0); if (g_ && !lean_is_scalar(g_)) { if (!lean_is_scalar(lean_ctor_get(g_, 5))) r_ = 1; f_ = lean_ctor_get(g_, 0); } } \
       else if (t_ == 21) { lean_object* p_ = lean_ctor_get(x_, 2); d_ = (lean_ctor_get(x_, 1)->m_rc == 1 ? ((lean_ref_object*)lean_ctor_get(x_, 1))->m_value : 0); \
         if (!lean_is_scalar(p_)) { unsigned k_ = lean_ptr_tag(p_); if (k_ == 36) r_ = 1; \
