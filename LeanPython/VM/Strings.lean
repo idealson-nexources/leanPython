@@ -16,6 +16,13 @@ private opaque roomPrim (r : USize) : BaseIO USize
   | .bytearray r => return (← roomPrim r.raw).toNat
   | _ => return 0
 
+/-- `b`, not empty, without its last byte: in place if nothing else has it, unless more than half of its room would then be free (`PyByteArray_Resize`). -/
+-- writes: the size of bytes that nothing else has
+@[extern c inline "({ lean_object* b_ = #1; size_t n_ = lean_sarray_size(b_) - 1; if (!lean_is_exclusive(b_) || n_ < lean_to_sarray(b_)->m_capacity / 2) { \
+  lean_object* r_ = lean_alloc_sarray(1, n_, n_ + 1); __builtin_memcpy(lean_sarray_cptr(r_), lean_sarray_cptr(b_), n_); lean_dec(b_); b_ = r_; } else lean_sarray_set_size(b_, n_); b_; })"]
+private opaque dropBytePrim (b : ByteArray) : ByteArray
+@[noinline] def dropByte (b : ByteArray) : ByteArray := dropBytePrim b
+
 /-- `s` from `i` to `j`: the same array when that is all of it, for then CPython gives back the same object. -/
 def cut (s : ByteArray) (i j : Nat) : ByteArray := if i == 0 && j == s.size then s else s.extract i j
 
@@ -332,7 +339,7 @@ def initStr : BaseIO Unit := do
   regSStatic strT "maketrans" "x, y=, z=, /" fun a => do
     let mut d := Dict.empty
     if a[1]! matches .unbound then
-      let .dict r := a[0]!.prim | typeError "if you give only one argument to maketrans it must be a dict"
+      let .dict r := a[0]! | typeError "if you give only one argument to maketrans it must be a dict"
       for (k, v) in (← rdDict r).items do
         let k ← match k.prim with
           | .str s => match s.toList with
@@ -648,8 +655,9 @@ def initBytes : BaseIO Unit := do
     if i < 0 || i ≥ b.size then indexError "pop index out of range"
     free v
     let i := i.toNat
-    r.set (b.extract 0 i ++ b.extract (i + 1) b.size)
-    return .int (b.get! i).toNat
+    let x := b.get! i
+    if i + 1 == b.size then r.modify dropByte else r.set (b.extract 0 i ++ b.extract (i + 1) b.size)
+    return .int x.toNat
   m "insert" "index, item, /" fun v r a => do
     let i ← ssize a[0]!
     let x ← byteOf a[1]!

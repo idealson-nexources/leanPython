@@ -259,15 +259,6 @@ def blockFree (p : USize) : BaseIO Unit := do
 
 def immortal : USize := 0xFFFFFFFF
 def sleepBit : USize := (1 : USize) <<< 61
-/-- Does this mirror sleep? The block of an object that has a cell stays where it is when C gives its last reference back and Lean still has the object:
-C code relies on addresses that do not change. It holds nothing but its type then, has a reference count of one, and wakes up when C gets the object
-again (`mirror`) or uses an address that it kept (`rouse`). The word is 0, or this bit and the kind of value (`sleepKind`). -/
-def asleep (p : USize) : BaseIO Bool := return (← peek (workAt p)) &&& sleepBit != 0
-/-- Mirror of the value with this key, or 0 if C has no reference to it. -/
-def mirrorGet (key : USize) : BaseIO USize := do
-  let p ← mirrorAt key
-  if p == 0 then return 0
-  return if ← asleep p then 0 else p
 initialize numAsleep : Cell Nat ← mkCell 0
 /-- How many were left by the last `sweepSleepers`. -/
 initialize sweptAt : Cell Nat ← mkCell 0
@@ -300,6 +291,22 @@ def fStr : USize := (1 : USize) <<< 28
 def fDict : USize := (1 : USize) <<< 29
 def fExc : USize := (1 : USize) <<< 30
 def fType : USize := (1 : USize) <<< 31
+/-- Does this mirror sleep? The block of an object that has a cell stays where it is when C gives its last reference back and Lean still has the object:
+C code relies on addresses that do not change. It holds nothing but its type then, has a reference count of one, and wakes up when C gets the object
+again (`mirror`) or uses an address that it kept (`rouse`). The word is 0, or this bit and the kind of value (`sleepKind`).
+A type never sleeps, and one that C code made (a static one, or in memory of its own as those of numpy) has no words of ours before it: what is read there is the end
+of something else, any number. -/
+def asleep (p : USize) : BaseIO Bool := do
+  if (← peek (workAt p)) &&& sleepBit == 0 then return false
+  let ty ← tyOf p
+  -- a type that is not ready may have none
+  if ty == 0 then return false
+  return (← flagsOf ty) &&& fType == 0
+/-- Mirror of the value with this key, or 0 if C has no reference to it. -/
+def mirrorGet (key : USize) : BaseIO USize := do
+  let p ← mirrorAt key
+  if p == 0 then return 0
+  return if ← asleep p then 0 else p
 
 -- Calls of C functions, with as many arguments as they are given (at most 8).
 @[extern c inline "((size_t(*)(size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t))#1)(#2,#3,#4,#5,#6,#7,#8,#9)"]
@@ -754,6 +761,8 @@ def readStr (p : USize) : BaseIO String := do
   if state &&& 0x40 != 0 then return (String.fromUTF8? (← getBytes data n)).getD ""
   wideStr data kind n
 
+/-- Is this the function of a function in C bound to an object? Not of a `method` made from it (`methodOf`). -/
+def cBound (f : Value) : Bool := match f with | .bi _ k _ => k < 8 | _ => false
 /-- Payloads whose blocks other files know how to fill: room needed, and what fills a block given its value. -/
 initialize moreFill : Cell (Array (Value → Value → USize → BaseIO Unit)) ← mkCell (Array.replicate 5 fun _ _ _ => pure ())
 /-- Which of `moreFill`, `moreFree` and `moreRest` a value is for, 5 if there is none: 0 functions in Python, 1 those in C and their descriptors, 2 what only its
@@ -930,8 +939,7 @@ def sweepSleepers : BaseIO Unit := do
     let key ← tableOp 0 5 i 0
     let p ← tableOp 0 6 i 0
     i ← tableOp 0 3 (i + 1) 0
-    -- a type may be of an extension, without words before it: what stands there says nothing
-    if (← flagsOf (← tyOf p)) &&& fType == 0 then if ← asleep p then
+    if ← asleep p then
       found := found + 1
       if !(← stillThere key) then gone := gone.push key
   if Gc.gcCheck then if found != (← numAsleep.get) then
@@ -1204,7 +1212,7 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
   | .dview _ r => poke (p + 16) (← toC (.dict r))
   | .mproxy m => poke (p + 16) (← partC m)
   | .slice a b c => poke (p + Off.slice.start) (← partC a); poke (p + Off.slice.stop) (← partC b); poke (p + Off.slice.step) (← partC c)
-  | .meth s f _ => if !(f matches .bi ..) then poke (p + Off.meth.im_func) (← partC f); poke (p + Off.meth.im_self) (← partC s)
+  | .meth s f _ => if !cBound f then poke (p + Off.meth.im_func) (← partC (boundFn f)); poke (p + Off.meth.im_self) (← partC s)
   | .exc r => fillExc p r
   | _ => pure ()
   fillMore v pay p
@@ -1517,9 +1525,9 @@ def unbindC (p : USize) : BaseIO Unit := do
   dropWord w
 
 /-- CPython's `_PyRuntime`: code compiled with its internal headers finds constant objects there (`_Py_ID`, `_Py_STR`, `_PyLong_GetZero`…). No prefix can
-stand before them: they have the address of their value nowhere. 0 on macOS, where the offsets were not measured and the symbol is not there. -/
-@[extern c inline "({\n%:ifdef __APPLE__\n(size_t)0;\n%:else\n extern char _PyRuntime[]; (size_t)_PyRuntime;\n%:endif\n})"] opaque runtimeP (u : Unit) : USize
-@[extern c inline "({\n%:ifdef __APPLE__\n(uint8_t)0;\n%:else\n extern char _PyRuntime[]; (uint8_t)__builtin_expect((size_t)#1 - (size_t)_PyRuntime < #2, 0);\n%:endif\n})"] private opaque inRuntimePrim (p size : USize) : Bool
+stand before them: they have the address of their value nowhere. -/
+@[extern c inline "({ extern char _PyRuntime[]; (size_t)_PyRuntime; })"] opaque runtimeP (u : Unit) : USize
+@[extern c inline "({ extern char _PyRuntime[]; (uint8_t)__builtin_expect((size_t)#1 - (size_t)_PyRuntime < #2, 0); })"] private opaque inRuntimePrim (p size : USize) : Bool
 @[inline] def inRuntime (p : USize) : Bool := inRuntimePrim p rtSize
 /-- Value of one of these objects, read each time. -/
 @[noinline] private def runtimeValue (p ty : USize) : BaseIO Value := do
@@ -1834,7 +1842,8 @@ def namesC (kw : Kw) : BaseIO USize := do
 /-- Value of a reference that is given to us. Rows of a table, and what C code returns in general, are new lists, tuples, texts and numbers that
 nobody else has: their blocks end here, one after the other, and no table ever knows them. -/
 partial def takeC (p : USize) : M Value := .of do
-  if p != 0 then if ← untouchedPrim p then
+  -- an object that C made with `malloc`, as cffi does, has no prefix, and its type says so
+  if p != 0 then if (← flagsOf (← tyOf p)) &&& fMirror != 0 then if ← untouchedPrim p then
     let ty ← tyOf p
     if ty == (← strTy) then
       if (← peek32 (p + Off.ascii.state)) &&& 0x60 == 0x60 then
@@ -1925,8 +1934,8 @@ does not outlive its `except` clause, then. -/
 use what is inside, as it may in CPython when the object lives elsewhere (`s = PyBytes_AsString(o); Py_DECREF(o);`); greenlet looks this way at the frame of the thread.
 Those that C released have their lowest bit set (`poolKeep`). -/
 initialize pool : Cell (Array USize) ← mkCell #[]
-/-- Where the last `poolSweep` began in `pool`, and the size of `pool` at which the next one is due there. -/
-initialize poolSwept : Cell (Nat × Nat) ← mkCell (0, 0)
+/-- Where the last `poolSweep` of each call in progress began in `pool`, and the size of `pool` at which the next one is due there; the inner calls first. -/
+initialize poolSwept : Cell (List (Nat × Nat)) ← mkCell []
 /-- The block of an entry of `pool`. -/
 @[inline] def poolBlock (q : USize) : USize := q &&& ~~~1
 @[noinline] def poolAdd (p : USize) : BaseIO Unit := do
@@ -1981,9 +1990,10 @@ private def poolDead (q : USize) : BaseIO Bool := do
   if (← peek p) != 1 then return false
   let ty ← tyOf p
   let fl ← flagsOf ty
+  if fl &&& fMirror == 0 then return false
   let key ← peek (keyAt p)
   let w ← peek (wordAt p)
-  if w == 0 || key == 0 || fl &&& fMirror == 0 then return false
+  if w == 0 || key == 0 then return false
   if fl &&& (fStr ||| fBytes ||| fTuple) == 0 then
     if ← isMeth w then return key == w && (← sharedPrim w 1) == 0
     -- for other values the key does not say who has them
@@ -2004,15 +2014,16 @@ the loop of gevent's hub, would otherwise keep the last thousands of objects tha
   if !gone.isEmpty then lateRefs.modify (· ++ gone)
   -- what is looked at in vain is looked at again once as many have come, so that these share the price; `poolAdd` cuts at 4096
   let left := stay - low
-  poolSwept.set (low, low + max (left + 16) (min (2 * left) 4000))
+  -- a call that left nothing to `poolDrop` may still be there
+  poolSwept.modify fun s => (low, low + max (left + 16) (min (2 * left) 4000)) :: s.dropWhile (·.1 ≥ low)
 /-- `poolAdd` for the last reference of C to an object that something else has too. -/
 @[noinline] def poolKeep (p : USize) : BaseIO Unit := do
   poolAdd (p ||| 1)
   let low := (← poolLevel.get) - 1
   let n := (← pool.get).size
   if n ≥ low + 16 then
-    let (from_, next) ← poolSwept.get
-    if from_ != low || n ≥ next then poolSweep low
+    let due := match ← poolSwept.get with | (from_, next) :: _ => from_ != low || n ≥ next | [] => true
+    if due then poolSweep low
 
 -- C code may leave a call for another one that waits elsewhere: greenlet copies the C stack away and puts another in its place, along
 -- with fields of the thread's state. `datastack_top`, one of them, holds here the number of the stack; when it has changed, what Lean
@@ -2028,7 +2039,7 @@ initialize stacks : Cell (Std.HashMap USize Stack) ← mkCell {}
 structure Pool where
   refs : Array USize := #[]
   level : Nat := 0
-  swept : Nat × Nat := (0, 0)
+  swept : List (Nat × Nat) := []
 initialize pools : Cell (Std.HashMap USize Pool) ← mkCell {}
 initialize stackCount : Cell USize ← mkCell 0
 initialize
@@ -2373,7 +2384,7 @@ def ownedFields (fl : USize) (v : Value) : List USize :=
   if fl &&& fExc != 0 then [Off.exc.args, Off.exc.traceback, Off.exc.context, Off.exc.cause] else
   match v.prim with
   | .slice .. => [Off.slice.start, Off.slice.stop, Off.slice.step]
-  | .meth _ f _ => if f matches .bi .. then [] else [Off.meth.im_func, Off.meth.im_self]
+  | .meth _ f _ => if cBound f then [] else [Off.meth.im_func, Off.meth.im_self]
   | .dview .. | .mproxy _ => [16]
   | _ => []
 /-- The same for the blocks that other files fill. -/
@@ -2720,11 +2731,10 @@ what it saw of it (see `lookIn`). -/
     c.set (.list l (i + 1))
   return q
 @[noinline] def poolDrop (n : Nat) : BaseIO Unit := do
-  let all ← pool.get
-  pool.set (all.extract 0 n)
-  let (from_, next) ← poolSwept.get
-  if next != 0 && from_ ≥ n then poolSwept.set (0, 0)
-  for q in all.extract n all.size do decRef (poolBlock q)
+  -- cut in place: the calls around this one may have thousands there
+  let gone ← pool.modifyGet fun a => (a.extract n a.size, a.shrink n)
+  if let (from_, _) :: _ ← poolSwept.get then if from_ ≥ n then poolSwept.modify (·.dropWhile (·.1 ≥ n))
+  for q in gone do decRef (poolBlock q)
   lookNow
 
 /-- Release the long lists that only their blocks still hold, or `all` of them. -/
@@ -2877,7 +2887,6 @@ initialize flagsHook.set writeFlags
 
 /-- `_PyRuntime.preconfig`: ten integers, in the order of `preTable`. -/
 def writePre (t : CfgTable) : BaseIO Unit := do
-  if Ffi.isMac then return
   for ((k, _), i) in t.zipIdx do poke32 (runtimeP () + Off.rt.preconfig + 4 * i.toUSize) (Ffi.usz (t.int k)).toUInt32
 
 /-- Fill `_PyRuntime` as CPython does at its start: its constant objects, its settings, and the empty name that the parser gives for an expression that it does not need. -/
@@ -3015,7 +3024,7 @@ def start : M Unit := do
     poke8 (low + i.toUSize) (if a then c.toLower.toNat.toUInt8 else i.toUInt8)
     poke8 (up + i.toUSize) (if a then c.toUpper.toNat.toUInt8 else i.toUInt8)
     if a then poke8 (space + i.toUSize) (if (9 ≤ i && i ≤ 13) || (28 ≤ i && i ≤ 32) then 1 else 0)
-  if !Ffi.isMac then fillRuntime
+  fillRuntime
   for h in ← startHooks.get do h
 
 underscored coreNames "_Py_Dealloc"

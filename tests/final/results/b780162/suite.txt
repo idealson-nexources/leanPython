@@ -1,0 +1,106 @@
+b780162b32e71e7f8d02c0ed686ec8779020aa97 2026-12-26 04:08:06 +0000 Journal: the third join
+e36ecf371cbde37555dc25efc4d6b110c1265bf13e33525daa0eb65dc73b1cf0
+Python 3.12.16 (tags/v3.12.16:2c2462a, Dec 24 2026, 20:00:14) [GCC 13.3.0]
+Ubuntu 24.04.5 LTS, 6.18.44-fc-v5705, 4 processors, 15Gi, Intel(R) Xeon(R) Processor @ 2.10GHz
+
+Compared with measure-e30da26 (tests/final/two.py):
+test_ast.test_ast 4 s, 3 s
+   1 [165, 2, 2, 0] -> 1 [165, 0, 2, 0]
+   only in the first  test.test_ast.test_ast.AST_Tests.test_issue31592: AssertionError: TypeError not raised by parse
+   only in the first  test.test_ast.test_ast.ConstantTests.test_singletons: AssertionError: frozenset() is not frozenset()
+test_call 1 s, 1 s
+   1 [181, 0, 3, 0] -> 0 [181, 0, 0, 0]
+   only in the first  test.test_call.TestPEP590.test_setvectorcall: lacks PyFunction_SetVectorcall
+   only in the first  test.test_call.TestPEP590.test_setvectorcall_load_attr_specialization_deopt: lacks PyFunction_SetVectorcall
+   only in the first  test.test_call.TestPEP590.test_setvectorcall_load_attr_specialization_skip: lacks PyFunction_SetVectorcall
+test_capi.test_misc 40 s, 39 s
+   1 [167, 3, 6, 2] -> 1 [167, 2, 0, 2]
+   only in the first  test.test_capi.test_misc.Test_Pep523API.test_inlined_binary_subscr: AttributeError: module '_testinternalcapi' has no attribute 'set_eval_frame_default'
+   only in the first  test.test_capi.test_misc.Test_Pep523API.test_inlined_call: AttributeError: module '_testinternalcapi' has no attribute 'set_eval_frame_default'
+   only in the first  test.test_capi.test_misc.Test_Pep523API.test_inlined_call_function_ex: AttributeError: module '_testinternalcapi' has no attribute 'set_eval_frame_default'
+   only in the first  test.test_capi.test_misc.Test_Pep523API.test_inlined_for_iter: AttributeError: module '_testinternalcapi' has no attribute 'set_eval_frame_default'
+   only in the first  test.test_capi.test_misc.Test_Pep523API.test_inlined_load_attr: AttributeError: module '_testinternalcapi' has no attribute 'set_eval_frame_default'
+   only in the first  test.test_capi.test_misc.Test_Pep523API.test_inlined_send: AttributeError: module '_testinternalcapi' has no attribute 'set_eval_frame_default'
+   only in the first  test.test_capi.test_misc.CAPITest.test_c_subclass_of_heap_ctype_with_tpdealloc_decrefs_once: AssertionError: 17 != 16
+test_capi.test_watchers 1 s, 0 s
+   1 [51, 1, 0, 0] -> 0 [51, 0, 0, 0]
+   only in the first  test.test_capi.test_watchers.TestTypeWatchers.test_event_aggregation: AssertionError: Lists differ: [<cla[80 chars]>.C'>, <class 'test.test_capi.test_watchers.Te[46 chars].C'>] != [<cla[80 chars]>.C'>]
+test_cmd_line 6 s, 3 s
+   1 [55, 3, 0, 2] -> 0 [55, 0, 0, 2]
+   only in the first  test.test_cmd_line.CmdLineTest.test_xoption_frozen_modules: AssertionError: Regex didn't match: 'FrozenImporter' not found in '<_frozen_importlib_external.SourceFileLoader object at 0x533cc9bc5e0>'
+test_ctypes.test_values 0 s, 0 s
+   1 [5, 0, 1, 0] -> 0 [5, 0, 0, 0]
+   only in the first  test.test_ctypes.test_values.PythonValuesTestCase.test_frozentable: ValueError: /home/user/leanPython/.lake/final/measure-e30da26/our/leanPython-ab9e3bb20787672f: undefined symbol: _PyImport_FrozenBootstrap
+test_dict_version 0 s, 0 s
+   1 [22, 2, 0, 0] -> 0 [22, 0, 0, 0]
+   only in the first  test.test_dict_version.DictSubtypeVersionTests.test_setitem_same_value: AssertionError: 71168 != 70912 : version changed
+   only in the first  test.test_dict_version.DictVersionTests.test_setitem_same_value: AssertionError: 80128 != 79872 : version changed
+test_embed 5 s, 4 s
+   1 [71, 10, 0, 4] -> 1 [71, 3, 0, 4]
+   only in the first  test.test_embed.EmbeddingTests.test_specialized_static_code_gets_unspecialized_at_Py_FINALIZE: AssertionError: 1 != 0 : bad returncode 1, stderr is '--- Loop #1 ---\nTraceback (most recent call last):\n  File "<string>", line 26, in <module>\nAssertionError: no specialized instructions found\n'
+   only in the first  test.test_embed.InitConfigTests.test_init_is_python_build_with_home: AssertionError: {'_co[129 chars] 0, 'faulthandler': 0, 'tracemalloc': 0, 'perf[1876 chars]4300} != {'_co[129 chars] 0, 'int_max_str_digits': 4300, 'faulthandler'[2260 chars]': 0}
+   only in the first  test.test_embed.InitConfigTests.test_init_isolated_config: AssertionError: -6 != 0 : bad returncode -6, stderr is "_testembed: /home/user/leanPython/.lake/final/cpython/Programs/_testembed.c:1046: check_preinit_isolated_config: Assertion `rt_preconfig->isolat
+   only in the first  test.test_embed.InitConfigTests.test_init_pybuilddir: AssertionError: {'_co[129 chars] 0, 'faulthandler': 0, 'tracemalloc': 0, 'perf[1868 chars]4300} != {'_co[129 chars] 0, 'int_max_str_digits': 4300, 'faulthandler'[1774 chars]': 0}
+   only in the first  test.test_embed.InitConfigTests.test_init_pyvenv_cfg: AssertionError: {'_co[129 chars] 0, 'faulthandler': 0, 'tracemalloc': 0, 'perf[1553 chars]4300} != {'_co[129 chars] 0, 'int_max_str_digits': 4300, 'faulthandler'[1719 chars]': 0}
+   only in the first  test.test_embed.InitConfigTests.test_init_setpythonhome: AssertionError: {'_co[129 chars] 0, 'faulthandler': 0, 'tracemalloc': 0, 'perf[2020 chars]4300} != {'_co[129 chars] 0, 'int_max_str_digits': 4300, 'faulthandler'[2136 chars]': 0}
+   only in the first  test.test_embed.InitConfigTests.test_preinit_isolated_config: AssertionError: -6 != 0 : bad returncode -6, stderr is "_testembed: /home/user/leanPython/.lake/final/cpython/Programs/_testembed.c:1035: check_preinit_isolated_config: Assertion `rt_preconfig->isolat
+test_exceptions 5 s, 5 s
+   1 [101, 2, 0, 2] -> 0 [101, 0, 0, 2]
+   only in the first  test.test_exceptions.ExceptionTests.test_memory_error_in_PyErr_PrintEx: AssertionError: Process return code is 0
+   only in the first  test.test_exceptions.ExceptionTests.test_recursion_normalizing_with_no_memory: AssertionError: Process return code is 0
+test_finalization 0 s, 0 s
+   1 [18, 2, 0, 0] -> 0 [18, 0, 0, 0]
+   only in the first  test.test_finalization.LegacyFinalizationTest.test_legacy_resurrect: AssertionError: <test.test_finalization.LegacyResurrector object at 0x442be086120> is not None
+   only in the first  test.test_finalization.SimpleFinalizationTest.test_non_gc_resurrect: AssertionError: Lists differ: [4684642908448] != [4684642908448, 4684642908448]
+test_frame 0 s, 0 s
+   1 [20, 1, 0, 0] -> 0 [20, 0, 0, 0]
+   only in the first  test.test_frame.TestIncompleteFrameAreInvisible.test_sneaky_frame_object: AssertionError: <frame at 0x53c07dd6110, file '/home/user/leanPython/.lake/final/measure-e30da26/our/suite-ab9e3bb20787672f/Lib/test/test_frame.py', line 293, code f> is not None
+test_import 3 s, 3 s
+   1 [104, 0, 2, 3] -> 0 [104, 0, 0, 3]
+   only in the first  test.test_import.SubinterpImportTests.test_isolated_config: KeyError: <class '_embedded._make.<locals>.EmbeddedLoader'>
+   only in the first  test.test_import.SubinterpImportTests.test_python_compat: KeyError: <class '_embedded._make.<locals>.EmbeddedLoader'>
+test_int 1 s, 1 s
+   1 [45, 2, 0, 4] -> 0 [45, 0, 0, 4]
+   only in the first  test.test_int.PyLongModuleTests.test_pylong_misbehavior_error_path_from_str: AssertionError: TypeError not raised
+   only in the first  test.test_int.PyLongModuleTests.test_pylong_misbehavior_error_path_to_str: AssertionError: TypeError not raised
+test_peg_generator.test_c_parser 17 s, 14 s
+   1 [25, 22, 0, 0] -> 0 [25, 0, 0, 0]
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_advanced_left_recursive: ImportError: /tmp/tmphnm8jotf/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_c_parser: ImportError: /tmp/tmpnykxzmv6/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_cut: ImportError: /tmp/tmpjccdgm8v/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_error_in_rules: ImportError: /tmp/tmpgh5vgj_a/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_forced: ImportError: /tmp/tmp5f7jpndt/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_forced_with_group: ImportError: /tmp/tmpgv3g93se/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_gather: ImportError: /tmp/tmpkhkbyq6q/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_gather_action_ast: ImportError: /tmp/tmpsprjgx9x/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_if_stmt_action: ImportError: /tmp/tmpbroxm47g/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_left_recursion: ImportError: /tmp/tmpb_p5x2me/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_lookahead: ImportError: /tmp/tmp91n_jvib/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_mutually_left_recursive: ImportError: /tmp/tmplcmidy__/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_nasty_mutually_left_recursive: ImportError: /tmp/tmph23tqu7g/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_negative_lookahead: ImportError: /tmp/tmprpuf9r8v/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_pass_stmt_action: ImportError: /tmp/tmp6_ythjq1/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_return_stmt_noexpr_action: ImportError: /tmp/tmp85w0a47d/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_same_name_different_types: ImportError: /tmp/tmpq6uw4l0g/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_soft_keywords_lookahead: ImportError: /tmp/tmpl9j0n2ul/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_soft_keywords_parse: ImportError: /tmp/tmpq9gbcbrg/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_syntax_error_for_string: ImportError: /tmp/tmpgy8gegmo/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_ternary_operator: ImportError: /tmp/tmpdlu5a6nb/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_with_stmt_with_paren: ImportError: /tmp/tmpi5lpdsro/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+test_pickle 21 s, 18 s
+   1 [860, 2, 0, 41] -> 0 [860, 0, 0, 41]
+   only in the first  test.test_pickle.SizeofTests.test_pickler: AssertionError: 168 != 4457 : wrong size for <class '_pickle.Pickler'>: got 168, expected 4457
+   only in the first  test.test_pickle.SizeofTests.test_unpickler: AssertionError: 288 != 557 : wrong size for <class '_pickle.Unpickler'>: got 288, expected 557
+test_repl 1 s, 1 s
+   1 [6, 1, 0, 0] -> 0 [6, 0, 0, 0]
+   only in the first  test.test_repl.TestInteractiveInterpreter.test_no_memory: AssertionError: 0 not found in (1, 120)
+test_subprocess 24 s, 22 s
+   1 [341, 1, 0, 38] -> 0 [341, 0, 0, 38]
+   only in the first  test.test_subprocess.POSIXProcessTestCase.test_pass_fds_redirected: AssertionError: Items in the first set but not the second:
+test_sysconfig 1 s, 1 s
+   0 [28, 0, 0, 2] -> 1 [28, 1, 0, 2]
+   only in the second test.test_sysconfig.TestSysConfig.test_user_similar: AssertionError: '/root/.local/lib/python3.12' != '/home/user/v-b780162/PythonLib/cpython'
+test_warnings 1 s, 1 s
+   1 [147, 1, 0, 0] -> 0 [147, 0, 0, 0]
+   only in the first  test.test_warnings.PyWarningsDisplayTests.test_tracemalloc: AssertionError: '/tmp[28 chars]tmpæ:7: ResourceWarning: unclosed file <...>\n[80 chars]back' != '/tmp[28 chars]tmpæ:5: ResourceWarning: unclosed file <...>\n[82 chars]back'
+669 parts in both, 650 the same; seconds: 2095 and 1710

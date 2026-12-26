@@ -324,6 +324,26 @@ def quietRuntime : M Unit := do
   -- those signals were not for Python
   discard <| sigState 3 64
 
+/-- SIGSEGV and SIGBUS. The handler of Lean's runtime tells an exhausted stack from the rest; for the rest it puts back the default action and returns, for the
+instruction at fault to fail again. A signal that was sent (`kill`, `raise`) has no such instruction, and the program went on. 0: put this handler before
+that one; 1: what it does: the former one, then the signal again, delivered when the handler returns. On macOS `si_code` does not say what was sent. -/
+@[extern c inline "({\n%:ifdef __APPLE__\n%:define LP_BUS2 10\n%:define LP_ACT2 0x41\n%:define LP_SENT(c_) 1\nstruct act2_ { void* f_; unsigned mask_; int flags_; };\n%:else\n%:define LP_BUS2 7\n%:define LP_ACT2 0x08000004\n%:define LP_SENT(c_) ((c_) <= 0)\nstruct act2_ { void* f_; char mask_[128]; int flags_; void* r_; };\n%:endif\n \
+  static struct act2_ was2_[2]; extern int sigaction(int, const void*, void*); extern int raise(int); extern uint32_t lp_segv_signal(uint32_t, size_t, size_t); uint8_t r2_ = 0; int s2_ = (int)#2; struct act2_* w2_ = &was2_[s2_ == LP_BUS2]; \
+  if (#1 == 0) { if (sigaction(s2_, 0, w2_) == 0 && (size_t)w2_->f_ > 1) { struct act2_ a_ = {(void*)lp_segv_signal}; a_.flags_ = LP_ACT2; r2_ = sigaction(s2_, &a_, 0) == 0; } } \
+  else { ((void (*)(int, void*, void*))w2_->f_)(s2_, (void*)#3, (void*)#4); if (LP_SENT(((int*)#3)[2])) raise(s2_); } r2_; })"]
+private opaque segvPrim (op : UInt8) (s : UInt32) (info ctx : USize) : BaseIO Bool
+@[noinline] def segv (op : UInt8) (s : UInt32) (info ctx : USize) : BaseIO Bool := segvPrim op s info ctx
+@[export lp_segv_signal] private def onSegv (s : UInt32) (info ctx : USize) : BaseIO UInt32 := do
+  discard <| segv 1 s info ctx
+  return 0
+initialize do
+  discard <| segv 0 11 0 0
+  discard <| segv 0 (plat 7 10) 0 0
+
+/-- The handler of SIGSEGV and SIGBUS that is ours and Lean's (`segvPrim`): the default action, for a program. -/
+@[extern c inline "({ extern uint32_t lp_segv_signal(uint32_t, size_t, size_t); (size_t)lp_segv_signal; })"] private opaque onSegvAddrPrim (u : Unit) : BaseIO USize
+@[noinline] def onSegvAddr (u : Unit) : BaseIO USize := onSegvAddrPrim u
+
 /-- Take note of the handlers in place, and make SIGINT raise KeyboardInterrupt. -/
 def sigSetup : BaseIO Unit := do
   if ← sigReady.get then return
@@ -334,6 +354,7 @@ def sigSetup : BaseIO Unit := do
   for n in [13, 25] do match ← (sigInstall n 1).toBaseIO with | _ => pure ()
   for i in [1:65] do
     let h ← match ← (sigCurrent i).toBaseIO with | .ok h => pure h | .error _ => pure 0
+    let h := if h == (← onSegvAddr ()) then 0 else h
     sigHandlers.modify fun a => a.set! i (if h == 0 then .int 0 else if h == 1 then .int 1 else .none)
   if (← sigHandlers.get)[2]! matches .int 0 then
     sigHandlers.modify (·.set! 2 dflt)

@@ -342,6 +342,11 @@ where
     if f.1 == 0 then raise "OSError" (toString e)
     osError f.1.toNat ((f.2.map Value.str).getD .none)
 
+/-- `types.MethodType(f, x)` for a function `f` written in C is a method, not a function in C bound to `x`: its kind says so, with 8 added. -/
+def methodOf (s f : Value) : Value := .meth s (match f with | .bi n k r => if k < 8 then .bi n (k + 8) r else f | _ => f)
+/-- The function of a bound method, as the program gave it. -/
+def boundFn (f : Value) : Value := match f with | .bi n k r => if k < 8 then f else .bi n (k - 8) r | _ => f
+
 def typeOf : Value → Value
   | .obj c _ _ => c
   | .int _ => intT | .str _ => strT | .bool _ => boolT | .float _ => floatT | .none => noneT
@@ -350,7 +355,7 @@ def typeOf : Value → Value
   | .ellipsis => ellipsisT | .notImpl => notImplT | .slice .. => sliceT | .range .. => rangeT
   | .func _ => funcT
   | .bi _ k _ => if k == 0 then biT else if k == 1 then mdescT else if k == 2 then wdescT else cdescT
-  | .meth _ (.bi _ k _) _ => if k == 2 then mwrapT else biT
+  | .meth _ (.bi _ k _) _ => if k == 2 then mwrapT else if k < 8 then biT else methT
   | .meth .. => methT | .module _ => moduleT
   | .prop .. => propT | .staticm _ => staticT | .classm _ => classmT | .super .. => superT
   | .gen k _ => if k == 0 then genT else if k == 1 then coroT else agenT
@@ -688,6 +693,13 @@ private opaque stackPrim (what : USize) : BaseIO USize
 def cellV (v : Value) : Value := match v with | .cell u => .obj cellT u (.opq u) | v => v
 def cell? (v : Value) : Option U := match v with | .obj c _ (.opq u) => if isCls c cellT then some u else none | _ => none
 
+/-- The class and the object of a `super`, also of an instance of a subclass, whose `__init__` puts them into a cell; none before. -/
+def superOf (v : Value) : BaseIO (Option (Value × Value)) := do
+  match v.prim with
+  | .super (.cell r) _ => return match ← (r.ref Value).get with | .tuple #[c, s] => some (c, s) | _ => none
+  | .super c s => return some (c, s)
+  | _ => return none
+
 /-- The class that a class method written in C is bound to (`classmethod_get`). -/
 def cmethodCls (name : String) (owner c : Value) : M Unit := do
   if !(c matches .cls _) then typeError s!"descriptor '{name}' for type '{← tpName owner}' needs a type, not a '{← typeName c}' as arg 2"
@@ -774,8 +786,8 @@ def wrapped (attr c : Value) : BaseIO Value := do
   | .obj ac _ (.classm r) =>
     if !exactly ac classmT then return .unbound
     match ← (r.ref Value).get with
-    | .obj .. | .unbound => return .unbound
-    | f => return .meth c f
+    | .obj .. | .unbound | .bi _ 1 _ | .bi _ 2 _ | .bi _ 3 _ => return .unbound
+    | f => return methodOf c f
   | _ => return .unbound
 
 /-- Bind a class attribute found through instance `v` of class `c`. -/
@@ -923,6 +935,9 @@ def tellAttr (v : Value) (name : String) (e : Value) : M Unit := do
       setExcField e "name" (.str name)
       setExcField e "obj" v
 
+/-- An attribute of the function written in C that a method has. -/
+@[noinline] def ofNative (f : @& Value) (name : Nm) : M (Option Value) := objAttr (boundFn f) name
+
 mutual
 partial def superAttr (c self : Value) (name : Nm) : M (Option Value) := do
   -- inside a metaclass, `self` is a class used as an instance
@@ -977,7 +992,8 @@ partial def getattr? (v : @& Value) (name : Nm) : M (Option Value) := do
   | .meth _ f _ =>
     if let some x ← objAttr v name then return some x
     match f with
-    | .func _ | .bi .. => objAttr f name
+    | .func _ => objAttr f name
+    | .bi .. => ofNative f name
     | f => getattr? f name
   | _ =>
     let c ← typeOfM v
@@ -1010,7 +1026,14 @@ end
 def getattr (v : @& Value) (name : Nm) : M Value := do
   match ← getattr? v name with
   | some x => return x
-  | none => noAttr v name
+  | none => if v matches .meth .. then ofFn v name else noAttr v name
+where
+  @[noinline] ofFn (v : @& Value) (name : String) : M Value := noAttr (asked v) name
+  /-- A method asks its function, whose error it is. -/
+  @[noinline] asked (v : Value) : Value := go 100 v
+  go : Nat → Value → Value
+    | n + 1, v@(.meth _ f _) => if isCls (typeOf v) methT then go n (boundFn f) else v
+    | _, v => v
 
 /-- The error made for a function of an attribute, in C, that gave neither a value nor an exception: where CPython asks if there is an attribute
 (`getattr` with a default, `hasattr`), it takes that for a no (protobuf's `_concrete_class`). -/
@@ -1326,10 +1349,10 @@ def dictPerInterp (u : U) : BaseIO Unit :=
 -- Weak references and finalization
 -- ============================================================
 
-initialize nextKey : Cell USize ← mkCell 1
-/-- A new key, with the running interpreter in it. -/
+initialize nextKey : Cell USize ← mkCell 2
+/-- A new key, even, with the running interpreter in it. -/
 def newKey : BaseIO USize := do
-  let k ← nextKey.modifyGet fun k => (k, k + 1)
+  let k ← nextKey.modifyGet fun k => (k, k + 2)
   return k ||| (← place.get)
 
 -- writes: a guard leads to no cell
@@ -1339,19 +1362,37 @@ private opaque guardMethodPrim (m : @& Value) (g : Option Guard) : BaseIO Unit
 and a guard leads to no cell, so nothing changes for the collector. -/
 @[noinline] private def guardMethod (m : @& Value) (g : Guard) : BaseIO Unit := guardMethodPrim m (some g)
 
+/-- Does anything but the object `v` hold the dict that it began with? What calls `__del__` holds it too, for the object. Ask before taking `v`
+apart, which counts as one more. -/
+@[noinline] def dictShared (v : @& Value) : BaseIO Bool := do
+  let .obj _ d p := v | return true
+  let c := (elemRefs #[d] 0).toUInt32.toInt32.toInt
+  return c ≤ 0 || c > (if p matches .owned .. then 3 else 2)
 /-- Key of a memory view, whose state is defined later. -/
 initialize viewKeyHook : Cell (Value → BaseIO Guard → M USize) ← mkCell fun _ _ => pure 0
 
 
 /-- Guard of an object, created on first use; `any` is for objects that Python code cannot refer to weakly. -/
 def guardKey (v : Value) (any := false) : M USize := do
+  let shared ← dictShared v
   let fresh : BaseIO Guard := do mkGuard (← newKey)
   let use (old : Option Guard) (put : Guard → BaseIO Unit) : BaseIO USize := do
     match old with
     | some g => return g.key
     | none => let g ← fresh; put g; return g.key
   match v with
-  | .obj (.cls c) d _ => if any || (← rdCls c).hasWeak then use (← rdDict d).guard fun g => modDict d ({ · with guard := some g }) else bad
+  | .obj (.cls c) d _ =>
+    if any || (← rdCls c).hasWeak then
+      let x ← rdDict d
+      if let some g := x.guard then return g.key
+      -- odd if a program may have its dict already. Later ones are apart (`instDict`), and counting would not tell: a weak reference that is asked
+      -- gives a value of its own for the same object
+      let k ← newKey
+      let k := if shared then k ||| 1 else k
+      let g ← mkGuard k
+      modDict d ({ · with guard := some g })
+      return k
+    else bad
   | .module d => use (← rdDict d).guard fun g => modDict d ({ · with guard := some g })
   | .cls r => use (← rdCls r).guard fun g => modCls r ({ · with guard := some g })
   | .func r => use (← rdFunc r).guard fun g => (r.ref FuncData).modify ({ · with guard := some g })
@@ -1575,7 +1616,7 @@ for one gone through. Asked every 1024 objects (`Gc.due`). It is time:
   the cycles that a server makes for each request do not pile up;
 - when there is a limit and hardly the room that the search takes (`Gc.room`), of which the greater part is one piece: at the limit, it would be too late. The limit is read each time, for C code
   may set it. Whether there is room is tried, not reckoned: the allocator never gives addresses back, but uses them again. After a collection that gave next to nothing,
-  the next one waits for a part of what remains, and may take 10 % of the time.
+  the next one waits for a part of what remains, and may take 10 % of the time, or more if the process has a quarter more than after the last one.
 What ends without a collection is given back a little later: the least that was seen since counts. Every collection starts from what the
 process has then, freed or not: memory that C code keeps, or a mapped file, calls for one at most each time that it doubles.
 This alone makes the moment of a collection depend on the machine, and only for programs that take more than 256 MB, or that come near a limit. -/
@@ -1605,10 +1646,13 @@ def bulky : BaseIO Bool := do
   if now > bound then return true
   if now ≤ near then return false
   let (cost, since) ← lookCost.get
-  let time := (← Gc.cpu) - since
+  let cpu ← Gc.cpu
+  -- the time of the process begins again in the child of a fork
+  if cpu < since then lookCost.set (cost, 0)
+  let time := if cpu < since then cpu else cpu - since
   let lost := cost * least >>> 20
   if now > soon && time ≥ 50 * lost then return true
-  if limit == 0 || time < 10 * lost then return false
+  if limit == 0 || (time < 10 * lost && 4 * now ≤ 5 * least) then return false
   if group != 0 && now + now / 3 + 65536 > group then return true
   if addresses != 0 then return !(← Gc.room (← searchExtra))
   return false
@@ -1945,6 +1989,8 @@ partial def runPending : BaseIO Unit := do
     finalizeAgain v (.tuple #[v]) (← legacyEnd.get)
   let mut cbs := #[]
   for k in keys do cbs ← loosen k cbs
+  -- an object that is gone may have held those that are to be finalized, not the contrary: its callbacks come first
+  tell cbs
   -- a class of `lateClasses` frees what the other finalizers may still use
   let mut objs := objs
   if objs.size > 1 then
@@ -1969,7 +2015,6 @@ partial def runPending : BaseIO Unit := do
     -- brought back by its `tp_del`: `__del__` ran already
     | .tuple #[v] => legacyDel v
     | v => protect ((← closeHook.get) v) "Exception ignored in: " v
-  tell cbs
   curPos.set savedPos
   tbDone.set savedDone
   runPending
@@ -2471,7 +2516,7 @@ def referents (v : Value) : BaseIO (Array Value) := do
     | .module r => return #[.dict r]
     | .set r | .fset r => return (← rdSet r).tab.filterMap fun e => if e.k matches .unbound | .dummy then none else some e.k
     | .slice a b c => return #[a, b, c]
-    | .meth a b _ => return #[a, b]
+    | .meth a b _ => return if b matches .bi _ 0 _ | .bi _ 1 _ | .bi _ 2 _ | .bi _ 3 _ then #[a] else #[boundFn b, a]
     | .mproxy a => return #[a]
     | .cell r | .staticm r | .classm r => return #[← (r.ref Value).get]
     | .cls r => do
@@ -2525,6 +2570,7 @@ partial def allReferents (v : Value) : BaseIO (Array Value) := do
     return (if own then #[c] else #[]) ++ (← iter u)
   | .dview _ d => return #[.dict d]
   | .super c s => return #[s, c, typeOf s]
+  | .obj _ _ (.super ..) => return match ← superOf v with | some (c, s) => #[s, c, typeOf s] | none => r
   | .obj _ _ (.iter _ u) => return r ++ (← iter u)
   | .obj _ _ (.prop u) =>
     let p ← (u.ref PropData).get

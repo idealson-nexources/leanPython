@@ -742,20 +742,20 @@ private def smallMax : Nat := 8
 
 -- The first slot for a hash is scattered: with the hash itself, successive integers would fill a long run of slots, and any key
 -- that falls into it would be compared with all that follow. The three functions below and those that read a dict in place agree on it.
-/-- A table for these entries, none of them erased. At most a third of its slots are taken, and `push` lets half of them be: with a new table that is
+/-- A table for these entries, without those that are erased. At most a third of its slots are taken, and `push` lets half of them be: with a new table that is
 nearly full already, a dict where one key goes each time another comes would get a new one at each turn. A position has 4 bytes: dicts end at 2^31
 entries, as they do when there is no memory left. -/
 @[extern c inline "({ lean_object* es_ = (lean_object*)#1; size_t l_ = lean_array_size(es_), n_ = 32; if (l_ > 0x55555555) lean_internal_panic_out_of_memory(); while (n_ < 3 * l_) n_ *= 2; \
   lean_object* r_ = lean_alloc_sarray(1, 4 * n_, 4 * n_); uint32_t* t_ = (uint32_t*)lean_sarray_cptr(r_); size_t m_ = n_ - 1; for (size_t i_ = 0; i_ < n_; i_++) t_[i_] = 0; \
-  for (size_t p_ = 0; p_ < l_;) { uint64_t h_ = lean_ctor_get_uint64(lean_array_get_core(es_, p_), 2 * sizeof(void*)); size_t i_ = (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_); while (t_[i_]) i_ = (i_ + 1) & m_; t_[i_] = (uint32_t)++p_; } r_; })"]
+  for (size_t p_ = 0; p_ < l_;) { lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get(e_, 0) == lean_box(0)) { p_++; continue; } uint64_t h_ = lean_ctor_get_uint64(e_, 2 * sizeof(void*)); size_t i_ = (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_); while (t_[i_]) i_ = (i_ + 1) & m_; t_[i_] = (uint32_t)++p_; } r_; })"]
 private opaque tablePrim (es : @& Array Entry) : ByteArray
-/-- The table with one entry more, about to go to the end of `es`, whose hash is `h` and whose key is known to be absent: in an empty slot, or in that of an
-entry that was erased. -/
+/-- The table with one entry more, about to go to the place `p` of `es` (its end, or an entry without a key), whose hash is `h` and whose key is known to be
+absent: in an empty slot, or in that of an entry that was erased. -/
 -- writes: a number, in a table that nothing else has
-@[extern c inline "({ lean_object* ix_ = lean_sarray_ensure_exclusive((lean_object*)#1); lean_object* es_ = (lean_object*)#2; uint64_t h_ = #3; uint32_t* t_ = (uint32_t*)lean_sarray_cptr(ix_); \
+@[extern c inline "({ lean_object* ix_ = lean_sarray_ensure_exclusive((lean_object*)#1); lean_object* es_ = (lean_object*)#2; uint64_t h_ = #3; size_t p_ = #4; uint32_t* t_ = (uint32_t*)lean_sarray_cptr(ix_); \
   size_t m_ = lean_sarray_size(ix_) / 4 - 1, i_ = (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_); \
-  while (t_[i_] && lean_ctor_get(lean_array_get_core(es_, t_[i_] - 1), 0) != lean_box(0)) i_ = (i_ + 1) & m_; t_[i_] = (uint32_t)lean_array_size(es_) + 1; ix_; })"]
-private opaque addSlotPrim (idx : ByteArray) (es : @& Array Entry) (h : UInt64) : ByteArray
+  while (t_[i_] && lean_ctor_get(lean_array_get_core(es_, t_[i_] - 1), 0) != lean_box(0)) i_ = (i_ + 1) & m_; t_[i_] = (uint32_t)p_ + 1; ix_; })"]
+private opaque addSlotPrim (idx : ByteArray) (es : @& Array Entry) (h : UInt64) (p : USize) : ByteArray
 
 private def rebuild (es : Array Entry) (live : Nat) (slots : Array Value) (fwd : Option U) (guard : Option Guard) : Dict :=
   let es := if live == es.size then es else es.filter fun e => match e.k with | .unbound => false | _ => true
@@ -860,7 +860,7 @@ def push (d : Dict) (h : UInt64) (k v : Value) : Dict :=
   -- slots of 4 bytes, half of them at most taken
   else if (n + 1) * 8 > idx.size then rebuild (es.push ⟨h, k, v⟩) (live + 1) sl fw g
   else
-    let idx := addSlotPrim idx es h
+    let idx := addSlotPrim idx es h es.usize
     ⟨es.push ⟨h, k, v⟩, idx, live + 1, sl, fw, g⟩
 
 /-- Store the value in place if nothing else refers to the dict, its entries and this one; tells if it did. -/
@@ -878,6 +878,53 @@ def eraseAt (d : Dict) (i : Nat) : Dict :=
   let ⟨es, idx, live, sl, fw, g⟩ := d
   let es := es.modify i fun e => { e with k := .unbound, v := .unbound }
   if es.size > 2 * (live - 1) + 8 then rebuild es (live - 1) sl fw g else ⟨es, idx, live - 1, sl, fw, g⟩
+
+/- The two ends. A program that takes the first or the last key again and again would pass each time over all those that it took before. So an entry without a key
+may say in its value where the search goes on: `n > 0`, forwards at the place `n`; `-n`, backwards with the `n` first places. This stays true, since a place
+that was erased is never taken again. The one exception are places left free for this in front of the others (`toFront`), whose value is `dummy`. -/
+private def skip (d : Dict) (at_ : Nat) (n : Int) : Dict :=
+  let ⟨es, idx, live, sl, fw, g⟩ := d
+  ⟨es.modify at_ fun e => match e.k with | .unbound => { e with v := .int n } | _ => e, idx, live, sl, fw, g⟩
+/-- Erase the first key, at the place `i`. What was before it is told before: a size kept for later would keep the entries, and have them copied. -/
+def dropFirst (d : Dict) (i : Nat) : Dict := (if i == 0 then d else d.skip 0 (i + 1)).eraseAt i
+/-- Erase the last key, at the place `i`. -/
+def dropLast (d : Dict) (i : Nat) : Dict := (if i == 0 then d else d.skip (d.entries.size - 1) (-i)).eraseAt i
+/-- The first place from `i` on that has a key. -/
+def first (d : Dict) (i : Nat) : Option (Nat × Entry) :=
+  if h : i < d.entries.size then
+    match d.entries[i].k, d.entries[i].v with
+    | .unbound, .int (.ofNat n) => if h : i < n then d.first n else d.first (i + 1)
+    | .unbound, _ => d.first (i + 1)
+    | _, _ => some (i, d.entries[i])
+  else Option.none
+termination_by d.entries.size - i
+/-- Like `first` from the end; `i` counts the places already passed. -/
+def last (d : Dict) (i : Nat) : Option (Nat × Entry) :=
+  if h : i < d.entries.size then
+    let e := d.entries[d.entries.size - 1 - i]
+    match e.k, e.v with
+    | .unbound, .int (.negSucc n) => if h : i < d.entries.size - (n + 1) then d.last (d.entries.size - (n + 1)) else d.last (i + 1)
+    | .unbound, _ => d.last (i + 1)
+    | _, _ => some (i, e)
+  else Option.none
+termination_by d.entries.size - i
+/-- Put the key of the place `i` before all others. -/
+def toFront (d : Dict) (i : Nat) : Dict :=
+  let ⟨h, k, v⟩ := d.entries[i]!
+  let d := d.eraseAt i
+  let ⟨es, idx, live, sl, fw, g⟩ := match d.first 0 with
+    | some (f + 2, _) => if d.entries[f + 1]!.v matches .dummy then d else room d
+    | _ => room d
+  -- the first place keeps saying where the first key is
+  let p := match es[0]!.v with | .int n => n.toNat - 1 | _ => 0
+  let idx := if idx.isEmpty then idx else addSlotPrim idx es h p.toUSize
+  ⟨(es.set! p ⟨h, k, v⟩).set! 0 ⟨0, .unbound, .int p⟩, idx, live + 1, sl, fw, g⟩
+where
+  /-- With free places in front, half as many as there are keys. -/
+  room (d : Dict) : Dict :=
+    let n := d.live / 2 + 2
+    let es := d.entries.foldl (fun a e => match e.k with | .unbound => a | _ => a.push e) ((Array.replicate n ⟨0, .unbound, .dummy⟩).set! 0 ⟨0, .unbound, .int n⟩)
+    { d with entries := es, idx := if es.size ≤ smallMax then .empty else tablePrim es }
 
 /-- For names that the interpreter alone uses: see `ask` for the others. -/
 @[inline] def getStr? (d : Dict) (n : Nm) : Option Value :=

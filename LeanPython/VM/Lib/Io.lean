@@ -356,7 +356,7 @@ def fileInit (v file : Value) (mode : String) (closefd : Bool) (opener : Value) 
         osErrN 21 file
       let bs := u32 b 4
       st := { st with blksize := if bs > 1 then bs else 8192 }
-    | none => if (← errno) == 9 then osErrN 9 file
+    | none => if (← errno) == 9 then osErrN 9
     r.set st
     setattr v "name" file
     if st.appending then

@@ -892,15 +892,15 @@ partial def typeParamE (t : TypeParam) : CM E := do
     | none => return .intr p .typeVar #[.const n, .const .none, .const (.bool false)]
     | some b =>
       let s ← kid .bound 0 t.p
-      let f ← lazyE s t.name b t.p
+      let f ← lazyE s t.name b b.p
       return .intr p .typeVar #[.const n, f, .const (.bool (b matches .tuple ..))]
 
 /-- Function without parameters computing an expression on demand. -/
-partial def lazyE (ste : Nat) (name : String) (x : Expr) (p : Sp) : CM E := do
+partial def lazyE (ste : Nat) (name : String) (x : Expr) (first : Sp) : CM E := do
   let (b, u) ← withUnit ste name (← qualOf name) #[] false false do
     at_ x.p
     emit (.ret (← expr x))
-  return .fn (← finish u b p { name := "", qual := "", file := "" }) #[] #[] none
+  return .fn (← finish u b first { name := "", qual := "", file := "" }) #[] #[] none
 
 /-- Run `body` in the scope of type parameters, given the tuple of parameters; the scope is called at once. -/
 partial def withParams (name : String) (tps : List TypeParam) (params : Array String) (args : Array E) (p : Sp) (line : Nat) (priv : Option String) (isCls : Bool)
@@ -1192,7 +1192,10 @@ partial def asyncFor (t : Expr) (it : E) (get : Bool) (body orelse : CM Unit) (p
     post
     body
   let e ← block orelse
-  emit (.loop (.const (.bool true)) loop default) true
+  -- the iterator goes with the loop, however that is left: before the `else` part, the handler or what follows
+  let whole ← block (emit (.loop (.const (.bool true)) loop default) true)
+  let clear ← block (emit (.assign #[← tmpT i] (.const .unbound)))
+  emit (.try_ whole #[] default clear false) true
   if e.size > 0 then emit (.ite (← expr (nm done)) e default) e.susp
 
 -- ------------------------------------------------------------
@@ -1242,18 +1245,21 @@ partial def asyncWith (is_ : List WithItem) (body : CM Unit) (p : Sp) : CM Unit 
         post
       | none => emit (.expr (← expr (nm v)))
       asyncWith rest body p
-    let exit (args : Array E) (t : T) : CM Unit := do
+    let exit (f : E) (args : Array E) (t : T) : CM Unit := do
       at_ i.contextExpr.p
-      emit (.yieldFrom t (.intr q .aexit #[.callX q exE args #[]]) true) true
+      emit (.yieldFrom t (.intr q .aexit #[.callX q f args #[]]) true) true
     let h ← block do
       emit (.assign #[okT] (.const (.bool false)))
       let r ← fresh
-      exit #[.star 0 (.intr 0 .excInfo #[])] (← tmpT r)
+      exit exE #[.star 0 (.intr 0 .excInfo #[])] (← tmpT r)
       emit (.ite (← expr (nm r)) default (.mk #[.raise none none] #[q] false))
     let inner ← block (emit (.try_ b #[.mk q (some (.const baseExcT)) none h] default default false) true)
     let fin ← block do
-      let c ← block (exit #[.const .none, .const .none, .const .none] .drop)
-      emit (.ite (← expr (nm ok)) c default) true
+      -- `__aexit__` goes when it is called, and after an exception once that is dealt with
+      let i ← tmpSlot ex
+      let c ← block (exit (.take i) #[.const .none, .const .none, .const .none] .drop)
+      let d ← block (emit (.assign #[.loc i] (.const .unbound)))
+      emit (.ite (← expr (nm ok)) c d) true
     emit (.try_ inner #[] default fin false) true
 
 /-- Store an annotation in `__annotations__`. -/
@@ -1345,7 +1351,7 @@ partial def stmt (s : Stmt) : CM Unit := do
     let u ← unit
     if !u.kind.isFn then err "'return' outside function" p
     let s ← steOf u.ste
-    if v.isSome && u.isAsync && s.gen then err "'return' with value in async generator" p
+    if v.isSome && (u.isAsync || s.coro) && s.gen then err "'return' with value in async generator" p
     leaveLoop "return" p
     let e ← match v with
       | some v => back p (← hexpr v)

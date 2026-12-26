@@ -289,7 +289,7 @@ def initObject : BaseIO Unit := do
       return .bool !(← truthy r)
     | none => return .notImpl
   for n in ["__lt__", "__le__", "__gt__", "__ge__"] do m1 n 1 fun _ => return .notImpl
-  m1 "__hash__" 0 fun a => do if a[0]! matches .float _ then return .int (← hashV a[0]!).toInt64.toInt else return .int (idOf a[0]! / 16)
+  m1 "__hash__" 0 fun a => do if a[0]! matches .float _ then return .int (← hashV a[0]!).toInt64.toInt else if let .gen _ r := a[0]! then return .int ((← genAddr r) / 16) else return .int (idOf a[0]! / 16)
   m1 "__repr__" 0 fun a => return .str (← defaultRepr a[0]!)
   m1 "__str__" 0 fun a => reprObj a[0]!
   m1 "__format__" 1 fun a => do
@@ -433,12 +433,6 @@ partial def remro (r : U) (old : Cell (Array (U × Array Value))) : M Unit := do
   modCls r ({ · with hasGetattribute := ga, hasSetattr := sa, hasDel := de, ownEq := eq })
   for s in ← subclassesOf r do if let .cls sr := s then remro sr old
 
-/-- Does anything but the object `v` hold the dict that it began with? What calls `__del__` holds it too, for the object. Ask before taking `v`
-apart, which counts as one more. -/
-@[noinline] def dictShared (v : @& Value) : BaseIO Bool := do
-  let .obj _ d p := v | return true
-  let c := (elemRefs #[d] 0).toUInt32.toInt32.toInt
-  return c ≤ 0 || c > (if p matches .owned .. then 3 else 2)
 /-- The instance of a subclass of `dict` that was given to an object as its `__dict__`; `x` is what the object began with. -/
 def wholeDict (x : Dict) : Option Value := do
   let new ← x.fwd
@@ -459,21 +453,24 @@ def giveDict (d new : @& U) (held : Bool) (whole : Value) (n : Nat) : BaseIO Uni
 @[extern c inline "((uint8_t)(!(((lean_object*)#1)->m_other & 129)))"] private opaque notInCPrim (d : @& U) : BaseIO Bool
 /-- Gives the attributes of an instance a cell of their own, and returns it; see `takeBack`. -/
 @[noinline] private def dictApart (v : @& Value) : BaseIO (Option U) := do
-  if ← dictShared v then return none
+  let shared ← dictShared v
   let .obj _ d _ := v | return none
   if !(← notInCPrim d) then return none
   let x ← rdDict d
+  if match x.guard with | some g => g.key &&& 1 != 0 | none => true then if shared then return none
   let new ← mkU { x with slots := #[], guard := none, fwd := none }
   modDict d fun old => { Dict.empty with live := 1, slots := old.slots, guard := old.guard, fwd := some new }
   return some new
 /-- `__dict__` of an object. -/
 def instDict (v : Value) : M Value := do
   if let .cls r := v then return .mproxy (.dict (← rdCls r).ns)
-  if let .obj (.cls c) d _ := v then
+  if let .obj (.cls c) d p := v then
     let x ← rdDict d
     -- not `dictOf?`: it would take the attributes back
     if let some f := x.fwd then return (wholeDict x).getD (.dict f)
-    if x.guard.isSome then if (← rdCls c).hasDict then if let some new ← dictApart v then return .dict new
+    let cd ← rdCls c
+    -- without its owner, an object whose class has a finalizer is being finalized: a dict that is kept then outlives it
+    if x.guard.isSome || (cd.hasDel && !(p matches .owned ..)) then if cd.hasDict then if let some new ← dictApart v then return .dict new
   let some d ← dictOf? v | noAttr v "__dict__"
   let w ← match v with
     | .obj _ own _ => pure (wholeDict (← rdDict own))
@@ -940,13 +937,13 @@ def initFuncs : BaseIO Unit := do
     if a.size != 3 then typeError s!"method expected 2 arguments, got {a.size - 1}"
     if a[2]! matches .none then typeError "instance must not be None"
     if (← lookupMro (← typeOfM a[1]!) "__call__").isNone then typeError "first argument must be callable"
-    return .meth a[2]! a[1]!
-  regGet methT "__func__" (fun v => return match v with | .meth _ f _ => f | _ => .none) none true
+    return methodOf a[2]! a[1]!
+  regGet methT "__func__" (fun v => return match v with | .meth _ f _ => boundFn f | _ => .none) none true
   regGet methT "__self__" (fun v => return match v with | .meth s _ _ => s | _ => .none) none true
-  regGet methT "__doc__" fun v => do match v with | .meth _ f _ => return (← tryAttr f "__doc__").getD .none | _ => return .none
+  regGet methT "__doc__" fun v => do match v with | .meth _ f _ => return (← tryAttr (boundFn f) "__doc__").getD .none | _ => return .none
   reg methT "__reduce__" fun a _ => do
     let .meth s f _ := a[0]! | return .none
-    return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[s, ← getattr f "__name__"]]
+    return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[s, ← getattr (boundFn f) "__name__"]]
   -- attribute descriptors
   for t in [getsetT, memberT] do
     let dd (v : Value) : M DescData := do match v with | .desc _ r => (r.ref DescData).get | _ => return default
@@ -1049,7 +1046,8 @@ def initFuncs : BaseIO Unit := do
       | .obj fc .. => match ← lookupMro fc "__get__" with
         | some g => call g #[f, c, c]
         | none => return .meth c f
-      | _ => return .meth c f
+      | .bi _ 1 _ | .bi _ 2 _ | .bi _ 3 _ => call (← getattr f "__get__") #[c, c]
+      | _ => return methodOf c f
     for n in ["__func__", "__wrapped__"] do regGet t n (fun v => do (← inner v).get) none true
     regGet t "__isabstractmethod__" fun v => return .bool (← isAbstractFn (← (← inner v).get))
     regGet t "__dict__" instDict (some setOwnDict)
@@ -1057,7 +1055,8 @@ def initFuncs : BaseIO Unit := do
     if isS then reg t "__call__" fun a kw => do callKw (← (← inner a[0]!).get) (a.extract 1 a.size) kw
     if let .cls r := t then modCls r ({ · with hasDict := true })
   -- super
-  regStatic superT "__new__" fun a kw => do
+  -- the class and the object that `super` is given
+  let given (a : Array Value) (kw : Kw) : M (Value × Value) := do
     if !kw.isEmpty then typeError "super() takes no keyword arguments"
     let chk (c o : Value) : M Unit := do
       if !(c matches .cls _) then typeError s!"super() argument 1 must be a type, not {← typeName c}"
@@ -1066,7 +1065,6 @@ def initFuncs : BaseIO Unit := do
       if ← isSubclassRaw (← typeOfM o) c then return
       if let some k ← tryAttr o "__class__" then if k matches .cls _ then if ← isSubclassRaw k c then return
       typeError "super(type, obj): obj must be an instance or subtype of type"
-    let mk (cls c o : Value) : M Value := do if isCls cls superT then return .super c o else newObj cls (.super c o)
     match a.size with
     | 1 => do
       let some f ← curFrame.get | raise "RuntimeError" "super(): no current frame"
@@ -1079,25 +1077,37 @@ def initFuncs : BaseIO Unit := do
         let c ← rawLoc f i
         if c matches .unbound then raise "RuntimeError" "super(): empty __class__ cell"
         chk c self
-        mk a[0]! c self
-    | 2 => chk a[1]! .none; mk a[0]! a[1]! .none
-    | 3 => chk a[1]! a[2]!; mk a[0]! a[1]! a[2]!
+        return (c, self)
+    | 2 => chk a[1]! .none; return (a[1]!, .none)
+    | 3 => chk a[1]! a[2]!; return (a[1]!, a[2]!)
     | n => typeError s!"super() expected at most 2 arguments, got {n - 1}"
-  regGet superT "__thisclass__" (fun v => return match v.prim with | .super c _ => c | _ => .none) none true
-  regGet superT "__self__" (fun v => return match v.prim with | .super _ s => s | _ => .none) none true
-  regGet superT "__self_class__" (fun v => do match v.prim with
-    | .super c s => if s matches .none then return .none else if s matches .cls _ then if ← isSubclassRaw s c then return s else typeOfM s else typeOfM s
+  -- `__init__` gives them, into a cell, null before; what is most common has them at once, and no cell
+  regStatic superT "__new__" fun a kw => do
+    if isCls a[0]! superT && a.size == 3 && (a[2]! matches .obj .. | .cls _) then let (c, o) ← given a kw; return .super c o
+    newObj a[0]! (.super (.cell (← mkU (Value.tuple #[]))) .unbound)
+  reg superT "__init__" fun a kw => do
+    match a[0]! with
+    | .super c o => if a.size > 1 then
+        let (c', o') ← given a kw
+        if !(c.is c' && o.is o') then raise "NotImplementedError" "another class or object for a super object that exists"
+    | v => if let .super (.cell u) _ := v.prim then
+        let (c, o) ← given a kw
+        (u.ref Value).set (.tuple #[c, o])
+    return .none
+  regGet superT "__thisclass__" (fun v => do return match ← superOf v with | some (c, _) => c | _ => .none) none true
+  regGet superT "__self__" (fun v => do return match ← superOf v with | some (_, s) => s | _ => .none) none true
+  regGet superT "__self_class__" (fun v => do match ← superOf v with
+    | some (c, s) => if s matches .none then return .none else if s matches .cls _ then if ← isSubclassRaw s c then return s else typeOfM s else typeOfM s
     | _ => return .none) none true
   reg superT "__get__" fun a _ => do
-    match a[0]!.prim, a[1]?.getD .none with
-    | .super c .none, o => if o matches .none then return a[0]! else call (typeOf a[0]!) #[c, o]
+    match ← superOf a[0]!, a[1]?.getD .none with
+    | some (c, .none), o => if o matches .none then return a[0]! else call (typeOf a[0]!) #[c, o]
     | _, _ => return a[0]!
   if let .cls r := superT then modCls r ({ · with hasGetattribute := true })
-  reg superT "__init__" fun _ _ => return .none
   reg superT "__getattribute__" fun a _ => do
     let n ← strArg a[1]! "attribute name"
-    let r ← match a[0]!.prim with
-      | .super c s => if s matches .none then objAttr a[0]! n else if n == "__class__" then pure (some (typeOf a[0]!)) else match ← superAttr c s n with
+    let r ← match ← superOf a[0]! with
+      | some (c, s) => if s matches .none then objAttr a[0]! n else if n == "__class__" then pure (some (typeOf a[0]!)) else match ← superAttr c s n with
         | some x => pure (some x)
         | none => objAttr a[0]! n
       | _ => objAttr a[0]! n

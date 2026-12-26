@@ -18,8 +18,8 @@ def stateInt (v : Value) : M Int := do
   | .int _ | .bool _ => ssize v
   | _ => typeError "an integer is required"
 
-/-- Next item of `chain`, whose state is the current iterator and the source of iterables. -/
-partial def chainNext (st : Cell (Array Value)) : M (Option Value) := do
+/-- Next item of `chain`, whose state is the current iterator and the source of iterables. `tried`: `iterStep` was, and gave nothing (`Iter.via`). -/
+partial def chainNext (st : Cell (Array Value)) (tried : Bool := true) : M (Option Value) := do
   let s ← st.get
   if s.size < 2 then return none
   match s[0]! with
@@ -30,12 +30,12 @@ partial def chainNext (st : Cell (Array Value)) : M (Option Value) := do
     | some x =>
       let it ← try getIter x catch e => st.set #[]; throw e
       st.set #[it, src]
-      chainNext st
+      chainNext st false
   | it =>
-    let r ← next? it
+    let r ← if tried then (try innerNext? it catch e => ended none e) else next? it
     if r.isSome then return r
     st.modify fun s => if s.isEmpty then s else s.set! 0 .unbound
-    chainNext st
+    chainNext st false
 
 /-- The item `n` of a product, made from the one before: only the digits up to the first that is not 0 are new. `i` digits are left. -/
 partial def prodNext (pools : @& Array Value) (last : Array Value) (n i : Nat) : Option (Array Value) :=

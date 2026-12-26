@@ -20,6 +20,10 @@ def writeErr (s : String) : M Unit := io do (← IO.getStderr).putStr s
 def pyPrint (a : Array Value) (kw : Kw) : M Value := do
   let mut sep := " "
   let mut fin := "\n"
+  -- a separator or an end of a subclass of `str` is asked each time for its text
+  let mut sepV := Value.none
+  let mut finV := Value.none
+  let again (v : Value) (s : String) : M String := if v matches .obj .. then strV v else pure s
   let mut file := Value.none
   let mut flush := false
   let txt (n : String) (v : Value) (d : String) : M String := do
@@ -29,11 +33,11 @@ def pyPrint (a : Array Value) (kw : Kw) : M Value := do
       | .str s => return s
       | _ => typeError s!"{n} must be None or a string, not {← typeName v}"
   onlyNamed kw "print()" ["sep", "end", "file", "flush"]
-  if let some v := kw.find "sep" then sep ← txt "sep" v " "
+  if let some v := kw.find "sep" then sep ← txt "sep" v " "; sepV := v
   for (k, v) in kw do
     match k with
     | "sep" => pure ()
-    | "end" => fin ← txt k v "\n"
+    | "end" => fin ← txt k v "\n"; finV := v
     | "file" => file := v
     | "flush" => flush ← truthy v
     | _ => pure ()
@@ -45,14 +49,14 @@ def pyPrint (a : Array Value) (kw : Kw) : M Value := do
   if ← (← stdWrite.get) file "" then
     let mut s := ""
     for h : i in [0:a.size] do
-      if i > 0 then s := s ++ sep
+      if i > 0 then s := s ++ (← again sepV sep)
       s := s ++ (← strV a[i])
-    discard <| (← stdWrite.get) file (s ++ fin)
+    discard <| (← stdWrite.get) file (s ++ (← again finV fin))
   else
     for h : i in [0:a.size] do
-      if i > 0 then discard <| callMeth file "write" #[.str sep]
+      if i > 0 then discard <| callMeth file "write" #[.str (← again sepV sep)]
       discard <| callMeth file "write" #[.str (← strV a[i])]
-    discard <| callMeth file "write" #[.str fin]
+    discard <| callMeth file "write" #[.str (← again finV fin)]
   if flush then discard <| callMeth file "flush" #[]
   return .none
 
@@ -132,14 +136,16 @@ initialize packTree : Cell ((List Syn.Stmt ⊕ Syn.Expr) → SrcMode → Array (
 initialize unpackTree : Cell (Value → SrcMode → M (Option ((List Syn.Stmt ⊕ Syn.Expr) × Array (Syn.Constant × Value)))) ← mkCell fun _ _ => pure none
 initialize unAstHook : Cell (Value → SrcMode → M (Option ((List Syn.Stmt ⊕ Syn.Expr) × Array (Syn.Constant × Value)))) ← mkCell fun _ _ => pure none
 
+def noNulls {α : Type} : M α := do
+  let m := Value.str "source code string cannot contain null bytes"
+  throw (← mkExcF (excT "SyntaxError") #[m] (Dict.ofStrs [("msg", m)]))
+
 /-- Text of source code given as `str` or bytes. -/
 def srcText (v : Value) (fn : String) (file : String := "<string>") : M String := do
   let s ← match v.prim with
     | .str s => pure s
     | _ => decode v
-  if hasChar s '\x00' then
-    let m := Value.str "source code string cannot contain null bytes"
-    throw (← mkExcF (excT "SyntaxError") #[m] (Dict.ofStrs [("msg", m)]))
+  if hasChar s '\x00' then noNulls
   if hasSurr s then discard <| encodeS s "utf-8" "strict"
   return if s.startsWith "\uFEFF" then (s.drop 1).toString else s
 where
@@ -190,8 +196,45 @@ def inString (b : ByteArray) (start i : Nat) : Option Nat := Id.run do
     k := k + 1
   return q.map (·.1)
 
+/-- Is it a byte of a name? -/
+def ofName (x : UInt8) : Bool := x ≥ 0x80 || x == 95 || (48 ≤ x && x ≤ 57) || (65 ≤ x && x ≤ 90) || (97 ≤ x && x ≤ 122)
+
+/-- The source with a `?` for each byte outside of ASCII in its comments: CPython does not look at them when it has the bytes in memory, as for a module that is imported. -/
+def plainComments (b : ByteArray) : ByteArray := Id.run do
+  let mut b := b
+  let mut i := 0
+  while i < b.size do
+    let c := b[i]!
+    if c == 35 then
+      while i < b.size && b[i]! != 10 do
+        if b[i]! ≥ 0x80 then b := b.set! i 63
+        i := i + 1
+    else if c == 34 || c == 39 then
+      let long := i + 2 < b.size && b[i + 1]! == c && b[i + 2]! == c
+      i := i + (if long then 3 else 1)
+      while i < b.size do
+        if b[i]! == 92 then i := i + 2
+        else if long then
+          if i + 2 < b.size && b[i]! == c && b[i + 1]! == c && b[i + 2]! == c then i := i + 3; break
+          i := i + 1
+        else
+          i := i + 1
+          if b[i - 1]! == c || b[i - 1]! == 10 then break
+    else i := i + 1
+  return b
+
+/-- Does it end within a character? -/
+def cut (b : ByteArray) : Bool := Id.run do
+  for k in [1:4] do
+    if k > b.size then return false
+    let x := b[b.size - k]!
+    if x < 0x80 then return false
+    if x ≥ 0xC0 then return k < (if x < 0xE0 then 2 else if x < 0xF0 then 3 else 4)
+  return false
+
 /-- Text of source code given as bytes, in memory or read from a file. -/
 def decodeSource (b : ByteArray) (file : String) (inMem : Bool) : M String := do
+  if inMem then if (findBytes b ⟨#[0]⟩ 0).isSome then noNulls
   let bom := b.size ≥ 3 && b[0]! == 0xEF && b[1]! == 0xBB && b[2]! == 0xBF
   let b := if bom then b.extract 3 b.size else b
   let ck := cookie? b
@@ -206,6 +249,8 @@ def decodeSource (b : ByteArray) (file : String) (inMem : Bool) : M String := do
     Syn.raiseAt "source code cannot contain null bytes" (line, 0, line, 0) (.str text) file
   match ck.getD "utf-8" with
   | "utf-8" =>
+    if let some s := utf8? b then return s
+    let b := if inMem then plainComments b else b
     if let some s := utf8? b then return s
     -- the first byte that cannot be decoded, its line and where that starts
     let mut line := 1
@@ -226,9 +271,25 @@ def decodeSource (b : ByteArray) (file : String) (inMem : Bool) : M String := do
     let text ← decodeB (b.extract start stop) "utf-8" "replace"
     -- in a string, the error is that of its contents
     let from_ := inString b start i
-    let col := (← decodeB (b.extract start (from_.getD i)) "utf-8" "strict").length
-    let why ← try discard <| decodeB (b.extract ((from_.map (· + 1)).getD start) stop) "utf-8" "strict"; pure "" catch e => strV e
-    Syn.raiseAt s!"(unicode error) {why}" (line, (col : Int) + 1, line, ((← decodeB (b.extract start i) "utf-8" "strict").length : Int) + 2) (.str (text ++ "\n")) file
+    -- the prefix of a string, or the name that the byte is part of
+    let mut first := from_.getD i
+    while first > start && ofName b[first - 1]! do first := first - 1
+    let col := (← decodeB (b.extract start (if from_.isNone then i else first)) "utf-8" "strict").length
+    -- where that string or that name ends
+    let close := Id.run do
+      let mut k := (from_.map (· + 1)).getD first
+      match from_ with
+      | none => while k < stop && ofName b[k]! do k := k + 1
+      | some q => while k < stop && b[k]! != b[q]! do k := k + (if b[k]! == 92 then 2 else 1)
+      return min k stop
+    let why ← try discard <| decodeB (b.extract ((from_.map (· + 1)).getD first) close) "utf-8" "strict"; pure "" catch e => strV e
+    -- CPython counts the bytes up to the end of the string in the text where the wrong ones were replaced; it gives no end outside of strings
+    let last : Int := match from_ with
+      | none => -1
+      | some _ =>
+        let whole := text.toUTF8.extract 0 (close + 1 - start)
+        whole.data.foldl (fun n x => if x &&& 0xC0 == 0x80 then n else n + 1) 0 + (if cut whole then 0 else 1)
+    Syn.raiseAt s!"(unicode error) {why}" (line, (col : Int) + 1, line, last) (.str (text ++ "\n")) file
   | enc =>
     if bom then fail s!"encoding problem: {enc} with BOM"
     try decodeB b enc "strict" catch e =>

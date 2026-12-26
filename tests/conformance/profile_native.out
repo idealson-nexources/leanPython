@@ -1,0 +1,9 @@
+closed
+[('c_call', 'close', 'close', 'C'), ('c_return', 'close', 'close', 'C'), ('c_call', 'close', 'print', 'module'), ('c_return', 'close', 'print', 'module'), ('c_call', '<module>', 'setprofile', 'module')]
+closed
+[('c_call', 'close', 'close', 'D'), ('c_return', 'close', 'close', 'D'), ('c_call', '<module>', 'setprofile', 'module')]
+closed
+closed
+[('c_call', 'close', 'close', 'C'), ('c_return', 'close', 'close', 'C'), ('c_call', 'close', 'print', 'module'), ('c_return', 'close', 'print', 'module'), ('c_call', 'close', 'close', 'C'), ('c_return', 'close', 'close', 'C'), ('c_call', 'close', 'print', 'module'), ('c_return', 'close', 'print', 'module'), ('c_call', '<module>', 'setprofile', 'module')]
+[('c_call', '<module>', 'append', 'list'), ('c_return', '<module>', 'append', 'list'), ('c_call', '<module>', 'upper', 'str'), ('c_return', '<module>', 'upper', 'str'), ('c_call', '<module>', 'get', 'dict'), ('c_return', '<module>', 'get', 'dict'), ('c_call', '<module>', 'upper', 'str'), ('c_return', '<module>', 'upper', 'str'), ('c_call', '<module>', 'append', 'list'), ('c_return', '<module>', 'append', 'list'), ('c_call', '<module>', 'len', 'module'), ('c_return', '<module>', 'len', 'module'), ('c_call', '<module>', 'fromkeys', 'type'), ('c_return', '<module>', 'fromkeys', 'type'), ('c_call', '<module>', 'setprofile', 'module')]
+[('c_call', '<module>', 'pop', 'list'), ('c_exception', '<module>', 'pop', 'list'), ('c_call', '<module>', 'setprofile', 'module')]

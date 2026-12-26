@@ -1,0 +1,70 @@
+== expr
+got True
+del x False
+resurrected 1 True True
+fin
+w dead
+dead x
+ctx del x
+after True True []
+== local
+got True
+del x False
+resurrected 1 True True
+fin
+w dead
+dead x
+ctx del x
+after True True []
+== dele
+got True
+del x False
+resurrected 1 True True
+fin
+w dead
+dead x
+ctx del x
+after True True []
+== inlist
+got True
+del x False
+resurrected 1 True True
+fin
+w dead
+dead x
+ctx del x
+after True True []
+== attr
+got True
+del x False
+del y False
+dead y
+ctx del y
+resurrected 1 True True
+fin
+w dead
+dead x
+ctx del x
+after True True []
+== gen
+got True
+del x False
+resurrected 1 True True
+fin
+w dead
+dead x
+ctx del x
+after True True []
+== meta
+got True
+del x False
+resurrected 1 True True
+fin
+w dead
+ctx del x
+after True True []
+in del True True
+1 True
+None
+T True
+cb

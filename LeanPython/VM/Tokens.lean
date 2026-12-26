@@ -548,7 +548,7 @@ partial def string (i j : Nat) : L Unit := do
     if pre.contains 'b' then
       if t.utf8ByteSize != t.length then fail "bytes can only contain ASCII literal characters" p
       push (.bytes ⟨((← cook t raw true p base).foldl (fun (a : Array UInt8) c => a.push c.toNat.toUInt8) #[])⟩) p
-    else push (.str (← cook t raw false p base) (pre == "u")) p
+    else push (.str (← cook t raw false p base) (pre == "u" && (← byte i) == 'u')) p
     modify ({ · with i := e })
 
 /-- One token at the current position, blanks already skipped. -/

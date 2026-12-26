@@ -50,6 +50,9 @@ def initSeqs : BaseIO Unit := do
     | _ => listExtend r.ref v
   let extend (l v : Value) : M Unit := do
     let .list r := l.prim | return
+    if match v with | .obj _ _ (.list q) => q.addr == r.addr | _ => false then
+      let xs ← fastArr v
+      return ← (r.ref (Array Value)).modify (· ++ xs)
     listExtend r v
   regS listT "append" "object, /" fun l a => do
     listPush (← lref l).ref a[0]!
@@ -292,7 +295,7 @@ def initDicts : BaseIO Unit := do
     let r ← dref d
     match prevEntry (← rdDict r) 0 with
     | some (i, e) =>
-      modDict r fun d => d.eraseAt (d.entries.size - 1 - i)
+      modDict r fun d => d.dropLast (d.entries.size - 1 - i)
       odLost r e.k
       return .tuple #[e.k, e.v]
     | none => keyError (.str "popitem(): dictionary is empty")
@@ -596,7 +599,10 @@ def initText : BaseIO Unit := do
       Gc.hold m
       wrapAs cls strT (.str s)
     | none => typeError s!"decoding to str: need a bytes-like object, {← typeName v} found"
-  regS strT "__mod__" "value, /" fun v a => return .str (← percent (← selfS #[v.prim]) a[0]! false)
+  regS strT "__mod__" "value, /" fun v a => do
+    let s ← selfS #[v.prim]
+    let r ← percent s a[0]! false
+    return asGiven v s r true
   regS strT "__rmod__" "value, /" fun v a => do match a[0]!.prim with | .str s => return .str (← percent s v false) | _ => return .notImpl
   regS bytearrayT "__mod__" "value, /" fun v a => return .bytearray (← mkU (unLatin1 (← percent (latin1 (← selfB #[v.prim])) a[0]! true)))
   regS bytearrayT "__rmod__" "value, /" fun v a => do match a[0]!.prim with

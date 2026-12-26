@@ -173,14 +173,15 @@ are freed too early or never; the collector too changes counts and headers for a
 back in C, right around the call (`outPrim`), and a function that C calls takes it before all else (`withTurn`). -/
 
 /-- Counters and conditions of the turns, in memory of C. Operations: 0 make, 1 take the turn: 1, or 0 if this thread has it already, 2 give it, 3 give it to a
-thread that waits, then take it back, 4 give it, wait for the release of a lock or `ns` nanoseconds, take it back, 5 a lock was released, 6 was the
+thread that waits, then take it back, 4 give it, wait for the release of the lock named by 13 or `ns` nanoseconds, take it back, 5 the lock `ns` was released: the
+thread that waits for it since the longest time is woken, and no other, which would only ask for the turn; 6 was the
 turn asked for?, 7 set the share of a thread to `ns`: one that has waited so long while no other got the turn asks for it, by the attention flag,
 8 wait until a thread that was just made says its number by 9, and return it, 10 take the turn unless this takes `ns` nanoseconds: was it taken?,
 11 give the turn, for a thread that ends or may do so: first it hands its pages of the heap over, for the collector may read them while it has no turn, and
 takes out of its `pthread` keys the heap that is gone: mimalloc leaves it there, and would read it again when the thread ends, though another may have that memory,
-12 this thread is the one that has the turn: the modules may have been initialized by another.
+12 this thread is the one that has the turn: the modules may have been initialized by another, 13 the next wait is for the lock `ns`.
 A thread that takes the turn for the first time, or again after 11, also makes ready what the runtime and the allocator keep for each thread. -/
-@[extern c inline "({\n%:ifdef __APPLE__\n%:define LP_MONO 6\n%:define LP_KEY unsigned long\n%:define LP_KEYS 767\n%:define LP_CLOCK(a)\n%:define LP_WAIT(c, m, t, ns) ({ extern int pthread_cond_timedwait_relative_np(void*, void*, const void*); int64_t w_[2] = {(ns) / 1000000000, (ns) % 1000000000}; (void)(t); pthread_cond_timedwait_relative_np(c, m, w_); })\n%:else\n%:define LP_MONO 1\n%:define LP_KEY unsigned\n%:define LP_KEYS 1023\n%:define LP_CLOCK(a) ({ extern int pthread_condattr_setclock(void*, int); pthread_condattr_setclock(a, 1); })\n%:define LP_WAIT(c, m, t, ns) pthread_cond_timedwait(c, m, t)\n%:endif\n static struct { size_t m[8], c[4][8]; int held; size_t owner, waiting, switches, locks, begun; int64_t share; int asked; } g_; extern unsigned long pthread_self(void); extern uint32_t leanpython_sig_state(uint32_t, size_t); \
+@[extern c inline "({\n%:ifdef __APPLE__\n%:define LP_MONO 6\n%:define LP_KEY unsigned long\n%:define LP_KEYS 767\n%:define LP_CLOCK(a)\n%:define LP_WAIT(c, m, t, ns) ({ extern int pthread_cond_timedwait_relative_np(void*, void*, const void*); int64_t w_[2] = {(ns) / 1000000000, (ns) % 1000000000}; (void)(t); pthread_cond_timedwait_relative_np(c, m, w_); })\n%:else\n%:define LP_MONO 1\n%:define LP_KEY unsigned\n%:define LP_KEYS 1023\n%:define LP_CLOCK(a) ({ extern int pthread_condattr_setclock(void*, int); pthread_condattr_setclock(a, 1); })\n%:define LP_WAIT(c, m, t, ns) pthread_cond_timedwait(c, m, t)\n%:endif\n static struct { size_t m[8], c[4][8]; int held; size_t owner, waiting, switches, begun; int64_t share; int asked; } g_; struct W_ { struct W_* next; size_t key, on, c[8]; }; static struct W_* list_; static __thread size_t key_; extern int pthread_cond_destroy(void*); extern unsigned long pthread_self(void); extern uint32_t leanpython_sig_state(uint32_t, size_t); \
   extern int pthread_mutex_init(void*, void*); extern int pthread_mutex_lock(void*); extern int pthread_mutex_unlock(void*); \
   extern int pthread_condattr_init(void*); extern int pthread_cond_init(void*, void*); \
   extern int pthread_cond_wait(void*, void*); extern int pthread_cond_timedwait(void*, void*, void*); extern int pthread_cond_signal(void*); \
@@ -191,21 +192,24 @@ A thread that takes the turn for the first time, or again after 11, also makes r
   if (op_ == 11) { static LP_KEY key_; void* heap_ = mi_theap_get_default(); lp_keep_aside(4); lean_finalize_thread(); mi_thread_done(); lp_keep_aside(5); \
     if (pthread_getspecific(key_) != heap_) for (key_ = LP_KEYS; key_ && pthread_getspecific(key_) != heap_; key_--) ; \
     if (pthread_getspecific(key_) == heap_) pthread_setspecific(key_, 0); ready_ = 0; op_ = 2; } \
-  if (op_ == 0) { size_t a_[8]; pthread_mutex_init(g_.m, 0); pthread_condattr_init(a_); LP_CLOCK(a_); \
-    for (int i_ = 0; i_ < 4; i_++) pthread_cond_init(g_.c[i_], a_); ready_ = g_.held = 1; g_.owner = pthread_self(); g_.waiting = 0; g_.locks = 0; g_.begun = 0; g_.asked = 0; if (!g_.share) g_.share = 5000000; } \
+  if (op_ == 0) { size_t a_[8]; pthread_mutex_init(g_.m, 0); __atomic_store_n(&list_, (struct W_*)0, __ATOMIC_RELAXED); pthread_condattr_init(a_); LP_CLOCK(a_); \
+    for (int i_ = 0; i_ < 4; i_++) pthread_cond_init(g_.c[i_], a_); ready_ = g_.held = 1; g_.owner = pthread_self(); g_.waiting = 0; g_.begun = 0; g_.asked = 0; if (!g_.share) g_.share = 5000000; } \
   else if (op_ == 12) { ready_ = g_.held = 1; g_.owner = pthread_self(); } \
   else if (op_ == 7) __atomic_store_n(&g_.share, ns_, __ATOMIC_RELAXED); \
   else if (op_ == 6) r_ = __atomic_load_n(&g_.asked, __ATOMIC_RELAXED); \
-  else if (op_ == 5 && !__atomic_load_n(&g_.locks, __ATOMIC_RELAXED)) ; \
+  else if (op_ == 13) key_ = #2; \
+  else if (op_ == 5 && !__atomic_load_n(&list_, __ATOMIC_RELAXED)) ; \
   else { pthread_mutex_lock(g_.m); \
-    if (op_ == 5) pthread_cond_broadcast(g_.c[2]); \
+    if (op_ == 5) for (struct W_** p_ = &list_; *p_; p_ = &(*p_)->next) if ((*p_)->key == #2) { struct W_* w_ = *p_; __atomic_store_n(p_, w_->next, __ATOMIC_RELAXED); w_->on = 0; pthread_cond_signal(w_->c); break; } \
     if (op_ == 8) { while (!g_.begun) pthread_cond_wait(g_.c[3], g_.m); r_ = g_.begun; g_.begun = 0; } \
     if (op_ == 9) { g_.begun = (size_t)ns_; pthread_cond_signal(g_.c[3]); } \
     if (op_ == 2 || op_ == 3 || op_ == 4) { g_.held = 0; g_.owner = 0; pthread_cond_signal(g_.c[0]); } \
     if (op_ == 3) { size_t n_ = g_.switches; while (g_.switches == n_ && g_.waiting > 0) pthread_cond_wait(g_.c[1], g_.m); } \
-    if (op_ == 4) { g_.locks++; if (ns_ < 0) pthread_cond_wait(g_.c[2], g_.m); \
+    if (op_ == 4) { struct W_ w_ = {0, key_, 1, {0}}, **p_ = &list_; size_t a_[8]; pthread_condattr_init(a_); LP_CLOCK(a_); pthread_cond_init(w_.c, a_); \
+      while (*p_) p_ = &(*p_)->next; __atomic_store_n(p_, &w_, __ATOMIC_RELAXED); if (ns_ < 0) pthread_cond_wait(w_.c, g_.m); \
       else { int64_t t_[2]; clock_gettime(LP_MONO, t_); t_[1] += ns_ % 1000000000; t_[0] += ns_ / 1000000000 + t_[1] / 1000000000; t_[1] %= 1000000000; \
-        LP_WAIT(g_.c[2], g_.m, t_, ns_); } g_.locks--; } \
+        LP_WAIT(w_.c, g_.m, t_, ns_); } \
+      if (w_.on) { for (p_ = &list_; *p_ != &w_; p_ = &(*p_)->next) ; __atomic_store_n(p_, w_.next, __ATOMIC_RELAXED); } pthread_cond_destroy(w_.c); } \
     if (op_ == 3 || op_ == 4 || (op_ == 1 || op_ == 10) && !(g_.held && g_.owner == pthread_self())) { r_ = 1; int64_t t_[2], end_ = 0; if (op_ == 10) { clock_gettime(LP_MONO, t_); end_ = t_[0] * 1000000000 + t_[1] + ns_; } \
       g_.waiting++; while (g_.held) { size_t n_ = g_.switches; int64_t s_ = __atomic_load_n(&g_.share, __ATOMIC_RELAXED); clock_gettime(LP_MONO, t_); \
         if (end_ && t_[0] * 1000000000 + t_[1] >= end_) { r_ = 0; break; } \
