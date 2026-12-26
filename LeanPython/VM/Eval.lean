@@ -2440,6 +2440,8 @@ partial def intrinsic (op : Intr) (a : Array Value) : M Value := do
     let e ← curExc.get
     return .tuple #[typeOf e, e, ← excTb e]
   | .display => do
+    -- what the statement released ends before its value is shown: `open(name).read()` at the prompt
+    if ← attending then runPending; attendOf x
     let some sys := (← rdDict sysModules).getStr? "sys" | return .none
     match ← tryAttr sys "displayhook" with
     | some f => discard <| call f #[x]; return .none
