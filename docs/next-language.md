@@ -160,19 +160,22 @@ here:    True True True True
 
 A class that nobody may call (`_thread.lock`, `_csv.reader`, `_ssl.SSLSession`…) has a `__new__` of its own here, which refuses: `inspect.signature(cls)` raises `ValueError` where CPython answers `()`. A dozen classes with a finalizer have `__del__`; about seven have a `__reduce__` that refuses. The text and the signature of what a class has here by itself are those of the base in CPython (`docIn`, `Objects.lean`). Seen by programs that read `vars(cls)` (`inspect.classify_class_attrs`, `pydoc`). What CPython has and the class does not need here is given to it in `Lib/Vars.lean` (methods filled by a slot, kinds of descriptors, no `__module__` for static types; `tests/conformance/class_dicts.py`).
 
-### 3.7 `gc.get_referents` in the order of CPython
+### 3.7 `gc.get_referents`: what is not known here
 
 ```python
-import gc, collections, functools
-print(gc.get_referents([4, 5, 6]), gc.get_referents({"a": 1, "b": 2}), gc.get_referents(collections.deque([1, 2]))[1:], gc.get_referents(functools.partial(len, 1))[1:])
+import gc
+class A: pass
+a = A(); a.x = 1; a.__dict__
+def g(): yield
+print(gc.get_referents(a)[0], [type(x).__name__ for x in gc.get_referents(g())])
 ```
 
 ```text
-CPython: [6, 5, 4] [1, 2] [1, 2] [<built-in function len>, (1,), {}]
-here:    [4, 5, 6] ['a', 1, 'b', 2] [] []
+CPython: {'x': 1} ['str', 'str', 'function', 'code']
+here:    1 ['str', 'str', 'code']
 ```
 
-What `tp_traverse` visits, type by type: lists and tuples from their end, no keys for a dict of texts, the attributes before the class; functions, generators, exceptions, bound methods and `property` differ too. Found with `dill` (`test_detect.py::test_parent` takes the first integer of a list).
+It follows `tp_traverse` (`visits`, `Lib/Sysmods.lean`; `tests/conformance/gc_referents.py`), but for the `__dict__` of an instance once it was asked for, the function of a generator, and the types that `visits` does not name (`itertools`, `lru_cache`, `io`…), which show what the collector finds here, in its order. `gc.get_referrers` says which object holds the value here: a function for its defaults, where CPython names the tuple.
 
 ### 3.8 Texts of errors
 
@@ -263,25 +266,6 @@ here:    ^^^^^^^^^^^^^^^^^^^^
 ```
 
 When `__bool__` raises, a traceback marks the statement and not the name. The names of variables have no position in the tree (`E.loc`, `Code.lean`), and `evalCond` sets none: that would cost something in every loop. `f_lasti` is then the first instruction of the line that may run code. Outside of tracing, it is the call itself where CPython has moved to the last cache entry of `CALL`, once the function that runs is one of Python. Before it runs, a generator is at its `RESUME`, in CPython at its `RETURN_GENERATOR`.
-
-```python
-import sys, traceback
-class A:
-    def __eq__(self, x): raise ValueError
-def f(x):
-    match x:
-        case 1:
-            pass
-try: f(A())
-except ValueError: print(traceback.extract_tb(sys.exc_info()[2])[1].line)
-```
-
-```text
-CPython: case 1:
-here:    match x:
-```
-
-The line of a warning or an error of the comparison is that of `match`: `P.val` has no position (`matchP`, `Eval.lean`).
 
 ### 3.13 `sys.exit` while a sub-interpreter starts
 

@@ -141,14 +141,14 @@ partial def putT (w : W) : T → Put
   | .drop => do w.byte 6
   | .at_ p t => do w.byte 7; putPos w p; putT w t
 partial def putP (w : W) : P → Put
-  | .val e => do w.byte 0; putE w e
-  | .cls c pos names pats => do w.byte 1; putE w c; (putArray putP) w pos; (putArray putStr) w names; (putArray putP) w pats
+  | .val p e => do w.byte 0; putPos w p; putE w e
+  | .cls p c pos names pats => do w.byte 1; putPos w p; putE w c; (putArray putP) w pos; (putArray putStr) w names; (putArray putP) w pats
   | .wild => do w.byte 2
   | .cap t p => do w.byte 3; putT w t; (putOption putP) w p
   | .or ps => do w.byte 4; (putArray putP) w ps
-  | .seq ps => do w.byte 5; (putArray putP) w ps
+  | .seq p ps => do w.byte 5; putPos w p; (putArray putP) w ps
   | .star t => do w.byte 6; (putOption putT) w t
-  | .map keys pats rest => do w.byte 7; (putArray putE) w keys; (putArray putP) w pats; (putOption putT) w rest
+  | .map p keys pats rest => do w.byte 7; putPos w p; (putArray putE) w keys; (putArray putP) w pats; (putOption putT) w rest
 partial def putS (w : W) : S → Put
   | .expr e => do w.byte 0; putE w e
   | .assign ts e => do w.byte 1; (putArray putT) w ts; putE w e
@@ -377,14 +377,14 @@ partial def getT (r : R) : BaseIO T := do
   | _ => return default
 partial def getP (r : R) : BaseIO P := do
   match ← r.byte with
-  | 0 => return .val (← getE r)
-  | 1 => return .cls (← getE r) (← (getArray getP) r) (← (getArray getStr) r) (← (getArray getP) r)
+  | 0 => return .val (← getPos r) (← getE r)
+  | 1 => return .cls (← getPos r) (← getE r) (← (getArray getP) r) (← (getArray getStr) r) (← (getArray getP) r)
   | 2 => return .wild
   | 3 => return .cap (← getT r) (← (getOption getP) r)
   | 4 => return .or (← (getArray getP) r)
-  | 5 => return .seq (← (getArray getP) r)
+  | 5 => return .seq (← getPos r) (← (getArray getP) r)
   | 6 => return .star (← (getOption getT) r)
-  | 7 => return .map (← (getArray getE) r) (← (getArray getP) r) (← (getOption getT) r)
+  | 7 => return .map (← getPos r) (← (getArray getE) r) (← (getArray getP) r) (← (getOption getT) r)
   | _ => return default
 partial def getS (r : R) : BaseIO S := do
   match ← r.byte with

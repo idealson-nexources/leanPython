@@ -269,7 +269,7 @@ def floatOp (op : BinOp) (a b : Float) : M (Option Value) := do
   | .mult => r (a * b)
   | .div => if b == 0 then zeroDiv "float division by zero" else r (a / b)
   | .floorDiv => if b == 0 then zeroDiv "float floor division by zero" else r (ffloorDiv a b)
-  | .mod => if b == 0 then zeroDiv "float modulo by zero" else r (fmodPy a b)
+  | .mod => if b == 0 then zeroDiv "float modulo" else r (fmodPy a b)
   | .pow =>
     let odd := b.abs.isFinite && fmodC b.abs 2 == 1
     if b == 0 then r 1
@@ -2160,7 +2160,7 @@ def needIdx (v : @& Value) (what : String) : M Int := do
       return n
     | none =>
       let t ← typeName v
-      typeError (what ++ " indices must be integers" ++ (if what == "string" then s!", not '{t}'" else if what == "range" then s!", not {t}" else s!" or slices, not {t}"))
+      typeError (what ++ " indices must be integers" ++ (if what == "string" then s!", not '{t}'" else s!" or slices, not {t}"))
 
 /-- `cls[item]` for classes without `__class_getitem__`. -/
 initialize aliasHook : Cell (Value → Value → M Value) ← mkCell fun a _ => pure a

@@ -1,0 +1,49 @@
+tuple
+def g(*args: *b): pass -> ValueError not enough values to unpack (expected 1, got 0)
+tuple
+def g(*args: *b): pass -> {'args': 1}
+tuple
+def g(*args: *b): pass -> ValueError too many values to unpack (expected 1)
+list
+def g(*args: *b): pass -> ValueError not enough values to unpack (expected 1, got 0)
+list
+def g(*args: *b): pass -> {'args': 3}
+str
+def g(*args: *b): pass -> {'args': 'x'}
+str
+def g(*args: *b): pass -> ValueError too many values to unpack (expected 1)
+int
+def g(*args: *b): pass -> TypeError cannot unpack non-iterable int object
+NoneType
+def g(*args: *b): pass -> TypeError cannot unpack non-iterable NoneType object
+dict
+def g(*args: *b): pass -> {'args': 4}
+list_iterator
+def g(*args: *b): pass -> {'args': 7}
+list_iterator
+def g(*args: *b): pass -> ValueError not enough values to unpack (expected 1, got 0)
+range
+def g(*args: *b): pass -> {'args': 0}
+range
+def g(*args: *b): pass -> ValueError too many values to unpack (expected 1)
+generator
+start
+closed
+def g(*args: *b): pass -> ValueError not enough values to unpack (expected 1, got 0)
+generator
+start
+closed
+def g(*args: *b): pass -> {'args': 0}
+generator
+start
+def g(*args: *b): pass -> ValueError too many values to unpack (expected 1)
+Raises
+iter
+next
+def g(*args: *b): pass -> KeyError 1
+closed
+def g(a: int, *args: *b, c: str = 1) -> 5: pass -> {'a': <class 'int'>, 'args': 'z', 'c': <class 'str'>, 'return': 5}
+async def g(*args: *b): pass -> ValueError too many values to unpack (expected 1)
+def g(*args: *b): pass -> {'args': '*b'}
+def g[*Ts](*args: *Ts): pass -> {'args': typing.Unpack[Ts]}
+def g(a: int,

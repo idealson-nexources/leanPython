@@ -157,6 +157,8 @@ initialize do
   bin boolT [.bitOr, .bitXor, .bitAnd] isInt
   for (t, ok) in [(intT, isInt), (floatT, isReal)] do
     let dm (a b : Value) : M Value := do
+      let zero := match b with | .float x => x == 0 | .int n => n == 0 | .bool x => !x | _ => false
+      if zero then if isCls t floatT then zeroDiv "float divmod()"
       match ← primOp .floorDiv a b, ← primOp .mod a b with
       | some q, some r => return .tuple #[q, r]
       | _, _ => return .notImpl

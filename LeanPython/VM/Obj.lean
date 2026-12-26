@@ -2348,10 +2348,11 @@ def customMro (c mcls : Value) : M (Option (Array Value)) := do
   let f ← match ← lookupMro mcls "mro" with
     | some (.bi ..) | none => return none
     | some f => pure f
-  let l ← match (← call (← bind f c mcls) #[]).prim with
+  let l ← match ← call (← bind f c mcls) #[] with
     | .list l => rdList l
     | .tuple l => pure l
-    | _ => typeError "mro() returned a non-iterable"
+    | v => match ← call tupleT #[v] with | .tuple l => pure l | _ => typeError "mro() returned a non-iterable"
+  if l.isEmpty then typeError "type MRO must not be empty"
   let lay ← layoutOf c
   for k in l do
     let .cls _ := k | typeError s!"mro() returned a non-class ('{← typeName k}')"
