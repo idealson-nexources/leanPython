@@ -1738,8 +1738,6 @@ as long as it is the one of the library. -/
   let some f := (← rdDict d).getStr? name | return none
   if let .func r := f then if (← (r.ref FuncData).get).globals.raw == d.raw then return none
   return some f
-/-- `repr` of modules. -/
-initialize modReprHook : Cell Value ← mkCell .none
 
 def withReprGuard (v : Value) (rec_ : String) (x : M String) : M String := do
   match v.handle? with

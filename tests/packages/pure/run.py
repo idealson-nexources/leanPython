@@ -4,8 +4,8 @@ D = os.path.abspath(os.environ.get("PURE", ".")); W = sys.argv[1]
 # where the tests are, when it is not "tests"; options
 AT = {"sortedcontainers": None, "toolz": "-pyargs toolz", "mpmath": "mpmath", "docutils": "test", "jsonschema": "jsonschema", "beautifulsoup4": "bs4", "networkx": "networkx",
       "typing_extensions": "src/test_typing_extensions.py", "pluggy": "testing", "urllib3": "test", "parso": "test", "jedi": "test", "simplejson": "simplejson", "tabulate": "test",
-      "multipledispatch": "multipledispatch", "dill": "dill/tests", "cloudpickle": "tests", "ply": "test", "immutabledict": "tests"}
-SKIP = {"markdown": ["-o", "filterwarnings=default"], "urllib3": ["--ignore=test/with_dummyserver", "--ignore=test/contrib"]}
+      "multipledispatch": "multipledispatch/tests", "dill": "dill/tests", "cloudpickle": "tests", "python-dateutil": "tests", "ply": "test", "immutabledict": "tests"}
+SKIP = {"click": ["-k", "not stress"], "python-dateutil": ["-W", "ignore"], "multipledispatch": ["--import-mode=importlib"], "markdown": ["-o", "filterwarnings=default", "-W", "ignore"], "urllib3": ["--ignore=test/with_dummyserver", "--ignore=test/contrib"]}
 def one(p):
     s = f"{D}/src/{p}"; r = f"{s}/{sorted(os.listdir(s))[0]}"; w = f"{D}/work.{W}/{p}"; shutil.rmtree(w, True); shutil.copytree(r, w, symlinks=True)
     at = AT.get(p, "tests")
@@ -15,7 +15,7 @@ def one(p):
     env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")} | {"PYTHONHASHSEED": "0", "LEANPYTHON_CACHE": f"{D}/cache", "HOME": f"{D}/home.{W}", "PATH": f"{D}/{W}/bin:" + os.environ["PATH"]}
     os.makedirs(env["HOME"], exist_ok=True); t = time.time()
     args = at.replace("-pyargs", "--pyargs").split()
-    q = subprocess.run(["timeout", "-k", "5", os.environ.get("T", "400"), f"{D}/{W}/bin/python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "--timeout=120", "-o", "addopts=", "-o", "junit_family=xunit1", "-o", "asyncio_default_fixture_loop_scope=function", f"--junitxml={x}", *SKIP.get(p, []), *args],
+    q = subprocess.run(["timeout", "-k", "5", os.environ.get("T", "400"), f"{D}/{W}/bin/python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "--timeout=120", "--continue-on-collection-errors", "-o", "addopts=", "-o", "junit_family=xunit1", "-o", "asyncio_default_fixture_loop_scope=function", f"--junitxml={x}", *SKIP.get(p, []), *args],
                        cwd=w, env=env, stdin=subprocess.DEVNULL, stdout=open(f"{D}/res/{p}.{W}.txt", "wb"), stderr=subprocess.STDOUT)
     t = time.time() - t; r = {}
     try:

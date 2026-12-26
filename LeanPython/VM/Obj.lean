@@ -403,8 +403,8 @@ def isSubclassRaw (a b : Value) : BaseIO Bool := do
     inMro x y
   | _, _ => return false
 
-/-- The constructor and the initializer of `BaseException`. -/
-initialize excFns : Cell (Fn × Fn) ← mkCell (default, default)
+/-- The initializer of `BaseException`. -/
+initialize excInit : Cell Fn ← mkCell default
 
 def isExc (v : Value) (name : String) : BaseIO Bool := isSubclassRaw (typeOf v) (excT name)
 
@@ -517,6 +517,7 @@ partial def pyNew (c : Value) : BaseIO Bool := do
   if cd.builtin then return false
   for k in cd.mro do
     let .cls kr := k | continue
+    if (← rdCls kr).hadNew then return true
     match (← rdDict (← rdCls kr).ns).getStr? "__new__" with
     | none => continue
     | some (.bi ..) => if (← rdCls kr).builtin then return false else if kr.addr == r.addr then break else return ← pyNew k
@@ -1202,6 +1203,11 @@ where
     modCls r f
     for u in ← subsOf r do go f u
 
+/-- `hadNew`, for a class and those made from it. -/
+partial def keepNew (r : U) : BaseIO Unit := do
+  modCls r ({ · with hadNew := true })
+  for u in ← subsOf r do keepNew u
+
 /-- Thread that has the turn, 0 when it was given. -/
 initialize Ffi.holder : Cell Nat ← mkCell 0
 /-- What a cell common to all holds for each thread, by the thread: what is put there and taken out again around something that may give the turn
@@ -1281,6 +1287,7 @@ def clsSetattr (r : U) (name : Nm) (x : Value) : M Unit := do
   let was := match ← askStr cd.ns name with | .unbound => none | v => some v
   if cd.builtin && !cd.native then
     if !(← patched.get).any fun (c, n, _) => c.addr == r.addr && n.s == name.s then patched.modify (·.push (r, name, was.getD .unbound))
+  if name.s == "__new__" && !cd.builtin && (x matches .unbound | .bi ..) && !((was.getD .unbound) matches .unbound | .bi ..) then keepNew r
   if x matches .unbound then
     if was.isNone then notThere v name
     discard <| dropStr cd.ns name
@@ -2279,7 +2286,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     if bd.final then typeError s!"type '{← if bd.native then pure bd.fullName else qname bd}' is not an acceptable base type"
     if (bases.extract 0 i).any (isCls b ·) then typeError s!"duplicate base class {bd.name}"
     mros := mros ++ [bd.mro.toList]
-    cd := { cd with mixed := cd.mixed || bd.mixed, ownEq := cd.ownEq || bd.ownEq, hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasSetattr := cd.hasSetattr || bd.hasSetattr
+    cd := { cd with mixed := cd.mixed || bd.mixed, hadNew := cd.hadNew || bd.hadNew, ownEq := cd.ownEq || bd.ownEq, hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasSetattr := cd.hasSetattr || bd.hasSetattr
                     seqMap := (if cd.seqMap == 0 then bd.seqMap else cd.seqMap), hasDel := cd.hasDel || bd.hasDel, hasDict := cd.hasDict || bd.hasDict, hasWeak := cd.hasWeak || bd.hasWeak }
     if layout matches .unbound then
       layout := bd.layout
@@ -2466,9 +2473,35 @@ initialize nativeTracked : Cell (Value → BaseIO (Option Bool)) ← mkCell fun 
 /-- The objects that C code gave to the collector. -/
 initialize blocksOfC : Cell (BaseIO (Array Value)) ← mkCell (pure #[])
 /-- `referents`, for `gc.get_referents` and `gc.get_referrers`. -/
-def allReferents (v : Value) : BaseIO (Array Value) := do
+partial def allReferents (v : Value) : BaseIO (Array Value) := do
   let r ← referents v
+  let iter (u : U) : BaseIO (Array Value) := do
+    match ← (u.ref Iter).get with
+    | .done | .str .. | .range .. => return #[]
+    | .arr a _ => return #[.tuple a]
+    | .list l _ | .revList l _ => return #[.list l]
+    | .dict _ d .. => return #[.dict d]
+    | .set s .. => return #[.set s]
+    | .revSeq o .. | .getitem o _ | .held o _ | .coro o => return #[o]
+    | .map f its => return its.push f
+    | .filter f it => return #[f, it]
+    | .zip its _ last => return #[.tuple its, .tuple (← last.get)]
+    | .enum it _ last => return #[it, .tuple (← last.get)]
+    | .call f s => return #[f, s]
+    | .agen g _ v => return #[g, v]
+    | .fn _ s | .via _ s => s.get
   match v with
+  | .iter _ u =>
+    -- the types of `itertools` are made at run time: their objects hold them
+    let c := typeOf v
+    let own ← match c with | .cls r => pure ((← rdCls r).module == "itertools") | _ => pure false
+    return (if own then #[c] else #[]) ++ (← iter u)
+  | .dview _ d => return #[.dict d]
+  | .super c s => return #[s, c, typeOf s]
+  | .obj _ _ (.iter _ u) => return r ++ (← iter u)
+  | .obj _ _ (.prop u) =>
+    let p ← (u.ref PropData).get
+    return r ++ #[p.get, p.set, p.del, p.doc].filter fun x => !(x matches .none)
   | .obj _ _ (.owned g _) => if g.block == 0 then return r else return r ++ (← (← blockRefs.get) g.block)
   | _ => return r
 

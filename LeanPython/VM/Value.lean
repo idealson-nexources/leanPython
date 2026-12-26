@@ -1218,6 +1218,8 @@ structure ClassData where
   inC : Bool := false
   /-- `Py_TPFLAGS_METHOD_DESCRIPTOR` of a type made by C code: `o.f(x)` is `f(o, x)`, no method is bound (`plainMethod`). -/
   methDescr : Bool := false
+  /-- A `__new__` written in Python was taken away: `tp_new` stays the one that looks for it (`pyNew`). -/
+  hadNew : Bool := false
   /-- 1 for sequences and 2 for mappings, as seen by `match`. -/
   seqMap : Nat := 0
   /-- Addresses of the direct subclasses, with the key of their guard. -/
@@ -1369,6 +1371,8 @@ structure NFn where
   one : Option (Value → M Value) := none
   two : Option (Value → Value → M Value) := none
   cdef : USize := 0
+  /-- The `__new__` of an exception that only keeps its arguments. -/
+  keeps : Bool := false
 instance : Inhabited NFn := ⟨{ fn := fun _ _ => pure .none }⟩
 
 -- Accesses made for nearly every name, attribute and variable of a program: they read the structures above
