@@ -222,6 +222,15 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **`5ead612` checked on a Mac** (pull request 8): static objects of extension modules were not found in Mach-O files; `tests/capi/test_guest.py` stopped half-way, on Linux too. 26 tests of 41,922 fail there.
 - **The seed of the hashes may come from `PyConfig`**: `libpython` starts Lean with the interpreter, not when it is loaded. What C may call before works on the memory of C alone, or is kept and done at the start (`tests/early.py`). `test_embed` has no failure left on Linux.
 - **`PyObj_FromPtr(id(text))` gives the text**, and `ValueError` when it is gone, where CPython reads freed memory. In that function alone: other entries of C still take no `id()` of a text.
+- **Odoo's last check, on `b25a4ef`**: Community 4,992 of 4,994 tests with CPython's result, Enterprise 2,928 of 2,930 in 12 groups, no crash; the server takes 3.2 times CPython's time and 510 MB (`docs/odoo.md`). One new difference, `test_shop_floor`, fails by chance with CPython too.
+- **Values end in the order of CPython** (`VM/Release.lean`, in Lean): what a frame, a container, an instance or an exception held is finalized one after the other as there. 6,000 random programs: 4,345 gave another order, none now.
+  It goes by the references that Lean's compiler adds, so `finalizer_order_containers` must be run again with each version of Lean. `tracemalloc` names the right line inside a statement of several lines. Price: 0.5 % more instructions.
+- **Calls and records** (`docs/next-speed.md`): `super().__new__(cls)` 40 % fewer instructions, `not record` 46 %, `json.dumps` 19 %, a weak reference 45 %, the start 8 %; 0.8 % on the 64 programs. Odoo's server gains nothing that can be measured.
+  A table of attributes that keeps the value was tried and not taken: 1.3 % of Odoo's samples, for a risk of reading freed memory.
+- **C API**: the public functions that were missing; a program linked with `libpython3.12.a` finds its installation (`test_embed` with it: 37 failures, 2 now); `compile()` keeps the flags of `__future__` of its caller; the interactive session refuses what CPython's does.
+- **A chain of more than 10,000 exceptions** could be left with a cycle in `__context__` (`tests/conformance/context_chains.py`).
+- **Rare failures looked for on a loaded machine**: 48 files of tests of threads, processes, signals and `asyncio`, 52 times each on `a169d97`: none (`tests/final/results/a169d97/load.txt`).
+  The whole suite on `a169d97`: nothing worse than `b25a4ef`, 20 tests fail here only instead of 25.
 
 ## Decisions that still hold
 
