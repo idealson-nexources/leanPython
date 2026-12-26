@@ -2409,13 +2409,16 @@ def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
 @[export PyLean_noTraverse] def noTraverse (_p _visit _arg : USize) : BaseIO USize := return 0
 @[export PyLean_noClear] def noClear (_p : USize) : BaseIO USize := return 0
 
+/-- The frame that `poolDrop` has just taken out of `pool` and gives back, or 0. While it is set `pool` has no line for this block: a line owns a reference, and the
+block has none left when `claimFrame` runs. Set and cleared around one `decRef`; no other code runs in between when that one is the last. -/
+initialize leaving : Cell USize ← mkCell 0
 /-- The block of a frame goes to the pool of this stack. greenlet keeps the address of the frame where a stack stopped without a reference,
 and releases it as its own when that stack will not run again (its thread is over): the reference was the one of the pool of that stack. -/
 def claimFrame (p : USize) : BaseIO Unit := do
   let now ← stackNo.get
   match (← framePool.get)[p]? with
   | some n =>
-    if n == now then if (← pool.get).any (poolBlock · == p) then return
+    if (← leaving.get) != p then if n == now then if (← pool.get).any (poolBlock · == p) then return
     if let some s := (← pools.get)[n]? then if n != now then if let some i := s.refs.findIdx? (poolBlock · == p) then
       pools.modify (·.insert n { s with refs := s.refs.extract 0 i ++ s.refs.extract (i + 1) s.refs.size })
   | none => pure ()
@@ -2763,7 +2766,13 @@ what it saw of it (see `lookIn`). -/
   -- cut in place: the calls around this one may have thousands there
   let gone ← pool.modifyGet fun a => (a.extract n a.size, a.shrink n)
   if let (from_, _) :: _ ← poolSwept.get then if from_ ≥ n then poolSwept.modify (·.dropWhile (·.1 ≥ n))
-  for q in gone do decRef (poolBlock q)
+  for q in gone do
+    let p := poolBlock q
+    if (← tyOf p) == frameTyP () then
+      leaving.set p
+      decRef p
+      leaving.set 0
+    else decRef p
   lookNow
 
 /-- Release the long lists that only their blocks still hold, or `all` of them. -/
