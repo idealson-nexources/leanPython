@@ -57,7 +57,7 @@ initialize wakeup : Cell Value ← mkCell .none
 def fut (v : Value) : M (Cell Fut) := payload Fut v
 def imported (m n : String) : M Value := do getattr (← importModule m) n
 def isFut (v : Value) : Bool := match v with
-  | .obj c _ _ => c.is futureT || c.is taskT
+  | .obj c _ _ => (isCls c futureT) || (isCls c taskT)
   | _ => false
 def invalid {α : Type} (m : String) : M α := do throw (← call (← invalidState.get) #[.str m])
 def orNone (v : Value) : Value := if v matches .unbound then .none else v
@@ -168,7 +168,7 @@ def enter (loop task : Value) : M Unit := do
 def leave (loop task : Value) : M Unit := do
   let d ← dictOf currentTasks
   let t := (← dictGet? (← rdDict d) loop).getD .none
-  if !(t.is task) then raise "RuntimeError" s!"Leaving task {← reprV task} does not match the current task {← reprV t}."
+  if !((← t.is task)) then raise "RuntimeError" s!"Leaving task {← reprV task} does not match the current task {← reprV t}."
   discard <| dictDel d loop
 /-- Make `task` the current one, and return the one before. -/
 def swap (loop task : Value) : M Value := do
@@ -182,7 +182,7 @@ def swap (loop task : Value) : M Value := do
 def isCoroutine (v : Value) : M Bool := do
   if v matches .gen 1 _ then return true
   let t := typeOf v
-  if (← coroTypes.get).any (·.is t) then return true
+  if ← t.isIn (← coroTypes.get) then return true
   let r ← truthy (← call (← imported "asyncio.coroutines" "iscoroutine") #[v])
   if r && (← coroTypes.get).size < 100 then coroTypes.modify (·.push t)
   return r
@@ -201,7 +201,7 @@ def futLoop (f : Value) : M Value := do
 
 /-- What the coroutine of a task waits for. -/
 def handle (v : Value) (r : Cell Fut) (x : Value) : M Unit := do
-  if x.is v then return ← errorSoon v r s!"Task cannot await on itself: {← reprV v}"
+  if (← x.is v) then return ← errorSoon v r s!"Task cannot await on itself: {← reprV v}"
   if x matches .none then return ← stepSoon v r
   let blocking ← if isFut x then pure (some (← (← fut x).get).blocking) else match ← tryAttr x "_asyncio_future_blocking" with
     | some .none | none => pure none
@@ -210,7 +210,7 @@ def handle (v : Value) (r : Cell Fut) (x : Value) : M Unit := do
     if x matches .gen 0 _ then
       return ← errorSoon v r s!"yield was used instead of yield from for generator in task {← reprV v} with {← reprV x}"
     return ← errorSoon v r s!"Task got bad yield: {← reprV x}"
-  if !(← futLoop x).is (← r.get).loop then return ← errorSoon v r s!"Task {← reprV v} got Future {← reprV x} attached to a different loop"
+  if !(← (← futLoop x).is (← r.get).loop) then return ← errorSoon v r s!"Task {← reprV v} got Future {← reprV x} attached to a different loop"
   if !blocking then return ← errorSoon v r s!"yield was used instead of yield from in task {← reprV v} with {← reprV x}"
   let cb := Value.meth v (← wakeup.get)
   let ctx := (← r.get).ctx

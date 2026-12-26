@@ -136,7 +136,7 @@ def cstr (p : USize) : BaseIO String := do
 @[extern c inline "((size_t)lean_ctor_get(#1, 0))"] private opaque field0 (v : @& Value) : USize
 @[extern c inline "((size_t)#1)"] private opaque ctorAddr (v : @& Value) : USize
 
-/-- Address that tells a value from others while it lives; 0 for numbers and constants. -/
+/-- Address that tells a value from others while it lives, as `Value.is` does; 0 for constants and for the integers of which there is one each. -/
 @[noinline] def keyOf (v : @& Value) : BaseIO USize := do
   match v with
   | .str _ | .bytes _ | .tuple _ => return field0 v
@@ -145,7 +145,8 @@ def cstr (p : USize) : BaseIO String := do
   | .obj _ r _ => return r.raw + 4
   | .list r | .dict r | .set r | .fset r | .bytearray r | .mview r | .cls r | .func r | .bi _ _ r | .cell r | .iter _ r | .gen _ r
   | .prop r | .staticm r | .classm r | .exc r | .weak r | .desc _ r | .opq r => return r.raw
-  | .unbound | .dummy | .none | .bool _ | .int _ | .float _ | .complex .. | .ellipsis | .notImpl => return 0
+  | .unbound | .dummy | .none | .bool _ | .ellipsis | .notImpl => return 0
+  | .int n => if oneInt n then return 0 else return ctorAddr v
   | v => return ctorAddr v
 
 /-- `a && (← b)` runs `b` first whatever `a` is. This runs it only if `a` holds, for what may not be read otherwise (`tests/reads.py`). -/
@@ -1112,6 +1113,14 @@ def classAtPlace (p : USize) : BaseIO (Option U) := do
   return some (← revive r)
 initialize classAt.set classAtPlace
 
+/-- Bind a block that had no value to one. -/
+def setWord (p : USize) (v : Value) : BaseIO Unit := do
+  let key ← keyOf v
+  poke (wordAt p) (← ownV v)
+  if key != 0 then
+    poke (keyAt p) key
+    mirrorSet key p
+
 mutual
 /-- New reference to a value. -/
 partial def toC (v : Value) : BaseIO USize := do
@@ -1121,12 +1130,8 @@ partial def toC (v : Value) : BaseIO USize := do
   | .bool b => return if b then trueP () else falseP ()
   | .ellipsis => return ellipsisP ()
   | .notImpl => return notImplP ()
-  | .int n => return ← newInt n
-  | .float x =>
-    let p ← newFloat x
-    -- a NaN is only equal to itself: its block remembers which one it is
-    if x.isNaN then poke (wordAt p) (← ownV v)
-    return p
+  | .int n => if oneInt n then return ← newInt n else return ← number v
+  | .float _ => return ← number v
   | .cls _ =>
     let p ← typeC v
     incRef p
@@ -1148,6 +1153,17 @@ partial def toC (v : Value) : BaseIO USize := do
       incRef p
       return p
   mirror v key
+where
+  /-- One block for a number too, as long as C has it. -/
+  number (v : Value) : BaseIO USize := do
+    let key ← v.raw
+    let p ← mirrorGet key
+    if p != 0 then
+      incRef p
+      return p
+    let p ← match v with | .int n => newInt n | .float x => newFloat x | _ => return 0
+    setWord p v
+    return p
 
 /-- What the block of another value refers to. Nested without end, the blocks would not fit the stack: the last ones lack what is in them, as a tuple
 that C has yet to fill (`items`). Code that calls itself for each level ends before. -/
@@ -1300,7 +1316,7 @@ partial def listOut (n : USize) (a : Array Value) : BaseIO Unit := do
   let mut i : USize := 0
   let many ← crowd.modifyGet fun c => (c, c || a.size > 1000)
   for x in a do
-    let same := match old[i.toNat]? with | some y => sameObj x y | none => false
+    let same ← match old[i.toNat]? with | some y => (·.1) <$> sameObj x y | none => pure false
     if same && i < oldSize then
       let q ← peek (oldItems + i * 8)
       incRef q
@@ -1340,7 +1356,7 @@ partial def typeC (c : Value) : BaseIO USize := do
   let told := ((← reserved.get)[r.raw]?).getD 0
   -- a metaclass written in C has more fields
   let mt ← typeOfM c
-  let mtSize ← if own != 0 || mt.is typeT then pure htSize else pure (max htSize (← peek ((← typeC mt) + Off.ty.tp_basicsize)))
+  let mtSize ← if own != 0 || (isCls mt typeT) then pure htSize else pure (max htSize (← peek ((← typeC mt) + Off.ty.tp_basicsize)))
   let room := mtSize + membersSize d
   -- it ends with its class
   let ours := own == 0 && !d.builtin && !d.native
@@ -1563,15 +1579,25 @@ partial def fromC (p : USize) : M Value := .of do
         if again then if ← refilled p w then
           unbindC p
           return ← (read p ty fl).run
-      return .ok (← getV w)
+      let v ← getV w
+      -- C code may write the number of a block that it made, at any time
+      if let .float x := v then if ty == (← floatTy) then
+        let y ← peekF (p + Off.float.ob_fval)
+        if y.toBits != x.toBits then
+          unbindC p
+          let v := Value.float y
+          setWord p v
+          return .ok v
+      return .ok v
     else if ty == (← intTy) then
       seen p
-      return .ok (.int (← readInt p))
+      let v := Value.int (← readInt p)
+      if (← keyOf v) != 0 then setWord p v
+      return .ok v
     else if ty == (← floatTy) then
       seen p
-      let x ← peekF (p + Off.float.ob_fval)
-      let v := Value.float x
-      if x.isNaN then poke (wordAt p) (← ownV v)
+      let v := Value.float (← peekF (p + Off.float.ob_fval))
+      setWord p v
       return .ok v
     else (read p ty fl).run
   else if fl &&& fType != 0 then
@@ -1680,7 +1706,7 @@ partial def readOther (p ty fl : USize) : M Value := do
       return v
     else raise "SystemError" s!"a '{← clsName c}' object without a value"
   let v ← (← readMore.get) c p pay
-  let v ← if !sameObj v pay || isCls c (typeOf pay) then pure v else pure (Value.obj c (← newAttrs) pay)
+  let v ← if !(← sameObj v pay).1 || isCls c (typeOf pay) then pure v else pure (Value.obj c (← newAttrs) pay)
   setWord p v
   if fl &&& (fTuple ||| fStr ||| fBytes) != 0 then poke (p - 40) 2
   return v
@@ -1743,14 +1769,6 @@ partial def itemsFrom (q n i : USize) (a : Array Value) : M (Array Value) := .of
     if h : r.isErr then return r.fail h else (itemsFrom q n (i + 1) (a.push (r.get h))).run
 
 partial def addTo (c : Cell (Array Value)) (_ : Array Value) (new : Array Value) : BaseIO Unit := c.modify (· ++ new)
-
-/-- Bind a block that had no value to one. -/
-partial def setWord (p : USize) (v : Value) : BaseIO Unit := do
-  let key ← keyOf v
-  poke (wordAt p) (← ownV v)
-  if key != 0 then
-    poke (keyAt p) key
-    mirrorSet key p
 
 /-- The value of a built-in base in an instance that C code made and filled. -/
 partial def nativeValue (p : USize) (c : Value) (fl : USize) : M Value := do
@@ -1869,6 +1887,10 @@ partial def takeC (p : USize) : M Value := .of do
       let n ← readInt p
       cfree (p - prefixSize)
       return .ok (.int n)
+    else if ty == (← floatTy) then
+      let x ← peekF (p + Off.float.ob_fval)
+      cfree (p - prefixSize)
+      return .ok (.float x)
     else if ty == (← tupleTy) then
       let n ← peek (p + Off.var.ob_size)
       if ← filledPrim (p + Off.tuple.ob_item) n then
@@ -2152,7 +2174,7 @@ def stackOf (t : USize) : BaseIO Unit := do
   if old != 0 || !nothing then
     let same ← match nothing, ← (fromC old).toBaseIO with
       | false, _ => pure true
-      | true, .ok o => pure (o.is v)
+      | true, .ok o => pure ((← o.is v))
       | true, .error _ => pure false
     let p ← if same then toC v else pure 0
     poke (t + Off.ts.context) p
@@ -2313,7 +2335,7 @@ def cellNote (p : USize) (u : U) (v : Value) : BaseIO Unit := do
     let .obj _ _ (.opq u) ← getV (← peek (wordAt p)) | continue
     let v ← (u.ref Value).get
     let old ← peek (p + 16)
-    let same ← if old == 0 then pure (v matches .unbound) else match ← (fromC old).toBaseIO with | .ok x => pure (x.is v) | .error _ => pure true
+    let same ← if old == 0 then pure (v matches .unbound) else match ← (fromC old).toBaseIO with | .ok x => pure ((← x.is v)) | .error _ => pure true
     cellNote p u v
     if !same then
       poke (p + 16) (← if v matches .unbound then pure 0 else toC v)
@@ -2514,6 +2536,13 @@ reference that the block had, and Lean ends it. This comes before the items: tho
     cfree (p - prefixSize)
     decRef ty
     return
+  if ty == (← floatTy) || ty == (← intTy) then if (← peek (extraAt p)) == 0 then
+    -- a number that Lean knows
+    unbindC p
+    if (← peek (heldAt p)) != 0 then discard <| heldFreed 1
+    cfree (p - prefixSize)
+    decRef ty
+    return
   if ty == strTyP () || ty == tupleTyP () || ty == listTyP () then if ← shortEnd p ty then return
   if fl &&& fType != 0 then typeGone
   -- an object that C++ made with `new` has no prefix, and its type says so
@@ -2636,9 +2665,8 @@ def lend (c : USize) (tag : UInt64) (v : Value) : BaseIO USize := do
   if let some x := (← e.get).lent[tag]? then
     let same ← if x == q then pure true else do
       let w ← peek (wordAt x)
-      -- numbers have a new block each time
       if (← keyOf v) != 0 then pure false
-      else if w != 0 then pure (sameObj (← getV w) v)
+      else if w != 0 then (·.1) <$> sameObj (← getV w) v
       else sameNum (← (fromC x).toBaseIO) v
     if same then
       decRef q

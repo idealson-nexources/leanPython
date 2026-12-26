@@ -147,7 +147,7 @@ def withId (v : Value) (n : Nat) (act : BaseIO Unit) : BaseIO Unit := do
   let some (.bi _ _ r) := (← rdDict builtinsD).getStr? "id" | act
   let usual := (← rdFn r).fn
   (r.ref NFn).modify ({ · with fn := fun a kw => do
-    if a.size == 1 && kw.isEmpty && a[0]!.is v then
+    if ← if h : a.size = 1 ∧ kw.isEmpty then a[0].is v else pure false then
       audit "builtins.id" #[.int n]
       return .int n
     usual a kw })
@@ -226,14 +226,14 @@ def attachCode (v : Value) : M Unit := do
 /-- The address of a dict, with the reference to it. -/
 @[extern c inline "((size_t)#1)"] private opaque giveDict (d : Dict) : BaseIO USize
 @[extern c inline "({ lean_dec((lean_object*)#1); lean_box(0); })"] private opaque dropDict (a : USize) : BaseIO Unit
-@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameEntry (a b : @& Entry) : Bool
+@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameEntry (a b : @& Entry) : BaseIO Bool
 
 /-- Is this the content at the address? It lives up to this question, so that no later one can have come to its place. -/
 @[extern c inline "((uint8_t)((size_t)#1 == #2))"] private opaque isAt (d : @& Dict) (a : USize) : Bool
 
 /-- What makes `new` of `old`: the numbers of `PyDict_WatchEvent` for a key that is added (0), gets another value (1), is deleted (2). Only the end of the entries
 is not in the order of the others after one change; `move_to_end` changes nothing. -/
-def changes (old new : Array Entry) : Array (Nat × Entry) := Id.run do
+def changes (old new : Array Entry) : BaseIO (Array (Nat × Entry)) := do
   let mut out := #[]
   let mut j := 0
   for e in old do
@@ -241,19 +241,23 @@ def changes (old new : Array Entry) : Array (Nat × Entry) := Id.run do
     while j < new.size && new[j]!.k matches .unbound do j := j + 1
     if j < new.size then
       let f := new[j]!
-      if sameEntry e f then
+      if ← sameEntry e f then
         j := j + 1
         continue
-      if e.h == f.h && e.k.is f.k then
-        if !e.v.is f.v then out := out.push (1, f)
+      if e.h == f.h && (← e.k.is f.k) then
+        if !(← e.v.is f.v) then out := out.push (1, f)
         j := j + 1
         continue
     out := out.push (2, e)
   let gone := out.size
   for f in new.extract j new.size do
     if f.k matches .unbound then continue
-    match (out.extract 0 gone).findIdx? fun (n, e) => n == 2 && e.h == f.h && e.k.is f.k with
-    | some i => out := out.set! i (if out[i]!.2.v.is f.v then 3 else 1, f)
+    let mut at_ := none
+    for h : i in [0:min gone out.size] do
+      let (n, e) := out[i]!
+      if n == 2 && e.h == f.h then if ← e.k.is f.k then at_ := some i; break
+    match at_ with
+    | some i => out := out.set! i (if (← out[i]!.2.v.is f.v) then 3 else 1, f)
     | none => out := out.push (0, f)
   return out.filter (·.1 != 3)
 
@@ -300,7 +304,7 @@ def setWatched (r new : USize) : BaseIO USize := do
   -- its object got another `__dict__`, and nothing else has this one (`giveDict` in `Objects.lean`)
   let ends := old.fwd.isNone && next.fwd.isSome && old.live > 0 && next.live == 0
   -- as `insertdict` does: another object than the one that is there. `is` says which these are: here two equal numbers or texts are one object.
-  let what := if ends then #[] else if next.live == 0 && old.live > 1 then #[(4, default)] else changes old.entries next.entries
+  let what ← if ends then pure #[] else if next.live == 0 && old.live > 1 then pure #[(4, default)] else changes old.entries next.entries
   if what.isEmpty && !ends then return new
   -- no reference that the collector has not seen: the cell had it before
   if now &&& 1 != 0 then poke (r + 8) (← giveDict old)

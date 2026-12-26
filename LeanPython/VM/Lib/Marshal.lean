@@ -48,7 +48,7 @@ partial def constKey (v : Value) (lvl : Nat := 0) : M String := do
   | .fset _ =>
     let ks ← (← toArr v).mapM (constKey · (lvl + 1))
     return "{" ++ String.intercalate "," (ks.qsort (· < ·)).toList ++ "}"
-  | v => return s!"o{idOf v}"
+  | v => return s!"o{(← idOf v)}"
 
 /-- Objects that always exist, so that they never have only one reference. -/
 def lasting : Value → Bool
@@ -150,11 +150,12 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
   | .ellipsis => return w.byte '.'
   | _ =>
   if isCls v (excT "StopIteration") then return w.byte 'S'
-  if let .str s := v then if nameLike s then return ← wname w s
+  if let .str s := v then if ← (if w.counts.isSome then pure (nameLike s) else pure (oneText s) <||> isInterned s) then return ← wname w s
   -- objects met before are written as references
-  let key ← match v with
-    | .int _ | .float _ | .complex .. | .str _ | .bytes _ | .tuple _ | .fset _ => if w.counts.isSome || !(v matches .fset _) then constKey v else pure s!"o{idOf v}"
-    | v => pure s!"o{idOf v}"
+  -- in code, by what the compiler of CPython merges; elsewhere by the object
+  let key ← if w.counts.isNone then (return s!"o{← idOf v}") else match v with
+    | .int _ | .float _ | .complex .. | .str _ | .bytes _ | .tuple _ | .fset _ => constKey v
+    | v => pure s!"o{← idOf v}"
   let mut w := w
   let mut fl : UInt8 := 0
   let single ← match w.counts with
@@ -234,7 +235,7 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
       let parts := codeParts c r
       -- `co_code` is made for the occasion and kept by the code object
       w := (w.byte (if w.version ≥ 3 then Char.ofNat 0xF3 else 's')).long r.code.size |>.raw r.code
-      if w.version ≥ 3 then w := { w with refs := w.refs.insert s!"code {idOf v}" w.refs.size }
+      if w.version ≥ 3 then w := { w with refs := w.refs.insert s!"code {(← idOf v)}" w.refs.size }
       -- a string that is not merged with others, known as `key` if more than one object refers to it
       let lone (w : MW) (s key : String) : M MW := do
         if let some (i : Nat) := w.refs[key]? then return (w.byte 'r').long (i : Int)
@@ -244,7 +245,7 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
         let w := w.raw o.out
         return if shared then { w with refs := w.refs.insert key w.refs.size } else w
       let generic := i.name.startsWith "<generic parameters of "
-      let nameKey := if i.qual == i.name then s!"name {idOf v}" else ""
+      let nameKey ← if i.qual == i.name then (return s!"name {← idOf v}") else pure ""
       for h : k in [1:parts.size] do
         if k == 8 then w := w.long (i.line : Int)
         let alone : Std.HashMap String Nat := {}
@@ -369,9 +370,9 @@ partial def mload (r : MR) (lvl : Nat := 0) : M Value := do
   | 'y' => do let a ← flt; keep (.complex a (← flt))
   | 'x' => do let a ← fstr; keep (.complex a (← fstr))
   | 's' => do let n ← size "bytes object"; keep (.bytes (← need n))
-  | 'a' | 'A' => do let n ← size "string"; keep (.str (latin1' (← need n)))
-  | 'z' | 'Z' => do let n ← byte; keep (.str (latin1' (← need n)))
-  | 'u' | 't' => do let n ← size "string"; keep (.str (← decodeB (← need n) "utf-8" "surrogatepass"))
+  | 'a' | 'A' => do let n ← size "string"; let s := latin1' (← need n); keep (.str (if ty == 'A' then interned s else s))
+  | 'z' | 'Z' => do let n ← byte; let s := latin1' (← need n); keep (.str (if ty == 'Z' then interned s else s))
+  | 'u' | 't' => do let n ← size "string"; let s ← decodeB (← need n) "utf-8" "surrogatepass"; keep (.str (if ty == 't' then interned s else s))
   | ')' | '(' =>
     let n ← if ty == ')' then byte else size "tuple"
     let i ← reserve

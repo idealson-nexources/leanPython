@@ -180,13 +180,16 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **A fourth join, 26 December** (`39d4b93`, then `ebeb640`): positions in texts that are not ASCII, methods that subclasses of built-in types override, objects let go at CPython's moment in asynchronous code,
   `sys.monitoring` (what a tool disabled costs nothing more, three older faults), a collector that keeps room for itself near a limit of memory, huge arguments of `int.to_bytes` and `round`.
   The whole suite on `39d4b93`: 667 parts of 669 as before, the two others because of the machine.
-- **`is` will compare addresses** (decided by the owner on 26 December): the object of Lean, asked in `BaseIO`, for numbers and texts too (`docs/identity.md`, way A'). In work.
+- **`is` compares addresses** (decided by the owner on 26 December): the object of Lean, asked in `BaseIO`, for numbers and texts too (`docs/identity.md`, way A'). `id()`, `pickle`, `marshal`, `co_consts` and the C API go by it, `sys.getrefcount` counts.
 - **What was written in an open file was lost when the file ended in a cycle**: the collector could finalize the `FileIO` before its `TextIOWrapper` (gzip, sockets and `ZipFile` too). Finalizers now run in the order of
   CPython (`VM/Order.lean`, pure functions; `tests/final/finalizers.py`; what stays different is in `docs/runtime.md`). Found with pylint.
 - **An environment for new sessions** (`leanPython`, in the owner's settings): Lean, CPython 3.12.16 in `/opt/cpython-3.12.16` and the libraries of the tests are there at the start.
 - **A shorter end for the blocks of C** (texts, tuples, lists; `shortEnd` says when a block may end this way) and small blocks from `malloc`: 7.9 % fewer instructions for `black` compiled by mypyc, less than half of what the study
   had foreseen for the first (`docs/c-api-cost.md`). Checked with `tests/freed.py`, the own tests of lxml, psycopg2, uvloop and gevent three times each, greenlet once. `test_trashcan_python_class2` is at the limit of its delay, before as after.
-- **The profile that clang reads was made again** on `6231cf9` (1,473 functions had changed since the last one).
+- **The profile that clang reads was made again** on `e9c0b31`, after the identity of objects (first on `6231cf9`: 2.35 % fewer instructions on the 64 programs).
+- **`is` and `id()` go by the address of the object** ([docs/identity.md](docs/identity.md)). Of the 179 files of CPython's suite that are run before each version, 23 tests fail instead of 50. Price: 0.8 % more instructions on the 64 programs, 4.7 % at worst (`fstring`), this join as a whole.
+- **A lock let go is handed to the thread that has waited for 1 ms**: before, a thread that took a lock again at once kept it for ever from the others (found by the tests of celery, `tests/final/starve.py`). A Ctrl-C at the end of a `with` no longer leaves the lock taken.
+- **`time.time()` took 8.5 µs**, for the nanoseconds of today have more than 53 bits: 0.2 µs now.
 
 ## Decisions that still hold
 

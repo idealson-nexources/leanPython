@@ -497,8 +497,8 @@ def decode (b : ByteArray) (src : Option String) (file : String) (stamp : UInt64
   let annotations := (← getNat r) == 1
   let barry := (← getNat r) == 1
   let origin := some { source := if long.isEmpty then .plain (src.getD own) else .packed long, mode, optimize, topAwait, annotations, barry }
-  -- the names of all modules are the same objects
-  let mut r := { r with nms := ← getArray (fun r => return Nm.of (← getText r)) r }
+  -- the names of all modules are the same objects; two modules have each their own of another text
+  let mut r := { r with nms := ← getArray (fun r => do let s ← getText r; return if nameChars s then Nm.of s else { s, h := hashStr s }) r }
   let n ← getNat r
   r := { r with vals := Array.mkEmpty n }
   for _ in [0:n] do
@@ -526,7 +526,9 @@ def getCacheDir : BaseIO (Option String) := do
       let x ← var "XDG_CACHE_HOME"
       if x.startsWith "/" then pure (x ++ "/leanpython") else
         let h ← var "HOME"
-        pure (if h.startsWith "/" then h ++ "/.cache/leanpython" else "")
+        let there ← if h.startsWith "/" then System.FilePath.isDir h else pure false
+        -- a home that does not exist is not ours to make
+        pure (if there then h ++ "/.cache/leanpython" else "")
   let d := if base.isEmpty then none else some s!"{base}/{version.toNat}"
   cacheDir.set (some d)
   return d

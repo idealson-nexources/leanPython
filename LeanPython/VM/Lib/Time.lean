@@ -30,8 +30,8 @@ def clockNs (id : Int) : M Int := do
   let b ← room 16
   discard <| sys "clock_gettime" #[.i id, .b b]
   return i64 b 0 * 1000000000 + i64 b 8
-/-- Exact conversion of nanoseconds to seconds. -/
-def nsFloat (n : Int) : Float := Float.ofInt n / 1e9
+/-- Nanoseconds to seconds, as `_PyTime_AsSecondsDouble`: they have 64 bits. (`Float.ofInt` takes 8 µs for the number of today.) -/
+def nsFloat (n : Int) : Float := let t := n.toInt64; if t % 1000000000 == 0 then (t / 1000000000).toFloat else t.toFloat / 1e9
 /-- Numbers of the clocks: on macOS the monotonic one is that of `mach_absolute_time`, as in CPython. -/
 def monoClock : Int := plat 1 8
 def procClock : Int := plat 2 12
@@ -780,8 +780,8 @@ def forkExec (a : Array Value) : M Value := do
     execs := execs.push (← bufArg (← getitem a[1]! (.int i)))
   let args ← match a[0]!.prim with
     | .none => pure #[]
-    | _ => (← toArr a[0]!).mapM fun x => return (← pathOf (← fspathV x) "fork_exec").b
-  let cwd ← match a[4]! with | .none => pure none | v => do pure (some (← pathOf (← fspathV v) "fork_exec").b)
+    | _ => (← toArr a[0]!).mapM fun x => return (← fsPath x).b
+  let cwd ← match a[4]! with | .none => pure none | v => do pure (some (← fsPath v).b)
   let env ← match a[5]! with
     | .none => pure none
     | v => do pure (some (← (← toArr v).mapM fun x => bufArg x))

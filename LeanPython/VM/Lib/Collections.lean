@@ -153,7 +153,7 @@ def initDeque : BaseIO Unit := do
       | some true => return some i
       | some false => if d.ver != ver then changed
       | none =>
-        if ← if y.is x then pure true else eqv y x then return some i
+        if ← if (← y.is x) then pure true else eqv y x then return some i
         d ← c.get
         if d.ver != ver then changed
     return none
@@ -167,7 +167,7 @@ def initDeque : BaseIO Unit := do
       match seenEq y a[0]! with
       | some same => if same then n := n + 1
       | none =>
-        let same ← if y.is a[0]! then pure true else eqv y a[0]!
+        let same ← if (← y.is a[0]!) then pure true else eqv y a[0]!
         d ← c.get
         if d.ver != ver then changed
         if same then n := n + 1
@@ -197,7 +197,7 @@ def initDeque : BaseIO Unit := do
     let (n, ver) := (d.size, d.ver)
     for i in [0:n] do
       let y := (← c.get).get! i
-      let same ← if y.is a[0]! then pure true else eqv y a[0]!
+      let same ← if (← y.is a[0]!) then pure true else eqv y a[0]!
       if (← c.get).ver != ver then indexError "deque mutated during iteration"
       if same then c.modify fun d => d.ofArray (arrErase d.toArray i); return .none
     valueError s!"{← reprV a[0]!} is not in deque"
@@ -250,7 +250,7 @@ def initDeque : BaseIO Unit := do
       let x ← (← dq v).get
       let y ← (← dq a[0]!).get
       if op == .eq || op == .notEq then
-        if v.is a[0]! then return .bool (op == .eq)
+        if (← v.is a[0]!) then return .bool (op == .eq)
         if x.size != y.size then return .bool (op == .notEq)
       recurse " in comparison" do
         if isCls (typeOf v) dequeT && isCls (typeOf a[0]!) dequeT then
@@ -264,7 +264,7 @@ def initDeque : BaseIO Unit := do
           if x matches .unbound || y matches .unbound then
             let (x, y) := (!(x matches .unbound), !(y matches .unbound))
             return .bool (match op with | .eq => x == y | .notEq => x != y | .lt => y | .ltE => !x | .gt => x | _ => !y)
-          if !(← if x.is y then pure true else eqv x y) then return .bool (← truthy (← richcmp op x y))
+          if !(← if (← x.is y) then pure true else eqv x y) then return .bool (← truthy (← richcmp op x y))
         return .none
   let limit (d : Deque) (xs : Array Value) : Deque :=
     { d with front := #[], back := match d.max with | some m => xs.extract (xs.size - m) xs.size | none => xs, ver := d.ver + 1 }
@@ -393,11 +393,11 @@ def initDicts : BaseIO Unit := do
     let toEnd ← optBool a[1]! true
     let edge (d : Dict) : Option (Nat × Entry) := if toEnd then prevEntry d 0 else nextEntry d 0
     let some (_, x) := edge (← rdDict r) | keyError k
-    if x.k.is k then return .none
+    if (← x.k.is k) then return .none
     let some i ← Dict.findIn r (← hashV k) k eqv | keyError k
     let d ← rdDict r
     let e ← readAt d.entries i
-    if let some (_, x) := edge d then if x.h == e.h && x.k.is e.k then return .none
+    if let some (_, x) := edge d then if x.h == e.h && (← x.k.is e.k) then return .none
     if toEnd then modDict r fun d => (d.eraseAt i).push e.h e.k e.v
     else modDict r fun d =>
       let slots := d.slots.set! 0 (.int (odState d / 2 ^ 32 + 1))

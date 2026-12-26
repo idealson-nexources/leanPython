@@ -10,21 +10,27 @@ type only, and what must be known of it stands in the type. The exceptions are b
 set_option autoImplicit false
 open LeanPython.VM
 
--- The same address means the same value, which needs no axiom.
-example (a b : Array Value) (h : sameArr a b = true) : a = b := eq_of_sameArr h
-example (a b : Value) (h : sameObj a b = true) : a = b := eq_of_sameObj h
-example (a b : String) (h : sameStr a b = true) : a = b := eq_of_sameStr h
-/-- info: 'LeanPython.VM.eq_of_sameArr' does not depend on any axioms -/
-#guard_msgs in #print axioms eq_of_sameArr
-/-- info: 'LeanPython.VM.eq_of_sameObj' does not depend on any axioms -/
-#guard_msgs in #print axioms eq_of_sameObj
-/-- info: 'LeanPython.VM.eq_of_sameStr' does not depend on any axioms -/
-#guard_msgs in #print axioms eq_of_sameStr
--- Two tuples of the same length are not the same tuple (this was a theorem, false of the program).
-example : sameArr #[.none] #[.ellipsis] = false := by
-  cases h : sameArr #[.none] #[.ellipsis] with
-  | false => rfl
-  | true => simpa using eq_of_sameArr h
+/-
+Identity. Whether two values are one object is asked of memory, so it is an action (`BaseIO`): as a function it would say something false, for from `a = b`
+the kernel proves `f a b = f a a`, and two equal floats may be two objects. What is known of the answer stands in its type, and rests on the axioms of Lean only (the last lines).
+Nothing says that an object that is passed on stays the same, nor that two objects are not one: only tests do (`tests/conformance/identity_*.py`).
+-/
+example (a b : Value) : BaseIO { r : Bool // r = true → a = b } := sameObj a b
+example (a b : Array Value) : BaseIO { r : Bool // r = true → a = b } := sameArr a b
+example (a b : String) : BaseIO { r : Bool // r = true → a = b } := sameStr a b
+/-- `is` of Python: yes means the same value, or the same cell seen as two values (an object and what stands for it). -/
+example (a b : Value) : BaseIO { r : Bool // r = true → OneObject a b } := a.isSame b
+-- So yes is never said of two numbers, or of two texts, that differ.
+example (x y : Int) (h : OneObject (.int x) (.int y)) : x = y := by
+  rcases h with h | ⟨_, h, _⟩
+  · exact Value.int.inj h
+  · cases h
+example (x y : String) (h : OneObject (.str x) (.str y)) : x = y := by
+  rcases h with h | ⟨_, h, _⟩
+  · exact Value.str.inj h
+  · cases h
+/-- info: 'LeanPython.VM.Value.isSame' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Value.isSame
 
 -- A part of a text that a function written in C cuts is that part of its characters; Lean's three usual axioms, none of ours.
 example (s : String) (lo hi n : USize) (i j : Nat) (a : Ref.IsOffset s i lo) (b : Ref.IsOffset s j hi) (le : i ≤ j) (h : n.toNat = j - i) :

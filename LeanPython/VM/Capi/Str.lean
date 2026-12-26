@@ -341,8 +341,11 @@ def anyCodec (f name advice : String) (o enc e : USize) (text : Bool := false) :
   Gc.hold m
   return .str s
 @[export PyUnicode_FromObject] def fromObject (o : USize) : BaseIO USize := obj do
-  match (← fromC o).prim with
+  match ← fromC o with
   | .str s => return .str s
+  | v => match v.prim with
+  -- a new text for an instance of a subclass
+  | .str s => return .str (← newText s)
   | _ => typeError s!"Can't convert '{← nameOf o}' object to str implicitly"
 
 /-- Names of files: UTF-8, other bytes as surrogates. -/

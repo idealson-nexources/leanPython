@@ -442,7 +442,7 @@ def initItertools : BaseIO Unit := do
         if same then if let #[_, _, _, .unbound, .unbound, _] ← st.get then return some x
         st.modify fun s => (s.set! 3 k).set! 4 x
       let s ← st.get
-      if !(key.is s[3]!) then if !(← eqv key s[3]!) then return none
+      if !((← key.is s[3]!)) then if !(← eqv key s[3]!) then return none
       let v := (← st.get)[4]!
       st.modify fun s => (s.set! 4 .unbound).set! 3 .unbound
       return if v matches .unbound then none else some v) gs)
@@ -453,7 +453,7 @@ def initItertools : BaseIO Unit := do
         let s ← st.get
         if s[3]! matches .unbound then pure ()
         else if s[2]! matches .unbound then break
-        else if !(s[2]!.is s[3]!) then if !(← eqv s[2]! s[3]!) then break
+        else if !((← s[2]!.is s[3]!)) then if !(← eqv s[2]! s[3]!) then break
         if !(← step st) then return none
       let key := (← st.get)[3]!
       st.modify (·.set! 2 key)
@@ -646,7 +646,7 @@ def initItertools : BaseIO Unit := do
           | some _ => pure it
           | none => teeOf (← blockOf it) (.int 0)
         let mut out := #[first]
-        if first.is it then out := #[← callMeth first "__copy__" #[]]
+        if (← first.is it) then out := #[← callMeth first "__copy__" #[]]
         for _ in [1:n.toNat] do out := out.push (← callMeth first "__copy__" #[])
         return .tuple out]
 where

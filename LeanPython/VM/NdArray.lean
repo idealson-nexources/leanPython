@@ -70,7 +70,7 @@ scalar of the same type. -/
   match v with
   | .int y => if fits bits signed y then some y else none
   | .bool b => some (if b then 1 else 0)
-  | .obj c _ (.int y) => if c.is t then some y else none
+  | .obj c _ (.int y) => if isCls c t then some y else none
   | _ => none
 
 /-- `scalar_op(general, name, bits, signed, reflected)`: an arithmetic method for a scalar type. -/
@@ -203,7 +203,7 @@ def setitemM (a : Array Value) : M Value := do
             return .none
       -- `a[:] = b`, of the same type and shape
       if let .slice .none .none .none := a[1]! then if let some v ← arr? a[0]! then if let some w ← arr? a[2]! then
-        if v.ix matches .none && w.ix matches .none && v.type.is w.type && sameShape v.shape w.shape then
+        if v.ix matches .none && w.ix matches .none && (← v.type.is w.type) && sameShape v.shape w.shape then
           (v.buf.ref (Array Value)).set (← rdList w.buf)
           return .none
     callKw general a kw
@@ -254,7 +254,7 @@ def binaryM (a : Array Value) : M Value := do
             else loop op bits signed (fun i => intOf x[i]!) (fun _ => k) x.size)
       else if let some w ← arr? a[1]! then
         let row := v.shape.extract (v.shape.size - w.shape.size) v.shape.size
-        if w.shape.size > 0 && v.type.is w.type && sameShape row w.shape then
+        if w.shape.size > 0 && (← v.type.is w.type) && sameShape row w.shape then
           if let some x ← elems? v then if let some y ← elems? w then
             let m := y.size
             return ← make (if refl then loop op bits signed (fun i => intOf y[i % m]!) (fun i => intOf x[i]!) x.size

@@ -264,7 +264,7 @@ def Zone.find (z : Zone) (v : Value) : M Info := do
 def fromUtc (z : Zone) (self v : Value) : M Value := do
   if !(← isA v dtT) then typeError "fromutc: argument must be a datetime"
   let x ← dt v
-  if !x.tz.is self then valueError "fromutc: dt.tzinfo is not self"
+  if !(← x.tz.is self) then valueError "fromutc: dt.tzinfo is not self"
   let (t, y, _) ← stamp v
   let n := z.utc.size
   let prev (i : Nat) : Info := if i == 0 then z.before else z.infos[i - 1]!

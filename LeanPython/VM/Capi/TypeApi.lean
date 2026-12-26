@@ -619,10 +619,10 @@ initialize proxiesMax : Cell Nat ← mkCell 256
 /-- `id()` of a `mappingproxy` is the address of a block with the fields of CPython's (`descrobject.c`: count, type, mapping). `ctypes` programs that
 change built-in classes read `mapping` there: for `cls.__dict__`, the dict of the class. -/
 def proxyAddr (v : Value) : BaseIO Nat := do
-  if !(← started.get) then if let .error _ ← start.toBaseIO then return idOf v
+  if !(← started.get) then if let .error _ ← start.toBaseIO then return ← idOf v
   match v with
   | .mproxy (.dict d) => handOut d
-  | .mproxy (.mproxy _) => return idOf v
+  | .mproxy (.mproxy _) => return ← idOf v
   | _ => pure ()
   let p ← toC v
   if (← proxies.get).contains p then
