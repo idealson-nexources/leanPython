@@ -1,0 +1,42 @@
+25 tests that fail here only, by reason
+  5 our library is not in the directory of the tests
+       test_ast.test_ast.ASTValidatorTests.test_stdlib_validates
+       test_importlib.frozen.test_finder.Frozen_FindSpecTests.test_module
+       test_importlib.frozen.test_finder.Frozen_FindSpecTests.test_package
+       test_importlib.frozen.test_finder.Source_FindSpecTests.test_module
+       test_importlib.frozen.test_finder.Source_FindSpecTests.test_package
+  3 embedding: the hash seed is chosen before the library is loaded, not in `PyConfig`
+       test_embed.InitConfigTests.test_init_compat_env
+       test_embed.InitConfigTests.test_init_from_config
+       test_embed.InitConfigTests.test_init_python_env
+  3 surrogates are kept as private characters
+       test_unicode.UnicodeTest.test_codecs
+       test_unicodedata.UnicodeFunctionsTest.test_function_checksum
+       test_unicodedata.UnicodeMethodsTest.test_method_checksum
+  2 the library of the run is not an installed one, and compiled code is kept elsewhere
+       test_pydoc.test_pydoc.PydocDocTest.test_mixed_case_module_names_are_lower_cased
+       test_pydoc.test_pydoc.PydocDocTest.test_synopsis_sourceless
+  1 C code that writes into a tuple that the program holds changes only what C sees; the content of a tuple is immutable here, so that another representation would be needed
+       test_capi.test_tuple.CAPITest.test_tuple_set_item
+  1 `Py_REFCNT` in C counts the references of C only: it is not what `sys.getrefcount` says of the class; the macro reads `ob_refcnt`, which would have to follow each copy of a reference in Lean
+       test_capi.test_misc.CAPITest.test_c_subclass_of_heap_ctype_with_del_modifying_dunder_class_only_decrefs_once
+  1 `PyUnstable_GC_VisitObjects` does not see a list that only C holds; each list that C makes would have to be put in a chain and taken out again, at the cost of all extension modules, for a function of debugging
+       test_capi.test_misc.Test_testcapi.test_gc_visit_objects_basic
+  1 `id()` of a text or a number is not an address for C
+       test_ctypes.test_python_api.PythonAPITestCase.test_PyObj_FromPtr
+  1 dicts have one form of table: `sys.getsizeof` does not change with it
+       test_dict.DictTest.test_splittable_popitem
+  1 garbage is emptied in another order than by `tp_clear`
+       test_gc.GCTests.test_function_tp_clear_leaves_consistent_state
+  1 the memory of an object that ended is not given at once to the next one: `id()` does not repeat
+       test_genexps.__test__
+  1 NO LINE
+       test_posixpath.PosixPathTest.test_realpath_invalid_paths
+  1 no `opcode` events in a function that ran already when tracing began
+       test_sys_settrace.TraceOpcodesTestCase.test_09_settrace_and_raise
+  1 our library is seen in the binary and not below `sys.prefix`, where CPython has it
+       test_sysconfig.TestSysConfig.test_user_similar
+  1 `sys.getsizeof` of a list or of the dict of an instance: what CPython has in advance depends on how the list grew and on how many instances the class had
+       test_sys.SizeofTest.test_objecttypes
+  1 the table of interned texts is one for all interpreters of the process
+       test_sys.SysModuleTest.test_subinterp_intern_dynamically_allocated
