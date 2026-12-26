@@ -171,6 +171,26 @@ Built and run on a Mac after pull request 6. What was found:
 Then, on this Mac: conformance 236 of 236, also with `LEANPYTHON_GCCHECK=1`, 7 more for Linux only; `tests/capi` 54 of 54, `lake test`, the checks of the source, `tests/embed.sh`, leanSpec's scripts
 and its own tests (2,792 pass, 29 want the native prover). CPython's suite: 41,922 tests, 55 fail, each with its reason. Not run: `tests/packages`, `tests/speed`, `test_embed`, `test_peg_generator`.
 
+## `main` of 26 December, at the end of the day: `5ead612`
+
+Built and run on a Mac; `b25a4ef` too, some hours before, where nothing had to be corrected. What was found in `5ead612`:
+
+- **Static objects of built-in types in extension modules** (`Guest`) were looked for in ELF files only: on macOS a static `float` had the value `object()`. `writtenData` (`VM/Capi/Mem.lean`)
+  reads the segments of a Mach-O file too.
+- **`tests/capi/test_guest.py` stopped half-way, on Linux too**: `PyObject_CallFunction` with `"N"` and a tuple takes the tuple for the arguments, so `frozenset` raised a `TypeError`, with CPython as
+  well, and nothing after it was compared. `"(N)"` now; the rest gives CPython's output on macOS.
+- `tp_basicsize` of the types of `_ctypes`: those of macOS (`macSize`, `VM/Capi/Core.lean`), where `long double` has 8 bytes.
+- Tests: `fields.c` depended on the order in which the compiler evaluates arguments (the annotations of a function are a tuple in CPython until the dict is asked for; here always the dict);
+  `typefields` leaves out three classes that macOS has in no module; `deflate_bytes.darwin.out`: the header of gzip names the system, the rest is the same, and all of it is what CPython writes with Apple's zlib.
+
+Then, on this Mac: conformance 254 of 254, also with `LEANPYTHON_GCCHECK=1`; `tests/capi` 60 of 60, `lake test`, the checks of the source, `tests/embed.sh`, leanSpec's scripts and its own tests
+(2,792 pass, 29 want the native prover). CPython's suite: 41,922 tests, 26 fail, each with its reason; it was run before these corrections, and `test_capi`, `test_ctypes`, `test_sys`, `test_zlib`, `test_gzip`, `test_threading` and `test_descr`
+once more after them. Not run: `tests/packages`, `test_peg_generator`, 70 of the 71 tests of `test_embed`.
+
+Speed against `b25a4ef` (`tests/speed/mac`, two runs): 0.98 of the cycles for the mean of the 64 programs, 2.13 to 2.19 times CPython's. Better: `json.loads` 0.78, `encode` 0.75, `pickle.loads` 0.8, `ast.parse` 0.84.
+Worse in both runs: `str+=` 1.24 (instructions 1.18), `json.dumps` 1.06. Memory at the end, in MB, for CPython, `b25a4ef` and `5ead612`: 200,000 instances of five attributes 43.7, 102.0, 64.4; many modules imported 27.2, 51.9, 44.7;
+`asyncio` imported 15.6, 28.9, 24.0; two million cycles 6.6, 75.8, 69.9.
+
 ## Differences left
 
 - A thread made by C code has 512 KB of stack: Python stops there with `RecursionError` at about 400 calls, CPython after 800. Threads made by Python have the
