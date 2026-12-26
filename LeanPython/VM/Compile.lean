@@ -387,6 +387,8 @@ def typeText : Expr → Option String
   | .tuple .. => some "tuple" | .list_ .. | .listComp .. => some "list" | .dict .. | .dictComp .. => some "dict"
   | .set_ .. | .setComp .. => some "set" | .generatorExp .. => some "generator" | .lambda_ .. => some "function"
   | .fstring .. | .formattedValue .. => some "str"
+  -- (a constant since `ast_opt.c`)
+  | .name "__debug__" .. => some "bool"
   | .constant c _ => some (match c with
     | .none_ => "NoneType" | .true_ | .false_ => "bool" | .ellipsis => "ellipsis" | .int _ => "int" | .float_ _ => "float"
     | .imaginary _ | .complex .. => "complex" | .tuple _ => "tuple" | .frozenset _ => "frozenset" | .string .. => "str" | .bytes _ => "bytes")
@@ -399,7 +401,7 @@ def checkCaller (f : Expr) : CM Unit := do
 def checkSub (o i : Expr) : CM Unit := do
   let bad := match o with
     | .constant c _ => match c with | .none_ | .ellipsis | .int _ | .float_ _ | .imaginary _ | .true_ | .false_ => true | _ => false
-    | .set_ .. | .setComp .. | .generatorExp .. | .lambda_ .. => true
+    | .set_ .. | .setComp .. | .generatorExp .. | .lambda_ .. | .name "__debug__" .. => true
     | _ => false
   if bad then warn s!"'{(typeText o).getD ""}' object is not subscriptable; perhaps you missed a comma?" o.p
   let seq := match o with
@@ -639,7 +641,7 @@ partial def expr1 (e : Expr) : CM E := do
   | .boolOp op es p => do
     let several := (← getSt).ln != 0 && p.l != p.el
     let es ← es.mapM fun e => do let x ← cst e (← expr e); if several then { anyLine }; return x
-    let f := match op with | .and_ => E.and_ | .or_ => E.or_
+    let f := (match op with | .and_ => E.and_ | .or_ => E.or_) (pk p)
     match es.reverse with
     | [] => return default
     | l :: r => return r.foldl (fun acc x => f x acc) l
@@ -1407,7 +1409,7 @@ partial def stmt (s : Stmt) : CM Unit := do
       discard <| constE (.int 0); discard <| constE .none
       useName a.name
       if a.asName.isSome then for n in (a.name.splitOn ".").drop 1 do useName n
-      emit (.import_ a.name a.asName.isSome (← storeName (a.asName.getD root) a.p))
+      emit (.import_ a.name a.asName.isSome (← storeName (a.asName.getD root) p))
   | .importFrom m as_ lvl p => at_ p; do
     if m == some "__future__" && lvl == 0 then
       let ok := match (← read).future.last with
@@ -1421,7 +1423,7 @@ partial def stmt (s : Stmt) : CM Unit := do
     | [⟨"*", _, _⟩] => emit (.importStar (m.getD "") lvl)
     | _ =>
       for a in as_ do useName a.name
-      emit (.importFrom (m.getD "") lvl (← as_.toArray.mapM fun a => return (a.name, ← storeName (a.asName.getD a.name) a.p)))
+      emit (.importFrom (m.getD "") lvl (← as_.toArray.mapM fun a => return (a.name, ← storeName (a.asName.getD a.name) p)))
   | .if_ c a b _ => atE c c.p; do
     let c ← hexpr c
     let a ← block (stmts a)
@@ -1586,6 +1588,8 @@ partial def classDef (c : ClassDef) : CM Unit := do
 partial def tryStmt (b : List Stmt) (hs : List ExceptHandler) (e f : List Stmt) (star : Bool) (p : Sp) : CM Unit := do
   let wrap (x : CM Unit) : CM Unit := if f.isEmpty then x else within .other x p
   let b ← block (wrap (within .other (stmts b) p))
+  -- CPython compiles the `else` of a `try` before its handlers, that of `except*` after them: which error is said
+  let first ← if star then pure default else block (wrap (stmts e))
   let n := hs.length
   let mut out := #[]
   let mut i := 0
@@ -1596,8 +1600,11 @@ partial def tryStmt (b : List Stmt) (hs : List ExceptHandler) (e f : List Stmt) 
     let t ← h.type_.mapM expr
     let v ← h.name.mapM (storeName · h.p)
     out := out.push (H.mk (pk h.p) t v (← block (wrap (within .other (within (if star then .star else .other) (stmts h.body) p) p))))
-  let e ← block (wrap (stmts e))
+  let e ← if star then block (wrap (stmts e)) else pure first
+  let told := (← getSt).warnings.size
   let f ← block (if f.isEmpty then pure () else within .other (stmts f) p)
+  -- CPython compiles the `finally` twice: after the block, and for an exception
+  modSt fun s => { s with warnings := s.warnings ++ s.warnings.extract told s.warnings.size }
   at_ p
   emit (.try_ b out e f star) (b.susp || e.susp || f.susp || out.any fun (.mk _ _ _ b) => b.susp)
 
@@ -1744,6 +1751,8 @@ structure Options where
   given : Array (Constant × Value) := #[]
   /-- Receives every code object, in order of creation. -/
   codes : Option (Cell (Array Code)) := none
+  /-- Receives the warnings that came before an error. -/
+  told : Option (Cell (Array (String × Sp))) := none
 
 /-- Compile a module, or an expression; also returns the warnings to issue. -/
 def program (body : List Stmt ⊕ Expr) (o : Options) : EIO Err (Code × Array (String × Sp)) := do
@@ -1772,7 +1781,9 @@ def program (body : List Stmt ⊕ Expr) (o : Options) : EIO Err (Code × Array (
         emit (.ret (← hexpr e))
     let kind : CodeKind := if o.topAwait && stmtsYield true ss then .coro else .plain
     finish u b { l := 1, el := 1 } { name := "", qual := "", file := "", line := 1, kind }
-  let c ← go.run env
+  let c ← try go.run env catch e =>
+    if let some r := o.told then r.set (← env.st.get).warnings
+    throw e
   if let some r := o.codes then r.set (← env.st.get).codes
   return (c, (← env.st.get).warnings)
 

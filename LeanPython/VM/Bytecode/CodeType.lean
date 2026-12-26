@@ -529,7 +529,12 @@ initialize do
       | "co_argcount" => i := { i with npos := ← num v k }
       | "co_posonlyargcount" => i := { i with nposonly := ← num v k }
       | "co_kwonlyargcount" => i := { i with nkw := ← num v k }
-      | "co_firstlineno" => i := { i with line := ← num v k }
+      | "co_firstlineno" =>
+        i := { i with line := ← num v k }
+        -- the lines of `co_linetable` are counted from there: what runs takes them from it again
+        if i.line != c.info.line && !deep then
+          deep := true
+          r ← rawOf a[0]!
       | "co_flags" =>
         let f ← num v k
         i := { i with flags := f, hasVar := f &&& 4 != 0, hasKw := f &&& 8 != 0 }

@@ -1,0 +1,51 @@
+D 2 ['D', 'dict']
+   its dict is there: True
+L 2 ['L', 'dict']
+S 2 ['S', 'dict']
+T 2 ['T', 'dict']
+F 2 ['F', 'dict']
+DQ 2 ['DQ', 'dict']
+E 2 ['E', 'dict']
+N 1 ['N']
+NS 1 ['NS']
+E(1) 2 ['E', 'dict']
+vars 2 ['D', 'dict']
+   its dict is there: True
+in D 3 ['D', 'NS', 'list']
+in S 2 ['NS', 'S']
+in F 2 ['F', 'NS']
+in T 2 ['NS', 'T']
+in DS 2 ['DS', 'NS']
+in dict 2 ['NS', 'dict']
+in defaultdict 2 ['NS', 'defaultdict']
+in OrderedDict 2 ['NS', 'OrderedDict']
+-- code
+[(3, 3, 0)] [1, 1.0]
+[(43, 43, 40)] [1, 1.0] [40, 41, 42, 43, 45]
+[(10, 10, 7)] [1, 1.0] other
+101 [(102, 102, 100)]
+[(61, 61, 60)]
+[(73, 73, 70)]
+[(70, 70, 70)] {70}
+True False
+-- host names
+  len
+  encode ('ascii',)
+  len
+127.0.0.1
+  len
+  encode ('ascii',)
+  len
+('127.0.0.1', [], ['127.0.0.1'])
+  len
+  encode ('ascii',)
+  len
+[(<AddressFamily.AF_INET: 2>, <SocketKind.SOCK_STREAM: 1>, 6, '', ('127.0.0.1', 80))]
+  len
+  encode ('ascii',)
+  len
+None
+-- tracemalloc
+True
+True
+True

@@ -194,7 +194,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **After `gc.collect()` the next collection comes within 8,000 objects** on both systems, but for a big heap; **under a limit of memory**, the collector asks for its room again only once the process has grown
   (688 searches instead of 135 in `memory_collect.py` with the first form, 137 now).
 - **The profile of `f08735f` was not that of its code**: made before the last join, clang threw away the counts of 17 functions, the evaluator among them (0.8 % on the 64 programs, which had been taken for the price of `is`).
-  Made again on `ccd688d`, last; `make.py --check` now fails on such a function.
+  Made again on `98e2737`, last; `make.py --check` now fails on such a function.
 
 ## 26 December: aims in order, texts and objects of C
 
@@ -211,6 +211,15 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **The reader of JSON and the packing of sources are Lean**, no C reads their bytes; the encoders of `lzma` and `zlib` count places in machine words.
 - **A program starts with 22 % fewer instructions** (67.9 M to 53.0 M in its session; here 52 M, CPython 38 to 47 M by its installation): tables written out and checked by `#guard`, or made at their first use.
 - **`count` and `split` are proved**, and each belief about the C of texts can be refuted: 24 falsified versions, all found (`tests/mutants.py`).
+- **The 25 tests of CPython's suite that failed here only** were gone through (`docs/tests-left.md`): 5 mended, 8 were the machine or the place of the suite, 1 was decided before, 11 are left with what each would take.
+  A program that embeds may choose the seed of the hashes in `PyConfig`: `libpython` starts Lean with the interpreter, no longer when it is loaded; what C calls before waits in a queue (`tests/early.py`).
+  `PyObj_FromPtr(id(text))` gives the text; a function that waits for one of its file which begins to trace has its `opcode` events.
+- **Examples of CPython's documentation, and 78,000 programs with a fault** (`tests/documentation.py`): paths in `OSError`, slices of `range`, order and members of `builtins`, places of syntax errors; 3 of the 78,000 differ still.
+  `gc.collect()` counts instances of subclasses rightly, `__code__.replace(co_firstlineno=…)` is followed by tracebacks.
+- **The end of a program could fail while a thread waited in `join()` for the main one**, and what the thread had still to do was lost: a lock handed over (since `b25a4ef`) said at once that it was taken, where CPython says so
+  once its new owner runs. Up to 13 % of the runs of a small program on a loaded machine; found by `test_threading` in the check before this landing (`tests/conformance/lock_given.py`).
+- **Decided by the owner**: texts with surrogates get a form of their own, from 29 December (`docs/tests-left.md`, 1).
+- **`5ead612` checked on a Mac** (pull request 8): static objects of extension modules were not found in Mach-O files; `tests/capi/test_guest.py` stopped half-way, on Linux too. 26 tests of 41,922 fail there.
 - **The seed of the hashes may come from `PyConfig`**: `libpython` starts Lean with the interpreter, not when it is loaded. What C may call before works on the memory of C alone, or is kept and done at the start (`tests/early.py`). `test_embed` has no failure left on Linux.
 - **`PyObj_FromPtr(id(text))` gives the text**, and `ValueError` when it is gone, where CPython reads freed memory. In that function alone: other entries of C still take no `id()` of a text.
 

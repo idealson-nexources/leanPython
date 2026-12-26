@@ -90,7 +90,7 @@ Nothing is done before the first load of a .so (`start`).
   written has a count of `PyObject_HEAD_INIT` and the address of a built-in type) and in `PyObject_Init`, `PyObject_InitVar` (static data, or an address that `malloc` gave). `fromC` asks `apart`, the
   one comparison that `_PyRuntime` needed already. What remains:
   - only `float`, `int`, `complex`, `bytes`, `str` and `tuple` are read; another type (a static `list`) raises `NotImplementedError`, or is taken as ours when zeros stand before it;
-  - not found: a type written by hand in the head (`Py_SET_TYPE`), static objects of a library that the module is linked with, on macOS those that the compiler made, and with an allocator other than that of glibc or macOS
+  - not found: a type written by hand in the head (`Py_SET_TYPE`), static objects of a library that the module is linked with, and with an allocator other than that of glibc or macOS
     a block with 0 before it. These are read as ours still, with a wrong value if the 48 bytes before them are not 0;
   - an instance of a subclass of a built-in type in such memory; the block of `malloc` is immortal, unless C code calls `PyObject_Free` for it;
   - what C code gets back for such a value is another block than its own.
@@ -100,6 +100,7 @@ Nothing is done before the first load of a .so (`start`).
   (`tp_dict` and `__doc__` have it all), `tp_dict` is there also for the static types of an interpreter, whose field is NULL in CPython, `tp_dictoffset` and `tp_weaklistoffset` are 0 for a class whose block does not hold them,
   `tp_subclasses` and `tp_weaklist` are NULL, `tp_cache` is ours, `ht_cached_keys` is NULL for `TypeVar` and its like too (no header reads it), `tp_vectorcall`, `am_send` and `tp_is_gc` are NULL (`PyObject_Vectorcall`, `PyIter_Send` and `PyObject_IS_GC` do without them),
   and `tp_clear` stands wherever the collector looks. Exceptions that CPython makes with `PyErr_NewException` keep their attributes as those of a `class` statement do (`Py_TPFLAGS_MANAGED_DICT`).
+- `func_annotations` is always the dict: in CPython it is the tuple that the compiler made until somebody asks for the annotations.
 - Keys of the table: the address of the cell; + 2 for a module, + 4 for an instance, which share their cell with their `__dict__`.
 - A class that crossed has a block of 3 KB as long as it lives; asking its `id()` does not make it cross. Types made by C code stay for ever.
 - `_PyRuntime` (`tools/capi_data.py` measures its offsets with the internal headers; its locks have another size on each system, table `LOCKED`) is a block of zeros where `fillRuntime` writes what CPython has

@@ -365,6 +365,16 @@ def stop : BaseIO Unit := do
   memOn.set false
   clear
 
+/-- What this module makes to tell of the others is not told of. -/
+partial def ours (v : Value) : BaseIO Unit := do
+  let (_, a) := kindOf v
+  if a == 0 || a &&& 1 != 0 then return
+  if ← mark a then return
+  match v with
+  | .tuple xs => xs.forM ours
+  | .list r => (← (r.ref (Array Value)).get).forM ours
+  | _ => pure ()
+
 /-- Memory of C. -/
 def track (domain : UInt32) (p : USize) (n : Nat) : BaseIO Unit := do
   if let some (s, _) := (← blocks.get)[(p, domain)]? then now.modify (· - s)
@@ -422,7 +432,9 @@ initialize defMod "_tracemalloc" do
         let size := (← rd (e + 8)) + (← rd (e + 16))
         let i := (← rd (e + 24)) >>> 8
         out.modify (·.push (row 0 size.toNat i.toNat))
-      mkList ((← blocks.get).fold (fun a (_, d) (n, t) => a.push (row d n t)) (← out.get)),
+      let l ← mkList ((← blocks.get).fold (fun a (_, d) (n, t) => a.push (row d n t)) (← out.get))
+      ours l
+      return l,
     ← f "_get_object_traceback" "obj, /" fun a => do objTrace a[0]!]
 
 end LeanPython.VM.Tracemalloc

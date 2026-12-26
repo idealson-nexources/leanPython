@@ -20,5 +20,15 @@ initialize perInterp dictWatch none
 @[noinline] def tellCode (c : Value) : BaseIO Unit := do if let some g ← codeWatch.get then g c
 @[noinline] def tellFunc (event : Nat) (f v : Value) : BaseIO Unit := do if let some g ← funcWatch.get then g event f v
 @[noinline] def tellDict (r : U) (from_ : Value) : BaseIO Unit := do if let some g ← dictWatch.get then g r from_
+/-- For what CPython does in C and we in Python, as writing an error: the functions and code objects that it makes are ours, and not told of. A watcher that fails
+would otherwise be called for those that show its error, without end. -/
+def untold {α : Type} (act : M α) : M α := do
+  let (f, c) := (← funcWatch.get, ← codeWatch.get)
+  if f.isNone && c.isNone then return ← act
+  funcWatch.set none
+  codeWatch.set none
+  try act finally
+    funcWatch.set f
+    codeWatch.set c
 
 end LeanPython.VM

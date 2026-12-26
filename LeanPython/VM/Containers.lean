@@ -235,8 +235,7 @@ def initSeqs : BaseIO Unit := do
     let .slice x y z := v | return .none
     let n ← index a[0]!
     if n < 0 then valueError "length should not be negative"
-    let (s, st, _) ← sliceSpan x y z n.toNat
-    let e ← if y matches .none then pure (if st > 0 then n else -1) else (·.1) <$> sliceSpan y .none z n.toNat
+    let (s, e, st) ← sliceEnds x y z n.toNat
     return .tuple #[.int s, .int e, .int st]
 
 /-- A view, of class `t`, that is an object by itself and keeps `d`, an instance of a subclass of `dict`, among its attributes. -/

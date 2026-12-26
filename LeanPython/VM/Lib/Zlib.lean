@@ -177,9 +177,9 @@ initialize do
     let c ← ds v
     if (← c.get).eof then raise "EOFError" "End of stream already reached"
     return .bytes (← feed c b (if m < 0 then none else some m.toNat) "while decompressing data")
-  regGet zT "unused_data" fun v => return .bytes (← (← ds v).get).unused
-  regGet zT "eof" fun v => return .bool (← (← ds v).get).eof
-  regGet zT "needs_input" fun v => do let d ← (← ds v).get; return .bool (d.needsInput && !d.eof)
+  regGet zT "unused_data" (fun v => return .bytes (← (← ds v).get).unused) (member := true)
+  regGet zT "eof" (fun v => return .bool (← (← ds v).get).eof) (member := true)
+  regGet zT "needs_input" (fun v => do let d ← (← ds v).get; return .bool (d.needsInput && !d.eof)) (member := true)
   let u32 (v : Value) (d : Nat) : M UInt32 := do
     if v matches .unbound then return d.toUInt32
     let n ← index v

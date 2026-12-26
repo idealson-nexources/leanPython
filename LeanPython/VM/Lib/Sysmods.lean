@@ -523,7 +523,7 @@ structure CTok where
   old : Value
   used : Bool := false
 instance : Nonempty CTok := ⟨⟨.none, .none, .none, false⟩⟩
-initialize ctxMissing : Value ← do mkObj (← mkCls "_contextvars" "_token_missing") .unbound
+initialize ctxMissing : Value ← do mkObj (← mkCls "Token" "MISSING") .unbound
 
 def ctxData (v : Value) : M (Cell Ctx) := do
   if !isCls (typeOf v) contextT then typeError "an instance of Context was expected"
@@ -659,6 +659,26 @@ def excVisits : List (String × List Nm) := [("StopIteration", ["value"]), ("Sys
   ("ImportError", ["msg", "name", "path", "name_from"]), ("OSError", ["errno", "strerror", "filename", "filename2"]), ("NameError", ["name"]), ("AttributeError", ["obj", "name"]),
   ("SyntaxError", ["msg", "filename", "lineno", "offset", "end_lineno", "end_offset", "text", "print_file_and_line"]), ("UnicodeError", ["encoding", "object", "reason"])]
 
+/-- For each iterator of `itertools`, the places of its state (`Itertools.lean`) that CPython visits, in its order: the others are numbers in C there. -/
+def itVisits : List (String × List Nat) := [("accumulate", [2, 1, 0, 3]), ("batched", [0]), ("chain", [1, 0]), ("combinations", [0]), ("combinations_with_replacement", [0]), ("compress", [0, 1]),
+  ("cycle", [0, 1]), ("dropwhile", [1, 0]), ("filterfalse", [1, 0]), ("groupby", [0, 1, 2, 3, 4]), ("_grouper", [0, 1]), ("islice", [0]), ("pairwise", [0, 1]), ("permutations", [0]), ("product", [0, 3]),
+  ("repeat", [0]), ("starmap", [1, 0]), ("takewhile", [1, 0]), ("_tee", [0])]
+/-- What an iterator of `itertools` of this kind visits after its type. -/
+def visitsOfIt (kind : String) (s : Array Value) : Option (Array Value) :=
+  if kind == "count" then
+    -- two numbers in C as long as they fit
+    match s with
+    | #[.int n, .int 1] => some (if n.natAbs < 2 ^ 63 - 1 then #[.int 1] else #[.int n, .int 1])
+    | _ => some s
+  else if kind == "zip_longest" then match s with
+    | #[.tuple its, fill, _] => some #[.tuple its, .tuple (.replicate its.size .none), fill]
+    | _ => none
+  else do
+    let l ← itVisits.lookup kind
+    let a := (l.filterMap fun i => s[i]?).toArray.filter (!· matches .unbound)
+    -- `None` stands here for an iterator that is exhausted, or for no function
+    return if ["cycle", "islice", "accumulate"].contains kind && a[0]? matches some Value.none then a.extract 1 else a
+
 /-- What `tp_traverse` visits in CPython, in its order, for `gc.get_referents`. For the types that are not named here it is `allReferents`. Two things are not known here: whether the
 `__dict__` of an instance was asked for and dropped (CPython visits the dict from then on, and its values before), and the function of a generator. -/
 def visits (v : Value) : M (Array Value) := do
@@ -691,6 +711,13 @@ def visits (v : Value) : M (Array Value) := do
     | .filter f it => return #[it, f]
     | .zip its _ last => return #[.tuple its, .tuple (← filled (← last.get) its.size)]
     | .enum it _ last => return #[it, .tuple (← filled (← last.get) 2)]
+    | .str s .. => return #[.str s]
+    | .fn _ s | .via _ s =>
+      let c := typeOf v
+      let .cls r := c | allReferents v
+      let d ← rdCls r
+      if d.module == "itertools" then if let some a := visitsOfIt d.name (← s.get) then return #[c] ++ a
+      allReferents v
     | _ => allReferents v
   | .obj c _ _ =>
     if (cell? v).isSome then return ← allReferents v
@@ -725,12 +752,15 @@ def visits (v : Value) : M (Array Value) := do
     if (← flagsOf k) &&& 0x200 == 0 then out := out.push c
     return out ++ (← inside v c)
   | .bi _ k _ => attrs v (if k == 0 then ["__self__", "__module__"] else ["__objclass__"]) #[]
+  | .desc .. => attrs v ["__objclass__"] #[]
   | .meth a b _ => if b matches .bi _ 2 _ then return #[b, a] else allReferents v
   | _ => allReferents v
 where
   flagsOf (c : Value) : M Nat := return match ← tryAttr c "__flags__" with | some (.int f) => f.toNat | _ => 0
   /-- An instance with nothing but its attributes and slots. -/
   bare (v : Value) : Bool := v matches .obj _ _ .unbound | .obj _ _ (.owned _ .unbound)
+  /-- What it was made from, as pickle says it. -/
+  made (v : Value) : M (Array Value) := do match ← callMeth v "__reduce__" #[] with | .tuple #[_, .tuple a] => return a | _ => return #[]
   filled (a : Array Value) (n : Nat) : BaseIO (Array Value) := return if a.isEmpty then .replicate n .none else a
   /-- The attributes that are not `None`, after `out`. -/
   attrs (v : Value) (names : List Nm) (out : Array Value) : M (Array Value) :=
@@ -767,6 +797,20 @@ where
         let o ← attrs v ["func", "args", "keywords"] #[c]
         if let some d ← dictOf? v then if (← rdDict d).live != 0 then return o.push (.dict d)
         return o
+      if ← named "types" "SimpleNamespace" then return ← attrs v ["__dict__"] #[]
+      if ← named "types" "GenericAlias" then return ← attrs v ["__origin__", "__args__"] #[]
+      if ← named "types" "UnionType" then return ← attrs v ["__args__"] #[]
+      if ← named "operator" "itemgetter" then return #[c] ++ (match ← made v with | #[x] => #[x] | a => #[.tuple a])
+      if ← named "operator" "attrgetter" then return #[.tuple (← made v), c]
+      if ← named "re" "Pattern" then
+        -- the names of the groups, and their places the other way round, if there are any
+        let .dict d := (← callMeth (← getattr v "groupindex") "copy" #[]).prim | return #[c]
+        let its := (← rdDict d).items
+        if its.isEmpty then return ← attrs v ["pattern"] #[c]
+        let .int n ← getattr v "groups" | return #[c]
+        let back := its.foldl (fun a (k, i) => match i with | .int i => a.set! i.toNat k | _ => a) (Array.replicate (n.toNat + 1) Value.none)
+        return ← attrs v ["pattern"] #[c, .dict d, .tuple back]
+      if ← named "re" "Match" then return ← attrs v ["string", "re"] #[c]
       if bare v then return #[]
       let r ← allReferents v
       return if (← flagsOf c) &&& 0x200 == 0 then r.extract 1 else r

@@ -1081,11 +1081,31 @@ def enterCtx (m : @& Value) : M (Value × Value) := do
 def leaveCtx (m : @& Value) (ex : Value) : M Unit := do
   discard <| call ex #[m, .none, .none, .none]
 
-/-- `truthy` of the left side of `and` and `or`, whose copy stays on the stack. -/
-@[inline] def truthTwice (x : @& Value) : M Bool := do
+/-- `truthy`, whose errors are at `p`. -/
+@[inline] def truthyAt (p : Nat) (x : @& Value) : M Bool := do
   match x with
   | .bool b => return b
+  | .obj .. | .cls _ => setPos p; truthy x
+  | _ => truthy x
+
+/-- Where a value that is only read stands: nothing else has set the position. -/
+def readPos : E → Option Nat
+  | .loc _ _ p | .glob _ p | .name _ _ p => some p
+  | .line _ _ e => readPos e
+  | _ => none
+
+/-- `truthy` of the value `x` of a test `e`. -/
+@[noinline] def truthyOf (e : @& E) (x : @& Value) : M Bool := do
+  if let some p := readPos e then setPos p
+  truthy x
+
+/-- `truthy` of the left side of `and` and `or` (at `p`), whose copy stays on the stack. -/
+@[inline] def truthTwice (p : Nat) (x : @& Value) : M Bool := do
+  match x with
+  | .bool b => return b
+  | .cls _ => setPos p; truthy x
   | .obj .. =>
+    setPos p
     let x' ← oneMore x
     let r ← truthy x
     held x'
@@ -2019,13 +2039,16 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
       | .eq, .int x, .int y => return .ofBool (x == y)
       | _, _, _ => setPos p; compareOp op x y
     else evalRare fr e
-  | .and_ a b => do
+  | .and_ p a b => do
     let x ← eval fr a
-    if ← truthTwice x then eval fr b else return x
-  | .or_ a b => do
+    if ← truthTwice p x then eval fr b else return x
+  | .or_ p a b => do
     let x ← eval fr a
-    if ← truthTwice x then return x else eval fr b
-  | .un _ .not_ _ => return .ofBool (← evalCond fr e)
+    if ← truthTwice p x then return x else eval fr b
+  -- the value, then its truth: `not (a and b)` asks a false `a` twice, but not under `if`
+  | .un p .not_ a => do
+    let x ← quick evalB fr a
+    return .ofBool !(← truthyAt p x)
   | .ite c a b => do if ← evalCond fr c then eval fr a else eval fr b
   | .tuple es => return .tuple (← evalStar fr es)
   | _ => evalRare fr e
@@ -2121,9 +2144,14 @@ partial def evalCond (fr : @& Frame) (e : @& E) : M Bool := do
         truthy (← compareOp op x y)
     else truthy (← evalRare fr e)
   | .un _ .not_ a => return !(← evalCond fr a)
-  | .and_ a b => if ← evalCond fr a then evalCond fr b else return false
-  | .or_ a b => if ← evalCond fr a then return true else evalCond fr b
-  | _ => truthy (← quick evalB fr e)
+  | .and_ _ a b => if ← evalCond fr a then evalCond fr b else return false
+  | .or_ _ a b => if ← evalCond fr a then return true else evalCond fr b
+  | .ite c a b => if ← evalCond fr c then evalCond fr a else evalCond fr b
+  | _ =>
+    let x ← quick evalB fr e
+    match x with
+    | .obj .. | .cls _ => truthyOf e x
+    | _ => truthy x
 
 /-- The value of an f-string: `s`, then its parts from the `i`th on. `one`: `s` is still the text of one part, which the result, made of several, must not be, even if
 the others are empty. -/
@@ -2412,6 +2440,8 @@ partial def intrinsic (op : Intr) (a : Array Value) : M Value := do
     let e ← curExc.get
     return .tuple #[typeOf e, e, ← excTb e]
   | .display => do
+    -- what the statement released ends before its value is shown: `open(name).read()` at the prompt
+    if ← attending then runPending; attendOf x
     let some sys := (← rdDict sysModules).getStr? "sys" | return .none
     match ← tryAttr sys "displayhook" with
     | some f => discard <| call f #[x]; return .none
@@ -4316,12 +4346,14 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
     match Syn.Parse.run x toks (min room Syn.Parse.most) with
     | .error e =>
       if e.msg == Syn.Parse.tooDeep.msg then
-        if (Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete room true).msg.isEmpty then return Syn.Parse.run x toks room
+        if (Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete room true).1.msg.isEmpty then return Syn.Parse.run x toks room
       return .error e
     | r => return r
   let fail {α : Type} (start : String) : M α := do
-    let e := Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete (← stackRoom 1000) (typed := typed)
-    if e.msg != "incomplete input" then warnAll
+    let (e, strs) := Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete (← stackRoom 1000) (src := src) (typed := typed)
+    if e.msg != "incomplete input" then
+      let within (w q : Syn.Sp) : Bool := (q.l < w.l || (q.l == w.l && q.c ≤ w.c)) && (w.l < q.el || (w.l == q.el && w.c ≤ q.ec))
+      for w in warns do if !w.ofParser || strs.any (within w.p) then warnSyn w.msg w.p src file
     syntaxError e src file (mode == .exec)
   let keep (types : Array ((Nat × Nat) × String)) : BaseIO Unit := do
     let place (t : Syn.Tok) : Bool := match t.1 with
@@ -4347,7 +4379,9 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
           let block := toks.any fun (t, _) => t matches .dedent
           let p := (toks.back?.getD default).2
           if incomplete && (noDedent || !block) then syntaxError ⟨"incomplete input", p, 0⟩ src file
-          if !block then syntaxError ⟨"invalid syntax", ⟨1, Syn.colZero, 1, Syn.colZero⟩, 0⟩ src file
+          if !block then
+            let l := (src.splitOn "\n").length
+            syntaxError ⟨"invalid syntax", ⟨l, Syn.colZero, l, Syn.colZero⟩, 0⟩ src file
         pure (.inl ss, n)
       | .error e => if e.msg == Syn.Parse.multiple then syntaxError e src file else fail "interactive"
   warnAll
@@ -4395,8 +4429,16 @@ where
       syntaxError ⟨m, { p with ec := min p.ec (max most p.c) }, 0⟩ src file (exec := exec)
 
 def compileAst (body : List Syn.Stmt ⊕ Syn.Expr) (src : String) (o : Compile.Options) : M Code := do
-  match ← (Compile.program body o).toBaseIO with
+  let told ← mkCell #[]
+  let warnAll (warns : Array (String × Syn.Sp)) : M Unit := do
+    for (m, p) in warns do
+      setMine warned (some ())
+      try (← warnAtHook.get) "SyntaxWarning" m o.file p.l
+      catch e => if ← isExc e "SyntaxWarning" then syntaxError ⟨m, p, 0⟩ src o.file (hasText := false) else throw e
+  match ← (Compile.program body { o with told := some told }).toBaseIO with
   | .error e =>
+    -- of what comes before the error
+    warnAll (← told.get)
     -- the text comes from the file, when there is one
     let text : M (Option String) := do
       let .ok b ← (IO.FS.readBinFile o.file).toBaseIO | return none
@@ -4405,10 +4447,7 @@ def compileAst (body : List Syn.Stmt ⊕ Syn.Expr) (src : String) (o : Compile.O
     | some t => syntaxError e t o.file true (raw := true)
     | none => syntaxError e src o.file (hasText := false)
   | .ok (c, warns) =>
-    for (m, p) in warns do
-      setMine warned (some ())
-      try (← warnAtHook.get) "SyntaxWarning" m o.file p.l
-      catch e => if ← isExc e "SyntaxWarning" then syntaxError ⟨m, p, 0⟩ src o.file (hasText := false) else throw e
+    warnAll warns
     return c
 
 def originOf (src : String) (mode : SrcMode) (o : Compile.Options) : BaseIO Origin :=

@@ -1,0 +1,43 @@
+<module 'builtins' (built-in)>
+TextIOWrapper buffer <member 'buffer' of '_io.TextIOWrapper' objects> ('AttributeError', 'readonly attribute') ('AttributeError', 'readonly attribute') ('TypeError', "descriptor 'buffer' for '_io.TextIOWrapper' objects doesn't apply to a 'int' object")
+TextIOWrapper encoding <member 'encoding' of '_io.TextIOWrapper' objects> ('AttributeError', 'readonly attribute') ('AttributeError', 'readonly attribute') ('TypeError', "descriptor 'encoding' for '_io.TextIOWrapper' objects doesn't apply to a 'int' object")
+TextIOWrapper line_buffering <member 'line_buffering' of '_io.TextIOWrapper' objects> ('AttributeError', 'readonly attribute') ('AttributeError', 'readonly attribute') ('TypeError', "descriptor 'line_buffering' for '_io.TextIOWrapper' objects doesn't apply to a 'int' object")
+TextIOWrapper write_through <member 'write_through' of '_io.TextIOWrapper' objects> ('AttributeError', 'readonly attribute') ('AttributeError', 'readonly attribute') ('TypeError', "descriptor 'write_through' for '_io.TextIOWrapper' objects doesn't apply to a 'int' object")
+TextIOWrapper errors <attribute 'errors' of '_io.TextIOWrapper' objects> ('AttributeError', "attribute 'errors' of '_io.TextIOWrapper' objects is not writable") ('AttributeError', "attribute 'errors' of '_io.TextIOWrapper' objects is not writable") ('TypeError', "descriptor 'errors' for '_io.TextIOWrapper' objects doesn't apply to a 'int' object")
+BufferedReader raw <member 'raw' of '_io.BufferedReader' objects> ('AttributeError', 'readonly attribute') ('AttributeError', 'readonly attribute') ('TypeError', "descriptor 'raw' for '_io.BufferedReader' objects doesn't apply to a 'int' object")
+BufferedWriter raw <member 'raw' of '_io.BufferedWriter' objects> ('AttributeError', 'readonly attribute') ('AttributeError', 'readonly attribute') ('TypeError', "descriptor 'raw' for '_io.BufferedWriter' objects doesn't apply to a 'int' object")
+BufferedRandom raw <member 'raw' of '_io.BufferedRandom' objects> ('AttributeError', 'readonly attribute') ('AttributeError', 'readonly attribute') ('TypeError', "descriptor 'raw' for '_io.BufferedRandom' objects doesn't apply to a 'int' object")
+_ZlibDecompressor eof <member 'eof' of 'zlib._ZlibDecompressor' objects> ('AttributeError', 'readonly attribute') ('AttributeError', 'readonly attribute') ('TypeError', "descriptor 'eof' for 'zlib._ZlibDecompressor' objects doesn't apply to a 'int' object")
+_ZlibDecompressor unused_data <member 'unused_data' of 'zlib._ZlibDecompressor' objects> ('AttributeError', 'readonly attribute') ('AttributeError', 'readonly attribute') ('TypeError', "descriptor 'unused_data' for 'zlib._ZlibDecompressor' objects doesn't apply to a 'int' object")
+_ZlibDecompressor needs_input <member 'needs_input' of 'zlib._ZlibDecompressor' objects> ('AttributeError', 'readonly attribute') ('AttributeError', 'readonly attribute') ('TypeError', "descriptor 'needs_input' for 'zlib._ZlibDecompressor' objects doesn't apply to a 'int' object")
+SemLock handle <member 'handle' of '_multiprocessing.SemLock' objects> ('AttributeError', 'readonly attribute') ('AttributeError', 'readonly attribute') ('TypeError', "descriptor 'handle' for '_multiprocessing.SemLock' objects doesn't apply to a 'int' object")
+SemLock kind <member 'kind' of '_multiprocessing.SemLock' objects> ('AttributeError', 'readonly attribute') ('AttributeError', 'readonly attribute') ('TypeError', "descriptor 'kind' for '_multiprocessing.SemLock' objects doesn't apply to a 'int' object")
+SemLock maxvalue <member 'maxvalue' of '_multiprocessing.SemLock' objects> ('AttributeError', 'readonly attribute') ('AttributeError', 'readonly attribute') ('TypeError', "descriptor 'maxvalue' for '_multiprocessing.SemLock' objects doesn't apply to a 'int' object")
+SemLock name <member 'name' of '_multiprocessing.SemLock' objects> ('AttributeError', 'readonly attribute') ('AttributeError', 'readonly attribute') ('TypeError', "descriptor 'name' for '_multiprocessing.SemLock' objects doesn't apply to a 'int' object")
+None
+new buffer None
+new encoding None
+new line_buffering False
+new write_through False
+new errors ('ValueError', 'I/O operation on uninitialized object')
+detached buffer None
+detached encoding utf-8
+detached line_buffering False
+detached write_through False
+detached errors strict
+None
+<Token.MISSING> <class 'Token.MISSING'> False
+None
+[('__delitem__', 'Delete self[key].'), ('__eq__', 'Return self==value.'), ('__ge__', 'Return self>=value.'), ('__getattribute__', 'Return getattr(self, name).'), ('__getitem__', 'Return self[key].'), ('__gt__', 'Return self>value.'), ('__hash__', None), ('__init__', 'Initialize self.  See help(type(self)) for accurate signature.'), ('__iter__', 'Implement iter(self).'), ('__le__', 'Return self<=value.'), ('__len__', 'Return len(self).'), ('__lt__', 'Return self<value.'), ('__ne__', 'Return self!=value.'), ('__new__', 'Create and return a new object.  See help(type) for accurate signature.'), ('__repr__', 'Return repr(self).'), ('__setitem__', 'Set self[key] to value.'), ('copy', None)]
+str.maketrans None
+bytes.maketrans None
+bytearray.maketrans None
+''.maketrans None
+dict.fromkeys <class 'dict'>
+object.__new__ <class 'object'>
+len <module 'builtins' (built-in)>
+__name__ __doc__ __package__ __loader__ __spec__ __build_class__ __import__ abs all any ascii bin breakpoint callable chr compile delattr dir divmod eval exec format getattr globals hasattr hash hex id input isinstance issubclass iter aiter len locals max min next anext oct ord pow print repr round setattr sorted sum vars None Ellipsis NotImplemented False True bool memoryview bytearray bytes classmethod complex dict enumerate filter float frozenset property int list map object range reversed set slice staticmethod str super tuple type zip __debug__ BaseException BaseExceptionGroup Exception GeneratorExit KeyboardInterrupt SystemExit ArithmeticError AssertionError AttributeError BufferError EOFError ImportError LookupError MemoryError NameError OSError ReferenceError RuntimeError StopAsyncIteration StopIteration SyntaxError SystemError TypeError ValueError Warning FloatingPointError OverflowError ZeroDivisionError BytesWarning DeprecationWarning EncodingWarning FutureWarning ImportWarning PendingDeprecationWarning ResourceWarning RuntimeWarning SyntaxWarning UnicodeWarning UserWarning BlockingIOError ChildProcessError ConnectionError FileExistsError FileNotFoundError InterruptedError IsADirectoryError NotADirectoryError PermissionError ProcessLookupError TimeoutError IndentationError IndexError KeyError ModuleNotFoundError NotImplementedError RecursionError UnboundLocalError UnicodeError BrokenPipeError ConnectionAbortedError ConnectionRefusedError ConnectionResetError TabError UnicodeDecodeError UnicodeEncodeError UnicodeTranslateError ExceptionGroup EnvironmentError IOError open
+NameError: name 'dist' is not defined
+NameError: name 'flot' is not defined
+NameError: name 'lst' is not defined
+NameError: name 'strr' is not defined

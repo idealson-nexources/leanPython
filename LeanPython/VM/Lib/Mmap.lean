@@ -390,10 +390,10 @@ def initMp : BaseIO Unit := do
     if s.handle != 0 then discard <| c? "sem_close" #[.p s.handle]
     c.modify ({ · with handle := 0 })
     return .none
-  regGet semT "handle" fun v => do return .int (toI (← st v).handle)
-  regGet semT "kind" fun v => do return .int (← st v).kind
-  regGet semT "maxvalue" fun v => do return .int (← st v).max
-  regGet semT "name" fun v => do return (← st v).name
+  regGet semT "handle" (fun v => do return .int (toI (← st v).handle)) (member := true)
+  regGet semT "kind" (fun v => do return .int (← st v).kind) (member := true)
+  regGet semT "maxvalue" (fun v => do return .int (← st v).max) (member := true)
+  regGet semT "name" (fun v => do return (← st v).name) (member := true)
   regV semT "SEM_VALUE_MAX" (.int (plat 2147483647 32767))
   defMod "_multiprocessing" do
     return [("SemLock", semT), ("flags", ← mkDict (Dict.ofStrs [("HAVE_SEM_OPEN", .int 1), (plat "HAVE_SEM_TIMEDWAIT" "HAVE_BROKEN_SEM_GETVALUE", .int 1)])),

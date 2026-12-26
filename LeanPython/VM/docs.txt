@@ -6362,7 +6362,7 @@ if non-zero, is the same as that of the original dividend.
 
 decimal.Context.to_sci_string($self, x, /)Convert a number to a string using scientific notation.
 
-decimal.Decimal(value="0", context=None)Construct a new Decimal object. 'value' can be an integer, string, tuple,
+decimal.ContextManager.__getattribute__($self, name, /)Return getattr(self, name).decimal.Decimal(value="0", context=None)Construct a new Decimal object. 'value' can be an integer, string, tuple,
 or another Decimal object. If no value is given, return Decimal('0'). The
 context does not affect the conversion and is only passed to determine if
 the InvalidOperation trap is active.
@@ -6660,7 +6660,7 @@ dict(**kwargs) -> new dictionary initialized with the name=value pairs
 If no argument is given, the constructor returns an empty tuple.
 If iterable is specified the tuple is initialized from iterable's items.
 
-If the argument is a tuple, the return value is the same object.decimal.DecimalTuple._makeMake a new DecimalTuple object from a sequence or iterabledecimal.DecimalTuple._replaceReturn a new DecimalTuple object replacing specified fields with new valuesdecimal.DecimalTuple.digitsAlias for field number 1decimal.DecimalTuple.exponentAlias for field number 2decimal.DecimalTuple.signAlias for field number 0decimal.getcontext($module, /)Get the current default context.
+If the argument is a tuple, the return value is the same object.decimal.DecimalTuple._makeMake a new DecimalTuple object from a sequence or iterabledecimal.DecimalTuple._replaceReturn a new DecimalTuple object replacing specified fields with new valuesdecimal.DecimalTuple.digitsAlias for field number 1decimal.DecimalTuple.exponentAlias for field number 2decimal.DecimalTuple.signAlias for field number 0decimal.SignalDictMixin.__delitem__($self, key, /)Delete self[key].decimal.SignalDictMixin.__eq__($self, value, /)Return self==value.decimal.SignalDictMixin.__ge__($self, value, /)Return self>=value.decimal.SignalDictMixin.__getattribute__($self, name, /)Return getattr(self, name).decimal.SignalDictMixin.__getitem__($self, key, /)Return self[key].decimal.SignalDictMixin.__gt__($self, value, /)Return self>value.decimal.SignalDictMixin.__hash__decimal.SignalDictMixin.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.decimal.SignalDictMixin.__iter__($self, /)Implement iter(self).decimal.SignalDictMixin.__le__($self, value, /)Return self<=value.decimal.SignalDictMixin.__len__($self, /)Return len(self).decimal.SignalDictMixin.__lt__($self, value, /)Return self<value.decimal.SignalDictMixin.__ne__($self, value, /)Return self!=value.decimal.SignalDictMixin.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.decimal.SignalDictMixin.__repr__($self, /)Return repr(self).decimal.SignalDictMixin.__setitem__($self, key, value, /)Set self[key] to value.decimal.getcontext($module, /)Get the current default context.
 
 decimal.localcontext($module, /, ctx=None, **kwargs)Return a context manager that will set the default context to a copy of ctx
 on entry to the with-statement and restore the previous default context when

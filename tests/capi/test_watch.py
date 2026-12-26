@@ -1,4 +1,4 @@
-import collections, gc, sys, types, weakref
+import collections, gc, io, sys, types, weakref
 import watch
 
 DICT, FUNC, CODE = range(3)
@@ -403,3 +403,15 @@ watch.add(CODE, 1, bad)
 c = watch.newcode("file", "name", 7); step("an error"); watch.note(c, "c"); del c; step("an error at the end")
 watch.clear(CODE, 1); watch.clear(CODE, 0)
 c = watch.newcode("file", "name", 7); del c; step("without watchers")
+
+# --- the usual display of an error makes functions that are not told of ---
+
+sys.unraisablehook = sys.__unraisablehook__
+real, sys.stderr = sys.stderr, io.StringIO()
+watch.add(FUNC, 0, bad)
+def e(): pass
+e.__defaults__ = (1,)
+del e
+watch.clear(FUNC, 0)
+said, sys.stderr = sys.stderr.getvalue(), real
+print([cut(x) for x in said.splitlines() if "ignored" in x])

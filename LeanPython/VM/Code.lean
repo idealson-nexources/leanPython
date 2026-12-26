@@ -170,8 +170,8 @@ inductive E where
   | dict (p : Nat) (ps : Array (Option E × E))
   | bin (p : Nat) (op : BinOp) (a b : E)
   | un (p : Nat) (op : UnaryOp) (a : E)
-  | and_ (a b : E)
-  | or_ (a b : E)
+  | and_ (p : Nat) (a b : E)
+  | or_ (p : Nat) (a b : E)
   | cmp (p : Nat) (a : E) (rest : Array (CmpOp × E))
   /-- `p` packs the source range (see `packPos`). -/
   | call (p : Nat) (f : E) (args : Array E)

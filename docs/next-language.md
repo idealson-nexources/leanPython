@@ -175,7 +175,7 @@ CPython: {'x': 1} ['str', 'str', 'function', 'code']
 here:    1 ['str', 'str', 'code']
 ```
 
-It follows `tp_traverse` (`visits`, `Lib/Sysmods.lean`; `tests/conformance/gc_referents.py`), but for the `__dict__` of an instance once it was asked for, the function of a generator, and the types that `visits` does not name (`itertools`, `lru_cache`, `io`…), which show what the collector finds here, in its order. `gc.get_referrers` says which object holds the value here: a function for its defaults, where CPython names the tuple.
+It follows `tp_traverse` (`visits`, `Lib/Sysmods.lean`; `tests/conformance/gc_referents.py`, `gc_referents_library.py`), but for the `__dict__` of an instance once it was asked for, the function of a generator, and what stands in the state in Lean of `lru_cache`, `cmp_to_key`, `methodcaller`, `tee`, the iterators of `deque`, `io` and `memoryview`. `gc.get_referrers` says which object holds the value here: a function for its defaults, where CPython names the tuple.
 
 ### 3.8 Texts of errors
 
@@ -248,29 +248,34 @@ here:    5 6 5 6 6 4 8 8 5
 
 One or two more here, or less, whatever holds the object: the operations of the language themselves are right (`tests/conformance/special_methods_refs.py`, `operations_seen.py`, and `docs/runtime.md` for what adds or loses one). No program is known that decides by these.
 
-### 3.12 The place of an error in a test that is only a name
+### 3.12 `f_lasti` outside of tracing
 
-```python
-import traceback
-class X:
-    def __bool__(s): raise ValueError
-x = X()
-def f(): return 1 if x else 2
-try: f()
-except ValueError as e: print(traceback.format_tb(e.__traceback__.tb_next)[0].split(chr(10))[2].strip())
-```
-
-```text
-CPython: ^
-here:    ^^^^^^^^^^^^^^^^^^^^
-```
-
-When `__bool__` raises, a traceback marks the statement and not the name. The names of variables have no position in the tree (`E.loc`, `Code.lean`), and `evalCond` sets none: that would cost something in every loop. `f_lasti` is then the first instruction of the line that may run code. Outside of tracing, it is the call itself where CPython has moved to the last cache entry of `CALL`, once the function that runs is one of Python. Before it runs, a generator is at its `RESUME`, in CPython at its `RETURN_GENERATOR`.
+It is the first instruction of the line that may run code, or the call itself where CPython has moved to the last cache entry of `CALL`, once the function that runs is one of Python. Before it runs, a generator is at its `RESUME`, in CPython at its `RETURN_GENERATOR`.
 
 ### 3.13 `sys.exit` while a sub-interpreter starts
 
 `sys.exit(4)` in a `sitecustomize` that runs for a new interpreter (`_xxsubinterpreters.create()`) ends the whole program in CPython, with status 4. Here `create` raises
 `RuntimeError: interpreter creation failed`, as for the other errors of `site`, but without a word about the exit. `Capi.interpStart` in `Interpreter/Core.lean` is the place.
+
+### Syntax errors
+
+Of 78,000 programs of the library broken at random, 3 have another error here than in CPython. The known forms:
+
+- a quote inside the braces of an f-string, where CPython goes on to read the rest of the line: `f"{a!r:")`, `f'{a:{b}`, `f'''{a:x⏎b'''`, `f'{x' str(y), main='p.m:fn')`;
+- a bracket that is not closed before a string, a few lines further: "Perhaps you forgot a comma?" here, "'(' was never closed" in CPython;
+- mode `single`, a decorator alone in a block at the end of a source without a newline: the column is one more here.
+
+A `finally` that a `return`, `break` or `continue` goes through is compiled once more by CPython for each: with the filter `always`, a `SyntaxWarning` in it is given that many times more.
+
+### What `gc.collect` counts
+
+`tests/final/counted.py` shows it for one cycle of each kind. Left: `gc.garbage` has neither the cell and the tuple of a function (they are counted) nor the dict, tuples and descriptors of a class (counted);
+a list iterator in its own list and a slot wrapper bound to an object are not counted; a suspended generator that holds itself is collected here, not in CPython.
+
+### `_testcapi.type_get_version`
+
+It reads `tp_version_tag` from memory: 0 here until something asks for a version (`type_assign_version`), where CPython gives one at the first read of an attribute. To do the same, each search in a class
+would have to look whether C code sees the class and give it its version: too much for the most frequent operation, for a number that only CPython's `test_type_cache` reads.
 
 ## 4. Limits of the design
 
@@ -340,11 +345,10 @@ What a statement of several lines makes is counted at its first line. `perf` wou
 - `nis`, `_testcapi`, `_testinternalcapi` in part and `_xxtestfuzz` are absent.
 - The parts of a cycle are emptied in another order, and a weak reference that a finalizer makes to one of them is dead once they are emptied: CPython may still give the object, half cleared (`test_gc`, `test_function_tp_clear`, a function without a name). To give it, every kind of object would need a state "emptied" that all its users expect.
 - `Unpickler.memo = {…}` keeps the values given; CPython 3.12 loses them, and may crash at the next `load`. Ours is right on purpose.
-- A function watcher (`PyFunction_AddWatcher`) that fails while the program ends goes on for ever: writing its error makes functions, whose end calls it again. CPython ends. To be corrected.
-- `tests/capi/test_watch.py` fails now and then (25 times of 150 on e30da26): the address that C noted for an object is not the one given at its end. To be understood.
 
-- `contextvars.copy_context()` copies the variables, so that it takes a time that grows with their number (4,000 variables: 25 ms, 4 in CPython, whose tree shares its parts). A program has a few.
-- `gc.get_referents` of `functools.partial`, `deque`, `SimpleNamespace`, `types.GenericAlias` and functions does not give all that CPython gives.
+- `decimal` with a precision of a billion digits (`MAX_PREC`; the last question of the FAQ of `library/decimal.rst`): the number is an integer of Lean, whose
+  digits take several times the 500 MB of CPython's, and the process ends for lack of memory.
+- The names of a module in C stand in another order in its `vars` (`dir` sorts them): only `builtins` has CPython's, for the names proposed after a `NameError`.
 - `socket.sendall` with a timeout through an extension (gevent's `test_sendall_timeout`, 0.21 s asked, 0.35 to 0.42 here): `bytes` given to C code are copied to a block of C, 0.18 s for the 500 MB of the test. The same for each big `bytes` that C code reads.
 - An error in a source given as bytes to `eval`, or for a single statement, shows its line with an end of line that CPython leaves out; bytes that are wrong and indented give `IndentationError` in CPython.
 - A `super` made for an instance or a class (`super(A, x)`, `super()`) keeps them: `__init__` called on it again with others raises `NotImplementedError`. One made for another value, or of a subclass, takes them as in CPython.
@@ -360,4 +364,7 @@ Named in older lists; a program for each gave the same on both on 24 December 20
 1. The failures of the measure: `tests/final/results/`, and the reasons `limit` and `todo` of `tests/cpython/known.txt`, one by one.
 2. The same program on both, for every function and method of a module: names, `vars` of classes, signatures, wrong numbers and types of arguments, empty and huge values. CPython 3.12.16 comes from `tests/final/setup.sh python`.
 3. The suites of packages (`tests/packages/`): a difference there is one that a user meets. Those in pure Python: `tests/packages/pure/`.
-4. Each program of `tests/conformance` imported as a module, twice, with `LEANPYTHON_CACHE=`: the second time it comes from its `.pyc` and runs as bytecode (`Bytecode/Run.lean`), another way than the first. `tests/conformance/pyc_same.py` has what differed.
+4. The examples of CPython's documentation, 8,000: `python3 tests/documentation.py CPYTHON LEANPYTHON DOC [page ...]`. What is left besides times, identities and
+   random names: `ctypes` (`_frozen`), `howto/isolating-extensions` (a module in C imported again keeps its classes), the end of `library/faulthandler` (CPython
+   crashes there too) and the recipes of `library/itertools` that count to 30 millions, in more than 10 s.
+5. Each program of `tests/conformance` imported as a module, twice, with `LEANPYTHON_CACHE=`: the second time it comes from its `.pyc` and runs as bytecode (`Bytecode/Run.lean`), another way than the first. `tests/conformance/pyc_same.py` has what differed.

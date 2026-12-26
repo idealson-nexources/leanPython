@@ -1897,7 +1897,12 @@ partial def reprV (v : @& Value) : M String := do
     | _ => methodText s f
   | .module d => do
     -- as `importlib._bootstrap._module_repr`
-    let d ← rdDict d
+    let mut m ← rdDict d
+    if d.addr == builtinsD.addr && (← warmMod.get) matches .none then
+      -- the one module whose `__spec__` nothing has asked for yet
+      (← warmHook.get)
+      m ← rdDict d
+    let d := m
     let get (n : String) := match d.getStr? n with | some .none | none => Value.none | some v => v
     match get "__spec__" with
     | .none =>
@@ -2048,8 +2053,8 @@ def formatObj (v : @& Value) (spec : Value) : M Value := do
 -- Subscripts
 -- ============================================================
 
-/-- Start, step and item count of a slice over `n` items. -/
-def sliceSpan (a b c : Value) (n : Nat) : M (Int × Int × Nat) := do
+/-- Start, end and step of a slice over `n` items (`_PySlice_GetLongIndices`). -/
+def sliceEnds (a b c : Value) (n : Nat) : M (Int × Int × Int) := do
   let opt (v : Value) : M (Option Int) := do
     if v matches .none then return none
     match ← index? v with
@@ -2062,6 +2067,10 @@ def sliceSpan (a b c : Value) (n : Nat) : M (Int × Int × Nat) := do
   let clamp (x : Int) : Int := let x := if x < 0 then x + n else x; max lo (min hi x)
   let s := ((← opt a).map clamp).getD (if step > 0 then lo else hi)
   let e := ((← opt b).map clamp).getD (if step > 0 then hi else lo)
+  return (s, e, step)
+/-- Its start, its step and how many items it takes. -/
+def sliceSpan (a b c : Value) (n : Nat) : M (Int × Int × Nat) := do
+  let (s, e, step) ← sliceEnds a b c n
   return (s, step, rangeLen s e step)
 
 /-- The same for a slice whose items, of so many bytes, will be copied: refused if there is no memory for them. -/
@@ -2276,8 +2285,8 @@ partial def getitem (o i : @& Value) : M Value := do
     let n := rangeLen a b s
     match i with
     | .slice x y z =>
-      let (st, step, m) ← sliceSpan x y z n
-      return .range (a + s * st) (a + s * (st + step * m)) (s * step)
+      let (st, stop, step) ← sliceEnds x y z n
+      return .range (a + s * st) (a + s * stop) (s * step)
     | _ => return .int (a + s * (← normIdx (← needIdx i "range") n "range object"))
   | .mproxy v => getitem v i
   | .cls r =>

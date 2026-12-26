@@ -23,9 +23,9 @@
 
 **Pour clore le projet**
 
-1. Contrôler la version finale sur macOS (session du Mac).
+1. Contrôler la version finale sur macOS (session du Mac) ; `5ead612` l'a été (demande de fusion n° 8).
 
-2. Relire et contrôler le travail rangé sur `claude/langage` après `02668d3` (jusqu'à `911ba1b`, **pas contrôlé**, jamais compilé en entier) : chemins dans `OSError`, tranches de `range`, ordre et membres de `builtins`, exemples de la documentation de CPython, places des erreurs de syntaxe. Détail : la partie 3 de `docs/next-language.md` sur cette branche.
+2. Les substituts dans les textes, seul défaut connu qui donne une réponse fausse à un programme ordinaire (`chr(0xF1800) == "\ud800"`) : chantier décidé, à partir du 29 décembre (`docs/tests-left.md`, 1).
 
 **Le dernier assemblage du 26 décembre** réunit les lots des sessions : `gc.collect()` au-delà de 16 millions d'objets (il ne finissait pas), les champs que les paquets natifs lisent sans fonction (`simplejson`, `contourpy` et les énumérations de pybind11), `vars()` des classes intégrées, le lecteur de JSON et l'encodeur des sources en Lean, un démarrage avec 22 % d'instructions en moins, `count` et `split` prouvés.
 

@@ -48,7 +48,7 @@ static PyObject *reads(PyObject *m, PyObject *a)
     PyObject *slice = PyTuple_GetSlice((PyObject*)&st.o, 1, 3), *sum = PyNumber_Add((PyObject*)&sf.o, mf), *key = PyDict_New(), *l = PyList_New(0);
     PyDict_SetItem(key, (PyObject*)&du.o, (PyObject*)&si.o);
     for (int i = 0; i < 12; i++) PyList_Append(l, objs[i]);
-    PyObject *sorted = PyObject_CallFunction((PyObject*)&PyFrozenSet_Type, "N", PyTuple_Pack(3, mf, &si.o, &du.o));
+    PyObject *sorted = PyObject_CallFunction((PyObject*)&PyFrozenSet_Type, "(N)", PyTuple_Pack(3, mf, &si.o, &du.o));
     return Py_BuildValue("snsldNNNNnNi", u, n, b, PyLong_AsLong((PyObject*)&si.o), PyFloat_AsDouble(mf), slice, sum, key, l, PyObject_Hash((PyObject*)&sb.o),
                          sorted, PyObject_RichCompareBool((PyObject*)&du.o, PyTuple_GET_ITEM(a, 0), Py_EQ));
 }

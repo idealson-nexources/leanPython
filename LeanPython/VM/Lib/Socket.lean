@@ -111,11 +111,14 @@ def hostAddr (name : ByteArray) (af : Int) : M ByteArray := do
   let some a := r[0]? | oserr "unknown address family"
   return a.addr
 
-/-- A host name argument, encoded with IDNA when it is not ASCII. -/
-def hostArg (v : Value) (fn : String) : M ByteArray := do
+/-- `PyUnicode_AsEncodedString(v, "idna")`: the codec is given the object itself. -/
+def idna (v : Value) : M ByteArray := do bytesArg (← (← codecHook.get) true v "idna" "strict")
+
+/-- A host name argument, encoded with IDNA when it is not ASCII. `codec`: does CPython ask the codec for ASCII text too (the format `et`)? `idna_converter` does it for the instances of subclasses only. -/
+def hostArg (v : Value) (fn : String) (codec := false) : M ByteArray := do
   match v.prim with
   | .str s =>
-    let b ← if s.all (fun (c : Char) => c.toNat < 128) then pure s.toUTF8 else bytesArg (← callMeth v "encode" #[.str "idna"])
+    let b ← if s.all (fun (c : Char) => c.toNat < 128) && !codec && !(v matches .obj ..) then pure s.toUTF8 else idna v
     if b.data.contains 0 then typeError "host name must not contain null character"
     return b
   | .bytes _ | .bytearray _ =>
@@ -722,11 +725,11 @@ initialize do
       if (← ci "sethostname" #[.b b, .i b.size]) < 0 then osErr
       return .none,
     ← fnS "_socket" "gethostbyname" "host, /" fun a => do
-      let h ← hostArg a[0]! "gethostbyname"
+      let h ← hostArg a[0]! "gethostbyname" true
       audit "socket.gethostbyname" #[a[0]!]
       return .str (← ntop 2 ((← hostAddr h 2).extract 4 8)),
     ← fnS "_socket" "gethostbyname_ex" "host, /" fun a => do
-      let h ← hostArg a[0]! "gethostbyname_ex"
+      let h ← hostArg a[0]! "gethostbyname_ex" true
       audit "socket.gethostbyname" #[a[0]!]
       discard <| hostAddr h 2
       let p ← c "gethostbyname" #[z h]
@@ -734,7 +737,7 @@ initialize do
       let (n, al, ad) ← hostent (usz p)
       return .tuple #[.str n, ← mkList al, ← mkList ad],
     ← fnS "_socket" "gethostbyaddr" "host, /" fun a => do
-      let h ← hostArg a[0]! "gethostbyaddr"
+      let h ← hostArg a[0]! "gethostbyaddr" true
       audit "socket.gethostbyaddr" #[a[0]!]
       let s ← hostAddr h 0
       let af := getN s 0 2
@@ -787,7 +790,7 @@ initialize do
     ← fnS "_socket" "getaddrinfo" "host, port, family=0, type=0, proto=0, flags=0" fun a => do
       let h ← match a[0]!.prim with
         | .none => pure none
-        | .str _ => some <$> (do bytesArg (← callMeth a[0]! "encode" #[.str "idna"]))
+        | .str _ => some <$> idna a[0]!
         | .bytes b => pure (some b)
         | _ => typeError "getaddrinfo() argument 1 must be string or None"
       let p ← match a[1]!.prim with

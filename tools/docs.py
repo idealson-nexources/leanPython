@@ -85,7 +85,7 @@ while todo:
             continue
         known.add(c)
         todo.append(c)
-        if written_in_c(c) and isinstance(c.__module__, str) and c.__module__.split(".")[0] in MODS + ["re", "hashlib", "functools", "collections"]:
+        if written_in_c(c) and isinstance(c.__module__, str) and c.__module__.split(".")[0] in MODS + ["re", "hashlib", "functools", "collections", "decimal"]:
             cls(c.__module__ + "." + c.__qualname__, c)
 for k, (s, d) in classes.items():
     if k in out:
