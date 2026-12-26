@@ -290,7 +290,17 @@ def directStr (o : USize) : BaseIO USize := do
   if t == (← strTy) then
     incRef o
     return o
-  if t != (← intTy) then return noWay
+  if t != (← intTy) then
+    -- the function `tp_str` of a type made by C; too deep, it is for the interpreter to say
+    if (← flagsOf t) &&& (fMirror ||| fType) != 0 then return noWay
+    let f ← peek (t + ty.tp_str)
+    if f == 0 || (← stubP f) || (← cDepth.get) ≥ cLimit || (← stackLow) then return noWay
+    let r ← nested (callRaw f o)
+    if r == 0 then return 0
+    if (← flagsOf (← tyOf r)) &&& fStr != 0 then return r
+    let n ← peek ((← tyOf r) + ty.tp_name)
+    decRefC r
+    return ← leaf 0 do typeError s!"__str__ returned non-string (type {← cstr n})"
   let tag ← peek (o + long.lv_tag)
   if tag ≥ 24 then return noWay
   let r ← digitsPrim (o + long.ob_digit) tag
@@ -343,7 +353,19 @@ def boundTo (o : USize) (v : Value) : BaseIO USize := do
   let d ← cMethod o v
   if d != 0 then return ← if (← peek32 (d + ml.ml_flags)) &&& 0x200 != 0 then pure noWay else boundC d o
   let q ← nativeOf v
-  if q == 0 then return noWay
+  if q == 0 then
+    -- a `PyGetSetDef` of the class or of one of its bases
+    let .desc false u := v | return noWay
+    let g ← u.ref DescData |>.get
+    if g.cdef == 0 then return noWay
+    let .cls c := g.owner | return noWay
+    let w ← peek ((← tyOf o) + ty.tp_cache)
+    let .cls r ← getV w | return noWay
+    if r.addr != c.addr then if !(← inMro r c) then return noWay
+    let f ← peek (g.cdef + 8)
+    if f == 0 then return noWay
+    -- NULL without an exception too: the C code that asked meets it
+    return ← nested (callRaw f o (← peek (g.cdef + 32)))
   let f ← peek ((← tyOf q) + ty.tp_descr_get)
   if f != 0 then if ← stubP f then return noWay
   incRef q

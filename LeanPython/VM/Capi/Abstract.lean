@@ -129,9 +129,10 @@ def cmpOf (op : UInt32) : M CmpOp := match op with
 
 def isAttrErr (e : Value) : BaseIO Bool := isExc e "AttributeError"
 @[export PyObject_GetAttr] def getAttrC (o n : USize) : BaseIO USize := do
-  let r ← directGet o n
+  let .ok name ← (attrName n).toBaseIO | obj do getattr (← fromC o) (← attrName n)
+  let r ← boundTo o (← classHas o name)
   if r != noWay then return r
-  obj do getattr (← fromC o) (← attrName n)
+  obj do getattr (← fromC o) name
 @[export PyObject_GetAttrString] def getAttrS (o n : USize) : BaseIO USize := do
   let r ← directAttr o n
   if r != noWay then return r
@@ -499,13 +500,14 @@ def kwTuple (names args : USize) : M Kw := do
     callNamed (← fromC f) (← argsAt args n) k
 @[export PyObject_VectorcallMethod] def vectorcallMethod (name args nargsf names : USize) : BaseIO USize := do
   let n := nargsOf nargsf
-  if names == 0 && n != 0 then
-    let r ← directNamed (← peek args) name (args + 8) (n - 1) 0
+  let known ← (attrName name).toBaseIO
+  if let .ok name := known then if names == 0 && n != 0 then
+    let r ← directMethod (← peek args) name (args + 8) (n - 1) 0 false
     if r != noWay then return r
   obj do
     let all ← argsAt args n
     let some self := all[0]? | raise "SystemError" "bad argument to internal function"
-    callMeth self (← attrName name) (all.extract 1 all.size) (← kwTuple names (args + n * 8))
+    callMeth self (← match known with | .ok n => pure n | .error e => throw e) (all.extract 1 all.size) (← kwTuple names (args + n * 8))
 @[export PyObject_CallNoArgs] def callNoArgs (f : USize) : BaseIO USize := vectorcall f 0 0 0
 @[export PyObject_CallOneArg] def callOneArg (f x : USize) : BaseIO USize := do
   let g ← vectorOf f
