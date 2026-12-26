@@ -245,8 +245,6 @@ The profile is flat: no single cause is left, nearly every part of Odoo is 5 to 
 
 **A second one**: `website/get_new_page_templates`, the panel of templates for a new page: 6.3 to 7.9 s at the first calls within the whole group `website`, against 0.6 to 0.9 with CPython; two of them at once made `test_website_seo_notification` miss its 10 s. The first request takes 9 to 10 s instead of 5.5 in a server that has served for half an hour: whether the collector is the cause, on a heap of more than 1 GB, is being measured.
 
-**Not in the code yet** (26 December): the figures of this table, of `json.dumps`, of a class that is made and of the start (section "Where the work stopped") are those of a change that is still being checked.
-
 Single operations in Odoo's shapes, instructions of one turn (26 December, without the profile):
 
 | | CPython | before | now |
