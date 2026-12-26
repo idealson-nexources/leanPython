@@ -1773,9 +1773,27 @@ where
     if n > 0x1000000000 || (← keepAside 2) != 0 then return false
     hasRoom n.toUSize
 
+/-- Are all the calls of this thread those of the module `threading`, from the last to the first? It has not come to the code of the program then, or has left it.
+No `MemoryError` is raised there: before `_started.set()` the one who called `Thread.start` would wait for ever, and `Thread._delete` would not find the thread. What is due
+stays so (`keepAside` 2 is not asked), for the next statement of a program. -/
+partial def onlyThreading : BaseIO Bool := do
+  let some (.module d) := (← rdDict sysModules).getStr? "threading" | return false
+  let some f ← curFrame.get | return false
+  go d f
+where
+  go (d : U) : Frame → BaseIO Bool
+    | f => do
+      if f.globals.addr != d.addr then return false
+      match f.back with
+      | some b => go d b
+      | none => return true
+
 /-- Within a loop of a built-in function that may go on for long: raise `MemoryError` once the allocator has found nothing more. -/
 @[inline] def memoryLeft : M Unit := do if ← attending then ended
-where @[noinline] ended : M Unit := do if (← keepAside 2) != 0 then outOfMemory
+where @[noinline] ended : M Unit := do
+  -- the function may be the target of the thread, called by `Thread.run`, and never end: so only while half of what is kept aside is there (6), once given
+  if (← keepAside 10) != 0 && (← keepAside 6) == 0 then if ← onlyThreading then return
+  if (← keepAside 2) != 0 then outOfMemory
 
 -- What the runtime asks for at once, in bytes, when something that is full gets a larger place. Small places come out of what is kept aside.
 @[extern c inline "({ lean_object* s_ = (lean_object*)#1; size_t z_ = lean_string_size(s_) + #2; !lean_is_exclusive(s_) ? 2 * z_ : z_ <= lean_string_capacity(s_) ? (size_t)0 : lean_string_capacity(s_) + z_; })"]
