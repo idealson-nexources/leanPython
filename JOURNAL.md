@@ -229,6 +229,8 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   A table of attributes that keeps the value was tried and not taken: 1.3 % of Odoo's samples, for a risk of reading freed memory.
 - **C API**: the public functions that were missing; a program linked with `libpython3.12.a` finds its installation (`test_embed` with it: 37 failures, 2 now); `compile()` keeps the flags of `__future__` of its caller; the interactive session refuses what CPython's does.
 - **A chain of more than 10,000 exceptions** could be left with a cycle in `__context__` (`tests/conformance/context_chains.py`).
+- **`Thread.start` could wait for ever when memory ended**: the `MemoryError` fell in the new thread before it had said that it was started. It now stays due while a thread is in the module `threading` alone, and is raised in the code of the program
+  (504 sizes of the heap: 8 failures before, none now; `tests/conformance/memory_threads.py`).
 - **Rare failures looked for on a loaded machine**: 48 files of tests of threads, processes, signals and `asyncio`, 52 times each on `a169d97`: none (`tests/final/results/a169d97/load.txt`).
   The whole suite on `a169d97`: nothing worse than `b25a4ef`, 20 tests fail here only instead of 25.
 
