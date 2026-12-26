@@ -22,8 +22,12 @@ static PyObject *look(PyObject *m, PyObject *o) {
         PyObject *s = PyCFunction_GET_SELF(o);
         return Py_BuildValue("ssii", "C", s ? Py_TYPE(s)->tp_name : "none", s && Py_IS_TYPE(s, rec) ? ((Rec *)s)->n : -1, PyCFunction_GET_FLAGS(o) == def.ml_flags);
     }
-    if (PyFunction_Check(o)) return Py_BuildValue("sNNNNN", "function", or_none(PyFunction_GET_MODULE(o)), or_none(PyFunction_GET_DEFAULTS(o)), or_none(PyFunction_GET_KW_DEFAULTS(o)),
-        or_none(PyFunction_GET_ANNOTATIONS(o)), or_none(PyFunction_GetAnnotations(o)));
+    if (PyFunction_Check(o)) {
+        // first, whatever the order in which the compiler evaluates arguments: the field has a tuple until the dict is asked for
+        PyObject *ann = or_none(PyFunction_GetAnnotations(o));
+        return Py_BuildValue("sNNNNN", "function", or_none(PyFunction_GET_MODULE(o)), or_none(PyFunction_GET_DEFAULTS(o)), or_none(PyFunction_GET_KW_DEFAULTS(o)),
+        or_none(PyFunction_GET_ANNOTATIONS(o)), ann);
+    }
     Py_RETURN_NONE;
 }
 static PyMethodDef methods[] = {{"make", make, METH_O}, {"method", method, METH_O}, {"look", look, METH_O}, {0}};

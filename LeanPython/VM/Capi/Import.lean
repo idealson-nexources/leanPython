@@ -146,13 +146,18 @@ def addInit (name : String) (f : USize) : BaseIO Unit := do
     if d != 0 then if (← peek (d + Off.mdef.m_slots)) != 0 then execDef p d
     let .module u := (← takeC p).prim | return .empty
     rdDict u
-@[export PyImport_AppendInittab] def importInittab (name f : USize) : BaseIO USize := do
+def importInittab (name f : USize) : BaseIO USize := do
   addInit (← cstr name) f
   return 0
+@[export PyImport_AppendInittab] def importInittabC (name f : USize) : BaseIO USize := do
+  if ← unstarted then
+    discard <| later 11 name f
+    return 0
+  importInittab name f
 @[export PyImport_ExtendInittab] partial def importExtend (tab : USize) : BaseIO USize := do
   let n ← peek tab
   if n == 0 then return 0
-  addInit (← cstr n) (← peek (tab + 8))
+  discard <| importInittabC n (← peek (tab + 8))
   importExtend (tab + 16)
 
 @[export PyMarshal_ReadObjectFromString] def marshalRead (p n : USize) : BaseIO USize := obj do mloadBytes (← getBytes p n)

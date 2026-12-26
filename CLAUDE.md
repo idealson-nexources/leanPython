@@ -11,6 +11,7 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
 - `./test_cpython.sh [name ...]` — run CPython 3.12.16's own tests, e.g. `./test_cpython.sh test_dict`
 - `tests/capi/run.sh` — extension modules written for our tests, compiled with CPython's headers, against CPython's output
 - `python3 tests/reads.py`, `tests/writes.py`, `tests/cells.py`, `tests/turns.py` — checks of the source: reads made too early, writes that the collector would not hear of, global cells and whose they are (interpreter, thread, all), who may give the turn (the GIL)
+- `python3 tests/early.py` — what C may call before Lean has started, in a program that embeds, touches no value of Lean (after `lake build libpython`)
 - `python3 tests/mutants.py COPY [name ...]` — makes the C behind texts wrong, one way at a time, in a built copy: `LeanPythonTest/Texts.lean` must fail each time; slow
 - `LEANPYTHON_GCCHECK=1` — every collection is compared with a full search; for the tests, slow
 - `LEANPYTHON_GCSTATS=1` — each search of the collector says how many cells it went through, how many it left aside, and how many of these it read again

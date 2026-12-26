@@ -387,6 +387,39 @@ def objAt (p : USize) (own : Bool := false) : M Value := do
   for v in ← toArr (← callMeth (← importModule "gc") "get_objects" #[]) do if (← idOf v) == id then return v
   raise "ValueError" s!"no known Python object at address 0x{hex id}"
 
+@[extern c inline "(((size_t*)#1)[0] = #2, lean_box(0))"] private opaque noteSize (p v : USize) : BaseIO Unit
+/-- Called for each area of the heap of Lean, whose blocks have one size: does a block of this one begin at the address in `arg[0]`? Its size goes to `arg[1]`. -/
+@[export lp_text_area] private def textArea (_heap area _block size arg : USize) : BaseIO Bool := do
+  let p ← peek arg
+  let start ← peek area
+  if size == 0 || p < start || p - start ≥ (← peek (area + 16)) then return true
+  if (p - start) % size == 0 then noteSize (arg + 8) size
+  return false
+/- A block that is free begins with 0 or with the address of another one, and so has no tag (`Gc.block`); one that was used again for something else has another. In
+the header of a text (249) and of bytes (248, of 1 byte each) the sizes must agree with the block, and a text must end with a zero. Memory of C is not in this heap. -/
+@[extern c inline "({ extern uint8_t lp_text_area(size_t, size_t, size_t, size_t, size_t); size_t a_[2] = {#1, 0}; lean_object* r_ = 0; \
+  if (#1 && !(#1 & 7)) { mi_heap_visit_blocks(mi_heap_main(), false, (mi_block_visit_fun*)lp_text_area, a_); \
+    if (!a_[1]) mi_theap_visit_blocks(mi_theap_get_default(), false, (mi_block_visit_fun*)lp_text_area, a_); } \
+  if (a_[1] >= 32) { size_t* o_ = (size_t*)#1; size_t tag_ = o_[0] >> 56, n_ = o_[1], cap_ = o_[2]; \
+    if (tag_ == 249 && n_ && n_ <= cap_ && cap_ <= a_[1] - 32 && !((char*)o_)[32 + n_ - 1] && o_[3] < n_) { r_ = lean_alloc_ctor(0, 1, 0); lean_ctor_set(r_, 0, (lean_object*)o_); } \
+    else if (tag_ == 248 && (o_[0] >> 48 & 255) == 1 && n_ <= cap_ && cap_ <= a_[1] - 24) { r_ = lean_alloc_ctor(1, 1, 0); lean_ctor_set(r_, 0, (lean_object*)o_); } } \
+  if (r_) { lean_inc((lean_object*)#1); lean_object* s_ = lean_alloc_ctor(1, 1, 0); lean_ctor_set(s_, 0, r_); r_ = s_; } else r_ = lean_box(0); r_; })"]
+private opaque textAtPrim (p : USize) : BaseIO (Option (String ⊕ ByteArray))
+/-- The text or the bytes whose `id()` is this address, if they are alive. As in CPython an address that is not up to date may be that of another object by now;
+unlike there it is never followed when nothing of the kind stands there. -/
+@[noinline] def textAt (p : USize) : BaseIO (Option Value) := do
+  -- there is one of each of these, whose `id()` is a number of its own and no address (`idOf`)
+  if p ≥ 0x300000000000 && p < 0x700000000000 then
+    for i in [0:262] do
+      if (← idOf (.int ((i : Int) - 5))) == p.toNat then return some (.int ((i : Int) - 5))
+      if i < 256 then
+        for v in [Value.str (String.singleton (Char.ofNat i)), .bytes ⟨#[i.toUInt8]⟩] do if (← idOf v) == p.toNat then return some v
+    for v in [Value.str "", .bytes .empty] do if (← idOf v) == p.toNat then return some v
+  match ← textAtPrim p with
+  | some (.inl s) => return some (.str s)
+  | some (.inr b) => return some (.bytes b)
+  | none => return none
+
 -- ============================================================
 -- Reading and writing values
 -- ============================================================
@@ -1813,7 +1846,8 @@ def functions : BaseIO (Array (String × Value)) := do
     ← f "call_function" "func, args, /" (callF 0),
     ← f "call_cdeclfunction" "func, args, /" (callF cdeclF),
     ← f "PyObj_FromPtr" "ptr, /" fun a => do
-      let v ← objAt (← voidArg a[0]!)
+      let p ← voidArg a[0]!
+      let v ← match ← textAt p with | some v => pure v | none => objAt p
       audit "ctypes.PyObj_FromPtr" #[v]
       return v,
     ← f "Py_INCREF" "obj, /" fun a => do

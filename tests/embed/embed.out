@@ -37,6 +37,97 @@ interpreter 2, made 6
 1
 1
 = 0
+== seeded 1
+9: 70 6c 61 69 6e 20 e9 4000 1f600
+23: dcff 20 dcc3 20 dced dca0 dc80 20 dcf0 dc8f dcbf dcbf 20 dcf4 dc90 dc80 dc80 20 dcc0 dc80 20 dce2 dc82
+0
+0 4 a d b c
+ready: 0
+1 (-7671705819908198520, -2193571720103370133) 4 ['a', 'b', 'c'] ['error'] {'mine': '1'}
+2 True (3, 12) 1000
+1
+= 0
+== seeded 2
+9: 70 6c 61 69 6e 20 e9 4000 1f600
+23: dcff 20 dcc3 20 dced dca0 dc80 20 dcf0 dc8f dcbf dcbf 20 dcf4 dc90 dc80 dc80 20 dcc0 dc80 20 dce2 dc82
+0
+0 4 a d b c
+ready: 0
+1 (-6049656278619578758, 7511367640258423090) 4 ['a', 'b', 'c'] ['error'] {'mine': '1'}
+2 True (3, 12) 1000
+1
+= 0
+== seeded 3
+9: 70 6c 61 69 6e 20 e9 4000 1f600
+23: dcff 20 dcc3 20 dced dca0 dc80 20 dcf0 dc8f dcbf dcbf 20 dcf4 dc90 dc80 dc80 20 dcc0 dc80 20 dce2 dc82
+0
+0 4 a d b c
+ready: 0
+1 True 4 ['a', 'b', 'c'] ['error'] {'mine': '1'}
+2 True (3, 12) 1000
+1
+= 0
+== seeded 4
+9: 70 6c 61 69 6e 20 e9 4000 1f600
+23: dcff 20 dcc3 20 dced dca0 dc80 20 dcf0 dc8f dcbf dcbf 20 dcf4 dc90 dc80 dc80 20 dcc0 dc80 20 dce2 dc82
+0
+0 4 a d b c
+ready: 0
+1 True 4 ['a', 'b', 'c'] ['error'] {'mine': '1'}
+2 True (3, 12) 1000
+1
+= 0
+== seeded 1 thread
+9: 70 6c 61 69 6e 20 e9 4000 1f600
+23: dcff 20 dcc3 20 dced dca0 dc80 20 dcf0 dc8f dcbf dcbf 20 dcf4 dc90 dc80 dc80 20 dcc0 dc80 20 dce2 dc82
+0
+0 4 a d b c
+ready: 0
+1 (-7671705819908198520, -2193571720103370133) 4 ['a', 'b', 'c'] ['error'] {'mine': '1'}
+2 True (3, 12) 1000
+1
+= 0
+== again
+1 -562369354369491363 -8452339461713855918
+1 -562369354369491363 -8452339461713855918
+1 -562369354369491363 -8452339461713855918
+1 -562369354369491363 -8452339461713855918
+= 0
+== before 0
+1
+1930950158015125391
+= 0
+== before 1
+linux 1
+1930950158015125391
+= 0
+== before 2
+1 1
+1930950158015125391
+= 0
+== before 3
+1
+0
+1
+1
+1930950158015125391
+= 0
+== before 4
+0 1
+1930950158015125391
+= 0
+== before 5
+0 1 1
+1930950158015125391
+= 0
+== before 6
+1 1
+1930950158015125391
+= 0
+== names
+1 1 host 1 0
+run
+= 0
 == places
 start 0
   home: PREFIX:/nowhere

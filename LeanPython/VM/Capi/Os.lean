@@ -67,7 +67,7 @@ def optText (p : USize) : M Value := do if p == 0 then return .none else utf8At 
   call (← getattr (← importModule "io") "open_code") #[← fromC path]
 @[export PyFile_OpenCode] def fileOpenCode (path : USize) : BaseIO USize := obj do
   call (← getattr (← importModule "io") "open_code") #[← utf8At path]
-@[export PyFile_SetOpenCodeHook] def setOpenCodeHook (f data : USize) : BaseIO UInt32 := do
+@[export PyLean_on_PyFile_SetOpenCodeHook] def setOpenCodeHook (f data : USize) : BaseIO UInt32 := do
   let live ← started.get
   if live then if (← int0 (audit "setopencodehook" #[])) != 0 then return 0xFFFFFFFF
   if (← openCodeHook.get).isSome then
@@ -178,11 +178,40 @@ def wideDup (s : String) : BaseIO USize := do
     q := q + 4
   poke32 q 0
   return p
+/-- The characters of the bytes at `s` go to `p`, as `Ffi.fsDecode` finds them (UTF-8, `surrogateescape`); returns where they end. On the memory of C alone: C may ask
+for it before Lean has started. -/
+private partial def decodeTo (p s : USize) : BaseIO USize := do
+  let x := (← peek8 s).toUInt32
+  if x == 0 then return p
+  let next (i : USize) : BaseIO UInt32 := return (← peek8 (s + i)).toUInt32
+  let one (c : UInt32) (n : USize) : BaseIO USize := do poke32 p c; decodeTo (p + 4) (s + n)
+  let tail (b : UInt32) : Bool := b &&& 0xC0 == 0x80
+  if x < 0x80 then return ← one x 1
+  if x ≥ 0xC2 && x < 0xF5 then
+    let a ← next 1
+    if tail a then
+      if x < 0xE0 then return ← one ((x &&& 0x1F) <<< 6 ||| (a &&& 0x3F)) 2
+      let b ← next 2
+      if tail b then
+        if x < 0xF0 then
+          let c := (x &&& 0xF) <<< 12 ||| (a &&& 0x3F) <<< 6 ||| (b &&& 0x3F)
+          if c ≥ 0x800 && c &&& 0xF800 != 0xD800 then return ← one c 3
+        else
+          let d ← next 3
+          let c := (x &&& 7) <<< 18 ||| (a &&& 0x3F) <<< 12 ||| (b &&& 0x3F) <<< 6 ||| (d &&& 0x3F)
+          if tail d && c ≥ 0x10000 && c < 0x110000 then return ← one c 4
+  one (0xDC00 + x) 1
 @[export Py_DecodeLocale] def decodeLocale (s size : USize) : BaseIO USize := do
-  let t ← cstr s
-  if size != 0 then poke size t.length.toUSize
-  wideDup t
-@[export Py_EncodeLocale] def encodeLocale (w errAt : USize) : BaseIO USize := do
+  let n ← if s == 0 then pure 0 else strlen s
+  let p ← rawMalloc ((n + 1) * 4)
+  if p == 0 then
+    if size != 0 then poke size (0 - 1)
+    return 0
+  let q ← if s == 0 then pure p else decodeTo p s
+  poke32 q 0
+  if size != 0 then poke size ((q - p) / 4)
+  return p
+@[export PyLean_on_Py_EncodeLocale] def encodeLocale (w errAt : USize) : BaseIO USize := do
   let s ← wideAt w
   if errAt != 0 then poke errAt (0 - 1)
   let .ok b ← (Ffi.fsEncode s).toBaseIO | return 0
@@ -323,5 +352,7 @@ def divRound (t k : Int) (round : UInt32) : Int :=
 @[export PyLean_PyOS_URandomNonblock] def osUrandomNb (p n : USize) : BaseIO USize := osUrandom p n
 
 underscored osNames "_PyLong_FileDescriptor_Converter _Py_fopen_obj _PyOS_IsMainThread _Py_HashPointerRaw _Py_HashPointer _Py_HashBytes _PyTime_GetSystemClock _PyTime_GetMonotonicClock _PyTime_GetPerfCounter _PyTime_GetMonotonicClockWithInfo _PyTime_GetPerfCounterWithInfo _PyTime_GetSystemClockWithInfo _PyTime_AsSecondsDouble _PyTime_FromSeconds _PyTime_FromNanoseconds _PyTime_AsNanoseconds _PyTime_AsNanosecondsObject _PyLong_FromTime_t _PyTime_AsMilliseconds _PyTime_AsMicroseconds _PyDeadline_Init _PyDeadline_Get _PyOS_URandom _PyOS_URandomNonblock"
+
+startsLean osStarts "Py_EncodeLocale PyFile_SetOpenCodeHook"
 
 end LeanPython.VM.Capi

@@ -1,0 +1,7 @@
+True <locked _thread.lock object | False <unlocked _thread.lock object [] ['taken'] False
+True <locked _thread.lock object | False <unlocked _thread.lock object [] ['taken'] False
+True <locked _thread.lock object | False <unlocked _thread.lock object [] ['taken'] False
+release unlocked lock
+['taken'] False True
+False <unlocked _thread.RLock object owner=0 count=0 ['taken'] <unlocked _thread.RLock object owner=0 count=0
+{(0, '', 'end of main', 'end of thread', 'end of thread', 'end of thread', '')}

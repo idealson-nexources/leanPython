@@ -20,5 +20,6 @@ for n in _testinternalcapi _testmultiphase _testsinglephase _testbuffer _testcli
   build $n $f || bad=1
 done
 build _ctypes_test _ctypes/_ctypes_test.c || bad=1
+[ -d _xxtestfuzz ] && { build _xxtestfuzz -I_xxtestfuzz _xxtestfuzz/*.c || bad=1; }
 bash "$here/missing.sh" "$exe" "$out" || bad=1
 exit $bad

@@ -23,9 +23,9 @@
 
 **Pour clore le projet**
 
-1. Contrôler la version finale sur macOS (session du Mac).
+1. Contrôler la version finale sur macOS (session du Mac) ; `5ead612` l'a été (demande de fusion n° 8).
 
-2. Relire et contrôler le travail rangé sur `claude/langage` après `02668d3` (jusqu'à `911ba1b`, **pas contrôlé**, jamais compilé en entier) : chemins dans `OSError`, tranches de `range`, ordre et membres de `builtins`, exemples de la documentation de CPython, places des erreurs de syntaxe. Détail : la partie 3 de `docs/next-language.md` sur cette branche.
+2. Les substituts dans les textes, seul défaut connu qui donne une réponse fausse à un programme ordinaire (`chr(0xF1800) == "\ud800"`) : chantier décidé, à partir du 29 décembre (`docs/tests-left.md`, 1).
 
 **Le dernier assemblage du 26 décembre** réunit les lots des sessions : `gc.collect()` au-delà de 16 millions d'objets (il ne finissait pas), les champs que les paquets natifs lisent sans fonction (`simplejson`, `contourpy` et les énumérations de pybind11), `vars()` des classes intégrées, le lecteur de JSON et l'encodeur des sources en Lean, un démarrage avec 22 % d'instructions en moins, `count` et `split` prouvés.
 
@@ -43,15 +43,9 @@ Trois branches de GitHub, `stay` (`numba`), `watchers` (observateurs) et `wt/vit
 
 **Sans fin prévue** : la vitesse et les derniers écarts avec CPython, version après version. Leurs listes : [docs/next-speed.md](docs/next-speed.md) et [docs/next-language.md](docs/next-language.md).
 
-## Les 3 échecs attendus de `test_embed`
+## Échecs attendus
 
-Ils ne concernent que les programmes en C qui embarquent l'interpréteur (`libpython3.12`), jamais la commande `leanPython`. La mesure finale en donnait 10 sur 71 ; 7 ont été corrigés depuis (5 sur macOS).
-
-| Cause | Tests | Que faire dans un programme |
-| --- | --- | --- |
-| La graine de hachage est fixée au chargement de la bibliothèque, avant la lecture de `PyConfig` | `test_init_compat_env`, `test_init_from_config`, `test_init_python_env` | définir `PYTHONHASHSEED` avant de lancer le programme |
-
-Le détail est dans le [README](README.md#the-3-tests-of-test_embed-that-fail). Les autres échecs attendus de la suite de CPython ont chacun leur raison dans [`tests/cpython/known.txt`](tests/cpython/known.txt).
+`test_embed` (programmes en C qui embarquent l'interpréteur) n'en a plus sous Linux : la graine de hachage peut venir de `PyConfig`. Sous macOS, il n'a pas été relancé depuis. Les échecs attendus de la suite de CPython ont chacun leur raison dans [`tests/cpython/known.txt`](tests/cpython/known.txt).
 
 ## Par où commencer
 

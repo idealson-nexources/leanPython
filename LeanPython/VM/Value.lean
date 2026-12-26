@@ -600,12 +600,20 @@ def cmdline : BaseIO ByteArray := do
   if System.Platform.isOSX then cmdlinePrim () else
     match ← (IO.FS.readBinFile "/proc/self/cmdline").toBaseIO with | .ok b => return b | .error _ => return .empty
 
+/-- What a program that embeds the interpreter wants before the modules are initialized: 1 a random seed, 2 the seed `n`; 0 nothing. `op` 0 reads it, 3 reads `n`. -/
+@[extern c inline "({ static size_t want_, n_; size_t op_ = #1; if (op_ == 1 || op_ == 2) { want_ = op_; n_ = #2; } op_ == 3 ? n_ : want_; })"] private opaque seedPrim (op n : USize) : BaseIO USize
+@[noinline] def wantSeed (op n : USize) : BaseIO USize := seedPrim op n
+
 initialize hashKeys : UInt64 × UInt64 ← do
+  let want ← wantSeed 0 0
   let args ← cmdline
   let args := (String.fromUTF8? args).getD ""
   let rnd ← try IO.getRandomBytes 16 catch _ => pure .empty
   let word (b : ByteArray) := b.foldl (fun n b => n * 256 + b.toUInt64) 0
-  return hashSeedOf (args.splitOn "\x00") (← IO.getEnv "PYTHONHASHSEED") (word (rnd.extract 0 8), word (rnd.extract 8 16))
+  let random := (word (rnd.extract 0 8), word (rnd.extract 8 16))
+  if want == 1 then return random
+  if want == 2 then return hashSeedOf [] (some (toString (← wantSeed 3 0).toNat)) random
+  return hashSeedOf (args.splitOn "\x00") (← IO.getEnv "PYTHONHASHSEED") random
 /-- Are the hashes those of `PYTHONHASHSEED=n`? -/
 def sameSeed (n : Nat) : Bool := hashSeedOf [] (some (toString n)) (0, 0) == hashKeys
 initialize hashKey0 : UInt64 ← pure hashKeys.1

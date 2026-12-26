@@ -48,3 +48,35 @@ dulwich | dulwich==1.2.22 | pytest urllib3 fastimport merge3 paramiko | tests
 django | django==6.1.4 | asgiref sqlparse jinja2 pillow pyyaml docutils tblib numpy aiosmtpd geoip2 argon2-cffi bcrypt selenium pywatchman redis pymemcache | tests | +tests/runtests.py,--parallel=1,--verbosity=1,--noinput,--settings=test_sqlite !gis_tests
 jinja2 | jinja2==3.1.6 | pytest trio markupsafe babel | tests
 pygments | pygments==2.21.1 | pytest pillow | tests
+# With native code: the wheel of PyPI, the same files for both interpreters. `@tests` keeps pytest out of the source folder, whose package has no compiled part.
+msgpack | msgpack==1.2.4 | pytest | . | @test
+orjson | orjson==3.13.0 | pytest numpy pandas pytz python-dateutil psutil arrow pendulum faker xxhash | . | @test
+ujson | ujson==6.1.0 | pytest | . | @tests
+simplejson | simplejson==4.3.0 | pytest | site:simplejson/tests
+rpds-py | rpds-py==2026.12.2 | pytest pytest-run-parallel | . | @tests
+pydantic-core | pydantic-core==2.50.5 | pytest hypothesis dirty-equals inline-snapshot numpy pandas pytest-mock pytest-pretty pytest-run-parallel pytest-benchmark pytest-timeout pytest-examples python-dateutil typing-inspection tzdata | . | @tests -o addopts= --benchmark-disable
+pydantic | pydantic==2.14.4 | pytest dirty-equals pytest-mock pytest-pretty pytest-examples pytest-benchmark pytest-codspeed pytest-run-parallel faker packaging jsonschema time-machine pytz email-validator cloudpickle ansi2html devtools sqlalchemy typing-inspection | tests | -o addopts= --benchmark-disable !tests/benchmarks/* !tests/mypy/*
+yarl | yarl==1.25.1 | pytest pytest-cov hypothesis pydantic | . | @tests -o addopts=
+propcache | propcache==0.5.4 | pytest expandvars | . | @tests -o addopts=
+frozenlist | frozenlist==1.8.0 | pytest | . | @tests -o addopts=
+wrapt | wrapt==2.5.2 | pytest | . | @tests
+regex | regex==2026.12.25 | pytest | site:regex/tests
+zstandard | zstandard==0.26.0 | pytest cffi hypothesis | . | @tests --import-mode=append
+lz4 | lz4==4.4.5 | pytest psutil | . | @tests
+shapely | shapely==2.2.0 | pytest numpy scipy | site:shapely/tests
+kiwisolver | kiwisolver==1.5.1 | pytest | . | @py/tests
+contourpy | contourpy==1.4.0 | pytest numpy matplotlib pillow wurlitzer | . | @tests
+pynacl | pynacl==1.6.2 | pytest hypothesis | . | @tests
+psutil | psutil==7.2.2 | pytest pytest-instafail pytest-xdist setuptools | . | @tests
+scipy | scipy==1.18.1 | pytest hypothesis pooch mpmath threadpoolctl | site:scipy/linalg site:scipy/special site:scipy/sparse site:scipy/optimize site:scipy/integrate site:scipy/interpolate site:scipy/spatial site:scipy/signal
+scikit-learn | scikit-learn==1.10.0 | pytest pandas | site:sklearn/linear_model site:sklearn/tree site:sklearn/cluster site:sklearn/preprocessing site:sklearn/metrics site:sklearn/utils
+# In pure Python again
+jsonschema | jsonschema==4.26.0 | pytest pyrsistent jsonpath-ng fqdn idna isoduration rfc3339-validator uri-template webcolors | . | $JSON_SCHEMA_TEST_SUITE=json
+packaging | packaging==26.4 | pytest pretend hypothesis tomli-w | tests
+cattrs | cattrs==26.2.1 | pytest hypothesis pytest-benchmark immutables ujson orjson msgpack pyyaml tomlkit cbor2 pymongo msgspec tomli-w | tests | -o addopts= --benchmark-disable
+marshmallow | marshmallow==4.4.0 | pytest simplejson | tests:test_*.py | !tests/mypy_test_cases/*
+httpx | httpx==0.29.0 | pytest anyio trio trustme uvicorn chardet h2 socksio brotli zstandard click rich pygments cryptography | tests
+uvicorn | uvicorn==0.58.0 | pytest pytest-mock pytest-xdist trustme cryptography httpx httpx2 a2wsgi wsproto websockets httptools uvloop watchfiles pyyaml python-dotenv anyio | tests | -o addopts= !tests/benchmarks/*
+fastapi | fastapi==0.168.5 | pytest httpx httpx2 anyio trio dirty-equals inline-snapshot sqlalchemy sqlmodel flask pyjwt pyyaml pwdlib argon2-cffi email-validator python-multipart orjson ujson itsdangerous jinja2 pydantic-settings pydantic-extra-types opentelemetry-sdk opentelemetry-exporter-otlp-proto-http uvicorn | tests | -o addopts= !tests/benchmarks/*
+python-dateutil | python-dateutil==4.0.0 | pytest hypothesis freezegun | tests | -o addopts=
+typing-extensions | typing-extensions==4.16.0 | pytest | src

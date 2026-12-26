@@ -29,6 +29,7 @@ open Ffi (peek peek32 poke32 peek8 poke8 sym?)
 macro "underscored " n:ident l:str : command => do
   let ns := (l.getString.splitOn " ").filter (!·.isEmpty)
   let one (x : String) := s!".ifndef {x}\\n.globl {x}\\n.type {x}, @function\\n{x}: jmp PyLean{x}@PLT\\n.endif\\n"
+  -- numbers without `#`, which Lean would take for the number of an argument
   let oneMac (x : String) := s!".ifndef _{x}\\n.globl _{x}\\n.p2align 2\\n_{x}: b _PyLean{x}\\n.endif\\n"
   let code := Lean.Syntax.mkStrLit ("({\n%:ifdef __APPLE__\n__asm__(\".pushsection __TEXT,__text,regular,pure_instructions\\n" ++ String.join (ns.map oneMac) ++
     ".popsection\\n\");\n%:else\n__asm__(\".pushsection .text\\n" ++ String.join (ns.map one) ++ ".popsection\\n\");\n%:endif\nlean_box(0); })")
@@ -51,9 +52,44 @@ macro "returnsStatus " n:ident l:str : command => do
   `(@[extern $c:ident inline $code:str] private opaque $prim (u : Unit) : BaseIO Unit
     @[noinline] private def $n : BaseIO Unit := $prim ()
     initialize $n:ident)
+/- In `libpython` Lean starts when the interpreter does, and not when the library is loaded: only then is the seed of the hashes known, that `PyConfig` may hold. Until
+then `lp_waiting` holds the address of what starts it; it is 0 in the program `leanPython`. A function that C may call before is one of these:
+- it works on the memory of C alone, and touches no value that a module makes when it is initialized: no text, no list, no `Cell` (`tests/early.py` checks it);
+- it keeps what was asked (`later`), which is done when Lean has started (`Embed.replay`);
+- it starts Lean (`startsLean`), with the seed of the environment: a seed in `PyConfig` is then refused. -/
+@[extern c inline "({ __asm__(\".ifndef lp_waiting\\n\"\n%:ifdef __APPLE__\n\".pushsection __DATA,__data\\n.p2align 3\\n.globl lp_waiting\\nlp_waiting: .quad 0\\n\"\n%:else\n\".pushsection .data\\n.balign 8\\n.globl lp_waiting\\n.type lp_waiting, @object\\n.size lp_waiting, 8\\nlp_waiting: .quad 0\\n\"\n%:endif\n\".popsection\\n.endif\\n\");
+  extern size_t lp_waiting_ __asm__(\"lp_waiting\"); lp_waiting_ != 0; })"] private opaque waitingPrim (u : UInt8) : BaseIO Bool
+/-- Has Lean not started yet? -/
+@[noinline] def unstarted : BaseIO Bool := waitingPrim 0
+@[extern c inline "({ extern size_t lp_waiting_ __asm__(\"lp_waiting\"); if (lp_waiting_) ((void (*)(void))lp_waiting_)(); lean_box(0); })"] private opaque startLeanPrim (u : UInt8) : BaseIO Unit
+/-- Start it, if it has not. -/
+@[noinline] def startLean : BaseIO Unit := startLeanPrim 0
+/-- What was asked before the start, in order: a number for the function (0 reads the entry `i`), two arguments. -/
+@[extern c inline "({ static size_t (*q_)[3]; static size_t n_; extern void* realloc(void*, size_t); size_t op_ = #1, r_ = 0; \
+  if (op_) { q_ = realloc(q_, (n_ + 1) * sizeof *q_); if (!q_) lean_internal_panic_out_of_memory(); q_[n_][0] = op_; q_[n_][1] = #2; q_[n_][2] = #3; n_++; } \
+  else if (#2 < n_) r_ = q_[#2][#3]; r_; })"] private opaque laterPrim (op a b : USize) : BaseIO USize
+@[noinline] def later (op a : USize) (b : USize := 0) : BaseIO USize := laterPrim op a b
+
+/-- `startsLean n "X Y"`: `X` and `Y`, exported as `PyLean_on_X` and `PyLean_on_Y`, start Lean first if it has not. -/
+macro "startsLean " n:ident l:str : command => do
+  let ns := (l.getString.splitOn " ").filter (!·.isEmpty)
+  let one (x : String) := s!".ifndef {x}\\n.globl {x}\\n.type {x}, @function\\n{x}: movq lp_waiting@GOTPCREL(%rip), %r11\\nmovq (%r11), %r11\\ntestq %r11, %r11\\nje 1f\\n" ++
+    "pushq %rdi\\npushq %rsi\\npushq %rdx\\npushq %rcx\\npushq %r8\\npushq %r9\\npushq %rax\\ncall *%r11\\npopq %rax\\npopq %r9\\npopq %r8\\npopq %rcx\\npopq %rdx\\npopq %rsi\\npopq %rdi\\n" ++
+    s!"1: jmp PyLean_on_{x}@PLT\\n.endif\\n"
+  let oneMac (x : String) := s!".ifndef _{x}\\n.globl _{x}\\n.p2align 2\\n_{x}: adrp x16, lp_waiting@GOTPAGE\\nldr x16, [x16, lp_waiting@GOTPAGEOFF]\\nldr x16, [x16]\\ncbz x16, 1f\\n" ++
+    "stp x29, x30, [sp, -80]!\\nstp x0, x1, [sp, 16]\\nstp x2, x3, [sp, 32]\\nstp x4, x5, [sp, 48]\\nstp x6, x7, [sp, 64]\\nblr x16\\n" ++
+    "ldp x0, x1, [sp, 16]\\nldp x2, x3, [sp, 32]\\nldp x4, x5, [sp, 48]\\nldp x6, x7, [sp, 64]\\nldp x29, x30, [sp], 80\\n" ++ s!"1: b _PyLean_on_{x}\\n.endif\\n"
+  let code := Lean.Syntax.mkStrLit ("({\n%:ifdef __APPLE__\n__asm__(\".pushsection __TEXT,__text,regular,pure_instructions\\n" ++ String.join (ns.map oneMac) ++
+    ".popsection\\n\");\n%:else\n__asm__(\".pushsection .text\\n" ++ String.join (ns.map one) ++ ".popsection\\n\");\n%:endif\nlean_box(0); })")
+  let prim := Lean.mkIdentFrom n (n.getId.appendAfter "Prim")
+  let c := Lean.mkIdent `c
+  `(@[extern $c:ident inline $code:str] private opaque $prim (u : Unit) : BaseIO Unit
+    @[noinline] private def $n : BaseIO Unit := $prim ()
+    initialize $n:ident)
+@[extern c inline "(\n%:ifdef __APPLE__\n((size_t*)#1)[#3]\n%:else\n#2\n%:endif\n)"] private opaque ofStructPrim (at_ onStack i : USize) : BaseIO USize
 /-- A structure of more than 16 bytes given by value: on x86-64 it stands on the stack, where the arguments after the sixth are; ARM64 gives the address of a copy.
 This is its word `i`, `onStack` on x86-64 and `at_` the first argument. -/
-def ofStruct (at_ onStack : USize) (i : USize) : BaseIO USize := do if Ffi.isMac then Ffi.peek (at_ + 8 * i) else return onStack
+def ofStruct (at_ onStack : USize) (i : USize) : BaseIO USize := ofStructPrim at_ onStack i
 
 @[extern c inline "(((size_t*)#1)[0]=#2, lean_box(0))"] opaque poke (p v : USize) : BaseIO Unit
 @[extern c inline "((uint16_t*)#1)[0]"] opaque peek16 (p : USize) : BaseIO UInt16
@@ -69,13 +105,14 @@ private opaque zeroedPrim (n : USize) : BaseIO USize
 @[extern c inline "((size_t)mi_zalloc(#1))"] private opaque leanCalloc (n : USize) : BaseIO USize
 @[extern c inline "(lean_internal_panic_out_of_memory(), lean_box(0))"] private opaque endedPrim (u : Unit) : BaseIO Unit
 /-- Is there memory of Lean's allocator among what `cfree` gets? -/
-initialize strays : Cell Bool ← mkCell false
+@[extern c inline "({ static uint8_t s_; if (#1) __atomic_store_n(&s_, 1, __ATOMIC_RELAXED); __atomic_load_n(&s_, __ATOMIC_RELAXED); })"] private opaque straysPrim (found : UInt8) : BaseIO Bool
+@[noinline] def strays (found : UInt8 := 0) : BaseIO Bool := straysPrim found
 /-- For `calloc`, when `malloc` has no more: Lean's allocator may have free pages, and it alone gets what is kept aside for the time when the system refuses memory,
 after which `MemoryError` is raised (`keepAside`). -/
 @[export lp_calloc, noinline] def strayCalloc (n : USize) : BaseIO USize := do
   let p ← leanCalloc n
   if p == 0 then endedPrim ()
-  strays.set true
+  discard <| strays 1
   return p
 /-- Memory filled with zeros for what stands around the objects, where nothing can be raised: never 0. A function that takes a size from C code asks before
 (`roomFor`, `newBlockC`, `callocC`). -/
@@ -86,8 +123,9 @@ def calloc (n : USize) : BaseIO USize := do
 @[extern c inline "({ extern void free(void*); if (#1) { if (mi_is_in_heap_region((void*)#1)) mi_free((void*)#1); else free((void*)#1); } lean_box(0); })"]
 private opaque strayFreePrim (p : USize) : BaseIO Unit
 @[noinline] private def strayFree (p : USize) : BaseIO Unit := strayFreePrim p
-def cfree (p : USize) : BaseIO Unit := do if ← strays.get then strayFree p else freePrim p
+def cfree (p : USize) : BaseIO Unit := do if ← strays then strayFree p else freePrim p
 @[extern c inline "({ __builtin_memcpy((void*)#1, (void*)#2, #3); lean_box(0); })"] opaque memcpy (dst src n : USize) : BaseIO Unit
+@[extern c inline "({ __builtin_memset((void*)#1, 0, #2); lean_box(0); })"] opaque zero (p n : USize) : BaseIO Unit
 @[extern c inline "((uint8_t)(__builtin_memcmp((void*)#1, (void*)#2, #3) == 0))"] opaque memEq (a b n : USize) : BaseIO Bool
 @[extern c inline "({ __builtin_memcpy((void*)#1, lean_sarray_cptr(#2), lean_sarray_size(#2)); lean_box(0); })"]
 opaque putBytes (p : USize) (b : @& ByteArray) : BaseIO Unit
@@ -272,7 +310,7 @@ initialize sweptAt : Cell Nat ← mkCell 0
 initialize sleepLimit : Cell Nat ← mkCell 20000
 @[extern c inline "({ \n%:ifdef __APPLE__\n%:define malloc_usable_size malloc_size\n%:endif\nextern size_t malloc_usable_size(void*); void* p_ = (void*)(#1 - 48); (#2 && mi_is_in_heap_region(p_) ? mi_usable_size(p_) : malloc_usable_size(p_)) - 48; })"] private opaque roomPrim (p : USize) (strays : Bool) : BaseIO USize
 /-- Bytes that a block has. -/
-@[noinline] def roomOf (p : USize) : BaseIO USize := do roomPrim p (← strays.get)
+@[noinline] def roomOf (p : USize) : BaseIO USize := do roomPrim p (← strays)
 @[extern c inline "(__builtin_memset((void*)(#1 + 16), 0, #2 - 16), lean_box(0))"] private opaque wipePrim (p size : USize) : BaseIO Unit
 @[noinline] def wipe (p size : USize) : BaseIO Unit := wipePrim p size
 /-- `ob_type` -/
@@ -868,13 +906,18 @@ structure TypeInfo where
 def typeText : String := include_str "types.txt"
 /-- The type of a class is being made, from what the interpreter alone knows of the class. -/
 initialize asking : Cell Bool ← mkCell false
+/-- `tp_basicsize` on macOS with Apple's processors, where `long double` has 8 bytes and `ffi_cif` one word more, of the types that hold them; `types.txt` has the sizes of Linux. -/
+def macSize (name : String) (n : Nat) : Nat :=
+  if name == "_ctypes.CThunkObject" then n + 8
+  else if ["_ctypes._CData", "_ctypes.Structure", "_ctypes.Union", "_ctypes._Pointer", "_ctypes.Array", "_ctypes._SimpleCData", "_ctypes.CFuncPtr", "_ctypes.CArgObject"].contains name then n - 8
+  else n
 def typeInfos : Thunk (Std.HashMap String TypeInfo) := Thunk.mk fun _ => Id.run do
   let mut m := {}
   for l in Uni.split1 typeText '\n' do
     match Uni.split1 l '|' with
     | sym :: name :: tp :: _ :: flags :: basic :: item :: dict :: weak :: vector :: more =>
       let i (s : String) := (s.toInt?).getD 0
-      m := m.insert name { sym := if sym == "-" then "" else sym, flags := (i flags).toNat, basic := (i basic).toNat, item := (i item).toNat, dict := i dict, weak := i weak, vector := (i vector).toNat, slots := more.getD 1 "", tpName := tp, owner := more.getD 2 "" }
+      m := m.insert name { sym := if sym == "-" then "" else sym, flags := (i flags).toNat, basic := if Ffi.isMac then macSize name (i basic).toNat else (i basic).toNat, item := (i item).toNat, dict := i dict, weak := i weak, vector := (i vector).toNat, slots := more.getD 1 "", tpName := tp, owner := more.getD 2 "" }
     | _ => pure ()
   return m
 /-- Symbol of a class made for one, by the address of its cell. -/
@@ -3041,9 +3084,13 @@ def writeFlags (t : CfgTable) : BaseIO Unit := do
     if let .int n := v then if let some p ← sym? k then poke32 p (Ffi.usz n).toUInt32
 initialize flagsHook.set writeFlags
 
+@[extern c inline "({ extern char _PyRuntime[]; (size_t)_PyRuntime +\n%:ifdef __APPLE__\n2416\n%:else\n3000\n%:endif\n; })"] private opaque preconfigPrim (u : UInt8) : BaseIO USize
+/-- Where `_PyRuntime.preconfig` is (`Off.rt.preconfig`). Asked before the start, when `Ffi.isMac` is not known. -/
+@[noinline] def preconfigP : BaseIO USize := preconfigPrim 0
 /-- `_PyRuntime.preconfig`: ten integers, in the order of `preTable`. -/
 def writePre (t : CfgTable) : BaseIO Unit := do
-  for ((k, _), i) in t.zipIdx do poke32 (runtimeP () + Off.rt.preconfig + 4 * i.toUSize) (Ffi.usz (t.int k)).toUInt32
+  let p ← preconfigP
+  for ((k, _), i) in t.zipIdx do poke32 (p + 4 * i.toUSize) (Ffi.usz (t.int k)).toUInt32
 
 /-- Fill `_PyRuntime` as CPython does at its start: its constant objects, its settings, and the empty name that the parser gives for an expression that it does not need. -/
 private def fillRuntime : BaseIO Unit := do
