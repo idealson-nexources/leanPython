@@ -60,6 +60,8 @@ structure St where
   codeNo : Nat := 0
   /-- `_co_code_adaptive` or an argument `adaptive=` was met. -/
   adaptive : Bool := false
+  /-- The functions compiled so far that begin to trace. -/
+  tracers : List String := []
   /-- The constants of the module, by `shapeHash`: equal ones are one object. -/
   tuples : Std.HashMap UInt64 (List Value) := {}
 
@@ -439,9 +441,14 @@ def attrPos (f p : Sp) (n : String) : Sp :=
   let w := n.length
   if w ≤ f.ec then { p with l := f.el, c := f.ec - w } else { p with l := f.el }
 
-/-- Names met where tracing begins; the library itself does without. -/
+/-- Is this a name met where tracing begins? -/
+def beginsTrace (n : String) : Bool :=
+  n == "settrace" || n == "set_trace" || n == "f_trace_opcodes" || n == "set_events" || n == "set_local_events" || n == "breakpoint"
+/-- Among the names of a function that calls one of the same file which begins to trace: it waits meanwhile, and the other may set its `f_trace`. -/
+def callsTracer : String := "tracer="
+/-- What begins to trace, or waits for it; the library itself does without. -/
 def isTracer (i : CodeInfo) : Bool :=
-  i.names.any (fun n => n == "settrace" || n == "set_trace" || n == "f_trace_opcodes" || n == "set_events" || n == "set_local_events" || n == "breakpoint")
+  i.names.any (fun n => beginsTrace n || n == callsTracer)
     && !i.file.startsWith "<frozen" && (i.file.splitOn "/lib/python3.12/").length == 1
 
 /-- Code whose bytecode is run, for the specialized instructions that it shows: 0 none, 1 what is typed at the prompt,
@@ -527,8 +534,13 @@ def finish (u : CUnit) (b : Block) (p : Sp) (i : CodeInfo) : CM Code := do
   let seesNs := s.seesClass
   let inlines ← if u.mixed || u.kind == .params || s.needsClassdict || s.seesClass then pure true else s.kids.anyM fun k => return (← steOf k).inlined
   let no ← (← read).st.modifyGet fun s => (s.codeNo, { s with codeNo := s.codeNo + 1, adaptive := s.adaptive || u.nameSet.contains "_co_code_adaptive" })
+  let names ← if !u.kind.isFn then pure u.names else
+    if u.names.any beginsTrace then
+      modSt fun s => { s with tracers := u.name :: s.tracers }
+      pure u.names
+    else pure (if (← getSt).tracers.any u.nameSet.contains then u.names.push callsTracer else u.names)
   -- the code around it tells too: it is made and run first
-  let names := if (← getSt).adaptive then u.names.push asksAdaptive else u.names
+  let names := if (← getSt).adaptive then names.push asksAdaptive else names
   let c ← mkCode { i with name := u.name, origin := (← read).origin, no, ste := u.ste, inlines, qual := u.qual, file := (← read).file, line := if i.line == 0 then p.l else i.line, endLine := p.el, slotNames := u.slotNames
                           cells := u.cells, caps := u.caps, names, consts := u.consts, flags, useNs := seesNs, hasClass := u.kind == .cls && s.needsClass } b
   if (← read).collect then (← read).st.modify fun s => { s with codes := s.codes.push c }

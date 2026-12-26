@@ -170,7 +170,7 @@ where
       if cell then if !cells.contains n then cells := cells.push n
       if cell && k < i.params.size then both := both + 1
       if (if cell then k < i.params.size else mark || i.flags &&& 2 != 0) then if !vars.contains n then vars := vars.push n
-    return (vars.size, cells.size, both, i.caps.size, i.names.filter (· != Compile.asksAdaptive))
+    return (vars.size, cells.size, both, i.caps.size, i.names.filter fun n => n != Compile.asksAdaptive && n != Compile.callsTracer)
 /-- The bytecode of a code object that C code may know was made: its names have the order that the instructions count on. -/
 initialize Bytecode.rawKnown.set fun v r => do
   let key ← keyOf v
