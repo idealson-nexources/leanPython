@@ -61,7 +61,11 @@ def ofStruct (at_ onStack : USize) (i : USize) : BaseIO USize := do if Ffi.isMac
 @[extern c inline "((double*)#1)[0]"] opaque peekF (p : USize) : BaseIO Float
 @[extern c inline "(((double*)#1)[0]=#2, lean_box(0))"] opaque pokeF (p : USize) (v : Float) : BaseIO Unit
 /-- Memory filled with zeros for what C code asks, 0 if there is none: whoever calls this says so. -/
-@[extern c inline "({ extern void* calloc(size_t, size_t); (size_t)calloc(1, #1); })"] opaque tryCalloc (n : USize) : BaseIO USize
+-- glibc keeps small blocks for each thread, which `malloc` takes and `calloc` does not before 2.41: up to the size of these, `malloc` and zeros. Without the `asm`,
+-- clang makes a `calloc` of the two again. The pages of a big block are zeros already: `calloc` knows it.
+@[extern c inline "({ extern void *malloc(size_t), *calloc(size_t, size_t); size_t n_ = #1; void* p_;\n%:ifndef __APPLE__\nif (n_ <= 1032) { p_ = malloc(n_); __asm__(\"\" : \"+r\"(p_)); if (p_) __builtin_memset(p_, 0, n_); } else\n%:endif\np_ = calloc(1, n_); (size_t)p_; })"]
+private opaque zeroedPrim (n : USize) : BaseIO USize
+@[export lp_zeroed, noinline] def tryCalloc (n : USize) : BaseIO USize := zeroedPrim n
 @[extern c inline "((size_t)mi_zalloc(#1))"] private opaque leanCalloc (n : USize) : BaseIO USize
 @[extern c inline "(lean_internal_panic_out_of_memory(), lean_box(0))"] private opaque endedPrim (u : Unit) : BaseIO Unit
 /-- Is there memory of Lean's allocator among what `cfree` gets? -/
@@ -633,7 +637,7 @@ def newBlock (ty size : USize) : BaseIO USize := do
 @[noinline] def listTy : BaseIO USize := return listTyP ()
 @[noinline] def dictTy : BaseIO USize := return dictTyP ()
 @[noinline] def setTy : BaseIO USize := return setTyP ()
-@[extern c inline "({ extern void* calloc(size_t, size_t); size_t* q_ = (size_t*)calloc(1, #2 + 48); extern size_t lp_calloc(size_t); if (!q_) q_ = (size_t*)lp_calloc(#2 + 48); \
+@[extern c inline "({ extern size_t lp_zeroed(size_t); size_t* q_ = (size_t*)lp_zeroed(#2 + 48); extern size_t lp_calloc(size_t); if (!q_) q_ = (size_t*)lp_calloc(#2 + 48); \
   size_t* t_ = (size_t*)#1; q_[6] = 1; q_[7] = (size_t)t_; if ((int32_t)t_[0] >= 0) t_[0]++; (size_t)(q_ + 6); })"]
 private opaque quickNewPrim (ty size : USize) : BaseIO USize
 /-- `newBlock`, faster. -/
@@ -665,7 +669,7 @@ def fillInt (p : USize) (n : Int) : BaseIO Unit := do
   for d in ds do poke32 q d; q := q + 4
 /-- Block of an int of 60 bits at most, which is not one of the small ints, or 0. -/
 @[extern c inline "({ int64_t n_ = (int64_t)#1; uint64_t a_ = n_ < 0 ? -(uint64_t)n_ : (uint64_t)n_; size_t r_ = 0; \
-  if (a_ >> 60 == 0) { extern void* calloc(size_t, size_t); extern char PyLong_Type[]; size_t* q_ = (size_t*)calloc(1, 48 + 32); extern size_t lp_calloc(size_t); if (!q_) q_ = (size_t*)lp_calloc(48 + 32); \
+  if (a_ >> 60 == 0) { extern size_t lp_zeroed(size_t); extern char PyLong_Type[]; size_t* q_ = (size_t*)lp_zeroed(48 + 32); extern size_t lp_calloc(size_t); if (!q_) q_ = (size_t*)lp_calloc(48 + 32); \
     q_[6] = 1; q_[7] = (size_t)PyLong_Type; q_[8] = (a_ >> 30 ? 16 : 8) | (n_ < 0 ? 2 : 0); ((uint32_t*)q_)[18] = a_ & 0x3fffffff; ((uint32_t*)q_)[19] = a_ >> 30; r_ = (size_t)(q_ + 6); } r_; })"]
 private opaque intPrim (n : USize) : BaseIO USize
 /-- Value of an int that is not a big number for Lean, or 1 << 63. -/
