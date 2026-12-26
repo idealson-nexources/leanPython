@@ -250,11 +250,11 @@ theorem textEnds_eq {s p : String} {lo hi : USize} {i j : Nat} (a : Ref.IsOffset
     textEnds s p lo hi = Ref.ends s p i j := (endsPrim s p lo hi).2.2 i j a b
 theorem textEnds_none (s p : String) {lo hi : USize} (h : hi < lo) : textEnds s p lo hi = false := (endsPrim s p lo hi).2.1 h
 @[extern c inline "({ const char* s_ = lean_string_cstr(#1); const char* p_ = lean_string_cstr(#2); size_t m_ = lean_string_size(#2) - 1, r_ = (size_t)-1; if (m_ <= #4 - #3) \
-  for (size_t i_ = #4 - m_ + 1; i_ > #3; i_--) if ((!m_ || s_[i_ - 1] == p_[0]) && __builtin_memcmp(s_ + i_ - 1, p_, m_) == 0) { r_ = i_ - 1; break; } r_; })"]
+  for (size_t i_ = #4 - m_ + 1; i_ > #3; i_--) if ((!m_ || (s_[i_ - 1] == p_[0] && s_[i_ + m_ - 2] == p_[m_ - 1])) && __builtin_memcmp(s_ + i_ - 1, p_, m_) == 0) { r_ = i_ - 1; break; } r_; })"]
 private opaque textLastPrim (s p : @& String) (lo hi : USize) :
     { r : USize // ∀ i j, Ref.Fits s → Ref.IsOffset s i lo → Ref.IsOffset s j hi → i ≤ j → Ref.Found s (Ref.rfind s p i j) r } :=
   ⟨Ref.rfindAt s p lo hi, fun _ _ f a b _ => Ref.rfindAt_ok f a b⟩
-/-- Offset of the last place of `p` between two offsets of `s`, by trying each; -1 when there is none. -/
+/-- Offset of the last place of `p` between two offsets of `s`, by trying each, as CPython's `rfind` does: both take long when each place but the middle of a long `p` fits; -1 when there is none. -/
 @[noinline] def textLast (s p : @& String) (lo hi : USize) : USize := (textLastPrim s p lo hi).1
 theorem textLast_eq {s p : String} {lo hi : USize} {i j : Nat} (f : Ref.Fits s) (a : Ref.IsOffset s i lo) (b : Ref.IsOffset s j hi) (le : i ≤ j) :
     Ref.Found s (Ref.rfind s p i j) (textLast s p lo hi) := (textLastPrim s p lo hi).2 i j f a b le

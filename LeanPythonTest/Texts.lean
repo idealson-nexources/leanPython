@@ -47,5 +47,16 @@ def askedTwice : IO Unit := do
         let own := if n > 100 then [String.ofList ((s.toList.drop 300).take 12), String.ofList ((s.toList.drop 40).take 3)] else []
         for p in (if n > 100 then pieces.take 6 else pieces) ++ own do
           same "strFind" ((← strFind s p i j false) == Ref.find s p i j && (← strFind s p i j true) == Ref.rfind s p i j)
+          unless p.isEmpty do same "count" ((← countIn s p i j).1 == Ref.occurrences s p i (min j s.length))
           same "begins, ends" (textBegins s p f.1 t.1 == Ref.begins s p i j && textEnds s p f.1 t.1 == Ref.ends s p i j)
 #eval askedTwice
+
+/-- `split` puts texts in values. -/
+def textsOf (a : Array Value) : List String := a.toList.map fun | .str s => s | _ => "not a text"
+def cutTexts : List String := texts ++ ["aaaaa", "a,b,,c,", ",", ",,", "é, 日, 😀, é", "aéaéaéa"]
+#guard cutTexts.all fun s => (pieces.drop 1 ++ [",", ", ", "aa", "éa", s ++ "x", s]).all fun p => p.isEmpty || [0, 1, 2, 3, s.length + 1].all fun n =>
+  let r := textsOf (strSplit s p n)
+  r == Ref.split s p n && r.map (·.length) == (Ref.split s p n).map (·.length)
+-- the reference itself, by hand
+#guard Ref.split "a,b,,c" "," 9 == ["a", "b", "", "c"] && Ref.split "aaaaa" "aa" 9 == ["", "", "a"] && Ref.split "a,b,,c" "," 1 == ["a", "b,,c"] && Ref.occurrences "aaaaa" "aa" 0 5 == 2
+#guard Ref.find "abab" "ab" 1 4 == some 2 && Ref.find "abab" "ab" 1 3 == none && Ref.rfind "abab" "ab" 0 4 == some 2 && Ref.rfind "abab" "" 0 3 == some 3

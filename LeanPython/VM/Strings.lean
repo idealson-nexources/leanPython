@@ -193,7 +193,7 @@ def initStr : BaseIO Unit := do
     let p ← needStr a[0]!
     let some (lo, hi) ← range a 1 s.length | return .int 0
     if p.isEmpty then return .int (hi - lo + 1)
-    return .int (countSub (← subStr s lo hi).toUTF8 p.toUTF8 0 0)
+    return .int (← countIn s p lo hi).1
   for (n, pre) in [("startswith", true), ("endswith", false)] do
     m n "prefix, start=, end=, /" fun s a => do
       let mut from_ : USize := 0
@@ -227,7 +227,7 @@ def initStr : BaseIO Unit := do
         return ← pieces s ((splitWs s.toList k).map Value.str).toArray
       let .str p := v | typeError s!"must be str or None, not {← typeName a[0]!}"
       if p.isEmpty then valueError "empty separator"
-      if k.isNone && !right && p.utf8ByteSize ≤ 16 then return ← pieces s (splitAll s p)
+      if !right then return ← pieces s (strSplit s p (k.getD (s.length + 1)))
       pieces s ((cuts s.toUTF8 p.toUTF8 k right).map ofUtf)
   m "splitlines" "keepends=" fun s a => do
     let keep ← optBool a[0]! false
