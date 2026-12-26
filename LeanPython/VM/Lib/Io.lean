@@ -1688,6 +1688,8 @@ def textSeek (v : Value) (c : Cell TextSt) (cookie : Value) (whence : Int) : M V
       let u := t.toUTF8
       c.modify ({ · with got := true, dec := u, dpos := advChars u 0 skip })
     else c.modify ({ · with snap := some ((flags : Int), .empty) })
+  -- the decoder is made later than in CPython, and has nothing to go back to
+  else if s.readable then c.modify ({ · with snap := some (0, .empty) })
   encReset c (n == 0)
   return k
 

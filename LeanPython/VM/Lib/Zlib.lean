@@ -134,8 +134,11 @@ initialize do
     let c ← ds v
     let d ← c.get
     if d.eof then
-      if d.ended then zerr (-2) "while decompressing data" (defaultMsg (-2))
-      c.modify fun d => { d with unused := d.unused ++ b, tail := if d.tail.isEmpty then d.tail else b }
+      let tail := if d.tail.isEmpty && !d.ended then d.tail else b
+      if d.ended then
+        c.set { d with tail }
+        zerr (-2) "while decompressing data" (defaultMsg (-2))
+      c.modify fun d => { d with unused := d.unused ++ b, tail }
       return .bytes ByteArray.empty
     let hadTail := !d.tail.isEmpty
     -- input left over is given again by the caller
