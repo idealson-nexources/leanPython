@@ -166,6 +166,7 @@ private opaque textPrim (b : @& ByteArray) (lo hi : USize) : String
 /-- The text in the bytes from `lo` to `hi`, known to be UTF-8 that is cut between characters. -/
 def textAt (b : ByteArray) (lo hi : Nat) : String := if lo < hi && hi ≤ b.size then textU b lo.toUSize hi.toUSize else ""
 
+-- All that follows in C is `opaque`: no theorem says anything of it, its comments are what it is trusted for (`tests/conformance/text_positions.py` compares it with lists of characters).
 -- characters begin at the bytes that are not 10xxxxxx; eight bytes are looked at together
 @[extern c inline "({ const uint8_t* p_ = (const uint8_t*)lean_string_cstr(#1); size_t i_ = #2, e_ = #3, l_ = 0; \
   for (; i_ + 8 <= e_; i_ += 8) { uint64_t x_; __builtin_memcpy(&x_, p_ + i_, 8); l_ += ((~x_ >> 7 | x_ >> 6) & 0x0101010101010101ull) * 0x0101010101010101ull >> 56; } \

@@ -55,7 +55,7 @@ initialize patternT : Value ← mkCls "re" "Pattern" (weak := true) (final := tr
 initialize matchT : Value ← mkCls "re" "Match" (final := true)
 initialize templateT : Value ← mkCls "_sre" "SRE_Template" (final := true)
 initialize scannerT : Value ← mkCls "_sre" "SRE_Scanner" (final := true)
-/-- The last texts searched, as `re` reads them. A short one has its own place: a parser looks at such between two places of its long text. -/
+/-- The last texts searched, as `re` reads them. Invariant: the second part is what `subject` makes of the first; both are values that nothing changes, and an entry is used for a text that is equal. A short one has its own place: a parser looks at such between two places of its long text. -/
 initialize lastSubj : Cell (Array (String × Subj)) ← mkCell #[]
 initialize lastShort : Cell (String × Subj) ← mkCell ("", .narrow .empty)
 

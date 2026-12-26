@@ -2065,9 +2065,12 @@ def isAsciiS (s : String) : Bool := s.length == s.utf8ByteSize
 /-- The last few long texts for which something was made, the newest first. The newest is always kept, the others only when they are not large. -/
 def recentPut {α : Type} (l : Array (String × α)) (s : String) (a : α) : Array (String × α) :=
   #[(s, a)] ++ (l.filter fun (t, _) => t.utf8ByteSize ≤ 0x100000).extract 0 3
-/-- Texts that are not ASCII, with their `charPlaces`. -/
+/-- Texts that are not ASCII, with their `charPlaces`. A cache: programs cannot see it, but by the time.
+Invariant: in each entry `(s, p)`, `p = charPlaces s`. It is made so (`placesOf`, the only writer), and stays so: `s` is a value of Lean, and the entry has a reference to it, so
+that nothing changes it in place (what does asks first whether it is alone) and its address is not given to another text. An entry is used for `t` only when `sameStr s t`, which proves `s = t`.
+It ends when `recentPut` lets it go. -/
 initialize textPlaces : Cell (Array (String × ByteArray)) ← mkCell #[]
-/-- Which texts were asked for a place in their middle: their address and size. An old mark only has a table made one time too early. -/
+/-- Which texts were asked for a place in their middle: their address and size. Nothing is true of a mark, whose text may be gone: it only decides whether a table is made now, never what is answered. -/
 initialize placesAsked : Cell (Array USize) ← mkCell (.replicate 16 0)
 @[extern c inline "((size_t)#1 ^ lean_string_size(#1) << 48)"] private opaque textMark (s : @& String) : USize
 /-- The table of a text that is asked for the second time: the first time is a walk, and does not keep the text. -/
