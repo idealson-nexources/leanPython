@@ -78,6 +78,7 @@ tests/replacements/   — programs for the replacements in `PythonLib/src`, with
 tests/cpython/run.py — runs one file of CPython's test suite (used by `test_cpython.sh`)
 tests/cpython/known.txt — why tests of CPython's suite fail here: one reason per line; a failure without a line is a regression
 tests/final/         — the whole suite of CPython, compared with CPython's results (its README says how)
+tests/identity/      — which objects are the same one: programs of the study docs/identity.md, not run by the tests
 tests/speed/         — 64 programs, in instructions and time, against CPython
 docs/                — one page per part of the interpreter: how it holds together, rules, what remains
 HANDOFF.md, PASSATION.md (in French), JOURNAL.md — state of the project, what is next, what was done and why

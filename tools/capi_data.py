@@ -83,9 +83,24 @@ with tempfile.TemporaryDirectory() as d:
 strings = open(inc[0] + "/internal/pycore_global_strings.h").read()
 literals = re.findall(r'STRUCT_FOR_STR\(\w+, "(.*)"\)', strings)
 identifiers = re.findall(r"^ +STRUCT_FOR_ID\((\w+)\)", strings, re.M)
+# The locks inside have another size on each system, and move what follows them. Linux x86-64 and macOS ARM64; the system where this runs is measured again.
+LOCKED = {"rt.preconfig": (3000, 2416), "rt.dummy_name": (1584, 1056), "rt.small_ints": (3112, 2528), "rt.bytes_empty": (11496, 10912),
+          "rt.bytes_characters": (11536, 10952), "rt.literals": (23824, 23240), "rt.identifiers": (24960, 24376), "rt.ascii": (61248, 60664),
+          "rt.latin1": (67392, 66808), "rt.tuple_empty": (75600, 75016), "rtSize": (459280, 458744), "interpSize": (383552, 383600)}
 size = {}
+
+
+def number(n):
+    if n not in LOCKED:
+        return size[n]
+    if size[n] != LOCKED[n][sys.platform == "darwin"]:
+        sys.exit(f"{n} is {size[n]} here: correct LOCKED")
+    return "Ffi.plat {} {}".format(*LOCKED[n])
+
+
 print('''/- Written by `tools/capi_data.py` from CPython 3.12's headers: do not edit.
 Offsets of the fields of its structures, and storage of the data symbols of its C API (filled by `Capi/Core.lean`). -/
+import LeanPython.VM.Ffi
 set_option autoImplicit false
 
 namespace LeanPython.VM.Capi
@@ -95,11 +110,11 @@ for l in out.splitlines():
     n, v = l.split()
     size[n] = int(v)
     if not n.endswith("Size"):
-        print(f"abbrev {n} : USize := {v}")
+        print(f"abbrev {n} : USize := {number(n)}")
 print("end Off")
 for n, v in size.items():
     if n.endswith("Size"):
-        print(f"abbrev {n} : USize := {v}")
+        print(f"abbrev {n} : USize := {number(n)}")
 
 
 def arr(name, l):
@@ -134,15 +149,14 @@ groups = [(types, size["tySize"], PREFIX, 16), (excs, 8, 0, 8),
 asm = r".pushsection .bss\n.ifndef PyAsyncGen_Type\n"
 for names, n, before, align in groups:
     asm += rf".irp s,{','.join(names)}\n.balign {align}\n.skip {before}\n.globl \\s\n.type \\s, @object\n.size \\s, {n}\n\\s: .skip {n}\n.endr\n"
-# on Linux alone: the sizes of the locks inside are those of the system
-asm += rf".balign 16\n.globl _PyRuntime\n.type _PyRuntime, @object\n.size _PyRuntime, {size['rtSize']}\n_PyRuntime: .skip {size['rtSize']}\n"
+asm += rf".balign 16\n.globl _PyRuntime\n.type _PyRuntime, @object\n.size _PyRuntime, {LOCKED['rtSize'][0]}\n_PyRuntime: .skip {LOCKED['rtSize'][0]}\n"
 asm += r".endif\n.popsection\n"
 # Mach-O: no sizes; `.alt_entry` keeps the symbols of one block together when the linker drops what nobody uses
 mac = r".ifndef _PyAsyncGen_Type\n.pushsection __DATA,__data\n.p2align 4\n.globl _PyLean_data\n_PyLean_data:\n"
 for names, n, before, align in groups:
     space = rf".space {before}\n" if before else ""
     mac += rf".irp s,{','.join(names)}\n.p2align {align.bit_length() - 1}\n{space}.globl _\\s\n.alt_entry _\\s\n_\\s:\n.space {n}\n.endr\n"
-mac += r".popsection\n.endif\n"
+mac += rf".popsection\n.globl __PyRuntime\n.zerofill __DATA,__bss,__PyRuntime,{LOCKED['rtSize'][1]},4\n.endif\n"
 print("\n-- Room for a prefix stands before every object.")
 lean, mac = asm.replace("\\", "\\\\"), mac.replace("\\", "\\\\")
 print(f'@[extern c inline "({{\\n%:ifdef __APPLE__\\n__asm__(\\"{mac}\\");\\n%:else\\n__asm__(\\"{lean}\\");\\n%:endif\\nlean_box(0); }})"]\n'

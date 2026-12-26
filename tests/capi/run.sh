@@ -11,7 +11,6 @@ export LEAN_ABORT_ON_PANIC=1
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 inc=$("$py" -c 'import sysconfig; print(sysconfig.get_path("include"))')
 suffix=$("$py" -c 'import sysconfig; print(sysconfig.get_config_var("EXT_SUFFIX"))')
-# `pegen` needs `_PyRuntime`, which is not there on macOS
 # macOS: the names of the interpreter are found when the module is loaded
 undefined=; [ "$(uname)" = Darwin ] && undefined="-undefined dynamic_lookup"
 bad=0

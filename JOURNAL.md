@@ -142,6 +142,11 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   `lzma.decompress`, and Asian encodings over many wrong bytes. Two functions that call each other last are no loop when something is given back after the call; each pair is one function now
   (`tests/conformance/large_in_thread.py`). The other pairs of the generated C were tried in a thread with 1 MB: json, sqlite3, ElementTree, tokenize, compile, re, sets: no such end.
 - **What the suite of CPython does not show**: operations whose cost grows with the square of the size (`dict.popitem`, full `lru_cache`, positions in a text that is not ASCII). Measured by the session of the suite; corrections under way.
+- **Positions in texts that are not ASCII** no longer cost a walk from the start: slices, `find`, `rfind`, `index`, `count`, `startswith` and `endswith` with bounds, `json`, `io.StringIO`
+  (`docs/runtime.md`, Texts). 32,000 operations on 32,000 characters, before and after: `s[i:i+3]` 0.60 -> 0.01 s, `find` 1.36 -> 0.01, `startswith` 1.33 -> 0.01, `StringIO.seek` 22.6 -> 0.01.
+  `re` was only slow when two texts took turns, even a short one between two places of a long one, as in parsers: 7.8 -> 0.03. `startswith` and `rfind` copied ASCII texts too.
+  `compressobj().compress` of one byte copied all that waits: the compiler had made a second buffer to ask it for its size (`Def.add`). `tests/conformance/text_positions.py`.
+- **A rare fault that is not explained**: `tests/capi` watch, "a function that holds itself": the end of the function is told with another address (1 run in 750 before this work, none in 750 after, one in a full run).
 - **A third join, 26 December**: memory of compiled code (sources kept packed, one `Nm` for each name, code read again from the bytes of the cache: Odoo's server 560 -> 493 MB after all pages, measured by its session),
   the third lot of the language (subclasses of iterators, slices with a step on millions of elements, methods of built-in types), `PySequence_Contains`. 179 files of CPython's suite as before.
 - **zlib lost the last byte** of a stored block when the output is asked for in small pieces (`decompressobj().decompress(x, 1)`; found with tornado): the byte read ahead to see the end of the stream is
@@ -156,6 +161,13 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   Each release wakes one thread, that waits for this lock (`gilPrim`, operations 4, 5 and 13); one that gives up passes it on. `tests/conformance/lock_wakeups.py`.
 - **The headers and the Makefile come back when something cleans the caches** (`~/.cache/leanpython/3.12-…`): files taken away with their directories left made `sysconfig` name files that are not there, and no extension
   compiled any more. `_dev` looks at three of them now, not at the directory. `tests/conformance/sysconfig_cleaned.py`.
+- **A SIGSEGV or SIGBUS that is sent** (`os.kill`, `raise_signal`) ends the process: the handler of Lean's runtime returned after putting back the default action, and the program went on. Ours stands before it (`segvPrim`, Lib/Time.lean),
+  and `signal.getsignal` says `SIG_DFL` for it. A second `faulthandler.enable(file)` moves the first line of the report too. Found with pytest's own tests (3,893, one different). `tests/conformance/fault_sent.py`.
+- **`import pandas` or `numpy.array(True)` ended the interpreter now and then** (signal 11: 26 times of 40 with one directory of packages, never with another), in versions since 82c36f9 at least and probably long before.
+  Whether a block sleeps stands in a word before it (`asleep`), and types that C code made have no words of ours there: what was read was the end of the neighbour in memory. With the bit 61 in it, the type of numpy's
+  `BoolDType` was taken for asleep and got a second, empty block. A type never sleeps; `asleep` asks now. Found by the session of the packages. `tests/capi/before`.
+- **Pull request 6, from a Mac**: a type that could not be made was freed before its `mro`, which holds the type itself. Seen on Linux too with `tests/guard.c` (new: a freed C block of the size of a type
+  is closed): `test_faults.py` stops 3 times of 3 without the correction, 0 of 3 with it; the other 53 modules of `tests/capi` touch no such block.
 
 ## Decisions that still hold
 

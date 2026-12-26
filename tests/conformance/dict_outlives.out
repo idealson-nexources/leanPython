@@ -1,0 +1,63 @@
+del
+4 0 None [1] []
+del
+4 1 None [1] []
+del
+del
+8 1 None [1] []
+del
+5 0 None [1] [['a', 'b']]
+del
+5 1 None [1] [['a', 'b']]
+del
+del
+9 1 None [1] [['a'], ['a', 'b']]
+del
+20 0 None [1] [['a', 'b']]
+del
+20 1 None [1] [['a', 'b']]
+del
+del
+24 1 None [1] [['a'], ['a', 'b']]
+del
+7 0 None [1] [['a', 'b', 'me']]
+del
+7 1 None [1] [['a', 'b', 'me']]
+del
+del
+11 1 None [1] [['a', 'me'], ['a', 'b', 'me']]
+del
+22 0 None [1] [['a', 'b', 'me']]
+del
+22 1 None [1] [['a', 'b', 'me']]
+del
+del
+26 1 None [1] [['a', 'me'], ['a', 'b', 'me']]
+None {'x': 1}
+True {'x': 1, 'y': 1}
+None {'x': 1, 'y': 1}
+4 0 True True [{'a': 1}]
+5 0 True True [{'a': 1}]
+6 1 False True [{'a': 1}]
+8 0 True True [{'a': 1}]
+9 0 True True [{'a': 1}]
+10 1 False True [{'a': 1}]
+20 1 False True [{'a': 1}]
+21 1 False True [{'a': 1}]
+24 1 False True [{'a': 1}]
+defer a
+release a ['key', 'n']
+1 0 0 0
+defer b
+release b ['key', 'n', 'x']
+2 0 0 0
+defer c
+3 1 1 1
+1 True
+release c ['got', 'key', 'n']
+4 0 0 0
+cb 5
+5 None [{'v': 5}]
+cb 6
+r [{'v': 6}]
+6 None None [{'v': 6}]

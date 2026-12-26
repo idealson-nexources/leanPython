@@ -321,6 +321,12 @@ def initBisect : BaseIO Unit := do
     if lo < 0 then valueError "lo must be non-negative"
     let mut lo := lo.toNat
     let mut hi ← match a[3]! with | .unbound | .none => pyLen a[0]! | v => do pure (← ssize v).toNat
+    match a[0]! with
+    | .list _ | .tuple _ | .str _ => pure ()
+    | s =>
+      let map ← match s with | .dict _ => pure true | .obj c _ (.dict _) => sameAsDict c "__getitem__" | _ => pure false
+      if map then typeError s!"{← typeName s} is not a sequence"
+      if (← special s "__getitem__").isNone then typeError s!"'{← typeName s}' object does not support indexing"
     let key := dUnb a[4]! .none
     let x := a[1]!
     while lo < hi do

@@ -43,7 +43,6 @@ test_sys\.\S*test_objecttypes | limit | `sys.getsizeof` of a list or of the dict
 test_httpservers\.\S*test_large_content_length_truncated | limit | slower: the server of the test waits 1 ms for the client (three times of four; run without root only)
 test_ctypes\.\S*test_PyObj_FromPtr | limit | `id()` of a text or a number is not an address for C
 # Seen on macOS ARM64, with Homebrew's CPython 3.12.16 (docs/macos.md).
-test_(peg_generator\.test_c_parser|embed\.\S*test_(init|preinit)_isolated_config$) | limit | macOS: the structure `_PyRuntime` is not there for C code
 test_cmd_line\.\S*test_(pythonmalloc|xdev)$ | cpython | macOS: Homebrew's `_testinternalcapi` was compiled with pymalloc, which our build data says is not there
 test_compileall\.HardlinkDedupTests\w*\.test_import | cpython | `sys.dont_write_bytecode` is true when the library comes from LEANPYTHON_LIB, as in the run
 test_json\.\S*test_highly_nested_objects_encoding | limit | slower: generators nested 20,000 deep take 2 to 6 minutes before the `RecursionError` (CPython: 3 to 11 s)

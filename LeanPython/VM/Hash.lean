@@ -137,6 +137,53 @@ partial def md5Blocks (p : ByteArray) (i n : USize) (s : S32) : S32 :=
     let r := md5Rounds p i 0 s.a s.b s.c s.d
     md5Blocks p (i + 64) (n - 1) ⟨s.a + r.a, s.b + r.b, s.c + r.c, s.d + r.d, 0, 0, 0, 0⟩
 
+/-- The word and the rotation of each of the 80 steps of RIPEMD-160, for its two lines. -/
+def ripeR : ByteArray := ⟨#[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 7, 4, 13, 1, 10, 6, 15, 3, 12, 0, 9, 5, 2, 14, 11, 8, 3, 10, 14, 4, 9, 15, 8, 1, 2, 7, 0, 6, 13, 11, 5, 12, 1, 9, 11, 10, 0, 8, 12, 4, 13, 3, 7, 15, 14, 5, 6, 2, 4, 0, 5, 9, 7, 12, 2, 10, 14, 1, 3, 8, 11, 6, 15, 13]⟩
+def ripeR' : ByteArray := ⟨#[5, 14, 7, 0, 9, 2, 11, 4, 13, 6, 15, 8, 1, 10, 3, 12, 6, 11, 3, 7, 0, 13, 5, 10, 14, 15, 8, 12, 4, 9, 1, 2, 15, 5, 1, 3, 7, 14, 6, 9, 11, 8, 12, 2, 10, 0, 4, 13, 8, 6, 4, 1, 3, 11, 15, 0, 5, 12, 2, 13, 9, 7, 10, 14, 12, 15, 10, 4, 1, 5, 8, 7, 6, 2, 13, 14, 0, 3, 9, 11]⟩
+def ripeS : ByteArray := ⟨#[11, 14, 15, 12, 5, 8, 7, 9, 11, 13, 14, 15, 6, 7, 9, 8, 7, 6, 8, 13, 11, 9, 7, 15, 7, 12, 15, 9, 11, 7, 13, 12, 11, 13, 6, 7, 14, 9, 13, 15, 14, 8, 13, 6, 5, 12, 7, 5, 11, 12, 14, 15, 14, 15, 9, 8, 9, 14, 5, 6, 8, 6, 5, 12, 9, 15, 5, 11, 6, 8, 13, 12, 5, 12, 13, 14, 11, 8, 5, 6]⟩
+def ripeS' : ByteArray := ⟨#[8, 9, 9, 11, 13, 15, 15, 5, 7, 7, 8, 11, 14, 14, 12, 6, 9, 13, 15, 7, 12, 8, 9, 11, 7, 7, 12, 7, 6, 15, 13, 11, 9, 7, 15, 11, 8, 6, 6, 14, 12, 13, 5, 14, 13, 13, 7, 5, 15, 5, 8, 11, 14, 14, 6, 14, 6, 9, 12, 9, 12, 5, 15, 8, 8, 5, 12, 9, 12, 5, 14, 6, 8, 13, 6, 5, 15, 13, 11, 11]⟩
+/-- The five functions of RIPEMD-160; the second line takes them backwards. -/
+@[inline] def ripeF (k : USize) (x y z : UInt32) : UInt32 :=
+  if k == 0 then x ^^^ y ^^^ z else if k == 1 then (x &&& y) ||| ((~~~x) &&& z) else if k == 2 then (x ||| (~~~y)) ^^^ z
+  else if k == 3 then (x &&& z) ||| (y &&& (~~~z)) else x ^^^ (y ||| (~~~z))
+partial def ripeLine (p : ByteArray) (i t : USize) (second : Bool) (a b c d e : UInt32) : S32 :=
+  if t == 80 then ⟨a, b, c, d, e, 0, 0, 0⟩
+  else
+    let k := t / 16
+    let add : UInt32 := if second then (if k == 0 then 0x50A28BE6 else if k == 1 then 0x5C4DD124 else if k == 2 then 0x6D703EF3 else if k == 3 then 0x7A6D76E9 else 0)
+      else (if k == 0 then 0 else if k == 1 then 0x5A827999 else if k == 2 then 0x6ED9EBA1 else if k == 3 then 0x8F1BBCDC else 0xA953FD4E)
+    let w := ld32 p (i + 4 * (ld8 (if second then ripeR' else ripeR) t).toUSize)
+    let x := rl (a + ripeF (if second then 4 - k else k) b c d + w + add) (ld8 (if second then ripeS' else ripeS) t).toUInt32 + e
+    ripeLine p i (t + 1) second e x b (rl c 10) d
+partial def ripeBlocks (p : ByteArray) (i n : USize) (s : S32) : S32 :=
+  if n == 0 then s
+  else
+    let r := ripeLine p i 0 false s.a s.b s.c s.d s.e
+    let q := ripeLine p i 0 true s.a s.b s.c s.d s.e
+    ripeBlocks p (i + 64) (n - 1) ⟨s.b + r.c + q.d, s.c + r.d + q.e, s.d + r.e + q.a, s.e + r.a + q.b, s.a + r.b + q.c, 0, 0, 0⟩
+
+/-- Rounds `t`… of SM3: working variables, then the next sixteen words of the schedule. -/
+partial def sm3Rounds (t : UInt32) (a b c d e f g h w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 : UInt32) : S32 :=
+  if t == 64 then ⟨a, b, c, d, e, f, g, h⟩
+  else
+    let k : UInt32 := if t < 16 then 0x79CC4519 else 0x7A879D8A
+    let m := t &&& 31
+    let k := if m == 0 then k else rl k m
+    let a12 := rl a 12
+    let ss1 := rl (a12 + e + k) 7
+    let ss2 := ss1 ^^^ a12
+    let t1 := (if t < 16 then a ^^^ b ^^^ c else (a &&& b) ||| (a &&& c) ||| (b &&& c)) + d + ss2 + (w0 ^^^ w4)
+    let t2 := (if t < 16 then e ^^^ f ^^^ g else (e &&& f) ||| ((~~~e) &&& g)) + h + ss1 + w0
+    let x := w0 ^^^ w7 ^^^ rl w13 15
+    let w := x ^^^ rl x 15 ^^^ rl x 23 ^^^ rl w3 7 ^^^ w10
+    sm3Rounds (t + 1) t1 a (rl b 9) c (t2 ^^^ rl t2 9 ^^^ rl t2 17) e (rl f 19) g w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 w
+partial def sm3Blocks (p : ByteArray) (i n : USize) (s : S32) : S32 :=
+  if n == 0 then s
+  else
+    let r := sm3Rounds 0 s.a s.b s.c s.d s.e s.f s.g s.h
+      (swap32 (ld32 p (i + 0))) (swap32 (ld32 p (i + 4))) (swap32 (ld32 p (i + 8))) (swap32 (ld32 p (i + 12))) (swap32 (ld32 p (i + 16))) (swap32 (ld32 p (i + 20))) (swap32 (ld32 p (i + 24))) (swap32 (ld32 p (i + 28))) (swap32 (ld32 p (i + 32))) (swap32 (ld32 p (i + 36))) (swap32 (ld32 p (i + 40))) (swap32 (ld32 p (i + 44))) (swap32 (ld32 p (i + 48))) (swap32 (ld32 p (i + 52))) (swap32 (ld32 p (i + 56))) (swap32 (ld32 p (i + 60)))
+    sm3Blocks p (i + 64) (n - 1) ⟨s.a ^^^ r.a, s.b ^^^ r.b, s.c ^^^ r.c, s.d ^^^ r.d, s.e ^^^ r.e, s.f ^^^ r.f, s.g ^^^ r.g, s.h ^^^ r.h⟩
+
 /-- Keccak-f[1600] round constants, from the degree-8 LFSR. -/
 def keccakRC : Array UInt64 := Id.run do
   let mut r := 1
@@ -384,10 +431,12 @@ def word (m : ByteArray) (i bytes : Nat) : UInt64 := Id.run do
 /-- Chaining value of a hash under way. -/
 inductive Chain where
   | w32 (s : S32) | w64 (s : S64) | sponge (s : S25)
+  /-- MD5 and SHA-1 of one text, which the first versions of TLS sign. -/
+  | both (s t : S32)
   deriving Inhabited
 
 inductive Kind where
-  | md5 | sha1 | sha256 | sha512 | keccak | blake2s | blake2b
+  | md5 | sha1 | sha256 | sha512 | keccak | blake2s | blake2b | ripemd | sm3 | md5sha1
   deriving Inhabited, BEq
 
 /-- A hash under way: what is left of the text is shorter than a block (BLAKE2 keeps a whole last block). -/
@@ -411,6 +460,9 @@ def Ctx.blocks (c : Ctx) (p : ByteArray) (i n : Nat) : Ctx :=
     | .md5, .w32 s => .w32 (md5Blocks p iu nu s)
     | .sha1, .w32 s => .w32 (sha1Blocks p iu nu s)
     | .sha256, .w32 s => .w32 (sha256Blocks p iu nu s)
+    | .ripemd, .w32 s => .w32 (ripeBlocks p iu nu s)
+    | .sm3, .w32 s => .w32 (sm3Blocks p iu nu s)
+    | .md5sha1, .both s t => .both (md5Blocks p iu nu s) (sha1Blocks p iu nu t)
     | .sha512, .w64 s => .w64 (sha512Blocks p iu nu s)
     | .keccak, .sponge s => .sponge (keccakBlocks c.block.toUSize p iu nu s)
     | .blake2s, .w32 s => .w32 (blake2sBlocks p iu nu c.len s)
@@ -451,9 +503,12 @@ partial def Ctx.digest (c : Ctx) (n : Nat := 0) : ByteArray :=
     match (c.blocks p 0 1).chain with
     | .sponge s => squeeze s n ByteArray.empty
     | _ => ByteArray.empty
+  | .md5sha1 => match c.chain with
+    | .both s t => { c with kind := .md5, size := 16, chain := .w32 s }.digest ++ { c with kind := .sha1, size := 20, chain := .w32 t }.digest
+    | _ => ByteArray.empty
   | _ =>
     let lenBytes := c.block / 8
-    let big := !(c.kind == .md5)
+    let big := !(c.kind == .md5 || c.kind == .ripemd)
     let fill := (2 * c.block - c.tail.size - 1 - lenBytes) % c.block
     let bits := total * 8
     let p := (List.range lenBytes).foldl (fun b i => b.push (bits >>> (8 * (if big then lenBytes - 1 - i else i))).toUInt8) (c.tail.push 0x80 ++ zeros fill)
@@ -474,6 +529,12 @@ def blake2Init (wide : Bool) (param : ByteArray) (lastNode : Bool) : Ctx :=
   else
     { kind := .blake2s, block := 64, size, lastNode, chain := .w32 (.of ((Array.range 8).map fun i => h256[i]! ^^^ (word param (i * 4) 4).toUInt32)) }
 
+/-- SHA-512/t starts from the digest of its name by SHA-512 with other initial words (FIPS 180-4, 5.3.6). -/
+def sha512t (t : Nat) : Ctx :=
+  let first : Ctx := { kind := .sha512, block := 128, size := 64, chain := .w64 (.of (h512.map (· ^^^ 0xA5A5A5A5A5A5A5A5))) }
+  let d := (first.update s!"SHA-512/{t}".toUTF8).digest
+  { kind := .sha512, block := 128, size := t / 8, chain := .w64 (.of ((Array.range 8).map fun i => swap64 (word d (i * 8) 8))) }
+
 /-- Start of a hash by algorithm name. -/
 def init? (alg : String) : Option Ctx :=
   let sp (block : Nat) (dom : UInt8) (size : Nat) : Option Ctx := some { kind := .keccak, block, size, dom, chain := .sponge default }
@@ -485,6 +546,10 @@ def init? (alg : String) : Option Ctx :=
   | "sha256" => some { kind := .sha256, size := 32, chain := .w32 iv32 }
   | "sha384" => some { kind := .sha512, block := 128, size := 48, chain := .w64 (.of h384) }
   | "sha512" => some { kind := .sha512, block := 128, size := 64, chain := .w64 iv64 }
+  | "sha512_224" => some (sha512t 224) | "sha512_256" => some (sha512t 256)
+  | "ripemd160" => some { kind := .ripemd, size := 20, chain := .w32 (.of #[0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0]) }
+  | "sm3" => some { kind := .sm3, size := 32, chain := .w32 (.of #[0x7380166F, 0x4914B2B9, 0x172442D7, 0xDA8A0600, 0xA96F30BC, 0x163138AA, 0xE38DEE4D, 0xB0FB0E4E]) }
+  | "md5-sha1" => some { kind := .md5sha1, size := 36, chain := .both (.of #[0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476]) (.of #[0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0]) }
   | "sha3_224" => sp 144 6 28 | "sha3_256" => sp 136 6 32 | "sha3_384" => sp 104 6 48 | "sha3_512" => sp 72 6 64
   | "keccak_256" => sp 136 1 32 | "keccak_512" => sp 72 1 64
   | "shake_128" => sp 168 0x1F 0 | "shake_256" => sp 136 0x1F 0
