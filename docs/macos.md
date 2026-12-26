@@ -196,7 +196,7 @@ Pull request 8 also said that `str+=` had become 1.24 times slower and that impo
 Built and run on a Mac. No fault of the interpreter was found; three tests were for Linux only:
 
 - `path_objects_in_errors.darwin.out`: `O_CLOEXEC` has another number. `builtin_members` named the encoding of the environment. `tests/embed.sh` takes `darwin` for `linux`.
-- `tests/final/handoff.py` says WRONG for a lock that is on its way to a thread, and stops: it wants what was true before `98e2737` (such a lock was taken for all others). It was not changed here.
+- `tests/final/handoff.py` says WRONG for a lock that is on its way to a thread, and stops: it wants what was true before `98e2737` (such a lock was taken for all others). Brought up to date since, on Linux: its 24 checks pass.
 
 Conformance 266 of 266, also with `LEANPYTHON_GCCHECK=1`; `tests/capi` 60 of 60, `lake test`, the checks of the source, `tests/early.py`, `tests/embed.sh`, leanSpec's scripts and its own tests (2,792 pass, 29 want the native
 prover). CPython's suite: 41,922 tests, 24 fail, each with its reason. `test_embed` with CPython's `_testembed`: none of 71 fails, 5 are skipped. Locks: `lock_given`, `lock_handoff` and `with_interrupted` 12 times each,
