@@ -412,14 +412,14 @@ partial def tokens (s : ByteArray) (window chain : Nat) (lazy : Bool) (head prev
   if i < skip then
     let (head, prev) := pass s head prev i (min skip (s.size - 2))
     tokens s window chain lazy head prev toks skip pend pendD skip
-  else if i + 2 < s.size then
-    let h := (hash3 s i.toUSize).toNat
-    let c := head[h]!
-    let m := if chain > 0 then longest s prev window i c chain 0 0 else 0
-    next (head.set! h (i + 1)) (prev.set! i c) m
-  else next head prev 0
-where
-  @[inline] next (head prev : Array Nat) (m : Nat) : Array Nat :=
+  else
+    -- one function and not two that call each other: that is no loop for the compiler, and took the stack of a thread
+    let (head, prev, m) := if i + 2 < s.size then
+        let h := (hash3 s i.toUSize).toNat
+        let c := head[h]!
+        let m := if chain > 0 then longest s prev window i c chain 0 0 else 0
+        (head.set! h (i + 1), prev.set! i c, m)
+      else (head, prev, 0)
     let best := m >>> 16
     let dist := m &&& 65535
     let best := if best < 3 || (best == 3 && dist > 4096) then 0 else best
