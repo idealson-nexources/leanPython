@@ -17,15 +17,16 @@ initialize inCollector : Cell (ByThread Unit) ← mkCell #[]
 @[extern c inline "({ extern void* calloc(size_t, size_t); (size_t)((#1 && #2) ? calloc(#1, #2) : calloc(1, 1)); })"] private opaque callocPrim (n size : USize) : BaseIO USize
 @[extern c inline "({ extern void* realloc(void*, size_t); size_t n_ = #2 ? #2 : 1; (size_t)(#3 && mi_is_in_heap_region((void*)#1) ? mi_realloc((void*)#1, n_) : realloc((void*)#1, n_)); })"]
 private opaque reallocPrim (p n : USize) (strays : Bool) : BaseIO USize
-def crealloc (p n : USize) : BaseIO USize := do reallocPrim p n (← strays.get)
+def crealloc (p n : USize) : BaseIO USize := do reallocPrim p n (← strays)
 private def tooBig (n : USize) : Bool := n > 0x7fffffffffffffff
 
 /-- `PyMemAllocatorEx` of each domain (raw, memory, objects), empty as long as `PyMem_SetAllocator` was not called. -/
-@[extern c inline "({ static size_t t_[15]; (size_t)t_; })"] private opaque tablePrim (u : UInt8) : USize
-@[noinline] def allocTable : USize := tablePrim 0
+@[extern c inline "({ static size_t t_[15]; (size_t)t_; })"] private opaque tablePrim (u : UInt8) : BaseIO USize
+-- an action: C asks for memory before the constants of a module are there
+@[noinline] def allocTable : BaseIO USize := tablePrim 0
 /-- The function `i` (1 malloc, 2 calloc, 3 realloc, 4 free) of a domain, or what stands for it here. -/
 @[inline] def viaAlloc (domain i : USize) (a b : USize) (own : BaseIO USize) : BaseIO USize := do
-  let t := allocTable + 40 * domain
+  let t := (← allocTable) + 40 * domain
   let f ← peek (t + 8 * i)
   if f == 0 then own else callRaw f (← peek t) a b
 private def malloc' (d n : USize) : BaseIO USize := do if tooBig n then return 0 else viaAlloc d 1 n 0 (mallocPrim n)
@@ -56,7 +57,7 @@ private def dup (d s : USize) : BaseIO USize := do
   return p
 @[extern c inline "((size_t)(#1 ? \"malloc_debug\" : \"malloc\"))"] private opaque mallocName (debug : UInt8) : BaseIO USize
 @[export PyLean_PyMem_GetCurrentAllocatorName] def allocatorName : BaseIO USize := do
-  let f ← peek (allocTable + 48)
+  let f ← peek ((← allocTable) + 48)
   if f == 0 then return ← mallocName 0
   -- functions that a program installed have no name
   if f == (← symAddr "PyLean_dbg_mmalloc") then mallocName 1 else return 0
@@ -239,25 +240,36 @@ def varSizeOf (ty n : USize) : BaseIO USize := do
 @[export PyLean_ctx_orealloc] def ctxObjRealloc (_c p n : USize) : BaseIO USize := ownRealloc p n
 @[export PyLean_ctx_ofree] def ctxObjFree (_c p : USize) : BaseIO Unit := ownFree p
 /-- Domains: 0 raw, 1 memory, 2 objects. -/
+@[extern c inline "({ static const size_t f_[2][4] = {{(size_t)PyLean_ctx_malloc, (size_t)PyLean_ctx_calloc, (size_t)PyLean_ctx_realloc, (size_t)PyLean_ctx_free}, \
+  {(size_t)PyLean_ctx_omalloc, (size_t)PyLean_ctx_ocalloc, (size_t)PyLean_ctx_orealloc, (size_t)PyLean_ctx_ofree}}; f_[#1][#2 & 3]; })"]
+private opaque ctxPrim (objects : UInt8) (i : USize) : BaseIO USize
+/-- Our functions (0 malloc, 1 calloc, 2 realloc, 3 free) in the form of `PyMemAllocatorEx`. -/
+@[noinline] private def ctxFunction (objects : UInt8) (i : USize) : BaseIO USize := ctxPrim objects i
+/-- Is there an allocator of C that Lean must ask (`otherAlloc`)? -/
+def allocatorsChanged : BaseIO Unit := do
+  let own ← symAddr "PyLean_trace_malloc"
+  let other (d : USize) : BaseIO Bool := do let f ← peek ((← allocTable) + 40 * d + 8); return f != 0 && f != own
+  let others ← other 1 <||> other 2
+  otherAlloc.set others
+  if others then attention.set true
 @[export PyMem_GetAllocator] def getAllocator (domain : UInt32) (out : USize) : BaseIO Unit := do
-  if domain > 2 then for i in [0:5] do poke (out + 8 * i.toUSize) 0
+  if domain > 2 then zero out 40
   else
-    let t := allocTable + 40 * domain.toUSize
+    let t := (← allocTable) + 40 * domain.toUSize
     if (← peek (t + 8)) != 0 then memcpy out t 40 else
-      let k := if domain == 2 then "o" else ""
+      let k := if domain == 2 then 1 else 0
       poke out 0
-      for (n, i) in [("malloc", 1), ("calloc", 2), ("realloc", 3), ("free", 4)] do poke (out + 8 * i) (← symAddr s!"PyLean_ctx_{k}{n}")
+      poke (out + 8) (← ctxFunction k 0)
+      poke (out + 16) (← ctxFunction k 1)
+      poke (out + 24) (← ctxFunction k 2)
+      poke (out + 32) (← ctxFunction k 3)
 @[export PyMem_SetAllocator] def setAllocator (domain : UInt32) (a : USize) : BaseIO Unit := do
   if domain ≤ 2 then
-    let t := allocTable + 40 * domain.toUSize
+    let t := (← allocTable) + 40 * domain.toUSize
     memcpy t a 40
     -- back to ours: nothing between a call and its function
-    if (← peek (a + 8)) == (← symAddr (if domain == 2 then "PyLean_ctx_omalloc" else "PyLean_ctx_malloc")) then for i in [0:5] do poke (t + 8 * i.toUSize) 0
-    let own ← symAddr "PyLean_trace_malloc"
-    let other (d : USize) : BaseIO Bool := do let f ← peek (allocTable + 40 * d + 8); return f != 0 && f != own
-    let others ← other 1 <||> other 2
-    otherAlloc.set others
-    if others then attention.set true
+    if (← peek (a + 8)) == (← ctxFunction (if domain == 2 then 1 else 0) 0) then zero t 40
+    if ← unstarted then discard <| later 12 0 else allocatorsChanged
 @[export PyLean_PyObject_New] def objNew (ty : USize) : BaseIO USize := do ownInit (← objMalloc (← peek (ty + Off.ty.tp_basicsize))) ty
 @[export PyLean_PyObject_NewVar] def objNewVar (ty n : USize) : BaseIO USize := do ownInitVar (← objMalloc (← varSizeOf ty n)) ty n
 @[export PyLean_PyObject_GC_New] def gcNew (ty : USize) : BaseIO USize := do ownInit (← leanGcAlloc (← peek (ty + Off.ty.tp_basicsize))) ty

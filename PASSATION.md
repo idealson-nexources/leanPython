@@ -43,15 +43,9 @@ Trois branches de GitHub, `stay` (`numba`), `watchers` (observateurs) et `wt/vit
 
 **Sans fin prévue** : la vitesse et les derniers écarts avec CPython, version après version. Leurs listes : [docs/next-speed.md](docs/next-speed.md) et [docs/next-language.md](docs/next-language.md).
 
-## Les 3 échecs attendus de `test_embed`
+## Échecs attendus
 
-Ils ne concernent que les programmes en C qui embarquent l'interpréteur (`libpython3.12`), jamais la commande `leanPython`. La mesure finale en donnait 10 sur 71 ; 7 ont été corrigés depuis (5 sur macOS).
-
-| Cause | Tests | Que faire dans un programme |
-| --- | --- | --- |
-| La graine de hachage est fixée au chargement de la bibliothèque, avant la lecture de `PyConfig` | `test_init_compat_env`, `test_init_from_config`, `test_init_python_env` | définir `PYTHONHASHSEED` avant de lancer le programme |
-
-Le détail est dans le [README](README.md#the-3-tests-of-test_embed-that-fail). Les autres échecs attendus de la suite de CPython ont chacun leur raison dans [`tests/cpython/known.txt`](tests/cpython/known.txt).
+`test_embed` (programmes en C qui embarquent l'interpréteur) n'en a plus sous Linux : la graine de hachage peut venir de `PyConfig`. Sous macOS, il n'a pas été relancé depuis. Les échecs attendus de la suite de CPython ont chacun leur raison dans [`tests/cpython/known.txt`](tests/cpython/known.txt).
 
 ## Par où commencer
 

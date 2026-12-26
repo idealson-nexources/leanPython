@@ -8,7 +8,9 @@ Of CPython's 42,871 tests, 25 failed here only on b25a4ef (`tests/final/results/
 | the machine: `/nonexistent` exists, CPython fails too | `test_realpath_invalid_paths` |
 | where the suite stands in the measure; they pass, with nothing changed, when real files are in `PREFIX/lib/python3.12` with the suite beside them, and `LEANPYTHON_LIB` names them | `test_stdlib_validates`, four of `test_finder`, `test_mixed_case_module_names`, `test_user_similar` |
 | decided: compiled code is kept in a cache, not beside the library | `test_synopsis_sourceless` |
-| below | 15 |
+| mended: Lean starts with the interpreter, not with the library (`docs/c-api.md`, "Not done", 5) | `test_init_compat_env`, `test_init_from_config`, `test_init_python_env` |
+| mended in `PyObj_FromPtr` alone: the heap of Lean is asked whether a block begins at the address, and its header whether it is a text or bytes (`textAt`, `VM/Lib/Ctypes.lean`) | `test_PyObj_FromPtr` |
+| below | 11 |
 
 ## 1. Surrogates in texts (3 tests)
 
@@ -45,13 +47,6 @@ Of CPython's 42,871 tests, 25 failed here only on b25a4ef (`tests/final/results/
 - **Price**: two writes for each container that C makes, and two when it ends; all extension modules pay.
 - **Advice**: no: a function for debugging, called unstable by CPython.
 
-## 5. `PyObj_FromPtr(id(text))` (1 test)
-
-- **Why**: `id()` of a text is the address of a block of Lean; C needs the address of a block of its own form.
-- **Solution**: recognise an address of Lean when C gives one, and make the block of C for it then.
-- **Price**: nothing knows that the address is still alive, no more than in CPython; but here a wrong one must first be told from an address of C, at each entry from C that takes an object. Doing it in `PyObj_FromPtr` alone is cheap, and serves only programs that do this.
-- **Advice**: possible in that one function, of little use.
-
 ## 6. `sys.getsizeof` (2 tests)
 
 `test_splittable_popitem`, `test_objecttypes`. With all errors of the second collected instead of the first only, three differences are left on Linux: a list made by `list()` (64 for 72 bytes: CPython takes an even number of places), the `__dict__` of an instance (64 for 72), and a text once it was compiled (60 for 64: CPython keeps its form in UTF-8 in the object).
@@ -87,12 +82,3 @@ Of CPython's 42,871 tests, 25 failed here only on b25a4ef (`tests/final/results/
 - **Solution**: a table for each interpreter.
 - **Price**: either names are looked up in the table of the running interpreter, one more reading at each new name, and compiled code is no longer shared; or `sys.intern` alone has its own table, and `sys.intern("x") is` the name `x` of the program becomes false in a subinterpreter, which is worse than now.
 - **Advice**: no. A text does not change: a program sees the difference by `id()` only.
-
-## 10. The hash seed in `PyConfig` (3 tests)
-
-`test_init_compat_env`, `test_init_from_config`, `test_init_python_env`: only programs in C that embed the interpreter and choose a seed.
-
-- **Why**: the constant texts of the interpreter have their hashes, and stand in tables by them, when the library has been loaded; `PyConfig` is read later. The start then stops with an error that says what to do.
-- **Solution**: start Lean's part at `Py_InitializeFromConfig`; or go through all tables made so far and put the new hashes in.
-- **Price**: for the first, some forty functions that C may call before would have to be written in C. For the second, every place that keeps a hash must be known, compiled constants included; one that is forgotten loses a key without an error.
-- **Advice**: the first, if a user needs it. `PYTHONHASHSEED`, set before the library is loaded, does the same today.

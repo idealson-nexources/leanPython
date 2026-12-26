@@ -131,9 +131,9 @@ def settle (exe : String) (cf : Config) : IO (Except String Config) := do
       let some n := s.toNat?.filter (· < 0x100000000) |
         return .error "config_init_hash_seed: PYTHONHASHSEED must be \"random\" or an integer in range [0; 4294967295]\nPython runtime state: preinitialized"
       cf := { cf with hashRandom := n != 0, hashSeed := some n }
-  -- the hashes of names were computed when the library was loaded
-  if let some n := cf.hashSeed then if !sameSeed n then
-    return .error "config_init_hash_seed: hash_seed is not supported: set PYTHONHASHSEED before the library is loaded\nPython runtime state: preinitialized"
+  -- the hashes of names were computed when Lean started; a later start keeps the first seed, in CPython too
+  if let some n := cf.hashSeed then if !cf.seeded && !sameSeed n then
+    return .error "config_init_hash_seed: hash_seed is not supported once a function of the C API has used objects: set it, or PYTHONHASHSEED, before\nPython runtime state: preinitialized"
   -- the locale, and the UTF-8 mode (PEP 538 and 540)
   let name := (← setCtype (if cf.setLocale then some "" else none)).getD "C"
   let classic := name == "C" || name == "POSIX"

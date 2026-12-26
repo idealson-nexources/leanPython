@@ -107,6 +107,8 @@ structure Config where
   mallocStats : Bool := false
   /-- `PYTHONHASHSEED`. -/
   hashSeed : Option Nat := none
+  /-- The hashes have the seed of an earlier start, whatever is asked now. -/
+  seeded : Bool := false
   checkPycs : String := "default"
   platlib : String := "lib"
   /-- The filters of `PySys_AddWarnOption`, and those of `PyConfig.warnoptions`. -/
@@ -164,6 +166,11 @@ def venvOf (exe : String) : BaseIO (Option (String × String)) := do
   return none
 
 def pyVersion : String := "3.12.16"
+def compilerText : String := s!"[LeanPython, Lean {Lean.versionString}]"
+def platformText : String := plat "linux" "darwin"
+def buildText : String := "main, Jan  1 2026, 00:00:00"
+def versionText : String := s!"{pyVersion} ({buildText}) {compilerText}"
+def copyrightText : String := "LeanPython is an implementation of Python 3.12 in Lean 4.\n\nIts standard library comes from CPython:\nCopyright (c) 2001-2023 Python Software Foundation.\nAll Rights Reserved.\n\nCopyright (c) 2000 BeOpen.com.\nAll Rights Reserved.\n\nCopyright (c) 1995-2001 Corporation for National Research Initiatives.\nAll Rights Reserved.\n\nCopyright (c) 1991-1995 Stichting Mathematisch Centrum, Amsterdam.\nAll Rights Reserved."
 def stdlibNames : Array String := (pieces (include_str "../stdlib_names.txt").trimAscii.toString 32).toArray
 
 /-- Gives the other threads a trace function (true) or a profile function. -/
@@ -544,12 +551,12 @@ def initSys (path : Array String) : M Unit := do
     ("__name__", .str (← newText "sys")), ("__doc__", docOf "sys"),
     ("__package__", .str ""), ("__loader__", .none), ("__spec__", .none),
     ("modules", .dict sysModules), ("path", ← lst path), ("argv", ← lst cf.argv), ("orig_argv", ← lst cf.origArgv),
-    ("version", .str (pyVersion ++ s!" (main, Jan  1 2026, 00:00:00) [LeanPython, Lean {Lean.versionString}]")), ("version_info", vi), ("hexversion", hexv), ("api_version", .int 1013),
-    ("implementation", impl), ("flags", flags), ("maxsize", .int 0x7FFFFFFFFFFFFFFF), ("maxunicode", .int 0x10FFFF), ("byteorder", .str "little"), ("platform", .str (plat "linux" "darwin")),
+    ("version", .str versionText), ("version_info", vi), ("hexversion", hexv), ("api_version", .int 1013),
+    ("implementation", impl), ("flags", flags), ("maxsize", .int 0x7FFFFFFFFFFFFFFF), ("maxunicode", .int 0x10FFFF), ("byteorder", .str "little"), ("platform", .str platformText),
     ("executable", .str exe), ("_base_executable", .str here.baseExe), ("prefix", .str here.prefix_), ("base_prefix", .str here.basePrefix), ("exec_prefix", .str here.execPrefix),
     ("base_exec_prefix", .str here.baseExecPrefix),
     ("platlibdir", .str cf.platlib), ("_stdlib_dir", if cf.bare then .none else .str here.stdlib), ("_home", match venv with | some (h, _) => .str h | none => .none), ("_framework", .str ""), ("abiflags", .str ""), ("float_repr_style", .str "short"),
-    ("copyright", .str "LeanPython is an implementation of Python 3.12 in Lean 4.\n\nIts standard library comes from CPython:\nCopyright (c) 2001-2023 Python Software Foundation.\nAll Rights Reserved.\n\nCopyright (c) 2000 BeOpen.com.\nAll Rights Reserved.\n\nCopyright (c) 1995-2001 Corporation for National Research Initiatives.\nAll Rights Reserved.\n\nCopyright (c) 1991-1995 Stichting Mathematisch Centrum, Amsterdam.\nAll Rights Reserved."),
+    ("copyright", .str copyrightText),
     ("_git", .tuple #[.str "LeanPython", .str "", .str ""]),
     -- no `.pyc` files while one works on the library
     ("dont_write_bytecode", .bool (cf.dontWrite || dirs != [""])), ("pycache_prefix", match cf.pycachePrefix with | some p => .str p | none => .none),
