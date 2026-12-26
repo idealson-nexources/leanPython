@@ -643,7 +643,7 @@ initialize proxyId.set proxyAddr
   call aliasT #[← fromC o, ← fromC a]
 @[export PyMethod_New] def methodNew (f self : USize) : BaseIO USize := obj do
   if self == 0 then badCall
-  return .meth (← fromC self) (← fromC f)
+  return LeanPython.VM.methodOf (← fromC self) (← fromC f)
 
 -- ============================================================
 -- Functions of C
@@ -742,7 +742,7 @@ def fillFunction (v : Value) (p : USize) : M Unit := do
     if let .str m := (← rdFn f).owner then poke (p + 32) (← toC (.str m))
   match v with
   | .bi n 0 f => fn n 0 f (← rdFn f).self
-  | .meth s (.bi n k f) _ => if k != 2 then fn n k f s
+  | .meth s (.bi n k f) _ => if k != 2 && k < 8 then fn n k f s
   | .bi n k f =>
     if let .cls _ := (← rdFn f).owner then poke (p + 16) (← typeC (← rdFn f).owner)
     poke (p + 24) (← toC (.str n))
@@ -771,7 +771,7 @@ def freeFunction (v : Value) (p : USize) : BaseIO Unit := do
   match v with
   | .bi _ 0 _ => decRef? (← peek (p + 24)); decRef? (← peek (p + 32))
   -- a `method-wrapper` (2) has 32 bytes, and nothing was put in it
-  | .meth _ (.bi _ k _) _ => if k != 2 then decRef? (← peek (p + 24)); decRef? (← peek (p + 32))
+  | .meth _ (.bi _ k _) _ => if k != 2 && k < 8 then decRef? (← peek (p + 24)); decRef? (← peek (p + 32))
   | .bi n 2 f =>
     decRef? (← peek (p + 24))
     -- C code has put another definition, for its text

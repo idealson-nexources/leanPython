@@ -1,0 +1,23 @@
+(1, 2) (3,) (3,) (1, 2) (3, 5) (0, 1, 2, slice(1, 2, None))
+set (1, 2) 4
+Tuple(elts=[Starred(value=BoolOp(op=Or(), values=[Name(id='b', ctx=Load()), Name(id='c', ctx=Load())]), ctx=Load())], ctx=Load()) a[*(b or c),]
+Tuple(elts=[Starred(value=Compare(left=Name(id='a', ctx=Load()), ops=[Eq()], comparators=[Name(id='b', ctx=Load())]), ctx=Load())], ctx=Load()) a[*(a == b),]
+Tuple(elts=[Starred(value=Lambda(args=arguments(posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[]), body=Constant(value=1)), ctx=Load())], ctx=Load()) a[*(lambda: 1),]
+Tuple(elts=[Starred(value=UnaryOp(op=Not(), operand=Name(id='b', ctx=Load())), ctx=Load())], ctx=Load()) a[*(not b),]
+Tuple(elts=[Starred(value=IfExp(test=Name(id='c', ctx=Load()), body=Name(id='b', ctx=Load()), orelse=Name(id='d', ctx=Load())), ctx=Load()), Constant(value=1)], ctx=Load()) a[*(b if c else d), 1]
+a[*] Invalid star expression 4
+a[*b:c] invalid syntax 5
+a[*b := c] invalid syntax 6
+a[*b for b in c] iterable unpacking cannot be used in comprehension 3
+['u', None, 'u', None, None, 'u']
+[('<generic parameters of f>', 1), ('T', 3), ('f', 1)]
+[('<generic parameters of A>', 1), ('T', 2), ('A', 1)]
+[('<generic parameters of X>', 1), ('T', 3), ('X', 1)]
+'return' with value in async generator 2 5
+'return' with value in async generator 2 5
+'await' outside async function 2 5
+'return' with value in async generator 2 5
+accepted
+accepted
+True True True False
+True ExceptionGroup('g', [TypeError(2)])

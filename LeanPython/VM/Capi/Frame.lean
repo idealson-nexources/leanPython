@@ -659,7 +659,7 @@ initialize vectorHook.set fun g f args kw => do
   withC f fun p => do result (← vecCall (fun v a b c d => callC v a b c d) g p args kw) name
 
 @[export PyMethod_Function] def methodFunction (p : USize) : BaseIO USize := leaf 0 do
-  match ← fromC p with | .meth _ f _ => lend p 1 f | _ => badCall
+  match ← fromC p with | .meth _ f _ => lend p 1 (boundFn f) | _ => badCall
 @[export PyMethod_Self] def methodSelf (p : USize) : BaseIO USize := leaf 0 do
   match ← fromC p with | .meth s _ _ => lend p 2 s | _ => badCall
 
