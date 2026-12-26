@@ -354,6 +354,9 @@ initialize framesHook : Cell (M (Array (Nat × Frame × Value))) ← mkCell do
   | some f => return #[(0, f, ← curExc.get)]
   | none => return #[]
 
+/-- The same, for the threads of this interpreter only. -/
+initialize framesHere : Cell (BaseIO (Array Frame)) ← mkCell do return (← curFrame.get).toArray
+
 /-- `sys.monitoring` (see `Monitor.lean`). -/
 def mkMonitoring : BaseIO Value := do
   let f (n sig : String) (g : Array Value → M Value) := fnS "sys.monitoring" n sig g
@@ -403,10 +406,18 @@ def mkMonitoring : BaseIO Value := do
       let t ← tool a[0]!
       let n ← evs a[1]! 17 "event"
       discard <| used a[0]!
-      let was ← everywhere
+      let before ← Mon.begun
       Mon.setWide t n
+      Mon.setWatching ((← frameEval.get) != 0)
+      -- code that runs, in any thread, gets the change now; other code when it begins
+      for f in ← (← framesHere.get) do
+        let mut cur := some f
+        repeat
+          let some f := cur | break
+          if let some o ← Mon.own? f.code.self then Mon.sync f.code.self o
+          cur := f.back
+      if (← Mon.begun) != before then beginFrames (Mon.since before)
       startTracing
-      if !was && n != 0 then if ← tracing.get then syncLines
       return .none,
     ← f "get_local_events" "tool_id, code, /" fun a => do
       code a[1]!
@@ -422,7 +433,12 @@ def mkMonitoring : BaseIO Value := do
       if ← Mon.setOwn a[1]! t n then beginFrames (Mon.since before)
       startTracing
       return .none,
-    ← f "restart_events" "" fun _ => do Mon.restarts.modify (· + 1); return .none,
+    ← f "restart_events" "" fun _ => do
+      let before ← Mon.begun
+      Mon.restart
+      beginFrames (Mon.since before)
+      startTracing
+      return .none,
     ← f "_all_events" "" fun _ => do
       let g ← Mon.globals.get
       let mut d := Dict.empty

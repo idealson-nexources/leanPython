@@ -1,0 +1,14 @@
+anyio==4.16.0 | 29 | 36 error, 36 failed, 3157 passed, 1531 skipped, 4 xfailed | 36 error, 42 failed, 3151 passed, 1531 skipped, 4 xfailed | 5 | 1 | 385 s
+starlette==1.11.2 | 31 | 1 exit 2, 6 failed, 1377 passed, 2 skipped, 2 xfailed | 1 exit 2, 6 failed, 1377 passed, 2 skipped, 2 xfailed | 0 | 0 | 49 s
+tornado==6.6.2 | 36 | 630 failed, 866 passed, 167 skipped | 632 failed, 864 passed, 167 skipped | 2 | 0 | 67 s
+markdown-it-py==4.4.0 | 24 | 1499 passed, 2 skipped | 1499 passed, 2 skipped | 0 | 0 | 39 s
+black==26.12.0 | 15 | 10 failed, 740 passed, 3 skipped | 11 failed, 739 passed, 3 skipped | 1 | 0 | 784 s
+pyflakes==4.1.0 | 13 | 766 passed, 30 skipped | 1 failed, 765 passed, 30 skipped | 1 | 0 | 14 s
+trio==0.35.0 | 52 | 2 exit 2, 7 failed, 781 passed, 70 skipped, 2 xfailed | 2 exit 2, 12 failed, 776 passed, 70 skipped, 2 xfailed | 4 | 1 | 52 s
+httpcore==1.0.9 | 17 | 214 passed, 6 xpassed | 214 passed, 1 xfailed, 5 xpassed | 1 | 0 | 32 s
+pytest==9.2.0 | 66 | 1 error, 2 failed, 3784 passed, 104 skipped, 9 xfailed, 1 xpassed | 1 error, 3 failed, 3783 passed, 104 skipped, 9 xfailed, 1 xpassed | 1 | 0 | 249 s
+celery==5.7.0 | 120 | 7 exit 2, 21 failed, 4354 passed, 78 skipped, 2 xfailed | 7 exit 2, 25 failed, 4349 passed, 78 skipped, 1 too slow time, 2 xfailed | 4 | 1 | 2843 s
+sqlalchemy==2.1.10 | 227 | 4 crash -11, 73 error, 2 exit 2, 13 failed, 28033 passed, 1077 skipped | 4 crash -11, 88 error, 2 exit 2, 46 failed, 27985 passed, 1077 skipped | 2 | 46 | 639 s
+coverage==7.18.0 | 42 | 210 failed, 1511 passed, 59 skipped, 1 xfailed | 179 failed, 1542 passed, 59 skipped, 1 xfailed | 30 | 1 | 335 s
+dulwich==1.2.22 | 123 | 42 failed, 4194 passed, 203 skipped, 1 xfailed | 46 failed, 4190 passed, 203 skipped, 1 xfailed | 4 | 0 | 237 s
+pylint==4.2.1 | 59 | 4 error, 1 exit 2, 19 failed, 1838 passed, 278 skipped, 1 xfailed | 4 error, 1 exit 2, 6 failed, 1851 passed, 285 skipped, 1 xfailed | 28 | 0 | 597 s

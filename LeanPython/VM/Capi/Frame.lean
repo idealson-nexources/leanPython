@@ -503,7 +503,7 @@ def needRunning (interp : USize) : M Unit := do
     needRunning interp
     let f := if f == ownEval () then 0 else f
     frameEval.set f
-    Mon.watching.set (f != 0 || (← Mon.beginnings.get) != 0)
+    Mon.setWatching (f != 0)
 @[export PyLean_PyInterpreterState_GetEvalFrameFunc] def getEvalFrameFunc (interp : USize) : BaseIO USize := leaf 0 do
   needRunning interp
   let f ← frameEval.get

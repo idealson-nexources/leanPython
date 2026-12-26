@@ -1,0 +1,168 @@
+1c1
+< L | json.dumps(X) => str '[7, 8]' ['iter']
+---
+> L | json.dumps(X) => str '[1]' []
+3c3
+< L | json.dumps({'a':X}) => str '{"a": [7, 8]}' ['iter']
+---
+> L | json.dumps({'a':X}) => str '{"a": [1]}' []
+113c113
+< L | array.array('i',X) => array array('i', [7]) ['get']
+---
+> L | array.array('i',X) => array array('i', [1]) []
+130c130
+< L | collections.OrderedDict(X) => TypeError 'int' object is not iterable ['iter']
+---
+> L | collections.OrderedDict(X) => TypeError cannot convert dictionary update sequence element #0 to a sequence ['iter']
+150c150
+< L | random.choice(X) => int 7 ['len', 'len', 'get']
+---
+> L | random.choice(X) => int 8 ['len', 'len', 'get']
+190c190
+< L | dele(X) => str '[]' []
+---
+> L | dele(X) => str '[8]' ['iter']
+221c221
+< L | int.from_bytes(X,'big') => int 1800 ['iter', 'len']
+---
+> L | int.from_bytes(X,'big') => int 1800 ['iter']
+229c229
+< L | json.dumps([X]) => str '[[7, 8]]' ['iter']
+---
+> L | json.dumps([X]) => str '[[1]]' []
+232c232
+< L0 | json.dumps(X) => str '[7, 8]' ['iter']
+---
+> L0 | json.dumps(X) => str '[]' []
+234c234
+< L0 | json.dumps({'a':X}) => str '{"a": [7, 8]}' ['iter']
+---
+> L0 | json.dumps({'a':X}) => str '{"a": []}' []
+361c361
+< L0 | collections.OrderedDict(X) => TypeError 'int' object is not iterable ['iter']
+---
+> L0 | collections.OrderedDict(X) => TypeError cannot convert dictionary update sequence element #0 to a sequence ['iter']
+381,382c381,382
+< L0 | random.choice(X) => int 7 ['len', 'len', 'get']
+< L0 | random.sample(X,1) => list [7] ['len', 'iter', 'len']
+---
+> L0 | random.choice(X) => int 8 ['len', 'len', 'get']
+> L0 | random.sample(X,1) => list [8] ['len', 'iter', 'len']
+421c421
+< L0 | dele(X) => IndexError list assignment index out of range []
+---
+> L0 | dele(X) => str '[8]' ['iter']
+452c452
+< L0 | int.from_bytes(X,'big') => int 1800 ['iter', 'len']
+---
+> L0 | int.from_bytes(X,'big') => int 1800 ['iter']
+460c460
+< L0 | json.dumps([X]) => str '[[7, 8]]' ['iter']
+---
+> L0 | json.dumps([X]) => str '[[]]' []
+463c463
+< SL | json.dumps(X) => str '["p", "q"]' ['iter']
+---
+> SL | json.dumps(X) => str '["a"]' []
+465c465
+< SL | json.dumps({'a':X}) => str '{"a": ["p", "q"]}' ['iter']
+---
+> SL | json.dumps({'a':X}) => str '{"a": ["a"]}' []
+613c613
+< SL | random.sample(X,1) => list ['q'] ['len', 'iter', 'len']
+---
+> SL | random.sample(X,1) => list ['p'] ['len', 'iter', 'len']
+652c652
+< SL | dele(X) => str '[]' []
+---
+> SL | dele(X) => str "['q']" ['iter']
+683c683
+< SL | int.from_bytes(X,'big') => TypeError 'str' object cannot be interpreted as an integer ['iter', 'len']
+---
+> SL | int.from_bytes(X,'big') => TypeError 'str' object cannot be interpreted as an integer ['iter']
+691c691
+< SL | json.dumps([X]) => str '[["p", "q"]]' ['iter']
+---
+> SL | json.dumps([X]) => str '[["a"]]' []
+694c694
+< T | json.dumps(X) => str '[7, 8]' ['iter']
+---
+> T | json.dumps(X) => str '[1]' []
+696c696
+< T | json.dumps({'a':X}) => str '{"a": [7, 8]}' ['iter']
+---
+> T | json.dumps({'a':X}) => str '{"a": [1]}' []
+806c806
+< T | array.array('i',X) => array array('i', [7]) ['get']
+---
+> T | array.array('i',X) => array array('i', [1]) []
+823c823
+< T | collections.OrderedDict(X) => TypeError 'int' object is not iterable ['iter']
+---
+> T | collections.OrderedDict(X) => TypeError cannot convert dictionary update sequence element #0 to a sequence ['iter']
+843c843
+< T | random.choice(X) => int 7 ['len', 'len', 'get']
+---
+> T | random.choice(X) => int 8 ['len', 'len', 'get']
+914c914
+< T | int.from_bytes(X,'big') => int 1800 ['iter', 'len']
+---
+> T | int.from_bytes(X,'big') => int 1800 ['iter']
+922c922
+< T | json.dumps([X]) => str '[[7, 8]]' ['iter']
+---
+> T | json.dumps([X]) => str '[[1]]' []
+1092c1092
+< D | str.maketrans(X) => TypeError if you give only one argument to maketrans it must be a dict []
+---
+> D | str.maketrans(X) => dict {97: 1} []
+1115c1115
+< D | xml.etree.ElementTree.Element('a',X).attrib => dict {'k': 9} ['keys', 'get']
+---
+> D | xml.etree.ElementTree.Element('a',X).attrib => dict {'a': 1} []
+1145c1145
+< D | int.from_bytes(X,'big') => TypeError 'str' object cannot be interpreted as an integer ['iter', 'len']
+---
+> D | int.from_bytes(X,'big') => TypeError 'str' object cannot be interpreted as an integer ['iter']
+1267c1267
+< S | bisect.bisect(X,1) => TypeError 'S' object does not support indexing ['len']
+---
+> S | bisect.bisect(X,1) => TypeError 'S' object is not subscriptable ['len']
+1285c1285
+< S | collections.OrderedDict(X) => TypeError 'int' object is not iterable ['iter']
+---
+> S | collections.OrderedDict(X) => TypeError cannot convert dictionary update sequence element #0 to a sequence ['iter']
+1376c1376
+< S | int.from_bytes(X,'big') => int 1800 ['iter', 'len']
+---
+> S | int.from_bytes(X,'big') => int 1800 ['iter']
+1527c1527
+< St | ast.literal_eval(X) => ValueError malformed node or string on line 1: <ast.Name object at 0x7fe029b39fd0> []
+---
+> St | ast.literal_eval(X) => ValueError malformed node or string on line 1: <ast.Name object at 0x34b1f802770> []
+1548c1548
+< St | X%() => St 'abc' []
+---
+> St | X%() => str 'abc' []
+1580c1580
+< St | socket.gethostbyname(X) => gaierror [Errno -2] Name or service not known ['len', 'len']
+---
+> St | socket.gethostbyname(X) => gaierror [Errno -2] Name or service not known []
+1808c1808
+< I | open(X) => OSError [Errno 9] Bad file descriptor []
+---
+> I | open(X) => OSError [Errno 9] Bad file descriptor: I! ['repr']
+1927c1927
+< F | complex(X) => complex (7.5+0j) ['float']
+---
+> F | complex(X) => complex (5.25+0j) []
+2204c2204
+< B | collections.OrderedDict(X) => TypeError 'int' object is not iterable ['iter']
+---
+> B | collections.OrderedDict(X) => TypeError cannot convert dictionary update sequence element #0 to a sequence ['iter']
+2300,2301c2300,2301
+< B | b'%s'%X => bytes b'ab' []
+< B | b'%b'%X => bytes b'ab' []
+---
+> B | b'%s'%X => bytes b'zz' ['bytes']
+> B | b'%b'%X => bytes b'zz' ['bytes']

@@ -1,0 +1,46 @@
+d.popitem() ## d=dict.fromkeys(range(n))
+    CPython  n=16000: 0.0009 s, 4 n: 0.0034 s
+    ours     n=8000: 0.0481 s, 4 n: 0.5785 s
+d.popitem() ## import collections;d=collections.OrderedDict.fromkeys(range(n))
+    CPython  n=16000: 0.0024 s, 4 n: 0.0097 s
+    ours     n=8000: 0.0334 s, 4 n: 0.5029 s
+d.popitem(False) ## import collections;d=collections.OrderedDict.fromkeys(range(n))
+    CPython  n=16000: 0.0027 s, 4 n: 0.0110 s
+    ours     n=8000: 0.0370 s, 4 n: 0.4748 s
+d.move_to_end(i,False) ## import collections;d=collections.OrderedDict.fromkeys(range(n))
+    CPython  n=16000: 0.0008 s, 4 n: 0.0032 s
+    ours     n=1000: 0.0205 s, 4 n: 0.3536 s
+b[i]=1; b.pop() ## b=bytearray(2*n)
+    CPython  n=16000: 0.0015 s, 4 n: 0.0059 s
+    ours     n=16000: 0.0106 s, 4 n: 0.1668 s
+del b[:1] ## b=bytearray(n)
+    CPython  n=16000: 0.0009 s, 4 n: 0.0036 s
+    ours     n=16000: 0.0028 s, 4 n: 0.0353 s
+f.read(1) ## import io;f=io.StringIO('\u00e9'*n)
+    CPython  n=16000: 0.0006 s, 4 n: 0.0024 s
+    ours     n=16000: 0.0164 s, 4 n: 0.2217 s
+s[i:i+3] ## s='\u00e9'*n
+    CPython  n=16000: 0.0015 s, 4 n: 0.0061 s
+    ours     n=8000: 0.0447 s, 4 n: 0.6950 s
+s.startswith('a',i) ## s='\u00e9'*n
+    CPython  n=16000: 0.0028 s, 4 n: 0.0110 s
+    ours     n=4000: 0.0423 s, 4 n: 0.6735 s
+s.find('\u00e9',i) ## s='\u00e9'*n
+    CPython  n=16000: 0.0035 s, 4 n: 0.0139 s
+    ours     n=4000: 0.0247 s, 4 n: 0.3843 s
+c(i) ## import functools@c=functools.lru_cache(n//2)(lambda x:x)@for i in range(n): c(-i)
+    CPython  n=16000: 0.0026 s, 4 n: 0.0111 s
+    ours     n=8000: 0.0347 s, 4 n: 0.5271 s
+c.compress(b'a') ## import zlib;c=zlib.compressobj()
+    CPython  n=16000: 0.0043 s, 4 n: 0.0173 s
+    ours     n=16000: 0.0051 s, 4 n: 0.0645 s
+v.set(i); contextvars.copy_context() ## import contextvars;v=contextvars.ContextVar('v');[contextvars.ContextVar('v').set(1) for i in range(n)]
+    CPython  n=16000: 0.0073 s, 4 n: 0.0331 s
+    ours     n=4000: 0.0863 s, 4 n: 1.4635 s
+p.sub('',s[:9]); p.match(s,i).end() ## import re;s='é'*n;p=re.compile('\w?')
+    CPython  n=16000: 0.0331 s, 4 n: 0.1340 s
+    ours     n=2000: 0.0452 s, 4 n: 0.5228 s
+r.append([i,[i]]) ## r=[[j] for j in range(n)]
+    CPython  n=16000: 0.0088 s, 4 n: 0.0248 s
+    ours     n=16000: 0.0024 s, 4 n: 0.0352 s
+180 loops, 15 grow otherwise
