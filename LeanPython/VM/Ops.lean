@@ -1863,12 +1863,13 @@ partial def reprV (v : @& Value) : M String := do
           return s!"<module {name} ({← reprV l})>"
       | o => if ← truthy (← at_ "has_location") then return s!"<module {name} from {← reprV o}>" else return s!"<module {name} ({← strOf (← call strT #[o])})>"
   | .gen k r => return s!"<{if k == 0 then "generator" else if k == 1 then "coroutine" else "async_generator"} object {(← (r.ref GenState).get).qual} at {← do let a := (← (r.ref GenState).get).addr; if a == 0 then pure (addrText v) else pure ("0x" ++ hexPad a.toNat 1)}>"
-  | .super c s => do
-    let cr ← reprV c
+  | v@(.super ..) => do
+    let some (c, s) ← superOf v | return "<super: <class 'NULL'>, NULL>"
+    let cr := s!"<class '{← tpName c}'>"
     if s matches .none then return s!"<super: {cr}, NULL>"
     let own ← if s matches .cls _ then isSubclassRaw s c else pure false
     let t ← if own then pure s else typeOfM s
-    return s!"<super: {cr}, <{← clsName t} object>>"
+    return s!"<super: {cr}, <{← tpName t} object>>"
   | .mview r => return s!"<{if (← (r.ref MView).get).released then "released memory" else "memory"} at {addrText v}>"
   | .iter "count" _ | .iter "repeat" _ => match ← special v "__repr__" with
     | some f => strOf (← call f #[v])

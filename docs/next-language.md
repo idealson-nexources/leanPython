@@ -194,26 +194,6 @@ here:    ['__repr__'] ['__new__'] [] ['result', 'done', '__await__'] ['__eq__', 
 
 A class that nobody may call (`_thread.lock`, `_csv.reader`, `_ssl.SSLSession`…) has a `__new__` of its own here, which refuses: `inspect.signature(cls)` raises `ValueError` where CPython answers `()`. A dozen classes with a finalizer have `__del__`. The text and the signature of what a class has here by itself are those of the base in CPython (`docIn`, `Objects.lean`). Seen by programs that read `vars(cls)` (`inspect.classify_class_attrs`, `pydoc`). For a full list, compare `vars` of all classes of all modules on both.
 
-### 3.4 A subclass of `super` with its own `__init__`
-
-```python
-class S(super):
-    def __init__(self, a, b, more): super().__init__(a, b); self.more = more
-class A:
-    def f(self): return "A.f"
-class B(A):
-    def f(self): s = S(B, self, 7); return s.f(), s.more
-try: print(B().f())
-except TypeError as e: print("TypeError", e)
-```
-
-```text
-CPython: ('A.f', 7)
-here:    TypeError super() expected at most 2 arguments, got 3
-```
-
-Our `super` takes its arguments in `__new__` and its `__init__` does nothing (`superT` in `Objects.lean`); CPython takes them in `__init__`.
-
 ### 3.5 `__getattr__` given to the class while a property fails
 
 ```python
@@ -437,6 +417,8 @@ What a statement of several lines makes is counted at its first line. `perf` wou
 - `gc.get_referents` of `functools.partial`, `deque`, `SimpleNamespace`, `types.GenericAlias` and functions does not give all that CPython gives.
 - `vars` of built-in types: 35 have a `__getattribute__` of their own here or not where CPython has one; `__buffer__` of the types of `ctypes`, `__weakref__` of exceptions, `__sizeof__` of `bytes`, `tuple` and `memoryview` differ too. No program is known that sees it other than by reading `vars`.
 - An error in a source given as bytes to `eval`, or for a single statement, shows its line with an end of line that CPython leaves out; bytes that are wrong and indented give `IndentationError` in CPython.
+- A `super` made for an instance or a class (`super(A, x)`, `super()`) keeps them: `__init__` called on it again with others raises `NotImplementedError`. One made for another value, or of a subclass, takes them as in CPython.
+- `hashlib.new` knows the hashes that CPython lists and all their names in OpenSSL 3, not the two others that OpenSSL answers to (`null`, `KECCAK-KMAC-128`).
 
 ## 5. No longer different
 

@@ -693,6 +693,13 @@ private opaque stackPrim (what : USize) : BaseIO USize
 def cellV (v : Value) : Value := match v with | .cell u => .obj cellT u (.opq u) | v => v
 def cell? (v : Value) : Option U := match v with | .obj c _ (.opq u) => if isCls c cellT then some u else none | _ => none
 
+/-- The class and the object of a `super`, also of an instance of a subclass, whose `__init__` puts them into a cell; none before. -/
+def superOf (v : Value) : BaseIO (Option (Value × Value)) := do
+  match v.prim with
+  | .super (.cell r) _ => return match ← (r.ref Value).get with | .tuple #[c, s] => some (c, s) | _ => none
+  | .super c s => return some (c, s)
+  | _ => return none
+
 /-- The class that a class method written in C is bound to (`classmethod_get`). -/
 def cmethodCls (name : String) (owner c : Value) : M Unit := do
   if !(c matches .cls _) then typeError s!"descriptor '{name}' for type '{← tpName owner}' needs a type, not a '{← typeName c}' as arg 2"
@@ -2518,6 +2525,7 @@ partial def allReferents (v : Value) : BaseIO (Array Value) := do
     return (if own then #[c] else #[]) ++ (← iter u)
   | .dview _ d => return #[.dict d]
   | .super c s => return #[s, c, typeOf s]
+  | .obj _ _ (.super ..) => return match ← superOf v with | some (c, s) => #[s, c, typeOf s] | none => r
   | .obj _ _ (.iter _ u) => return r ++ (← iter u)
   | .obj _ _ (.prop u) =>
     let p ← (u.ref PropData).get
