@@ -224,6 +224,11 @@ def cpow (a b : Float × Float) : Option (Float × Float) :=
 
 def zeroDiv {α : Type} (m : String) : M α := raise "ZeroDivisionError" m
 
+/-- `a << b` for a `b` so large that the result has no place: CPython counts the digits of 30 bits that it would take, then asks for them. -/
+@[noinline] def hugeShift (a b : Int) : M (Option Value) := do
+  if (a.natAbs.log2 / 30 + 2 : Int) + b / 30 > 2305843009213693945 then raise "OverflowError" "too many digits in integer"
+  outOfMemory
+
 def intOp (op : BinOp) (a b : Int) : M (Option Value) := do
   match op with
   | .add => return some (.int (a + b))
@@ -244,7 +249,7 @@ def intOp (op : BinOp) (a b : Int) : M (Option Value) := do
     if a == 0 then zeroDiv "0.0 cannot be raised to a negative power"
     if (intToFloat a).isInf then raise "OverflowError" "int too large to convert to float"
     return some (.float (Float.pow (intToFloat a) (intToFloat b)))
-  | .lShift => if b < 0 then valueError "negative shift count" else if a == 0 then return some (.int 0) else if b > 0x400000000 then raise "OverflowError" "too many digits in integer" else do sizeOk (3 * b.toNat / 8); match a with
+  | .lShift => if b < 0 then valueError "negative shift count" else if a == 0 then return some (.int 0) else if b > 0x400000000 then hugeShift a b else do sizeOk (3 * b.toNat / 8); match a with
     | .ofNat x => return some (.int (.ofNat (x <<< b.toNat)))
     | _ => return some (.int (a * (1 <<< b.toNat : Nat)))
   | .rShift => if b < 0 then valueError "negative shift count" else if b > a.natAbs.log2 then return some (.int (if a < 0 then -1 else 0)) else match a with
@@ -660,23 +665,9 @@ initialize getitemHook : Cell (Value → Value → M Value) ← mkCell fun _ _ =
 initialize lineHook : Cell (Value → U → M Value) ← mkCell fun _ _ => pure .unbound
 initialize hashHook : Cell (Value → M UInt64) ← mkCell fun _ => pure 0
 
-def nextEntry (d : Dict) (i : Nat) : Option (Nat × Entry) :=
-  if h : i < d.entries.size then
-    match d.entries[i].k with
-    | .unbound => nextEntry d (i + 1)
-    | _ => some (i, d.entries[i])
-  else none
-termination_by d.entries.size - i
-
+def nextEntry (d : Dict) (i : Nat) : Option (Nat × Entry) := d.first i
 /-- Like `nextEntry` from the end; `i` counts the entries already passed. -/
-def prevEntry (d : Dict) (i : Nat) : Option (Nat × Entry) :=
-  if _h : i < d.entries.size then
-    let e := d.entries[d.entries.size - 1 - i]!
-    match e.k with
-    | .unbound => prevEntry d (i + 1)
-    | _ => some (i, e)
-  else none
-termination_by d.entries.size - i
+def prevEntry (d : Dict) (i : Nat) : Option (Nat × Entry) := d.last i
 
 def nextElem (s : PSet) (i : Nat) : Option (Nat × Value) :=
   if h : i < s.tab.size then
@@ -753,6 +744,8 @@ partial def iterNext? (it : @& Value) : M (Option Value) := do
     | .opq u => match ← (← lineHook.get) it u with
       | .unbound => nextOther it
       | l => return some l
+    -- a subclass of an iterator: its own `__next__` counts
+    | p@(.iter ..) => if (← special it "__next__") matches some (.bi ..) then iterNext? p else nextOther it
     | _ => nextOther it
   | _ => nextOther it
 
@@ -1059,6 +1052,11 @@ partial def bytesLt (a b : ByteArray) : Bool :=
       if x == y then go (i + 1) else x < y
   go 0
 
+/-- 40 bits that depend on all those of two numbers. -/
+def mixed (a b : UInt64) : UInt64 :=
+  let x := a * 0x9E3779B97F4A7C15
+  let x := ((x ^^^ (x >>> 32)) + b) * 0xC2B2AE3D27D4EB4F
+  ((x ^^^ (x >>> 29)) * 0x9E3779B97F4A7C15) >>> 24
 partial def idOf (v : Value) : Nat :=
   let c : USize := match v with | .obj _ _ (.owned g _) => g.block | _ => 0
   -- what stands for an object of C may be made again
@@ -1077,7 +1075,7 @@ partial def idOf (v : Value) : Nat :=
     | .meth .. | .mproxy _ | .dview .. => v.raw.toNat
     | .slice a b c => (idOf a * 961 + idOf b * 31 + idOf c) % 0x7FFFFFFFFFFF
     | .super a b => (idOf a * 37 + idOf b) % 0x7FFFFFFFFFFF
-    | .complex a b => 0x200000000000 + (a.toBits.toNat * 31 + b.toBits.toNat) % 0x100000000000
+    | .complex a b => 0x200000000000 + (16 * mixed a.toBits b.toBits).toNat
     | .range a b c => 0x100000000000 + (a.natAbs * 961 + b.natAbs * 31 + c.natAbs) % 0x100000000000
     | _ => 0
 
@@ -1731,8 +1729,6 @@ as long as it is the one of the library. -/
   let some f := (← rdDict d).getStr? name | return none
   if let .func r := f then if (← (r.ref FuncData).get).globals.raw == d.raw then return none
   return some f
-/-- `repr` of modules. -/
-initialize modReprHook : Cell Value ← mkCell .none
 
 def withReprGuard (v : Value) (rec_ : String) (x : M String) : M String := do
   match v.handle? with
@@ -1837,13 +1833,11 @@ partial def reprV (v : @& Value) : M String := do
     return s!"<built-in function {n}>"
   | .meth s f _ =>
     match f with
-    | .bi n k _ =>
+    | .bi n k _ => if k ≥ 8 then methodText s (boundFn f) else
       let t ← typeName s
       let at_ ← idText s
       return if k == 2 then s!"<method-wrapper '{n}' of {t} object at {at_}>" else s!"<built-in method {n} of {t} object at {at_}>"
-    | _ =>
-      let q ← match ← getattr? f "__qualname__" with | some (.str q) => pure q | _ => match ← getattr? f "__name__" with | some (.str q) => pure q | _ => pure "?"
-      return s!"<bound method {q} of {← recurse " while getting the repr of an object" (reprV s)}>"
+    | _ => methodText s f
   | .module d => do
     -- as `importlib._bootstrap._module_repr`
     let d ← rdDict d
@@ -1885,6 +1879,9 @@ partial def reprV (v : @& Value) : M String := do
     return s!"<{if m then "member" else "attribute"} '{d.name}' of '{← tpName d.owner}' objects>"
   | _ => return s!"<{← typeName v} object at {addrText v}>"
 where
+  methodText (s f : Value) : M String := do
+    let q ← match ← getattr? f "__qualname__" with | some (.str q) => pure q | _ => match ← getattr? f "__name__" with | some (.str q) => pure q | _ => pure "?"
+    return s!"<bound method {q} of {← recurse " while getting the repr of an object" (reprV s)}>"
   strOf (r : Value) : M String := do
     match r.prim with
     | .str s => return s
@@ -2165,22 +2162,34 @@ where
     | some f => call f #[o, i]
     | none => typeError s!"'{← typeName o}' object is not subscriptable"
 
+/-- `a` with `xs` at `at_`, `at_ + step`… A loop of its own: a `for` over any type is run by closures, one within the other. -/
+partial def putSpan {α : Type} (a : Array α) (at_ step : Int) (xs : @& Array α) (i : Nat := 0) : Array α :=
+  if h : i < xs.size then putSpan (a.set! at_.toNat xs[i]) (at_ + step) step xs (i + 1) else a
+/-- `putSpan` for bytes. -/
+partial def putBytes (a : ByteArray) (at_ step : Int) (xs : @& ByteArray) (i : Nat := 0) : ByteArray :=
+  if i < xs.size then putBytes (a.set! at_.toNat (xs.get! i)) (at_ + step) step xs (i + 1) else a
+def spanFits (size n : Nat) (what := "sequence") : M Unit := do
+  if size != n then valueError s!"attempt to assign {what} of size {size} to extended slice of size {n}"
 /-- Replace the span of a slice. -/
-def spliceArr {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat) (xs : Array α) (what := "sequence") : M (Array α) := do
+def spliceArr {α : Type} (a : Array α) (sp : Int × Int × Nat) (xs : Array α) : M (Array α) := do
   let (s, st, n) := sp
   if st == 1 then return arrSplice a s.toNat (s.toNat + n) xs
-  if xs.size != n then valueError s!"attempt to assign {what} of size {xs.size} to extended slice of size {n}"
-  let mut a := a
-  for i in [0:n] do a := a.set! (s + st * i).toNat xs[i]!
-  return a
+  spanFits xs.size n
+  return putSpan a s st xs
 
 /-- `a` without the elements of a span. -/
-def dropSpan {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat) : Array α := Id.run do
+def dropSpan {α : Type} (a : Array α) (sp : Int × Int × Nat) : Array α :=
   let (s, st, n) := sp
-  if st == 1 then return a.extract 0 s.toNat ++ a.extract (s.toNat + n) a.size
-  let mut dead := Array.replicate a.size false
-  for k in [0:n] do dead := dead.set! (s + st * (k : Int)).toNat true
-  return (a.zip dead).filterMap fun (x, d) => if d then none else some x
+  if n == 0 then a else
+  if st == 1 then a.extract 0 s.toNat ++ a.extract (s.toNat + n) a.size else
+  let first := if st > 0 then s.toNat else (s + st * (n - 1 : Nat)).toNat
+  go st.natAbs first (first + st.natAbs * (n - 1)) 0 (Array.mkEmpty (a.size - n))
+where
+  /-- Without those from `first` to `last`, one in `step`. -/
+  go (step first last i : Nat) (out : Array α) : Array α :=
+    if h : i < a.size then
+      go step first last (i + 1) (if first ≤ i && i ≤ last && (i - first) % step == 0 then out else out.push a[i])
+    else out
 
 /-- The items of a span that is about to be replaced. They are held until this is done: CPython releases them afterwards. -/
 def removed (a : Array Value) (sp : Int × Int × Nat) : Array Value :=
@@ -2202,9 +2211,10 @@ def setitem (o : @& Value) (i v : Value) : M Unit := do
       let xs ← fastOr v (return "must assign iterable to extended slice")
       let (s, st, n) ← sliceSpan x y z (← rdList r).size
       if n == 0 && xs.isEmpty then return
+      if st != 1 then spanFits xs.size n
       let old := removed (← rdList r) (s, st, n)
       if st == 1 then (r.ref (Array Value)).modify fun a => arrSplice a s.toNat (s.toNat + n) xs
-      else (r.ref (Array Value)).set (← spliceArr (← rdList r) (s, st, n) xs)
+      else (r.ref (Array Value)).modify (putSpan · s st xs)
       dropRemoved old st
     | _ =>
       let k ← normIdx (← needIdx i "list") (← rdList r).size "list assignment"
@@ -2226,14 +2236,12 @@ def setitem (o : @& Value) (i v : Value) : M Unit := do
       if sp.2.1 == 1 then
         if xs.size != sp.2.2 then noExports r
         return ← (r.ref ByteArray).modify fun a => bytesSplice a sp.1.toNat (sp.1.toNat + sp.2.2) xs
-      let a ← (r.ref ByteArray).get
-      if xs.size == 0 && sp.2.1 != 1 then
+      if xs.size == 0 then
         if sp.2.2 > 0 then noExports r
-        (r.ref ByteArray).set ⟨dropSpan a.data sp⟩
+        (r.ref ByteArray).modify fun a => ⟨dropSpan a.data sp⟩
         return
-      let new ← spliceArr a.data sp xs.data "bytes"
-      if new.size != a.size then noExports r
-      putAll (r.ref ByteArray) ⟨new⟩
+      spanFits xs.size sp.2.2 "bytes"
+      (r.ref ByteArray).modify (putBytes · sp.1 sp.2.1 xs)
     | _ =>
       let n ← needIdx i "bytearray"
       let b ← byteOf v

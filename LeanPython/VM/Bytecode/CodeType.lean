@@ -23,24 +23,30 @@ initialize lastModules : Cell (List (Origin × String × Module)) ← mkCell []
 
 def moduleCodes (o : Origin) (file : String) : M Module := do
   let same (q : Origin) := q.mode == o.mode && q.optimize == o.optimize && q.topAwait == o.topAwait && q.annotations == o.annotations &&
-    q.barry == o.barry && q.src == o.src
+    q.barry == o.barry && q.source.same o.source
   if o.tree.isNone then
-    if let some (_, _, cs) := (← lastModules.get).find? fun (q, f, _) => f == file && same q then return cs
+    if let some (q, _, cs) := (← lastModules.get).find? fun (q, f, _) => f == file && same q then
+      -- tools that look at every function go from module to module: those that serve stay
+      lastModules.modify fun l => match l with
+        | (_, _, _) :: _ => (q, file, cs) :: l.eraseP fun (q, f, _) => f == file && same q
+        | [] => []
+      return cs
   let mode := match o.mode with | 1 => SrcMode.eval | 2 => .single | _ => .exec
   let (tree, given) ← match o.tree with
     | some t => match ← (← unpackTree.get) (← t) mode with | some t => pure t | none => valueError "bad syntax tree"
     | none =>
+      let text := o.src
       let known := match ← lastTree.get with
-        | some (src, barry, ss) => if mode == .exec && barry == o.barry && src == o.src then some ss else none
+        | some (src, barry, ss) => if mode == .exec && barry == o.barry && src == text then some ss else none
         | none => none
       match known with
       | some ss => lastTree.set none; pure (.inl ss, #[])
-      | none => pure (← parseSrc o.src file mode (barry := o.barry), #[])
+      | none => pure (← parseSrc text file mode (barry := o.barry), #[])
   match ← (Gen.program tree { optimize := o.optimize, interactive := o.mode == 2, topAwait := o.topAwait, annotations := o.annotations }).toBaseIO with
   | .error e => raise "SystemError" e
   | .ok cs =>
     let m : Module := { codes := cs, pool := ← mkCell (given.foldr (fun (c, v) m => m.insert (Gen.konst c) v) {}) }
-    if o.tree.isNone then lastModules.modify fun l => (o, file, m) :: l.take 7
+    if o.tree.isNone then lastModules.modify fun l => (o, file, m) :: l.take 63
     return m
 
 /-- Code objects would refer to the module that keeps them, and a NaN is equal to no other. -/
@@ -312,7 +318,7 @@ def sourceCodes (file : String) : M (Array VM.Code) := do
       let box ← mkCell #[]
       let o : Compile.Options := { file, optimize := opt }
       let tree ← parseSrc src file .exec
-      match ← (Compile.program tree { o with origin := some (originOf src .exec o), codes := some box }).toBaseIO with
+      match ← (Compile.program tree { o with origin := some (← originOf src .exec o), codes := some box }).toBaseIO with
       | .ok _ => box.get
       | .error _ => pure #[]
     catch _ => pure #[]
@@ -377,6 +383,18 @@ initialize codedHook.set fun c => do
   -- the function was made with these cells, in this order
   if c.info.caps.map (fun (_, s) => c.info.slotNames[s]!) != d.info.caps.map (fun (_, s) => d.info.slotNames[s]!) then return c
   return d
+
+/-- The program that a code object runs while it is watched. -/
+def progOf (v : Value) : BaseIO (Option Prog) := do
+  let .obj _ _ (.opq u) := v | return none
+  let k ← (u.ref VM.Code).get
+  let .mk #[.run r] _ _ := (← (← codedHook.get) (.mk k.info k.body_ v)).body | return none
+  return some (← (r.ref Prog).get)
+initialize Mon.placesHook.set fun v => return (← progOf v).map places
+-- what has a place for no event of these kinds is told at the position of the tree
+initialize Mon.unitHook.set fun v ev pos to line again => do
+  if Mon.countable >>> ev &&& 1 == 0 then return none
+  return (← progOf v).map (unitOf · ev pos to line again)
 
 initialize treeHook.set fun c => do
   let pos ← curPos.get

@@ -409,7 +409,11 @@ partial def remro (r : U) (old : Cell (Array (U × Array Value))) : M Unit := do
     | some l => pure l
     | none =>
       let mut ls := []
-      for b in cd.bases do if let .cls br := b then ls := ls ++ [(← rdCls br).mro.toList]
+      for h : i in [0:cd.bases.size] do
+        if let .cls br := cd.bases[i] then
+          let bd ← rdCls br
+          if (cd.bases.extract 0 i).any (isCls cd.bases[i] ·) then typeError s!"duplicate base class {bd.name}"
+          ls := ls ++ [bd.mro.toList]
       pure (#[c] ++ (← c3 (ls ++ [cd.bases.toList])).toArray)
   old.modify (·.push (r, cd.mro))
   modCls r ({ · with mro := l })
@@ -629,7 +633,7 @@ def initType : BaseIO Unit := do
     for b in bs do
       if let .cls br := b then
         modCls br fun d => { d with subs := d.subs.push (r.raw, key) })
-  regGet typeT "__mro__" (fun v => do let m := (← rdCls (← cr v)).mro; return if m.isEmpty then .none else .tuple m) none true
+  regGet typeT "__mro__" (fun v => do let m := (← rdCls (← cr v)).mro; return if m.isEmpty then .none else .tuple m)
   regGet typeT "__base__" (fun v => do discard <| cr v; baseOf v) none true
   regGet typeT "__dict__" fun v => do
     let cd ← rdCls (← cr v)
@@ -936,13 +940,13 @@ def initFuncs : BaseIO Unit := do
     if a.size != 3 then typeError s!"method expected 2 arguments, got {a.size - 1}"
     if a[2]! matches .none then typeError "instance must not be None"
     if (← lookupMro (← typeOfM a[1]!) "__call__").isNone then typeError "first argument must be callable"
-    return .meth a[2]! a[1]!
-  regGet methT "__func__" (fun v => return match v with | .meth _ f _ => f | _ => .none) none true
+    return methodOf a[2]! a[1]!
+  regGet methT "__func__" (fun v => return match v with | .meth _ f _ => boundFn f | _ => .none) none true
   regGet methT "__self__" (fun v => return match v with | .meth s _ _ => s | _ => .none) none true
-  regGet methT "__doc__" fun v => do match v with | .meth _ f _ => return (← tryAttr f "__doc__").getD .none | _ => return .none
+  regGet methT "__doc__" fun v => do match v with | .meth _ f _ => return (← tryAttr (boundFn f) "__doc__").getD .none | _ => return .none
   reg methT "__reduce__" fun a _ => do
     let .meth s f _ := a[0]! | return .none
-    return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[s, ← getattr f "__name__"]]
+    return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[s, ← getattr (boundFn f) "__name__"]]
   -- attribute descriptors
   for t in [getsetT, memberT] do
     let dd (v : Value) : M DescData := do match v with | .desc _ r => (r.ref DescData).get | _ => return default
@@ -969,7 +973,7 @@ def initFuncs : BaseIO Unit := do
       | none => if t.is memberT then attrError "readonly attribute" else attrError s!"attribute '{d.name}' of '{← tpName d.owner}' objects is not writable"
     reg t "__set__" fun a _ => do put (← chk a[0]! a[1]!) a[1]! a[2]!
     reg t "__delete__" fun a _ => do put (← chk a[0]! a[1]!) a[1]! .unbound
-    reg t "__reduce__" fun a _ => do let d ← dd a[0]!; return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[d.owner, .str d.name]]
+    if isCls t memberT then reg t "__reduce__" fun a _ => do let d ← dd a[0]!; return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[d.owner, .str d.name]]
   -- property
   let pr (v : Value) : M (Cell PropData) := do match v.prim with | .prop r => return r.ref PropData | _ => typeError "expected a property"
   regStatic propT "__new__" fun a _ => do newObj a[0]! (.prop (← mkU ({} : PropData)))
@@ -1045,7 +1049,8 @@ def initFuncs : BaseIO Unit := do
       | .obj fc .. => match ← lookupMro fc "__get__" with
         | some g => call g #[f, c, c]
         | none => return .meth c f
-      | _ => return .meth c f
+      | .bi _ 1 _ | .bi _ 2 _ | .bi _ 3 _ => call (← getattr f "__get__") #[c, c]
+      | _ => return methodOf c f
     for n in ["__func__", "__wrapped__"] do regGet t n (fun v => do (← inner v).get) none true
     regGet t "__isabstractmethod__" fun v => return .bool (← isAbstractFn (← (← inner v).get))
     regGet t "__dict__" instDict (some setOwnDict)
@@ -1110,7 +1115,21 @@ def initFuncs : BaseIO Unit := do
     if let some d ← dictOf? a[0]! then
       for (k, v) in [("__name__", n), ("__doc__", argOr a kw 2 "doc" .none), ("__package__", .none), ("__loader__", .none), ("__spec__", .none)] do putStr d k v
     return .none
-  reg moduleT "__repr__" fun a _ => do call (← modReprHook.get) #[a[0]!]
+  -- `repr()` does not look for these
+  for t in [notImplT, ellipsisT, biT, mdescT, wdescT, cdescT, mwrapT, getsetT, memberT, genT, coroT, agenT, superT] do
+    regN t "__repr__" 0 0 fun a => return .str (← reprV a[0]!)
+  regN methT "__repr__" 0 0 fun a => return .str (← reprV a[0]!)
+  for t in [biT, mwrapT, methT] do
+    regN t "__hash__" 0 0 fun a => return .int (← hashV a[0]!).toInt64.toInt
+    for n in ["__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__"] do
+      regN t n 1 1 fun a => do
+        if !(n == "__eq__" || n == "__ne__") || !isCls (typeOf a[1]!) t then return .notImpl
+        return .bool ((← eqv a[0]! a[1]!) == (n == "__eq__"))
+  regN moduleT "__repr__" 0 0 fun a => do
+    -- an instance of a subclass has its names as attributes
+    match a[0]!, ← dictOf? a[0]! with
+    | .obj .., some d => return .str (← reprV (.module d))
+    | v, _ => return .str (← reprV v)
   reg moduleT "__getattribute__" fun a _ => do
     let n ← strArg a[1]! "attribute name"
     let r ← match a[0]! with
@@ -1204,6 +1223,9 @@ def initGens : BaseIO Unit := do
   for t in [genT, coroT, agenT] do
     let st (f : U → GenState → M Value) (v : Value) : M Value := do let (_, r) ← gs v; f r (← (r.ref GenState).get)
     let p := if isCls t genT then "gi" else if isCls t coroT then "cr" else "ag"
+    regN t "__del__" 0 0 fun a => do
+      try (← closeHook.get) a[0]! catch e => (← unraisableHook.get) e "Exception ignored in: " a[0]!
+      return .none
     regGet t (p ++ "_running") (st fun _ s => return .bool (if p == "ag" then s.running else s.status matches .running))
     regGet t (p ++ "_suspended") (st fun _ s => return .bool (s.status matches .suspended))
     regGet t (p ++ "_frame") (fun v => do audit "object.__getattr__" #[v, .str (p ++ "_frame")]; v |> st fun r s => do
@@ -1239,8 +1261,13 @@ def initGens : BaseIO Unit := do
   -- iterators
   let noHint := ["memory_iterator", "odict_iterator", "zip", "map", "filter", "enumerate", "callable_iterator", "coroutine_wrapper", "async_generator_asend",
     "async_generator_athrow", "anext_awaitable"]
+  let rows := ["line_iterator", "positions_iterator"]
   for (k, t) in iterTypes.toList do
-    regN t "__iter__" 0 0 fun a => return a[0]!
+    -- the object as it is: `regN` gives what a subclass is made of
+    regRaw t "__iter__" fun a kw => do
+      if a.isEmpty then typeError "unbound method __iter__() needs an argument"
+      if a.size > 1 || !kw.isEmpty then slotArgs (← clsName t) "__iter__" (a.size - 1) !kw.isEmpty
+      return a[0]!
     regN t "__next__" 0 0 fun a => do
       match a[0]! with
       | .iter "async_generator_asend" _ | .iter "async_generator_athrow" _ | .iter "anext_awaitable" _ | .iter "coroutine_wrapper" _ => send a[0]! .none
@@ -1262,7 +1289,7 @@ def initGens : BaseIO Unit := do
         if let .coro (.gen k g) ← (r.ref Iter).get then closeGen k g; return .none
         if let .agen g m _ ← (r.ref Iter).get then (r.ref Iter).set (.agen g (if m == 0 || m == 3 then 5 else 6) .none)
         return .none
-    if !noHint.contains k then regN t "__length_hint__" 0 0 fun a => do
+    if !noHint.contains k && !rows.contains k && k != "arrayiterator" then regN t "__length_hint__" 0 0 fun a => do
       let .iter _ r := a[0]! | return .int 0
       match ← (← iterRef r).1.get with
       | .arr a i => return .int (a.size - i : Nat)
@@ -1276,8 +1303,8 @@ def initGens : BaseIO Unit := do
       | .revSeq o _ i => return .int (if (← pyLen o : Int) < i + 1 then 0 else i + 1)
       | .done => return .int 0
       | _ => return .notImpl
-    regN t "__reduce__" 0 0 fun a => reduceIter a[0]!
-    if k == "zip" || !noHint.contains k then regN t "__setstate__" 1 1 fun a => do
+    if !rows.contains k then regN t "__reduce__" 0 0 fun a => reduceIter a[0]!
+    if k == "zip" || !(noHint.contains k || rows.contains k || k.startsWith "dict_" || k == "set_iterator") then regN t "__setstate__" 1 1 fun a => do
       let .iter _ r := a[0]! | return .none
       let n := (← index a[1]!).toNat
       let (c, _) ← iterRef r

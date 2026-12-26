@@ -1,5 +1,5 @@
 import signal, threading, time, hasslot
-from hasslot import Has, Items, Bare, alive, has
+from hasslot import Has, Items, Bare, alive, has, number
 
 def show(name, f):
     try: r = f()
@@ -22,6 +22,7 @@ for c in Has, Same, Own, Up, Not, Items, Iter, Bare, Raises:
     for x in 1, 5, 20, "a", None:
         show(repr(x), lambda: x in c(3))
         show("C " + repr(x), lambda: has(c(3), x))
+        show("number " + repr(x), lambda: number(c(3), x))
     show("not in", lambda: 1 not in c(3))
     show("direct", lambda: c(3).__contains__(2))
 

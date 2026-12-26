@@ -129,9 +129,10 @@ def cmpOf (op : UInt32) : M CmpOp := match op with
 
 def isAttrErr (e : Value) : BaseIO Bool := isExc e "AttributeError"
 @[export PyObject_GetAttr] def getAttrC (o n : USize) : BaseIO USize := do
-  let r ← directGet o n
+  let .ok name ← (attrName n).toBaseIO | obj do getattr (← fromC o) (← attrName n)
+  let r ← boundTo o (← classHas o name)
   if r != noWay then return r
-  obj do getattr (← fromC o) (← attrName n)
+  obj do getattr (← fromC o) name
 @[export PyObject_GetAttrString] def getAttrS (o n : USize) : BaseIO USize := do
   let r ← directAttr o n
   if r != noWay then return r
@@ -358,12 +359,15 @@ def span (i j : USize) : Value := .slice (sz i) (sz j) .none
   if v matches .tuple _ | .list _ then return v
   let it ← try getIter v catch e => if ← isExc e "TypeError" then typeError (← cstr msg) else throw e
   mkList (← toArr it)
-@[export PySequence_Contains] def sContains (o x : USize) : BaseIO USize := bool0 do
-  let v ← fromC o
-  -- nothing is compared
-  if x == 0 then if (match v.prim with | .tuple a => a.isEmpty | .list _ => true | _ => false) then if (← pyLen v) == 0 then return false
-  contains v (← fromC x)
-@[export PySequence_In] def sIn (o x : USize) : BaseIO USize := bool0 do contains (← fromC o) (← fromC x)
+@[export PySequence_Contains] def sContains (o x : USize) : BaseIO USize := do
+  let r ← directHas o x
+  if r != notHere then return r
+  bool0 do
+    let v ← fromC o
+    -- nothing is compared
+    if x == 0 then if (match v.prim with | .tuple a => a.isEmpty | .list _ => true | _ => false) then if (← pyLen v) == 0 then return false
+    contains v (← fromC x)
+@[export PySequence_In] def sIn (o x : USize) : BaseIO USize := sContains o x
 @[export PySequence_Count] def sCount (o x : USize) : BaseIO USize := size0 do
   let x ← fromC x
   let it ← getIter (← fromC o)
@@ -416,23 +420,34 @@ def listed (o : USize) (n : Nm) : BaseIO USize := obj do
 @[export PyIter_Next] def iterNext (o : USize) : BaseIO USize := do
   let q ← listStep o
   if q != 0 then return q
+  let q ← directNext o
+  if q != noWay then
+    if q == 0 then if ← errSet then
+      -- a `StopIteration` is the end and goes
+      discard <| leaf 0 do
+        let some e ← getErr | return 0
+        if ← isExc e "StopIteration" then return 0 else throw e
+    return q
   api 0 do
     match ← next? (← fromC o) with
     | some x => toC x
     | none => return 0
 /-- 1 with what is yielded, 0 with the value returned, -1 for an exception. -/
-@[export PyIter_Send] def iterSend (o arg res : USize) : BaseIO USize := api (0 - 1) do
-  poke res 0
-  let v ← fromC o
-  let a ← fromC arg
-  try
-    let r ← if a matches .none then (do if ← has v "__next__" then callMeth v "__next__" #[] else callMeth v "send" #[a]) else callMeth v "send" #[a]
-    poke res (← toC r)
-    return 1
-  catch e =>
-    if !(← isExc e "StopIteration") then throw e
-    poke res (← toC (← getattr e "value"))
-    return 0
+@[export PyIter_Send] def iterSend (o arg res : USize) : BaseIO USize := do
+  let r ← directSend o arg res
+  if r != notHere then return r
+  api (0 - 1) do
+    poke res 0
+    let v ← fromC o
+    let a ← fromC arg
+    try
+      let r ← if a matches .none then (do if ← has v "__next__" then callMeth v "__next__" #[] else callMeth v "send" #[a]) else callMeth v "send" #[a]
+      poke res (← toC r)
+      return 1
+    catch e =>
+      if !(← isExc e "StopIteration") then throw e
+      poke res (← toC (← excField e "value"))
+      return 0
 
 -- ============================================================
 -- Calls
@@ -485,13 +500,14 @@ def kwTuple (names args : USize) : M Kw := do
     callNamed (← fromC f) (← argsAt args n) k
 @[export PyObject_VectorcallMethod] def vectorcallMethod (name args nargsf names : USize) : BaseIO USize := do
   let n := nargsOf nargsf
-  if names == 0 && n != 0 then
-    let r ← directNamed (← peek args) name (args + 8) (n - 1) 0
+  let known ← (attrName name).toBaseIO
+  if let .ok name := known then if names == 0 && n != 0 then
+    let r ← directMethod (← peek args) name (args + 8) (n - 1) 0 false
     if r != noWay then return r
   obj do
     let all ← argsAt args n
     let some self := all[0]? | raise "SystemError" "bad argument to internal function"
-    callMeth self (← attrName name) (all.extract 1 all.size) (← kwTuple names (args + n * 8))
+    callMeth self (← match known with | .ok n => pure n | .error e => throw e) (all.extract 1 all.size) (← kwTuple names (args + n * 8))
 @[export PyObject_CallNoArgs] def callNoArgs (f : USize) : BaseIO USize := vectorcall f 0 0 0
 @[export PyObject_CallOneArg] def callOneArg (f x : USize) : BaseIO USize := do
   let g ← vectorOf f

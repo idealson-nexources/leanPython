@@ -1,0 +1,48 @@
+f method <bound method len of <class '__main__.B'>> True
+g method <bound method repr of <class '__main__.B'>> True
+h method <bound method isinstance of <class '__main__.B'>> True
+d method <bound method dict.fromkeys of <class '__main__.B'>> True
+m method <bound method A.f of <class '__main__.B'>> True
+c method <bound method int of <class '__main__.B'>> True
+D tuple ('got', <class '__main__.B'>, <class '__main__.B'>) False
+P method <bound method ? of <class '__main__.B'>> True
+p str 'B' False
+fr builtin_function_or_method <built-in method fromkeys of type object at > True
+w method <bound method ? of <class '__main__.B'>> True
+s builtin_function_or_method <built-in function len> False
+cc method <bound method B.<lambda> of <class '__main__.B'>> True
+w2 method <bound method list.__len__ of <class '__main__.B'>> True
+lam method <bound method B.<lambda> of <class '__main__.B'>> True
+u TypeError descriptor 'upper' for 'str' objects doesn't apply to a 'type' object
+v TypeError descriptor '__add__' for 'int' objects doesn't apply to a 'type' object
+n method <bound method ? of <class '__main__.B'>> True
+f method <bound method len of <class '__main__.B'>> True
+g method <bound method repr of <class '__main__.B'>> True
+h method <bound method isinstance of <class '__main__.B'>> True
+d method <bound method dict.fromkeys of <class '__main__.B'>> True
+m method <bound method A.f of <class '__main__.B'>> True
+c method <bound method int of <class '__main__.B'>> True
+D tuple ('got', <class '__main__.B'>, <class '__main__.B'>) False
+P method <bound method ? of <class '__main__.B'>> True
+p str 'B' False
+fr builtin_function_or_method <built-in method fromkeys of type object at > True
+w method <bound method ? of <class '__main__.B'>> True
+s builtin_function_or_method <built-in function len> False
+cc method <bound method B.<lambda> of <class '__main__.B'>> True
+w2 method <bound method list.__len__ of <class '__main__.B'>> True
+lam method <bound method B.<lambda> of <class '__main__.B'>> True
+u TypeError descriptor 'upper' for 'str' objects doesn't apply to a 'type' object
+v TypeError descriptor '__add__' for 'int' objects doesn't apply to a 'type' object
+n method <bound method ? of <class '__main__.B'>> True
+<class '__main__.B'>
+True
+('f', 'A', 1)
+('f', 'A', 2)
+2
+{'a': None, 'b': None}
+1
+<class '__main__.B'>
+TypeError expected 0 arguments, got 1
+TypeError 'type' object is not iterable
+TypeError object of type 'type' has no len()
+<class '__main__.B'>

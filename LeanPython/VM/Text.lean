@@ -126,14 +126,14 @@ def titleS (s : String) : String :=
   ((List.range cs.size).foldl (fun (a, prev) i => ((if prev then a ++ lowerAt cs i else a ++ titleC cs[i]!), isCasedC cs[i]!)) ("", false)).1
 
 /-- Whitespace split with at most `m` cuts, from the left. -/
-partial def splitWs (l : List Char) (m : Option Nat) : List String :=
+partial def splitWs (l : List Char) (m : Option Nat) (out : Array String := #[]) : List String :=
   let l := l.dropWhile isSpace
-  if l.isEmpty then [] else
+  if l.isEmpty then out.toList else
   match m with
-  | some 0 => [String.ofList l]
+  | some 0 => (out.push (String.ofList l)).toList
   | _ =>
     let (w, r) := l.span (!isSpace ·)
-    String.ofList w :: splitWs r (m.map (· - 1))
+    splitWs r (m.map (· - 1)) (out.push (String.ofList w))
 
 @[extern c inline "({ lean_object* s_ = #1; const char* c_ = lean_string_cstr(s_); size_t n_ = lean_string_size(s_) - 1; lean_object* r_ = lean_box(0); if (lean_string_len(s_) == n_) { lean_object* a_ = lean_mk_empty_array(); size_t i_ = 0; for (;;) { while (i_ < n_ && (c_[i_] == 32 || (c_[i_] >= 9 && c_[i_] <= 13) || (c_[i_] >= 28 && c_[i_] <= 31))) i_++; if (i_ >= n_) break; size_t b_ = i_; while (i_ < n_ && !(c_[i_] == 32 || (c_[i_] >= 9 && c_[i_] <= 13) || (c_[i_] >= 28 && c_[i_] <= 31))) i_++; lean_object* v_ = lean_alloc_ctor(7, 1, 0); lean_ctor_set(v_, 0, lean_mk_string_unchecked(c_ + b_, i_ - b_, i_ - b_)); a_ = lean_array_push(a_, v_); } r_ = lean_alloc_ctor(1, 1, 0); lean_ctor_set(r_, 0, a_); } r_; })"]
 private opaque wordsPrim (s : @& String) : Option (Array Value)

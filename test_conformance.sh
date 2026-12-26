@@ -7,10 +7,8 @@ cd "$(dirname "$0")" || exit 1
 BIN="${LEANPYTHON:-.lake/build/bin/leanPython}"
 # a panic of Lean only writes to stderr and goes on, often with the right result: here it stops the program
 export LEAN_ABORT_ON_PANIC=1
-# some programs look at the compiled files
-unset PYTHONDONTWRITEBYTECODE
-# the order of what a program and its children write depends on it
-unset PYTHONUNBUFFERED
+# some programs look at the compiled files; what a child writes after a fork depends on what its parent had not written yet
+unset PYTHONDONTWRITEBYTECODE PYTHONUNBUFFERED
 # closed_descriptors: a number given to another file while a thread waits on it, where macOS closes the pair (CPython fails there too);
 # first_descriptors: Lean's event loop stays on macOS, whose linker cannot take it out; sock_addresses: address families of Linux; memory_limit, memory_collect, memory_calls, memory_heap: RLIMIT_AS, which macOS refuses below what a process has at its start
 only_linux=" sock_addresses memory_limit memory_collect memory_calls memory_heap closed_descriptors first_descriptors "

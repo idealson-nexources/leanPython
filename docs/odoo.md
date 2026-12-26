@@ -28,6 +28,8 @@ No single version ran everything: each line below names its own. The groups of C
 | `website_sale`, `34b8a42`, within Odoo's limits | 378 of 378, 1,775 s against 655, at most 1,232 MB resident, no `MemoryError` |
 | The evented server (`evented.sh`), `d8b80c6` | 40,000 connections one after the other, none failed; the memory rises to 549 MB and stays there |
 | The web client in Chromium (`browser.sh`), `ed43d48` | the 40 steps as with CPython, none failed; 282 s against 204. An older version failed 7 of them, which led to the fault of `itertools.tee` between threads (corrected in `209e9ba`) |
+| **A sample again, `82c36f9`** (26 December): ten groups (`base`, `test_base`, `test_http`, `web`, `website`, `mail`, `test_mail`, `product`, `crm`, `hr_holidays`) | 4,992 of 4,994 with CPython's result. `test_17…` of `base` differs, as before; `test_cloc_user_space` of `web` passed here and failed with CPython by an error of the browser: alone, it fails with both, three times out of three. `website` 456 of 456 within Odoo's limits, 1.8 times CPython's time (2.2 with `c9c3b39`, which had other groups beside), the two tests with short delays included |
+| The server in one process (`drive.sh`), `82c36f9` against `e30da26`, median of three | processor time of the requests 44.4 s against 51.7 (CPython 13.1): 3.4 times CPython in place of 4.0; memory at the end 587 MB against 673 (309); addresses 821 against 957 (365) |
 
 ## Odoo Enterprise
 

@@ -188,16 +188,17 @@ def alert : BaseIO Unit := do owed.set true; attention.set true
 -- - for all the rest, once there is a limit, 1/16 of it is kept aside, in 8 parts. When the allocator finds nothing more it calls `lowMemory`, which gives
 --   half of them back: what was running succeeds, and `MemoryError` is raised before the next statement. They are kept aside again as soon as the program
 --   has freed enough. When the system has no more addresses to give, a part is made of blocks of 8 KB in a heap of its own: the allocator never puts a
---   small object where a large one was the first of its 32 MB, so a part in one piece could be given back for nothing.
+--   small object where a large one was the first of its 32 MB, so a part in one piece could be given back for nothing. What such a heap had is not always found by the
+--   request that waits (four of them given, and it still failed), so one part of the system's goes with them as long as there is one.
 /-- 0: keep memory aside if there is a limit, from the system or, since the allocator never gives addresses back, from what is free there; 1: nothing is
 left: give some back, 1 if that was done; 2: 1 once after that; 3: keep aside again what was given back; 4: what this thread does from now on is no sign that
 nothing is left; 5: end of 4; 6: 3, then 1 if there is a limit and less than half
 of that is kept aside; 7: 3 after a collection: if half is, what was lacking before is forgotten; 8: lend what is more than half, until 3 or 7: 1 if there was some; 9: 3, then 1 if
-all of it is kept aside. -/
+all of it is kept aside; 10: 1 if 2 would say so, which is not changed. -/
 @[extern c inline "({ extern int getrlimit(int, void*); extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); extern int madvise(void*, size_t, int); extern lean_object* lp_low_memory(uint8_t, uint64_t, size_t); \
   static struct { void* at; int ours; } part_[8]; static size_t size_; static int parts_, given_, busy_, known_, rest_; static __thread int quiet_; uint8_t op_ = #1, r_ = 0; \
   if (op_ == 4 || op_ == 5) quiet_ = op_ == 4; \
-  else if (op_ == 2) { if (given_) { given_ = 0; r_ = 1; } } \
+  else if (op_ == 2) { if (given_) { given_ = 0; r_ = 1; } } else if (op_ == 10) r_ = given_; \
   else if (op_ == 8 ? parts_ <= 4 : op_ >= 3 ? !size_ || (given_ && op_ != 7) || parts_ == 8 : op_ == 1 && (!parts_ || quiet_)) ; \
   else if (!__atomic_exchange_n(&busy_, 1, __ATOMIC_ACQUIRE)) { int left_ = parts_; \
     if (op_ == 1) { void* p_ = mmap(0, size_ * 4, 3, \n%:ifdef __APPLE__\n0x1002\n%:else\n0x22\n%:endif\n, -1, 0); if (p_ != (void*)-1) munmap(p_, size_ * 4); else { left_ = parts_ / 2; given_ = r_ = 1; } } \
@@ -213,7 +214,7 @@ all of it is kept aside. -/
     else if (op_ == 3 && rest_ > 0) rest_--; \
     else if (op_ != 1 && size_) { while (parts_ < 8) { void* p_ = mmap(0, size_, 3, \n%:ifdef __APPLE__\n0x1042\n%:else\n0x4022\n%:endif\n, -1, 0); part_[parts_].ours = p_ != (void*)-1; \
         if (!part_[parts_].ours) { if (!(p_ = mi_malloc(size_))) break; \
-          mi_free(p_); if (!(p_ = mi_heap_new())) break; \
+          mi_free(p_); mi_heap_theap(mi_heap_main()); if (!(p_ = mi_heap_new())) break; { void** t_ = (void**)mi_heap_theap((mi_heap_t*)p_); if (!t_[0] || t_[1] != p_) { mi_heap_destroy((mi_heap_t*)p_); break; } } \
           char *from_ = 0, *last_ = 0; size_t k_ = size_ / 8192; \
           for (;; k_--) { char* q_ = k_ ? (char*)mi_heap_malloc((mi_heap_t*)p_, 8192) : 0; if (k_ && !q_) break; \
             if (last_ && q_ != last_ + 8192) { uintptr_t a_ = ((uintptr_t)from_ + 0x3FFF) & ~(uintptr_t)0x3FFF, b_ = ((uintptr_t)last_ + 8192) & ~(uintptr_t)0x3FFF; if (a_ < b_) madvise((void*)a_, b_ - a_, 4); from_ = q_; } \
@@ -222,7 +223,7 @@ all of it is kept aside. -/
           if (k_) { rest_ = 4; mi_heap_destroy((mi_heap_t*)p_); break; } } \
         part_[parts_++].at = p_; } \
       left_ = parts_ == 8 ? 8 : (left_ + parts_) / 2; } \
-    while (parts_ > left_) { parts_--; if (part_[parts_].ours) munmap(part_[parts_].at, size_); else mi_heap_destroy((mi_heap_t*)part_[parts_].at); } \
+    int sys_ = op_ != 1 || !r_ || !part_[0].ours; while (parts_ > left_ || (!sys_ && parts_)) { parts_--; if (part_[parts_].ours) { munmap(part_[parts_].at, size_); sys_ = 1; } else mi_heap_destroy((mi_heap_t*)part_[parts_].at); } \
     __atomic_store_n(&busy_, 0, __ATOMIC_RELEASE); } \
   if (op_ == 6) r_ = size_ && parts_ < 4; else if (op_ == 9) r_ = parts_ == 8; else if (op_ == 7 && parts_ >= 4) given_ = 0; r_; })"]
 private opaque keepAsidePrim (op : UInt8) : BaseIO UInt8
@@ -638,13 +639,16 @@ structure Nm where
   s : String
   h : UInt64
   deriving Inhabited
--- The names met last, by their hash: 65,536 places, whose texts are kept. All occurrences of a name are then one text in memory, and are compared by their address.
-@[extern c inline "({ static lean_object* tab_[65536]; lean_object* s_ = #1; uint64_t h_ = #2; if (lean_string_size(s_) <= 65) { lean_object** p_ = &tab_[(h_ ^ (h_ >> 16) ^ (h_ >> 32)) & 65535]; lean_object* o_ = *p_; \
-  if (o_ != s_) { if (o_ && lean_string_eq(o_, s_)) { lean_inc(o_); lean_dec(s_); s_ = o_; } else { lean_inc(s_); *p_ = s_; if (o_) lean_dec(o_); } } } s_; })"]
-private opaque sharePrim (s : String) (h : UInt64) : String
-/-- The same text, as the one object that stands for this name if it is not long. In one place only: the table is a static variable of this expression. -/
-@[noinline] def shareText (s : String) (h : UInt64) : String := sharePrim s h
-def Nm.of (s : String) : Nm := let h := hashStr s; ⟨shareText s h, h⟩
+-- The names met last, by their hash: 65,536 places, which keep them. All occurrences of a name are then one text in memory, compared by its address, and one `Nm`:
+-- the code of a large program names 130,000 things in 560,000 places of its modules.
+@[extern c inline "({ static lean_object* tab_[65536]; lean_object* s_ = #1; uint64_t h_ = #2; lean_object* r_ = 0; lean_object** p_ = 0; \
+  if (lean_string_size(s_) <= 65) { p_ = &tab_[(h_ ^ (h_ >> 16) ^ (h_ >> 32)) & 65535]; lean_object* o_ = *p_; \
+    if (o_ && lean_ctor_get_uint64(o_, sizeof(void*)) == h_ && lean_string_eq(lean_ctor_get(o_, 0), s_)) { lean_inc(o_); lean_dec(s_); r_ = o_; } } \
+  if (!r_) { r_ = lean_alloc_ctor(0, 1, 8); lean_ctor_set(r_, 0, s_); lean_ctor_set_uint64(r_, sizeof(void*), h_); if (p_) { lean_object* o_ = *p_; lean_inc(r_); *p_ = r_; if (o_) lean_dec(o_); } } r_; })"]
+private opaque shareNmPrim (s : String) (h : UInt64) : { n : Nm // n = ⟨s, h⟩ } := ⟨⟨s, h⟩, rfl⟩
+/-- The one object that stands for this name if it is not long. In one place only: the table is a static variable of this expression. -/
+@[noinline] def shareNm (s : String) (h : UInt64) : Nm := (shareNmPrim s h).1
+def Nm.of (s : String) : Nm := shareNm s (hashStr s)
 instance : Coe Nm String := ⟨Nm.s⟩
 instance : Coe String Nm := ⟨Nm.of⟩
 instance : BEq Nm := ⟨fun a b => a.s == b.s⟩
@@ -738,20 +742,20 @@ private def smallMax : Nat := 8
 
 -- The first slot for a hash is scattered: with the hash itself, successive integers would fill a long run of slots, and any key
 -- that falls into it would be compared with all that follow. The three functions below and those that read a dict in place agree on it.
-/-- A table for these entries, none of them erased. At most a third of its slots are taken, and `push` lets half of them be: with a new table that is
+/-- A table for these entries, without those that are erased. At most a third of its slots are taken, and `push` lets half of them be: with a new table that is
 nearly full already, a dict where one key goes each time another comes would get a new one at each turn. A position has 4 bytes: dicts end at 2^31
 entries, as they do when there is no memory left. -/
 @[extern c inline "({ lean_object* es_ = (lean_object*)#1; size_t l_ = lean_array_size(es_), n_ = 32; if (l_ > 0x55555555) lean_internal_panic_out_of_memory(); while (n_ < 3 * l_) n_ *= 2; \
   lean_object* r_ = lean_alloc_sarray(1, 4 * n_, 4 * n_); uint32_t* t_ = (uint32_t*)lean_sarray_cptr(r_); size_t m_ = n_ - 1; for (size_t i_ = 0; i_ < n_; i_++) t_[i_] = 0; \
-  for (size_t p_ = 0; p_ < l_;) { uint64_t h_ = lean_ctor_get_uint64(lean_array_get_core(es_, p_), 2 * sizeof(void*)); size_t i_ = (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_); while (t_[i_]) i_ = (i_ + 1) & m_; t_[i_] = (uint32_t)++p_; } r_; })"]
+  for (size_t p_ = 0; p_ < l_;) { lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get(e_, 0) == lean_box(0)) { p_++; continue; } uint64_t h_ = lean_ctor_get_uint64(e_, 2 * sizeof(void*)); size_t i_ = (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_); while (t_[i_]) i_ = (i_ + 1) & m_; t_[i_] = (uint32_t)++p_; } r_; })"]
 private opaque tablePrim (es : @& Array Entry) : ByteArray
-/-- The table with one entry more, about to go to the end of `es`, whose hash is `h` and whose key is known to be absent: in an empty slot, or in that of an
-entry that was erased. -/
+/-- The table with one entry more, about to go to the place `p` of `es` (its end, or an entry without a key), whose hash is `h` and whose key is known to be
+absent: in an empty slot, or in that of an entry that was erased. -/
 -- writes: a number, in a table that nothing else has
-@[extern c inline "({ lean_object* ix_ = lean_sarray_ensure_exclusive((lean_object*)#1); lean_object* es_ = (lean_object*)#2; uint64_t h_ = #3; uint32_t* t_ = (uint32_t*)lean_sarray_cptr(ix_); \
+@[extern c inline "({ lean_object* ix_ = lean_sarray_ensure_exclusive((lean_object*)#1); lean_object* es_ = (lean_object*)#2; uint64_t h_ = #3; size_t p_ = #4; uint32_t* t_ = (uint32_t*)lean_sarray_cptr(ix_); \
   size_t m_ = lean_sarray_size(ix_) / 4 - 1, i_ = (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_); \
-  while (t_[i_] && lean_ctor_get(lean_array_get_core(es_, t_[i_] - 1), 0) != lean_box(0)) i_ = (i_ + 1) & m_; t_[i_] = (uint32_t)lean_array_size(es_) + 1; ix_; })"]
-private opaque addSlotPrim (idx : ByteArray) (es : @& Array Entry) (h : UInt64) : ByteArray
+  while (t_[i_] && lean_ctor_get(lean_array_get_core(es_, t_[i_] - 1), 0) != lean_box(0)) i_ = (i_ + 1) & m_; t_[i_] = (uint32_t)p_ + 1; ix_; })"]
+private opaque addSlotPrim (idx : ByteArray) (es : @& Array Entry) (h : UInt64) (p : USize) : ByteArray
 
 private def rebuild (es : Array Entry) (live : Nat) (slots : Array Value) (fwd : Option U) (guard : Option Guard) : Dict :=
   let es := if live == es.size then es else es.filter fun e => match e.k with | .unbound => false | _ => true
@@ -856,7 +860,7 @@ def push (d : Dict) (h : UInt64) (k v : Value) : Dict :=
   -- slots of 4 bytes, half of them at most taken
   else if (n + 1) * 8 > idx.size then rebuild (es.push ⟨h, k, v⟩) (live + 1) sl fw g
   else
-    let idx := addSlotPrim idx es h
+    let idx := addSlotPrim idx es h es.usize
     ⟨es.push ⟨h, k, v⟩, idx, live + 1, sl, fw, g⟩
 
 /-- Store the value in place if nothing else refers to the dict, its entries and this one; tells if it did. -/
@@ -874,6 +878,53 @@ def eraseAt (d : Dict) (i : Nat) : Dict :=
   let ⟨es, idx, live, sl, fw, g⟩ := d
   let es := es.modify i fun e => { e with k := .unbound, v := .unbound }
   if es.size > 2 * (live - 1) + 8 then rebuild es (live - 1) sl fw g else ⟨es, idx, live - 1, sl, fw, g⟩
+
+/- The two ends. A program that takes the first or the last key again and again would pass each time over all those that it took before. So an entry without a key
+may say in its value where the search goes on: `n > 0`, forwards at the place `n`; `-n`, backwards with the `n` first places. This stays true, since a place
+that was erased is never taken again. The one exception are places left free for this in front of the others (`toFront`), whose value is `dummy`. -/
+private def skip (d : Dict) (at_ : Nat) (n : Int) : Dict :=
+  let ⟨es, idx, live, sl, fw, g⟩ := d
+  ⟨es.modify at_ fun e => match e.k with | .unbound => { e with v := .int n } | _ => e, idx, live, sl, fw, g⟩
+/-- Erase the first key, at the place `i`. What was before it is told before: a size kept for later would keep the entries, and have them copied. -/
+def dropFirst (d : Dict) (i : Nat) : Dict := (if i == 0 then d else d.skip 0 (i + 1)).eraseAt i
+/-- Erase the last key, at the place `i`. -/
+def dropLast (d : Dict) (i : Nat) : Dict := (if i == 0 then d else d.skip (d.entries.size - 1) (-i)).eraseAt i
+/-- The first place from `i` on that has a key. -/
+def first (d : Dict) (i : Nat) : Option (Nat × Entry) :=
+  if h : i < d.entries.size then
+    match d.entries[i].k, d.entries[i].v with
+    | .unbound, .int (.ofNat n) => if h : i < n then d.first n else d.first (i + 1)
+    | .unbound, _ => d.first (i + 1)
+    | _, _ => some (i, d.entries[i])
+  else Option.none
+termination_by d.entries.size - i
+/-- Like `first` from the end; `i` counts the places already passed. -/
+def last (d : Dict) (i : Nat) : Option (Nat × Entry) :=
+  if h : i < d.entries.size then
+    let e := d.entries[d.entries.size - 1 - i]
+    match e.k, e.v with
+    | .unbound, .int (.negSucc n) => if h : i < d.entries.size - (n + 1) then d.last (d.entries.size - (n + 1)) else d.last (i + 1)
+    | .unbound, _ => d.last (i + 1)
+    | _, _ => some (i, e)
+  else Option.none
+termination_by d.entries.size - i
+/-- Put the key of the place `i` before all others. -/
+def toFront (d : Dict) (i : Nat) : Dict :=
+  let ⟨h, k, v⟩ := d.entries[i]!
+  let d := d.eraseAt i
+  let ⟨es, idx, live, sl, fw, g⟩ := match d.first 0 with
+    | some (f + 2, _) => if d.entries[f + 1]!.v matches .dummy then d else room d
+    | _ => room d
+  -- the first place keeps saying where the first key is
+  let p := match es[0]!.v with | .int n => n.toNat - 1 | _ => 0
+  let idx := if idx.isEmpty then idx else addSlotPrim idx es h p.toUSize
+  ⟨(es.set! p ⟨h, k, v⟩).set! 0 ⟨0, .unbound, .int p⟩, idx, live + 1, sl, fw, g⟩
+where
+  /-- With free places in front, half as many as there are keys. -/
+  room (d : Dict) : Dict :=
+    let n := d.live / 2 + 2
+    let es := d.entries.foldl (fun a e => match e.k with | .unbound => a | _ => a.push e) ((Array.replicate n ⟨0, .unbound, .dummy⟩).set! 0 ⟨0, .unbound, .int n⟩)
+    { d with entries := es, idx := if es.size ≤ smallMax then .empty else tablePrim es }
 
 /-- For names that the interpreter alone uses: see `ask` for the others. -/
 @[inline] def getStr? (d : Dict) (n : Nm) : Option Value :=
@@ -911,6 +962,14 @@ end Dict
 initialize eqHook : Cell (Value → Value → M Bool) ← mkCell fun _ _ => return false
 
 namespace Dict
+/-- Position of this very key, with hash `h`. -/
+partial def placeOf (d : Dict) (h : UInt64) (k : Value) : Option Nat := go (d.seek h nowhere)
+where
+  go (i : USize) : Option Nat :=
+    if i == nowhere then Option.none else
+    let p := (entryPrim d i).toNat
+    if sameObj d.entries[p]!.k k then some p else go (d.seek h i)
+
 /-- Position of the key `k` in the dict of a cell. As in CPython, the search starts again when the `__eq__` of a key changed the dict under it. -/
 partial def findIn (r : U) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Option Nat) := do
   let d ← (r.ref Dict).get
@@ -928,9 +987,29 @@ where
       let same ← eq ek k
       let now ← (r.ref Dict).get
       let there := now.idx.size == d.idx.size && p < now.entries.size && (d.idx.isEmpty || (entryPrim now i).toNat == p) && sameObj now.entries[p]!.k ek
-      if !there then findIn r h k eq
+      if !there then if now.slots.isEmpty then findIn r h k eq else moved now ek same
       else if same then return some p
       else go now (now.seek h i)
+  /-- The same, for an `OrderedDict`: a key put elsewhere meanwhile (`move_to_end`) has not left the table of CPython, which goes on. -/
+  moved (now : Dict) (ek : Value) (same : Bool) : M (Option Nat) := do
+    match now.placeOf h ek with
+    | Option.none => findIn r h k eq
+    | some p => if same then return some p else past now (now.seek h nowhere) #[ek]
+  /-- Search that leaves aside the keys compared already. -/
+  past (d : Dict) (i : USize) (seen : Array Value) : M (Option Nat) := do
+    if i == nowhere then return Option.none
+    let p := (entryPrim d i).toNat
+    let ek := d.entries[p]!.k
+    if seen.any (sameObj · ek) then return ← past d (d.seek h i) seen
+    let same ← match keyEqFast ek k with
+      | some b => pure b
+      | Option.none => eq ek k
+    let now ← (r.ref Dict).get
+    if same then
+      match now.placeOf h ek with
+      | some p => return some p
+      | Option.none => findIn r h k eq
+    else past now (now.seek h nowhere) (seen.push ek)
 
 @[noinline] private def askAll (d : Dict) (n : Nm) : M (Option Value) := do d.get? n.h (.str n.s) (← eqHook.get)
 /-- The value of a name. -/
@@ -1190,6 +1269,8 @@ structure ClassData where
   inC : Bool := false
   /-- `Py_TPFLAGS_METHOD_DESCRIPTOR` of a type made by C code: `o.f(x)` is `f(o, x)`, no method is bound (`plainMethod`). -/
   methDescr : Bool := false
+  /-- A `__new__` written in Python was taken away: `tp_new` stays the one that looks for it (`pyNew`). -/
+  hadNew : Bool := false
   /-- 1 for sequences and 2 for mappings, as seen by `match`. -/
   seqMap : Nat := 0
   /-- Addresses of the direct subclasses, with the key of their guard. -/
@@ -1341,6 +1422,8 @@ structure NFn where
   one : Option (Value → M Value) := none
   two : Option (Value → Value → M Value) := none
   cdef : USize := 0
+  /-- The `__new__` of an exception that only keeps its arguments. -/
+  keeps : Bool := false
 instance : Inhabited NFn := ⟨{ fn := fun _ _ => pure .none }⟩
 
 -- Accesses made for nearly every name, attribute and variable of a program: they read the structures above

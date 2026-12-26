@@ -1,0 +1,30 @@
+<class 'method'> True 2 True [1, 2] <bound method len of [1, 2]> len len True builtins
+True False True True False
+False True False True True
+5
+3 3
+method True ABC
+method True xy
+method True y
+method True {'a': None, 'b': None}
+method True 12
+method True 9
+method True 8
+printed
+method True None
+True
+None
+3 [11, 12]
+'builtin_function_or_method' object has no attribute 'nothing'
+'builtin_function_or_method' object has no attribute '__defaults__'
+($module, obj, /)
+abc
+len() takes exactly one argument (2 given)
+instance must not be None
+OverflowError too many digits in integer
+OverflowError too many digits in integer
+OverflowError too many digits in integer
+MemoryError 
+MemoryError 
+MemoryError 
+0 0

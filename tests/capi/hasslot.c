@@ -38,7 +38,13 @@ static PyObject *has(PyObject *m, PyObject *a) {
     int r = PySequence_Contains(o, x);
     return r < 0 ? NULL : PyBool_FromLong(r);
 }
-static PyMethodDef methods[] = {{"alive", count, METH_NOARGS}, {"has", has, METH_VARARGS}, {0}};
+static PyObject *number(PyObject *m, PyObject *a) {
+    PyObject *o, *x;
+    if (!PyArg_ParseTuple(a, "OO", &o, &x)) return NULL;
+    int r = PySequence_Contains(o, x);
+    return PyErr_Occurred() ? NULL : PyLong_FromLong(r);
+}
+static PyMethodDef methods[] = {{"number", number, METH_VARARGS}, {"alive", count, METH_NOARGS}, {"has", has, METH_VARARGS}, {0}};
 static struct PyModuleDef def = { PyModuleDef_HEAD_INIT, "hasslot", NULL, -1, methods };
 PyMODINIT_FUNC PyInit_hasslot(void) {
     PyObject *m = PyModule_Create(&def);

@@ -310,8 +310,20 @@ def initExcs : BaseIO Unit := do
   two "split" fun v w => return .tuple #[v, w]
   two "subgroup" fun v _ => return v
   regClass grp "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
-  match ← lookupMro baseExcT "__new__", ← lookupMro baseExcT "__init__" with
-  | some (.bi _ _ f), some (.bi _ _ g) => excFns.set ((← rdFn f).fn, (← rdFn g).fn)
-  | _, _ => pure ()
+  -- those that CPython defines by `SimpleExtendsException` have a `__new__` of their own, which does the same
+  for n in ["ArithmeticError", "AssertionError", "BufferError", "BytesWarning", "DeprecationWarning", "EOFError", "EncodingWarning", "Exception", "FloatingPointError",
+      "FutureWarning", "GeneratorExit", "ImportWarning", "IndexError", "KeyboardInterrupt", "LookupError", "MemoryError", "NotImplementedError", "OverflowError",
+      "PendingDeprecationWarning", "RecursionError", "ReferenceError", "ResourceWarning", "RuntimeError", "RuntimeWarning", "StopAsyncIteration", "SyntaxWarning",
+      "SystemError", "TypeError", "UnicodeDecodeError", "UnicodeEncodeError", "UnicodeError", "UnicodeTranslateError", "UnicodeWarning", "UserWarning", "ValueError",
+      "Warning", "ZeroDivisionError"] do
+    if let some (.bi _ _ f) ← lookupMro baseExcT "__new__" then
+      let same := (← rdFn f).fn
+      regStatic (ex n) "__new__" same
+  if let .cls r := ex "ExceptionGroup" then modDict (← rdCls r).ns (·.eraseStr "__init__")
+  for c in excTypes.toList do
+    if let .cls r := c.2 then
+      if let some (.bi _ _ f) := (← rdDict (← rdCls r).ns).getStr? "__new__" then
+        if !["OSError", "BaseExceptionGroup"].contains c.1 then (f.ref NFn).modify ({ · with keeps := true })
+  if let some (.bi _ _ g) ← lookupMro baseExcT "__init__" then excInit.set (← rdFn g).fn
 
 end LeanPython.VM

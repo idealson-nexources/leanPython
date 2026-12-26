@@ -1,0 +1,600 @@
+-- branches 1 False 10
+   1 PY_START branches 0
+   called with 0
+   called with 2
+   called with 2
+   called with 4
+   called with 4
+   called with 9
+   called with 9
+   called with 9
+   1 PY_START branches 0
+-- branches 1 True 10
+   1 PY_START branches 0
+   called with 0
+   called with 2
+   called with 2
+   called with 4
+   called with 4
+   called with 9
+   called with 9
+   called with 9
+   1 PY_START branches 0
+-- branches 32 False 27
+   1 LINE branches 1
+   1 LINE branches 2
+   1 LINE branches 7
+   1 LINE branches 9
+   called with 0
+   1 LINE branches 3
+   1 LINE branches 5
+   1 LINE branches 2
+   called with 2
+   called with 2
+   1 LINE branches 4
+   called with 4
+   called with 4
+   1 LINE branches 6
+   1 LINE branches 8
+   1 LINE branches 7
+   called with 9
+   called with 9
+   called with 9
+   1 LINE branches 1
+   1 LINE branches 2
+   1 LINE branches 3
+   1 LINE branches 5
+   1 LINE branches 2
+   1 LINE branches 4
+   1 LINE branches 7
+   1 LINE branches 9
+-- branches 32 True 27
+   1 LINE branches 1
+   1 LINE branches 2
+   1 LINE branches 7
+   1 LINE branches 9
+   called with 0
+   1 LINE branches 3
+   1 LINE branches 5
+   1 LINE branches 2
+   called with 2
+   called with 2
+   1 LINE branches 4
+   called with 4
+   called with 4
+   1 LINE branches 6
+   1 LINE branches 8
+   1 LINE branches 7
+   called with 9
+   called with 9
+   called with 9
+   1 LINE branches 1
+   1 LINE branches 2
+   1 LINE branches 3
+   1 LINE branches 5
+   1 LINE branches 2
+   1 LINE branches 4
+   1 LINE branches 7
+   1 LINE branches 9
+-- branches 256 False 17
+   1 BRANCH branches 28 138
+   1 BRANCH branches 146 170
+   called with 0
+   1 BRANCH branches 48 86
+   1 BRANCH branches 94 96
+   called with 2
+   called with 2
+   called with 4
+   called with 4
+   1 BRANCH branches 166 168
+   called with 9
+   called with 9
+   called with 9
+   1 BRANCH branches 28 32
+   1 BRANCH branches 48 86
+   1 BRANCH branches 94 96
+   1 BRANCH branches 146 170
+-- branches 256 True 17
+   1 BRANCH branches 28 138
+   1 BRANCH branches 146 170
+   called with 0
+   1 BRANCH branches 48 86
+   1 BRANCH branches 94 96
+   called with 2
+   called with 2
+   called with 4
+   called with 4
+   1 BRANCH branches 166 168
+   called with 9
+   called with 9
+   called with 9
+   1 BRANCH branches 28 32
+   1 BRANCH branches 48 86
+   1 BRANCH branches 94 96
+   1 BRANCH branches 146 170
+-- branches 128 False 14
+   called with 0
+   1 JUMP branches 96 28
+   called with 2
+   called with 2
+   1 JUMP branches 84 28
+   called with 4
+   called with 4
+   1 JUMP branches 134 28
+   1 JUMP branches 168 148
+   called with 9
+   called with 9
+   called with 9
+   1 JUMP branches 96 28
+   1 JUMP branches 84 28
+-- branches 128 True 14
+   called with 0
+   1 JUMP branches 96 28
+   called with 2
+   called with 2
+   1 JUMP branches 84 28
+   called with 4
+   called with 4
+   1 JUMP branches 134 28
+   1 JUMP branches 168 148
+   called with 9
+   called with 9
+   called with 9
+   1 JUMP branches 96 28
+   1 JUMP branches 84 28
+-- branches 4 False 10
+   1 PY_RETURN branches 172 list
+   called with 0
+   called with 2
+   called with 2
+   called with 4
+   called with 4
+   called with 9
+   called with 9
+   called with 9
+   1 PY_RETURN branches 172 list
+-- branches 4 True 10
+   1 PY_RETURN branches 172 list
+   called with 0
+   called with 2
+   called with 2
+   called with 4
+   called with 4
+   called with 9
+   called with 9
+   called with 9
+   1 PY_RETURN branches 172 list
+-- branches 288 False 36
+   1 LINE branches 1
+   1 LINE branches 2
+   1 BRANCH branches 28 138
+   1 LINE branches 7
+   1 BRANCH branches 146 170
+   1 LINE branches 9
+   called with 0
+   1 LINE branches 3
+   1 BRANCH branches 48 86
+   1 LINE branches 5
+   1 BRANCH branches 94 96
+   1 LINE branches 2
+   called with 2
+   called with 2
+   1 LINE branches 4
+   called with 4
+   called with 4
+   1 LINE branches 6
+   1 LINE branches 8
+   1 LINE branches 7
+   1 BRANCH branches 166 168
+   called with 9
+   called with 9
+   called with 9
+   1 LINE branches 1
+   1 LINE branches 2
+   1 BRANCH branches 28 32
+   1 LINE branches 3
+   1 BRANCH branches 48 86
+   1 LINE branches 5
+   1 BRANCH branches 94 96
+   1 LINE branches 2
+   1 LINE branches 4
+   1 LINE branches 7
+   1 BRANCH branches 146 170
+   1 LINE branches 9
+-- branches 288 True 36
+   1 LINE branches 1
+   1 LINE branches 2
+   1 BRANCH branches 28 138
+   1 LINE branches 7
+   1 BRANCH branches 146 170
+   1 LINE branches 9
+   called with 0
+   1 LINE branches 3
+   1 BRANCH branches 48 86
+   1 LINE branches 5
+   1 BRANCH branches 94 96
+   1 LINE branches 2
+   called with 2
+   called with 2
+   1 LINE branches 4
+   called with 4
+   called with 4
+   1 LINE branches 6
+   1 LINE branches 8
+   1 LINE branches 7
+   1 BRANCH branches 166 168
+   called with 9
+   called with 9
+   called with 9
+   1 LINE branches 1
+   1 LINE branches 2
+   1 BRANCH branches 28 32
+   1 LINE branches 3
+   1 BRANCH branches 48 86
+   1 LINE branches 5
+   1 BRANCH branches 94 96
+   1 LINE branches 2
+   1 LINE branches 4
+   1 LINE branches 7
+   1 BRANCH branches 146 170
+   1 LINE branches 9
+-- branches 431 False 46
+   1 PY_START branches 0
+   1 LINE branches 1
+   1 LINE branches 2
+   1 BRANCH branches 28 138
+   1 LINE branches 7
+   1 BRANCH branches 146 170
+   1 LINE branches 9
+   1 PY_RETURN branches 172 list
+   called with 0
+   1 LINE branches 3
+   1 BRANCH branches 48 86
+   1 LINE branches 5
+   1 BRANCH branches 94 96
+   1 JUMP branches 96 28
+   1 LINE branches 2
+   called with 2
+   called with 2
+   1 LINE branches 4
+   1 JUMP branches 84 28
+   called with 4
+   called with 4
+   1 LINE branches 6
+   1 JUMP branches 134 28
+   1 LINE branches 8
+   1 LINE branches 7
+   1 BRANCH branches 166 168
+   1 JUMP branches 168 148
+   called with 9
+   called with 9
+   called with 9
+   1 PY_START branches 0
+   1 LINE branches 1
+   1 LINE branches 2
+   1 BRANCH branches 28 32
+   1 LINE branches 3
+   1 BRANCH branches 48 86
+   1 LINE branches 5
+   1 BRANCH branches 94 96
+   1 JUMP branches 96 28
+   1 LINE branches 2
+   1 LINE branches 4
+   1 JUMP branches 84 28
+   1 LINE branches 7
+   1 BRANCH branches 146 170
+   1 LINE branches 9
+   1 PY_RETURN branches 172 list
+-- branches 431 True 46
+   1 PY_START branches 0
+   1 LINE branches 1
+   1 LINE branches 2
+   1 BRANCH branches 28 138
+   1 LINE branches 7
+   1 BRANCH branches 146 170
+   1 LINE branches 9
+   1 PY_RETURN branches 172 list
+   called with 0
+   1 LINE branches 3
+   1 BRANCH branches 48 86
+   1 LINE branches 5
+   1 BRANCH branches 94 96
+   1 JUMP branches 96 28
+   1 LINE branches 2
+   called with 2
+   called with 2
+   1 LINE branches 4
+   1 JUMP branches 84 28
+   called with 4
+   called with 4
+   1 LINE branches 6
+   1 JUMP branches 134 28
+   1 LINE branches 8
+   1 LINE branches 7
+   1 BRANCH branches 166 168
+   1 JUMP branches 168 148
+   called with 9
+   called with 9
+   called with 9
+   1 PY_START branches 0
+   1 LINE branches 1
+   1 LINE branches 2
+   1 BRANCH branches 28 32
+   1 LINE branches 3
+   1 BRANCH branches 48 86
+   1 LINE branches 5
+   1 BRANCH branches 94 96
+   1 JUMP branches 96 28
+   1 LINE branches 2
+   1 LINE branches 4
+   1 JUMP branches 84 28
+   1 LINE branches 7
+   1 BRANCH branches 146 170
+   1 LINE branches 9
+   1 PY_RETURN branches 172 list
+-- generator 1 7
+   2 PY_START use 0
+   2 PY_START gen 4
+   used 1
+   used 3
+   used 3
+   used 3 7
+   used 3 7
+-- generator 8 7
+   2 PY_YIELD gen 36 0
+   used 1
+   used 3
+   used 3
+   2 PY_YIELD gen 50 7
+   used 3 7
+   used 3 7
+-- generator 2 7
+   2 PY_RESUME gen 38
+   used 1
+   used 3
+   used 3
+   2 PY_RESUME gen 52
+   used 3 7
+   used 3 7
+-- generator 4 7
+   2 PY_RETURN gen 62 1
+   2 PY_RETURN use 152 list
+   used 1
+   used 3
+   used 3
+   used 3 7
+   used 3 7
+-- generator 431 30
+   2 PY_START use 0
+   2 LINE use 1
+   2 LINE use 2
+   2 PY_START gen 4
+   2 LINE gen 1
+   2 BRANCH gen 28 32
+   2 LINE gen 2
+   2 PY_YIELD gen 36 0
+   2 LINE use 3
+   2 BRANCH use 50 116
+   2 LINE use 5
+   2 PY_RESUME gen 38
+   2 LINE gen 3
+   2 BRANCH gen 44 46
+   2 JUMP gen 46 28
+   2 LINE gen 1
+   2 LINE gen 5
+   2 PY_RETURN gen 62 1
+   2 LINE use 6
+   2 PY_RETURN use 152 list
+   used 1
+   used 3
+   used 3
+   2 LINE use 4
+   2 LINE gen 4
+   2 PY_YIELD gen 50 7
+   2 PY_RESUME gen 52
+   2 JUMP gen 56 28
+   used 3 7
+   used 3 7
+-- generator 943 30
+   2 PY_START use 0
+   2 LINE use 1
+   2 LINE use 2
+   2 PY_START gen 4
+   2 LINE gen 1
+   2 BRANCH gen 28 32
+   2 LINE gen 2
+   2 PY_YIELD gen 36 0
+   2 LINE use 3
+   2 BRANCH use 50 116
+   2 LINE use 5
+   2 PY_RESUME gen 38
+   2 LINE gen 3
+   2 BRANCH gen 44 46
+   2 JUMP gen 46 28
+   2 LINE gen 1
+   2 LINE gen 5
+   2 PY_RETURN gen 62 1
+   2 LINE use 6
+   2 PY_RETURN use 152 list
+   used 1
+   used 3
+   used 3
+   2 LINE use 4
+   2 LINE gen 4
+   2 PY_YIELD gen 50 7
+   2 PY_RESUME gen 52
+   2 JUMP gen 56 28
+   used 3 7
+   used 3 7
+-- two tools 32
+   3 PY_START fails 0
+   1 PY_START fails 0
+   3 LINE fails 1
+   1 LINE fails 1
+   3 LINE fails 2
+   1 LINE fails 2
+   3 LINE fails 4
+   1 LINE fails 4
+   3 LINE fails 8
+   1 LINE fails 8
+   3 PY_START fails 0
+   3 LINE fails 1
+   3 LINE fails 2
+   3 LINE fails 4
+   3 LINE fails 8
+   3 PY_START fails 0
+   3 LINE fails 1
+   3 LINE fails 2
+   3 LINE fails 3
+   1 LINE fails 3
+   3 LINE fails 5
+   1 LINE fails 5
+   3 LINE fails 6
+   1 LINE fails 6
+   3 LINE fails 8
+   1 LINE fails 8
+   3 LINE fails 1
+   3 LINE fails 2
+   3 LINE fails 3
+   3 LINE fails 5
+   3 LINE fails 6
+   3 LINE fails 8
+-- more events 11
+   1 PY_START fails 0
+   1 LINE fails 1
+   1 LINE fails 2
+   1 LINE fails 4
+   1 LINE fails 8
+   1 LINE fails 3
+   1 LINE fails 5
+   1 LINE fails 6
+   1 LINE fails 8
+   4 PY_RETURN fails 62 2
+   4 PY_RETURN fails 36 1
+-- exceptions 5
+   1 PY_START fails 0
+   1 RAISE fails 28 KeyError
+   1 EXCEPTION_HANDLED fails 38 KeyError
+   1 RAISE fails 28 KeyError
+   1 EXCEPTION_HANDLED fails 38 KeyError
+-- restart from below 16
+   1 LINE again 1
+   1 LINE again 4
+   1 LINE again 2
+   1 LINE again 3
+   1 LINE again 5
+   1 LINE again 1
+   1 LINE again 4
+   1 LINE again 2
+   1 LINE again 3
+   1 LINE again 5
+   ---
+   1 LINE again 1
+   1 LINE again 4
+   1 LINE again 2
+   1 LINE again 3
+   1 LINE again 5
+-- begins below 7
+   1 LINE begins 3
+   1 LINE begins 5
+   1 LINE begins 6
+   1 PY_START begins 0
+   1 LINE begins 1
+   1 LINE begins 4
+   1 LINE begins 2
+-- ends below 4
+   1 PY_START ends 0
+   1 LINE ends 1
+   1 LINE ends 4
+   1 LINE ends 2
+-- events asked for by the callback 23
+   1 PY_START branches 0
+   1 LINE branches 1
+   1 LINE branches 2
+   1 BRANCH branches 28 32
+   1 LINE branches 3
+   1 BRANCH branches 48 86
+   1 LINE branches 5
+   1 BRANCH branches 94 96
+   1 LINE branches 2
+   1 LINE branches 7
+   1 BRANCH branches 146 170
+   1 LINE branches 9
+   called with 1
+   called with 1
+   1 LINE branches 4
+   called with 3
+   called with 3
+   1 LINE branches 6
+   1 LINE branches 8
+   1 LINE branches 7
+   1 BRANCH branches 166 170
+   called with 8
+   called with 8
+-- callers 20
+   1 LINE outer 1
+   1 LINE one 0
+   1 LINE outer 2
+   1 LINE outer 3
+   1 LINE fails 1
+   1 LINE fails 2
+   1 LINE fails 4
+   1 LINE fails 8
+   1 LINE fails 3
+   1 LINE fails 5
+   1 LINE fails 6
+   1 LINE fails 8
+   3 PY_START one 0
+   3 LINE one 0
+   3 PY_START one 0
+   3 LINE one 0
+   3 PY_START one 0
+   3 LINE one 0
+   3 PY_START one 0
+   3 LINE one 0
+-- threads 19
+   1 LINE fails 1
+   1 LINE fails 2
+   1 LINE fails 4
+   1 LINE fails 8
+   1 LINE waits 1
+   1 LINE waits 2
+   1 LINE waits 3
+   1 LINE waits 4
+   1 LINE waits 1
+   1 LINE waits 4
+   1 LINE fails 1
+   1 LINE fails 2
+   1 LINE fails 4
+   1 LINE fails 8
+   1 LINE waits 1
+   1 LINE waits 2
+   1 LINE waits 3
+   1 PY_START fails 0
+   1 LINE waits 5
+-- callbacks of native functions 25
+   1 LINE through 1
+   1 LINE through 2
+   1 LINE through 3
+   1 LINE through 4
+   1 LINE <lambda> 0
+   1 LINE fails 1
+   1 LINE fails 2
+   1 LINE fails 4
+   1 LINE fails 8
+   1 LINE fails 3
+   1 LINE fails 5
+   1 LINE fails 6
+   1 LINE fails 8
+   1 LINE through 5
+   1 LINE through 6
+   1 LINE through 2
+   1 LINE through 10
+   called with 1
+   called with 2
+   called with 2
+   1 LINE through 7
+   1 LINE through 8
+   1 LINE through 9
+   called with 3
+   called with 3

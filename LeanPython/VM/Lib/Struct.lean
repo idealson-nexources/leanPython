@@ -406,7 +406,7 @@ def initArray : BaseIO Unit := do
       let (p, q, r) ← sliceNums p q r
       let b ← x.bytes
       let (st, step, k) ← sliceSpan p q r (b.size / n)
-      mkArr arrayT x.tc ((Array.range k).foldl (fun (o : ByteArray) (i : Nat) => b.copySlice ((st + step * (i : Int)).toNat * n) o o.size n) .empty)
+      mkArr arrayT x.tc ((Array.range k).foldl (fun (o : ByteArray) (i : Nat) => b.copySlice ((st + step * (i : Int)).toNat * n) o o.size n (exact := false)) .empty)
     | k =>
       let some i ← index? k | typeError "array indices must be integers"
       let b ← x.bytes
@@ -419,7 +419,7 @@ def initArray : BaseIO Unit := do
     if step == 1 then return ← cut x st.toNat (st.toNat + k)
     let b ← x.bytes
     let gone (i : Nat) : Bool := let d := (i : Int) - st; k > 0 && d % step == 0 && 0 ≤ d / step && d / step < k
-    (x.data.ref ByteArray).set ((Array.range len).foldl (fun (o : ByteArray) (i : Nat) => if gone i then o else b.copySlice (i * n) o o.size n) .empty)
+    (x.data.ref ByteArray).set ((Array.range len).foldl (fun (o : ByteArray) (i : Nat) => if gone i then o else b.copySlice (i * n) o o.size n (exact := false)) .empty)
   regS arrayT "__setitem__" "key, value, /" fun v a => do
     let x ← arr v
     let n := arrSize x.tc

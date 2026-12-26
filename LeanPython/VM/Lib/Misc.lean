@@ -21,12 +21,13 @@ initialize do
   regNew t "" fun c _ => mkInst c ({} : Q)
   let q (v : Value) : M (Cell Q) := payload Q v
   let put (v x : Value) : M Value := do
-    (← q v).modify fun s => { s with items := s.items.push x }
-    wakeLocks
+    let c ← q v
+    c.modify fun s => { s with items := s.items.push x }
+    wakeLock c.ref.addr
     return .none
   let get (v : Value) (ns : Option Nat) : M Value := do
     let c ← q v
-    if !(← lockWait (do let s ← c.get; return s.head < s.items.size) ns) then throw (← call emptyT #[])
+    if !(← lockWait c.ref.addr (do let s ← c.get; return s.head < s.items.size) ns) then throw (← call emptyT #[])
     let s ← c.modifyGet fun s => (s, default)
     let x := s.items[s.head]!
     let s := { s with items := s.items.set! s.head .none, head := s.head + 1 }

@@ -177,18 +177,20 @@ def yieldTurn : BaseIO Unit := do
   tookTurn me
   resume me
 
-/-- Wait until some lock is released, or `ns` nanoseconds. -/
-def waitLock (ns : Option Nat) : BaseIO Unit := do
+/-- Wait until the lock `key` is released (the address of its state), or `ns` nanoseconds. -/
+def waitLock (key : USize) (ns : Option Nat) : BaseIO Unit := do
   let me ← ident
   suspend me
   holder.set 0
+  discard <| gilOp 13 key
   discard <| gilOp 4 (match ns with | none => 0 - 1 | some n => (min n 0x7fffffffffffffff).toUSize)
   tookTurn me
   resume me
-def wakeLocks : BaseIO Unit := discard <| gilOp 5
+/-- One of the threads that wait for this lock may go on. -/
+def wakeLock (key : USize) : BaseIO Unit := discard <| gilOp 5 key
 
 /-- Repeat `try_` until it succeeds; `ns` limits the wait. False on time-out. -/
-partial def lockWait (try_ : BaseIO Bool) (ns : Option Nat) : M Bool := do
+partial def lockWait (key : USize) (try_ : BaseIO Bool) (ns : Option Nat) : M Bool := do
   if ← try_ then return true
   if ns == some 0 then return false
   let stop ← ns.mapM fun n => return (← IO.monoNanosNow) + n
@@ -201,8 +203,10 @@ partial def lockWait (try_ : BaseIO Bool) (ns : Option Nat) : M Bool := do
         pure (some (t - now))
     -- the main thread looks at signals now and then
     let slice := if ← inMain.get then some (min (left.getD 50000000) 50000000) else left
-    if !(← threaded.get) && (slice.isNone) then waitLock (some 50000000) else waitLock slice
-    if ← inMain.get then (← signalHook.get)
+    if !(← threaded.get) && (slice.isNone) then waitLock key (some 50000000) else waitLock key slice
+    if ← inMain.get then
+      -- a release that woke this thread, which gives up, is for the next one
+      try (← signalHook.get) catch e => wakeLock key; throw e
     if ← try_ then return true
   return false
 
@@ -246,7 +250,7 @@ def lockRelease (v : Value) : M Unit := do
   let c ← payload Bool v
   if !(← c.get) then threadError "release unlocked lock"
   c.set false
-  wakeLocks
+  wakeLock c.ref.addr
 /-- What waits for the end of a thread in an interpreter goes on. -/
 def dropSentinel (l : Value) : BaseIO Unit := do
   if l matches .none then return
@@ -462,13 +466,18 @@ def initThread : BaseIO Unit := do
     let mut out := #[(← ident, f, ← curExc.get)]
     for (i, s) in ← states.get do if let some f := s.frame then out := out.push (i, f, s.exc)
     return out
+  framesHere.set do
+    let here := (← curInterp.get).id
+    let mut out := (← curFrame.get).toArray
+    for (_, s) in ← states.get do if s.interp == here then if let some f := s.frame then out := out.push f
+    return out
   -- plain locks
   let t := lockT
   regStatic t "__new__" fun _ _ => typeError "cannot create '_thread.lock' instances"
   let acq (v : Value) (a : Array Value) : M Value := do
     let ns ← acquireArgs a
     let c ← payload Bool v
-    return .bool (← lockWait (c.modifyGet fun b => (!b, true)) ns)
+    return .bool (← lockWait c.ref.addr (c.modifyGet fun b => (!b, true)) ns)
   for n in ["acquire", "acquire_lock"] do regS t n "blocking=, timeout=" acq
   for n in ["release", "release_lock"] do regS t n "" fun v _ => do lockRelease v; return .none
   for n in ["locked", "locked_lock"] do regS t n "" fun v _ => do return .bool (← (← payload Bool v).get)
@@ -491,13 +500,13 @@ def initThread : BaseIO Unit := do
     if s.count == 0 then
       c.set { owner := me, count := 1 }
       return .bool true
-    return .bool (← lockWait (c.modifyGet fun s => if s.count == 0 then (true, { owner := me, count := 1 }) else (false, s)) ns)
+    return .bool (← lockWait c.ref.addr (c.modifyGet fun s => if s.count == 0 then (true, { owner := me, count := 1 }) else (false, s)) ns)
   let rel (v : Value) : M Unit := do
     let c ← payload RL v
     let s ← c.get
     if s.count == 0 || s.owner != (← ident) then threadError "cannot release un-acquired lock"
     c.set (if s.count == 1 then {} else { s with count := s.count - 1 })
-    if s.count == 1 then wakeLocks
+    if s.count == 1 then wakeLock c.ref.addr
   regS t "acquire" "blocking=, timeout=" acq
   regS t "__enter__" "" fun v _ => acq v #[.unbound, .unbound]
   regS t "release" "" fun v _ => do rel v; return .none
@@ -508,14 +517,14 @@ def initThread : BaseIO Unit := do
     let .tuple #[n, o] := a[0]!.prim | typeError "_acquire_restore() argument 1 must be 2-item tuple"
     let c ← payload RL v
     let (n, o) := (← index n, ← index o)
-    discard <| lockWait (c.modifyGet fun s => if s.count == 0 then (true, { owner := o.toNat, count := n.toNat }) else (false, s)) none
+    discard <| lockWait c.ref.addr (c.modifyGet fun s => if s.count == 0 then (true, { owner := o.toNat, count := n.toNat }) else (false, s)) none
     return .none
   regS t "_release_save" "" fun v _ => do
     let c ← payload RL v
     let s ← c.get
     if s.count == 0 then threadError "cannot release un-acquired lock"
     c.set {}
-    wakeLocks
+    wakeLock c.ref.addr
     return .tuple #[.int s.count, .int s.owner]
   regS t "_at_fork_reinit" "" fun v _ => do (← payload RL v).set {}; return .none
   regS t "__repr__" "" fun v _ => do
