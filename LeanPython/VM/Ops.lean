@@ -126,7 +126,8 @@ def toFloat? (v : Value) : Option Float :=
   | .bool b => some (if b then 1 else 0)
   | _ => none
 partial def toFloat (v : @& Value) : M Float := do
-  match toFloat? v with
+  -- what a subclass of `float` holds is taken as it is, one of `int` is asked
+  match if v matches .obj _ _ (.int _) then none else toFloat? v with
   | some f => if f.isInf && (v.prim matches .int _) then raise "OverflowError" "int too large to convert to float" else return f
   | none => match ← special v "__float__" with
     | some f =>
@@ -1944,7 +1945,7 @@ def liftE {α : Type} (x : Except String α) : M α :=
 /-- The numbers of the locale: read by `_locale`, which `setlocale` stands in. -/
 initialize numLocale : Cell (M NumLocale) ← mkCell (pure {})
 
-def formatV (v : @& Value) (spec : String) : M String := do
+def formatV (v : @& Value) (spec : String) (name : Option String := none) : M String := do
   if v matches .obj .. | .cls _ then
     if let some f ← special v "__format__" then
       let v' ← oneMore v
@@ -1954,7 +1955,7 @@ def formatV (v : @& Value) (spec : String) : M String := do
       | .str s => return s
       | r => typeError s!"__format__ must return a str, not {← typeName r}"
   if spec.isEmpty then return ← strV v
-  let tn ← typeName v
+  let tn ← match name with | some n => pure n | none => typeName v
   let get (d : Char) : M Spec := do
     let sp ← liftE (parseSpec spec tn d)
     sizeOk sp.width
@@ -2209,7 +2210,9 @@ def setitem (o : @& Value) (i v : Value) : M Unit := do
   | .list r => match i with
     | .slice x y z =>
       let (x, y, z) ← sliceNums x y z
-      let xs ← fastOr v (return "must assign iterable to extended slice")
+      -- a list put into itself is copied, not asked
+      let own := match v with | .obj _ _ (.list q) => q.addr == r.addr | _ => false
+      let xs ← if own then rdList r else fastOr v (return "must assign iterable to extended slice")
       let (s, st, n) ← sliceSpan x y z (← rdList r).size
       if n == 0 && xs.isEmpty then return
       if st != 1 then spanFits xs.size n
@@ -2431,7 +2434,8 @@ private def bound (f : Value) (c x : @& Value) : M Bool := do truthy (← call f
 
 partial def isSubclass (a c : Value) : M Bool := do
   match c with
-  | .tuple cs => cs.anyM fun c => if c matches .tuple _ then recurse " in __subclasscheck__" (isSubclass a c) else isSubclass a c
+  | .tuple cs => cs.anyM fun c => if c.prim matches .tuple _ then recurse " in __subclasscheck__" (isSubclass a c) else isSubclass a c
+  | .obj _ _ (.tuple cs) => isSubclass a (.tuple cs)
   | _ =>
     match ← special c "__subclasscheck__" with
     | some f => bound f c a
@@ -2451,7 +2455,8 @@ def instByClass (v c : Value) : M Bool := do
 partial def isInstance (v c : Value) : M Bool := do
   match c with
   -- a tuple of classes, the usual case, costs no count
-  | .tuple cs => cs.anyM fun c => if c matches .tuple _ then recurse " in __instancecheck__" (isInstance v c) else isInstance v c
+  | .tuple cs => cs.anyM fun c => if c.prim matches .tuple _ then recurse " in __instancecheck__" (isInstance v c) else isInstance v c
+  | .obj _ _ (.tuple cs) => isInstance v (.tuple cs)
   | .cls r =>
     if isCls (typeOf v) c then return true
     if (← rdCls r).mcls matches .unbound then

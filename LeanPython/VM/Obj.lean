@@ -1349,10 +1349,10 @@ def dictPerInterp (u : U) : BaseIO Unit :=
 -- Weak references and finalization
 -- ============================================================
 
-initialize nextKey : Cell USize ← mkCell 1
-/-- A new key, with the running interpreter in it. -/
+initialize nextKey : Cell USize ← mkCell 2
+/-- A new key, even, with the running interpreter in it. -/
 def newKey : BaseIO USize := do
-  let k ← nextKey.modifyGet fun k => (k, k + 1)
+  let k ← nextKey.modifyGet fun k => (k, k + 2)
   return k ||| (← place.get)
 
 -- writes: a guard leads to no cell
@@ -1362,19 +1362,37 @@ private opaque guardMethodPrim (m : @& Value) (g : Option Guard) : BaseIO Unit
 and a guard leads to no cell, so nothing changes for the collector. -/
 @[noinline] private def guardMethod (m : @& Value) (g : Guard) : BaseIO Unit := guardMethodPrim m (some g)
 
+/-- Does anything but the object `v` hold the dict that it began with? What calls `__del__` holds it too, for the object. Ask before taking `v`
+apart, which counts as one more. -/
+@[noinline] def dictShared (v : @& Value) : BaseIO Bool := do
+  let .obj _ d p := v | return true
+  let c := (elemRefs #[d] 0).toUInt32.toInt32.toInt
+  return c ≤ 0 || c > (if p matches .owned .. then 3 else 2)
 /-- Key of a memory view, whose state is defined later. -/
 initialize viewKeyHook : Cell (Value → BaseIO Guard → M USize) ← mkCell fun _ _ => pure 0
 
 
 /-- Guard of an object, created on first use; `any` is for objects that Python code cannot refer to weakly. -/
 def guardKey (v : Value) (any := false) : M USize := do
+  let shared ← dictShared v
   let fresh : BaseIO Guard := do mkGuard (← newKey)
   let use (old : Option Guard) (put : Guard → BaseIO Unit) : BaseIO USize := do
     match old with
     | some g => return g.key
     | none => let g ← fresh; put g; return g.key
   match v with
-  | .obj (.cls c) d _ => if any || (← rdCls c).hasWeak then use (← rdDict d).guard fun g => modDict d ({ · with guard := some g }) else bad
+  | .obj (.cls c) d _ =>
+    if any || (← rdCls c).hasWeak then
+      let x ← rdDict d
+      if let some g := x.guard then return g.key
+      -- odd if a program may have its dict already. Later ones are apart (`instDict`), and counting would not tell: a weak reference that is asked
+      -- gives a value of its own for the same object
+      let k ← newKey
+      let k := if shared then k ||| 1 else k
+      let g ← mkGuard k
+      modDict d ({ · with guard := some g })
+      return k
+    else bad
   | .module d => use (← rdDict d).guard fun g => modDict d ({ · with guard := some g })
   | .cls r => use (← rdCls r).guard fun g => modCls r ({ · with guard := some g })
   | .func r => use (← rdFunc r).guard fun g => (r.ref FuncData).modify ({ · with guard := some g })
@@ -1946,6 +1964,8 @@ partial def runPending : BaseIO Unit := do
     finalizeAgain v (.tuple #[v]) (← legacyEnd.get)
   let mut cbs := #[]
   for k in keys do cbs ← loosen k cbs
+  -- an object that is gone may have held those that are to be finalized, not the contrary: its callbacks come first
+  tell cbs
   -- a class of `lateClasses` frees what the other finalizers may still use
   let mut objs := objs
   if objs.size > 1 then
@@ -1970,7 +1990,6 @@ partial def runPending : BaseIO Unit := do
     -- brought back by its `tp_del`: `__del__` ran already
     | .tuple #[v] => legacyDel v
     | v => protect ((← closeHook.get) v) "Exception ignored in: " v
-  tell cbs
   curPos.set savedPos
   tbDone.set savedDone
   runPending

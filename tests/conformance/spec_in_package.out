@@ -1,0 +1,31 @@
+import q.s.m
+q q q True q True
+q.s q.s q.s True q.s True
+q.s.m q.s.m q.s True q.s True
+ 
+from q.s.m import os as x
+q q q True q True
+q.s q.s q.s True q.s True
+q.s.m q.s.m q.s True q.s True
+ ImportError: cannot import name 'os' from 'q.s.m' (D/q/s/m.py)
+import q
+import q.s.m
+q q q True q True
+q.s q.s q.s True q.s True
+q.s.m q.s.m q.s True q.s True
+ 
+import q.t, q.u
+q q q True q True
+q.t q.t q True q True
+True
+ 
+from q import t, s
+q q q True q True
+q.t q.t q True q True
+q.s q.s q.s True q.s True
+ 
+import importlib; importlib.import_module('q.s.m')
+q q q True q True
+q.s q.s q.s True q.s True
+q.s.m q.s.m q.s True q.s True
+ 

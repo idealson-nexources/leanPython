@@ -336,7 +336,7 @@ partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String 
         if ty == 'b' then bad ty (i - 1)
         body := cut (← strV v)
       else
-        let viaB ← if v matches .bytes _ | .bytearray _ then pure none else special v "__bytes__"
+        let viaB ← if v.prim matches .bytes _ | .bytearray _ then pure none else special v "__bytes__"
         match viaB with
         | some g =>
           let r ← call g #[v]
@@ -367,7 +367,8 @@ partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String 
     | 'd' | 'i' | 'u' | 'x' | 'X' | 'o' =>
       let hex := ty == 'x' || ty == 'X' || ty == 'o'
       let wrong {α : Type} : M α := do typeError s!"%{if bytesMode && ty == 'i' then 'd' else ty} format: {if hex then "an integer" else "a real number"} is required, not {← typeName v}"
-      let n ← match v.prim with
+      -- a subclass of `float` is asked by its `__int__`
+      let n ← match if v matches .obj _ _ (.float _) then .unbound else v.prim with
         | .int n => pure n
         | .bool b => pure (if b then 1 else 0)
         | .float x => if hex then wrong else floatToInt x
@@ -516,6 +517,10 @@ def fmtSplit (s : String) : M (Value × Array (Bool × Value) × Option Value) :
     else valueError "Only '.' or '[' may follow ']' in format field specifier"
   let e ← try rest; pure none catch e => pure (some e)
   return (first, ← r.get, e)
+
+/-- What `v.format()` and `v % x` give for the text `s` of `v`: without anything to replace, CPython gives back the object, even of a subclass. -/
+def asGiven (v : Value) (s r : String) (percent := false) : Value :=
+  if v matches .obj .. then (if s.isEmpty || s.any (fun c => if percent then c == '%' else c == '{' || c == '}') then .str r else v) else .str r
 
 /-- `str.format`; without `args`, `str.format_map`. -/
 partial def strFormat (fmt : String) (args : Option (Array Value)) (get : String → M Value) : M String := do
@@ -734,11 +739,14 @@ def initStr : BaseIO Unit := do
     mkDict d
   reg strT "format" fun a kw => do
     let own ← if ← anyOwn.get then some <$> dictOfKw kw else pure none
-    return .str (← strFormat (← selfS (a.map Value.prim)) (some (a.extract 1 a.size)) fun n => do match ← (match own with | some d => d.ask n | none => return kw.find n : M (Option Value)) with
+    let s ← selfS (a.map Value.prim)
+    let r ← strFormat s (some (a.extract 1 a.size)) fun n => do match ← (match own with | some d => d.ask n | none => return kw.find n : M (Option Value)) with
       | some v => return v
-      | none => keyError (.str n))
+      | none => keyError (.str n)
+    return asGiven a[0]! s r
   regN strT "format_map" 1 1 fun a => do
-    return .str (← strFormat (← selfS a) none fun n => getitem a[1]! (.str n))
+    let s ← selfS a
+    return asGiven a[0]! s (← strFormat s none fun n => getitem a[1]! (.str n))
 
 -- ============================================================
 -- bytes / bytearray methods

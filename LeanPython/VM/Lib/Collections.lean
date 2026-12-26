@@ -378,7 +378,7 @@ def initDicts : BaseIO Unit := do
           forEach o fun p => do
             let n ← i.get
             i.set (n + 1)
-            let xs ← match ← iterOpt p with | some it => toArr it | none => typeError s!"cannot convert dictionary update sequence element #{n} to a sequence"
+            let xs ← toArr (← getIter p)
             if xs.size != 2 then valueError s!"{if xs.size > 2 then "too many values to unpack (expected 2)" else s!"need more than {xs.size} value{pl xs.size} to unpack"}"
             setitem v xs[0]! xs[1]!
             return true

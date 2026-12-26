@@ -433,12 +433,6 @@ partial def remro (r : U) (old : Cell (Array (U × Array Value))) : M Unit := do
   modCls r ({ · with hasGetattribute := ga, hasSetattr := sa, hasDel := de, ownEq := eq })
   for s in ← subclassesOf r do if let .cls sr := s then remro sr old
 
-/-- Does anything but the object `v` hold the dict that it began with? What calls `__del__` holds it too, for the object. Ask before taking `v`
-apart, which counts as one more. -/
-@[noinline] def dictShared (v : @& Value) : BaseIO Bool := do
-  let .obj _ d p := v | return true
-  let c := (elemRefs #[d] 0).toUInt32.toInt32.toInt
-  return c ≤ 0 || c > (if p matches .owned .. then 3 else 2)
 /-- The instance of a subclass of `dict` that was given to an object as its `__dict__`; `x` is what the object began with. -/
 def wholeDict (x : Dict) : Option Value := do
   let new ← x.fwd
@@ -459,21 +453,24 @@ def giveDict (d new : @& U) (held : Bool) (whole : Value) (n : Nat) : BaseIO Uni
 @[extern c inline "((uint8_t)(!(((lean_object*)#1)->m_other & 129)))"] private opaque notInCPrim (d : @& U) : BaseIO Bool
 /-- Gives the attributes of an instance a cell of their own, and returns it; see `takeBack`. -/
 @[noinline] private def dictApart (v : @& Value) : BaseIO (Option U) := do
-  if ← dictShared v then return none
+  let shared ← dictShared v
   let .obj _ d _ := v | return none
   if !(← notInCPrim d) then return none
   let x ← rdDict d
+  if match x.guard with | some g => g.key &&& 1 != 0 | none => true then if shared then return none
   let new ← mkU { x with slots := #[], guard := none, fwd := none }
   modDict d fun old => { Dict.empty with live := 1, slots := old.slots, guard := old.guard, fwd := some new }
   return some new
 /-- `__dict__` of an object. -/
 def instDict (v : Value) : M Value := do
   if let .cls r := v then return .mproxy (.dict (← rdCls r).ns)
-  if let .obj (.cls c) d _ := v then
+  if let .obj (.cls c) d p := v then
     let x ← rdDict d
     -- not `dictOf?`: it would take the attributes back
     if let some f := x.fwd then return (wholeDict x).getD (.dict f)
-    if x.guard.isSome then if (← rdCls c).hasDict then if let some new ← dictApart v then return .dict new
+    let cd ← rdCls c
+    -- without its owner, an object whose class has a finalizer is being finalized: a dict that is kept then outlives it
+    if x.guard.isSome || (cd.hasDel && !(p matches .owned ..)) then if cd.hasDict then if let some new ← dictApart v then return .dict new
   let some d ← dictOf? v | noAttr v "__dict__"
   let w ← match v with
     | .obj _ own _ => pure (wholeDict (← rdDict own))
