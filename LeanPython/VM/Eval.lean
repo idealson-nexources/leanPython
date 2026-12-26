@@ -4345,12 +4345,14 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
     match Syn.Parse.run x toks (min room Syn.Parse.most) with
     | .error e =>
       if e.msg == Syn.Parse.tooDeep.msg then
-        if (Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete room true).msg.isEmpty then return Syn.Parse.run x toks room
+        if (Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete room true).1.msg.isEmpty then return Syn.Parse.run x toks room
       return .error e
     | r => return r
   let fail {α : Type} (start : String) : M α := do
-    let e := Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete (← stackRoom 1000)
-    if e.msg != "incomplete input" then warnAll
+    let (e, strs) := Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete (← stackRoom 1000) (src := src)
+    if e.msg != "incomplete input" then
+      let within (w q : Syn.Sp) : Bool := (q.l < w.l || (q.l == w.l && q.c ≤ w.c)) && (w.l < q.el || (w.l == q.el && w.c ≤ q.ec))
+      for w in warns do if !w.ofParser || strs.any (within w.p) then warnSyn w.msg w.p src file
     syntaxError e src file (mode == .exec)
   let keep (types : Array ((Nat × Nat) × String)) : BaseIO Unit := do
     let place (t : Syn.Tok) : Bool := match t.1 with
@@ -4422,8 +4424,16 @@ where
       syntaxError ⟨m, { p with ec := min p.ec (max most p.c) }, 0⟩ src file (exec := exec)
 
 def compileAst (body : List Syn.Stmt ⊕ Syn.Expr) (src : String) (o : Compile.Options) : M Code := do
-  match ← (Compile.program body o).toBaseIO with
+  let told ← mkCell #[]
+  let warnAll (warns : Array (String × Syn.Sp)) : M Unit := do
+    for (m, p) in warns do
+      setMine warned (some ())
+      try (← warnAtHook.get) "SyntaxWarning" m o.file p.l
+      catch e => if ← isExc e "SyntaxWarning" then syntaxError ⟨m, p, 0⟩ src o.file (hasText := false) else throw e
+  match ← (Compile.program body { o with told := some told }).toBaseIO with
   | .error e =>
+    -- of what comes before the error
+    warnAll (← told.get)
     -- the text comes from the file, when there is one
     let text : M (Option String) := do
       let .ok b ← (IO.FS.readBinFile o.file).toBaseIO | return none
@@ -4432,10 +4442,7 @@ def compileAst (body : List Syn.Stmt ⊕ Syn.Expr) (src : String) (o : Compile.O
     | some t => syntaxError e t o.file true (raw := true)
     | none => syntaxError e src o.file (hasText := false)
   | .ok (c, warns) =>
-    for (m, p) in warns do
-      setMine warned (some ())
-      try (← warnAtHook.get) "SyntaxWarning" m o.file p.l
-      catch e => if ← isExc e "SyntaxWarning" then syntaxError ⟨m, p, 0⟩ src o.file (hasText := false) else throw e
+    warnAll warns
     return c
 
 def originOf (src : String) (mode : SrcMode) (o : Compile.Options) : BaseIO Origin :=

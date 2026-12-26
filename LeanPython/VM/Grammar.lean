@@ -168,6 +168,10 @@ structure St where
   fill : Nat := 0
   depth : Nat := 0
   inv : Bool := false
+  /-- The last f-string that the rules went into: the number of its token, plus one. -/
+  into : Nat := 0
+  /-- The strings that were taken by rules that tell of their escapes: not those of the second pass, except under `expression_without_invalid`. -/
+  strs : List Sp := []
   /-- How deep CPython's parser would be, at most, if it ran again the rule that is running: what it keeps (`kept`) is not run twice. -/
   again : Nat := 0
   /-- For each rule and place: what was found, and how many functions run at once when CPython asks again. -/
@@ -324,6 +328,9 @@ partial def item (i : It) : R (Option Node) := do
   let hit (k : String) : R (Option Node) := do
     modify fun s => { s with mark := m + 1 }
     return some (.mk k m (m + 1) #[])
+  -- (`warn_invalid_escape_sequence`)
+  let told : R Unit := do
+    if !(← get).inv then if let some (_, p) := (← read).toks[m]? then modify fun s => { s with strs := p :: s.strs }
   match i with
   | .op s => match (← cur).1 with
     | .op t => if s == t then hit "" else return none
@@ -336,8 +343,8 @@ partial def item (i : It) : R (Option Node) := do
     let t := (← cur).1
     match s, t with
     | "NAME", .name _ => hit "Name"
-    | "NUMBER", .num _ | "STRING", .str .. | "STRING", .bytes _ => hit "Constant"
-    | "FSTRING_START", .fstr ps => fcheck ps (← get).depth; hit "JoinedStr"
+    | "NUMBER", .num _ | "STRING", .str .. | "STRING", .bytes _ => told; hit "Constant"
+    | "FSTRING_START", .fstr ps => modify ({ · with into := m + 1 }); fcheck ps (← get).depth; told; hit "JoinedStr"
     | "TYPE_COMMENT", .tc _ | "NEWLINE", .newline | "INDENT", .indent | "DEDENT", .dedent | "ENDMARKER", .eof => hit ""
     | "SOFT_KEYWORD", .name n => if n == "match" || n == "case" || n == "_" || n == "type" then hit "" else return none
     | _, _ => return none
@@ -468,7 +475,10 @@ partial def fcheck (ps : Array FPart) (d : Nat) : R Unit := do
         | none =>
           modify ({ · with mark := 0 })
           item (.rule (env.rules.index["star_expressions"]?.getD 0))
-      match (run.run { env with toks, levels := toks.map fun _ => 1 }).run { inv := lv, depth := d + 4, again := d + 4 } with
+      let res := (run.run { env with toks, levels := toks.map fun _ => 1 }).run { inv := lv, depth := d + 4, again := d + 4 }
+      let strs := match res with | .ok _ s | .error _ s => s.strs
+      modify fun s => { s with strs := strs ++ s.strs }
+      match res with
       | .error (.err e) _ => throw (.err { e with at_ := max 1 (max e.at_ e.p.el) })
       | .error e _ => throw e
       | .ok r s =>
@@ -504,11 +514,26 @@ def levelsOf (toks : Array Tok) : Array Nat := Id.run do
 def fits : Err := ⟨"", {}, 0⟩
 /-- The error CPython reports for tokens that do not form a `start` (`file`, `eval`, `interactive`, `func_type`). `room`: how deep the stack allows
 the rules to call each other. -/
-def explain (r : Rules) (toks : Array Tok) (start : String) (incomplete : Bool) (room : Nat := most) (deep := false) : Err := Id.run do
-  let fin (e : Err) (s : St) : Err := if e.at_ != 0 then e else { e with at_ := ((toks[s.fill - 1]?).getD (.eof, {})).2.el }
+def explain (r : Rules) (toks : Array Tok) (start : String) (incomplete : Bool) (room : Nat := most) (deep := false) (src : String := "") : Err × List Sp := Id.run do
+  -- of an f-string that the rules did not go into, only the prefix and the quotes are a token
+  let opened (p : Sp) : Sp :=
+    let l := (((src.splitOn "\n")[p.l - 1]?.getD "").toUTF8.toList.drop p.c).map (Char.ofUInt8 ·)
+    let k := (l.takeWhile (·.isAlpha)).length
+    let q := l.drop k
+    ⟨p.l, p.c, p.l, p.c + k + (match q with | a :: b :: c :: _ => if a == b && b == c then 3 else 1 | _ => 1)⟩
+  let reached (s : St) : Nat :=
+    let t := (toks[s.fill - 1]?).getD (.eof, {})
+    if t.1 matches .fstr _ && s.into < s.fill then t.2.l else t.2.el
+  let fin (e : Err) (s : St) : Err := if e.at_ != 0 then e else
+    let p := if (e.msg.startsWith "expected" || e.msg.startsWith "IndentationError: expected") && toks.any (fun t => t.1 matches .fstr _ && t.2 == e.p) then opened e.p else e.p
+    { e with p, at_ := reached s }
   let env : Env := { rules := r, toks, levels := levelsOf toks, second := false }
   let go : R (Option Node) := item (.rule (r.index[start]?.getD 0))
-  let tail : Option Err := match toks.back? with | some (.bad e, _) => some e | _ => none
+  -- (`_PyPegen_tokenize_full_source_to_check_for_errors`: an error of the tokenizer inside an f-string does not take the place of another)
+  let inFstr := (toks[toks.size - 2]?).any fun (t, _) => match t with
+    | .fstr ps => (ps.back?).any fun | .bad _ => true | _ => false
+    | _ => false
+  let tail : Option Err := match toks.back? with | some (.bad e, _) => if inFstr then none else some e | _ => none
   let atEof (t : Tok) : Bool := t.1 matches .dedent | .eof
   let atEnd (s : St) := s.fill ≥ toks.size || (atEof ((toks[s.fill - 1]?).getD (.eof, {})) && (toks.extract s.fill toks.size).all atEof)
   -- errors later in the file take over
@@ -518,30 +543,40 @@ def explain (r : Rules) (toks : Array Tok) (start : String) (incomplete : Bool) 
   let mut lastT : Tok := (.eof, {})
   let mut s1 : St := {}
   let depth := most - room
-  match (go.run env).run { depth } with
+  let first := (go.run env).run { depth }
+  let strs := match first with | .ok _ s | .error _ s => s.strs
+  let mut s2 : St := {}
+  match first with
   | .error (.tokErr e) s =>
-    return if incomplete && (e.at_ == Lex.eofErr || isUnclosed e || e.msg.startsWith "unexpected EOF") then fin ⟨"incomplete input", e.p, 0⟩ s else e
+    return (if incomplete && (e.at_ == Lex.eofErr || isUnclosed e || e.msg.startsWith "unexpected EOF") then fin ⟨"incomplete input", e.p, 0⟩ s else e, strs)
   | .error (.err e) s =>
-    if incomplete && atEnd s then return fin ⟨"incomplete input", ((toks[s.fill - 1]?).getD (.eof, {})).2, 0⟩ s
-    return fin (late e e.p.l s) s
+    if incomplete && atEnd s then return (fin ⟨"incomplete input", ((toks[s.fill - 1]?).getD (.eof, {})).2, 0⟩ s, strs)
+    return (fin (late e e.p.l s) s, strs)
   | .error (.inner t) s => lastT := t; s1 := s
   | .ok r s =>
-    if deep && r.isSome then return fits
+    if deep && r.isSome then return (fits, strs)
     lastT := (toks[s.fill - 1]?).getD (.eof, {}); s1 := s
-  if incomplete && atEnd s1 then return fin ⟨"incomplete input", lastT.2, 0⟩ s1
-  match (go.run { env with second := true }).run { inv := true, depth } with
-  | .error (.tokErr e) _ => return e
-  | .error (.err e) s => return fin (late e ((toks[s.fill - 1]?).getD (.eof, {})).2.l s) s
-  | _ => pure ()
+  if incomplete && atEnd s1 then return (fin ⟨"incomplete input", lastT.2, 0⟩ s1, strs)
+  let again := (go.run { env with second := true }).run { inv := true, depth }
+  let strs := (match again with | .ok _ s | .error _ s => s.strs) ++ strs
+  match again with
+  | .error (.tokErr e) _ => return (e, strs)
+  | .error (.err e) s => return (fin (late e ((toks[s.fill - 1]?).getD (.eof, {})).2.l s) s, strs)
+  | .error _ s | .ok _ s => s2 := s
   match lastT.1 with
-  | .bad e => return e
-  | .indent => return ⟨"IndentationError: unexpected indent", lastT.2, 0⟩
-  | .dedent => return ⟨"IndentationError: unexpected unindent", lastT.2, 0⟩
+  | .bad e => return (e, strs)
+  | .indent => return (⟨"IndentationError: unexpected indent", lastT.2, 0⟩, strs)
+  | .dedent => return (⟨"IndentationError: unexpected unindent", lastT.2, 0⟩, strs)
   | _ =>
-    let e : Err := fin ⟨"invalid syntax", lastT.2, 0⟩ s1
-    return match tail with
-    | some b => if isQuiet b then e else if isUnclosed b then (if lastT.2.l > b.p.l then b else e) else b
-    | none => e
+    -- the text and the rest of the source are read from where the second pass came to
+    let e : Err := ⟨"invalid syntax", match lastT.1 with
+      | .fstr _ => opened lastT.2
+      | .eof => { lastT.2 with c := colZero, ec := colZero }
+      | _ => lastT.2, max (reached s1) (reached s2)⟩
+    let line := max lastT.2.l ((toks[s2.fill - 1]?).getD (.eof, {})).2.l
+    return (match tail with
+    | some b => if isQuiet b then e else if isUnclosed b then (if line > b.p.l then b else e) else b
+    | none => e, strs)
 
 end Gram
 end LeanPython.VM.Syn

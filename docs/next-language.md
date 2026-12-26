@@ -257,6 +257,9 @@ It is the first instruction of the line that may run code, or the call itself wh
 `sys.exit(4)` in a `sitecustomize` that runs for a new interpreter (`_xxsubinterpreters.create()`) ends the whole program in CPython, with status 4. Here `create` raises
 `RuntimeError: interpreter creation failed`, as for the other errors of `site`, but without a word about the exit. `Capi.interpStart` in `Interpreter/Core.lean` is the place.
 
+- **Syntax errors, not checked yet** (26 December 2026). Done: place, quoted line and warnings of errors near f-strings, `else` of a `try` before its handlers, warnings before an error of the compiler, `import __debug__`; of 78,000 broken programs, 4 differed before the last two edits (`@x` at the end of a source, column of a wrong `\\` between brackets), which were never built whole or run.
+  Left: build, run `tests/conformance/syntax_errors_mixed.py` (new, never run here in its final form), then every check of a lot; four forms with a quote inside the braces of an f-string: `f"{a!r:")`, `f'{a:{b}`, `f'''{a:x⏎b'''`, `f'{x' str(y), str(z), main='p.m:fn')`.
+
 ## 4. Limits of the design
 
 Correct one only if a program needs it.
@@ -326,7 +329,6 @@ What a statement of several lines makes is counted at its first line. `perf` wou
 - The parts of a cycle are emptied in another order, and a weak reference that a finalizer makes to one of them is dead once they are emptied: CPython may still give the object, half cleared (`test_gc`, `test_function_tp_clear`, a function without a name). To give it, every kind of object would need a state "emptied" that all its users expect.
 - `Unpickler.memo = {…}` keeps the values given; CPython 3.12 loses them, and may crash at the next `load`. Ours is right on purpose.
 
-- `contextvars.copy_context()` copies the variables, so that it takes a time that grows with their number (4,000 variables: 25 ms, 4 in CPython, whose tree shares its parts). A program has a few.
 - `decimal` with a precision of a billion digits (`MAX_PREC`; the last question of the FAQ of `library/decimal.rst`): the number is an integer of Lean, whose
   digits take several times the 500 MB of CPython's, and the process ends for lack of memory.
 - The names of a module in C stand in another order in its `vars` (`dir` sorts them): only `builtins` has CPython's, for the names proposed after a `NameError`.
