@@ -127,7 +127,9 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   the same address. The first correction (7656e1e) only looked at one field of it and was not enough.
   A third one always came with the right margin: a list tried whether its next array finds room from 4 MB on, when only 2 MB are sure (`listPush`): the program was ended.
   The last one ended it too: when half of what is kept aside was given back, all in heaps, the request that waited did not always find it; a part of the system's goes with them now.
-  A list of dicts with 190 limits: 13 bad ends in 7,600 with 7656e1e and `listPush`, none in 35,150 after. `tests/packages/limit.py` did not gain: 38 to 40 of 48 (without `psycopg2`) before and after.
+  A list of dicts with 190 limits: 13 bad ends in 7,600 with 7656e1e and `listPush`, none in 35,150 after. `tests/packages/limit.py` (48 cases, without `psycopg2`) lost a little: 40 of 48 three times
+  before, 37 to 39 seven times after. `pandas` 300000/20, which ended by a `MemoryError` outside of its `try`, now ends by `INTERNAL PANIC: out of memory` each time; the other cases change from run
+  to run. Why was not looked for.
 - `test_conformance.sh` takes `PYTHONUNBUFFERED` out of the environment, and `fork_warnings.out` was recorded again without it.
 
 ## Decisions that still hold
