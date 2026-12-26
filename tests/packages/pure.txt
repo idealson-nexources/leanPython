@@ -22,14 +22,14 @@ wtforms | wtforms==3.3.2 | pytest babel email-validator sqlalchemy | tests
 babel | babel==2.19.0 | pytest freezegun pytz tzdata setuptools jinja2 | tests
 mako | mako==1.4.3 | pytest babel lingua dogpile.cache beaker | test
 markdown-it-py | markdown-it-py==4.4.0 | pytest pytest-regressions linkify-it-py mdit-py-plugins | tests
-html5lib | html5lib==1.1 | pytest mock genshi lxml | html5lib/tests
+html5lib | html5lib==1.1 | pytest setuptools<81 mock genshi lxml | html5lib/tests
 tornado | tornado==6.6.2 | pytest pycares pycurl twisted | tornado/test:*_test.py
 pydash | pydash==8.1.0 | pytest mock invoke | tests | -o addopts= !tests/pytest_mypy_testing/*
 arrow | arrow==1.4.0 | pytest pytest-mock pytz simplejson dateparser | tests | -o addopts=
 pycparser | pycparser==3.12 | pytest | tests
 dnspython | dnspython==2.9.2 | pytest cryptography idna trio httpx h2 | tests
 paramiko | paramiko==5.1.0 | pytest pytest-relaxed mock invoke icecream | tests
-tqdm | tqdm==4.70.2 | pytest pytest-asyncio pytest-timeout rich | tests | -o asyncio_default_fixture_loop_scope=function
+tqdm | tqdm==4.70.2 | pytest pytest-asyncio pytest-timeout rich | tests:tests_*.py | -o asyncio_default_fixture_loop_scope=function
 typeguard | typeguard==4.7.0 | pytest mypy | tests
 asgiref | asgiref==3.14.0 | pytest pytest-asyncio | tests | -o asyncio_default_fixture_loop_scope=function
 httpcore | httpcore==1.0.9 | pytest pytest-httpbin pytest-trio trio h2 hpack trustme socksio anyio | tests

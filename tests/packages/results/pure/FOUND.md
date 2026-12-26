@@ -11,6 +11,10 @@ Compared test by test with CPython 3.12.16 (`tests/packages/pure.py`). Defects o
 | trees.py on black | 82c36f9 | `ast.parse('U""').body[0].value.kind` | None | 'u' | told to « langage » |
 | trees.py on black | 82c36f9 | first line of the code of a bound that is not on the line of its type parameter | the bound's | the parameter's | told to « langage » |
 | trees.py on black | 82c36f9 | `def a():` with `return 3`, then `await b`, then `yield 2` | 'return' with value in async generator | 'await' outside async function | told to « langage » |
+| tornado, util_test | 82c36f9 | a stream of stored blocks read by `zlib.decompressobj(31).decompress(x, 1)` until `unconsumed_tail` is empty | all the bytes | the last one is missing | told to the pilot |
+| markdown-it-py, test_cli | 82c36f9 | `TextIOWrapper`: `read()`, `seek(0)`, `reconfigure(encoding="utf-8")` | accepted | UnsupportedOperation | told to the pilot |
+
+Not a defect to correct: tornado asks for `gc.DEBUG_STATS` (NotImplementedError, on purpose).
 
 Speed: black compiled by mypyc (the wheel of PyPI) takes 15 times as long as with CPython, and 2.5 times as long as black in pure Python with LeanPython.
 
