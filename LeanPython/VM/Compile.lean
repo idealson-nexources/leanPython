@@ -627,7 +627,7 @@ partial def expr1 (e : Expr) : CM E := do
   | .boolOp op es p => do
     let several := (← getSt).ln != 0 && p.l != p.el
     let es ← es.mapM fun e => do let x ← cst e (← expr e); if several then { anyLine }; return x
-    let f := match op with | .and_ => E.and_ | .or_ => E.or_
+    let f := (match op with | .and_ => E.and_ | .or_ => E.or_) (pk p)
     match es.reverse with
     | [] => return default
     | l :: r => return r.foldl (fun acc x => f x acc) l

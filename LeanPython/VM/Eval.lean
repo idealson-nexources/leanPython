@@ -1081,11 +1081,31 @@ def enterCtx (m : @& Value) : M (Value × Value) := do
 def leaveCtx (m : @& Value) (ex : Value) : M Unit := do
   discard <| call ex #[m, .none, .none, .none]
 
-/-- `truthy` of the left side of `and` and `or`, whose copy stays on the stack. -/
-@[inline] def truthTwice (x : @& Value) : M Bool := do
+/-- `truthy`, whose errors are at `p`. -/
+@[inline] def truthyAt (p : Nat) (x : @& Value) : M Bool := do
   match x with
   | .bool b => return b
+  | .obj .. | .cls _ => setPos p; truthy x
+  | _ => truthy x
+
+/-- Where a value that is only read stands: nothing else has set the position. -/
+def readPos : E → Option Nat
+  | .loc _ _ p | .glob _ p | .name _ _ p => some p
+  | .line _ _ e => readPos e
+  | _ => none
+
+/-- `truthy` of the value `x` of a test `e`. -/
+@[noinline] def truthyOf (e : @& E) (x : @& Value) : M Bool := do
+  if let some p := readPos e then setPos p
+  truthy x
+
+/-- `truthy` of the left side of `and` and `or` (at `p`), whose copy stays on the stack. -/
+@[inline] def truthTwice (p : Nat) (x : @& Value) : M Bool := do
+  match x with
+  | .bool b => return b
+  | .cls _ => setPos p; truthy x
   | .obj .. =>
+    setPos p
     let x' ← oneMore x
     let r ← truthy x
     held x'
@@ -2019,13 +2039,16 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
       | .eq, .int x, .int y => return .ofBool (x == y)
       | _, _, _ => setPos p; compareOp op x y
     else evalRare fr e
-  | .and_ a b => do
+  | .and_ p a b => do
     let x ← eval fr a
-    if ← truthTwice x then eval fr b else return x
-  | .or_ a b => do
+    if ← truthTwice p x then eval fr b else return x
+  | .or_ p a b => do
     let x ← eval fr a
-    if ← truthTwice x then return x else eval fr b
-  | .un _ .not_ _ => return .ofBool (← evalCond fr e)
+    if ← truthTwice p x then return x else eval fr b
+  -- the value, then its truth: `not (a and b)` asks a false `a` twice, but not under `if`
+  | .un p .not_ a => do
+    let x ← quick evalB fr a
+    return .ofBool !(← truthyAt p x)
   | .ite c a b => do if ← evalCond fr c then eval fr a else eval fr b
   | .tuple es => return .tuple (← evalStar fr es)
   | _ => evalRare fr e
@@ -2121,9 +2144,14 @@ partial def evalCond (fr : @& Frame) (e : @& E) : M Bool := do
         truthy (← compareOp op x y)
     else truthy (← evalRare fr e)
   | .un _ .not_ a => return !(← evalCond fr a)
-  | .and_ a b => if ← evalCond fr a then evalCond fr b else return false
-  | .or_ a b => if ← evalCond fr a then return true else evalCond fr b
-  | _ => truthy (← quick evalB fr e)
+  | .and_ _ a b => if ← evalCond fr a then evalCond fr b else return false
+  | .or_ _ a b => if ← evalCond fr a then return true else evalCond fr b
+  | .ite c a b => if ← evalCond fr c then evalCond fr a else evalCond fr b
+  | _ =>
+    let x ← quick evalB fr e
+    match x with
+    | .obj .. | .cls _ => truthyOf e x
+    | _ => truthy x
 
 /-- The value of an f-string: `s`, then its parts from the `i`th on. `one`: `s` is still the text of one part, which the result, made of several, must not be, even if
 the others are empty. -/

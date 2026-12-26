@@ -1,0 +1,46 @@
+a | 11 | def a(): return 1 if x else 2 | ^
+b | 14 | return 1 if y else 2 | ^
+c | 17 | if y: pass | ^
+d | 20 | while y: pass | ^
+e | 23 | if not y: pass | ^
+f | 26 | if 1 < 2 and y: pass | ^
+g | 29 | return y and 1 | ^^^^^^^
+h | 32 | return y or 1 | ^^^^^^
+i | 35 | return not y | ^^^^^
+j | 38 | return [1 for z in (1,) if y] | ^
+k | 41 | return [1 for z in (y,) if z] | ^
+l | 44 | assert y | ^
+m | 49 | y | 
+n | 53 | if y[0]: pass | ~^^^
+o | 56 | if y(): pass | ^^^
+p | 60 | if y.a: pass | ^^^
+q | 65 | r() | 
+r | 69 | case 1 if y: pass | ^
+s | 72 | return (y and 1) + 2 | ^^^^^^^
+t | 74 | if (z := x): pass | ^^^^^^
+u | 81 | list(1 for z in (1,) if y) | 
+u | 77 | if self: pass | ^^^^
+not and (2, 0) (1, 1)
+not or (1, 1) (2, 0)
+not not (1, 0) (1, 0)
+if not and (1, 0) (1, 1)
+if ite (0, 2) (1, 1)
+if ite and (1, 0) (1, 1)
+not ite (1, 1) (2, 0)
+and and (2, 0) (1, 1)
+and or (2, 0) (1, 1)
+or and (1, 1) (2, 0)
+or or (1, 1) (2, 0)
+and3 (1, 0) (1, 1)
+and ite (1, 1) (2, 0)
+ite in and in if (1, 0) (2, 1)
+not cmp (0, 0) (0, 0)
+comp (1, 0) (1, 1)
+walrus (2, 0) (1, 1)
+walrus2 (2, 0) (1, 1)
+and w (2, 0) (1, 1)
+not list (1, 0) (1, 0)
+last (2, 0) (1, 1)
+last2 (1, 1) (2, 0)
+last3 (1, 1) (2, 0)
+last4 (1, 1) (1, 0)

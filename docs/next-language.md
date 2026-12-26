@@ -248,24 +248,9 @@ here:    5 6 5 6 6 4 8 8 5
 
 One or two more here, or less, whatever holds the object: the operations of the language themselves are right (`tests/conformance/special_methods_refs.py`, `operations_seen.py`, and `docs/runtime.md` for what adds or loses one). No program is known that decides by these.
 
-### 3.12 The place of an error in a test that is only a name
+### 3.12 `f_lasti` outside of tracing
 
-```python
-import traceback
-class X:
-    def __bool__(s): raise ValueError
-x = X()
-def f(): return 1 if x else 2
-try: f()
-except ValueError as e: print(traceback.format_tb(e.__traceback__.tb_next)[0].split(chr(10))[2].strip())
-```
-
-```text
-CPython: ^
-here:    ^^^^^^^^^^^^^^^^^^^^
-```
-
-When `__bool__` raises, a traceback marks the statement and not the name. The names of variables have no position in the tree (`E.loc`, `Code.lean`), and `evalCond` sets none: that would cost something in every loop. `f_lasti` is then the first instruction of the line that may run code. Outside of tracing, it is the call itself where CPython has moved to the last cache entry of `CALL`, once the function that runs is one of Python. Before it runs, a generator is at its `RESUME`, in CPython at its `RETURN_GENERATOR`.
+It is the first instruction of the line that may run code, or the call itself where CPython has moved to the last cache entry of `CALL`, once the function that runs is one of Python. Before it runs, a generator is at its `RESUME`, in CPython at its `RETURN_GENERATOR`.
 
 ### 3.13 `sys.exit` while a sub-interpreter starts
 
