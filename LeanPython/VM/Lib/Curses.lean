@@ -268,8 +268,8 @@ def subWindow (name : String) (a : Array Value) : M (Array Int) := do
 
 initialize do
   let t := windowT
-  regStatic t "__new__" fun _ _ => typeError "cannot create '_curses.window' instances"
-  regS t "__del__" "" fun v _ => do
+  regNoNew [t]
+  regEnd t fun v => do
     let w ← winOf v
     if w != 0 && w != (← stdscr) then discard <| c "delwin" #[.p w]
     return .none
@@ -734,8 +734,8 @@ def findPanel (p : Int) (who : String) : M Value := do
 initialize do
   let t := panelT
   let get (v : Value) : M Panel := do (← payload Panel v).get
-  regStatic t "__new__" fun _ _ => typeError "cannot create '_curses_panel.panel' instances"
-  regS t "__del__" "" fun v _ => do
+  regNoNew [t]
+  regEnd t fun v => do
     let p ← get v
     if p.pan == 0 then return .none
     (← payload Panel v).modify ({ · with pan := 0, user := .unbound })

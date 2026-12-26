@@ -241,6 +241,11 @@ def initGeneric : BaseIO Unit := do
     | #[a] => return .tuple #[i, .tuple #[a]]
     | _ => return .tuple #[i, .tuple #[.tuple #[]]]
   -- UnionType
+  if let .cls r := unionT then modCls r ({ · with hasGetattribute := true })
+  regS unionT "__getattribute__" "name, /" fun v a => do
+    -- an instance of a static type has no `__module__`: `union_getattro` gives that of the type
+    if a[0]!.prim matches .str "__module__" then return .str "types"
+    call ((← lookupMro objectT "__getattribute__").getD .none) #[v, a[0]!]
   regS unionT "__repr__" "" fun v _ => do
     let xs ← (← ga v).args.toList.mapM fun x => do if isCls x noneT then return "None" else aliasItem x
     return .str (" | ".intercalate xs)
@@ -251,16 +256,7 @@ def initGeneric : BaseIO Unit := do
   regS unionT "__getitem__" "item, /" fun v a => do
     let xs ← subsParams v (← ga v).args (← aliasParams v) a[0]!
     if xs.isEmpty then mkUnion xs else xs[1:].foldlM (fun x y => binop .bitOr x y) xs[0]!
-  let check (sub : Bool) (v x : Value) : M Value := do
-    for t in (← ga v).args do
-      if !(t matches .cls _) then typeError s!"{if sub then "issubclass" else "isinstance"}() argument 2 cannot be a parameterized generic"
-    for t in (← ga v).args do
-      if ← (if sub then isSubclass x t else isInstance x t) then return .bool true
-    return .bool false
-  regS unionT "__instancecheck__" "instance, /" fun v a => check false v a[0]!
-  regS unionT "__subclasscheck__" "subclass, /" fun v a => do
-    if !(a[0]! matches .cls _) then typeError "issubclass() arg 1 must be a class"
-    check true v a[0]!
+  unionArgs.set fun v => do if isUnion v then return some (← ga v).args else return none
 
   -- type variables
   let tv (v : Value) : M (Cell TVar) := payload TVar v
@@ -382,9 +378,9 @@ def initGeneric : BaseIO Unit := do
       let f := opt a 1
       let isCons ← truthy (opt a 2)
       let t : TVar := { name := x, infer := true }
-      withMod (← mkInst typeVarT (if f matches .none then t else if isCons then { t with lazyCons := f } else { t with lazyBound := f }))
-    | .paramSpec => withMod (← mkInst paramSpecT ({ name := x, infer := true } : TVar))
-    | .typeVarTuple => withMod (← mkInst typeVarTupleT ({ name := x } : TVar))
+      mkInst typeVarT (if f matches .none then t else if isCons then { t with lazyCons := f } else { t with lazyBound := f })
+    | .paramSpec => mkInst paramSpecT ({ name := x, infer := true } : TVar)
+    | .typeVarTuple => mkInst typeVarTupleT ({ name := x } : TVar)
     | .typeAlias => mkInst typeAliasT ({ name := x, params := a[1]!, compute := a[2]!, module := ← callerMod } : TAlias)
     | .genericBase =>
       let ps ← match x with

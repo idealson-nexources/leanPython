@@ -252,7 +252,7 @@ initialize do
     forEach a[0]! fun r => do discard <| writeRow w r; return true
     return .none
   for (t, n) in [(readerT, "reader"), (writerT, "writer")] do
-    regStatic t "__new__" fun _ _ => typeError s!"cannot create '_csv.{n}' instances"
+    regNoNew [t]
   let two (a : Array Value) : M Unit := do
     if a.isEmpty || a.size > 2 then typeError s!" expected at {if a.isEmpty then "least 1 argument" else "most 2 arguments"}, got {a.size}"
   let mk (a : Array Value) (kw : Kw) : M (Value × Dia) := do

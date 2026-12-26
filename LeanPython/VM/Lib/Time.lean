@@ -582,7 +582,7 @@ def initKqueue : BaseIO Unit := do
     queue c (int32 fd)
   regSClass kqueueT "fromfd" "fd, /" fun c a => do queue c (← cInt a[0]!)
   regS kqueueT "close" "" fun v _ => do close v; return .none
-  regS kqueueT "__del__" "" fun v _ => do close v; return .none
+  regEnd kqueueT fun v => do close v; return .none
   regS kqueueT "fileno" "" fun v _ => return .int (← kfd v)
   regGet kqueueT "closed" fun v => return .bool ((← (← kq v).get) < 0)
   regS kqueueT "control" "changelist, maxevents, timeout=, /" fun v a => do
@@ -625,7 +625,7 @@ def initSelect : BaseIO Unit := do
       if n < 0 then valueError "value must be positive"
       if n > 65535 then raise "OverflowError" "Python int too large for C unsigned short"
       return n.toNat
-  regStatic pollT "__new__" fun _ _ => typeError "cannot create 'select.poll' instances"
+  regNoNew [pollT]
   regS pollT "register" "fd, eventmask=, /" fun v a => do
     let fd ← fdPos a[0]!
     let e ← evs a[1]! 7
@@ -688,7 +688,7 @@ def initSelect : BaseIO Unit := do
   regGet epollT "closed" fun v => return .bool ((← (← ep v).get) < 0)
   regS epollT "__enter__" "" fun v _ => do discard <| efd v; return v
   regS epollT "__exit__" "a=, b=, c=, /" fun v _ => do close v; return .none
-  regS epollT "__del__" "" fun v _ => do close v; return .none
+  regEnd epollT fun v => do close v; return .none
   let ctl (op : Int) (v fd : Value) (e : Nat) : M Value := do
     let n ← efd v
     let fd ← fdPos fd

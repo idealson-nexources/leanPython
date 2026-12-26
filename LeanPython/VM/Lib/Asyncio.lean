@@ -400,7 +400,9 @@ initialize
       return f
     c.set .unbound
     stopIter (← result r)
-  regStatic iterT "__new__" fun _ _ => typeError "cannot create '_asyncio.FutureIter' instances"
+  regMaker iterT fun c a kw => do
+    if !a.isEmpty || !kw.isEmpty then typeError s!"{← tpName c}() takes no arguments"
+    mkInst c Value.unbound
   regS iterT "__iter__" "" fun v _ => return v
   regS iterT "__next__" "" fun v _ => next v
   regS iterT "send" "value, /" fun v _ => next v
@@ -412,7 +414,9 @@ initialize
     throw e
   regS iterT "close" "" fun v _ => do (← it v).set .unbound; return .none
   -- steps
-  regStatic stepT "__new__" fun _ _ => typeError "cannot create '_asyncio.TaskStepMethWrapper' instances"
+  regMaker stepT fun c a kw => do
+    if !a.isEmpty || !kw.isEmpty then typeError s!"{← tpName c}() takes no arguments"
+    mkInst c ({ task := .none, exc := .unbound } : Step)
   reg stepT "__call__" fun a kw => do
     if !kw.isEmpty then typeError "function takes no keyword arguments"
     if a.size > 1 then typeError "function takes no positional arguments"

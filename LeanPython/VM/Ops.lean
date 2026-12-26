@@ -2565,6 +2565,9 @@ def plainSubclass (a c : Value) : M Bool := do
     if (← basesOf? c).isNone then typeError "issubclass() arg 2 must be a class, a tuple of classes, or a union"
     abstractSub a c
 
+/-- `_Py_union_args`: the classes of `X | Y` (set by `Lib/Generic.lean`). -/
+initialize unionArgs : Cell (Value → M (Option (Array Value))) ← mkCell fun _ => pure none
+
 /-- The answer of the special method `f` of `c`, which CPython calls as a bound method: `c` is borrowed, so that the caller's reference counts too. -/
 private def bound (f : Value) (c x : @& Value) : M Bool := do truthy (← call f #[c, x])
 
@@ -2575,7 +2578,11 @@ partial def isSubclass (a c : Value) : M Bool := do
   | _ =>
     match ← special c "__subclasscheck__" with
     | some f => bound f c a
-    | none => plainSubclass a c
+    | none =>
+      if let some cs ← (← unionArgs.get) c then
+        if !(a matches .cls _) then typeError "issubclass() arg 1 must be a class"
+        return ← cs.anyM (isSubclass a)
+      plainSubclass a c
 
 def instByClass (v c : Value) : M Bool := do
   let t ← typeOfM v
@@ -2605,6 +2612,8 @@ partial def isInstance (v c : Value) : M Bool := do
   | _ => match ← special c "__instancecheck__" with
     | some f => bound f c v
     | none => do
+      if let some cs ← (← unionArgs.get) c then
+        return ← cs.anyM (isInstance v)
       if (← basesOf? c).isNone then typeError "isinstance() arg 2 must be a type, a tuple of types, or a union"
       match ← tryAttr v "__class__" with | some k => abstractSub k c | none => return false
 

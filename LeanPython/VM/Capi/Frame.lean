@@ -90,7 +90,7 @@ initialize extraT : Value ← mkType "codeextra" (some objectT)
 /-- The functions that free them, one for each index given out. -/
 initialize freeExtra : Cell (Array USize) ← mkCell #[]
 initialize
-  regS extraT "__del__" "" fun v _ => do
+  regEnd extraT fun v => do
     let a ← (← payload (Array USize) v).get
     let fs ← freeExtra.get
     for x in a, i in [0:a.size] do if x != 0 && fs[i]?.getD 0 != 0 then discard <| callC fs[i]! x

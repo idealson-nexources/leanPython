@@ -199,7 +199,8 @@ def askState (v : Value) (required := false) : M Value := do
 
 def reduceNew (v : Value) : M Value := do
   let c ← typeOfM v
-  if (← lookupMro c "__new__").isNone then typeError s!"cannot pickle {strRepr (← typeName v)} object"
+  let closed ← match c with | .cls r => (·.noNew) <$> rdCls r | _ => pure false
+  if ← if closed then pure true else (·.isNone) <$> lookupMro c "__new__" then typeError s!"cannot pickle {strRepr (← typeName v)} object"
   let mut args := none
   let mut kwargs := Value.none
   match ← special v "__getnewargs_ex__" with
@@ -243,22 +244,20 @@ def initObject : BaseIO Unit := do
     let some c := a[0]? | typeError "object.__new__(): not enough arguments"
     let .cls r := c | typeError s!"object.__new__(X): X is not a type object ({← typeName c})"
     let cd ← rdCls r
+    if cd.noNew then notSafe objectT c
     if cd.hasDel then if (← mine newFromC).isNone then if ((← (← nativeAttr.get) "no tp_new" c)).isSome then
       typeError s!"object.__new__({← tpName c}) is not safe, use {← tpName c}.__new__()"
     let l := cd.layout
     if let .cls lr := l then
       let ld ← rdCls lr
-      -- static types made only by the interpreter itself
-      let plain : Option Value → BaseIO Bool | some b@(.cls r) => if isCls b objectT then pure true else (·.final) <$> rdCls r | _ => pure false
-      if cd.builtin && !cd.openT && cd.bases.size == 1 && (← plain cd.bases[0]?) && ((← rdDict cd.ns).getStr? "__new__").isNone then
-        if ((← rdDict cd.ns).getStr? "__module__").isNone then typeError s!"cannot create '{cd.fullName}' instances"
       if (ld.builtin || ld.native) && !isCls l objectT then if let some n ← lookupMro l "__new__" then
         if !(← isObjectFn n "__new__") then if !(← wasFromC) then checkNew objectT c
     if a.size > 1 || !kw.isEmpty then
       if let some n ← lookupMro c "__new__" then
         if !(← isObjectFn n "__new__") || (← pyNew c) then typeError "object.__new__() takes exactly one argument (the type to instantiate)"
       if let some i ← lookupMro c "__init__" then
-        if ← isObjectFn i "__init__" then typeError s!"{cd.name}() takes no arguments"
+        if ← isObjectFn i "__init__" then typeError s!"{← tpName c}() takes no arguments"
+    if !(cd.tpNew matches .unbound) then return ← callKw cd.tpNew a kw
     if cd.abstract then
       let ns ← abstractNames c
       if ns.size > 0 then
@@ -322,7 +321,12 @@ def initObject : BaseIO Unit := do
     match a[0]! with
     | v =>
       let (b, i) ← sizesOf (typeOf v)
-      let n ← if i == 0 then pure 0 else try pyLen v catch _ => pure 0
+      -- `Py_SIZE`
+      let n ← if i == 0 then pure 0 else match v.prim with
+        | .tuple a => pure a.size
+        | .bytes a => pure a.size
+        | .mview r => pure (3 * (← (r.ref MView).get).shape.size)
+        | _ => try pyLen v catch _ => pure 0
       return .int (b + i * n : Nat)
   m1 "__getstate__" 0 fun a => getState a[0]! false
   let reduce (v proto : Value) : M Value := do
@@ -784,6 +788,8 @@ def initFuncs : BaseIO Unit := do
   let upd (r : U) (f : FuncData → FuncData) : M Unit := (r.ref FuncData).modify f
   regStatic funcT "__new__" fun a kw => do
     onlyNamed kw "function()" ["code", "globals", "name", "argdefs", "closure"]
+    for (n, i) in [("code", 1), ("globals", 2)] do
+      if argOr a kw i n .unbound matches .unbound then typeError s!"function() missing required argument '{n}' (pos {i})"
     let .obj _ _ (.opq cu) := argOr a kw 1 "code" .none | typeError s!"function() argument 'code' must be code, not {← typeName (argOr a kw 1 "code" .none)}"
     let .dict g := (argOr a kw 2 "globals" .none).prim | typeError s!"function() argument 'globals' must be dict, not {← typeName (argOr a kw 2 "globals" .none)}"
     audit "function.__new__" #[argOr a kw 1 "code" .none]

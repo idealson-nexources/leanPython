@@ -1980,7 +1980,7 @@ def initTypes : BaseIO Unit := do
       modFn v ({ · with argtypes := x, converters := some c }))
   -- fields
   for (t, n) in #[(fieldT, "_ctypes.CField"), (cargT, "_ctypes.CArgObject"), (thunkT, "_ctypes.CThunkObject"), (capsuleT, "PyCapsule")] do
-    regStatic t "__new__" fun _ _ => typeError s!"cannot create '{n}' instances"
+    regNoNew [t]
   let field (v : Value) : M CField := do (← payload CField v).get
   reg fieldT "__get__" fun a _ => do
     if a[1]! matches .none then return a[0]!
@@ -2005,10 +2005,10 @@ def initTypes : BaseIO Unit := do
   -- arguments
   regGet cargT "_obj" (fun v => do return opt (← (← payload CArg v).get).obj) none true
   reg cargT "__repr__" fun a _ => argRepr a[0]!
-  regS heldT "__del__" "" fun v _ => do
+  regEnd heldT fun v => do
     if let some l := ← link? then l.dec (← (← payload USize v).get)
     return .none
-  regS thunkT "__del__" "" fun v _ => do
+  regEnd thunkT fun v => do
     let t ← (← payload Thunk v).get
     if (← thunks.get).contains t.key then
       thunks.modify (·.erase t.key)

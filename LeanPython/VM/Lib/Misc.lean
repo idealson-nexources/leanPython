@@ -221,7 +221,7 @@ structure Entry where
 initialize do
   let t ← mkCls "builtins" "symtable entry" (final := true)
   let e (v : Value) : M Entry := do (← payload Entry v).get
-  regStatic t "__new__" fun _ _ => typeError "cannot create 'symtable entry' instances"
+  regNoNew [t]
   let kind (k : Syn.Symtab.Kind) : Int := match k with | .func => 0 | .cls => 1 | .module => 2 | .annotation => 3 | .bound => 4 | .alias => 5 | .params => 6
   let mem (n : String) (f : Entry → Value) : BaseIO Unit := regGet t n (fun v => return f (← e v)) (member := true)
   mem "id" fun s => .int s.id

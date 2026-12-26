@@ -253,7 +253,7 @@ def initMemview : BaseIO Unit := do
     | some g => return g.key
     | none => let g ← fresh; (r.ref MView).modify ({ · with guard := some g }); return g.key
   -- the last view of a buffer lent by a Python class is gone
-  regS leaseT "__del__" "" fun v _ => do
+  regEnd leaseT fun v => do
     let l ← payload Lease v
     let l ← l.get
     let some f ← special l.obj "__release_buffer__" | return .none

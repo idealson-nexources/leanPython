@@ -277,6 +277,14 @@ def initProtocols : BaseIO Unit := do
           -- a list of what the object itself says that it holds
           let es ← (← toArr a[0]!).mapM fun x => do memoryLeft; reprV x
           listed s!"{n}(\{" es "})")
+    if [keysT, valuesT, itemsT].any (isCls t ·) then
+      regO t "__repr__" 0 fun a => do
+        let s ← reprV a[0]!.prim
+        if isCls (typeOf a[0]!) t then return .str s
+        -- the views of an `OrderedDict`; `...` in itself
+        let own ← clsName t
+        let n ← typeName a[0]!
+        return .str (if s.startsWith own then n ++ (s.drop own.length).toString else s)
     if isCls t bytesT then regN t "__str__" 0 0 fun a => return .str (← strV a[0]!)
     if isCls t bytearrayT then
       let shown (v : Value) : M Value := do

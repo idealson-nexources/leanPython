@@ -480,12 +480,12 @@ def passwdStr (p : ByteArray) (o : Nat) : BaseIO Value := do
 
 def initPosix : BaseIO Unit := do
   let ent (v : Value) : M (Cell DirEnt) := payload DirEnt v
-  regStatic dirEntryT "__new__" fun _ _ => typeError "cannot create 'posix.DirEntry' instances"
+  regNoNew [dirEntryT]
   regStatic schedParamT "__new__" fun a kw => do
     let x ← bindSig "sched_param" "sched_param" (parseSig "sched_priority") (a.extract 1 a.size) kw
     structSeq schedParamT 1 #[x[0]!]
   reg schedParamT "__reduce__" fun a _ => do return .tuple #[schedParamT, .tuple (← toArr a[0]!)]
-  regStatic scandirT "__new__" fun _ _ => typeError "cannot create 'posix.ScandirIterator' instances"
+  regNoNew [scandirT]
   regGet dirEntryT "name" (fun v => do let e ← (← ent v).get; return nameOf e.dir e.name) none true
   regGet dirEntryT "path" (fun v => return (← (← ent v).get).path) none true
   regS dirEntryT "__fspath__" "" fun v _ => return (← (← ent v).get).path

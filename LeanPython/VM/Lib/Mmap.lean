@@ -105,7 +105,7 @@ def initMmap : BaseIO Unit := do
     let raw : RawMem := { size := m.size, read := fun i n => do (← c.get).read i n, write := fun i b => do (← c.get).write i b, addr := some (return (← c.get).addr) }
     return { owner := v, store := .mem raw, token := some (← exportOf m.key), shape := #[m.size], strides := #[1], ro := m.access == 1 })
   regS mmapT "close" "" fun v _ => do closeMap (← payload Map v); return .none
-  regS mmapT "__del__" "" fun v _ => do closeMap (← payload Map v); return .none
+  regEnd mmapT fun v => do closeMap (← payload Map v); return .none
   regS mmapT "__enter__" "" fun v _ => do discard <| openMap v; return v
   reg mmapT "__exit__" fun a _ => do closeMap (← payload Map a[0]!); return .none
   regGet mmapT "closed" fun v => do return .bool ((← (← payload Map v).get).addr == 0)
@@ -384,7 +384,7 @@ def initMp : BaseIO Unit := do
       return .bool false
     return .bool ((← semValue (← st v)) == 0)
   regS semT "_after_fork" "" fun v _ => do (← payload Sem v).modify ({ · with count := 0 }); return .none
-  regS semT "__del__" "" fun v _ => do
+  regEnd semT fun v => do
     let c ← payload Sem v
     let s ← c.get
     if s.handle != 0 then discard <| c? "sem_close" #[.p s.handle]

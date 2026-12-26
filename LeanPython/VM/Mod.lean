@@ -147,7 +147,9 @@ def regNew (c : Value) (sig : String) (f : Value → Array Value → M Value) (s
     if isCls s c then return ← f c (← bind g.get (restArr a) kw)
     let .cls r := s | typeError s!"{← tpName c}.__new__(X): X is not a type object ({← typeName s})"
     if !(← isSubclassRaw s c) then typeError s!"{← tpName c}.__new__({← tpName s}): {← tpName s} is not a subtype of {← tpName c}"
-    let l := (← rdCls r).layout
+    let sd ← rdCls r
+    if sd.noNew then notSafe c s
+    let l := sd.layout
     if !isCls c l then if let .cls lr := l then
       if (← rdCls lr).builtin then
         match ← lookupMro l "__new__", ← lookupMro c "__new__" with
@@ -166,6 +168,12 @@ def mkCls (module name : String) (base : Value := objectT) (dict weak final : Bo
   let t ← mkType name (some base) module
   if let .cls r := t then modCls r fun d => { d with hasDict := d.hasDict || dict, hasWeak := d.hasWeak || weak, final }
   return t
+/-- Give `c` the method or descriptor `k` of its base as one of its own. -/
+def giveOwn (c : Value) (k : String) : BaseIO Unit := do
+  match ← lookupMro c k with
+  | some (.bi _ kind f) => regV c k (.bi k kind (← mkU { ← (f.ref NFn).get with owner := c }))
+  | some (.desc member d) => regV c k (.desc member (← mkU { ← (d.ref DescData).get with owner := c }))
+  | _ => pure ()
 /-- Attributes of this class can be set. -/
 def openCls (c : Value) : BaseIO Unit := do if let .cls r := c then modCls r ({ · with openT := true })
 /-- Exception class of a library module. -/
@@ -217,6 +225,7 @@ structure Cap where
 initialize capsuleT : Value ← mkCls "builtins" "PyCapsule" (final := true)
 def capsule (name : String) (bytes : ByteArray := .empty) : BaseIO Value := mkInst0 capsuleT ({ name, bytes } : Cap)
 def capsuleRepr (v : Value) : M Value := do return .str s!"<capsule object \"{(← (← payload Cap v).get).name}\" at {← addrText v}>"
+initialize regNoNew [capsuleT]
 initialize regS capsuleT "__repr__" "" fun v _ => capsuleRepr v
 /-- Capsules that modules hold for C code, by module; `Capi.offer` puts those that C can use in their place when the C API starts. -/
 initialize capsules : Cell (List (String × String × Value)) ← do
@@ -254,8 +263,7 @@ def mkStructSeq (module name : String) (fields : List String) (visible : Nat) (u
     | _ => return .none
   for (f, i) in fields.zipIdx do
     if !f.startsWith "$" then regGet t f (fun v => get v i) none true
-  regStatic t "__new__" fun a kw => do
-    if noNew then typeError s!"cannot create '{if module == "builtins" then "" else module ++ "."}{name}' instances"
+  if noNew then regNoNew [t] else regStatic t "__new__" fun a kw => do
     let q := if module == "builtins" then name else s!"{module}.{name}"
     let given := a.size - 1 + kw.size
     if given > 2 then typeError s!"structseq() takes at most 2 {if a.size == 1 then "keyword " else ""}arguments ({given} given)"

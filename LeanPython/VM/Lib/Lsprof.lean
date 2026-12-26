@@ -133,7 +133,7 @@ def isNative (f : Value) : Bool := f matches .bi .. | .meth _ (.bi ..) _
 
 initialize do
   let t ← mkCls "_lsprof" "Profiler"
-  regStatic t "__new__" fun a _ => mkInst a[0]! ({} : St)
+  regMaker t fun c _ _ => mkInst c ({} : St)
   regS t "__init__" "timer=None, timeunit=0.0, subcalls=True, builtins=True" fun v a => do
     let c ← payload St v
     let unit ← if a[1]! matches .unbound then pure 0.0 else toFloat a[1]!

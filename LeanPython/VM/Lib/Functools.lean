@@ -92,7 +92,7 @@ def lruCall (cell : Cell LruCache) (args : Array Value) (kw : Kw) : M Value := d
     return v
 
 def initFunctools : BaseIO Unit := do
-  regStatic keyWrapT "__new__" fun _ _ => typeError "cannot create 'functools.KeyWrapper' instances"
+  regNoNew [keyWrapT]
   regStatic partialT "__new__" fun a kw => do
     if a.size < 2 then typeError "type 'partial' takes at least one argument"
     let f := a[1]!

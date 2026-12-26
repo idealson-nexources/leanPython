@@ -739,7 +739,11 @@ partial def fetch (v : Value) (max : Int) : M Value := do
   mkList out
 
 initialize do
-  regS curT "__init__" "connection, /" fun v a => do
+  reg curT "__init__" fun all kw => do
+    if !kw.isEmpty then typeError "Cursor() takes no keyword arguments"
+    if all.size != 2 then typeError s!"Cursor expected 1 argument, got {all.size - 1}"
+    let v := all[0]!
+    let a := #[all[1]!]
     if !(← isSubclassRaw (typeOf a[0]!) conT) then typeError s!"Cursor() argument 1 must be sqlite3.Connection, not {← typeName a[0]!}"
     let r ← cur v
     notRecursive (← r.get)
@@ -747,8 +751,9 @@ initialize do
     checkThread (← conOf a[0]!)
     r.modify ({ · with inited := true })
     return .none
-  regStatic curT "__new__" fun a _ => mkInst (a[0]?.getD curT) ({} : Cur)
-  regS curT "__del__" "" fun v _ => do
+  reg protoT "__init__" fun _ _ => return .none
+  regMaker curT fun c _ _ => mkInst c ({} : Cur)
+  regEnd curT fun v => do
     let r ← cur v
     let s ← r.get
     r.set { s with stmt := none }
@@ -848,14 +853,14 @@ def blobIndex (v x : Value) : M Nat := do
 
 initialize do
   for (t, n) in [(stmtT, "Statement"), (blobT, "Blob")] do
-    regStatic t "__new__" fun _ _ => typeError s!"cannot create 'sqlite3.{n}' instances"
-  regS stmtT "__del__" "" fun v _ => do
+    regNoNew [t]
+  regEnd stmtT fun v => do
     let r ← payload Stmt v
     let s ← r.get
     r.set { s with st := 0 }
     if s.st != 0 then discard <| blockingInt "sqlite3_finalize" #[.p s.st]
     return .none
-  regS blobT "__del__" "" fun v _ => do closeBlob (← payload Blob v); return .none
+  regEnd blobT fun v => do closeBlob (← payload Blob v); return .none
   regS blobT "close" "" fun v _ => do
     let r ← payload Blob v
     let k ← conOf (← r.get).con
@@ -1063,7 +1068,7 @@ def createFn (db : USize) (name : ByteArray) (n flags : Int) (ctx : USize) (f st
   return if nm.size == 0 then 1 else int32 (toI r)
 
 initialize do
-  regStatic conT "__new__" fun a _ => mkInst (a[0]?.getD conT) ({} : Con)
+  regMaker conT fun c _ _ => mkInst c ({} : Con)
   regS conT "__init__" "database, timeout=, detect_types=, isolation_level=, check_same_thread=, factory=, cached_statements=, uri=, *, autocommit=" fun v a => do
     let r ← payload Con v
     let or (i : Nat) (d : Value) := dUnb a[i]! d

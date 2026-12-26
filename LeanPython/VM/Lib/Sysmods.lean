@@ -443,7 +443,7 @@ def proxied (v : Value) : M Value := do
 def initWeakref : BaseIO Unit := do
   for t in [proxyT, callProxyT] do
     if let .cls r := t then modCls r ({ · with hasGetattribute := true, hasSetattr := true })
-    regStatic t "__new__" fun _ _ => do typeError s!"cannot create '{← clsName t}' instances"
+    regNoNew [t]
     regS t "__getattribute__" "name, /" fun v a => do getattr (← proxied v) (← strArg a[0]! "attribute name")
     regS t "__setattr__" "name, value, /" fun v a => do setattr (← proxied v) (← strArg a[0]! "attribute name") a[1]!; return .none
     regS t "__delattr__" "name, /" fun v a => do discard <| call (← getattr (.module builtinsD) "delattr") #[← proxied v, a[0]!]; return .none

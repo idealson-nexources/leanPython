@@ -289,6 +289,11 @@ def deallocWarn (v src : Value) : M Unit := do
 def isFinalizing (v : Value) : M Bool := do
   let some d ← dictOf? v | return false
   return ((← rdDict d).getStr? "_finalizing").isSome
+/-- The member `_finalizing`, which `__del__` of `_IOBase` sets. -/
+def regFinalizing (t : Value) : BaseIO Unit :=
+  regGet t "_finalizing" (fun v => return .bool (← isFinalizing v)) (member := true) (some fun v x => do
+    let .bool b := x | typeError (if x matches .unbound then "can't delete numeric/char attribute" else "attribute value type must be bool")
+    if let some d ← dictOf? v then if b then modDict d (·.setStr "_finalizing" x) else discard <| dropStr d "_finalizing")
 def fileCloseFd (v : Value) : M Unit := do
   let r ← fileSt v
   let s ← r.get
@@ -437,6 +442,7 @@ def initFileIO : BaseIO Unit := do
   regS t "fileno" "" fun v _ => do return .int (← fileOpen v).fd
   regS t "isatty" "" fun v _ => do return .bool ((← ci "isatty" #[.i (← fileOpen v).fd]) == 1)
   regS t "_dealloc_warn" "source, /" fun v a => do deallocWarn v a[0]!; return .none
+  regFinalizing t
   regGet t "closed" fun v => return .bool ((← (← fileSt v).get).fd < 0)
   regGet t "closefd" fun v => return .bool (← (← fileSt v).get).closefd
   regGet t "mode" fun v => return .str (← (← fileSt v).get).mode
@@ -586,7 +592,7 @@ def initBytesIO : BaseIO Unit := do
     return .int n
   regS t "getvalue" "" fun v _ => do let (_, s) ← bioSt v; return .bytes (← cellBytes s.data)
   regS t "getbuffer" "" fun v _ => do let (_, s) ← bioSt v; return ← viewNew (← viewOn (← mkObj bytesIOBufT v) s.data)
-  regStatic bytesIOBufT "__new__" fun _ _ => typeError "cannot create '_io._BytesIOBuffer' instances"
+  regNoNew [bytesIOBufT]
   regBuffer bytesIOBufT true (fun b => do
     let (_, s) ← bioSt b.prim
     return ← viewOn b s.data)
@@ -682,7 +688,7 @@ def nlDecode (v : Value) (input : Value) (final : Bool) : M String := do
 
 def initNlDec : BaseIO Unit := do
   let t := nlDecT
-  regStatic t "__new__" fun a _ => mkInst a[0]! ({} : NlDec)
+  regMaker t fun c _ _ => mkInst c ({} : NlDec)
   regS t "__init__" "decoder, translate, errors=" fun v a => do
     (← payload NlDec v).set { dec := a[0]!, translate := ← truthy a[1]!, errors := dUnb a[2]! (.str "strict"), ok := true }
     return .none
@@ -1129,7 +1135,8 @@ def checkCan (raw : Value) (n : String) : M Unit := do
 
 def initBuffered : BaseIO Unit := do
   for (t, r, w, name) in [(bufReaderT, true, false, "BufferedReader"), (bufWriterT, false, true, "BufferedWriter"), (bufRandomT, true, true, "BufferedRandom")] do
-    regStatic t "__new__" fun a _ => mkInst a[0]! ({} : BufSt)
+    regMaker t fun c _ _ => mkInst c ({} : BufSt)
+    regFinalizing t
     regS t "__init__" "raw, buffer_size=" fun v a => do
       let c ← payload BufSt v
       let n ← match a[1]! with | .unbound => pure (8192 : Int) | x => ssize x
@@ -1303,7 +1310,7 @@ def initBuffered : BaseIO Unit := do
     let x := (← (← payload (Array Value) v).get)
     if x.size < 2 then valueError "I/O operation on uninitialized object"
     return x[i]!
-  regStatic t "__new__" fun a _ => mkInst a[0]! (#[] : Array Value)
+  regMaker t fun c _ _ => mkInst c (#[] : Array Value)
   regS t "__init__" "reader, writer, buffer_size=, /" fun v a => do
     checkCan a[0]! "readable"; checkCan a[1]! "writable"
     let n := dUnb a[2]! (.int 8192)
@@ -1699,7 +1706,8 @@ def textSeek (v : Value) (c : Cell TextSt) (cookie : Value) (whence : Int) : M V
 
 def initTextIO : BaseIO Unit := do
   let t := textIOT
-  regStatic t "__new__" fun a _ => mkInst a[0]! ({} : TextSt)
+  regMaker t fun c _ _ => mkInst c ({} : TextSt)
+  regFinalizing t
   regS t "__init__" "buffer, encoding=, errors=, newline=, line_buffering=, write_through=" fun v a => do
     textInit v a[0]! a[1]! a[2]! a[3]! (← optBool a[4]! false) (← optBool a[5]! false)
     return .none

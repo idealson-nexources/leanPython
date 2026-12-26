@@ -323,7 +323,7 @@ def initDicts : BaseIO Unit := do
     if let .obj _ d _ := v then modDict d fun d => { d with slots := if d.slots.isEmpty then #[f] else d.slots.set! 0 f }
   let dictInit ← match dictT with | .cls r => pure (((← rdDict (← rdCls r).ns).getStr? "__init__").getD .none) | _ => pure .none
   let dOf (v : Value) : M U := do match v.prim with | .dict r => return r | _ => typeError "expected a dict"
-  regStatic defaultdictT "__new__" fun a _ => do newObj a[0]! (← newDict Dict.empty)
+  regMaker defaultdictT fun c _ _ => do newObj c (← newDict Dict.empty)
   reg defaultdictT "__init__" fun a kw => do
     let f := opt a 1
     if !(f matches .none) && !(← isCallable f) then typeError "first argument must be callable or None"
@@ -362,7 +362,7 @@ def initDicts : BaseIO Unit := do
   let plain (v : Value) : BaseIO Bool := do
     -- subclasses may override item access
     return isCls (typeOf v) odictT
-  regStatic odictT "__new__" fun a _ => do newObj a[0]! (← newDict { Dict.empty with slots := #[.int 0] })
+  regMaker odictT fun c _ _ => do newObj c (← newDict { Dict.empty with slots := #[.int 0] })
   let update (v : Value) (args : Array Value) (kw : Kw) (fn : String) : M Unit := do
     if args.size > 1 then typeError s!"{fn}() takes at most 1 positional argument ({args.size} given)"
     if let some o := args[0]? then
@@ -451,7 +451,6 @@ def initDicts : BaseIO Unit := do
   for (n, base, k) in [("keys", keysT, 0), ("values", valuesT, 1), ("items", itemsT, 2)] do
     let t ← mkCls "builtins" s!"odict_{n}" base (final := true)
     regS odictT n "" fun v _ => Containers.ownView k t v
-    regS t "__repr__" "" fun v _ => do let s ← reprV v.prim; return .str (if s.startsWith "dict_" then "o" ++ s else s)
   regS odictT "__reversed__" "" fun v _ => do heldIter v (← odictIter (← dOf v) 9)
   regS odictT "__sizeof__" "" fun v _ => do
     let d ← rdDict (← dOf v)
