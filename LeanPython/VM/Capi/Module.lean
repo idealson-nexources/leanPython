@@ -1,7 +1,7 @@
 /- C API: functions of C code, modules and their loading (`Objects/moduleobject.c`, `Python/modsupport.c`, `Python/import.c`, `Python/importdl.c`).
 
 `md_def` and `md_state` stand in the block of the module, which is kept for ever once they are set. -/
-import LeanPython.VM.Capi.Errors
+import LeanPython.VM.Capi.Mem
 import LeanPython.VM.Lib.Marshal
 set_option autoImplicit false
 
@@ -402,7 +402,9 @@ def entry (name file hook : String) : M USize := do
     let e ← Ffi.c "dlerror"
     let msg ← if e == 0 then pure "unknown dlopen() error" else cstr (Ffi.usz e)
     importError msg name file
-  return Ffi.usz (← Ffi.c "dlsym" #[.i h, .b ((hook.toUTF8.push 0))])
+  let f := Ffi.usz (← Ffi.c "dlsym" #[.i h, .b ((hook.toUTF8.push 0))])
+  if f != 0 then findStatics f
+  return f
 
 /-- Make a module with its entry point (`_PyImport_LoadDynamicModuleWithSpec`); new reference. -/
 def loadDynamic (spec : Value) (name file : String) (known : Option USize) : M USize := do

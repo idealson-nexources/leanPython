@@ -196,6 +196,11 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **The profile of `f08735f` was not that of its code**: made before the last join, clang threw away the counts of 17 functions, the evaluator among them (0.8 % on the 64 programs, which had been taken for the price of `is`).
   Made again on `1455875`, last; `make.py --check` now fails on such a function.
 
+## 26 December: aims in order, texts and objects of C
+
+- **Texts, believed and proved**: ten functions behind positions and searches in texts say in their types what is believed of C; `strPart`, `strFind`, `startswith` and `endswith` are proved above them (`VM/Ref.lean`).
+- **Objects of built-in types in memory of C code** (static, or `PyObject_Init` in a block of `malloc`) are known by their address, and the words before them are left alone: until now they were read as ours, a wrong value without an error.
+
 ## Decisions that still hold
 
 | Decision | Reason |

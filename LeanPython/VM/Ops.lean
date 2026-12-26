@@ -2090,7 +2090,7 @@ def recentPut {α : Type} (l : Array (String × α)) (s : String) (a : α) : Arr
 abbrev TextPlaces := { e : String × ByteArray // e.2 = charPlaces e.1 }
 /-- Texts that are not ASCII, with their `charPlaces`. A cache: programs cannot see it, but by the time.
 Invariant: in each entry `(s, p)`, `p = charPlaces s`: no other can be written. It stays so in memory too: `s` is a value of Lean, and the entry has a reference to it, so
-that nothing changes it in place (what does asks first whether it is alone) and its address is not given to another text. An entry is used for `t` only when `sameStr s t`, which proves `s = t`.
+that nothing changes it in place (what does asks first whether it is alone) and its address is not given to another text. An entry is used for `t` only when `sameStr s t` says yes, which proves `s = t`.
 It ends when `placesOf`, the only writer, lets it go (as `recentPut` does). -/
 initialize textPlaces : Cell (Array TextPlaces) ← mkCell #[]
 /-- Which texts were asked for a place in their middle: their address and size. Nothing is true of a mark, whose text may be gone: it only decides whether a table is made now, never what is answered. -/
