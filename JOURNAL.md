@@ -172,8 +172,8 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   `sys.monitoring` (what a tool disabled costs nothing more, three older faults), a collector that keeps room for itself near a limit of memory, huge arguments of `int.to_bytes` and `round`.
   The whole suite on `39d4b93`: 667 parts of 669 as before, the two others because of the machine.
 - **`is` will compare addresses** (decided by the owner on 26 December): the object of Lean, asked in `BaseIO`, for numbers and texts too (`docs/identity.md`, way A'). In work.
-- **Known, not corrected yet**: when a cycle that holds an open file ends, the collector may finalize the `FileIO` before its `TextIOWrapper`, and what was not written is lost
-  (`tests/final/finalizers.py`; CPython writes it when the cycle has been through a collection).
+- **What was written in an open file was lost when the file ended in a cycle**: the collector could finalize the `FileIO` before its `TextIOWrapper` (gzip, sockets and `ZipFile` too). Finalizers now run in the order of
+  CPython (`VM/Order.lean`, pure functions; `tests/final/finalizers.py`; what stays different is in `docs/runtime.md`). Found with pylint.
 - **An environment for new sessions** (`leanPython`, in the owner's settings): Lean, CPython 3.12.16 in `/opt/cpython-3.12.16` and the libraries of the tests are there at the start.
 
 ## Decisions that still hold
