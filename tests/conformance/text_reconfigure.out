@@ -1,0 +1,1026 @@
+('read',) b'ab\nc' None ['ab\nc'] ok 
+('read',) b'ab\nc'  ['ab\nc'] ok 
+('read',) b'' None [''] ok 
+('read',) b''  [''] ok 
+('read1',) b'ab\nc' None ['a'] UnsupportedOperation b
+c
+('read1',) b'ab\nc'  ['a'] UnsupportedOperation b
+c
+('read1',) b'' None [''] UnsupportedOperation 
+('read1',) b''  [''] UnsupportedOperation 
+('read2',) b'ab\nc' None ['ab'] UnsupportedOperation 
+c
+('read2',) b'ab\nc'  ['ab'] UnsupportedOperation 
+c
+('read2',) b'' None [''] UnsupportedOperation 
+('read2',) b''  [''] UnsupportedOperation 
+('line',) b'ab\nc' None ['ab\n'] UnsupportedOperation c
+('line',) b'ab\nc'  ['ab\n'] UnsupportedOperation c
+('line',) b'' None [''] ok 
+('line',) b''  [''] ok 
+('lines',) b'ab\nc' None [['ab\n', 'c']] ok 
+('lines',) b'ab\nc'  [['ab\n', 'c']] ok 
+('lines',) b'' None [[]] ok 
+('lines',) b''  [[]] ok 
+('seek0',) b'ab\nc' None [0] ok ab
+c
+('seek0',) b'ab\nc'  [0] ok ab
+c
+('seek0',) b'' None [0] ok 
+('seek0',) b''  [0] ok 
+('end',) b'ab\nc' None [4] ok 
+('end',) b'ab\nc'  [4] ok 
+('end',) b'' None [0] ok 
+('end',) b''  [0] ok 
+('cur',) b'ab\nc' None [0] ok ab
+c
+('cur',) b'ab\nc'  [0] ok ab
+c
+('cur',) b'' None [0] ok 
+('cur',) b''  [0] ok 
+('tell',) b'ab\nc' None [0] ok ab
+c
+('tell',) b'ab\nc'  [0] ok ab
+c
+('tell',) b'' None [0] ok 
+('tell',) b''  [0] ok 
+('seek1',) b'ab\nc' None [1] ok b
+c
+('seek1',) b'ab\nc'  [1] ok b
+c
+('seek1',) b'' None [1] ok 
+('seek1',) b''  [1] ok 
+('write',) b'ab\nc' None [1] ok b
+c
+('write',) b'ab\nc'  [1] ok b
+c
+('write',) b'' None [1] ok 
+('write',) b''  [1] ok 
+('next',) b'ab\nc' None ['ab\n'] UnsupportedOperation c
+('next',) b'ab\nc'  ['ab\n'] UnsupportedOperation c
+('next',) b'' None ['StopIteration'] ok 
+('next',) b''  ['StopIteration'] ok 
+('flush',) b'ab\nc' None [None] ok ab
+c
+('flush',) b'ab\nc'  [None] ok ab
+c
+('flush',) b'' None [None] ok 
+('flush',) b''  [None] ok 
+('trunc',) b'ab\nc' None [3] ok ab
+
+('trunc',) b'ab\nc'  [3] ok ab
+
+('trunc',) b'' None [3] ok 
+('trunc',) b''  [3] ok 
+('read', 'read') b'ab\nc' None ['ab\nc', ''] ok 
+('read', 'read') b'ab\nc'  ['ab\nc', ''] ok 
+('read', 'read') b'' None ['', ''] ok 
+('read', 'read') b''  ['', ''] ok 
+('read', 'read1') b'ab\nc' None ['ab\nc', ''] UnsupportedOperation 
+('read', 'read1') b'ab\nc'  ['ab\nc', ''] UnsupportedOperation 
+('read', 'read1') b'' None ['', ''] UnsupportedOperation 
+('read', 'read1') b''  ['', ''] UnsupportedOperation 
+('read', 'read2') b'ab\nc' None ['ab\nc', ''] UnsupportedOperation 
+('read', 'read2') b'ab\nc'  ['ab\nc', ''] UnsupportedOperation 
+('read', 'read2') b'' None ['', ''] UnsupportedOperation 
+('read', 'read2') b''  ['', ''] UnsupportedOperation 
+('read', 'line') b'ab\nc' None ['ab\nc', ''] ok 
+('read', 'line') b'ab\nc'  ['ab\nc', ''] ok 
+('read', 'line') b'' None ['', ''] ok 
+('read', 'line') b''  ['', ''] ok 
+('read', 'lines') b'ab\nc' None ['ab\nc', []] ok 
+('read', 'lines') b'ab\nc'  ['ab\nc', []] ok 
+('read', 'lines') b'' None ['', []] ok 
+('read', 'lines') b''  ['', []] ok 
+('read', 'seek0') b'ab\nc' None ['ab\nc', 0] ok ab
+c
+('read', 'seek0') b'ab\nc'  ['ab\nc', 0] ok ab
+c
+('read', 'seek0') b'' None ['', 0] ok 
+('read', 'seek0') b''  ['', 0] ok 
+('read', 'end') b'ab\nc' None ['ab\nc', 4] ok 
+('read', 'end') b'ab\nc'  ['ab\nc', 4] ok 
+('read', 'end') b'' None ['', 0] ok 
+('read', 'end') b''  ['', 0] ok 
+('read', 'cur') b'ab\nc' None ['ab\nc', 4] ok 
+('read', 'cur') b'ab\nc'  ['ab\nc', 4] ok 
+('read', 'cur') b'' None ['', 0] ok 
+('read', 'cur') b''  ['', 0] ok 
+('read', 'tell') b'ab\nc' None ['ab\nc', 4] ok 
+('read', 'tell') b'ab\nc'  ['ab\nc', 4] ok 
+('read', 'tell') b'' None ['', 0] ok 
+('read', 'tell') b''  ['', 0] ok 
+('read', 'seek1') b'ab\nc' None ['ab\nc', 1] ok b
+c
+('read', 'seek1') b'ab\nc'  ['ab\nc', 1] ok b
+c
+('read', 'seek1') b'' None ['', 1] ok 
+('read', 'seek1') b''  ['', 1] ok 
+('read', 'write') b'ab\nc' None ['ab\nc', 1] ok 
+('read', 'write') b'ab\nc'  ['ab\nc', 1] ok 
+('read', 'write') b'' None ['', 1] ok 
+('read', 'write') b''  ['', 1] ok 
+('read', 'next') b'ab\nc' None ['ab\nc', 'StopIteration'] ok 
+('read', 'next') b'ab\nc'  ['ab\nc', 'StopIteration'] ok 
+('read', 'next') b'' None ['', 'StopIteration'] ok 
+('read', 'next') b''  ['', 'StopIteration'] ok 
+('read', 'flush') b'ab\nc' None ['ab\nc', None] ok 
+('read', 'flush') b'ab\nc'  ['ab\nc', None] ok 
+('read', 'flush') b'' None ['', None] ok 
+('read', 'flush') b''  ['', None] ok 
+('read', 'trunc') b'ab\nc' None ['ab\nc', 3] ok 
+('read', 'trunc') b'ab\nc'  ['ab\nc', 3] ok 
+('read', 'trunc') b'' None ['', 3] ok 
+('read', 'trunc') b''  ['', 3] ok 
+('read1', 'read') b'ab\nc' None ['a', 'b\nc'] ok 
+('read1', 'read') b'ab\nc'  ['a', 'b\nc'] ok 
+('read1', 'read') b'' None ['', ''] ok 
+('read1', 'read') b''  ['', ''] ok 
+('read1', 'read1') b'ab\nc' None ['a', 'b'] UnsupportedOperation 
+c
+('read1', 'read1') b'ab\nc'  ['a', 'b'] UnsupportedOperation 
+c
+('read1', 'read1') b'' None ['', ''] UnsupportedOperation 
+('read1', 'read1') b''  ['', ''] UnsupportedOperation 
+('read1', 'read2') b'ab\nc' None ['a', 'b\n'] UnsupportedOperation c
+('read1', 'read2') b'ab\nc'  ['a', 'b\n'] UnsupportedOperation c
+('read1', 'read2') b'' None ['', ''] UnsupportedOperation 
+('read1', 'read2') b''  ['', ''] UnsupportedOperation 
+('read1', 'line') b'ab\nc' None ['a', 'b\n'] UnsupportedOperation c
+('read1', 'line') b'ab\nc'  ['a', 'b\n'] UnsupportedOperation c
+('read1', 'line') b'' None ['', ''] ok 
+('read1', 'line') b''  ['', ''] ok 
+('read1', 'lines') b'ab\nc' None ['a', ['b\n', 'c']] ok 
+('read1', 'lines') b'ab\nc'  ['a', ['b\n', 'c']] ok 
+('read1', 'lines') b'' None ['', []] ok 
+('read1', 'lines') b''  ['', []] ok 
+('read1', 'seek0') b'ab\nc' None ['a', 0] ok ab
+c
+('read1', 'seek0') b'ab\nc'  ['a', 0] ok ab
+c
+('read1', 'seek0') b'' None ['', 0] ok 
+('read1', 'seek0') b''  ['', 0] ok 
+('read1', 'end') b'ab\nc' None ['a', 4] ok 
+('read1', 'end') b'ab\nc'  ['a', 4] ok 
+('read1', 'end') b'' None ['', 0] ok 
+('read1', 'end') b''  ['', 0] ok 
+('read1', 'cur') b'ab\nc' None ['a', 1] ok b
+c
+('read1', 'cur') b'ab\nc'  ['a', 1] ok b
+c
+('read1', 'cur') b'' None ['', 0] ok 
+('read1', 'cur') b''  ['', 0] ok 
+('read1', 'tell') b'ab\nc' None ['a', 1] UnsupportedOperation b
+c
+('read1', 'tell') b'ab\nc'  ['a', 1] UnsupportedOperation b
+c
+('read1', 'tell') b'' None ['', 0] UnsupportedOperation 
+('read1', 'tell') b''  ['', 0] UnsupportedOperation 
+('read1', 'seek1') b'ab\nc' None ['a', 1] ok b
+c
+('read1', 'seek1') b'ab\nc'  ['a', 1] ok b
+c
+('read1', 'seek1') b'' None ['', 1] ok 
+('read1', 'seek1') b''  ['', 1] ok 
+('read1', 'write') b'ab\nc' None ['a', 1] ok 
+('read1', 'write') b'ab\nc'  ['a', 1] ok 
+('read1', 'write') b'' None ['', 1] ok 
+('read1', 'write') b''  ['', 1] ok 
+('read1', 'next') b'ab\nc' None ['a', 'b\n'] UnsupportedOperation c
+('read1', 'next') b'ab\nc'  ['a', 'b\n'] UnsupportedOperation c
+('read1', 'next') b'' None ['', 'StopIteration'] ok 
+('read1', 'next') b''  ['', 'StopIteration'] ok 
+('read1', 'flush') b'ab\nc' None ['a', None] UnsupportedOperation b
+c
+('read1', 'flush') b'ab\nc'  ['a', None] UnsupportedOperation b
+c
+('read1', 'flush') b'' None ['', None] UnsupportedOperation 
+('read1', 'flush') b''  ['', None] UnsupportedOperation 
+('read1', 'trunc') b'ab\nc' None ['a', 3] UnsupportedOperation b
+c
+('read1', 'trunc') b'ab\nc'  ['a', 3] UnsupportedOperation b
+c
+('read1', 'trunc') b'' None ['', 3] UnsupportedOperation 
+('read1', 'trunc') b''  ['', 3] UnsupportedOperation 
+('read2', 'read') b'ab\nc' None ['ab', '\nc'] ok 
+('read2', 'read') b'ab\nc'  ['ab', '\nc'] ok 
+('read2', 'read') b'' None ['', ''] ok 
+('read2', 'read') b''  ['', ''] ok 
+('read2', 'read1') b'ab\nc' None ['ab', '\n'] UnsupportedOperation c
+('read2', 'read1') b'ab\nc'  ['ab', '\n'] UnsupportedOperation c
+('read2', 'read1') b'' None ['', ''] UnsupportedOperation 
+('read2', 'read1') b''  ['', ''] UnsupportedOperation 
+('read2', 'read2') b'ab\nc' None ['ab', '\nc'] UnsupportedOperation 
+('read2', 'read2') b'ab\nc'  ['ab', '\nc'] UnsupportedOperation 
+('read2', 'read2') b'' None ['', ''] UnsupportedOperation 
+('read2', 'read2') b''  ['', ''] UnsupportedOperation 
+('read2', 'line') b'ab\nc' None ['ab', '\n'] UnsupportedOperation c
+('read2', 'line') b'ab\nc'  ['ab', '\n'] UnsupportedOperation c
+('read2', 'line') b'' None ['', ''] ok 
+('read2', 'line') b''  ['', ''] ok 
+('read2', 'lines') b'ab\nc' None ['ab', ['\n', 'c']] ok 
+('read2', 'lines') b'ab\nc'  ['ab', ['\n', 'c']] ok 
+('read2', 'lines') b'' None ['', []] ok 
+('read2', 'lines') b''  ['', []] ok 
+('read2', 'seek0') b'ab\nc' None ['ab', 0] ok ab
+c
+('read2', 'seek0') b'ab\nc'  ['ab', 0] ok ab
+c
+('read2', 'seek0') b'' None ['', 0] ok 
+('read2', 'seek0') b''  ['', 0] ok 
+('read2', 'end') b'ab\nc' None ['ab', 4] ok 
+('read2', 'end') b'ab\nc'  ['ab', 4] ok 
+('read2', 'end') b'' None ['', 0] ok 
+('read2', 'end') b''  ['', 0] ok 
+('read2', 'cur') b'ab\nc' None ['ab', 2] ok 
+c
+('read2', 'cur') b'ab\nc'  ['ab', 2] ok 
+c
+('read2', 'cur') b'' None ['', 0] ok 
+('read2', 'cur') b''  ['', 0] ok 
+('read2', 'tell') b'ab\nc' None ['ab', 2] UnsupportedOperation 
+c
+('read2', 'tell') b'ab\nc'  ['ab', 2] UnsupportedOperation 
+c
+('read2', 'tell') b'' None ['', 0] UnsupportedOperation 
+('read2', 'tell') b''  ['', 0] UnsupportedOperation 
+('read2', 'seek1') b'ab\nc' None ['ab', 1] ok b
+c
+('read2', 'seek1') b'ab\nc'  ['ab', 1] ok b
+c
+('read2', 'seek1') b'' None ['', 1] ok 
+('read2', 'seek1') b''  ['', 1] ok 
+('read2', 'write') b'ab\nc' None ['ab', 1] ok 
+('read2', 'write') b'ab\nc'  ['ab', 1] ok 
+('read2', 'write') b'' None ['', 1] ok 
+('read2', 'write') b''  ['', 1] ok 
+('read2', 'next') b'ab\nc' None ['ab', '\n'] UnsupportedOperation c
+('read2', 'next') b'ab\nc'  ['ab', '\n'] UnsupportedOperation c
+('read2', 'next') b'' None ['', 'StopIteration'] ok 
+('read2', 'next') b''  ['', 'StopIteration'] ok 
+('read2', 'flush') b'ab\nc' None ['ab', None] UnsupportedOperation 
+c
+('read2', 'flush') b'ab\nc'  ['ab', None] UnsupportedOperation 
+c
+('read2', 'flush') b'' None ['', None] UnsupportedOperation 
+('read2', 'flush') b''  ['', None] UnsupportedOperation 
+('read2', 'trunc') b'ab\nc' None ['ab', 3] UnsupportedOperation 
+c
+('read2', 'trunc') b'ab\nc'  ['ab', 3] UnsupportedOperation 
+c
+('read2', 'trunc') b'' None ['', 3] UnsupportedOperation 
+('read2', 'trunc') b''  ['', 3] UnsupportedOperation 
+('line', 'read') b'ab\nc' None ['ab\n', 'c'] ok 
+('line', 'read') b'ab\nc'  ['ab\n', 'c'] ok 
+('line', 'read') b'' None ['', ''] ok 
+('line', 'read') b''  ['', ''] ok 
+('line', 'read1') b'ab\nc' None ['ab\n', 'c'] UnsupportedOperation 
+('line', 'read1') b'ab\nc'  ['ab\n', 'c'] UnsupportedOperation 
+('line', 'read1') b'' None ['', ''] UnsupportedOperation 
+('line', 'read1') b''  ['', ''] UnsupportedOperation 
+('line', 'read2') b'ab\nc' None ['ab\n', 'c'] UnsupportedOperation 
+('line', 'read2') b'ab\nc'  ['ab\n', 'c'] UnsupportedOperation 
+('line', 'read2') b'' None ['', ''] UnsupportedOperation 
+('line', 'read2') b''  ['', ''] UnsupportedOperation 
+('line', 'line') b'ab\nc' None ['ab\n', 'c'] ok 
+('line', 'line') b'ab\nc'  ['ab\n', 'c'] ok 
+('line', 'line') b'' None ['', ''] ok 
+('line', 'line') b''  ['', ''] ok 
+('line', 'lines') b'ab\nc' None ['ab\n', ['c']] ok 
+('line', 'lines') b'ab\nc'  ['ab\n', ['c']] ok 
+('line', 'lines') b'' None ['', []] ok 
+('line', 'lines') b''  ['', []] ok 
+('line', 'seek0') b'ab\nc' None ['ab\n', 0] ok ab
+c
+('line', 'seek0') b'ab\nc'  ['ab\n', 0] ok ab
+c
+('line', 'seek0') b'' None ['', 0] ok 
+('line', 'seek0') b''  ['', 0] ok 
+('line', 'end') b'ab\nc' None ['ab\n', 4] ok 
+('line', 'end') b'ab\nc'  ['ab\n', 4] ok 
+('line', 'end') b'' None ['', 0] ok 
+('line', 'end') b''  ['', 0] ok 
+('line', 'cur') b'ab\nc' None ['ab\n', 3] ok c
+('line', 'cur') b'ab\nc'  ['ab\n', 3] ok c
+('line', 'cur') b'' None ['', 0] ok 
+('line', 'cur') b''  ['', 0] ok 
+('line', 'tell') b'ab\nc' None ['ab\n', 3] UnsupportedOperation c
+('line', 'tell') b'ab\nc'  ['ab\n', 3] UnsupportedOperation c
+('line', 'tell') b'' None ['', 0] ok 
+('line', 'tell') b''  ['', 0] ok 
+('line', 'seek1') b'ab\nc' None ['ab\n', 1] ok b
+c
+('line', 'seek1') b'ab\nc'  ['ab\n', 1] ok b
+c
+('line', 'seek1') b'' None ['', 1] ok 
+('line', 'seek1') b''  ['', 1] ok 
+('line', 'write') b'ab\nc' None ['ab\n', 1] ok 
+('line', 'write') b'ab\nc'  ['ab\n', 1] ok 
+('line', 'write') b'' None ['', 1] ok 
+('line', 'write') b''  ['', 1] ok 
+('line', 'next') b'ab\nc' None ['ab\n', 'c'] ok 
+('line', 'next') b'ab\nc'  ['ab\n', 'c'] ok 
+('line', 'next') b'' None ['', 'StopIteration'] ok 
+('line', 'next') b''  ['', 'StopIteration'] ok 
+('line', 'flush') b'ab\nc' None ['ab\n', None] UnsupportedOperation c
+('line', 'flush') b'ab\nc'  ['ab\n', None] UnsupportedOperation c
+('line', 'flush') b'' None ['', None] ok 
+('line', 'flush') b''  ['', None] ok 
+('line', 'trunc') b'ab\nc' None ['ab\n', 3] UnsupportedOperation c
+('line', 'trunc') b'ab\nc'  ['ab\n', 3] UnsupportedOperation c
+('line', 'trunc') b'' None ['', 3] ok 
+('line', 'trunc') b''  ['', 3] ok 
+('lines', 'read') b'ab\nc' None [['ab\n', 'c'], ''] ok 
+('lines', 'read') b'ab\nc'  [['ab\n', 'c'], ''] ok 
+('lines', 'read') b'' None [[], ''] ok 
+('lines', 'read') b''  [[], ''] ok 
+('lines', 'read1') b'ab\nc' None [['ab\n', 'c'], ''] UnsupportedOperation 
+('lines', 'read1') b'ab\nc'  [['ab\n', 'c'], ''] UnsupportedOperation 
+('lines', 'read1') b'' None [[], ''] UnsupportedOperation 
+('lines', 'read1') b''  [[], ''] UnsupportedOperation 
+('lines', 'read2') b'ab\nc' None [['ab\n', 'c'], ''] UnsupportedOperation 
+('lines', 'read2') b'ab\nc'  [['ab\n', 'c'], ''] UnsupportedOperation 
+('lines', 'read2') b'' None [[], ''] UnsupportedOperation 
+('lines', 'read2') b''  [[], ''] UnsupportedOperation 
+('lines', 'line') b'ab\nc' None [['ab\n', 'c'], ''] ok 
+('lines', 'line') b'ab\nc'  [['ab\n', 'c'], ''] ok 
+('lines', 'line') b'' None [[], ''] ok 
+('lines', 'line') b''  [[], ''] ok 
+('lines', 'lines') b'ab\nc' None [['ab\n', 'c'], []] ok 
+('lines', 'lines') b'ab\nc'  [['ab\n', 'c'], []] ok 
+('lines', 'lines') b'' None [[], []] ok 
+('lines', 'lines') b''  [[], []] ok 
+('lines', 'seek0') b'ab\nc' None [['ab\n', 'c'], 0] ok ab
+c
+('lines', 'seek0') b'ab\nc'  [['ab\n', 'c'], 0] ok ab
+c
+('lines', 'seek0') b'' None [[], 0] ok 
+('lines', 'seek0') b''  [[], 0] ok 
+('lines', 'end') b'ab\nc' None [['ab\n', 'c'], 4] ok 
+('lines', 'end') b'ab\nc'  [['ab\n', 'c'], 4] ok 
+('lines', 'end') b'' None [[], 0] ok 
+('lines', 'end') b''  [[], 0] ok 
+('lines', 'cur') b'ab\nc' None [['ab\n', 'c'], 4] ok 
+('lines', 'cur') b'ab\nc'  [['ab\n', 'c'], 4] ok 
+('lines', 'cur') b'' None [[], 0] ok 
+('lines', 'cur') b''  [[], 0] ok 
+('lines', 'tell') b'ab\nc' None [['ab\n', 'c'], 4] ok 
+('lines', 'tell') b'ab\nc'  [['ab\n', 'c'], 4] ok 
+('lines', 'tell') b'' None [[], 0] ok 
+('lines', 'tell') b''  [[], 0] ok 
+('lines', 'seek1') b'ab\nc' None [['ab\n', 'c'], 1] ok b
+c
+('lines', 'seek1') b'ab\nc'  [['ab\n', 'c'], 1] ok b
+c
+('lines', 'seek1') b'' None [[], 1] ok 
+('lines', 'seek1') b''  [[], 1] ok 
+('lines', 'write') b'ab\nc' None [['ab\n', 'c'], 1] ok 
+('lines', 'write') b'ab\nc'  [['ab\n', 'c'], 1] ok 
+('lines', 'write') b'' None [[], 1] ok 
+('lines', 'write') b''  [[], 1] ok 
+('lines', 'next') b'ab\nc' None [['ab\n', 'c'], 'StopIteration'] ok 
+('lines', 'next') b'ab\nc'  [['ab\n', 'c'], 'StopIteration'] ok 
+('lines', 'next') b'' None [[], 'StopIteration'] ok 
+('lines', 'next') b''  [[], 'StopIteration'] ok 
+('lines', 'flush') b'ab\nc' None [['ab\n', 'c'], None] ok 
+('lines', 'flush') b'ab\nc'  [['ab\n', 'c'], None] ok 
+('lines', 'flush') b'' None [[], None] ok 
+('lines', 'flush') b''  [[], None] ok 
+('lines', 'trunc') b'ab\nc' None [['ab\n', 'c'], 3] ok 
+('lines', 'trunc') b'ab\nc'  [['ab\n', 'c'], 3] ok 
+('lines', 'trunc') b'' None [[], 3] ok 
+('lines', 'trunc') b''  [[], 3] ok 
+('seek0', 'read') b'ab\nc' None [0, 'ab\nc'] ok 
+('seek0', 'read') b'ab\nc'  [0, 'ab\nc'] ok 
+('seek0', 'read') b'' None [0, ''] ok 
+('seek0', 'read') b''  [0, ''] ok 
+('seek0', 'read1') b'ab\nc' None [0, 'a'] UnsupportedOperation b
+c
+('seek0', 'read1') b'ab\nc'  [0, 'a'] UnsupportedOperation b
+c
+('seek0', 'read1') b'' None [0, ''] UnsupportedOperation 
+('seek0', 'read1') b''  [0, ''] UnsupportedOperation 
+('seek0', 'read2') b'ab\nc' None [0, 'ab'] UnsupportedOperation 
+c
+('seek0', 'read2') b'ab\nc'  [0, 'ab'] UnsupportedOperation 
+c
+('seek0', 'read2') b'' None [0, ''] UnsupportedOperation 
+('seek0', 'read2') b''  [0, ''] UnsupportedOperation 
+('seek0', 'line') b'ab\nc' None [0, 'ab\n'] UnsupportedOperation c
+('seek0', 'line') b'ab\nc'  [0, 'ab\n'] UnsupportedOperation c
+('seek0', 'line') b'' None [0, ''] ok 
+('seek0', 'line') b''  [0, ''] ok 
+('seek0', 'lines') b'ab\nc' None [0, ['ab\n', 'c']] ok 
+('seek0', 'lines') b'ab\nc'  [0, ['ab\n', 'c']] ok 
+('seek0', 'lines') b'' None [0, []] ok 
+('seek0', 'lines') b''  [0, []] ok 
+('seek0', 'seek0') b'ab\nc' None [0, 0] ok ab
+c
+('seek0', 'seek0') b'ab\nc'  [0, 0] ok ab
+c
+('seek0', 'seek0') b'' None [0, 0] ok 
+('seek0', 'seek0') b''  [0, 0] ok 
+('seek0', 'end') b'ab\nc' None [0, 4] ok 
+('seek0', 'end') b'ab\nc'  [0, 4] ok 
+('seek0', 'end') b'' None [0, 0] ok 
+('seek0', 'end') b''  [0, 0] ok 
+('seek0', 'cur') b'ab\nc' None [0, 0] ok ab
+c
+('seek0', 'cur') b'ab\nc'  [0, 0] ok ab
+c
+('seek0', 'cur') b'' None [0, 0] ok 
+('seek0', 'cur') b''  [0, 0] ok 
+('seek0', 'tell') b'ab\nc' None [0, 0] ok ab
+c
+('seek0', 'tell') b'ab\nc'  [0, 0] ok ab
+c
+('seek0', 'tell') b'' None [0, 0] ok 
+('seek0', 'tell') b''  [0, 0] ok 
+('seek0', 'seek1') b'ab\nc' None [0, 1] ok b
+c
+('seek0', 'seek1') b'ab\nc'  [0, 1] ok b
+c
+('seek0', 'seek1') b'' None [0, 1] ok 
+('seek0', 'seek1') b''  [0, 1] ok 
+('seek0', 'write') b'ab\nc' None [0, 1] ok b
+c
+('seek0', 'write') b'ab\nc'  [0, 1] ok b
+c
+('seek0', 'write') b'' None [0, 1] ok 
+('seek0', 'write') b''  [0, 1] ok 
+('seek0', 'next') b'ab\nc' None [0, 'ab\n'] UnsupportedOperation c
+('seek0', 'next') b'ab\nc'  [0, 'ab\n'] UnsupportedOperation c
+('seek0', 'next') b'' None [0, 'StopIteration'] ok 
+('seek0', 'next') b''  [0, 'StopIteration'] ok 
+('seek0', 'flush') b'ab\nc' None [0, None] ok ab
+c
+('seek0', 'flush') b'ab\nc'  [0, None] ok ab
+c
+('seek0', 'flush') b'' None [0, None] ok 
+('seek0', 'flush') b''  [0, None] ok 
+('seek0', 'trunc') b'ab\nc' None [0, 3] ok ab
+
+('seek0', 'trunc') b'ab\nc'  [0, 3] ok ab
+
+('seek0', 'trunc') b'' None [0, 3] ok 
+('seek0', 'trunc') b''  [0, 3] ok 
+('end', 'read') b'ab\nc' None [4, ''] ok 
+('end', 'read') b'ab\nc'  [4, ''] ok 
+('end', 'read') b'' None [0, ''] ok 
+('end', 'read') b''  [0, ''] ok 
+('end', 'read1') b'ab\nc' None [4, ''] UnsupportedOperation 
+('end', 'read1') b'ab\nc'  [4, ''] UnsupportedOperation 
+('end', 'read1') b'' None [0, ''] UnsupportedOperation 
+('end', 'read1') b''  [0, ''] UnsupportedOperation 
+('end', 'read2') b'ab\nc' None [4, ''] UnsupportedOperation 
+('end', 'read2') b'ab\nc'  [4, ''] UnsupportedOperation 
+('end', 'read2') b'' None [0, ''] UnsupportedOperation 
+('end', 'read2') b''  [0, ''] UnsupportedOperation 
+('end', 'line') b'ab\nc' None [4, ''] ok 
+('end', 'line') b'ab\nc'  [4, ''] ok 
+('end', 'line') b'' None [0, ''] ok 
+('end', 'line') b''  [0, ''] ok 
+('end', 'lines') b'ab\nc' None [4, []] ok 
+('end', 'lines') b'ab\nc'  [4, []] ok 
+('end', 'lines') b'' None [0, []] ok 
+('end', 'lines') b''  [0, []] ok 
+('end', 'seek0') b'ab\nc' None [4, 0] ok ab
+c
+('end', 'seek0') b'ab\nc'  [4, 0] ok ab
+c
+('end', 'seek0') b'' None [0, 0] ok 
+('end', 'seek0') b''  [0, 0] ok 
+('end', 'end') b'ab\nc' None [4, 4] ok 
+('end', 'end') b'ab\nc'  [4, 4] ok 
+('end', 'end') b'' None [0, 0] ok 
+('end', 'end') b''  [0, 0] ok 
+('end', 'cur') b'ab\nc' None [4, 4] ok 
+('end', 'cur') b'ab\nc'  [4, 4] ok 
+('end', 'cur') b'' None [0, 0] ok 
+('end', 'cur') b''  [0, 0] ok 
+('end', 'tell') b'ab\nc' None [4, 4] ok 
+('end', 'tell') b'ab\nc'  [4, 4] ok 
+('end', 'tell') b'' None [0, 0] ok 
+('end', 'tell') b''  [0, 0] ok 
+('end', 'seek1') b'ab\nc' None [4, 1] ok b
+c
+('end', 'seek1') b'ab\nc'  [4, 1] ok b
+c
+('end', 'seek1') b'' None [0, 1] ok 
+('end', 'seek1') b''  [0, 1] ok 
+('end', 'write') b'ab\nc' None [4, 1] ok 
+('end', 'write') b'ab\nc'  [4, 1] ok 
+('end', 'write') b'' None [0, 1] ok 
+('end', 'write') b''  [0, 1] ok 
+('end', 'next') b'ab\nc' None [4, 'StopIteration'] ok 
+('end', 'next') b'ab\nc'  [4, 'StopIteration'] ok 
+('end', 'next') b'' None [0, 'StopIteration'] ok 
+('end', 'next') b''  [0, 'StopIteration'] ok 
+('end', 'flush') b'ab\nc' None [4, None] ok 
+('end', 'flush') b'ab\nc'  [4, None] ok 
+('end', 'flush') b'' None [0, None] ok 
+('end', 'flush') b''  [0, None] ok 
+('end', 'trunc') b'ab\nc' None [4, 3] ok 
+('end', 'trunc') b'ab\nc'  [4, 3] ok 
+('end', 'trunc') b'' None [0, 3] ok 
+('end', 'trunc') b''  [0, 3] ok 
+('cur', 'read') b'ab\nc' None [0, 'ab\nc'] ok 
+('cur', 'read') b'ab\nc'  [0, 'ab\nc'] ok 
+('cur', 'read') b'' None [0, ''] ok 
+('cur', 'read') b''  [0, ''] ok 
+('cur', 'read1') b'ab\nc' None [0, 'a'] UnsupportedOperation b
+c
+('cur', 'read1') b'ab\nc'  [0, 'a'] UnsupportedOperation b
+c
+('cur', 'read1') b'' None [0, ''] UnsupportedOperation 
+('cur', 'read1') b''  [0, ''] UnsupportedOperation 
+('cur', 'read2') b'ab\nc' None [0, 'ab'] UnsupportedOperation 
+c
+('cur', 'read2') b'ab\nc'  [0, 'ab'] UnsupportedOperation 
+c
+('cur', 'read2') b'' None [0, ''] UnsupportedOperation 
+('cur', 'read2') b''  [0, ''] UnsupportedOperation 
+('cur', 'line') b'ab\nc' None [0, 'ab\n'] UnsupportedOperation c
+('cur', 'line') b'ab\nc'  [0, 'ab\n'] UnsupportedOperation c
+('cur', 'line') b'' None [0, ''] ok 
+('cur', 'line') b''  [0, ''] ok 
+('cur', 'lines') b'ab\nc' None [0, ['ab\n', 'c']] ok 
+('cur', 'lines') b'ab\nc'  [0, ['ab\n', 'c']] ok 
+('cur', 'lines') b'' None [0, []] ok 
+('cur', 'lines') b''  [0, []] ok 
+('cur', 'seek0') b'ab\nc' None [0, 0] ok ab
+c
+('cur', 'seek0') b'ab\nc'  [0, 0] ok ab
+c
+('cur', 'seek0') b'' None [0, 0] ok 
+('cur', 'seek0') b''  [0, 0] ok 
+('cur', 'end') b'ab\nc' None [0, 4] ok 
+('cur', 'end') b'ab\nc'  [0, 4] ok 
+('cur', 'end') b'' None [0, 0] ok 
+('cur', 'end') b''  [0, 0] ok 
+('cur', 'cur') b'ab\nc' None [0, 0] ok ab
+c
+('cur', 'cur') b'ab\nc'  [0, 0] ok ab
+c
+('cur', 'cur') b'' None [0, 0] ok 
+('cur', 'cur') b''  [0, 0] ok 
+('cur', 'tell') b'ab\nc' None [0, 0] ok ab
+c
+('cur', 'tell') b'ab\nc'  [0, 0] ok ab
+c
+('cur', 'tell') b'' None [0, 0] ok 
+('cur', 'tell') b''  [0, 0] ok 
+('cur', 'seek1') b'ab\nc' None [0, 1] ok b
+c
+('cur', 'seek1') b'ab\nc'  [0, 1] ok b
+c
+('cur', 'seek1') b'' None [0, 1] ok 
+('cur', 'seek1') b''  [0, 1] ok 
+('cur', 'write') b'ab\nc' None [0, 1] ok b
+c
+('cur', 'write') b'ab\nc'  [0, 1] ok b
+c
+('cur', 'write') b'' None [0, 1] ok 
+('cur', 'write') b''  [0, 1] ok 
+('cur', 'next') b'ab\nc' None [0, 'ab\n'] UnsupportedOperation c
+('cur', 'next') b'ab\nc'  [0, 'ab\n'] UnsupportedOperation c
+('cur', 'next') b'' None [0, 'StopIteration'] ok 
+('cur', 'next') b''  [0, 'StopIteration'] ok 
+('cur', 'flush') b'ab\nc' None [0, None] ok ab
+c
+('cur', 'flush') b'ab\nc'  [0, None] ok ab
+c
+('cur', 'flush') b'' None [0, None] ok 
+('cur', 'flush') b''  [0, None] ok 
+('cur', 'trunc') b'ab\nc' None [0, 3] ok ab
+
+('cur', 'trunc') b'ab\nc'  [0, 3] ok ab
+
+('cur', 'trunc') b'' None [0, 3] ok 
+('cur', 'trunc') b''  [0, 3] ok 
+('tell', 'read') b'ab\nc' None [0, 'ab\nc'] ok 
+('tell', 'read') b'ab\nc'  [0, 'ab\nc'] ok 
+('tell', 'read') b'' None [0, ''] ok 
+('tell', 'read') b''  [0, ''] ok 
+('tell', 'read1') b'ab\nc' None [0, 'a'] UnsupportedOperation b
+c
+('tell', 'read1') b'ab\nc'  [0, 'a'] UnsupportedOperation b
+c
+('tell', 'read1') b'' None [0, ''] UnsupportedOperation 
+('tell', 'read1') b''  [0, ''] UnsupportedOperation 
+('tell', 'read2') b'ab\nc' None [0, 'ab'] UnsupportedOperation 
+c
+('tell', 'read2') b'ab\nc'  [0, 'ab'] UnsupportedOperation 
+c
+('tell', 'read2') b'' None [0, ''] UnsupportedOperation 
+('tell', 'read2') b''  [0, ''] UnsupportedOperation 
+('tell', 'line') b'ab\nc' None [0, 'ab\n'] UnsupportedOperation c
+('tell', 'line') b'ab\nc'  [0, 'ab\n'] UnsupportedOperation c
+('tell', 'line') b'' None [0, ''] ok 
+('tell', 'line') b''  [0, ''] ok 
+('tell', 'lines') b'ab\nc' None [0, ['ab\n', 'c']] ok 
+('tell', 'lines') b'ab\nc'  [0, ['ab\n', 'c']] ok 
+('tell', 'lines') b'' None [0, []] ok 
+('tell', 'lines') b''  [0, []] ok 
+('tell', 'seek0') b'ab\nc' None [0, 0] ok ab
+c
+('tell', 'seek0') b'ab\nc'  [0, 0] ok ab
+c
+('tell', 'seek0') b'' None [0, 0] ok 
+('tell', 'seek0') b''  [0, 0] ok 
+('tell', 'end') b'ab\nc' None [0, 4] ok 
+('tell', 'end') b'ab\nc'  [0, 4] ok 
+('tell', 'end') b'' None [0, 0] ok 
+('tell', 'end') b''  [0, 0] ok 
+('tell', 'cur') b'ab\nc' None [0, 0] ok ab
+c
+('tell', 'cur') b'ab\nc'  [0, 0] ok ab
+c
+('tell', 'cur') b'' None [0, 0] ok 
+('tell', 'cur') b''  [0, 0] ok 
+('tell', 'tell') b'ab\nc' None [0, 0] ok ab
+c
+('tell', 'tell') b'ab\nc'  [0, 0] ok ab
+c
+('tell', 'tell') b'' None [0, 0] ok 
+('tell', 'tell') b''  [0, 0] ok 
+('tell', 'seek1') b'ab\nc' None [0, 1] ok b
+c
+('tell', 'seek1') b'ab\nc'  [0, 1] ok b
+c
+('tell', 'seek1') b'' None [0, 1] ok 
+('tell', 'seek1') b''  [0, 1] ok 
+('tell', 'write') b'ab\nc' None [0, 1] ok b
+c
+('tell', 'write') b'ab\nc'  [0, 1] ok b
+c
+('tell', 'write') b'' None [0, 1] ok 
+('tell', 'write') b''  [0, 1] ok 
+('tell', 'next') b'ab\nc' None [0, 'ab\n'] UnsupportedOperation c
+('tell', 'next') b'ab\nc'  [0, 'ab\n'] UnsupportedOperation c
+('tell', 'next') b'' None [0, 'StopIteration'] ok 
+('tell', 'next') b''  [0, 'StopIteration'] ok 
+('tell', 'flush') b'ab\nc' None [0, None] ok ab
+c
+('tell', 'flush') b'ab\nc'  [0, None] ok ab
+c
+('tell', 'flush') b'' None [0, None] ok 
+('tell', 'flush') b''  [0, None] ok 
+('tell', 'trunc') b'ab\nc' None [0, 3] ok ab
+
+('tell', 'trunc') b'ab\nc'  [0, 3] ok ab
+
+('tell', 'trunc') b'' None [0, 3] ok 
+('tell', 'trunc') b''  [0, 3] ok 
+('seek1', 'read') b'ab\nc' None [1, 'b\nc'] ok 
+('seek1', 'read') b'ab\nc'  [1, 'b\nc'] ok 
+('seek1', 'read') b'' None [1, ''] ok 
+('seek1', 'read') b''  [1, ''] ok 
+('seek1', 'read1') b'ab\nc' None [1, 'b'] UnsupportedOperation 
+c
+('seek1', 'read1') b'ab\nc'  [1, 'b'] UnsupportedOperation 
+c
+('seek1', 'read1') b'' None [1, ''] UnsupportedOperation 
+('seek1', 'read1') b''  [1, ''] UnsupportedOperation 
+('seek1', 'read2') b'ab\nc' None [1, 'b\n'] UnsupportedOperation c
+('seek1', 'read2') b'ab\nc'  [1, 'b\n'] UnsupportedOperation c
+('seek1', 'read2') b'' None [1, ''] UnsupportedOperation 
+('seek1', 'read2') b''  [1, ''] UnsupportedOperation 
+('seek1', 'line') b'ab\nc' None [1, 'b\n'] UnsupportedOperation c
+('seek1', 'line') b'ab\nc'  [1, 'b\n'] UnsupportedOperation c
+('seek1', 'line') b'' None [1, ''] ok 
+('seek1', 'line') b''  [1, ''] ok 
+('seek1', 'lines') b'ab\nc' None [1, ['b\n', 'c']] ok 
+('seek1', 'lines') b'ab\nc'  [1, ['b\n', 'c']] ok 
+('seek1', 'lines') b'' None [1, []] ok 
+('seek1', 'lines') b''  [1, []] ok 
+('seek1', 'seek0') b'ab\nc' None [1, 0] ok ab
+c
+('seek1', 'seek0') b'ab\nc'  [1, 0] ok ab
+c
+('seek1', 'seek0') b'' None [1, 0] ok 
+('seek1', 'seek0') b''  [1, 0] ok 
+('seek1', 'end') b'ab\nc' None [1, 4] ok 
+('seek1', 'end') b'ab\nc'  [1, 4] ok 
+('seek1', 'end') b'' None [1, 0] ok 
+('seek1', 'end') b''  [1, 0] ok 
+('seek1', 'cur') b'ab\nc' None [1, 1] ok b
+c
+('seek1', 'cur') b'ab\nc'  [1, 1] ok b
+c
+('seek1', 'cur') b'' None [1, 1] ok 
+('seek1', 'cur') b''  [1, 1] ok 
+('seek1', 'tell') b'ab\nc' None [1, 1] ok b
+c
+('seek1', 'tell') b'ab\nc'  [1, 1] ok b
+c
+('seek1', 'tell') b'' None [1, 1] ok 
+('seek1', 'tell') b''  [1, 1] ok 
+('seek1', 'seek1') b'ab\nc' None [1, 1] ok b
+c
+('seek1', 'seek1') b'ab\nc'  [1, 1] ok b
+c
+('seek1', 'seek1') b'' None [1, 1] ok 
+('seek1', 'seek1') b''  [1, 1] ok 
+('seek1', 'write') b'ab\nc' None [1, 1] ok 
+c
+('seek1', 'write') b'ab\nc'  [1, 1] ok 
+c
+('seek1', 'write') b'' None [1, 1] ok 
+('seek1', 'write') b''  [1, 1] ok 
+('seek1', 'next') b'ab\nc' None [1, 'b\n'] UnsupportedOperation c
+('seek1', 'next') b'ab\nc'  [1, 'b\n'] UnsupportedOperation c
+('seek1', 'next') b'' None [1, 'StopIteration'] ok 
+('seek1', 'next') b''  [1, 'StopIteration'] ok 
+('seek1', 'flush') b'ab\nc' None [1, None] ok b
+c
+('seek1', 'flush') b'ab\nc'  [1, None] ok b
+c
+('seek1', 'flush') b'' None [1, None] ok 
+('seek1', 'flush') b''  [1, None] ok 
+('seek1', 'trunc') b'ab\nc' None [1, 3] ok b
+
+('seek1', 'trunc') b'ab\nc'  [1, 3] ok b
+
+('seek1', 'trunc') b'' None [1, 3] ok 
+('seek1', 'trunc') b''  [1, 3] ok 
+('write', 'read') b'ab\nc' None [1, 'b\nc'] ok 
+('write', 'read') b'ab\nc'  [1, 'b\nc'] ok 
+('write', 'read') b'' None [1, ''] ok 
+('write', 'read') b''  [1, ''] ok 
+('write', 'read1') b'ab\nc' None [1, 'b'] UnsupportedOperation 
+c
+('write', 'read1') b'ab\nc'  [1, 'b'] UnsupportedOperation 
+c
+('write', 'read1') b'' None [1, ''] UnsupportedOperation 
+('write', 'read1') b''  [1, ''] UnsupportedOperation 
+('write', 'read2') b'ab\nc' None [1, 'b\n'] UnsupportedOperation c
+('write', 'read2') b'ab\nc'  [1, 'b\n'] UnsupportedOperation c
+('write', 'read2') b'' None [1, ''] UnsupportedOperation 
+('write', 'read2') b''  [1, ''] UnsupportedOperation 
+('write', 'line') b'ab\nc' None [1, 'b\n'] UnsupportedOperation c
+('write', 'line') b'ab\nc'  [1, 'b\n'] UnsupportedOperation c
+('write', 'line') b'' None [1, ''] ok 
+('write', 'line') b''  [1, ''] ok 
+('write', 'lines') b'ab\nc' None [1, ['b\n', 'c']] ok 
+('write', 'lines') b'ab\nc'  [1, ['b\n', 'c']] ok 
+('write', 'lines') b'' None [1, []] ok 
+('write', 'lines') b''  [1, []] ok 
+('write', 'seek0') b'ab\nc' None [1, 0] ok qb
+c
+('write', 'seek0') b'ab\nc'  [1, 0] ok qb
+c
+('write', 'seek0') b'' None [1, 0] ok q
+('write', 'seek0') b''  [1, 0] ok q
+('write', 'end') b'ab\nc' None [1, 4] ok 
+('write', 'end') b'ab\nc'  [1, 4] ok 
+('write', 'end') b'' None [1, 1] ok 
+('write', 'end') b''  [1, 1] ok 
+('write', 'cur') b'ab\nc' None [1, 1] ok b
+c
+('write', 'cur') b'ab\nc'  [1, 1] ok b
+c
+('write', 'cur') b'' None [1, 1] ok 
+('write', 'cur') b''  [1, 1] ok 
+('write', 'tell') b'ab\nc' None [1, 1] ok b
+c
+('write', 'tell') b'ab\nc'  [1, 1] ok b
+c
+('write', 'tell') b'' None [1, 1] ok 
+('write', 'tell') b''  [1, 1] ok 
+('write', 'seek1') b'ab\nc' None [1, 1] ok b
+c
+('write', 'seek1') b'ab\nc'  [1, 1] ok b
+c
+('write', 'seek1') b'' None [1, 1] ok 
+('write', 'seek1') b''  [1, 1] ok 
+('write', 'write') b'ab\nc' None [1, 1] ok 
+c
+('write', 'write') b'ab\nc'  [1, 1] ok 
+c
+('write', 'write') b'' None [1, 1] ok 
+('write', 'write') b''  [1, 1] ok 
+('write', 'next') b'ab\nc' None [1, 'b\n'] UnsupportedOperation c
+('write', 'next') b'ab\nc'  [1, 'b\n'] UnsupportedOperation c
+('write', 'next') b'' None [1, 'StopIteration'] ok 
+('write', 'next') b''  [1, 'StopIteration'] ok 
+('write', 'flush') b'ab\nc' None [1, None] ok b
+c
+('write', 'flush') b'ab\nc'  [1, None] ok b
+c
+('write', 'flush') b'' None [1, None] ok 
+('write', 'flush') b''  [1, None] ok 
+('write', 'trunc') b'ab\nc' None [1, 3] ok b
+
+('write', 'trunc') b'ab\nc'  [1, 3] ok b
+
+('write', 'trunc') b'' None [1, 3] ok 
+('write', 'trunc') b''  [1, 3] ok 
+('next', 'read') b'ab\nc' None ['ab\n', 'c'] UnsupportedOperation 
+('next', 'read') b'ab\nc'  ['ab\n', 'c'] UnsupportedOperation 
+('next', 'read') b'' None ['StopIteration', ''] ok 
+('next', 'read') b''  ['StopIteration', ''] ok 
+('next', 'read1') b'ab\nc' None ['ab\n', 'c'] UnsupportedOperation 
+('next', 'read1') b'ab\nc'  ['ab\n', 'c'] UnsupportedOperation 
+('next', 'read1') b'' None ['StopIteration', ''] UnsupportedOperation 
+('next', 'read1') b''  ['StopIteration', ''] UnsupportedOperation 
+('next', 'read2') b'ab\nc' None ['ab\n', 'c'] UnsupportedOperation 
+('next', 'read2') b'ab\nc'  ['ab\n', 'c'] UnsupportedOperation 
+('next', 'read2') b'' None ['StopIteration', ''] UnsupportedOperation 
+('next', 'read2') b''  ['StopIteration', ''] UnsupportedOperation 
+('next', 'line') b'ab\nc' None ['ab\n', 'c'] ok 
+('next', 'line') b'ab\nc'  ['ab\n', 'c'] ok 
+('next', 'line') b'' None ['StopIteration', ''] ok 
+('next', 'line') b''  ['StopIteration', ''] ok 
+('next', 'lines') b'ab\nc' None ['ab\n', ['c']] ok 
+('next', 'lines') b'ab\nc'  ['ab\n', ['c']] ok 
+('next', 'lines') b'' None ['StopIteration', []] ok 
+('next', 'lines') b''  ['StopIteration', []] ok 
+('next', 'seek0') b'ab\nc' None ['ab\n', 0] ok ab
+c
+('next', 'seek0') b'ab\nc'  ['ab\n', 0] ok ab
+c
+('next', 'seek0') b'' None ['StopIteration', 0] ok 
+('next', 'seek0') b''  ['StopIteration', 0] ok 
+('next', 'end') b'ab\nc' None ['ab\n', 4] ok 
+('next', 'end') b'ab\nc'  ['ab\n', 4] ok 
+('next', 'end') b'' None ['StopIteration', 0] ok 
+('next', 'end') b''  ['StopIteration', 0] ok 
+('next', 'cur') b'ab\nc' None ['ab\n', 'OSError'] UnsupportedOperation c
+('next', 'cur') b'ab\nc'  ['ab\n', 'OSError'] UnsupportedOperation c
+('next', 'cur') b'' None ['StopIteration', 0] ok 
+('next', 'cur') b''  ['StopIteration', 0] ok 
+('next', 'tell') b'ab\nc' None ['ab\n', 'OSError'] UnsupportedOperation c
+('next', 'tell') b'ab\nc'  ['ab\n', 'OSError'] UnsupportedOperation c
+('next', 'tell') b'' None ['StopIteration', 0] ok 
+('next', 'tell') b''  ['StopIteration', 0] ok 
+('next', 'seek1') b'ab\nc' None ['ab\n', 1] ok b
+c
+('next', 'seek1') b'ab\nc'  ['ab\n', 1] ok b
+c
+('next', 'seek1') b'' None ['StopIteration', 1] ok 
+('next', 'seek1') b''  ['StopIteration', 1] ok 
+('next', 'write') b'ab\nc' None ['ab\n', 1] UnsupportedOperation c
+('next', 'write') b'ab\nc'  ['ab\n', 1] UnsupportedOperation c
+('next', 'write') b'' None ['StopIteration', 1] ok 
+('next', 'write') b''  ['StopIteration', 1] ok 
+('next', 'next') b'ab\nc' None ['ab\n', 'c'] ok 
+('next', 'next') b'ab\nc'  ['ab\n', 'c'] ok 
+('next', 'next') b'' None ['StopIteration', 'StopIteration'] ok 
+('next', 'next') b''  ['StopIteration', 'StopIteration'] ok 
+('next', 'flush') b'ab\nc' None ['ab\n', None] UnsupportedOperation c
+('next', 'flush') b'ab\nc'  ['ab\n', None] UnsupportedOperation c
+('next', 'flush') b'' None ['StopIteration', None] ok 
+('next', 'flush') b''  ['StopIteration', None] ok 
+('next', 'trunc') b'ab\nc' None ['ab\n', 3] UnsupportedOperation c
+('next', 'trunc') b'ab\nc'  ['ab\n', 3] UnsupportedOperation c
+('next', 'trunc') b'' None ['StopIteration', 3] ok 
+('next', 'trunc') b''  ['StopIteration', 3] ok 
+('flush', 'read') b'ab\nc' None [None, 'ab\nc'] ok 
+('flush', 'read') b'ab\nc'  [None, 'ab\nc'] ok 
+('flush', 'read') b'' None [None, ''] ok 
+('flush', 'read') b''  [None, ''] ok 
+('flush', 'read1') b'ab\nc' None [None, 'a'] UnsupportedOperation b
+c
+('flush', 'read1') b'ab\nc'  [None, 'a'] UnsupportedOperation b
+c
+('flush', 'read1') b'' None [None, ''] UnsupportedOperation 
+('flush', 'read1') b''  [None, ''] UnsupportedOperation 
+('flush', 'read2') b'ab\nc' None [None, 'ab'] UnsupportedOperation 
+c
+('flush', 'read2') b'ab\nc'  [None, 'ab'] UnsupportedOperation 
+c
+('flush', 'read2') b'' None [None, ''] UnsupportedOperation 
+('flush', 'read2') b''  [None, ''] UnsupportedOperation 
+('flush', 'line') b'ab\nc' None [None, 'ab\n'] UnsupportedOperation c
+('flush', 'line') b'ab\nc'  [None, 'ab\n'] UnsupportedOperation c
+('flush', 'line') b'' None [None, ''] ok 
+('flush', 'line') b''  [None, ''] ok 
+('flush', 'lines') b'ab\nc' None [None, ['ab\n', 'c']] ok 
+('flush', 'lines') b'ab\nc'  [None, ['ab\n', 'c']] ok 
+('flush', 'lines') b'' None [None, []] ok 
+('flush', 'lines') b''  [None, []] ok 
+('flush', 'seek0') b'ab\nc' None [None, 0] ok ab
+c
+('flush', 'seek0') b'ab\nc'  [None, 0] ok ab
+c
+('flush', 'seek0') b'' None [None, 0] ok 
+('flush', 'seek0') b''  [None, 0] ok 
+('flush', 'end') b'ab\nc' None [None, 4] ok 
+('flush', 'end') b'ab\nc'  [None, 4] ok 
+('flush', 'end') b'' None [None, 0] ok 
+('flush', 'end') b''  [None, 0] ok 
+('flush', 'cur') b'ab\nc' None [None, 0] ok ab
+c
+('flush', 'cur') b'ab\nc'  [None, 0] ok ab
+c
+('flush', 'cur') b'' None [None, 0] ok 
+('flush', 'cur') b''  [None, 0] ok 
+('flush', 'tell') b'ab\nc' None [None, 0] ok ab
+c
+('flush', 'tell') b'ab\nc'  [None, 0] ok ab
+c
+('flush', 'tell') b'' None [None, 0] ok 
+('flush', 'tell') b''  [None, 0] ok 
+('flush', 'seek1') b'ab\nc' None [None, 1] ok b
+c
+('flush', 'seek1') b'ab\nc'  [None, 1] ok b
+c
+('flush', 'seek1') b'' None [None, 1] ok 
+('flush', 'seek1') b''  [None, 1] ok 
+('flush', 'write') b'ab\nc' None [None, 1] ok b
+c
+('flush', 'write') b'ab\nc'  [None, 1] ok b
+c
+('flush', 'write') b'' None [None, 1] ok 
+('flush', 'write') b''  [None, 1] ok 
+('flush', 'next') b'ab\nc' None [None, 'ab\n'] UnsupportedOperation c
+('flush', 'next') b'ab\nc'  [None, 'ab\n'] UnsupportedOperation c
+('flush', 'next') b'' None [None, 'StopIteration'] ok 
+('flush', 'next') b''  [None, 'StopIteration'] ok 
+('flush', 'flush') b'ab\nc' None [None, None] ok ab
+c
+('flush', 'flush') b'ab\nc'  [None, None] ok ab
+c
+('flush', 'flush') b'' None [None, None] ok 
+('flush', 'flush') b''  [None, None] ok 
+('flush', 'trunc') b'ab\nc' None [None, 3] ok ab
+
+('flush', 'trunc') b'ab\nc'  [None, 3] ok ab
+
+('flush', 'trunc') b'' None [None, 3] ok 
+('flush', 'trunc') b''  [None, 3] ok 
+('trunc', 'read') b'ab\nc' None [3, 'ab\n'] ok 
+('trunc', 'read') b'ab\nc'  [3, 'ab\n'] ok 
+('trunc', 'read') b'' None [3, ''] ok 
+('trunc', 'read') b''  [3, ''] ok 
+('trunc', 'read1') b'ab\nc' None [3, 'a'] UnsupportedOperation b
+
+('trunc', 'read1') b'ab\nc'  [3, 'a'] UnsupportedOperation b
+
+('trunc', 'read1') b'' None [3, ''] UnsupportedOperation 
+('trunc', 'read1') b''  [3, ''] UnsupportedOperation 
+('trunc', 'read2') b'ab\nc' None [3, 'ab'] UnsupportedOperation 
+
+('trunc', 'read2') b'ab\nc'  [3, 'ab'] UnsupportedOperation 
+
+('trunc', 'read2') b'' None [3, ''] UnsupportedOperation 
+('trunc', 'read2') b''  [3, ''] UnsupportedOperation 
+('trunc', 'line') b'ab\nc' None [3, 'ab\n'] UnsupportedOperation 
+('trunc', 'line') b'ab\nc'  [3, 'ab\n'] UnsupportedOperation 
+('trunc', 'line') b'' None [3, ''] ok 
+('trunc', 'line') b''  [3, ''] ok 
+('trunc', 'lines') b'ab\nc' None [3, ['ab\n']] ok 
+('trunc', 'lines') b'ab\nc'  [3, ['ab\n']] ok 
+('trunc', 'lines') b'' None [3, []] ok 
+('trunc', 'lines') b''  [3, []] ok 
+('trunc', 'seek0') b'ab\nc' None [3, 0] ok ab
+
+('trunc', 'seek0') b'ab\nc'  [3, 0] ok ab
+
+('trunc', 'seek0') b'' None [3, 0] ok 
+('trunc', 'seek0') b''  [3, 0] ok 
+('trunc', 'end') b'ab\nc' None [3, 3] ok 
+('trunc', 'end') b'ab\nc'  [3, 3] ok 
+('trunc', 'end') b'' None [3, 0] ok 
+('trunc', 'end') b''  [3, 0] ok 
+('trunc', 'cur') b'ab\nc' None [3, 0] ok ab
+
+('trunc', 'cur') b'ab\nc'  [3, 0] ok ab
+
+('trunc', 'cur') b'' None [3, 0] ok 
+('trunc', 'cur') b''  [3, 0] ok 
+('trunc', 'tell') b'ab\nc' None [3, 0] ok ab
+
+('trunc', 'tell') b'ab\nc'  [3, 0] ok ab
+
+('trunc', 'tell') b'' None [3, 0] ok 
+('trunc', 'tell') b''  [3, 0] ok 
+('trunc', 'seek1') b'ab\nc' None [3, 1] ok b
+
+('trunc', 'seek1') b'ab\nc'  [3, 1] ok b
+
+('trunc', 'seek1') b'' None [3, 1] ok 
+('trunc', 'seek1') b''  [3, 1] ok 
+('trunc', 'write') b'ab\nc' None [3, 1] ok b
+
+('trunc', 'write') b'ab\nc'  [3, 1] ok b
+
+('trunc', 'write') b'' None [3, 1] ok 
+('trunc', 'write') b''  [3, 1] ok 
+('trunc', 'next') b'ab\nc' None [3, 'ab\n'] UnsupportedOperation 
+('trunc', 'next') b'ab\nc'  [3, 'ab\n'] UnsupportedOperation 
+('trunc', 'next') b'' None [3, 'StopIteration'] ok 
+('trunc', 'next') b''  [3, 'StopIteration'] ok 
+('trunc', 'flush') b'ab\nc' None [3, None] ok ab
+
+('trunc', 'flush') b'ab\nc'  [3, None] ok ab
+
+('trunc', 'flush') b'' None [3, None] ok 
+('trunc', 'flush') b''  [3, None] ok 
+('trunc', 'trunc') b'ab\nc' None [3, 3] ok ab
+
+('trunc', 'trunc') b'ab\nc'  [3, 3] ok ab
+
+('trunc', 'trunc') b'' None [3, 3] ok 
+('trunc', 'trunc') b''  [3, 3] ok 

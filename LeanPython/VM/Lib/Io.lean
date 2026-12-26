@@ -1350,6 +1350,8 @@ structure TextSt where
   dec : ByteArray := .empty
   dpos : Nat := 0
   snap : Option (Int × ByteArray) := none
+  /-- `decoded_chars` of CPython is not NULL: a chunk was read since the last write, seek or end, even one without text. -/
+  got : Bool := false
   seekable : Bool := false
   telling : Bool := false
   hasRead1 : Bool := false
@@ -1408,7 +1410,7 @@ def textWrite (v : Value) (t : String) : M Unit := do
   if (← c.get).pending.size ≥ s.chunk || flush || s.writeThrough then textFlushW c
   if flush then
     if isCls (typeOf s.buffer) bufWriterT then bufLock s.buffer (bufFlushAll (← bufSt s.buffer).1) else discard <| callMeth s.buffer "flush" #[]
-  if s.snap.isSome then c.modify ({ · with dec := .empty, dpos := 0, snap := none })
+  if s.snap.isSome then c.modify ({ · with dec := .empty, dpos := 0, snap := none, got := false })
   if let some d := s.decoder then discard <| callMeth d "reset" #[]
 
 /-- The decoder, created when it is first needed. -/
@@ -1444,7 +1446,7 @@ def textChunk (c : Cell TextSt) (hint : Nat := 0) : M Bool := do
   let t ← runDecoder d r eof
   let u := t.toUTF8
   let n := if u.size == t.length then u.size else t.length
-  c.modify ({ · with dec := u, dpos := 0, b2c := if n > 0 then b.size.toFloat / n.toFloat else 0 })
+  c.modify ({ · with got := true, dec := u, dpos := 0, b2c := if n > 0 then b.size.toFloat / n.toFloat else 0 })
   if let some (db, f) := st then c.modify ({ · with snap := some (f, db ++ b) })
   return !eof || n > 0
 
@@ -1489,7 +1491,7 @@ def textReadLine (c : Cell TextSt) (lim : Int) : M String := do
       more ← textChunk c
       if !more || (← c.get).dec.size > 0 then break
     if (← c.get).dec.size == 0 then
-      c.modify ({ · with dec := .empty, dpos := 0, snap := none })
+      c.modify ({ · with dec := .empty, dpos := 0, snap := none, got := false })
       return utf8S (if lim ≥ 0 then line.extract 0 (advChars line 0 lim.toNat) else line)
     line := line ++ (← textRest c)
   let e := end_.getD line.size
@@ -1505,7 +1507,7 @@ def textRead (c : Cell TextSt) (n : Int) : M String := do
     let r ← callMeth s.buffer "read" #[]
     let t ← if r matches .none then typeError "can't concat NoneType to bytes" |> fun (_ : M String) => runDecoder d (.bytes .empty) true else runDecoder d r true
     let head ← textRest c
-    c.modify ({ · with dec := .empty, dpos := 0, snap := none })
+    c.modify fun s => { s with dec := .empty, dpos := 0, snap := none, got := s.got && s.snap.isNone }
     return if head.size == 0 then t else utf8S head ++ t
   let mut out := ByteArray.empty
   let mut left := n.toNat
@@ -1659,7 +1661,7 @@ def textSeek (v : Value) (c : Cell TextSt) (cookie : Value) (whence : Int) : M V
   else if whence == 2 then
     if !(← eqv k (.int 0)) then unsup "can't do nonzero end-relative seeks"
     discard <| callMeth v "flush" #[]
-    c.modify ({ · with dec := .empty, dpos := 0, snap := none })
+    c.modify ({ · with dec := .empty, dpos := 0, snap := none, got := false })
     if let some d := s.decoder then discard <| callMeth d "reset" #[]
     let r ← callMeth s.buffer "seek" #[.int 0, .int 2]
     encReset c (← eqv r (.int 0))
@@ -1672,7 +1674,7 @@ def textSeek (v : Value) (c : Cell TextSt) (cookie : Value) (whence : Int) : M V
   let part (i : Nat) : Nat := (n >>> (64 * i)) % (1 <<< 64)
   let (start, flags, feed, skip, eof) := (part 0, part 1, part 2, part 3, (n >>> 256) != 0)
   discard <| callMeth s.buffer "seek" #[.int start]
-  c.modify ({ · with dec := .empty, dpos := 0, snap := none })
+  c.modify ({ · with dec := .empty, dpos := 0, snap := none, got := false })
   if s.readable && (s.decoder.isSome || flags != 0 || skip != 0) then
     let d ← textDecoder c
     if start == 0 && flags == 0 then discard <| callMeth d "reset" #[]
@@ -1684,7 +1686,7 @@ def textSeek (v : Value) (c : Cell TextSt) (cookie : Value) (whence : Int) : M V
       let t ← runDecoder d r eof
       if t.length < skip then raise "OSError" "can't restore logical file position"
       let u := t.toUTF8
-      c.modify ({ · with dec := u, dpos := advChars u 0 skip })
+      c.modify ({ · with got := true, dec := u, dpos := advChars u 0 skip })
     else c.modify ({ · with snap := some ((flags : Int), .empty) })
   encReset c (n == 0)
   return k
@@ -1761,7 +1763,7 @@ def initTextIO : BaseIO Unit := do
   regS t "reconfigure" "*, encoding=, errors=, newline=, line_buffering=, write_through=" fun v a => do
     let (c, s) ← textSt v
     let given (x : Value) : Bool := !(x matches .unbound | .none)
-    if (s.dec.size > 0 || s.snap.isSome) && (given a[0]! || given a[1]! || !(a[2]! matches .unbound)) then
+    if s.got && (given a[0]! || given a[1]! || !(a[2]! matches .unbound)) then
       unsup "It is not possible to set the encoding or newline of stream after the first read"
     let nl ← if a[2]! matches .unbound then pure s.nl else nlMode a[2]! "reconfigure"
     let flag (x : Value) (old : Bool) : M Bool := do

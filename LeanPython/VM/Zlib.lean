@@ -273,8 +273,9 @@ def note (s : Inf) (a : Nat) : Inf :=
   let b := s.out.extract a s.out.size
   { s with total := s.total + b.size, check := match s.wrap with | .zlib => adler32 b s.check | .gzip => crc32 b s.check | _ => s.check }
 
-/-- Decode until the end of the stream, of the input, or until `want` bytes are ready. -/
-partial def run (s : Inf) (want : Nat) : Inf × Stop := Id.run do
+/-- Decode until the end of the stream, of the input, or until `want` bytes are ready. With `ahead`, the last of these is only there to see the end of the
+stream: it is not taken from a stored block, for the input would then be used up before the output is. -/
+partial def run (s : Inf) (want : Nat) (ahead := false) : Inf × Stop := Id.run do
   let mut s := s
   if s.taken > 0x20000 then
     let drop := min s.taken (s.out.size - 0x8000)
@@ -284,6 +285,11 @@ partial def run (s : Inf) (want : Nat) : Inf × Stop := Id.run do
     match s.phase with
     | .done => return (s, .eob)
     | .dict => return (s, .eob)
+    | .stored (_ + 1) => if ahead && s.out.size + 1 ≥ limit then return (s, .full)
+      let a := s.out.size
+      match step (if ahead then limit - 1 else limit) s with
+      | .ok ((), t) => s := note t a
+      | .error e => return (s, e)
     | .codes l d =>
       let a := s.out.size
       let out := s.out

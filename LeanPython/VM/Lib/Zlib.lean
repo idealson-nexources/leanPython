@@ -55,14 +55,14 @@ def setDict (s : Inf) (z : ByteArray) : M Inf := do
 where defaultMsg3 := "invalid input data"
 
 /-- Give input to a decoder; `max` bytes of output at most. The boolean tells that the stream ended. -/
-partial def feed (c : Cell DS) (data : ByteArray) (max : Option Nat) (what : String) : M ByteArray := do
+partial def feed (c : Cell DS) (data : ByteArray) (max : Option Nat) (what : String) (hadTail := false) : M ByteArray := do
   let d ← c.modifyGet fun d => (d, default)
   let s := d.s
   -- used input is dropped
   let k := s.pos / 8
   let s := { s with buf := (if k == 0 then s.buf else s.buf.extract k s.buf.size) ++ data, pos := s.pos % 8 }
   -- one more byte is asked for, so that the end of a stream is seen as soon as its last byte is out
-  let go (s : Inf) : Inf × Stop := Zlib.run s ((max.getD (2 ^ 60)) + 1)
+  let go (s : Inf) : Inf × Stop := Zlib.run s ((max.getD (2 ^ 60)) + 1) (ahead := max.isSome)
   let mut (s, st) := go s
   if s.phase matches .dict then
     match d.zdict with
@@ -83,7 +83,9 @@ partial def feed (c : Cell DS) (data : ByteArray) (max : Option Nat) (what : Str
   if s.phase matches .done then
     if e == s.out.size then
       d := { d with eof := true }
-    d := { d with unused := d.unused ++ s.buf.extract used s.buf.size, s := { s with buf := ByteArray.empty, pos := 0 } }
+    let rest := s.buf.extract used s.buf.size
+    -- as CPython: what follows the end stays there too, if something was there
+    d := { d with unused := d.unused ++ rest, tail := if hadTail then rest else .empty, s := { s with buf := ByteArray.empty, pos := 0 } }
   else if e < s.out.size || out.size == max.getD (2 ^ 60) then
     d := { d with tail := s.buf.extract used s.buf.size, needsInput := false }
   else d := { d with needsInput := true }
@@ -130,16 +132,23 @@ initialize do
     let b ← bytesArg a[0]!
     let m ← wantPositive a[1]!
     let c ← ds v
-    if (← c.get).eof then
-      c.modify fun d => { d with unused := d.unused ++ b }
+    let d ← c.get
+    if d.eof then
+      if d.ended then zerr (-2) "while decompressing data" (defaultMsg (-2))
+      c.modify fun d => { d with unused := d.unused ++ b, tail := if d.tail.isEmpty then d.tail else b }
       return .bytes ByteArray.empty
+    let hadTail := !d.tail.isEmpty
     -- input left over is given again by the caller
     c.modify fun d => { d with s := { d.s with buf := if d.tail.isEmpty then d.s.buf else d.s.buf.extract 0 (d.s.buf.size - d.tail.size) }, tail := ByteArray.empty }
-    return .bytes (← feed c b m "while decompressing data")
+    return .bytes (← feed c b m "while decompressing data" hadTail)
   regS dT "flush" "length=16384, /" fun v a => do
     if (← ssize (dUnb a[0]! (.int 16384))) ≤ 0 then valueError "length must be greater than zero"
     let c ← ds v
-    let out ← feed c ByteArray.empty none "while decompressing data"
+    let d ← c.get
+    if d.eof then
+      if !d.ended then c.modify fun d => { d with unused := d.unused ++ d.tail, ended := true }
+      return .bytes ByteArray.empty
+    let out ← feed c ByteArray.empty none "while decompressing data" (!d.tail.isEmpty)
     c.modify fun d => { d with ended := d.ended || d.eof }
     return .bytes out
   let copyD (v : Value) : M Value := do
