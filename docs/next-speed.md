@@ -116,21 +116,22 @@ Keys are shared in four ways, each a cache; what is wrong in one of them costs t
 
 Only texts are shared, 30 at most, 4 at least in `known`, where neither an `OrderedDict` nor a dict that C code has a block for takes part: `PyDict_Next` gave addresses of its keys, which must stay good (`tests/capi/firm.c`, which ended with a segmentation fault before that). For the same reason a dict gets the very key that C code puts into it (`pushOwn`).
 
-Measured (742227f and the pilot's a047d73, without and with; no profile; instructions for the programs, three runs for Odoo):
+Measured (742227f joined with 1019404 and 1a7a196, without and with; the profile was not used; instructions for the programs, three runs for Odoo):
 
 | | before | now |
 | --- | --- | --- |
 | bytes for an instance with 6 attributes, for a dict of 3 | 597, 189 | 277, 111 |
-| Odoo's server after all pages, MB | 498, 501, 500 | 480, 484, 484 |
-| processor time of its last phase, s | 6.49, 6.44, 6.37 | 6.27, 6.11, 6.24 |
-| 64 programs | 1 | PROGRAMS |
+| Odoo's server after all pages, MB | 502, 503, 504 | 485, 489, 485 |
+| processor time of its last phase, s | 6.79, 6.40, 6.28 | 5.98, 5.95, 5.99 (another hour) |
+| 64 programs, mean | 1 | 0.997 |
 | the start of the interpreter | 41.4 M instructions | 44.2 |
 
 A prototype with 24 more pieces of C gave 27 MB instead of 17, on the state of the morning; the difference was the room left in arrays and the names that `o.__dict__.pop(…)` erased. Both are done here (`pushTight`, `eraseAt`), as far as Lean goes: it cannot cut an array to its size without copying it.
 
 - **A key is taken from another dict only if it is the very same object** (`sameStr`): a program can ask which one a dict has, with `is`. This is an action, so `push` and `setStr`, which are functions, never do it: only `putAttr`, `dictSet`, `dictFill` and `Dict.putStr` do. This costs nothing on Odoo: the names of attributes and the constants of code are one object each.
 - An erased entry of a small dict keeps its key: to write there would copy an array that others have. Odoo does this for each field.
-- Programs above 1.01: a class, a dataclass, an enum that are made (their dicts have three blocks to begin with), `json.dumps`, `deepcopy`, `difflib`, `random`: small dicts made for a moment.
+- Programs above 1.01: `json.dumps` 1.064, a class that is made 1.049, an enum 1.030, `pickle._loads`, `deepcopy`, `difflib` 1.016, `random`, `inspect` 1.013, a dataclass 1.012. A small dict made for a moment has three blocks to begin with, and an entry is read in two arrays. Below 0.99: `pickle.loads` 0.84, `ast.parse` 0.87, `json.loads` 0.93, `pickle.dumps` 0.94, the small collections 0.95, `lru_cache` 0.98.
+- What a dict asks for when it grows is three pieces, each with a time of its own (`dictGrowth`): counted as one, the program stopped at some limits of memory in place of `MemoryError` (`tests/conformance/memory_calls`).
 - Tried and left: adding a key in place to arrays that others have, which look at their own part only. As fast, and not one byte better; but what a value is would have changed under those who hold it.
 - What is left there: keys of 1 to 3 names in plain dicts (4 MB on Odoo's server), room not filled in the arrays (5 MB).
 
@@ -158,7 +159,7 @@ A prototype with 24 more pieces of C gave 27 MB instead of 17, on the state of t
 | 9 | Generators | at most their share of Odoo, 4 to 5 % | medium | medium |
 | 10 | Numbers: `fractions`, subclasses of `int` and `float` | `math` test_sumprod_stress is 8 to 12 times CPython | medium | low |
 | 11 | Collections in a program that starts | at most their share of first pages, 7 to 11 % | not studied | |
-| 12 | ~~Instances with keys shared by the class~~ | done (fifth lot): 500 → 483 MB for Odoo's server | | |
+| 12 | ~~Instances with keys shared by the class~~ | done (fifth lot): 503 → 486 MB for Odoo's server | | |
 | 13 | The test of the stack: its first part in a function of its own | about 30 instructions for each call | small | low |
 | 14 | The profile: clang told what the program does | done: 0.88 of the time; to be made again before each version | 10 minutes | low |
 
