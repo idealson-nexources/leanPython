@@ -103,8 +103,10 @@ namespace LeanPython.VM.Gc
 @[extern c inline "({ *(uint32_t*)#1 = #2; lean_box(0); })"] private opaque wr32 (a : USize) (v : UInt32) : BaseIO Unit
 -- Raw memory comes from the C library. When the system has no more addresses to give, it comes from the allocator, which has those of the garbage that was
 -- freed: each piece in a heap of its own, for the search goes through the blocks of the common one, and any thread may destroy a heap at once.
+-- A heap may be made when what a thread keeps of it cannot: `mi_heap_theap` gives then one that belongs to no heap (its second field), and an allocation there
+-- would read address 0x10. `keepAside` takes the same care.
 @[extern c inline "({ extern void *malloc(size_t), *calloc(size_t, size_t); extern uint8_t lp_keep_aside(uint8_t); size_t n_ = #1, r_ = (size_t)(#2 ? calloc(n_, 1) : malloc(n_)); \
-  if (!r_ && #3) { lp_keep_aside(4); mi_heap_t* h_ = mi_heap_new(); if (h_ && !(r_ = (size_t)(#2 ? mi_heap_zalloc(h_, n_) : mi_heap_malloc(h_, n_)))) mi_heap_destroy(h_); lp_keep_aside(5); } r_; })"]
+  if (!r_ && #3) { lp_keep_aside(4); mi_heap_t* h_ = mi_heap_new(); if (h_ && (((mi_heap_t**)mi_heap_theap(h_))[1] != h_ || !(r_ = (size_t)(#2 ? mi_heap_zalloc(h_, n_) : mi_heap_malloc(h_, n_))))) mi_heap_destroy(h_); lp_keep_aside(5); } r_; })"]
 private opaque takePrim (n : USize) (zero : Bool) (anywhere : Bool) : BaseIO USize
 @[noinline] private def take' (n : USize) (zero anywhere : Bool) : BaseIO USize := takePrim n zero anywhere
 @[inline] private def callocPrim (n : USize) : BaseIO USize := take' n true true

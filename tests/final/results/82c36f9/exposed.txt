@@ -1,0 +1,90 @@
+measure-82c36f9/exposed1.jsonl 155 parts; no result: []
+  better test_capi.test_watchers ('FAIL', 'test.test_capi.test_watchers.TestTypeWatchers.test_event_aggregation')
+  counts test_capi.test_watchers [51, 1, 0, 0] [51, 0, 0, 0]
+  better test_cmd_line ('FAIL', 'test.test_cmd_line.CmdLineTest.test_xoption_frozen_modules')
+  counts test_cmd_line [55, 3, 0, 2] [55, 0, 0, 2]
+  better test_ctypes.test_values ('ERROR', 'test.test_ctypes.test_values.PythonValuesTestCase.test_frozentable')
+  counts test_ctypes.test_values [5, 0, 1, 0] [5, 0, 0, 0]
+  better test_dict_version ('FAIL', 'test.test_dict_version.DictSubtypeVersionTests.test_setitem_same_value')
+  better test_dict_version ('FAIL', 'test.test_dict_version.DictVersionTests.test_setitem_same_value')
+  counts test_dict_version [22, 2, 0, 0] [22, 0, 0, 0]
+  better test_exceptions ('FAIL', 'test.test_exceptions.ExceptionTests.test_memory_error_in_PyErr_PrintEx')
+  better test_exceptions ('FAIL', 'test.test_exceptions.ExceptionTests.test_recursion_normalizing_with_no_memory')
+  counts test_exceptions [101, 2, 0, 2] [101, 0, 0, 2]
+  better test_frame ('FAIL', 'test.test_frame.TestIncompleteFrameAreInvisible.test_sneaky_frame_object')
+  counts test_frame [20, 1, 0, 0] [20, 0, 0, 0]
+  better test_import ('ERROR', 'test.test_import.SubinterpImportTests.test_isolated_config')
+  better test_import ('ERROR', 'test.test_import.SubinterpImportTests.test_python_compat')
+  counts test_import [104, 0, 2, 3] [104, 0, 0, 3]
+  better test_int ('FAIL', 'test.test_int.PyLongModuleTests.test_pylong_misbehavior_error_path_from_str')
+  better test_int ('FAIL', 'test.test_int.PyLongModuleTests.test_pylong_misbehavior_error_path_to_str')
+  counts test_int [45, 2, 0, 4] [45, 0, 0, 4]
+  better test_repl ('FAIL', 'test.test_repl.TestInteractiveInterpreter.test_no_memory')
+  counts test_repl [6, 1, 0, 0] [6, 0, 0, 0]
+  NEW test_sysconfig ('FAIL', 'test.test_sysconfig.TestSysConfig.test_user_similar') ["AssertionError: '/root/.local/lib/python3.12' != '/home/user/v-82c36f9/PythonLib/cpython'"]
+  counts test_sysconfig [28, 0, 0, 2] [28, 1, 0, 2]
+  better test_pickle ('FAIL', 'test.test_pickle.SizeofTests.test_pickler')
+  better test_pickle ('FAIL', 'test.test_pickle.SizeofTests.test_unpickler')
+  counts test_pickle [860, 2, 0, 41] [860, 0, 0, 41]
+  better test_subprocess ('FAIL', 'test.test_subprocess.POSIXProcessTestCase.test_pass_fds_redirected')
+  counts test_subprocess [341, 1, 0, 38] [341, 0, 0, 38]
+measure-82c36f9/exposed2.jsonl 155 parts; no result: []
+  better test_capi.test_watchers ('FAIL', 'test.test_capi.test_watchers.TestTypeWatchers.test_event_aggregation')
+  counts test_capi.test_watchers [51, 1, 0, 0] [51, 0, 0, 0]
+  better test_cmd_line ('FAIL', 'test.test_cmd_line.CmdLineTest.test_xoption_frozen_modules')
+  counts test_cmd_line [55, 3, 0, 2] [55, 0, 0, 2]
+  better test_ctypes.test_values ('ERROR', 'test.test_ctypes.test_values.PythonValuesTestCase.test_frozentable')
+  counts test_ctypes.test_values [5, 0, 1, 0] [5, 0, 0, 0]
+  better test_dict_version ('FAIL', 'test.test_dict_version.DictSubtypeVersionTests.test_setitem_same_value')
+  better test_dict_version ('FAIL', 'test.test_dict_version.DictVersionTests.test_setitem_same_value')
+  counts test_dict_version [22, 2, 0, 0] [22, 0, 0, 0]
+  better test_exceptions ('FAIL', 'test.test_exceptions.ExceptionTests.test_memory_error_in_PyErr_PrintEx')
+  better test_exceptions ('FAIL', 'test.test_exceptions.ExceptionTests.test_recursion_normalizing_with_no_memory')
+  counts test_exceptions [101, 2, 0, 2] [101, 0, 0, 2]
+  better test_frame ('FAIL', 'test.test_frame.TestIncompleteFrameAreInvisible.test_sneaky_frame_object')
+  counts test_frame [20, 1, 0, 0] [20, 0, 0, 0]
+  better test_import ('ERROR', 'test.test_import.SubinterpImportTests.test_isolated_config')
+  better test_import ('ERROR', 'test.test_import.SubinterpImportTests.test_python_compat')
+  counts test_import [104, 0, 2, 3] [104, 0, 0, 3]
+  better test_int ('FAIL', 'test.test_int.PyLongModuleTests.test_pylong_misbehavior_error_path_from_str')
+  better test_int ('FAIL', 'test.test_int.PyLongModuleTests.test_pylong_misbehavior_error_path_to_str')
+  counts test_int [45, 2, 0, 4] [45, 0, 0, 4]
+  better test_repl ('FAIL', 'test.test_repl.TestInteractiveInterpreter.test_no_memory')
+  counts test_repl [6, 1, 0, 0] [6, 0, 0, 0]
+  NEW test_sysconfig ('FAIL', 'test.test_sysconfig.TestSysConfig.test_user_similar') ["AssertionError: '/root/.local/lib/python3.12' != '/home/user/v-82c36f9/PythonLib/cpython'"]
+  counts test_sysconfig [28, 0, 0, 2] [28, 1, 0, 2]
+  better test_pickle ('FAIL', 'test.test_pickle.SizeofTests.test_pickler')
+  better test_pickle ('FAIL', 'test.test_pickle.SizeofTests.test_unpickler')
+  counts test_pickle [860, 2, 0, 41] [860, 0, 0, 41]
+  better test_subprocess ('FAIL', 'test.test_subprocess.POSIXProcessTestCase.test_pass_fds_redirected')
+  counts test_subprocess [341, 1, 0, 38] [341, 0, 0, 38]
+measure-82c36f9/exposed3.jsonl 155 parts; no result: []
+  better test_capi.test_watchers ('FAIL', 'test.test_capi.test_watchers.TestTypeWatchers.test_event_aggregation')
+  counts test_capi.test_watchers [51, 1, 0, 0] [51, 0, 0, 0]
+  better test_cmd_line ('FAIL', 'test.test_cmd_line.CmdLineTest.test_xoption_frozen_modules')
+  counts test_cmd_line [55, 3, 0, 2] [55, 0, 0, 2]
+  better test_ctypes.test_values ('ERROR', 'test.test_ctypes.test_values.PythonValuesTestCase.test_frozentable')
+  counts test_ctypes.test_values [5, 0, 1, 0] [5, 0, 0, 0]
+  better test_dict_version ('FAIL', 'test.test_dict_version.DictSubtypeVersionTests.test_setitem_same_value')
+  better test_dict_version ('FAIL', 'test.test_dict_version.DictVersionTests.test_setitem_same_value')
+  counts test_dict_version [22, 2, 0, 0] [22, 0, 0, 0]
+  better test_exceptions ('FAIL', 'test.test_exceptions.ExceptionTests.test_memory_error_in_PyErr_PrintEx')
+  better test_exceptions ('FAIL', 'test.test_exceptions.ExceptionTests.test_recursion_normalizing_with_no_memory')
+  counts test_exceptions [101, 2, 0, 2] [101, 0, 0, 2]
+  better test_frame ('FAIL', 'test.test_frame.TestIncompleteFrameAreInvisible.test_sneaky_frame_object')
+  counts test_frame [20, 1, 0, 0] [20, 0, 0, 0]
+  better test_import ('ERROR', 'test.test_import.SubinterpImportTests.test_isolated_config')
+  better test_import ('ERROR', 'test.test_import.SubinterpImportTests.test_python_compat')
+  counts test_import [104, 0, 2, 3] [104, 0, 0, 3]
+  better test_int ('FAIL', 'test.test_int.PyLongModuleTests.test_pylong_misbehavior_error_path_from_str')
+  better test_int ('FAIL', 'test.test_int.PyLongModuleTests.test_pylong_misbehavior_error_path_to_str')
+  counts test_int [45, 2, 0, 4] [45, 0, 0, 4]
+  better test_repl ('FAIL', 'test.test_repl.TestInteractiveInterpreter.test_no_memory')
+  counts test_repl [6, 1, 0, 0] [6, 0, 0, 0]
+  NEW test_sysconfig ('FAIL', 'test.test_sysconfig.TestSysConfig.test_user_similar') ["AssertionError: '/root/.local/lib/python3.12' != '/home/user/v-82c36f9/PythonLib/cpython'"]
+  counts test_sysconfig [28, 0, 0, 2] [28, 1, 0, 2]
+  better test_pickle ('FAIL', 'test.test_pickle.SizeofTests.test_pickler')
+  better test_pickle ('FAIL', 'test.test_pickle.SizeofTests.test_unpickler')
+  counts test_pickle [860, 2, 0, 41] [860, 0, 0, 41]
+  better test_subprocess ('FAIL', 'test.test_subprocess.POSIXProcessTestCase.test_pass_fds_redirected')
+  counts test_subprocess [341, 1, 0, 38] [341, 0, 0, 38]

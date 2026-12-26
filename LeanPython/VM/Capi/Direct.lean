@@ -375,5 +375,19 @@ def directTrue (o : USize) : BaseIO USize := do
   if ← stubP f then return noWay
   let r ← callRaw f o
   return if toI r > 0 then 2 else r
+/-- `noWay` for the functions that may answer 1: more than an `int` holds. -/
+abbrev notHere : USize := 0x100000000
+/-- `PySequence_Contains` of an object of C whose type has `sq_contains`: its answer as it is, 1 or another number; `notHere` when it is for the
+interpreter to say. -/
+def directHas (o x : USize) : BaseIO USize := do
+  if o == 0 || x == 0 then return notHere
+  let t ← tyOf o
+  if (← flagsOf t) &&& (fMirror ||| fType) != 0 then return notHere
+  let g ← peek (t + ty.tp_as_sequence)
+  if g == 0 then return notHere
+  let f ← peek (g + (slotOff "sq_contains").2)
+  if f == 0 || (← stubP f) then return notHere
+  -- an `int`: the upper half of the register says nothing
+  return (← callRaw f o x) &&& 0xffffffff
 
 end LeanPython.VM.Capi

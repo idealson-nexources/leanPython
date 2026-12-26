@@ -193,11 +193,11 @@ def alert : BaseIO Unit := do owed.set true; attention.set true
 left: give some back, 1 if that was done; 2: 1 once after that; 3: keep aside again what was given back; 4: what this thread does from now on is no sign that
 nothing is left; 5: end of 4; 6: 3, then 1 if there is a limit and less than half
 of that is kept aside; 7: 3 after a collection: if half is, what was lacking before is forgotten; 8: lend what is more than half, until 3 or 7: 1 if there was some; 9: 3, then 1 if
-all of it is kept aside. -/
+all of it is kept aside; 10: 1 if 2 would say so, which is not changed. -/
 @[extern c inline "({ extern int getrlimit(int, void*); extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); extern int madvise(void*, size_t, int); extern lean_object* lp_low_memory(uint8_t, uint64_t, size_t); \
   static struct { void* at; int ours; } part_[8]; static size_t size_; static int parts_, given_, busy_, known_, rest_; static __thread int quiet_; uint8_t op_ = #1, r_ = 0; \
   if (op_ == 4 || op_ == 5) quiet_ = op_ == 4; \
-  else if (op_ == 2) { if (given_) { given_ = 0; r_ = 1; } } \
+  else if (op_ == 2) { if (given_) { given_ = 0; r_ = 1; } } else if (op_ == 10) r_ = given_; \
   else if (op_ == 8 ? parts_ <= 4 : op_ >= 3 ? !size_ || (given_ && op_ != 7) || parts_ == 8 : op_ == 1 && (!parts_ || quiet_)) ; \
   else if (!__atomic_exchange_n(&busy_, 1, __ATOMIC_ACQUIRE)) { int left_ = parts_; \
     if (op_ == 1) { void* p_ = mmap(0, size_ * 4, 3, \n%:ifdef __APPLE__\n0x1002\n%:else\n0x22\n%:endif\n, -1, 0); if (p_ != (void*)-1) munmap(p_, size_ * 4); else { left_ = parts_ / 2; given_ = r_ = 1; } } \
@@ -213,7 +213,7 @@ all of it is kept aside. -/
     else if (op_ == 3 && rest_ > 0) rest_--; \
     else if (op_ != 1 && size_) { while (parts_ < 8) { void* p_ = mmap(0, size_, 3, \n%:ifdef __APPLE__\n0x1042\n%:else\n0x4022\n%:endif\n, -1, 0); part_[parts_].ours = p_ != (void*)-1; \
         if (!part_[parts_].ours) { if (!(p_ = mi_malloc(size_))) break; \
-          mi_free(p_); if (!(p_ = mi_heap_new())) break; \
+          mi_free(p_); if (!(p_ = mi_heap_new())) break; if (((void**)mi_heap_theap((mi_heap_t*)p_))[1] != p_) { mi_heap_destroy((mi_heap_t*)p_); break; } \
           char *from_ = 0, *last_ = 0; size_t k_ = size_ / 8192; \
           for (;; k_--) { char* q_ = k_ ? (char*)mi_heap_malloc((mi_heap_t*)p_, 8192) : 0; if (k_ && !q_) break; \
             if (last_ && q_ != last_ + 8192) { uintptr_t a_ = ((uintptr_t)from_ + 0x3FFF) & ~(uintptr_t)0x3FFF, b_ = ((uintptr_t)last_ + 8192) & ~(uintptr_t)0x3FFF; if (a_ < b_) madvise((void*)a_, b_ - a_, 4); from_ = q_; } \
@@ -638,13 +638,16 @@ structure Nm where
   s : String
   h : UInt64
   deriving Inhabited
--- The names met last, by their hash: 65,536 places, whose texts are kept. All occurrences of a name are then one text in memory, and are compared by their address.
-@[extern c inline "({ static lean_object* tab_[65536]; lean_object* s_ = #1; uint64_t h_ = #2; if (lean_string_size(s_) <= 65) { lean_object** p_ = &tab_[(h_ ^ (h_ >> 16) ^ (h_ >> 32)) & 65535]; lean_object* o_ = *p_; \
-  if (o_ != s_) { if (o_ && lean_string_eq(o_, s_)) { lean_inc(o_); lean_dec(s_); s_ = o_; } else { lean_inc(s_); *p_ = s_; if (o_) lean_dec(o_); } } } s_; })"]
-private opaque sharePrim (s : String) (h : UInt64) : String
-/-- The same text, as the one object that stands for this name if it is not long. In one place only: the table is a static variable of this expression. -/
-@[noinline] def shareText (s : String) (h : UInt64) : String := sharePrim s h
-def Nm.of (s : String) : Nm := let h := hashStr s; ⟨shareText s h, h⟩
+-- The names met last, by their hash: 65,536 places, which keep them. All occurrences of a name are then one text in memory, compared by its address, and one `Nm`:
+-- the code of a large program names 130,000 things in 560,000 places of its modules.
+@[extern c inline "({ static lean_object* tab_[65536]; lean_object* s_ = #1; uint64_t h_ = #2; lean_object* r_ = 0; lean_object** p_ = 0; \
+  if (lean_string_size(s_) <= 65) { p_ = &tab_[(h_ ^ (h_ >> 16) ^ (h_ >> 32)) & 65535]; lean_object* o_ = *p_; \
+    if (o_ && lean_ctor_get_uint64(o_, sizeof(void*)) == h_ && lean_string_eq(lean_ctor_get(o_, 0), s_)) { lean_inc(o_); lean_dec(s_); r_ = o_; } } \
+  if (!r_) { r_ = lean_alloc_ctor(0, 1, 8); lean_ctor_set(r_, 0, s_); lean_ctor_set_uint64(r_, sizeof(void*), h_); if (p_) { lean_object* o_ = *p_; lean_inc(r_); *p_ = r_; if (o_) lean_dec(o_); } } r_; })"]
+private opaque shareNmPrim (s : String) (h : UInt64) : { n : Nm // n = ⟨s, h⟩ } := ⟨⟨s, h⟩, rfl⟩
+/-- The one object that stands for this name if it is not long. In one place only: the table is a static variable of this expression. -/
+@[noinline] def shareNm (s : String) (h : UInt64) : Nm := (shareNmPrim s h).1
+def Nm.of (s : String) : Nm := shareNm s (hashStr s)
 instance : Coe Nm String := ⟨Nm.s⟩
 instance : Coe String Nm := ⟨Nm.of⟩
 instance : BEq Nm := ⟨fun a b => a.s == b.s⟩

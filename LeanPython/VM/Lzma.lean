@@ -204,17 +204,22 @@ inductive Stop where
 
 /-- Symbols until `out` has `want` bytes, the end marker, or the end of the input at `limit`. A match beyond `most` is an error. -/
 partial def codes (o : Opts) (b : ByteArray) (limit want most start off dict : Nat) (s : S) (out : ByteArray) : S × ByteArray × Stop :=
+  -- the same four lines twice, and not a function for them: two that call each other are no loop for the compiler, and took the stack of a thread
   if out.size ≥ want then (s, out, .room)
-  else if s.rc.pos + 20 ≤ limit then apply (sym o b out start (out.size + off) s) out
+  else if s.rc.pos + 20 ≤ limit then
+    let s := sym o b out start (out.size + off) s
+    if s.len == 0 then codes o b limit want most start off dict s (out.push s.lit.toUInt8)
+    else if s.lit == 256 then (s, out, .finished)
+    else if s.r0 ≥ min dict (out.size - start) || out.size + s.len > most then (s, out, .bad)
+    else codes o b limit want most start off dict s (copyPast out (out.size - 1 - s.r0) s.len)
   else
     -- `s` is still there to start again with more input
     let t := sym o b out start (out.size + off) s
-    if t.rc.pos > limit then (s, out, .input) else apply t out
-where apply (s : S) (out : ByteArray) : S × ByteArray × Stop :=
-  if s.len == 0 then codes o b limit want most start off dict s (out.push s.lit.toUInt8)
-  else if s.lit == 256 then (s, out, .finished)
-  else if s.r0 ≥ min dict (out.size - start) || out.size + s.len > most then (s, out, .bad)
-  else codes o b limit want most start off dict s (copyPast out (out.size - 1 - s.r0) s.len)
+    if t.rc.pos > limit then (s, out, .input)
+    else if t.len == 0 then codes o b limit want most start off dict t (out.push t.lit.toUInt8)
+    else if t.lit == 256 then (t, out, .finished)
+    else if t.r0 ≥ min dict (out.size - start) || out.size + t.len > most then (t, out, .bad)
+    else codes o b limit want most start off dict t (copyPast out (out.size - 1 - t.r0) t.len)
 
 -- ============================================================
 -- LZMA and LZMA2 streams
