@@ -731,6 +731,8 @@ instance : Nonempty GenTaken := ⟨{ frame := Classical.choice inferInstance, st
 def appendH : UInt64 := hashStr "append"
 def classH : UInt64 := hashStr "__class__"
 def getNm : Nm := "__get__"
+/-- The method asked when an attribute is not found. -/
+def lastNm : Nm := "__getattr__"
 def setNm : Nm := "__set__"
 /-- `ev fr e`, with constants and variables read in place. -/
 @[inline] def quick (ev : Frame → E → M Value) (fr : Frame) (e : E) : M Value := do
@@ -742,11 +744,10 @@ def setNm : Nm := "__set__"
   | _ => ev fr e
 
 /-- After `AttributeError` from a descriptor: `__getattr__`, if there is one. -/
-@[noinline] def fetchLast (cr : U) (o : @& Value) (n : Nm) (e : Value) : M Value := do
+@[noinline] def fetchLast (last : Value) (cr : U) (o : @& Value) (n : Nm) (e : Value) : M Value := do
   if !(← isExc e "AttributeError") then throw e
-  match ← lookupMro (.cls cr) "__getattr__" with
-  | some g => (do call (← bind g o (.cls cr)) #[.str n.s] : M Value).cases (err := fun e => do tellAttr o n.s e; throw e) pure
-  | none => tellAttr o n.s e; throw e
+  if last matches .unbound then tellAttr o n.s e; throw e
+  (do call (← bind last o (.cls cr)) #[.str n.s] : M Value).cases (err := fun e => do tellAttr o n.s e; throw e) pure
 /-- `getattr`, with the most common cases first. -/
 def fetch (o : @& Value) (n : Nm) : M Value := do
   match o with
@@ -757,6 +758,7 @@ def fetch (o : @& Value) (n : Nm) : M Value := do
     let k ← clsKind cr
     if k &&& 1 == 1 then return ← getattr o n
     let a ← mroStr cr n.h n.s
+    let last : BaseIO Value := if k &&& 8 == 0 then pure .unbound else mroStr cr lastNm.h lastNm.s
     let own : M Value := do
       if k &&& 2 == 0 then return .unbound
       if (← rdDict d).fwd.isSome then return ← getattr o n
@@ -764,14 +766,14 @@ def fetch (o : @& Value) (n : Nm) : M Value := do
       | .dummy => askStr d n
       | v => return v
     match a with
-    | .desc _ r => ((← (r.ref DescData).get).get o : M Value).cases (err := fetchLast cr o n) pure
+    | .desc _ r => ((← (r.ref DescData).get).get o : M Value).cases (err := fetchLast (← last) cr o n) pure
     | .func _ | .bi _ 1 _ | .bi _ 2 _ => match ← own with
       | .unbound => return .meth o a
       | v => return v
     | .obj ac _ (.prop r) =>
       if exactly ac propT then
         let g := (← (r.ref PropData).get).get
-        if g matches .func _ then return ← (call g #[o]).cases (err := fetchLast cr o n) pure
+        if g matches .func _ then return ← (call g #[o]).cases (err := fetchLast (← last) cr o n) pure
       getattr o n
     | .obj (.cls ar) _ _ => match ← mroStr ar getNm.h getNm.s with
       -- an object like any other; one that has `__set__` alone does not hide what the instance has
@@ -782,7 +784,7 @@ def fetch (o : @& Value) (n : Nm) : M Value := do
         if !(← isDataDescr a) then match ← own with
           | .unbound => pure ()
           | v => return v
-        (do let r ← call g #[a, o, .cls cr]; held a; return r : M Value).cases (err := fetchLast cr o n) pure
+        (do let r ← call g #[a, o, .cls cr]; held a; return r : M Value).cases (err := fetchLast (← last) cr o n) pure
       | _ => match ← wrapped a (.cls cr) with
         | .unbound => getattr o n
         | x => match ← own with
@@ -4300,7 +4302,13 @@ where
   warnSyn (m : String) (p : Syn.Sp) (src file : String) : M Unit := do
     setMine warned (some ())
     try (← warnAtHook.get) "SyntaxWarning" m file p.l
-    catch e => if ← isExc e "SyntaxWarning" then syntaxError ⟨m, p, 0⟩ src file else throw e
+    catch e =>
+      if !(← isExc e "SyntaxWarning") then throw e
+      -- those of the tokenizer have a point for a place, and see the text without the newline that is added to it
+      let ls := src.splitOn "\n"
+      let exec := mode == .exec && p.ec != p.c
+      let most := match ls[p.l - 1]? with | some t => t.utf8ByteSize + (if exec || ls.length > p.l then 1 else 0) | none => p.ec
+      syntaxError ⟨m, { p with ec := min p.ec (max most p.c) }, 0⟩ src file (exec := exec)
 
 def compileAst (body : List Syn.Stmt ⊕ Syn.Expr) (src : String) (o : Compile.Options) : M Code := do
   match ← (Compile.program body o).toBaseIO with

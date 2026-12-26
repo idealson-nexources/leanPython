@@ -218,7 +218,7 @@ initialize do
     let n := (← index v.prim).natAbs
     return .int ((← sizesOf (typeOf v)).1 + 4 * (if n == 0 then 1 else n.log2 / 30 + 1) : Nat)
   regS intT "to_bytes" "length=1, byteorder='big', *, signed=False" fun v a => do
-    let len ← optInt a[0]! 1
+    let len ← if a[0]! matches .unbound then pure 1 else ssize a[0]!
     let o ← order "to_bytes" (dUnb a[1]! (.str "big"))
     let sg ← optBool a[2]! false
     if len < 0 then valueError "length argument must be non-negative"

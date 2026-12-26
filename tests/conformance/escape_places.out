@@ -1,0 +1,56 @@
+invalid escape sequence '\8' 1 9 1 10 "f'\\8{1}'\n"
+invalid escape sequence '\d' 1 6 1 7 "f'\\d'\n"
+invalid escape sequence '\d' 1 10 1 12 "f'ab\\d' + 5\n"
+invalid escape sequence '\d' 1 9 1 10 "f'{1}\\d'\n"
+invalid escape sequence '\d' 1 14 1 16 "f'{1}\\d{2} e' + 7\n"
+invalid escape sequence '\d' 1 3 1 5 "b'ab\\d'\n"
+none rb'\d'
+invalid escape sequence '\d' 1 1 1 3 "u'\\d'\n"
+invalid escape sequence '\d' 1 6 1 8 "x + b'''a\\d'''\n"
+invalid escape sequence '\d' 1 6 1 8 "'a' '\\d'\n"
+invalid escape sequence '\d' 1 5 1 7 "'a' b'\\d'\n"
+invalid escape sequence '\d' 2 2 2 4 " \\d'\n"
+invalid escape sequence '\d' 1 10 1 11 "f'''\\d'''\n"
+invalid escape sequence '\d' 1 6 1 8 "f'{1:\\d}'\n"
+invalid escape sequence '\d' 1 9 1 11 "f'{f'\\d'}'\n"
+invalid escape sequence '\{' 1 4 1 4 "f'\\{1}'"
+invalid escape sequence '\d' 1 6 1 8 "f'\\d' 'x'\n"
+invalid escape sequence '\d' 1 7 1 9 "(f'\\d',\\n 3)\n"
+invalid escape sequence '\d' 1 9 1 11 "f'{1}' '\\d'\n"
+invalid octal escape sequence '\400' 1 11 1 12 "f'{1}\\400'\n"
+invalid escape sequence '\d' 1 15 1 16 "f'aa' f'\\d{2}'\n"
+[("invalid escape sequence '\\d'", 4)]
+[("invalid escape sequence '\\d'", 5), ("invalid escape sequence '\\e'", 6)]
+[("invalid escape sequence '\\d'", 1), ("invalid escape sequence '\\e'", 1)]
+[("invalid escape sequence '\\d'", 1)]
+[("invalid escape sequence '\\d'", 1)]
+[("invalid escape sequence '\\d'", 1), ("invalid escape sequence '\\e'", 1), ("invalid escape sequence '\\8'", 1)]
+[("invalid escape sequence '\\d'", 1), ("invalid escape sequence '\\e'", 1)]
+[("invalid escape sequence '\\d'", 2), ("invalid escape sequence '\\e'", 4)]
+[("invalid escape sequence '\\{'", 1), ("invalid escape sequence '\\d'", 1)]
+[("invalid escape sequence '\\{'", 1)]
+[("invalid escape sequence '\\}'", 1)]
+f-string: expecting '}' []
+f-string: invalid conversion character 'x': expected 's', 'r', or 'a' []
+[("invalid escape sequence '\\d'", 2)]
+[("invalid escape sequence '\\d'", 2)]
+[("invalid escape sequence '\\d'", 1), ("invalid escape sequence '\\e'", 1)]
+[("invalid escape sequence '\\e'", 1), ("invalid escape sequence '\\d'", 1), ("invalid escape sequence '\\c'", 1)]
+f-string: missing conversion character []
+invalid syntax [("invalid escape sequence '\\d'", 1)]
+[]
+[('invalid hexadecimal literal', 1)]
+None
+invalid hexadecimal literal 1 4 1 4 '0x1for x in y'
+[('invalid decimal literal', 1), ('invalid decimal literal', 1)]
+None
+invalid decimal literal 1 1 1 1 '1if 1else 2'
+[('invalid decimal literal', 1)]
+None
+invalid decimal literal 1 1 1 1 '1or 2'
+[('invalid binary literal', 1)]
+None
+invalid binary literal 1 3 1 3 '0b1and 3'
+[('invalid decimal literal', 1)]
+None
+invalid decimal literal 1 3 1 3 '1.5in x'

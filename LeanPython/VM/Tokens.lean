@@ -91,6 +91,8 @@ structure LS where
   /-- Indentation columns, with tabs to 8 and to 1. -/
   indents : List (Nat × Nat) := [(0, 0)]
   warns : Array Err := #[]
+  /-- Wrong escapes of the f-string that is read (`fBody`), as `cookText` gives them. -/
+  late : Array (Nat × Nat × String) := #[]
   /-- Quote and size of the f-string whose expression is being read. -/
   fq : Option (Char × Bool) := none
   /-- Number of f-strings being read. -/
@@ -170,7 +172,7 @@ def verifyEnd (kind : String) (start j : Nat) : L Unit := do
   if isIdStart c && c.toNat < 128 then
     let (w, _) ← ident j
     if ["and", "else", "for", "if", "in", "is", "not", "or"].any (·.isPrefixOf w) && kind != "" then
-      modify fun s => { s with warns := s.warns.push ⟨s!"invalid {kind} literal", ⟨s.line, start - s.bol, s.line, j - s.bol⟩, 0⟩ }
+      modify fun s => { s with warns := s.warns.push ⟨s!"invalid {kind} literal", ⟨s.line, j - s.bol - 1, s.line, j - s.bol - 1⟩, 0⟩ }
     else failAt s!"invalid {kind} literal" (j - 1)
   else if c.toNat > 127 then discard <| ident j
 
@@ -219,24 +221,26 @@ def number (i : Nat) : L (Constant × Nat) := do
 def hexVal (cs : List Char) : Option Nat := cs.foldlM (fun n c => do let d ← digitVal c; if d < 16 then some (n * 16 + d) else none) 0
 def surr (n : Nat) : Char := if 0xD800 ≤ n && n < 0xE000 then Char.ofNat (n - 0xD800 + 0xF1800) else Char.ofNat n
 
-/-- Replace escapes in the text of a string literal. The result carries the first unknown escape. -/
-partial def unesc (u : UniFns) (isBytes : Bool) (cs : List Char) (pos : Nat) (out : String) (bad : Option (String × Nat)) : Except String (String × Option (String × Nat)) := do
+/-- Replace escapes in the text of a string literal. The result carries the first unknown escape. `pos` is
+the byte, `far` what the positions in the messages have more: CPython first writes a character that is not ASCII in the ten of `\U000000e9`, and the backslash
+before it in the six of `\u005c`, which is why it does not warn there. -/
+partial def unesc (u : UniFns) (isBytes : Bool) (cs : List Char) (pos far : Nat) (out : String) (bad : Option (String × Nat)) : Except String (String × Option (String × Nat)) := do
   let num (n : Nat) (kind : String) (r : List Char) : Except String (String × Option (String × Nat)) := do
     let ds := r.take n
     let ok := (ds.takeWhile fun c => (digitVal c).any (· < 16)).length
     match (if ok == n then hexVal ds else none) with
     | some v =>
-      if v > 0x10FFFF then throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos}-{pos + 1 + ok}: illegal Unicode character"
-      unesc u isBytes (r.drop n) (pos + 2 + n) (out.push (surr v)) bad
+      if v > 0x10FFFF then throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos + far}-{pos + far + 1 + ok}: illegal Unicode character"
+      unesc u isBytes (r.drop n) (pos + 2 + n) far (out.push (surr v)) bad
     | none =>
       if isBytes then throw s!"(value error) invalid \\x escape at position {pos}"
-      throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos}-{pos + 1 + ok}: truncated {kind} escape"
+      throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos + far}-{pos + far + 1 + ok}: truncated {kind} escape"
   match cs with
   | [] => return (out, bad)
   | '\\' :: c :: r =>
-    let lit (x : Char) := unesc u isBytes r (pos + 2) (out.push x) bad
+    let lit (x : Char) := unesc u isBytes r (pos + 2) far (out.push x) bad
     match c with
-    | '\n' => unesc u isBytes r (pos + 2) out bad
+    | '\n' => unesc u isBytes r (pos + 2) far out bad
     | 'n' => lit '\n' | 't' => lit '\t' | 'r' => lit '\r' | '\\' => lit '\\' | '\'' => lit '\'' | '"' => lit '"'
     | 'a' => lit '\x07' | 'b' => lit '\x08' | 'f' => lit '\x0c' | 'v' => lit '\x0b'
     | 'x' => num 2 "\\xXX" r
@@ -244,39 +248,45 @@ partial def unesc (u : UniFns) (isBytes : Bool) (cs : List Char) (pos : Nat) (ou
       if '0' ≤ c && c ≤ '7' then
         let ds := ((c :: r).take 3).takeWhile fun c => '0' ≤ c && c ≤ '7'
         let v := ds.foldl (fun n c => n * 8 + (c.toNat - 48)) 0
-        unesc u isBytes ((c :: r).drop ds.length) (pos + 1 + ds.length) (out.push (Char.ofNat (if isBytes then v % 256 else v))) (if v > 255 then bad.or (some (String.ofList ds, pos)) else bad)
+        unesc u isBytes ((c :: r).drop ds.length) (pos + 1 + ds.length) far (out.push (Char.ofNat (if isBytes then v % 256 else v))) (if v > 255 then bad.or (some (String.ofList ds, pos)) else bad)
       else if !isBytes && c == 'u' then num 4 "\\uXXXX" r
       else if !isBytes && c == 'U' then num 8 "\\UXXXXXXXX" r
       else if !isBytes && c == 'N' then
         match r with
         | '{' :: r' =>
           let (nm, rest) := r'.span (· != '}')
-          if rest.isEmpty then throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos}-{pos + 2 + nm.length}: malformed \\N character escape"
-          if nm.isEmpty then throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos}-{pos + 2}: malformed \\N character escape"
+          if rest.isEmpty then throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos + far}-{pos + far + 2 + nm.length}: malformed \\N character escape"
+          if nm.isEmpty then throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos + far}-{pos + far + 2}: malformed \\N character escape"
           if !u.names then throw "(unicode error) \\N escapes not supported (can't load unicodedata module)"
           match u.lookup (String.ofList nm) with
-          | some s => unesc u isBytes (rest.drop 1) (pos + 4 + nm.length) (out ++ s) bad
-          | none => throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos}-{pos + 3 + nm.length}: unknown Unicode character name"
-        | _ => throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos}-{pos + 1}: malformed \\N character escape"
-      else unesc u isBytes r (pos + 2) ((out.push '\\').push c) (bad.or (some (c.toString, pos)))
-  | c :: r => unesc u isBytes r (pos + c.utf8Size) (out.push c) bad
+          | some s => unesc u isBytes (rest.drop 1) (pos + 4 + nm.length) far (out ++ s) bad
+          | none => throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos + far}-{pos + far + 3 + nm.length}: unknown Unicode character name"
+        | _ => throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos + far}-{pos + far + 1}: malformed \\N character escape"
+      else if c.toNat > 127 then unesc u isBytes (c :: r) (pos + 1) (far + 5) (out.push '\\') bad
+      else unesc u isBytes r (pos + 2) far ((out.push '\\').push c) (bad.or (some (c.toString, pos)))
+  | c :: r => unesc u isBytes r (pos + c.utf8Size) (if c.toNat > 127 then far + 10 - c.utf8Size else far) (out.push c) bad
 
-/-- Literal text with escapes and line endings processed; `p` is the literal's range, `base` the start of the text. -/
-def cook (raw : String) (isRaw isBytes : Bool) (p base : Sp) : L String := do
+/-- Literal text with escapes and line endings processed; `p` is the literal's range. With the first wrong escape: how many lines after the start of the text,
+the bytes before it in its line, and what is said of it. -/
+def cookText (raw : String) (isRaw isBytes : Bool) (p : Sp) : L (String × Option (Nat × Nat × String)) := do
   let raw := if hasChar raw '\r' then (raw.replace "\r\n" "\n").replace "\r" "\n" else raw
-  if isRaw || !hasChar raw '\\' then return raw
-  match unesc (← read).2 isBytes raw.toList 0 "" none with
-  | .ok (s, bad) =>
-    if let some (c, pos) := bad then
-      let octal := (c.toList.headD ' ').isDigit
-      -- where the escape is
-      let ls := ((String.fromUTF8? (raw.toUTF8.extract 0 pos)).getD "").splitOn "\n"
-      let col := (ls.getLast?.getD "").utf8ByteSize + (if ls.length == 1 then base.c else 0)
-      let l := base.l + ls.length - 1
-      let txt := if octal then "invalid octal escape sequence" else "invalid escape sequence"
-      modify fun s => { s with warns := s.warns.push ⟨s!"{txt} '\\{c}'", ⟨l, col, l, col + 2⟩, 0⟩ }
-    return s
+  if isRaw || !hasChar raw '\\' then return (raw, none)
+  match unesc (← read).2 isBytes raw.toList 0 0 "" none with
+  | .ok (s, none) => return (s, none)
+  | .ok (s, some (c, pos)) =>
+    -- three digits, above `\377`; an 8 and a 9 are none of them
+    let octal := c.length > 1
+    let ls := ((String.fromUTF8? (raw.toUTF8.extract 0 pos)).getD "").splitOn "\n"
+    return (s, some (ls.length - 1, (ls.getLast?.getD "").utf8ByteSize, s!"{if octal then "invalid octal escape sequence" else "invalid escape sequence"} '\\{c}'"))
   | .error m => fail m p
+/-- Warn of a wrong escape, counted from `base` (`warn_invalid_escape_sequence`). -/
+def warnEscape (base : Sp) : Nat × Nat × String → L Unit := fun (lines, c, msg) => do
+  let (l, c) := (base.l + lines, c + if lines == 0 then base.c else 0)
+  modify fun s => { s with warns := s.warns.push ⟨msg, ⟨l, c, l, c + 2⟩, 0⟩ }
+def cook (raw : String) (isRaw isBytes : Bool) (p base : Sp) : L String := do
+  let (s, bad) ← cookText raw isRaw isBytes p
+  if let some b := bad then warnEscape base b
+  return s
 
 /-- Count a line break at byte `j`. -/
 def newLine (j : Nat) : L Unit := modify fun s => { s with line := s.line + 1, bol := j + 1 }
@@ -321,13 +331,24 @@ partial def fBody (q : Char) (tri raw spec : Bool) (depth : Nat) (start : Sp) (i
   let mut j := i
   let mut a := i
   let mut p0 ← here i
-  let mut buf := ""
-  let flush (parts : Array FPart) (buf : String) (a j : Nat) (p0 : Sp) : L (Array FPart) := do
-    let t := buf ++ (← text a j)
-    if t.isEmpty then return parts
+  -- the text before a doubled brace is a token of its own
+  let mut buf : Array String := #[]
+  -- wrong escapes are told of at the end of the f-string, and there, whatever part they are in; in a format, where they are
+  let outer := (← get).late
+  modify ({ · with late := #[] })
+  let flush (parts : Array FPart) (buf : Array String) (a j : Nat) (p0 : Sp) : L (Array FPart) := do
+    let buf := buf.push (← text a j)
+    if buf.all (·.isEmpty) then return parts
     let p ← spanTo p0 j
+    let mut out := ""
     -- a wrong escape is told at the end of the f-string, unless something else is wrong before
-    try return parts.push (.lit (← cook t raw false p p0) p) catch e => if spec then throw e else return parts.push (.bad e)
+    try
+      for t in buf do
+        let (t, bad) ← cookText t raw false p
+        out := out ++ t
+        if let some b := bad then if spec then warnEscape p0 b else modify fun s => { s with late := s.late.push b }
+      return parts.push (.lit out p)
+    catch e => if spec then throw e else return parts.push (.bad e)
   let good (parts : Array FPart) := parts.filter fun | .bad _ => false | _ => true
   try
     repeat do
@@ -341,7 +362,7 @@ partial def fBody (q : Char) (tri raw spec : Bool) (depth : Nat) (start : Sp) (i
           j ← takeWhile (fun c => c != '}' && c != '\n' && c != q) (j + 3)
           if (← byte j) == '}' then j := j + 1
         else if !raw && ((← byte (j + 1)) == '{' || (← byte (j + 1)) == '}') then
-          let p ← spanTo (← here j) (j + 2)
+          let p ← spanTo (← here (j + 1)) (j + 1)
           let c ← byte (j + 1)
           -- a doubled brace belongs to the text, which is checked as a whole
           if (← byte (j + 2)) != c then modify fun s => { s with warns := s.warns.push ⟨s!"invalid escape sequence '\\{c}'", p, 0⟩ }
@@ -354,6 +375,10 @@ partial def fBody (q : Char) (tri raw spec : Bool) (depth : Nat) (start : Sp) (i
         parts ← flush parts buf a j p0
         if let some e := parts.findSome? fun | .bad e => some e | _ => none then
           return ((good parts).push (.bad { e with p := ← spanTo (← here j) (if tri then j + 3 else j + 1) }), j)
+        let quotes := if tri then 3 else 1
+        let p ← here j
+        for b in (← get).late do warnEscape { p with c := p.c + quotes } b
+        modify ({ · with late := outer })
         return (parts, j)
       else if c == '\n' then
         if !tri then
@@ -363,12 +388,12 @@ partial def fBody (q : Char) (tri raw spec : Bool) (depth : Nat) (start : Sp) (i
         j := j + 1
       else if c == '{' then
         if (← byte (j + 1)) == '{' && !spec then
-          buf := buf ++ (← text a (j + 1))
+          buf := buf.push (← text a (j + 1))
           j := j + 2
           a := j
         else
           parts ← flush parts buf a j p0
-          buf := ""
+          buf := #[]
           if depth ≥ 3 && spec then fail "f-string: expressions nested too deeply" (← here (j - 1))
           let (ps, k) ← fExpr q tri raw depth start j
           parts := parts ++ ps
@@ -379,7 +404,7 @@ partial def fBody (q : Char) (tri raw spec : Bool) (depth : Nat) (start : Sp) (i
       else if c == '}' then
         if spec then return (← flush parts buf a j p0, j)
         if (← byte (j + 1)) == '}' then
-          buf := buf ++ (← text a (j + 1))
+          buf := buf.push (← text a (j + 1))
           j := j + 2
           a := j
         else fail "f-string: single '}' is not allowed" (← here j)
@@ -544,7 +569,8 @@ partial def string (i j : Nat) : L Unit := do
     let (b, e) ← if tri || (← byte a) != q then strBody q tri start a else pure (a, a + 1)
     let p ← spanTo start e
     let t ← text a b
-    let base : Sp := { start with c := start.c + (a - i) }
+    -- CPython counts the quotes only when the token begins with them
+    let base : Sp := if pre.isEmpty then { start with c := start.c + (a - i) } else start
     if pre.contains 'b' then
       if t.utf8ByteSize != t.length then fail "bytes can only contain ASCII literal characters" p
       push (.bytes ⟨((← cook t raw true p base).foldl (fun (a : Array UInt8) c => a.push c.toNat.toUInt8) #[])⟩) p

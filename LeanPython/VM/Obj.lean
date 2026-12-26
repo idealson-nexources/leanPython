@@ -1000,7 +1000,9 @@ partial def getattr? (v : @& Value) (name : Nm) : M (Option Value) := do
     let .cls cr := c | return none
     let cd ← rdCls cr
     if cd.builtin && !cd.hasGetattribute then objAttr v name else
-    if !cd.hasGetattribute then if (← lookupMro c "__getattr__").isNone then
+    -- chosen before anything runs, which may give the class another one (`slot_tp_getattr_hook`)
+    let last ← if cd.hasGetattr then lookupMro c "__getattr__" else pure none
+    if !cd.hasGetattribute then if last.isNone then
       return ← (objAttr v name).cases (err := fun e => do tellAttr v name e; throw e) pure
     let getter : M (Option Value) := do
       if cd.hasGetattribute then
@@ -1012,13 +1014,13 @@ partial def getattr? (v : @& Value) (name : Nm) : M (Option Value) := do
     let r ← try getter
       catch e =>
         if (← isExc e "AttributeError") then
-          match ← lookupMro c "__getattr__" with
+          match last with
           | some g => return ← fallback g
           | none => tellAttr v name e; throw e
         else throw e
     match r with
     | some x => return some x
-    | none => match ← lookupMro c "__getattr__" with
+    | none => match last with
       | some g => fallback g
       | none => return none
 end
@@ -1217,6 +1219,7 @@ partial def refreshCls (r : U) (name : String) (isSet : Bool) : BaseIO Unit := d
     let f : Option (ClassData → ClassData) := match name with
       | "__setattr__" | "__delattr__" => some ({ · with hasSetattr := true })
       | "__getattribute__" => some ({ · with hasGetattribute := true })
+      | "__getattr__" => some ({ · with hasGetattr := true })
       | "__del__" => some ({ · with hasDel := true })
       | "__eq__" => some ({ · with ownEq := true })
       | _ => none
@@ -1257,7 +1260,7 @@ def wasFromC : BaseIO Bool := do
 def ClassData.fullName (d : ClassData) : String := if d.native && d.module != "builtins" then d.module ++ "." ++ d.name else d.name
 def immutable {α : Type} (cd : ClassData) (name : String) : M α := do
   let d ← rdDict cd.ns
-  let q := if cd.native then "" else match d.getStr? "__module__" with | some (.str m) => if m == "builtins" then "" else m ++ "." | _ => ""
+  let q := if cd.native then "" else match d.getStr? "__module__" with | some (.str m) => if m == "builtins" then "" else m ++ "." | _ => if cd.module == "builtins" then "" else cd.module ++ "."
   typeError s!"cannot set '{name}' attribute of immutable type '{q}{if q.isEmpty then cd.fullName else cd.name}'"
 
 /-- Attributes that programs changed in classes that modules written in C make for each interpreter, and which are here the same for all: the class,
@@ -1480,6 +1483,16 @@ def weakGet (w : WeakData) : BaseIO (Option Value) := do
 def weakSelf (d : WeakData) (r : U) : BaseIO Value := do
   if d.selfNative != 0 then if let some v ← (← weakTarget.get) d.selfNative then return v
   return .obj d.selfCls (← revive d.self) (.weak r)
+
+/-- The callback of a reference object that still lives, or `none`. -/
+def weakCallback (d : WeakData) : BaseIO Value := do
+  if !d.called then return d.callback
+  let x ← rdDict (← revive d.self)
+  let f : Value := x.slots[0]?.getD .none
+  return if f matches .unbound then .none else f
+/-- It has had its callback, or will not have it. -/
+def dropCallback (d : WeakData) : BaseIO Unit := do
+  if d.called then modDict (← revive d.self) fun x => { x with slots := x.slots.set! 0 .unbound }
 
 /-- `sys.set_asyncgen_hooks`: first iteration and finalizer. -/
 initialize agenHooks : Cell (Value × Value) ← mkCell (.none, .none)
@@ -1954,8 +1967,11 @@ partial def runPending : BaseIO Unit := do
     weakTab.modify (·.erase k)
     for w in ws do
       let wd ← (w.ref WeakData).get
-      (w.ref WeakData).set { wd with alive := false, cls := .none, prim := .unbound, callback := .none }
-      if !(wd.callback matches .none) then cbs := cbs.push (wd.callback, ← weakSelf wd w)
+      let f ← weakCallback wd
+      (w.ref WeakData).set { wd with alive := false, cls := .none, prim := .unbound, callback := .none, called := false }
+      if !(f matches .none) then
+        cbs := cbs.push (f, ← weakSelf wd w)
+        dropCallback wd
     return cbs
   let tell (cbs : Array (Value × Value)) : BaseIO Unit := do
     for (f, r) in cbs do protect (do discard <| call f #[r]) "Exception ignored in: " f
@@ -2108,7 +2124,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
         if ended.contains k then return keys
         return if ← ws.anyM fun w => return f.isDead (← (w.ref WeakData).get).addr then keys.push k else keys
     -- the callbacks of references that are garbage too are not called
-    for k in keys do for w in (← weakTab.get)[k]?.getD #[] do if f.isDead w.raw then (w.ref WeakData).modify ({ · with callback := .none })
+    for k in keys do for w in (← weakTab.get)[k]?.getD #[] do if f.isDead w.raw then (w.ref WeakData).modify ({ · with callback := .none, called := false })
     f.release
     deadKeys.modify (· ++ keys)
     runPending
@@ -2176,10 +2192,17 @@ def mkWeak (cls v callback : Value) (basic : Nat := 0) (any := false) : M Value 
       let d ← (r.ref WeakData).get
       if d.basic == basic then return ← weakSelf d r
   let attrs ← newAttrs
-  let r ← mkU { w with callback := if w.alive then callback else .none, self := attrs.raw, selfCls := cls, basic }
+  let r ← mkU { w with self := attrs.raw, selfCls := cls, basic }
   if w.alive then addWeak w.key r
+  let callback := if w.alive then callback else .none
   -- an instance of a class of C stands in a block
-  if !isCls cls weakT then if let some v ← (← nativeNew.get) cls (.weak r) then return v
+  if !isCls cls weakT then
+    (r.ref WeakData).modify ({ · with callback })
+    if let some v ← (← nativeNew.get) cls (.weak r) then return v
+    (r.ref WeakData).modify ({ · with callback := .none })
+  if !(callback matches .none) then
+    modDict attrs ({ · with slots := #[callback] })
+    (r.ref WeakData).modify ({ · with called := true })
   return .obj cls attrs (.weak r)
 
 /-- A reference for the interpreter's own use, that Python code does not see; read it with `weakGet`. -/
@@ -2333,7 +2356,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     if bd.final then typeError s!"type '{← if bd.native then pure bd.fullName else qname bd}' is not an acceptable base type"
     if (bases.extract 0 i).any (isCls b ·) then typeError s!"duplicate base class {bd.name}"
     mros := mros ++ [bd.mro.toList]
-    cd := { cd with mixed := cd.mixed || bd.mixed, hadNew := cd.hadNew || bd.hadNew, ownEq := cd.ownEq || bd.ownEq, hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasSetattr := cd.hasSetattr || bd.hasSetattr
+    cd := { cd with mixed := cd.mixed || bd.mixed, hadNew := cd.hadNew || bd.hadNew, ownEq := cd.ownEq || bd.ownEq, hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasGetattr := cd.hasGetattr || bd.hasGetattr, hasSetattr := cd.hasSetattr || bd.hasSetattr
                     seqMap := (if cd.seqMap == 0 then bd.seqMap else cd.seqMap), hasDel := cd.hasDel || bd.hasDel, hasDict := cd.hasDict || bd.hasDict, hasWeak := cd.hasWeak || bd.hasWeak }
     if layout matches .unbound then
       layout := bd.layout
@@ -2416,11 +2439,13 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
       | .unbound => pure ()
       | m => putStr ns "__module__" m
   let (ga, sa, de) := (← hasNamed seen ns 10 "__getattribute__", (← hasNamed seen ns 11 "__setattr__") || (← hasNamed seen ns 12 "__delattr__"), ← hasNamed seen ns 13 "__del__")
+  let last := ((← rdDict ns).getStr? "__getattr__").isSome
   modCls r fun cd => { cd with
     layout := if members.isEmpty && !(layout matches .unbound) then layout else c
     nslots := cd.nslots + members.size
     members
     hasGetattribute := cd.hasGetattribute || ga
+    hasGetattr := cd.hasGetattr || last
     hasSetattr := cd.hasSetattr || sa
     hasDel := cd.hasDel || de }
   for h : i in [0:members.size] do putStr ns members[i] (← mkMember c members[i] (cd.nslots + i) (cd.nslots + members.size) i)
@@ -2471,7 +2496,7 @@ where
   qname (bd : ClassData) : BaseIO String := do
     match (← rdDict bd.ns).getStr? "__module__" with
     | some (.str m) => return if m == "builtins" then bd.name else m ++ "." ++ bd.name
-    | _ => return bd.name
+    | _ => return if bd.builtin && bd.module != "builtins" then bd.module ++ "." ++ bd.name else bd.name
   isVar (l : Value) : Bool := [intT, boolT, bytesT, tupleT, typeT].any (isCls l ·)
   isIdent (s : String) : Bool := match s.toList with
     | [] => false
