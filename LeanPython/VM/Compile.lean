@@ -872,20 +872,21 @@ partial def funcE (ste : Nat) (name : String) (ps : Arguments) (body : List Stmt
   return .fn code ds ks ann
 
 /-- Annotations of a function, in the current scope. -/
-partial def annsE (ps : Arguments) (returns : Option Expr) (pre : List Expr) : CM (Option E) := do
+partial def annsE (ps : Arguments) (returns : Option Expr) (pre : List Expr) (p : Sp) : CM (Option E) := do
   let order := ps.posOnlyArgs ++ ps.args ++ ps.varArg.toList ++ ps.kwOnlyArgs ++ ps.kwArg.toList
   let names ← (order.filter (·.annotation.isSome)).mapM fun a => mangle a.name
   let names := names ++ (if returns.isSome then ["return"] else [])
   if names.isEmpty then return none
-  let items ← (names.zip pre).toArray.mapM fun (n, x) => return (n, ← annE x)
+  let items ← (names.zip pre).toArray.mapM fun (n, x) => return (n, ← annE x p)
   return some (.annDict items)
 partial def annsOf (ps : Arguments) (returns : Option Expr) : List Expr :=
   (ps.posOnlyArgs ++ ps.args ++ ps.varArg.toList ++ ps.kwOnlyArgs ++ ps.kwArg.toList).filterMap (·.annotation) ++ returns.toList
 
-partial def annE (x : Expr) : CM E := do
+/-- `p`: the place of the function, where CPython puts an error in unpacking `*args: *b`. -/
+partial def annE (x : Expr) (p : Sp) : CM E := do
   if (← read).future.annotations then return ← constE (.str (Unparse.expr x))
   match x with
-  | .starred y p => return .sub (pk p) (.tuple #[.star (pk p) (← expr y)]) (.const (.int 0))
+  | .starred y _ => return .star (pk p) (← expr y)
   | x => expr x
 
 -- ------------------------------------------------------------
@@ -1275,8 +1276,8 @@ partial def asyncWith (is_ : List WithItem) (body : CM Unit) (p : Sp) : CM Unit 
 /-- Store an annotation in `__annotations__`. -/
 partial def annotate (n : String) (a : Expr) (p : Sp) : CM Unit := do
   let e ← match a with
-    | .starred .. => annE a
-    | a => if (← read).future.annotations then annE a else hexpr a
+    | .starred .. => annE a p
+    | a => if (← read).future.annotations then annE a p else hexpr a
   let ns ← loadName "__annotations__" p
   emit (.assign #[.sub (pk p) ns (.const (.str (← mangle n)))] e)
 
@@ -1510,12 +1511,12 @@ partial def funcDef (f : FunctionDef) (isAsync : Bool) : CM Unit := do
         let mut i := np
         for k in ks do
           if k.isSome then ks' := ks'.push (some (E.loc i "" 0)); i := i + 1 else ks' := ks'.push none
-        let ann ← annsE ps f.returns anns
+        let ann ← annsE ps f.returns anns p
         let s ← kid .func 0 p
         let fe ← funcE s f.name ps (.inl f.body) isAsync p line ds ks' ann
         return .intr (pk p) .setParams #[fe, ts]
     else
-      let ann ← annsE ps f.returns anns
+      let ann ← annsE ps f.returns anns p
       let s ← kid .func 0 p
       funcE s f.name ps (.inl f.body) isAsync p line ds ks ann
 
@@ -1642,9 +1643,9 @@ partial def pat (q : MatchPattern) (last : Bool := true) : CM (P × List String)
     checkComplex e
     let e' ← expr e
     match e, e' with
-    | .attribute .., _ | _, .const _ => return (.val e', [])
+    | .attribute .., _ | _, .const _ => return (.val (pk p) e', [])
     | _, _ => err "patterns may only match literals and attribute lookups" p
-  | .matchSingleton c _ => return (.val (.const (constV c)), [])
+  | .matchSingleton c p => return (.val (pk p) (.const (constV c)), [])
   | .matchAs none none p =>
     if !last then err "wildcard makes remaining patterns unreachable" p
     return (.wild, [])
@@ -1673,7 +1674,7 @@ partial def pat (q : MatchPattern) (last : Bool := true) : CM (P × List String)
   | .matchSequence ps p =>
     if (ps.filter fun x => match x with | .matchStar .. => true | _ => false).length > 1 then err "multiple starred names in sequence pattern" p
     let (out, b) ← many ps []
-    return (.seq out, b)
+    return (.seq (pk p) out, b)
   | .matchStar n p => match n with
     | some n => let (t, b) ← store n p []; return (.star (some t), b)
     | none => return (.star none, [])
@@ -1686,7 +1687,7 @@ partial def pat (q : MatchPattern) (last : Bool := true) : CM (P × List String)
     let c ← expr c
     let (a, b) ← many ps []
     let (k, b) ← many kps b
-    return (.cls c a ns.toArray k, b)
+    return (.cls (pk p) c a ns.toArray k, b)
   | .matchMapping ks ps r p =>
     let mut keys := #[]
     let mut seen := PSet.empty
@@ -1706,8 +1707,8 @@ partial def pat (q : MatchPattern) (last : Bool := true) : CM (P × List String)
       keys := keys.push e
     let (out, b) ← many ps []
     match r with
-    | some n => let (t, b) ← store n p b; return (.map keys out (some t), b)
-    | none => return (.map keys out none, b)
+    | some n => let (t, b) ← store n p b; return (.map (pk p) keys out (some t), b)
+    | none => return (.map (pk p) keys out none, b)
 
 end
 

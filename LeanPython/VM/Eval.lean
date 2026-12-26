@@ -1693,7 +1693,7 @@ def matchStar (fr : Frame) (rest t : Value) : M (Value × Value) := do
     if ← isSubclassRaw x (excT "BaseExceptionGroup") then typeError "catching ExceptionGroup with except* is not allowed. Use except instead."
   if ← excMatches rest t then
     if ← isGroup rest then return (rest, .none)
-    let g ← call (excT (if ← isExc rest "Exception" then "ExceptionGroup" else "BaseExceptionGroup")) #[.str "", ← mkList #[rest]]
+    let g ← call (excT (if ← isExc rest "Exception" then "ExceptionGroup" else "BaseExceptionGroup")) #[.str "", .tuple #[rest]]
     if let .exc r := g.prim then
       -- the group is made here
       let tb ← mkObj tracebackT (.opq (← mkU ({ frame := fr, pos := ← curPos.get, next := .none } : TbData)))
@@ -2124,6 +2124,20 @@ partial def evalCond (fr : @& Frame) (e : @& E) : M Bool := do
   | .or_ a b => if ← evalCond fr a then return true else evalCond fr b
   | _ => truthy (← quick evalB fr e)
 
+/-- The value of an f-string: `s`, then its parts from the `i`th on. `one`: `s` is still the text of one part, which the result, made of several, must not be, even if
+the others are empty. -/
+partial def joinParts (fr : @& Frame) (ps : @& Array E) (i : Nat) (s : String) (one : Bool) : M Value := do
+  if h : i < ps.size then
+    match ← eval fr ps[i] with
+    | .str t =>
+      -- a long `s` is copied, however short `t` is
+      if s.utf8ByteSize + t.utf8ByteSize > 0x40000 then textRoom s t.utf8ByteSize
+      if s.isEmpty then joinParts fr ps (i + 1) t true
+      else if t.isEmpty then joinParts fr ps (i + 1) s one
+      else joinParts fr ps (i + 1) (s ++ t) false
+    | _ => joinParts fr ps (i + 1) s one
+  else return .str (← if one then newText s else pure s)
+
 partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
   match e with
   | .take i => do
@@ -2250,16 +2264,10 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
   | .slice a b c => return .slice (← eval fr a) (← eval fr b) (← eval fr c)
   | .star _ e => eval fr e
   | .fstr ps => do
-    let mut s := ""
-    -- a text that is made of several is another object than each of them, even if the others are empty
-    let mut one := false
-    for p in ps do
-      match ← eval fr p with
-      | .str t =>
-        if t.utf8ByteSize > 0x40000 then textRoom s t.utf8ByteSize
-        if s.isEmpty then s := t; one := true else if !t.isEmpty then s := s ++ t; one := false
-      | _ => pure ()
-    return .str (← if one && ps.size > 1 then newText s else pure s)
+    if h : ps.size = 0 then return .str "" else
+    let .str s ← eval fr ps[0] | return .str ""
+    if ps.size == 1 then return .str s
+    joinParts fr ps 1 s true
   | .fmt p e conv spec => do
     let v ← eval fr e
     setPos p
@@ -2359,7 +2367,15 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
   | .cls code p bases kw => evalClass fr code p bases kw
   | .annDict items => do
     let mut d := Dict.empty
-    for (n, e) in items do d := d.setStr (.plain n) (← eval fr e)
+    for (n, e) in items do
+      let v ← match e with
+        -- `*args: *Ts`: the one item of `Ts`
+        | .star p e => do
+          let x ← eval fr e
+          setPos p
+          pure (← unpack x 1 false)[0]!
+        | e => eval fr e
+      d := d.setStr (.plain n) v
     newDict d
   | .intr p op args => do
     let a ← args.mapM (eval fr ·)
@@ -3174,9 +3190,9 @@ partial def findCase (fr : @& Frame) (v : Value) (cs : Array C) : M (Option Bloc
 partial def matchP (fr : @& Frame) (binds : Cell (Array (T × Value))) (p : @& P) (v : Value) : M Bool := do
   match p with
   | .wild => return true
-  | .val e => match ← eval fr e with
-    | x@.none | x@(.bool _) => if e matches .const _ then return (← v.is x) else eqv v x
-    | x => eqv v x
+  | .val p e => match ← eval fr e with
+    | x@.none | x@(.bool _) => if e matches .const _ then return (← v.is x) else setPos p; eqv v x
+    | x => setPos p; eqv v x
   | .cap t q => do
     if let some q := q then if !(← matchP fr binds q v) then return false
     binds.modify (·.push (t, v))
@@ -3188,7 +3204,8 @@ partial def matchP (fr : @& Frame) (binds : Cell (Array (T × Value))) (p : @& P
       if ← matchP fr binds q v then return true
       binds.modify (·.extract 0 n)
     return false
-  | .seq ps => do
+  | .seq p ps => do
+    setPos p
     let isSeq ← match v with
       | .tuple _ | .list _ | .range .. | .mview _ => pure true
       | _ => isSeqMap v 1
@@ -3220,13 +3237,15 @@ partial def matchP (fr : @& Frame) (binds : Cell (Array (T × Value))) (p : @& P
       let ys ← part (len - after) len
       for i in [0:after] do if !(← matchP fr binds ps[k + 1 + i]! ys[i]!) then return false
       return true
-  | .map ks ps rest => do
+  | .map p ks ps rest => do
+    setPos p
     let isD ← match v with
       | .dict _ | .mproxy _ => pure true
       | _ => isSeqMap v 2
     if !isD then return false
     if ks.size > 0 then if (← pyLen v) < ks.size then return false
     let keys ← ks.mapM (eval fr ·)
+    setPos p
     let some vals ← mapValues v keys | return false
     for h : i in [0:ps.size] do if !(← matchP fr binds ps[i] vals[i]!) then return false
     if let some t := rest then
@@ -3235,8 +3254,9 @@ partial def matchP (fr : @& Frame) (binds : Cell (Array (T × Value))) (p : @& P
       for k in keys do if (← dictDel r k).isNone then keyError k
       binds.modify (·.push (t, .dict r))
     return true
-  | .cls c pos names pats => do
+  | .cls p c pos names pats => do
     let c ← eval fr c
+    setPos p
     let some attrs ← classAttrs v c pos.size names | return false
     let all := pos ++ pats
     for h : i in [0:all.size] do if !(← matchP fr binds all[i] attrs[i]!) then return false

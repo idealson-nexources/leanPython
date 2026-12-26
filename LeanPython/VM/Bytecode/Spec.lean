@@ -86,6 +86,9 @@ initialize flagsOfNames : Thunk (Std.HashMap String Char) ← pure (Thunk.mk fun
   return m)
 /-- How a native function takes its arguments (`ml_flags`): letters of `tools/method_flags.py`, `V` for the other ways. `self`: the object of a bound method. -/
 def wayOf (n : String) (f : U) (self : Option Value) : BaseIO Char := do
+  let w ← anyWay n f self
+  return if "NOFK".contains w then w else 'V'
+where anyWay (n : String) (f : U) (self : Option Value) : BaseIO Char := do
   let d ← rdFn f
   if d.cdef != 0 then
     return match (← Ffi.peek32 (d.cdef + 16)) &&& 0x28F with | 4 => 'N' | 8 => 'O' | 0x80 => 'F' | 0x82 => 'K' | _ => 'V'
