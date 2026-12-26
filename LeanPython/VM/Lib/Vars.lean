@@ -87,10 +87,10 @@ initialize
     if let some r := all[n]? then discard <| (dropStr (← rdCls r).ns "__module__" : M Bool).toBaseIO
   for (n, names) in absent do
     if let some r := all[n]? then
-      for k in names.splitOn " " do discard <| (dropStr (← rdCls r).ns k : M Bool).toBaseIO
+      for k in pieces names 32 do discard <| (dropStr (← rdCls r).ns k : M Bool).toBaseIO
   for (n, names) in own ++ ownGet.map (·, "__getattribute__") do
     if let some r := all[n]? then
-      for k in names.splitOn " " do giveOwn (.cls r) k
+      for k in pieces names 32 do giveOwn (.cls r) k
   let plain (b : Value) : IO Bool := match b with | .cls r => if isCls b objectT then pure true else (·.final) <$> rdCls r | _ => pure false
   let weak (c : Value) : BaseIO Unit := do regV c "__weakref__" (← ((← dictDescr.get) c).2)
   -- exceptions made by `PyErr_NewException`, or as a class statement does: their instances have weak references by themselves
@@ -118,7 +118,7 @@ initialize
     regV (.cls r) "__weakref__" (← ((← dictDescr.get) (.cls r)).2)
   for (n, names) in other do
     if let some r := all[n]? then
-      for k in names.splitOn " " do
+      for k in pieces names 32 do
         if let some (.desc member d) := (← rdDict (← rdCls r).ns).getStr? k then regV (.cls r) k (.desc (!member) d)
 
 end LeanPython.VM.Vars

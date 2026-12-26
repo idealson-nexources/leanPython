@@ -463,7 +463,7 @@ def hideReplacements : BaseIO Unit := do
   if !["", "0"].contains ((← IO.getEnv "LEANPYTHON_REPLACEMENTS").getD "") then return
   let gone ← replacements.get
   if gone.isEmpty then return
-  let keep (n : String) : Bool := !gone.contains ((n.splitOn ".").headD "")
+  let keep (n : String) : Bool := !gone.contains (n.takeWhile (· != '.')).toString
   embedded.modify (·.filter fun n _ => keep n)
   libPackages.modify (·.filter keep)
   replacements.set {}
@@ -564,7 +564,8 @@ def initSys (path : Array String) : M Unit := do
     ("stdlib_module_names", .fset (← mkU (← stdlibNames.foldlM (fun s n => setAdd s (.str n)) PSet.empty))),
     -- `native?` adds those that need a library of the system
     ("builtin_module_names", .tuple ((((← natives.get).toArray.map (·.1)).filter (!needLib.contains ·) ++ #["builtins", "sys"]).qsort (· < ·) |>.map .str)),
-    ("float_info", ← structSeq floatInfoT 11 #[.float 1.7976931348623157e308, .int 1024, .int 308, .float 2.2250738585072014e-308, .int (-1021), .int (-307), .int 15, .int 53, .float 2.220446049250313e-16, .int 2, .int 1]),
+    -- 1.7976931348623157e308, 2.2250738585072014e-308 and 2.220446049250313e-16: Lean makes a number from such a text at each start, in 700,000 instructions
+    ("float_info", ← structSeq floatInfoT 11 #[.float (Float.ofBits 0x7FEFFFFFFFFFFFFF), .int 1024, .int 308, .float (Float.ofBits 0x0010000000000000), .int (-1021), .int (-307), .int 15, .int 53, .float (Float.ofBits 0x3CB0000000000000), .int 2, .int 1]),
     ("int_info", ← structSeq intInfoT 4 #[.int 30, .int 4, .int 4300, .int 640]),
     ("hash_info", ← structSeq hashInfoT 9 #[.int 64, .int 2305843009213693951, .int 314159, .int 0, .int 1000003, .str "siphash13", .int 64, .int 128, .int 0]),
     ("thread_info", ← structSeq threadInfoT 3 #[.str "pthread", .str (Ffi.plat "semaphore" "mutex+cond"), match threadsPrim () with | "" => .none | s => .str s]),
