@@ -116,8 +116,14 @@ def framePos (fr : Frame) : BaseIO Nat := do
   | .dview n _ => return n
   | _ => return 0
 
+@[extern c inline "((uint8_t)(!lean_is_scalar(#2) && lean_is_exclusive(#2)))"] private opaque alone {α : Type} (a : @& α) : BaseIO Bool
+/-- Does only the caller hold this object? No says nothing. An object is its cell, which two values may share: both are looked at. -/
+def heldHere (e : @& Value) : BaseIO Bool := do
+  let .obj _ u _ := e | return false
+  if ← alone e then alone u else return false
+
 /-- Record `ctx` as the exception being handled when `e` is raised. -/
-partial def setContext (e ctx : Value) : BaseIO Unit := do
+partial def setContext (e : @& Value) (ctx : Value) : BaseIO Unit := do
   if ctx matches .none then return
   if (← e.is ctx) then return
   -- avoid new cycles, and do not hang on old ones: to the end of the chain, however long, with Floyd's second walker as in `_PyErr_SetObject`
@@ -128,7 +134,9 @@ partial def setContext (e ctx : Value) : BaseIO Unit := do
     if ← c.is e then if let .exc r := o.prim then return ← modExc r ({ · with context := .none })
     if ← c.is slow then return
     cut c (← if step then context slow else pure slow) (!step)
-  cut ctx ctx false
+  -- a chain holds its exceptions, so one that only the caller holds is in none: `raise ValueError()` costs the same however long the chain is.
+  -- That it was never raised would not do: a program can have set it as the context of another
+  if !(← heldHere e) then cut ctx ctx false
   if let .exc r := e.prim then modExc r ({ · with context := ctx })
 
 /-- Local variables of a frame, as `locals()` returns them. -/

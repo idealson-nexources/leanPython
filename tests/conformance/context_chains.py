@@ -115,3 +115,18 @@ for n in 9000, 9999, 10001, 10002, 30000:
         try: raise z
         except ValueError: raise a
     except ValueError as e: print(n, e is a, length(a), length(z))
+# never raised, but set as a context by hand
+a, b, c, d = make("a", "b", "c", "d")
+b.__context__ = a; c.__context__ = b
+try:
+    try: raise c
+    except ValueError: raise a
+except ValueError as e: print("by hand", names(a), names(b), names(c))
+def one():
+    "the only name of the exception raised is the one in the chain"
+    x = ValueError("x"); y = ValueError("y"); y.__context__ = x; x = None
+    try:
+        try: raise y
+        except ValueError: raise y.__context__
+    except ValueError as e: print("only in the chain", names(e), names(y))
+one()

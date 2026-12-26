@@ -19,3 +19,5 @@ generator ['a', 'b'] ['b']
 10001 True 10001 10000
 10002 True 10002 10001
 30000 True 30000 29999
+by hand ['a', 'c', 'b'] ['b'] ['c', 'b']
+only in the chain ['x', 'y'] ['y']
