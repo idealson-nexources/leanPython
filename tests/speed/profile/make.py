@@ -4,6 +4,8 @@
                             (`test.libregrtest.pgo`, less test_embed) and large.py, writes the profile. About ten minutes on four processors,
                             which must have nothing else to do. OUT: tools/profile/linux-x86_64.profdata, which the next `lake build` reads.
   make.py --with FILE BIN   the program of the clone compiled with a profile, without Lake
+  make.py --check           after `lake build`: do the functions find their counts? Compiles again (5 minutes, nothing is written) with the commands that Lake used, clang
+                            naming each function without counts; fails where the `static` ones of a file lost theirs, which happens when the file has another name.
 
 In the environment: WORK (.lake/profile), CPYTHON (checkout of CPython 3.12.16, as for test_cpython.sh), JOBS.
 The clang of Lean reads profiles but lacks the library that writes them and `llvm-profdata`: both are fetched from conda-forge, in clang's version.
@@ -80,8 +82,32 @@ def make(out):
     print(f"{out}: {n} functions, {os.path.getsize(out) / 1e6:.1f} MB")
 
 
+def check():
+    """The names of the profile are `File.c;function` for what is `static`, `function` for the rest."""
+    def one(t):
+        t = str(t); name = os.path.basename(t).split(".c.o")[0] + ".c"
+        m = re.search(r"\.> (\S+/clang -c -o .*)", "\n".join(x["message"] for x in json.load(open(t))["log"]))
+        if not m: return name, None
+        c = m[1].split(); src = c[4]; c[3] = "/dev/null"
+        if not any(x.startswith("-fprofile-use=") for x in c): sys.exit(f"{t}: compiled without a profile")
+        r = subprocess.run([x for x in c if not x.startswith("-Wno-profile")] + ["-mllvm", "-pgo-warn-missing-function"], capture_output=True, text=True)
+        if r.returncode: sys.exit(r.stderr)
+        lost = set(re.findall(r"no profile data available for function (\S+)", r.stderr)); old = len(set(re.findall(r"function control flow change detected \(hash mismatch\) (\S+)", r.stderr)))
+        # defined here and not inline: those are in the file at the beginning of a line
+        static = set(re.findall(r"^static (?!inline|const)[^;=(]*?(\w+)\([^;]*\)\s*\{", open(src).read(), re.M))
+        return name, (os.path.basename(src), len(static), len(static & lost), len(lost), old)
+    with cf.ThreadPoolExecutor(JOBS) as ex: got = list(ex.map(one, sorted((REPO / ".lake/build/ir/LeanPython").rglob("*.c.o.export.trace"))))
+    unknown = [n for n, x in got if not x]; got = [(n, x) for n, x in got if x]
+    bad = [(n, x) for n, x in got if n != x[0] or x[1] >= 5 and x[2] == x[1]]
+    for n, x in bad: print(f"{n}: compiled as {x[0]}, {x[2]} of {x[1]} static functions without counts")
+    print(f"{len(got)} files: {sum(x[2] for _, x in got)} of {sum(x[1] for _, x in got)} static functions without counts; {sum(x[3] for _, x in got)} functions in all; {sum(x[4] for _, x in got)} changed since the profile")
+    if unknown: print(f"{len(unknown)} files not looked at: they come from Lake's cache, without their command")
+    sys.exit(bool(bad) or not got)
+
+
 if __name__ == "__main__":
     WORK.mkdir(parents=True, exist_ok=True)
-    if len(sys.argv) == 4 and sys.argv[1] == "--with": build(pathlib.Path(sys.argv[3]).absolute(), ["-fprofile-use=" + os.path.abspath(sys.argv[2]), *USE])
+    if sys.argv[1:] == ["--check"]: check()
+    elif len(sys.argv) == 4 and sys.argv[1] == "--with": build(pathlib.Path(sys.argv[3]).absolute(), ["-fprofile-use=" + os.path.abspath(sys.argv[2]), *USE])
     elif len(sys.argv) < 3 and not sys.argv[-1].startswith("-"): make(os.path.abspath(sys.argv[1]) if sys.argv[1:] else REPO / "tools/profile/linux-x86_64.profdata")
     else: sys.exit(__doc__)

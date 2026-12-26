@@ -16,10 +16,14 @@ unsafe def readProfile (_ : Unit) : Option UInt64 := unsafeBaseIO <| do
 package LeanPython where
   version := v!"0.1.0"
   testDriver := "LeanPythonTest"
+  -- With `LAKE_ARTIFACT_CACHE`, clang would get `artifacts/HASH.c`: the profile knows a `static` function as `Gc.c;name`, and these would lose theirs without a word.
+  -- The files are put (hard links) where they are without that cache. `make.py --check` looks at it.
+  restoreAllArtifacts := true
   -- The path is no part of what Lake compares, so that two clones can share their results; the hash is: another profile, another program.
+  -- (`…PROFILED` and not `…PROFILE`, its first name: objects compiled under the names of the cache, see above, are not taken from it any more.)
   weakLeancArgs := if (profileHash ()).isSome then #[s!"-fprofile-use={profile}", "-Wno-profile-instr-out-of-date", "-Wno-profile-instr-unprofiled"] else #[]
   moreLeancArgs := match profileHash () with
-    | some h => #["-mllvm", "-static-func-full-module-prefix=false", "-mllvm", "-pgso=false", s!"-DLEANPYTHON_PROFILE={h}"]
+    | some h => #["-mllvm", "-static-func-full-module-prefix=false", "-mllvm", "-pgso=false", s!"-DLEANPYTHON_PROFILED={h}"]
     | none => #[]
 
 @[default_target]
