@@ -151,13 +151,14 @@ private partial def sealed (f : String) (p : USize) : BaseIO USize := do
     blockFree p
 
 /-- Only the functions in use that are ours are replaced. -/
-@[export PyMem_SetupDebugHooks] def setupDebugHooks : BaseIO Unit := do
+@[export PyLean_on_PyMem_SetupDebugHooks] def setupDebugHooks : BaseIO Unit := do
   for (d, api, k) in [((0 : USize), 'r', "r"), (1, 'm', "m"), (2, 'o', "o")] do
-    let t := allocTable + 40 * d
+    let t := (← allocTable) + 40 * d
     if (← peek (t + 8)) == 0 then
       let names := ["malloc", "calloc", "realloc", "free"]
       for (n, i) in names.zipIdx do poke (t + 8 * (i + 1).toUSize) (← symAddr s!"PyLean_dbg_{k}{n}")
       poke t api.toNat.toUSize
 initialize debugAlloc.set setupDebugHooks
+startsLean debugStarts "PyMem_SetupDebugHooks"
 
 end LeanPython.VM.Capi

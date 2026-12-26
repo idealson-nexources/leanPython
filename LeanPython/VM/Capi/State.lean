@@ -271,7 +271,7 @@ private def needState (t : USize) (f : String) : BaseIO Unit := do
 @[export PyEval_AcquireLock] def evalAcquireLock : BaseIO Unit := do acquire (← myState)
 @[export PyEval_ReleaseLock] def evalReleaseLock : BaseIO Unit := discard release
 @[export PyEval_InitThreads] def evalInitThreads : BaseIO Unit := pure ()
-@[export PyEval_ThreadsInitialized] def evalThreadsInitialized : BaseIO UInt32 := return 1
+@[export PyEval_ThreadsInitialized] def evalThreadsInitialized : BaseIO UInt32 := do if ← unstarted then return 0 else return 1
 
 /-- Does this thread have the lock? Only the holder can find its own state there; but a function of C that Lean calls after giving the lock
 (`Ffi.blocking`) leaves the state in its place, hence the look at `holder`, which every way of giving it empties. -/
@@ -280,7 +280,8 @@ private def holding : BaseIO Bool := do
   return t != 0 && (← rawState) == t && (← Ffi.holder.get) == (← self_ 0).toNat
 /-- The state of this thread, 0 if it does not have the lock: `tstate` is then the one of another. -/
 def current : BaseIO USize := do if ← holding then tstate.get else return 0
-@[export PyGILState_Check] def gilStateCheck : BaseIO UInt32 := return if ← holding then 1 else 0
+-- before the start nothing is checked, and the answer is yes
+@[export PyGILState_Check] def gilStateCheck : BaseIO UInt32 := do if ← unstarted then return 1 else return if ← holding then 1 else 0
 @[export PyGILState_GetThisThreadState] def gilStateThis : BaseIO USize := myState
 
 /-- First call of a thread of C, now known to Lean. -/
@@ -329,7 +330,7 @@ def current : BaseIO USize := do if ← holding then tstate.get else return 0
   let t ← tstate.get
   needState t "PyThreadState_Get"
   return t
-@[export PyLean_PyThreadState_UncheckedGet] def threadStateUnchecked : BaseIO USize := current
+@[export PyLean_PyThreadState_UncheckedGet] def threadStateUnchecked : BaseIO USize := do if ← unstarted then return 0 else current
 @[export PyThreadState_Swap] def threadStateSwap (new : USize) : BaseIO USize := do
   let old ← current
   if new == old then return old
@@ -384,8 +385,8 @@ def threadStateNextOf (t i : USize) : BaseIO USize := do
   let t ← tstate.get
   needState t "PyInterpreterState_Get"
   peek (t + Off.ts.interp)
-@[export PyInterpreterState_Main] def interpMain : BaseIO USize := anyhow fun _ => mainInterp.get
-@[export PyInterpreterState_Head] def interpHead : BaseIO USize := anyhow fun _ => return ((← interps.get).back?.map (·.ptr)).getD 0
+@[export PyInterpreterState_Main] def interpMain : BaseIO USize := do if ← unstarted then return 0 else anyhow fun _ => mainInterp.get
+@[export PyInterpreterState_Head] def interpHead : BaseIO USize := do if ← unstarted then return 0 else anyhow fun _ => return ((← interps.get).back?.map (·.ptr)).getD 0
 @[export PyInterpreterState_Next] def interpNext (i : USize) : BaseIO USize := anyhow fun _ => do
   let all ← interps.get
   let some k := all.findIdx? (·.ptr == i) | return 0

@@ -42,7 +42,7 @@ Most calls of the API by an extension begin and end in C. These are done without
 2. **A type written in C never ends**, `PyType_FromSpec` included: CPython frees a heap type that nothing refers to. Start at `newType` in `Type.lean` and at `ours` in `typeC`. (Classes made by a metaclass written in C do: `tests/capi/test_meta.py`.)
 3. **Speed of calls to C**: an empty call takes 0.59 µs, 0.05 in CPython (measured before the last lots). Start at `callC`, `calmIn`, `calmOut`.
 4. **Cost of a collection** for each object that it looks at: about 1,100 instructions before the last lot, not measured since.
-5. Embedding: the hash seed of `PyConfig` is not taken, because of its price (README, "The 3 tests of `test_embed` that fail"). Where a program finds its library is in `Interpreter/Places.lean`, after `getpath.py`.
+5. Embedding: in `libpython` Lean starts with the interpreter, not when the library is loaded, for the seed of `PyConfig` must be known before the first hash. What C may call before is of three kinds (`unstarted`, `later`, `startsLean` in `Capi/Core.lean`); a new one goes into `tests/early.py`, which checks that it touches no value of Lean, and into `before` of `tests/embed/embed.c`. The third kind settles the seed: a function that hosts call before `PyConfig` should not be of it. Where a program finds its library is in `Interpreter/Places.lean`, after `getpath.py`.
 6. C API: `mm_class` in the blocks of `PyCMethod`; `_ctypes.PyObj_FromPtr(id(text))`.
 7. PEP 523 is done, with limits that raise (README, Known limitations; `Capi/Frame.lean`, `evalHook` in `Eval.lean`; `tests/capi/evaluate.c`). Not tried: `torch.compile`.
 8. **The node of a list** could go the way of those of dicts: its address in the block, found by that of the cell, would save two entries of three.
@@ -104,7 +104,7 @@ Bytes for each of 300,000 objects that an extension makes and holds (resident me
 ## What checks it
 - Always: `python3 tests/cells.py`, `tests/reads.py`, `tests/writes.py`, `tests/turns.py` (silent when right), `./test_conformance.sh`.
 - C API: `LEANPYTHON=<binary> tests/capi/run.sh <CPython 3.12> [name ...]`; packages: `tests/packages.sh`, `tests/packages/pip.sh`.
-- Embedding: `tools/libpython.py`, `python -m _dev install DIR`, `tests/embed.sh DIR/bin/python3.12-config [static]`.
+- Embedding: `python3 tests/early.py` after `lake build libpython`; `tools/libpython.py`, `python -m _dev install DIR`, `tests/embed.sh DIR/bin/python3.12-config [static]`.
 - Interpreters: `./test_conformance.sh interp_ended interp_basic interp_state`, `./test_cpython.sh test__xxsubinterpreters test_interpreters`.
 - Collector: `./test_conformance.sh cycles_collected cycles_bounded`, the second also by hand with numbers of living objects (`cycles_bounded.py 100000 1000000`); `./test_cpython.sh test_gc test_weakref`; all of conformance with `LEANPYTHON_GCCHECK=1`; and once a lot, the interpreter of `tests/freed.py`.
 - Speed: `tests/speed` (64 programs, in instructions). Not in the repository: a loop that mixes eleven kinds of cycles for 60 s and prints the memory (flat at 111 to 115 MB on `acc1534`). `cycles_bounded.py` holds the same eleven kinds.

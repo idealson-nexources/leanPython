@@ -95,20 +95,20 @@ def sysAppend (list : String) (v : Value) : M Unit := do
 initialize earlyWarn : Cell (Array String) ← mkCell #[]
 initialize earlyX : Cell (Array String) ← mkCell #[]
 initialize earlyHooks : Cell (Array (USize × USize)) ← mkCell #[]
-@[export PySys_ResetWarnOptions] def sysResetWarn : BaseIO Unit := do
+def sysResetWarn : BaseIO Unit := do
  if !(← started.get) then earlyWarn.set #[]; return
  discard <| api 0 do
   if let some l := (← rdDict sysD).getStr? "warnoptions" then discard <| callMeth l "clear" #[]
   return 0
-@[export PySys_AddWarnOptionUnicode] def sysAddWarnU (p : USize) : BaseIO Unit := discard <| api 0 do sysAppend "warnoptions" (← fromC p); return 0
-@[export PySys_AddWarnOption] def sysAddWarn (w : USize) : BaseIO Unit := do
+@[export PyLean_on_PySys_AddWarnOptionUnicode] def sysAddWarnU (p : USize) : BaseIO Unit := discard <| api 0 do sysAppend "warnoptions" (← fromC p); return 0
+def sysAddWarn (w : USize) : BaseIO Unit := do
   if !(← started.get) then earlyWarn.modify (·.push (← wideAt w)); return
   discard <| api 0 do sysAppend "warnoptions" (.str (← wideAt w)); return 0
-@[export PySys_HasWarnOptions] def sysHasWarn : BaseIO UInt32 := do
+@[export PyLean_on_PySys_HasWarnOptions] def sysHasWarn : BaseIO UInt32 := do
   match (← rdDict sysD).getStr? "warnoptions" with
   | some (.list l) => return if (← rdList l).isEmpty then 0 else 1
   | _ => return 0
-@[export PySys_AddXOption] def sysAddX (w : USize) : BaseIO Unit := do
+def sysAddX (w : USize) : BaseIO Unit := do
  if !(← started.get) then earlyX.modify (·.push (← wideAt w)); return
  discard <| api 0 do
   let s ← wideAt w
@@ -117,6 +117,9 @@ initialize earlyHooks : Cell (Array (USize × USize)) ← mkCell #[]
     | _ => (s, .bool true)
   if let some d := (← rdDict sysD).getStr? "_xoptions" then discard <| callMeth d "__setitem__" #[.str k, v]
   return 0
+@[export PySys_ResetWarnOptions] def sysResetWarnC : BaseIO Unit := do if ← unstarted then discard <| later 9 0 else sysResetWarn
+@[export PySys_AddWarnOption] def sysAddWarnC (w : USize) : BaseIO Unit := do if ← unstarted then discard <| later 7 (← rawWcsdup w) else sysAddWarn w
+@[export PySys_AddXOption] def sysAddXC (w : USize) : BaseIO Unit := do if ← unstarted then discard <| later 8 (← rawWcsdup w) else sysAddX w
 @[export PySys_SetPath] def sysSetPath (w : USize) : BaseIO Unit := discard <| api 0 do
   let l ← mkList (((← wideAt w).splitOn ":").toArray.map .str)
   modDict sysD (·.setStr "path" l)
@@ -178,13 +181,19 @@ initialize
       | .tuple a => pure a
       | _ => pure #[v]
     audit (← cstr event) args
-@[export PySys_AddAuditHook] def sysAddAuditHook (f data : USize) : BaseIO USize := do
+def sysAddAuditHook (f data : USize) : BaseIO USize := do
  if !(← started.get) then earlyHooks.modify (·.push (f, data)); return 0
  int0 do
   try audit "sys.addaudithook" #[]
   catch e => if ← isExc e "RuntimeError" then return else throw e
   cHooks.modify (·.push (f, data))
   audited.set true
+
+@[export PySys_AddAuditHook] def sysAddAuditHookC (f data : USize) : BaseIO USize := do
+  if ← unstarted then
+    discard <| later 10 f data
+    return 0
+  sysAddAuditHook f data
 
 -- ============================================================
 -- Exceptions shown
@@ -193,7 +202,7 @@ initialize
 
 /-- Functions of `Py_AtExit` with an argument and the interpreter whose end they wait for, called last first. -/
 initialize atExits : Cell (Array (USize × USize × Nat)) ← mkCell #[]
-@[export Py_AtExit] def pyAtExit (f : USize) : BaseIO UInt32 := do
+@[export PyLean_on_Py_AtExit] def pyAtExit (f : USize) : BaseIO UInt32 := do
   if (← atExits.get).size ≥ 32 then return 0xFFFFFFFF
   atExits.modify (·.push (f, 0, 0))
   return 0
@@ -391,7 +400,7 @@ private def session (fp file : USize) (close : UInt32) : BaseIO USize := api (0 
 @[export Py_NewInterpreter] def newInterpreter : BaseIO USize := do
   match ← createInterp 0x18C20 false with | .ok t => return t | .error _ => return 0
 @[export PyLean_Py_FatalErrorFunc] def fatalErrorFunc (f msg : USize) : BaseIO Unit := do fatal (← cstr f) (← cstr msg)
-@[export Py_FatalError] def fatalError (msg : USize) : BaseIO Unit := do
+@[export PyLean_on_Py_FatalError] def fatalError (msg : USize) : BaseIO Unit := do
   (← fatalReport.get) (← cstr msg)
 @[export PyLean_VaFatalErrorFormat] def vaFatalErrorFormat (f fmt va : USize) : BaseIO Unit := do fatal (← cstr f) (← cFormat fmt va)
 /-- Texts given to C for ever. -/
@@ -403,7 +412,10 @@ def forEver (key : String) (make : BaseIO USize) : BaseIO USize := do
   return p
 /-- `PyStatus` is written at the address given first: kind (0 fine, 1 error, 2 end of the program), function, message, status of the process. -/
 private def putStatus (st kind func msg code : USize) : BaseIO USize := do
-  for (v, i) in [kind, func, msg, code].zipIdx do poke (st + 8 * i.toUSize) v
+  poke st kind
+  poke (st + 8) func
+  poke (st + 16) msg
+  poke (st + 24) code
   return st
 private def text (s : String) : BaseIO USize := forEver s (cdup s)
 @[export PyLean_st_Py_NewInterpreterFromConfig] def newInterpreterFrom (st t config : USize) : BaseIO USize := do
@@ -421,7 +433,7 @@ private def text (s : String) : BaseIO USize := forEver s (cdup s)
   | .error e => bad "Py_NewInterpreterFromConfig" e
 @[export PyLean_st_PyStatus_Ok] def statusOk (st : USize) : BaseIO USize := putStatus st 0 0 0 0
 @[export PyLean_st_PyStatus_Error] def statusError (st msg : USize) : BaseIO USize := putStatus st 1 0 msg 0
-@[export PyLean_st_PyStatus_NoMemory] def statusNoMemory (st : USize) : BaseIO USize := do putStatus st 1 0 (← text "memory allocation failed") 0
+@[export PyLean_st_PyStatus_NoMemory] def statusNoMemory (st : USize) : BaseIO USize := do startLean; putStatus st 1 0 (← text "memory allocation failed") 0
 @[export PyLean_st_PyStatus_Exit] def statusExit (st : USize) (code : UInt32) : BaseIO USize := putStatus st 2 0 0 code.toUSize
 @[export PyStatus_Exception] def statusException (p _2 _3 _4 _5 _6 kind : USize) : BaseIO UInt32 := return if (← ofStruct p kind 0).toUInt32 != 0 then 1 else 0
 @[export PyStatus_IsError] def statusIsError (p _2 _3 _4 _5 _6 kind : USize) : BaseIO UInt32 := return if (← ofStruct p kind 0).toUInt32 == 1 then 1 else 0
@@ -451,12 +463,18 @@ initialize printerT : Value ← do
 -- what only CPython's own tests look at
 @[export PyLean_PyContext_NewHamtForTests] def newHamt : BaseIO USize := obj do call (← getattr (← importModule "_hamt") "hamt") #[]
 
-def sysText (n : String) : BaseIO String := return match (← rdDict sysD).getStr? n with | some (.str s) => s | _ => ""
-@[export Py_GetVersion] def getVersion : BaseIO USize := forEver "version" do cdup (← sysText "version")
-@[export Py_GetPlatform] def getPlatform : BaseIO USize := forEver "platform" do cdup (← sysText "platform")
-@[export Py_GetCopyright] def getCopyright : BaseIO USize := forEver "copyright" do cdup (← sysText "copyright")
-@[export Py_GetCompiler] def getCompiler : BaseIO USize := forEver "compiler" do cdup s!"[LeanPython, Lean {Lean.versionString}]"
-@[export Py_GetBuildInfo] def getBuildInfo : BaseIO USize := forEver "build" do cdup "main, Jan  1 2026, 00:00:00"
+/-- A text of `Lib/Sys.lean` written into the program when it is compiled: C may ask for it before Lean has started, and the seed of `PyConfig` is still to come then. -/
+elab "written% " t:ident : term => do
+  let text ← unsafe Lean.Elab.Term.evalTerm String (Lean.mkConst ``String) t
+  return Lean.mkStrLit text
+@[extern c inline "((size_t)lean_string_cstr(#1))"] private opaque literalPrim (s : @& String) : BaseIO USize
+/-- Address of the bytes of a text that never goes: a literal. -/
+@[noinline] private def literalAt (s : @& String) : BaseIO USize := literalPrim s
+@[export Py_GetVersion] def getVersion : BaseIO USize := literalAt (written% versionText)
+@[export Py_GetPlatform] def getPlatform : BaseIO USize := literalAt (written% platformText)
+@[export Py_GetCopyright] def getCopyright : BaseIO USize := literalAt (written% copyrightText)
+@[export Py_GetCompiler] def getCompiler : BaseIO USize := literalAt (written% compilerText)
+@[export Py_GetBuildInfo] def getBuildInfo : BaseIO USize := literalAt (written% buildText)
 @[export PyLean_Py_gitidentifier] def gitIdentifier : BaseIO USize := forEver "git" do cdup "main"
 @[export PyLean_Py_gitversion] def gitVersion : BaseIO USize := forEver "gitv" do cdup ""
 -- what the interpreter found at the start; nothing before
@@ -464,17 +482,19 @@ private def placeText (key : String) (f : Places → String) : BaseIO USize := d
   if !(← started.get) then return 0
   let s := f (← places.get)
   forEver s!"w-{key}-{s}" (wideDup s)
-@[export Py_GetProgramName] def getProgramName : BaseIO USize := do
-  let n := (← config.get).programName.getD "python3"
+@[export PyLean_on_Py_GetProgramName] def getProgramName : BaseIO USize := do
+  let n := (← config.get).programName
+  if n.isNone then if !(← started.get) then return 0
+  let n := n.getD "python3"
   forEver s!"w-name-{n}" (wideDup n)
-@[export Py_GetProgramFullPath] def getProgramFull : BaseIO USize := placeText "full" (·.exe)
-@[export Py_GetPrefix] def getPrefix : BaseIO USize := placeText "prefix" (·.prefix_)
-@[export Py_GetExecPrefix] def getExecPrefix : BaseIO USize := placeText "exec" (·.execPrefix)
-@[export Py_GetPythonHome] def getHome : BaseIO USize := do
+@[export PyLean_on_Py_GetProgramFullPath] def getProgramFull : BaseIO USize := placeText "full" (·.exe)
+@[export PyLean_on_Py_GetPrefix] def getPrefix : BaseIO USize := placeText "prefix" (·.prefix_)
+@[export PyLean_on_Py_GetExecPrefix] def getExecPrefix : BaseIO USize := placeText "exec" (·.execPrefix)
+@[export PyLean_on_Py_GetPythonHome] def getHome : BaseIO USize := do
   match (← config.get).home with
   | none | some "" => return 0
   | some h => forEver s!"w-home-{h}" (wideDup h)
-@[export Py_GetPath] def getPath : BaseIO USize := placeText "path" fun p => ":".intercalate p.paths.toList
+@[export PyLean_on_Py_GetPath] def getPath : BaseIO USize := placeText "path" fun p => ":".intercalate p.paths.toList
 
 -- ============================================================
 -- Fork
@@ -535,6 +555,7 @@ private def edge (p out : USize) (bytes last : Bool) : BaseIO USize := int0 do
 @[export PyUnicodeDecodeError_SetReason] def decodeErrorSetReason (p s : USize) : BaseIO USize := do setPart p "reason" (.str (← cstr s))
 @[export PyUnicodeTranslateError_SetReason] def translateErrorSetReason (p s : USize) : BaseIO USize := do setPart p "reason" (.str (← cstr s))
 
+startsLean runStarts "Py_GetPath Py_GetPrefix Py_GetExecPrefix Py_GetProgramName Py_GetProgramFullPath Py_GetPythonHome Py_FatalError PySys_AddWarnOptionUnicode PySys_HasWarnOptions Py_AtExit"
 returnsStatus runStatuses "Py_NewInterpreterFromConfig PyStatus_Ok PyStatus_Error PyStatus_NoMemory PyStatus_Exit"
 underscored runNames "_Py_AtExit _PyErr_SetFromPyStatus _PyObject_GetCrossInterpreterData _PyCrossInterpreterData_NewObject _PyCrossInterpreterData_Release _PyContext_NewHamtForTests _Py_FatalErrorFunc _PySys_GetAttr _PySys_GetSizeOf _Py_IsFinalizing _Py_IsInterpreterFinalizing _Py_gitidentifier _Py_gitversion"
 

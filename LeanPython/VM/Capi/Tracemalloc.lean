@@ -61,7 +61,7 @@ initialize startHooks.modify (·.push do
         setAllocator d mine
         cfree mine
       -- one that was put in front of ours since then goes on calling it
-      else if (← peek (allocTable + 40 * d.toUSize + 8)) == own then setAllocator d t
+      else if (← peek ((← allocTable) + 40 * d.toUSize + 8)) == own then setAllocator d t
   Tracemalloc.whenC.set turn
   if ← memOn.get then turn true)
 
@@ -72,7 +72,7 @@ initialize allocHook.set fun attrs => do
   let mut held := #[]
   let mut refused := false
   for d in if attrs then #[2, 1] else #[2] do
-    let t := allocTable + 40 * d
+    let t := (← allocTable) + 40 * d
     let f ← peek (t + 8)
     if f == 0 || refused then continue
     let ctx ← peek t

@@ -162,21 +162,11 @@ tests/embed.sh /opt/leanpython/bin/python3.12-config  # check
 - On macOS there is `libpython3.12.dylib` only, with `libleanshared.dylib`; the option `--allow-shlib-undefined` is not needed.
 - `libpython3.12.a` (in `python3.12-config --configdir`) needs nothing but the C library. Link with `-Wl,--gc-sections`, which leaves the Lean compiler out (programs of 60 MB), and with `'-Wl,--export-dynamic-symbol=Py*' '-Wl,--export-dynamic-symbol=_Py*'`: extension modules look for the C API in the program.
 - Several interpreters: `Py_NewInterpreter`, `Py_NewInterpreterFromConfig`, `Py_EndInterpreter`, `PyInterpreterState_GetDict`, data shared between interpreters. `PyInterpreterConfig_OWN_GIL` is accepted, but all interpreters share one lock.
-- `PyConfig` and `PyPreConfig`: all fields are read, and written with what was settled; the start may be made in two parts (`_init_main = 0`, `_Py_InitializeMain`), and again after `Py_Finalize`. Not supported: choosing the hash seed in `PyConfig`, or in the environment once the library is loaded (set `PYTHONHASHSEED` before: the library uses it when it is loaded).
+- `PyConfig` and `PyPreConfig`: all fields are read, and written with what was settled; the start may be made in two parts (`_init_main = 0`, `_Py_InitializeMain`), and again after `Py_Finalize`. The seed of the hashes may be in `PyConfig` or in the environment, until the start; the first one stays for the life of the process, as in CPython. One order is refused with an error: a seed in `PyConfig` after a function that had to start Lean before the interpreter (`Py_GetPath`, `Py_GetProgramName` and the like, `Py_EncodeLocale`, `PyMem_SetupDebugHooks`, `PyFile_SetOpenCodeHook`, `Py_AtExit`).
 - A program that has a `home`, or that stands beside a `pyvenv.cfg` or a `pybuilddir.txt`, gets the places that CPython's `getpath.py` finds: `sys.prefix`, `sys.exec_prefix`, `sys._base_executable`, `sys.path`. The library is read there. If no entry of `sys.path` holds one, where CPython would stop, the library of the binary follows. After `Py_Finalize` the next start keeps the home, the name of the program and its places, as in CPython. For the command `leanPython`, `PYTHONHOME` changes `sys.prefix` but not where the library is read.
-- Of the 71 tests of `test_embed`, 3 fail, all [for one reason](#the-3-tests-of-test_embed-that-fail).
+- Of the 71 tests of `test_embed`, none fails on Linux (4 are skipped, as with CPython).
 
-### The 3 tests of `test_embed` that fail
-
-They concern programs in C that embed the interpreter, never the command `leanPython`. One difference explains them all:
-
-| Difference | Tests | What happens | What to do in a program |
-| --- | --- | --- | --- |
-| **The hash seed is chosen when the library is loaded**, before `PyConfig` is read: the constant texts of the interpreter have their hashes by then | `test_init_compat_env`, `test_init_from_config`, `test_init_python_env` | the start stops with `config_init_hash_seed: hash_seed is not supported: set PYTHONHASHSEED before the library is loaded` | set `PYTHONHASHSEED` in the environment of the process, before it starts |
-
-It stays so, because of its price: the interpreter would have to start at `Py_InitializeFromConfig` and not when the library is loaded, and some forty functions that C may call before would have to be written in C.
-
-To see them: `tools/libpython.py`, `-m _dev install PREFIX`, then CPython's `Programs/_testembed.c` compiled and linked with `PREFIX/bin/python3.12-config --embed`, placed in `PREFIX/bin/Programs/`, a file `PREFIX/bin/pybuilddir.txt` as in the directory of a build, and `test_embed` run by `PREFIX/bin/python3.12`.
+To run `test_embed`: `tools/libpython.py`, `-m _dev install PREFIX`, then CPython's `Programs/_testembed.c` compiled and linked with `PREFIX/bin/python3.12-config --embed`, placed in `PREFIX/bin/Programs/`, a file `PREFIX/bin/pybuilddir.txt` as in the directory of a build, and `test_embed` run by `PREFIX/bin/python3.12`.
 
 ## What has been done
 

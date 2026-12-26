@@ -1,8 +1,11 @@
 /* Programs that embed the interpreter; tests/embed.sh compares what they print with embed.out, recorded with CPython 3.12.
    The first argument chooses the program. */
 #include <Python.h>
+#include <locale.h>
 #include <pthread.h>
 #include <string.h>
+
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 
 /* a module of the host, code, values, errors, the end */
 static PyObject *twice(PyObject *self, PyObject *args) {
@@ -141,7 +144,6 @@ static void place(const char *what, const wchar_t *text, const char *prefix) {
     printf("  %s: %s%s\n", what, strncmp(s, prefix, n) ? "" : "PREFIX", strncmp(s, prefix, n) ? s : s + n);
     PyMem_Free(s);
 }
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 static int places(const char *prefix) {
     char home[4096];
     snprintf(home, sizeof home, "%s:/nowhere", prefix);
@@ -167,6 +169,138 @@ static int places(const char *prefix) {
     return 0;
 }
 
+/* what a program asks for before the start, in its order: texts, memory, options, then a seed of the hashes, its own (1), that of an environment that it
+   changes itself (2), none in spite of the environment (3), that of the environment ignored by an isolated start (4) */
+static int from_hook;
+static int count(const char *event, PyObject *args, void *data) { from_hook += *(int *)data; return 0; }
+static void show_text(const char *bytes) {
+    size_t n;
+    wchar_t *w = Py_DecodeLocale(bytes, &n);
+    printf("%zu:", n);
+    for (size_t i = 0; i < n; i++) printf(" %lx", (long)w[i]);
+    printf("\n");
+    PyMem_RawFree(w);
+}
+static void *seeded(void *kind) {
+    static int one = 1;
+    int k = *(char *)kind - '0';
+    setlocale(LC_CTYPE, "C.UTF-8");
+    show_text("plain \303\251\344\200\200\360\237\230\200");
+    show_text("\377 \303 \355\240\200 \360\217\277\277 \364\220\200\200 \300\200 \342\202");
+    wchar_t *name = Py_DecodeLocale("python3", NULL);
+    Py_SetProgramName(name);
+    PyMem_RawFree(name);
+    char *room = PyMem_RawCalloc(3, 100);
+    room = PyMem_RawRealloc(room, 1000);
+    printf("%d\n", room[299]);
+    PyMem_RawFree(room);
+    PySys_AddAuditHook(count, &one);
+    PySys_AddWarnOption(L"ignore");
+    PySys_ResetWarnOptions();
+    PySys_AddWarnOption(L"error");
+    PySys_AddXOption(L"mine=1");
+    static struct _inittab table[] = {{"host", init_host}, {0}};
+    PyImport_ExtendInittab(table);
+    putenv("PYTHONHASHSEED=42");
+    PyConfig config;
+    if (k == 4) PyConfig_InitIsolatedConfig(&config); else PyConfig_InitPythonConfig(&config);
+    if (k == 4) config.use_hash_seed = -1;
+    PyConfig_SetString(&config, &config.run_command, L"pass");
+    PyWideStringList list = {0, NULL};
+    PyWideStringList_Append(&list, L"b");
+    PyWideStringList_Insert(&list, 0, L"a");
+    PyWideStringList_Insert(&list, 9, L"c");
+    PyConfig_SetWideStringList(&config, &config.argv, list.length, list.items);
+    PyStatus status = PyWideStringList_Insert(&list, 1, L"d");
+    printf("%d %zd %ls %ls %ls %ls\n", PyStatus_Exception(status), list.length, list.items[0], list.items[1], list.items[2], list.items[3]);
+    config.parse_argv = 0;
+    if (k == 1) { config.use_hash_seed = 1; config.hash_seed = 123; }
+    if (k == 3) config.use_hash_seed = 0;
+    printf("ready: %d\n", Py_IsInitialized());
+    fflush(stdout);
+    status = Py_InitializeFromConfig(&config);
+    PyConfig_Clear(&config);
+    if (PyStatus_Exception(status)) Py_ExitStatusException(status);
+    PyRun_SimpleString(k < 3 ? "fixed = True" : "fixed = False");
+    PyRun_SimpleString("import sys, host\n"
+        "h = hash('some text'), hash(b'bytes')\n"
+        "print(sys.flags.hash_randomization, h if fixed else h != (-6049656278619578758, 7511367640258423090), host.twice(2), sys.argv, sys.warnoptions, sys._xoptions)\n"
+        "print({'one': 1, 'two': 2}['t' + 'wo'], {'x', 'y'} >= {chr(120)}, getattr(sys, 'ver' + 'sion_info')[:2], len({'a%d' % i for i in range(1000)}), flush=True)");
+    printf("%d\n", from_hook > 0);
+    fflush(stdout);
+    Py_FinalizeEx();
+    return NULL;
+}
+
+/* the first seed stays for all the lives of a process */
+static int again(void) {
+    for (int life = 0; life < 4; life++) {
+        PyConfig config;
+        PyConfig_InitPythonConfig(&config);
+        config.use_hash_seed = life != 2;
+        config.hash_seed = life == 2 ? 0 : 7 + life;
+        if (life == 3) { config.use_hash_seed = -1; putenv("PYTHONHASHSEED=99"); }
+        PyStatus status = Py_InitializeFromConfig(&config);
+        PyConfig_Clear(&config);
+        if (PyStatus_Exception(status)) Py_ExitStatusException(status);
+        PyRun_SimpleString("import sys; print(sys.flags.hash_randomization, hash('some text'), hash(b'bytes'), flush=True)");
+        if (Py_FinalizeEx() != 0) return 1;
+    }
+    return 0;
+}
+
+/* the functions that may be called before the start, each in a process of its own: what they answer, and the seed of `PyConfig` is taken all the same */
+static int before(int k) {
+    PyMemAllocatorEx old, other;
+    static Py_tss_t key = Py_tss_NEEDS_INIT;
+    switch (k) {
+    case 0: printf("%d\n", !strncmp(Py_GetVersion(), "3.12.", 5)); break;
+    case 1: printf("%s %d\n", Py_GetPlatform(), strstr(Py_GetCopyright(), "Python Software Foundation") != 0); break;
+    case 2: printf("%d %d\n", Py_GetCompiler()[0] == '[' || Py_GetCompiler()[1] == '[', *Py_GetBuildInfo() != 0); break;
+    case 3:
+        for (int d = 0; d < 3; d++) {
+            PyMem_GetAllocator(d, &old);
+            PyMem_SetAllocator(d, &old);
+            PyMem_GetAllocator(d, &other);
+            printf("%d\n", old.malloc == other.malloc && old.free == other.free);
+            if (d) continue;  /* the two others need an interpreter */
+            char *p = other.calloc(other.ctx, 2, 50);
+            p = other.realloc(other.ctx, p, 5000);
+            printf("%d\n", p[99]);
+            other.free(other.ctx, p);
+        }
+        break;
+    case 4:
+        printf("%d", PyThread_tss_create(&key));
+        PyThread_tss_set(&key, &key);
+        printf(" %d\n", PyThread_tss_get(&key) == &key);
+        PyThread_tss_delete(&key);
+        break;
+    case 5: PyEval_InitThreads(); printf("%d %d %d\n", PyEval_ThreadsInitialized(), PyGILState_Check(), PyGILState_GetThisThreadState() == 0); break;
+    case 6: printf("%d %d\n", PyInterpreterState_Main() == 0, _PyThreadState_UncheckedGet() == 0); break;
+    }
+    PyConfig config;
+    PyConfig_InitPythonConfig(&config);
+    config.use_hash_seed = 1;
+    config.hash_seed = 5;
+    fflush(stdout);
+    PyStatus status = Py_InitializeFromConfig(&config);
+    PyConfig_Clear(&config);
+    if (PyStatus_Exception(status)) Py_ExitStatusException(status);
+    PyRun_SimpleString("print(hash('some text'), flush=True)");
+    return Py_FinalizeEx();
+}
+/* the name and the home are given back at once */
+static int names(void) {
+    printf("%d %d", Py_GetProgramName() == 0, Py_GetPythonHome() == 0);
+    Py_SetProgramName(L"host");
+    printf(" %ls %d %d\n", Py_GetProgramName(), Py_GetPath() == 0, Py_FinalizeEx());
+    fflush(stdout);
+    Py_Initialize();
+    PyRun_SimpleString("print('run', flush=True)");
+    return Py_FinalizeEx();
+}
+
 int main(int argc, char **argv) {
     const char *name = argc > 1 ? argv[1] : "";
     if (!strcmp(name, "simple")) return simple();
@@ -174,6 +308,16 @@ int main(int argc, char **argv) {
     if (!strcmp(name, "threads")) return threads();
     if (!strcmp(name, "lives")) return lives();
     if (!strcmp(name, "audited")) return audited();
+    if (!strcmp(name, "seeded")) {
+        if (argc < 4) return seeded(argv[2]), 0;
+        /* the interpreter starts in another thread than the one that loaded the library */
+        pthread_t other;
+        pthread_create(&other, 0, seeded, argv[2]);
+        return pthread_join(other, 0);
+    }
+    if (!strcmp(name, "before")) return before(argv[2][0] - '0');
+    if (!strcmp(name, "names")) return names();
+    if (!strcmp(name, "again")) return again();
     if (!strcmp(name, "places")) return places(argv[2]);
     return Py_BytesMain(argc, argv);
 }

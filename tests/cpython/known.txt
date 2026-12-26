@@ -43,8 +43,5 @@ test_regrtest\.\S*test_unicode_guard_env | cpython | the variable that it reads 
 test_capi\.\S*test_trashcan_python_class[12] | limit | slower: a million objects of C, one in the other, take 16 to 20 s: the delay of a test, on a loaded machine
 test_math\.\S*test_sumprod_stress | limit | slower: 254 s on an M1 Pro, beyond a limit of 120 s for a test
 test_lib2to3\.\S*test_all_project_files | limit | slower: 106 s alone on an M1 Pro, beyond a limit of 120 s when others run
-# Only when CPython's program `Programs/_testembed`, linked with our `libpython3.12`, is there: otherwise these tests are skipped or cannot start. See "Embedding the interpreter in a C program" in README.md.
-# The seed stays so, because of its price. The interpreter would have to start at `Py_InitializeFromConfig` and not when the library is loaded, and some forty functions that C may call before would have to be written in C.
-test_embed\.\S*test_init_(compat_env|from_config|python_env)$ | limit | embedding: the hash seed is chosen before the library is loaded, not in `PyConfig`
 # With a machine where /nonexistent exists CPython fails too (seen on 26 December 2026); with another name in its place both pass.
 test_posixpath\.\S*test_realpath_invalid_paths | cpython | the machine has a directory `/nonexistent`, which the test takes for missing

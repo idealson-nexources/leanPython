@@ -8,7 +8,8 @@ Of CPython's 42,871 tests, 25 failed here only on b25a4ef (`tests/final/results/
 | the machine: `/nonexistent` exists, CPython fails too | `test_realpath_invalid_paths` |
 | where the suite stands in the measure; they pass, with nothing changed, when real files are in `PREFIX/lib/python3.12` with the suite beside them, and `LEANPYTHON_LIB` names them | `test_stdlib_validates`, four of `test_finder`, `test_mixed_case_module_names`, `test_user_similar` |
 | decided: compiled code is kept in a cache, not beside the library | `test_synopsis_sourceless` |
-| below | 15 |
+| mended: Lean starts with the interpreter, not with the library (`docs/c-api.md`, "Not done", 5) | `test_init_compat_env`, `test_init_from_config`, `test_init_python_env` |
+| below | 12 |
 
 ## 1. Surrogates in texts (3 tests)
 
@@ -87,12 +88,3 @@ Of CPython's 42,871 tests, 25 failed here only on b25a4ef (`tests/final/results/
 - **Solution**: a table for each interpreter.
 - **Price**: either names are looked up in the table of the running interpreter, one more reading at each new name, and compiled code is no longer shared; or `sys.intern` alone has its own table, and `sys.intern("x") is` the name `x` of the program becomes false in a subinterpreter, which is worse than now.
 - **Advice**: no. A text does not change: a program sees the difference by `id()` only.
-
-## 10. The hash seed in `PyConfig` (3 tests)
-
-`test_init_compat_env`, `test_init_from_config`, `test_init_python_env`: only programs in C that embed the interpreter and choose a seed.
-
-- **Why**: the constant texts of the interpreter have their hashes, and stand in tables by them, when the library has been loaded; `PyConfig` is read later. The start then stops with an error that says what to do.
-- **Solution**: start Lean's part at `Py_InitializeFromConfig`; or go through all tables made so far and put the new hashes in.
-- **Price**: for the first, some forty functions that C may call before would have to be written in C. For the second, every place that keeps a hash must be known, compiled constants included; one that is forgotten loses a key without an error.
-- **Advice**: the first, if a user needs it. `PYTHONHASHSEED`, set before the library is loaded, does the same today.
