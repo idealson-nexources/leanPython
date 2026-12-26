@@ -96,7 +96,7 @@ Nothing is done before the first load of a .so (`start`).
   - what C code gets back for such a value is another block than its own.
   None of 1,418 native modules of PyPI and of CPython that we had has such a static object. `tests/capi/guest.c`.
 - The type of a built-in class (`types.txt`, `fill`) has what CPython 3.12 has in the fields that headers read without a test: names, sizes, `ht_name`, `ht_qualname`, `ht_module` and the five
-  structures of a heap type, and the same functions present or absent; `tests/capi/fields.c` compares them for all classes. What differs: `tp_methods`, `tp_members`, `tp_getset` and `tp_doc` are NULL
+  structures of a heap type, and the same functions present or absent; `tests/capi/typefields.c` compares them for all classes. What differs: `tp_methods`, `tp_members`, `tp_getset` and `tp_doc` are NULL
   (`tp_dict` and `__doc__` have it all), `tp_dict` is there also for the static types of an interpreter, whose field is NULL in CPython, `tp_dictoffset` and `tp_weaklistoffset` are 0 for a class whose block does not hold them,
   `tp_subclasses` and `tp_weaklist` are NULL, `tp_cache` is ours, `ht_cached_keys` is NULL for `TypeVar` and its like too (no header reads it), `tp_vectorcall`, `am_send` and `tp_is_gc` are NULL (`PyObject_Vectorcall`, `PyIter_Send` and `PyObject_IS_GC` do without them),
   and `tp_clear` stands wherever the collector looks. Exceptions that CPython makes with `PyErr_NewException` keep their attributes as those of a `class` statement do (`Py_TPFLAGS_MANAGED_DICT`).

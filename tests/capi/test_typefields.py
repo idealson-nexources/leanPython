@@ -1,7 +1,7 @@
 """The fields of the types of all built-in classes: macros and inline functions of the headers read them without a test."""
 import importlib
 import sys
-import fields
+import typefields
 
 for n in """_asyncio _blake2 _bz2 _collections _contextvars _csv _ctypes _elementtree _functools _hashlib _io _json _lsprof _lzma _md5 _multiprocessing _operator _pickle _queue _random _sha1 _sha2 _sha3 _socket _sqlite3 _sre
         _ssl _struct _thread array ctypes grp itertools mmap posix pwd pyexpat re resource select termios time types unicodedata zlib datetime decimal weakref""".split():
@@ -40,6 +40,6 @@ for name, c in sorted(((n, c) for c, n in seen.items() if n not in lone), key=la
     # not those of modules written in Python
     m = sys.modules.get(c.__module__)
     if c.__flags__ & 0x200 and not c.__flags__ & 0x100 and (getattr(m, "__file__", None) or "").endswith((".py", ".pyc")) or getattr(getattr(m, "__spec__", None), "origin", "") == "frozen": continue
-    d = fields.fields(c)
+    d = typefields.fields(c)
     lines.append(" ".join([name, *(k if v == 1 else f"{k}={v}" for k, v in sorted(d.items()) if v != 0 and k not in differ and (name, k) not in known)]))
 print(*dict.fromkeys(lines), sep="\n")

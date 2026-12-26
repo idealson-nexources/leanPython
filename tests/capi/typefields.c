@@ -32,5 +32,5 @@ static PyObject *fields(PyObject *m, PyObject *o)
     return d;
 }
 static PyMethodDef meth[] = {{"fields", fields, METH_O}, {0}};
-static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "fields", 0, -1, meth};
-PyMODINIT_FUNC PyInit_fields(void) { return PyModule_Create(&def); }
+static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "typefields", 0, -1, meth};
+PyMODINIT_FUNC PyInit_typefields(void) { return PyModule_Create(&def); }
