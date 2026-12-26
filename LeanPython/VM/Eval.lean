@@ -1971,7 +1971,12 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
     | .add, .float m, .float n => return .float (m + n)
     | .sub, .float m, .float n => return .float (m - n)
     | .mult, .float m, .float n => return .float (m * n)
-    | _, _, _ => setPos p; binop op x y
+    | _, _, _ =>
+      setPos p
+      let v ← binop op x y
+      -- `tracemalloc` gives it to the line of the operation
+      if ← attending then memSee v
+      return v
   | .call p f args => do
     let f ← quick evalB fr f
     if let .bi _ 0 r := f then
@@ -2064,6 +2069,8 @@ partial def evalLine (fr : @& Frame) (p back : Nat) (e : @& E) : M Value := do
     setPos p
     if ← attending then attendIn fr p
   let v ← eval fr e
+  -- `tracemalloc` gives what was made to this line
+  if ← attending then memSee v
   if back != 0 then
     setPos back
     if ← attending then traceIn fr back
