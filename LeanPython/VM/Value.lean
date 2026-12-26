@@ -1128,7 +1128,7 @@ where
   go (d : Dict) (i : USize) : M (Option Nat) := do
     if i == nowhere then return Option.none
     let p := (entryPrim d i).toNat
-    let ek := d.keyAt p.toUSize
+    let ek := d.ks[p]!
     match keyEqFast ek k with
     | some true => return some p
     | some false => go d (d.seek h i)
@@ -1613,8 +1613,8 @@ example : (Value.desc true (Classical.choice inferInstance)).ctorIdx = 34 := rfl
 example : Value.dummy.ctorIdx = 1 := rfl
 example : (Value.owned (Classical.choice inferInstance) .none).ctorIdx = 36 := rfl
 
--- `w_`: for a hash, the place where a name was last found. It is only where to look first: the key there says whether it is the one. The same in `findStrPrim` and `attrPrim`, for dicts of 32 entries at most:
--- in a large one, two reads cost as much as the search.
+-- `w_`: for a hash, the place where a name was last found. It is only where to look first: the key there says whether it is the one. The same in `findStrPrim` and `attrPrim`, for tables of 64
+-- slots at most: in a large one, two reads cost as much as the search.
 @[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; lean_object* v_ = lean_box(0); if (!lean_is_scalar(d_)) { lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); const uint64_t* hs_ = (const uint64_t*)lean_sarray_cptr(ix_); size_t n_ = *hs_++; const uint32_t* tb_ = (const uint32_t*)hs_; hs_ += n_ / 2; lean_object* ks_ = lean_ctor_get(d_, 6); size_t m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); static uint16_t w_[4096]; size_t j_ = w_[h_ & 4095]; if (j_ < l_) { lean_object* k_ = lean_array_get_core(ks_, j_); if (!lean_is_scalar(k_) && lean_ptr_tag(k_) == 7 && lean_ctor_get(k_, 0) == S_ && lean_array_get_core(es_, j_) != lean_box(0)) { v_ = lean_array_get_core(es_, j_); } } if (v_ == lean_box(0)) for (;;) { size_t p_; if (n_) { p_ = tb_[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } if (hs_[p_] != h_ || p_ >= l_ || lean_array_get_core(es_, p_) == lean_box(0)) continue; lean_object* k_ = lean_array_get_core(ks_, p_); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) != 7) { extern size_t lp_find_odd(size_t, uint64_t, size_t); [[clang::noinline]] p_ = lp_find_odd((size_t)d_, h_, (size_t)S_); if (p_ == (size_t)-2) v_ = lean_box(1); else if (p_ != (size_t)-1) v_ = lean_array_get_core(es_, p_); break; } if (lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = lean_array_get_core(es_, p_); if (p_ < 65536) w_[h_ & 4095] = (uint16_t)p_; break; } } } lean_inc(v_); v_; })"]
 private opaque dictStrPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO Value
 /-- Value of string key `s`, with hash `h`, in a `Dict`; `unbound` if there is none; `dummy` if a key must be asked (`askStr`). -/

@@ -237,7 +237,7 @@ partial def encode (e : Encoder) (out : Cell String) (v : Value) : M Unit := do
   | .list l => recurse " while encoding a JSON object" do seq (rdList l)
   | .tuple l => recurse " while encoding a JSON object" (seq (pure l))
   | .dict d => recurse " while encoding a JSON object" do
-    if (← rdDict d).items.isEmpty && !(v matches .obj ..) then return ← w "{}"
+    if (← rdDict d).live == 0 && !(v matches .obj ..) then return ← w "{}"
     marked v do
       let items ← if e.sort || v matches .obj .. then do
           let items ← toArr (← callMeth v "items" #[])
@@ -255,9 +255,10 @@ partial def encode (e : Encoder) (out : Cell String) (v : Value) : M Unit := do
         -- `default` may change the dict
         let mut i := 0
         repeat
-          let some t := (← rdDict d).at? i | break
+          if i ≥ (← rdDict d).size then break
+          let x := (← rdDict d).valAt i.toUSize
+          if !(x matches .unbound) then if ← entry ((← rdDict d).keyAt i.toUSize) x first then first := false
           i := i + 1
-          if !(t.k matches .unbound) then if ← entry t.k t.v first then first := false
       w "}"
   | _ => marked v do
     let r ← call e.dflt #[v]
