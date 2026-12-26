@@ -136,6 +136,10 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   `lzma.decompress`, and Asian encodings over many wrong bytes. Two functions that call each other last are no loop when something is given back after the call; each pair is one function now
   (`tests/conformance/large_in_thread.py`). The other pairs of the generated C were tried in a thread with 1 MB: json, sqlite3, ElementTree, tokenize, compile, re, sets: no such end.
 - **What the suite of CPython does not show**: operations whose cost grows with the square of the size (`dict.popitem`, full `lru_cache`, positions in a text that is not ASCII). Measured by the session of the suite; corrections under way.
+- **A third join, 26 December**: memory of compiled code (sources kept packed, one `Nm` for each name, code read again from the bytes of the cache: Odoo's server 560 -> 493 MB after all pages, measured by its session),
+  the third lot of the language (subclasses of iterators, slices with a step on millions of elements, methods of built-in types), `PySequence_Contains`. 179 files of CPython's suite as before.
+- **zlib lost the last byte** of a stored block when the output is asked for in small pieces (`decompressobj().decompress(x, 1)`; found with tornado): the byte read ahead to see the end of the stream is
+  no longer taken from such a block. `tests/conformance/zlib_pieces.py`. `TextIOWrapper.reconfigure` is refused only while a chunk is there, as in CPython (`text_reconfigure.py`; found with markdown-it-py).
 
 ## Decisions that still hold
 
