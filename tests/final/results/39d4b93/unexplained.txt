@@ -1,0 +1,6 @@
+97 failures, 25 without a reason
+24 of these fail with CPython too in the same suite; left: 1
+test_posixpath ERROR: test_realpath_invalid_paths (test.test_posixpath.PosixPathTest.test_realpath_invalid_paths) 
+
+test_realpath_invalid_paths is not a regression: `/nonexistent`, which the test takes to be absent, exists on this machine (made by leanPython itself for its cache,
+run as root with HOME=/nonexistent by the tests of dulwich). CPython gives the same error there; a copy of the file with another absent name: 87 tests, no failure, with both.
