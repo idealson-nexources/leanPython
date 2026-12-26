@@ -139,6 +139,8 @@ initialize lentIn : Cell (USize → BaseIO Unit) ← mkCell fun _ => pure ()
 initialize lentOut : Cell (USize → BaseIO Unit) ← mkCell fun _ => pure ()
 @[export lp_lent_in] private def lentInC (r : USize) : BaseIO Unit := do (← lentIn.get) r
 @[export lp_lent_out] private def lentOutC (r : USize) : BaseIO Unit := do (← lentOut.get) r
+/-- Has C code a block for this cell, given by its address, also one that sleeps? The marks do not say it once the cell was changed (set by `Capi/Core.lean`). -/
+initialize hasBlock : Cell (USize → BaseIO Bool) ← mkCell fun _ => pure false
 /-- The cell of a dict that C code watches (set by `Capi/Observe.lean`): before its content is taken out, to be changed. -/
 initialize watchTake : Cell (USize → BaseIO Unit) ← mkCell fun _ => pure ()
 /-- Before another content is written, whose address is given: what is written, that one or another. The word is a reference; who gives back another one has
@@ -862,6 +864,8 @@ private opaque keyTextPrim (k : USize) : USize
 @[extern c inline "({ lean_object* d_ = (lean_object*)#1; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; size_t v_ = (size_t)-1; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); const uint64_t* hs_ = (const uint64_t*)lean_sarray_cptr(ix_); size_t n_ = *hs_++; const uint32_t* tb_ = (const uint32_t*)hs_; hs_ += n_ / 2; lean_object* ks_ = lean_ctor_get(d_, 6); size_t m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = tb_[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } if (hs_[p_] != h_ || p_ >= l_ || lean_array_get_core(es_, p_) == lean_box(0)) continue; lean_object* k_ = lean_array_get_core(ks_, p_); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) == 7) k_ = lean_ctor_get(k_, 0); else { extern size_t lp_key_text(size_t); k_ = (lean_object*)lp_key_text((size_t)k_); if (!k_) { v_ = (size_t)-2; break; } } if (lean_string_eq(k_, S_)) { v_ = p_; break; } } v_; })"]
 private opaque findOddPrim (d : USize) (h : UInt64) (s : USize) : USize
 @[export lp_find_odd] private def findOdd (d : USize) (h : UInt64) (s : USize) : USize := findOddPrim d h s
+-- `w_`, here and in the searches of names and attributes: where a name with these bits in its hash was found last, in whatever dict. A guess: it is taken only if this dict
+-- has this very text there, with a value. Nothing ends it but another place.
 @[extern c inline "({ lean_object* d_ = (lean_object*)#1; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; size_t v_ = (size_t)-1; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); const uint64_t* hs_ = (const uint64_t*)lean_sarray_cptr(ix_); size_t n_ = *hs_++; const uint32_t* tb_ = (const uint32_t*)hs_; hs_ += n_ / 2; lean_object* ks_ = lean_ctor_get(d_, 6); size_t m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); static uint8_t w_[4096]; size_t j_ = n_ > 64 ? l_ : w_[h_ & 4095]; if (j_ < l_) { lean_object* k_ = lean_array_get_core(ks_, j_); if (!lean_is_scalar(k_) && lean_ptr_tag(k_) == 7 && lean_ctor_get(k_, 0) == S_ && lean_array_get_core(es_, j_) != lean_box(0)) v_ = j_; } if (v_ == (size_t)-1) for (;;) { size_t p_; if (n_) { p_ = tb_[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } if (hs_[p_] != h_ || p_ >= l_ || lean_array_get_core(es_, p_) == lean_box(0)) continue; lean_object* k_ = lean_array_get_core(ks_, p_); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) != 7) { extern size_t lp_find_odd(size_t, uint64_t, size_t); [[clang::noinline]] v_ = lp_find_odd((size_t)d_, h_, (size_t)S_); break; } if (lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = p_; if (n_ <= 64) w_[h_ & 4095] = (uint8_t)p_; break; } } v_; })"]
 private opaque findStrPrim (d : USize) (h : UInt64) (s : USize) : USize
 @[export lp_find_str] private def findStrAt (d : USize) (h : UInt64) (s : USize) : USize := findStrPrim d h s
@@ -981,6 +985,13 @@ private opaque widenPrim (d : Dict) (keys : Bool) : Dict
 /-- Append a key known to be absent. -/
 def push (d : Dict) (h : UInt64) (k v : Value) : Dict := if pushFast d h k v then d else pushGrow d h k v
 
+/-- Are there keys beyond the values, those of another dict? -/
+@[inline] def begun (d : @& Dict) : Bool := d.ks.size > d.vals.size
+/-- The same dict without them. -/
+def own (d : Dict) : Dict := if d.begun then rebuild d else d
+/-- `push` for C code: the dict gets this very key, not an equal one that it began with, since C may give up its reference and go on with the address. -/
+def pushOwn (d : Dict) (h : UInt64) (k v : Value) : Dict := d.own.push h k v
+
 /-- Store the value in place if nothing else refers to the dict and its values; tells if it did. -/
 -- writes: a dict that nothing else has, which `Cell.modify` puts back
 @[extern c inline "({ lean_object* d_ = (lean_object*)#1; lean_object* es_ = lean_ctor_get(d_, 0); uint8_t r_ = 0; if (lean_is_exclusive(d_) && lean_is_exclusive(es_)) { \
@@ -1001,9 +1012,9 @@ def eraseAt (d : Dict) (i : Nat) : Dict :=
 @[extern c inline "({ lean_object* t_ = (lean_object*)#1; lean_object* d_ = lean_alloc_ctor(0, 7, 0); lean_ctor_set(d_, 0, lean_alloc_array(0, #2)); for (int i_ = 1; i_ < 7; i_++) { lean_object* o_ = lean_ctor_get(t_, i_); lean_inc(o_); lean_ctor_set(d_, i_, o_); } d_; })"]
 private opaque likePrim (t : @& Dict) (n : USize) : Dict
 @[noinline] def like (t : @& Dict) (n : USize) : Dict := likePrim t n
-/-- May other dicts begin with its keys? All are texts, none was erased, and they are not more than 30. -/
+/-- May other dicts begin with its keys? All are texts of at most 100 bytes, which a cache can keep, none was erased, and they are not more than 30. -/
 @[extern c inline "({ lean_object* d_ = (lean_object*)#1; lean_object* ks_ = lean_ctor_get(d_, 6); size_t l_ = lean_array_size(lean_ctor_get(d_, 0)); uint8_t r_ = l_ <= 30 && l_ == lean_array_size(ks_) && lean_ctor_get(d_, 2) == lean_box(l_); \
-  for (size_t i_ = 0; i_ < l_ && r_; i_++) { lean_object* k_ = lean_array_get_core(ks_, i_); r_ = !lean_is_scalar(k_) && lean_ptr_tag(k_) == 7; } r_; })"]
+  for (size_t i_ = 0; i_ < l_ && r_; i_++) { lean_object* k_ = lean_array_get_core(ks_, i_); r_ = !lean_is_scalar(k_) && lean_ptr_tag(k_) == 7 && lean_string_size(lean_ctor_get(k_, 0)) <= 101; } r_; })"]
 private opaque commonPrim (d : @& Dict) : Bool
 /-- The keys alone. -/
 def keysOnly (d : Dict) : Dict := { empty with tab := d.tab, ks := d.ks }
@@ -1056,7 +1067,8 @@ def toFront (d : Dict) (i : Nat) : Dict :=
     | _ => room d
   -- the first place keeps saying where the first key is
   let p := match ks[0]! with | .int n => n.toNat - 1 | _ => 0
-  ⟨vs.set! p v, placePrim tab vs h p.toUSize, live + 1, sl, fw, g, (ks.set! p k).set! 0 (.int p)⟩
+  let tab := placePrim tab vs h p.toUSize
+  ⟨vs.set! p v, tab, live + 1, sl, fw, g, (ks.set! p k).set! 0 (.int p)⟩
 where
   /-- With free places in front, half as many as there are keys. -/
   room (d : Dict) : Dict :=
@@ -1100,8 +1112,10 @@ where
 def keys (d : Dict) : Array Value := d.foldEntries (fun a e => a.push e.k) (Array.mkEmpty d.live)
 def values (d : Dict) : Array Value := if d.live == d.size then d.vals else d.vals.filter fun | .unbound => false | _ => true
 
-/-- The keys of dicts made lately, by their first key and their number: the next one that begins so probably has the same (dict displays, objects of JSON). Texts only,
-which lead to nothing. -/
+/-- The keys of dicts made lately, by their first key and their number: the next one that begins so probably has the same (dict displays, objects of JSON).
+What is kept: empty dicts (`keysOnly`), whose keys are texts, which lead to no object. When it is true: always, since nobody writes into arrays that several have, and that
+a dict begins with keys says nothing of what it has (`Dict`): each is compared with the one that comes (`push`, `nextPrim`) and left at the first that differs. What ends it:
+another dict at the same place. -/
 initialize shapes : Cell (Array Dict) ← mkCell (Array.replicate 256 empty)
 @[inline] private def shapeAt (h : UInt64) (n : Nat) : Nat := ((h + n.toUInt64 * 0x9E3779B1) >>> 7 &&& 255).toNat
 /-- An empty dict for `n` keys, the first of which has the hash `h`; `n` = 0: it is not known how many. -/
@@ -1131,7 +1145,8 @@ private opaque alonePrim (d : @& Dict) : Bool
 @[extern c inline "({ lean_object* a_ = (lean_object*)#1; size_t l_ = lean_array_size(a_), c_ = lean_array_capacity(a_); if (lean_is_exclusive(a_) && c_ > l_ + l_ / 8) { lean_object* o_ = lean_alloc_array(l_, l_); \
   __builtin_memcpy(lean_to_array(o_)->m_data, lean_to_array(a_)->m_data, l_ * sizeof(void*)); lean_to_array(a_)->m_size = 0; lean_dec(a_); a_ = o_; } a_; })"]
 private opaque exactPrim (a : Array Value) : Array Value
-/-- Keys that dicts have, by their hashes: for those that got theirs from another dict (`dictUpdate`) or left those of the class (`putAttr`). -/
+/-- Keys that dicts have, by their hashes: for those that got theirs from another dict (`dictUpdate`) or left those of the class (`putAttr`).
+What is kept, when it is true and what ends it: as for `shapes`; `samePrim` compares all the texts before they are taken. -/
 initialize known : Cell (Array Dict) ← mkCell (Array.replicate 1024 empty)
 /-- The same dict; its keys are those of another one that has the same, if there is one. -/
 private def share (d : Dict) : BaseIO Dict := do
@@ -1146,9 +1161,11 @@ private def share (d : Dict) : BaseIO Dict := do
   known.modify (·.set! i.toNat d.keysOnly)
   return d
 @[noinline] private def alone (d : @& Dict) : Bool := alonePrim d
-/-- `share` for the dict of a cell. -/
+/-- `share` for the dict of a cell. Not if C code has a block for it: the addresses of keys that it was given (`PyDict_Next`) stay good as long as the dict
+has these keys, these very ones (`tests/capi/firm.c`). -/
 def shareIn (r : U) : BaseIO Unit := do
   if alone (← (r.ref Dict).get) then
+    if ← (← hasBlock.get) r.raw then return
     let d ← (r.ref Dict).take
     (r.ref Dict).set (← share d)
 
@@ -1493,7 +1510,8 @@ structure ClassData where
   ext : Option U := none
   /-- Reference to the type that C code knows for a class written in Python, which ends with the class (`typeC` in `Capi/Core.lean`). -/
   cref : Option Guard := none
-  /-- An empty dict that has the keys of the instances, texts all: what a new instance begins with (`Dict`, `keepKeys`). -/
+  /-- An empty dict that has the keys of the instances, texts all: what a new instance begins with. It is a guess, never an answer: whether an instance has an attribute
+  is known from its own dict (see `Dict.shapes`). It is replaced when an instance has got more of them (`keepKeys`), and ends with the class. -/
   keys : Dict := .empty
 instance : Nonempty ClassData := ⟨{ name := "", bases := #[], mro := #[], ns := Classical.choice inferInstance, mcls := .none }⟩
 

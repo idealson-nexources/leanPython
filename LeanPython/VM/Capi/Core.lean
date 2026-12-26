@@ -263,6 +263,7 @@ def sleepBit : USize := (1 : USize) <<< 61
 C code relies on addresses that do not change. It holds nothing but its type then, has a reference count of one, and wakes up when C gets the object
 again (`mirror`) or uses an address that it kept (`rouse`). The word is 0, or this bit and the kind of value (`sleepKind`). -/
 def asleep (p : USize) : BaseIO Bool := return (← peek (workAt p)) &&& sleepBit != 0
+initialize hasBlock.set fun r => (· != 0) <$> mirrorAt r
 /-- Mirror of the value with this key, or 0 if C has no reference to it. -/
 def mirrorGet (key : USize) : BaseIO USize := do
   let p ← mirrorAt key

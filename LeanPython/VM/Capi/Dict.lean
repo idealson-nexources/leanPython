@@ -132,7 +132,7 @@ def putAt (r : U) (h : UInt64) (k v : Value) (replace := true) : M Nat := do
     if ← (if replace then not <$> hasAt r i v else pure false) then modDict r (·.setAt i v)
     return i
   | none =>
-    modDict r (·.push h k v)
+    modDict r (·.pushOwn h k v)
     return (← rdDict r).size - 1
 def dictPut (o : USize) (r : U) (h : UInt64) (k v : Value) : M Nat := do
   let i ← putAt r h k v
