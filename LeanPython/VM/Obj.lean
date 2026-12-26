@@ -601,8 +601,31 @@ def regNewRaw (c : Value) (f : Fn) : BaseIO Unit := do
   if let .cls r := c then changeAll r fun d => { d with tpNew := .unbound }
   -- it is found as a plain function
   regV c "__new__" (.bi "__new__" 0 (← mkU ({ fn := f, owner := c } : NFn)))
-/-- `tp_new_wrapper` of `c`, asked for an instance of `s`, whose `tp_new` is another one. -/
-def notSafe {α : Type} (c s : Value) : M α := do typeError s!"{← tpName c}.__new__({← tpName s}) is not safe, use {← tpName s}.__new__()"
+/-- Thread that has the turn, 0 when it was given. -/
+initialize Ffi.holder : Cell Nat ← mkCell 0
+/-- What a cell common to all holds for each thread, by the thread: what is put there and taken out again around something that may give the turn
+(code of Python, a file, SQL) would be found, or taken out, by another thread. For the thread that has the turn. -/
+abbrev ByThread (α : Type) := Array (Nat × α)
+def mine {α : Type} (c : Cell (ByThread α)) : BaseIO (Option α) := do
+  let a ← c.get
+  if a.isEmpty then return none
+  let me ← Ffi.holder.get
+  return (a.find? (·.1 == me)).map (·.2)
+def setMine {α : Type} (c : Cell (ByThread α)) (v : Option α) : BaseIO Unit := do
+  let me ← Ffi.holder.get
+  c.modify fun a =>
+    let a := if a.isEmpty then a else a.filter (·.1 != me)
+    match v with | some v => a.push (me, v) | none => a
+
+/-- C code calls the `tp_new` of a built-in type for one of its own: `__new__` does not ask then whether this is safe. -/
+initialize newFromC : Cell (ByThread Unit) ← mkCell #[]
+def wasFromC : BaseIO Bool := do
+  if (← mine newFromC).isNone then return false
+  setMine newFromC none
+  return true
+/-- `tp_new_wrapper` of `c`, asked for an instance of `s`, which has no `tp_new`. C code that calls the `tp_new` of `c` does not come through this wrapper. -/
+def notSafe (c s : Value) : M Unit := do
+  if (← mine newFromC).isNone then typeError s!"{← tpName c}.__new__({← tpName s}) is not safe, use {← tpName s}.__new__()"
 /-- Register a static method, or `__new__`, whose first argument is then a subclass of `c` (`tp_new_wrapper`). -/
 def regStatic (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
   if name != "__new__" then return ← regV c name (← mkObj staticT (.staticm (← mkU (Value.bi name 0 (← mkU ({ fn := f, owner := c } : NFn))))))
@@ -1267,28 +1290,6 @@ partial def keepNew (r : U) : BaseIO Unit := do
   modCls r ({ · with hadNew := true })
   for u in ← subsOf r do keepNew u
 
-/-- Thread that has the turn, 0 when it was given. -/
-initialize Ffi.holder : Cell Nat ← mkCell 0
-/-- What a cell common to all holds for each thread, by the thread: what is put there and taken out again around something that may give the turn
-(code of Python, a file, SQL) would be found, or taken out, by another thread. For the thread that has the turn. -/
-abbrev ByThread (α : Type) := Array (Nat × α)
-def mine {α : Type} (c : Cell (ByThread α)) : BaseIO (Option α) := do
-  let a ← c.get
-  if a.isEmpty then return none
-  let me ← Ffi.holder.get
-  return (a.find? (·.1 == me)).map (·.2)
-def setMine {α : Type} (c : Cell (ByThread α)) (v : Option α) : BaseIO Unit := do
-  let me ← Ffi.holder.get
-  c.modify fun a =>
-    let a := if a.isEmpty then a else a.filter (·.1 != me)
-    match v with | some v => a.push (me, v) | none => a
-
-/-- C code calls the `tp_new` of a built-in type for one of its own: `__new__` does not ask then whether this is safe. -/
-initialize newFromC : Cell (ByThread Unit) ← mkCell #[]
-def wasFromC : BaseIO Bool := do
-  if (← mine newFromC).isNone then return false
-  setMine newFromC none
-  return true
 /-- `tp_name`, which a type made by C code gives with its module. -/
 def ClassData.fullName (d : ClassData) : String := if d.native && d.module != "builtins" then d.module ++ "." ++ d.name else d.name
 def immutable {α : Type} (cd : ClassData) (name : String) : M α := do
