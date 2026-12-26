@@ -2720,11 +2720,11 @@ what it saw of it (see `lookIn`). -/
     c.set (.list l (i + 1))
   return q
 @[noinline] def poolDrop (n : Nat) : BaseIO Unit := do
-  let all ← pool.get
-  pool.set (all.extract 0 n)
+  -- cut in place: the calls around this one may have thousands there
+  let gone ← pool.modifyGet fun a => (a.extract n a.size, a.shrink n)
   let (from_, next) ← poolSwept.get
   if next != 0 && from_ ≥ n then poolSwept.set (0, 0)
-  for q in all.extract n all.size do decRef (poolBlock q)
+  for q in gone do decRef (poolBlock q)
   lookNow
 
 /-- Release the long lists that only their blocks still hold, or `all` of them. -/
