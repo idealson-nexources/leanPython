@@ -200,8 +200,9 @@ def initStr : BaseIO Unit := do
       let mut to_ := s.utf8ByteSize.toUSize
       if !((a[1]! matches .unbound) && (a[2]! matches .unbound)) then
         let (lo, hi) := (← range a 1 s.length).getD (1, 0)
-        from_ ← spanFrom s lo hi
-        to_ ← spanTo s lo hi from_
+        let a ← spanFrom s lo hi
+        from_ := a.1
+        to_ := (← spanTo s lo hi a).1
       let test (p : String) : Bool := if pre then textBegins s p from_ to_ else textEnds s p from_ to_
       match a[0]!.prim with
       | .str p => return .bool (test p)

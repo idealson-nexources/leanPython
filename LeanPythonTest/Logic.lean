@@ -37,6 +37,17 @@ example (s : String) (lo hi n : USize) (i j : Nat) (a : Ref.IsOffset s i lo) (b 
     (textCut s lo hi n).toList = (s.toList.take j).drop i := by rw [textCut_eq a b le h, Ref.part, String.toList_ofList]
 /-- info: 'LeanPython.VM.textCut_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms textCut_eq
+-- `s.startswith(p, lo, hi)`, and the last place of `p`.
+example {s : String} {lo hi : Nat} (p : String) (a : From s lo hi) (b : To s lo hi) (f : Ref.Fits s) (l : hi ≤ s.length) :
+    textBegins s p a.1 b.1 = Ref.begins s p lo hi := begins_span p a b f l
+/-- info: 'LeanPython.VM.begins_span' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms begins_span
+/-- info: 'LeanPython.VM.ends_span' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ends_span
+/-- info: 'LeanPython.VM.strCut' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms strCut
+/-- info: 'LeanPython.VM.strFindAt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms strFindAt
 
 open Lean in
 /-- Definitions that the kernel unfolds although other code runs in their place. -/
