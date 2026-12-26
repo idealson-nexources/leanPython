@@ -1,5 +1,7 @@
 # Speed and memory: what remains (24 December 2026)
 
+**Before anything here: [priorities.md](priorities.md).** Speed comes last of six aims; the objects stay in Lean; it says what is allowed.
+
 For whoever takes up this work: what each subject costs today, the idea, the files, the risk, what was tried. How the parts hold together and what must not be broken: `speed.md`. How to measure: the end of this page.
 
 **Where things stand.** Geometric mean over the 64 programs, on a machine that does nothing else: 2.30 times CPython's instructions and 2.8 times its processor time on `e30da26` (25 December 2026; 2.32 and 2.9 on `5c54401`). Large programs are worse than the mean: Odoo's server 4 to 9 times, and 2.4 times the memory.
