@@ -74,16 +74,22 @@ partial def deepEl (v memo : Value) (m : U) : M Value := do
   dictSetR m (.int (idOf v)) n
   return n
 
+/-- `PyDict_Copy`: a subclass of `dict` that is not empty in memory is asked for its keys. -/
+def copyOf (v : Value) (r : U) : M Value := do
+  if v matches .dict _ then return ← mkDict (← rdDict r)
+  let d ← mkDict Dict.empty
+  if (← rdDict r).live > 0 then if let .dict q := d then dictUpdate q v
+  return d
 /-- Attributes from the arguments after the tag: a dict, then keywords. -/
 def attribArgs (fn : String) (i : Nat) (a : Array Value) (kw : Kw) : M Value := do
   if h : i < a.size then
-    let d ← mkDict (← rdDict (← dictArg fn s!" {i + 1}" a[i]))
+    let d ← copyOf a[i] (← dictArg fn s!" {i + 1}" a[i])
     if let .dict r := d then for (k, v) in kw do dictSetR r (← argKey k) v
     return d
   if kw.isEmpty then return .unbound
   let d ← match kw.find? (·.1 == "attrib") with
     | some (_, v) => match v.prim with
-      | .dict r => mkDict (← rdDict r)
+      | .dict r => copyOf v r
       | _ => typeError s!"attrib must be dict, not {← typeName v}"
     | none => mkDict Dict.empty
   if let .dict r := d then for (k, v) in kw do if k != "attrib" then dictSetR r (← argKey k) v

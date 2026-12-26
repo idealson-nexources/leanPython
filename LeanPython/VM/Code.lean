@@ -468,6 +468,8 @@ structure GenState where
   origin : Value := .none
   /-- In the copy kept by the owner: the address of the original. -/
   addr : USize := 0
+  /-- An asynchronous generator is given to the finalizer hook as the copy kept by the owner: both hold this cell, whose address is their `id()`. -/
+  ident : Option (Cell Unit) := none
 instance : Nonempty GenState := ⟨{ frame := Classical.choice inferInstance, stack := [], status := .done, name := "", qual := "" }⟩
 instance : Nonempty FuncData := ⟨{ code := default, defaults := #[], caps := #[], globals := Classical.choice inferInstance, attrs := Classical.choice inferInstance, builtins := Classical.choice inferInstance }⟩
 

@@ -291,7 +291,8 @@ def initProtocols : BaseIO Unit := do
       let spec ← strArg a[1]! "__format__() argument"
       -- without a specification the format of an instance of a subclass is its text
       if spec.isEmpty then if a[0]! matches .obj .. then return .str (← strV a[0]!)
-      return .str (← formatV a[0]!.prim spec)
+      let name ← if a[0]! matches .obj .. then some <$> typeName a[0]! else pure none
+      return .str (← formatV a[0]!.prim spec name)
   regN strT "__str__" 0 0 fun a => return a[0]!
   for t in containers do
     regN t "__len__" 0 0 fun a => return .int (← pyLen a[0]!)

@@ -356,7 +356,7 @@ def fileInit (v file : Value) (mode : String) (closefd : Bool) (opener : Value) 
         osErrN 21 file
       let bs := u32 b 4
       st := { st with blksize := if bs > 1 then bs else 8192 }
-    | none => if (← errno) == 9 then osErrN 9 file
+    | none => if (← errno) == 9 then osErrN 9
     r.set st
     setattr v "name" file
     if st.appending then
@@ -1901,6 +1901,7 @@ def stdStream (fd : Nat) (enc errors : String) (unbuffered : Bool := false) : M 
   return t
 
 def initIoMod : BaseIO Unit := do
+  fileClasses.set #[textBaseT, bufBaseT, rawBaseT]
   regStatic bufCommonT "__new__" fun _ _ => typeError "abstract"
   let (_, open_) ← fnS "_io" "open" "file, mode=, buffering=, encoding=, errors=, newline=, closefd=, opener=" pyOpen
   modDict builtinsD (·.setStr "open" open_)

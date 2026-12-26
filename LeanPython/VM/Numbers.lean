@@ -100,6 +100,20 @@ def floatOfText (v : Value) : M (Option Float) := do
       | none => bad (← reprV (if p matches .opq _ then v else p))
     | none => return none
 
+/-- `PyNumber_Float` for a number: a subclass is asked by its `__float__`, even one of `float`. -/
+def numFloat (v : @& Value) : M Float := do
+  match v with
+  | .obj .. => match ← special v "__float__" with
+    | some f => do
+      let r ← call f #[v]
+      match r.prim with
+      | .float x => do
+        if r matches .obj .. then subclassNote s!"{← typeName v}.__float__" r "float"
+        return x
+      | _ => typeError s!"{← typeName v}.__float__ returned non-float (type {← typeName r})"
+    | none => toFloat (.int (← index v))
+  | _ => toFloat v
+
 /-- `float.__new__`. -/
 def floatNew (cls : Value) (v : @& Value) : M Value := do
   if isCls cls floatT then if v matches .float _ then return v
@@ -109,17 +123,7 @@ def floatNew (cls : Value) (v : @& Value) : M Value := do
     | some f => pure f
     | none =>
       if (← special v "__float__").isSome || (← special v "__index__").isSome || isNum v then
-        match v with
-        | .obj .. => match ← special v "__float__" with
-          | some f => do
-            let r ← call f #[v]
-            match r.prim with
-            | .float x => do
-              if r matches .obj .. then subclassNote s!"{← typeName v}.__float__" r "float"
-              pure x
-            | _ => typeError s!"{← typeName v}.__float__ returned non-float (type {← typeName r})"
-          | none => toFloat (.int (← index v))
-        | _ => toFloat v
+        numFloat v
       else match ← floatOfText v with
         | some f => pure f
         | none => typeError s!"float() argument must be a string or a real number, not '{← typeName v}'"
@@ -232,6 +236,7 @@ initialize do
         | none =>
           let isIt ← match v.prim with | .str _ | .int _ | .bool _ => pure none | _ => iterOpt v
           let some it := isIt | typeError s!"cannot convert '{← typeName v}' object to bytes"
+          if v matches .obj .. then discard <| askLength v
           pure ⟨← (← toArr it).mapM byteOf⟩
     let n := Value.int (bytesToInt b o sg)
     if isCls cls intT then return n else call cls #[n]
@@ -291,13 +296,13 @@ initialize do
         if !(← num r) then typeError s!"complex() first argument must be a string or a number, not '{← typeName r}'"
         match r.prim with
         | .complex x y => (cr, rc) := ((x, y), true)
-        | _ => cr := (← toFloat r, 0)
+        | _ => cr := (← numFloat r, 0)
     let mut (ci, ic) := ((0.0, 0.0), false)
     if !(i matches .unbound) then
       if !(← num i) then typeError s!"complex() second argument must be a number, not '{← typeName i}'"
       match i.prim with
       | .complex x y => (ci, ic) := ((x, y), true)
-      | _ => ci := (← toFloat i, 0)
+      | _ => ci := (← numFloat i, 0)
     let re := if ic then cr.1 - ci.2 else cr.1
     let im := if rc then (if i matches .unbound then cr.2 else ci.1 + cr.2) else ci.1
     wrapAs cls complexT (.complex re im)

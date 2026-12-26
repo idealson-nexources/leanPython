@@ -1,0 +1,26 @@
+A.f A.f True <class '__main__.B'> <class '__main__.B'>
+True None
+('A.f', 7, 'A.f', 'N')
+TypeError B.__init__() takes exactly one argument (the instance to initialize)
+RuntimeError super(): no arguments
+TypeError super() argument 1 must be a type, not int
+TypeError super() argument 1 must be a type, not int
+TypeError super(type, obj): obj must be an instance or subtype of type
+TypeError super() expected at most 2 arguments, got 3
+TypeError super(type, obj): obj must be an instance or subtype of type
+<super: <class 'A'>, NULL>
+<super: <class 'A'>, NULL>
+TypeError super() argument 1 must be a type, not NoneType
+TypeError super() takes no keyword arguments
+TypeError super() takes no keyword arguments
+TypeError S.__init__() missing 1 required positional argument: 'more'
+TypeError super.__new__(int): int is not a subtype of super
+TypeError descriptor '__init__' requires a 'super' object but received a 'int'
+A.f
+TypeError S.__init__() missing 1 required positional argument: 'more'
+<class '__main__.S'>
+TypeError B.__init__() takes exactly one argument (the instance to initialize)
+A.f
+1
+getattr zork
+{}

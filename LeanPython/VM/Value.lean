@@ -284,8 +284,13 @@ private opaque guardPrim (k : USize) : BaseIO Guard
   if o &&& placeBits == (← place.get) then deadObjs.modify (·.push ⟨u, ⟨()⟩⟩); attention.set true
   else awayObjs.modify (·.push (o &&& placeBits, u))
 
-/-- Fresh object owning `o`, which goes to `deadObjs` when the object is released. -/
-@[extern c inline "({ extern lean_object* lp_owner_free(size_t); extern lean_object* lp_guard_scan(size_t, lean_object*); static lean_external_class* g_ = 0; if (!g_) g_ = lean_register_external_class((void(*)(void*))lp_owner_free, (void(*)(void*, b_lean_obj_arg))lp_guard_scan); lean_alloc_external(g_, (void*)((size_t)#1 | #2)); })"]
+/-- Fresh object owning `o`, which goes to `deadObjs` when the object is released. After its two fields, in a word that the allocator would leave empty, stand two numbers
+for the order of finalizers (`Order.lean`): in the low half how many owners were made before it, in the high half its place among those that a collection found alive
+(`Gc.search`), 0 before. Both begin again after 4294967295: only the order of what was made before and after that is mistaken then. -/
+@[extern c inline "({ extern lean_object* lp_owner_free(size_t); extern lean_object* lp_guard_scan(size_t, lean_object*); static lean_external_class* g_ = 0; static uint32_t made_ = 0; \
+  if (!g_) g_ = lean_register_external_class((void(*)(void*))lp_owner_free, (void(*)(void*, b_lean_obj_arg))lp_guard_scan); \
+  lean_external_object* x_ = (lean_external_object*)lean_alloc_small_object(sizeof(lean_external_object) + 8); lean_set_st_header((lean_object*)x_, LeanExternal, 0); \
+  x_->m_class = g_; x_->m_data = (void*)((size_t)#1 | #2); *(size_t*)(x_ + 1) = made_++; (lean_object*)x_; })"]
 private opaque ownerPrim (o : U) (place : USize) : BaseIO Guard
 @[noinline] def mkOwner (o : U) : BaseIO Guard := do ownerPrim o (← place.get)
 /-- Release the contents of an owner without reporting them. -/

@@ -702,6 +702,13 @@ private opaque stackPrim (what : USize) : BaseIO USize
 def cellV (v : Value) : Value := match v with | .cell u => .obj cellT u (.opq u) | v => v
 def cell? (v : Value) : Option U := match v with | .obj c _ (.opq u) => if isCls c cellT then some u else none | _ => none
 
+/-- The class and the object of a `super`, also of an instance of a subclass, whose `__init__` puts them into a cell; none before. -/
+def superOf (v : Value) : BaseIO (Option (Value × Value)) := do
+  match v.prim with
+  | .super (.cell r) _ => return match ← (r.ref Value).get with | .tuple #[c, s] => some (c, s) | _ => none
+  | .super c s => return some (c, s)
+  | _ => return none
+
 /-- The class that a class method written in C is bound to (`classmethod_get`). -/
 def cmethodCls (name : String) (owner c : Value) : M Unit := do
   if !(c matches .cls _) then typeError s!"descriptor '{name}' for type '{← tpName owner}' needs a type, not a '{← typeName c}' as arg 2"
@@ -1351,10 +1358,10 @@ def dictPerInterp (u : U) : BaseIO Unit :=
 -- Weak references and finalization
 -- ============================================================
 
-initialize nextKey : Cell USize ← mkCell 1
-/-- A new key, with the running interpreter in it. -/
+initialize nextKey : Cell USize ← mkCell 2
+/-- A new key, even, with the running interpreter in it. -/
 def newKey : BaseIO USize := do
-  let k ← nextKey.modifyGet fun k => (k, k + 1)
+  let k ← nextKey.modifyGet fun k => (k, k + 2)
   return k ||| (← place.get)
 
 -- writes: a guard leads to no cell
@@ -1364,19 +1371,37 @@ private opaque guardMethodPrim (m : @& Value) (g : Option Guard) : BaseIO Unit
 and a guard leads to no cell, so nothing changes for the collector. -/
 @[noinline] private def guardMethod (m : @& Value) (g : Guard) : BaseIO Unit := guardMethodPrim m (some g)
 
+/-- Does anything but the object `v` hold the dict that it began with? What calls `__del__` holds it too, for the object. Ask before taking `v`
+apart, which counts as one more. -/
+@[noinline] def dictShared (v : @& Value) : BaseIO Bool := do
+  let .obj _ d p := v | return true
+  let c := (elemRefs #[d] 0).toUInt32.toInt32.toInt
+  return c ≤ 0 || c > (if p matches .owned .. then 3 else 2)
 /-- Key of a memory view, whose state is defined later. -/
 initialize viewKeyHook : Cell (Value → BaseIO Guard → M USize) ← mkCell fun _ _ => pure 0
 
 
 /-- Guard of an object, created on first use; `any` is for objects that Python code cannot refer to weakly. -/
 def guardKey (v : Value) (any := false) : M USize := do
+  let shared ← dictShared v
   let fresh : BaseIO Guard := do mkGuard (← newKey)
   let use (old : Option Guard) (put : Guard → BaseIO Unit) : BaseIO USize := do
     match old with
     | some g => return g.key
     | none => let g ← fresh; put g; return g.key
   match v with
-  | .obj (.cls c) d _ => if any || (← rdCls c).hasWeak then use (← rdDict d).guard fun g => modDict d ({ · with guard := some g }) else bad
+  | .obj (.cls c) d _ =>
+    if any || (← rdCls c).hasWeak then
+      let x ← rdDict d
+      if let some g := x.guard then return g.key
+      -- odd if a program may have its dict already. Later ones are apart (`instDict`), and counting would not tell: a weak reference that is asked
+      -- gives a value of its own for the same object
+      let k ← newKey
+      let k := if shared then k ||| 1 else k
+      let g ← mkGuard k
+      modDict d ({ · with guard := some g })
+      return k
+    else bad
   | .module d => use (← rdDict d).guard fun g => modDict d ({ · with guard := some g })
   | .cls r => use (← rdCls r).guard fun g => modCls r ({ · with guard := some g })
   | .func r => use (← rdFunc r).guard fun g => (r.ref FuncData).modify ({ · with guard := some g })
@@ -1650,6 +1675,8 @@ headers of what it meets for a while. Objects of another thread of that program,
 initialize hosted : Cell Bool ← mkCell false
 /-- Built-in classes finalized after the other objects freed at the same time. -/
 initialize lateClasses : Cell (Array Value) ← mkCell #[]
+/-- The bases of files: of text, of buffers, of the system. -/
+initialize fileClasses : Cell (Array Value) ← mkCell #[]
 
 /-- Does something marked by another thread, or by a signal, wait? (`Ffi.sigState`) -/
 @[extern c inline "((uint8_t)({ extern uint32_t leanpython_sig_state(uint32_t, size_t); leanpython_sig_state(13, 0); }))"]
@@ -1952,6 +1979,8 @@ partial def runPending : BaseIO Unit := do
     finalizeAgain v (.tuple #[v]) (← legacyEnd.get)
   let mut cbs := #[]
   for k in keys do cbs ← loosen k cbs
+  -- an object that is gone may have held those that are to be finalized, not the contrary: its callbacks come first
+  tell cbs
   -- a class of `lateClasses` frees what the other finalizers may still use
   let mut objs := objs
   if objs.size > 1 then
@@ -1976,7 +2005,6 @@ partial def runPending : BaseIO Unit := do
     -- brought back by its `tp_del`: `__del__` ran already
     | .tuple #[v] => legacyDel v
     | v => protect ((← closeHook.get) v) "Exception ignored in: " v
-  tell cbs
   curPos.set savedPos
   tbDone.set savedDone
   runPending
@@ -2079,6 +2107,12 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     pure f
   let n := f.garbage - (← stale f).size + f.natives.size
   if n == 0 then f.release; Gc.hold others; return ← done 0 left
+  let file (u : U) : BaseIO Nat := do
+    match ← (u.ref Value).get with
+    | .obj c .. => return (← (← fileClasses.get).findIdxM? (isSubclassRaw c ·)).elim 0 (· + 1)
+    | _ => return 0
+  -- a program that makes more than CPython's threshold is collected there on the way
+  let f ← f.inOrder file (if ← gcEnabled.get then made < 700 else true)
   let owned ← f.owned
   let natives := f.natives
   let eachC (ps : Array USize) (act : Gc.CWorld → USize → BaseIO Unit) : BaseIO Unit := do
@@ -2531,6 +2565,7 @@ partial def allReferents (v : Value) : BaseIO (Array Value) := do
     return (if own then #[c] else #[]) ++ (← iter u)
   | .dview _ d => return #[.dict d]
   | .super c s => return #[s, c, typeOf s]
+  | .obj _ _ (.super ..) => return match ← superOf v with | some (c, s) => #[s, c, typeOf s] | none => r
   | .obj _ _ (.iter _ u) => return r ++ (← iter u)
   | .obj _ _ (.prop u) =>
     let p ← (u.ref PropData).get

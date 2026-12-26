@@ -440,12 +440,19 @@ def callLoud (fr : Frame) (f : Value) (a : Array Value) (k : Kw) (meth : Bool :=
 where callProf (f : Value) (p : Nat) : M Value := do
   setPos p
   if !(match f with | .bi _ kind _ | .meth _ (.bi _ kind _) _ => kind != 2 | _ => false) then return ← callKw f a k
-  traceNative fr "c_call" f
+  -- a method found in its class is told of with the object that it is called for, and not at all without one of that class
+  let (told, any) ← if exactly (typeOf f) mdescT then (match a[0]?, f with
+    | some x, .bi _ _ r => do if ← isSubclassRaw (← typeOfM x) (← rdFn r).owner then pure ((← bind f x (← typeOfM x)), true) else pure (f, false)
+    | _, _ => pure (f, false)) else pure (f, true)
+  let traceNative (fr : Frame) (event : String) (f : Value) : M Unit := if any then traceNative fr event f else pure ()
+  traceNative fr "c_call" told
   let r ← try callKw f a k
     catch e =>
-      traceNative fr "c_exception" f
+      traceNative fr "c_exception" told
       throw e
-  traceNative fr "c_return" f
+  -- what the call released ends before its end is told: its finalizers would not be traced within the hook
+  runPending
+  traceNative fr "c_return" told
   keepArgs a
   return r
 
@@ -2165,6 +2172,8 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       return ← callT fr f a k
     -- a tuple or a dictionary of arguments: the bound method stays on the stack
     let f' ← if packed then (match f with | .meth .. => oneMore f | _ => pure .none) else pure .none
+    -- the keywords found before what is not a tuple is gone through
+    let mut early := none
     let a ← match args with
       | #[.star q x] => do
         let v ← eval fr x
@@ -2172,18 +2181,21 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
         match v with
         | .tuple a => pure a
         | _ =>
+          if !kw.isEmpty then
+            early := some (← if kw.any (·.1.isNone) then evalKw fr p (some f) kw else plainKw fr kw 0 (Array.mkEmpty kw.size))
+            setPos q
           if !(← iterable v) then
             setPos p
             typeError s!"{← funcStr f} argument after * must be an iterable, not {← typeName v}"
           toArr v
       | _ => if args.any (· matches .star ..) then evalStar fr args else evalArgs fr args (Array.mkEmpty (args.size + 4)) 0
     if kw.any (·.1.isNone) then
-      let k ← evalKw fr p (some f) kw
+      let k ← match early with | some k => pure k | none => evalKw fr p (some f) kw
       setPos p
       let r ← withNames (callT fr f a k)
       held f'
       return r
-    let k ← plainKw fr kw 0 (Array.mkEmpty kw.size)
+    let k ← match early with | some k => pure k | none => plainKw fr kw 0 (Array.mkEmpty kw.size)
     setPos p
     let r ← callT fr f a k
     held f'
@@ -3350,6 +3362,7 @@ partial def makeGen (fd : FuncData) (k : CodeKind) (fr : Frame) : M Value := do
     let r ← mkU { ← (copy.ref GenState).get with owner := some own }
     setStatus copy ({ · with addr := r.addr })
     return .gen kind r
+  if kind == 2 then return .gen kind (← mkU { st with ident := some (← mkCell ()) })
   return .gen kind (← mkU st)
 
 -- ------------------------------------------------------------
@@ -4642,6 +4655,8 @@ partial def importModule (name : String) : M Value := do
   else
     let p ← importModule parent
     if let some m := (← rdDict sysModules).getStr? name then return m
+    -- the package may have started `importlib`, by reading its `__spec__`: what it holds is loaded by it from here on
+    if !(boot matches .module _) && (← warmMod.get) matches .module _ then return ← importModule name
     match ← tryAttr p "__path__" with
     | some l => dirs ← toArr l
     | none => notFoundErr name s!"; {strRepr parent} is not a package"

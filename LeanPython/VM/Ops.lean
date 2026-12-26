@@ -126,7 +126,8 @@ def toFloat? (v : Value) : Option Float :=
   | .bool b => some (if b then 1 else 0)
   | _ => none
 partial def toFloat (v : @& Value) : M Float := do
-  match toFloat? v with
+  -- what a subclass of `float` holds is taken as it is, one of `int` is asked
+  match if v matches .obj _ _ (.int _) then none else toFloat? v with
   | some f => if f.isInf && (v.prim matches .int _) then raise "OverflowError" "int too large to convert to float" else return f
   | none => match ← special v "__float__" with
     | some f =>
@@ -756,6 +757,12 @@ partial def genNext? (r : @& U) : M (Option Value) := do
     if !(ret matches .none) then throw (← stopWith ret)
   return v
 
+/-- `iterNext?` of an iterator that another one goes through and whose `iterStep` gave nothing: that of `it` gave nothing either, as it was tried from
+there, and is not tried again. So iterators of iterators, `n` deep, take `n` steps and not `32 * n` for an item. -/
+partial def innerNext? (it : @& Value) : M (Option Value) := match it with
+  | .iter _ r => do memoryLeft; iterMore it r
+  | _ => iterNext? it
+
 /-- `iterNext?` where `iterStep` gives nothing: `r` is the cell of the iterator `it`. -/
 partial def iterMore (it : @& Value) (r : @& U) : M (Option Value) := do
     let c := r.ref Iter
@@ -844,7 +851,7 @@ partial def iterMore (it : @& Value) (r : @& U) : M (Option Value) := do
       return some (.tuple args)
     | .enum i .. =>
       askRoom
-      let some v ← iterNext? i | return none
+      let some v ← innerNext? i | return none
       let .enum i n last ← c.get | return none
       c.set (.enum i (n + 1) last)
       let (args, mine) ← lend last 2
@@ -1084,12 +1091,19 @@ initialize proxyId : Cell (Value → BaseIO Nat) ← mkCell fun v => pure (idOf 
 /-- Where the block of a class or of a constant is, or will be if C code gets it (0 for other values), and the class of such a place (`Capi/Core.lean`). -/
 initialize blockPlace : Cell (Value → BaseIO USize) ← mkCell fun _ => return 0
 initialize classAt : Cell (USize → BaseIO (Option U)) ← mkCell fun _ => return none
+/-- The address that stands for a generator (`GenState.addr`, `GenState.ident`). -/
+def genAddr (r : U) : BaseIO Nat := do
+  let s ← (r.ref GenState).get
+  match s.ident with
+  | some c => return c.ref.addr.toNat
+  | none => return (if s.addr == 0 then r.addr else s.addr).toNat
 /-- What `id()` tells: `idOf`, but for classes and constants, whose address is asked by programs that give it to C. -/
 def pyId (v : Value) : BaseIO Nat := do
   match v with
   | .cls _ | .none | .bool _ | .ellipsis | .notImpl =>
     let p ← (← blockPlace.get) v
     return if p == 0 then idOf v else p.toNat
+  | .gen _ r => genAddr r
   | _ => return idOf v
 
 /-- `contains`, below. -/
@@ -1403,6 +1417,7 @@ partial def hashV (v : @& Value) : M UInt64 := do
   | .ellipsis => return 7
   | .notImpl => return 11
   | .mproxy v => askRoom; hashV v
+  | .gen _ r => return ofInt ((← genAddr r) / 16)
   | _ => ident
 where
   /-- By the identity. -/
@@ -1891,13 +1906,14 @@ partial def reprV (v : @& Value) : M String := do
               return s!"<module {name} (namespace) from {← reprV (← mkList (← toArr p))}>"
           return s!"<module {name} ({← reprV l})>"
       | o => if ← truthy (← at_ "has_location") then return s!"<module {name} from {← reprV o}>" else return s!"<module {name} ({← strOf (← call strT #[o])})>"
-  | .gen k r => return s!"<{if k == 0 then "generator" else if k == 1 then "coroutine" else "async_generator"} object {(← (r.ref GenState).get).qual} at {← do let a := (← (r.ref GenState).get).addr; if a == 0 then pure (addrText v) else pure ("0x" ++ hexPad a.toNat 1)}>"
-  | .super c s => do
-    let cr ← reprV c
+  | .gen k r => return s!"<{if k == 0 then "generator" else if k == 1 then "coroutine" else "async_generator"} object {(← (r.ref GenState).get).qual} at 0x{hexPad (← genAddr r) 1}>"
+  | v@(.super ..) => do
+    let some (c, s) ← superOf v | return "<super: <class 'NULL'>, NULL>"
+    let cr := s!"<class '{← tpName c}'>"
     if s matches .none then return s!"<super: {cr}, NULL>"
     let own ← if s matches .cls _ then isSubclassRaw s c else pure false
     let t ← if own then pure s else typeOfM s
-    return s!"<super: {cr}, <{← clsName t} object>>"
+    return s!"<super: {cr}, <{← tpName t} object>>"
   | .mview r => return s!"<{if (← (r.ref MView).get).released then "released memory" else "memory"} at {addrText v}>"
   | .iter "count" _ | .iter "repeat" _ => match ← special v "__repr__" with
     | some f => strOf (← call f #[v])
@@ -1972,7 +1988,7 @@ def liftE {α : Type} (x : Except String α) : M α :=
 /-- The numbers of the locale: read by `_locale`, which `setlocale` stands in. -/
 initialize numLocale : Cell (M NumLocale) ← mkCell (pure {})
 
-def formatV (v : @& Value) (spec : String) : M String := do
+def formatV (v : @& Value) (spec : String) (name : Option String := none) : M String := do
   if v matches .obj .. | .cls _ then
     if let some f ← special v "__format__" then
       let v' ← oneMore v
@@ -1982,7 +1998,7 @@ def formatV (v : @& Value) (spec : String) : M String := do
       | .str s => return s
       | r => typeError s!"__format__ must return a str, not {← typeName r}"
   if spec.isEmpty then return ← strV v
-  let tn ← typeName v
+  let tn ← match name with | some n => pure n | none => typeName v
   let get (d : Char) : M Spec := do
     let sp ← liftE (parseSpec spec tn d)
     sizeOk sp.width
@@ -2283,7 +2299,9 @@ def setitem (o : @& Value) (i v : Value) : M Unit := do
   | .list r => match i with
     | .slice x y z =>
       let (x, y, z) ← sliceNums x y z
-      let xs ← fastOr v (return "must assign iterable to extended slice")
+      -- a list put into itself is copied, not asked
+      let own := match v with | .obj _ _ (.list q) => q.addr == r.addr | _ => false
+      let xs ← if own then rdList r else fastOr v (return "must assign iterable to extended slice")
       let (s, st, n) ← sliceSpan x y z (← rdList r).size
       if n == 0 && xs.isEmpty then return
       if st != 1 then spanFits xs.size n
@@ -2505,7 +2523,8 @@ private def bound (f : Value) (c x : @& Value) : M Bool := do truthy (← call f
 
 partial def isSubclass (a c : Value) : M Bool := do
   match c with
-  | .tuple cs => cs.anyM fun c => if c matches .tuple _ then recurse " in __subclasscheck__" (isSubclass a c) else isSubclass a c
+  | .tuple cs => cs.anyM fun c => if c.prim matches .tuple _ then recurse " in __subclasscheck__" (isSubclass a c) else isSubclass a c
+  | .obj _ _ (.tuple cs) => isSubclass a (.tuple cs)
   | _ =>
     match ← special c "__subclasscheck__" with
     | some f => bound f c a
@@ -2525,7 +2544,8 @@ def instByClass (v c : Value) : M Bool := do
 partial def isInstance (v c : Value) : M Bool := do
   match c with
   -- a tuple of classes, the usual case, costs no count
-  | .tuple cs => cs.anyM fun c => if c matches .tuple _ then recurse " in __instancecheck__" (isInstance v c) else isInstance v c
+  | .tuple cs => cs.anyM fun c => if c.prim matches .tuple _ then recurse " in __instancecheck__" (isInstance v c) else isInstance v c
+  | .obj _ _ (.tuple cs) => isInstance v (.tuple cs)
   | .cls r =>
     if isCls (typeOf v) c then return true
     if (← rdCls r).mcls matches .unbound then

@@ -148,15 +148,24 @@ def DirEnt.path (d : DirEnt) : Value :=
   if d.dir.v matches .none | .unbound then nameOf d.dir ("./".toUTF8 ++ d.name) else
   nameOf d.dir ((if d.dir.b.size > 0 && d.dir.b[d.dir.b.size - 1]! == 47 then d.dir.b else d.dir.b.push 47) ++ d.name)
 
-/-- Contents of a directory: name, type, inode. -/
-def readDir (p : Path) : M (Array (ByteArray × Nat × Nat)) := do
+/-- A directory that is read: what `opendir` gives. -/
+structure DirScan where
+  dir : Path
+  /-- The descriptor, or the `DIR*` on macOS; -1 for a directory of the embedded library, all of which is in `rest`. -/
+  fd : Int := -1
+  opened : Bool := true
+  /-- What was read and not given yet, the last one first: name, type, inode. -/
+  rest : Array (ByteArray × Nat × Nat) := #[]
+instance : Nonempty DirScan := ⟨{ dir := {} }⟩
+
+def openDir (p : Path) : M DirScan := do
   if p.fd.isNone then match ← Vfs.find p.b with
     | none => pure ()
     | some (none, _) => osErrN 2 p.v
     | some (some (.file _), _) => osErrN 20 p.v
-    | some (some (.dir es), id) => return es.mapIdx fun i (n, d) => (n.toUTF8, if d then 4 else 8, id + i + 1)
+    | some (some (.dir es), id) => return { dir := p, rest := (es.mapIdx fun i (n, d) => (n.toUTF8, if d then 4 else 8, id + i + 1)).reverse }
   let fd ← match p.fd with
-    | some fd => do let n ← ci "dup" #[.i fd]; if n == -1 then osErr p.v else pure n
+    | some fd => do let n ← ci "dup" #[.i fd]; if n == -1 then osErr else pure n
     | none => sys "open" #[z p.b, .i (if isMac then 0x1100000 else 0o2200000)] p.v
   if isMac then
     let d ← c "fdopendir" #[.i (int32 fd)]
@@ -164,30 +173,35 @@ def readDir (p : Path) : M (Array (ByteArray × Nat × Nat)) := do
       let e ← errno
       discard <| c "close" #[.i (int32 fd)]
       osErrN e p.v
-    if p.fd.isSome then discard <| c "rewinddir" #[.i d]
-    let mut out := #[]
-    repeat
-      let q ← c "readdir" #[.i d]
-      if q == 0 then
-        let e ← errno
-        discard <| c "closedir" #[.i d]
-        if e != 0 then osErrN e p.v
-        break
-      let e ← memAt (usz q) 21
-      let name ← memRead (usz q + 21) (getN e 18 2)
-      if !(name.data == #[46] || name.data == #[46, 46]) then out := out.push (name, (e[20]!).toNat, u64 e 0)
-    return out
-  let fd := int32 fd
-  if p.fd.isSome then discard <| c "lseek" #[.i fd, .i 0, .i 0]
+    return { dir := p, fd := d }
+  return { dir := p, fd := int32 fd }
+/-- A descriptor of the program is left at the beginning, as by `rewinddir`. -/
+def closeDir (s : DirScan) : M Unit := do
+  if !s.opened || s.fd == -1 then return
+  if isMac then
+    if s.dir.fd.isSome then discard <| c "rewinddir" #[.i s.fd]
+    discard <| c "closedir" #[.i s.fd]
+  else
+    if s.dir.fd.isSome then discard <| c "lseek" #[.i s.fd, .i 0, .i 0]
+    discard <| c "close" #[.i s.fd]
+/-- The next names, the last one first: as many as `readdir` of glibc reads at once, one on macOS; none at the end. -/
+partial def moreDir (s : DirScan) : M (Array (ByteArray × Nat × Nat)) := do
+  if s.fd == -1 then return #[]
   let mut out := #[]
-  let buf ← room 32768
-  repeat
-    let n ← c "getdents64" #[.i fd, .b buf, .i 32768]
-    if n < 0 then
+  if isMac then
+    let q ← c "readdir" #[.i s.fd]
+    if q == 0 then
       let e ← errno
-      discard <| c "close" #[.i fd]
-      osErrN e p.v
-    if n == 0 then break
+      if e != 0 then osErrN e s.dir.v
+      return #[]
+    let e ← memAt (usz q) 21
+    let name ← memRead (usz q + 21) (getN e 18 2)
+    if !(name.data == #[46] || name.data == #[46, 46]) then out := out.push (name, (e[20]!).toNat, u64 e 0)
+  else
+    let buf ← room 32768
+    let n ← c "getdents64" #[.i s.fd, .b buf, .i 32768]
+    if n < 0 then osErrN (← errno) s.dir.v
+    if n == 0 then return #[]
     let cur := buf.extract 0 n.toNat
     let mut o := 0
     while Nat.blt o cur.size do
@@ -196,7 +210,20 @@ def readDir (p : Path) : M (Array (ByteArray × Nat × Nat)) := do
       let name := upToNul (cur.extract (o + 19) (o + len))
       if !(name.data == #[46] || name.data == #[46, 46]) then out := out.push (name, (cur[o + 18]!).toNat, u64 cur o)
       o := o + len
-  discard <| c "close" #[.i fd]
+  -- nothing but `.` and `..`
+  if out.isEmpty then moreDir s else return out.reverse
+
+/-- Contents of a directory: name, type, inode. -/
+def readDir (p : Path) : M (Array (ByteArray × Nat × Nat)) := do
+  let s ← openDir p
+  let mut out := s.rest.reverse
+  try
+    repeat
+      let more ← moreDir s
+      if more.isEmpty then break
+      out := out ++ more.reverse
+  catch e => closeDir s; throw e
+  closeDir s
   return out
 
 /-- Read at most `n` bytes. -/
@@ -484,20 +511,31 @@ def initPosix : BaseIO Unit := do
   regS dirEntryT "is_file" "*, follow_symlinks=" fun v a => do test v (← optBool a[0]! true) 8 0o100000
   regS dirEntryT "is_symlink" "" fun v _ => test v false 10 0o120000
   regS dirEntryT "is_junction" "" fun _ _ => return .bool false
-  let sc (v : Value) : M (Cell (Array Value)) := payload (Array Value) v
+  let sc (v : Value) : M (Cell DirScan) := payload DirScan v
+  let shut (v : Value) : M Unit := do
+    let r ← sc v
+    let s ← r.get
+    -- closed for the others first: another thread may come in
+    r.set { s with opened := false, rest := #[] }
+    closeDir s
   regS scandirT "__iter__" "" fun v _ => return v
   regS scandirT "__next__" "" fun v _ => do
-    -- the mark at the bottom leaves when the end is seen
-    match ← (← sc v).modifyGet fun a => (a.back?.getD .unbound, a.pop) with
-    | .unbound => throw (← mkExc (excT "StopIteration") #[])
-    | x => return x
+    let r ← sc v
+    let s ← r.get
+    if s.rest.isEmpty && s.opened then
+      let more ← try moreDir s catch e => shut v; throw e
+      if more.isEmpty then shut v else r.modify ({ · with rest := more })
+    match ← r.modifyGet fun s => (s.rest.back?, { s with rest := s.rest.pop }) with
+    | none => throw (← mkExc (excT "StopIteration") #[])
+    | some (name, type, ino) => mkInst dirEntryT ({ dir := s.dir, name, type, ino } : DirEnt)
   reg scandirT "__del__" fun a _ => do
-    if !(← (← sc a[0]!).get).isEmpty then
+    if (← (← sc a[0]!).get).opened then
+      shut a[0]!
       try issue "ResourceWarning" s!"unclosed scandir iterator {← reprV a[0]!}" catch e => (← unraisableHook.get) e "Exception ignored in: " a[0]!
     return .none
-  regS scandirT "close" "" fun v _ => do (← sc v).set #[]; return .none
+  regS scandirT "close" "" fun v _ => do shut v; return .none
   regS scandirT "__enter__" "" fun v _ => return v
-  regS scandirT "__exit__" "a=, b=, c=, /" fun v _ => do (← sc v).set #[]; return .none
+  regS scandirT "__exit__" "a=, b=, c=, /" fun v _ => do shut v; return .none
   regV scandirT "__reduce__" .none
 
   defMod "errno" do
@@ -879,11 +917,13 @@ def initPosix : BaseIO Unit := do
       ← f "scandir" "path=" fun a => do
         let p ← pathOf a[0]! "scandir" (fd := true) (none := true)
         audit "os.scandir" #[orNone a[0]!]
-        let es ← readDir p
-        mkInst scandirT (#[Value.unbound] ++ (← es.reverse.mapM fun (name, type, ino) => mkInst dirEntryT ({ dir := p, name, type, ino } : DirEnt))),
+        mkInst scandirT (← openDir p),
       ← f "lockf" "fd, command, length, /" fun a => do audit "os.lockf" #[a[0]!, a[1]!, a[2]!]; sys0 "lockf" #[.i (← cInt a[0]!), .i (← cInt a[1]!), .i (← ssize a[2]!)],
       ← f "login_tty" "fd, /" fun a => do sys0 "login_tty" #[.i (← cInt a[0]!)],
-      ← f "lseek" "fd, position, whence, /" fun a => return .int (← sys "lseek" #[.i (← cInt a[0]!), .i (← ssize a[1]!), .i (← cInt a[2]!)]),
+      ← f "lseek" "fd, position, whence, /" fun a => do
+        -- a directory that was read to its end may be at a place above 2^63
+        let r ← c "lseek" #[.i (← cInt a[0]!), .i (← ssize a[1]!), .i (← cInt a[2]!)]
+        if r == -1 then osErr else return .int r,
       ← f "major" "device, /" fun a => do
         let d ← device a[0]!
         if d == noDev && !isMac then return .int (-1)
