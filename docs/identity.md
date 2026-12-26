@@ -11,6 +11,8 @@
 
 **To write code that keeps identity**: give back the `Value` that was received, not `.str s` or `.float f` made again from what it holds; `freshInt`, `freshFloat`, `newText` where CPython makes a new object of an equal value.
 
+**What it cost** (instructions, 26 December, against `27c4d9b`, the last commit before): the 64 programs of `tests/speed` 1.003 on average, 0.94 to 1.03. The memory of an object does not change (`tests/speed/sizes.py`), but for an empty class, 1154 bytes to 1259. Numbers that go through C: 900,000 integers out of `numpy` and back (`tolist`, `array`) 1.07, floats 1.03, imports included; most of it is `toC.number`, which looks for the block, enters it and binds it, some 360 instructions each time. The price in `black` alone is not known: measured together with the shorter end of blocks, it takes 7.3 % less.
+
 What follows is the study that the decision was taken on; its programs are now the three above, its prototype is in the history (`608e614`).
 
 ## 1. What CPython does

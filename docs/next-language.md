@@ -160,20 +160,19 @@ here:    True True True True
 
 A class that nobody may call (`_thread.lock`, `_csv.reader`, `_ssl.SSLSession`…) has a `__new__` of its own here, which refuses: `inspect.signature(cls)` raises `ValueError` where CPython answers `()`. A dozen classes with a finalizer have `__del__`; about seven have a `__reduce__` that refuses. The text and the signature of what a class has here by itself are those of the base in CPython (`docIn`, `Objects.lean`). Seen by programs that read `vars(cls)` (`inspect.classify_class_attrs`, `pydoc`). What CPython has and the class does not need here is given to it in `Lib/Vars.lean` (methods filled by a slot, kinds of descriptors, no `__module__` for static types; `tests/conformance/class_dicts.py`).
 
-### 3.7 The rest of the tests that name an exact object
+### 3.7 `gc.get_referents` in the order of CPython
 
 ```python
-import subprocess, sys
-p = "a = b'abc'; b = (b'abc', 1); print(a is b[0])"
-print("bytes:", subprocess.run([sys.executable, "-X", "adaptive", "-c", p], capture_output=True, text=True).stdout.strip())
+import gc, collections, functools
+print(gc.get_referents([4, 5, 6]), gc.get_referents({"a": 1, "b": 2}), gc.get_referents(collections.deque([1, 2]))[1:], gc.get_referents(functools.partial(len, 1))[1:])
 ```
 
 ```text
-CPython: bytes: True
-here:    bytes: False
+CPython: [6, 5, 4] [1, 2] [1, 2] [<built-in function len>, (1,), {}]
+here:    [4, 5, 6] ['a', 1, 'b', 2] [] []
 ```
 
-`docs/language.md`, point 4.
+What `tp_traverse` visits, type by type: lists and tuples from their end, no keys for a dict of texts, the attributes before the class; functions, generators, exceptions, bound methods and `property` differ too. Found with `dill` (`test_detect.py::test_parent` takes the first integer of a list).
 
 ### 3.8 Texts of errors
 
