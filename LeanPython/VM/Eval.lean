@@ -3968,6 +3968,10 @@ end
     else if isCls c floatT then (let f := plainFloat s; if f.isNaN then none else some (.float f)) else none
   | _ => none
 
+/-- The memory of an instance of `c`, and of its attributes, from the allocator of C code if there is one. -/
+@[noinline] def askBlocks (c : Value) : M Unit := do
+  if ← otherAlloc.get then if let .cls r := c then (← allocHook.get) (← rdCls r).hasDict
+
 /-- Call a class: `__new__` then `__init__`. -/
 def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
   if args.size == 1 && kw.isEmpty then
@@ -3996,6 +4000,7 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
           if samePtr (← rdFn g).fn fi then return ← newObj c (.exc (← mkU ({ args } : ExcData)))
   -- the common case: `object.__new__` and an `__init__` written in Python
   if plain && !(← isAbstract c) then
+    if ← attending then askBlocks c
     -- neither is written in Python
     if args.isEmpty && kw.isEmpty then if let some i@(.bi ..) := ini then if let .cls r := c then
       if ← isObjectFn i "__init__" then
@@ -4166,6 +4171,7 @@ initialize warned : Cell (ByThread Unit) ← mkCell #[]
 
 /-- Parse source text; `incomplete` reports input that could be continued as such, with `noDedent` also when an indented block is not closed. -/
 def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry comments : Bool := false) (version : Int := 12) : M (List Syn.Stmt ⊕ Syn.Expr) := do
+  if ← otherAlloc.get then (← allocHook.get) false
   let src := if hasChar src '\r' then (src.replace "\r\n" "\n").replace "\r" "\n" else src
   let names := !((← rdDict sysModules).getStr? "unicodedata").any (· matches .none)
   -- a program may have put a function of its own there
