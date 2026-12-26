@@ -1,0 +1,14 @@
+msgpack==1.2.4 | 17 | 160 passed, 1 skipped | 160 passed, 1 skipped | 0 | 0 | 11 s
+orjson==3.13.0 | 33 | 888 passed, 757 skipped | 1 exit time, 888 passed, 757 skipped | 0 | 1 | 993 s
+ujson==6.1.0 | 1 | 476 passed, 1 skipped, 1 xfailed | 476 passed, 1 skipped, 1 xfailed | 0 | 0 | 8 s
+simplejson==4.3.0 | 33 | 250 passed, 32 skipped | 2 crash -11, 248 passed, 32 skipped | 2 | 0 | 23 s
+rpds-py==2026.12.2 | 5 | 247 passed | 247 passed | 0 | 0 | 8 s
+pydantic-core==2.50.5 | 119 | 1 failed, 6048 passed, 117 skipped, 8 xfailed | 958 failed, 5099 passed, 108 skipped, 9 xfailed | 988 | 50 | 579 s
+yarl==1.25.1 | 18 | 1886 passed, 131 skipped, 4 xfailed | 1886 passed, 131 skipped, 4 xfailed | 0 | 0 | 35 s
+propcache==0.5.4 | 6 | 1 exit 2, 51 passed | 1 exit 2, 51 passed | 0 | 0 | 8 s
+frozenlist==1.8.0 | 1 | 104 passed | 104 passed | 0 | 0 | 6 s
+wrapt==2.5.2 | 60 | 1375 passed, 6 skipped | 1375 passed, 6 skipped | 0 | 0 | 31 s
+regex==2026.12.25 | 1 | 1 failed, 110 passed | 1 failed, 110 passed | 0 | 0 | 8 s
+lz4==4.4.5 | 19 | 5 exit 2, 19804 passed | 5 exit 2, 1 failed, 19801 passed | 3 | 0 | 77 s
+shapely==2.2.0 | 77 | 6814 passed, 91 skipped, 5 xfailed | 6814 passed, 91 skipped, 5 xfailed | 0 | 0 | 64 s
+kiwisolver==1.5.1 | 6 | 50 passed | 50 passed | 0 | 0 | 7 s

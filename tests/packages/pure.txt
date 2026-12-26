@@ -55,13 +55,13 @@ ujson | ujson==6.1.0 | pytest | . | @tests
 simplejson | simplejson==4.3.0 | pytest | site:simplejson/tests
 rpds-py | rpds-py==2026.12.2 | pytest pytest-run-parallel | . | @tests
 pydantic-core | pydantic-core==2.50.5 | pytest hypothesis dirty-equals inline-snapshot numpy pandas pytest-mock pytest-pretty pytest-run-parallel pytest-benchmark pytest-timeout pytest-examples python-dateutil typing-inspection tzdata | . | @tests -o addopts= --benchmark-disable
-pydantic | pydantic==2.14.4 | pytest dirty-equals pytest-mock pytest-pretty pytest-examples pytest-benchmark pytest-codspeed pytest-run-parallel faker packaging jsonschema time-machine pytz email-validator cloudpickle ansi2html devtools sqlalchemy typing-inspection | . | @tests -o addopts= --benchmark-disable !benchmarks/* !mypy/*
+pydantic | pydantic==2.14.4 | pytest dirty-equals pytest-mock pytest-pretty pytest-examples pytest-benchmark pytest-codspeed pytest-run-parallel faker packaging jsonschema time-machine pytz email-validator cloudpickle ansi2html devtools sqlalchemy typing-inspection | tests | -o addopts= --benchmark-disable !tests/benchmarks/* !tests/mypy/*
 yarl | yarl==1.25.1 | pytest pytest-cov hypothesis pydantic | . | @tests -o addopts=
-propcache | propcache==0.5.4 | pytest | . | @tests -o addopts=
+propcache | propcache==0.5.4 | pytest expandvars | . | @tests -o addopts=
 frozenlist | frozenlist==1.8.0 | pytest | . | @tests -o addopts=
 wrapt | wrapt==2.5.2 | pytest | . | @tests
 regex | regex==2026.12.25 | pytest | site:regex/tests
-zstandard | zstandard==0.26.0 | pytest cffi hypothesis | . | @tests
+zstandard | zstandard==0.26.0 | pytest cffi hypothesis | . | @tests --import-mode=append
 lz4 | lz4==4.4.5 | pytest psutil | . | @tests
 shapely | shapely==2.2.0 | pytest numpy scipy | site:shapely/tests
 kiwisolver | kiwisolver==1.5.1 | pytest | . | @py/tests
