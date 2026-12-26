@@ -938,9 +938,12 @@ private opaque strAtPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO USize
     lean_object* o_ = lean_ctor_get(e_, 1); if (c_->m_other & 8) c_->m_other ^= 24; lean_inc(#4); lean_ctor_set(e_, 1, #4); lean_dec(o_); r_ = (size_t)-3; } } r_; })"]
 private opaque putAtPrim (d : @& U) (h : UInt64) (s : @& String) (v : @& Value) : BaseIO USize
 @[noinline] private def putAt (d : @& U) (h : UInt64) (s : @& String) (v : @& Value) : BaseIO USize := putAtPrim d h s v
-@[extern c inline "#1 == #2"] private opaque onePrim (a b : @& Value) : Bool
+-- Reads only: the content of the dict, its entries, the value of one, whose address is compared.
+@[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; uint8_t r_ = 0; if (!lean_is_scalar(d_)) { lean_object* es_ = lean_ctor_get(d_, 0); size_t i_ = #2; \
+  r_ = i_ < lean_array_size(es_) && lean_ctor_get(lean_array_get_core(es_, i_), 1) == (lean_object*)#3; } r_; })"]
+private opaque hasAtPrim (d : @& U) (i : USize) (v : @& Value) : BaseIO Bool
 /-- Is the value at the place `i` this very one already? Then nothing is written: what C keeps of the dict stays good, its version too. -/
-@[noinline] def hasAt (d : @& U) (i : Nat) (v : @& Value) : BaseIO Bool := return onePrim (← (d.ref Dict).get).entries[i]!.v v
+@[inline] def hasAt (d : @& U) (i : Nat) (v : @& Value) : BaseIO Bool := hasAtPrim d i.toUSize v
 def putStr (d : U) (n : Nm) (v : Value) : M Unit := do
   .withNum (putAt d n.h n.s v) fun i => do
   if i == (0 : USize) - 3 then return
