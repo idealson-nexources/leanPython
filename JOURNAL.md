@@ -156,6 +156,8 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   Each release wakes one thread, that waits for this lock (`gilPrim`, operations 4, 5 and 13); one that gives up passes it on. `tests/conformance/lock_wakeups.py`.
 - **The headers and the Makefile come back when something cleans the caches** (`~/.cache/leanpython/3.12-…`): files taken away with their directories left made `sysconfig` name files that are not there, and no extension
   compiled any more. `_dev` looks at three of them now, not at the directory. `tests/conformance/sysconfig_cleaned.py`.
+- **A SIGSEGV or SIGBUS that is sent** (`os.kill`, `raise_signal`) ends the process: the handler of Lean's runtime returned after putting back the default action, and the program went on. Ours stands before it (`segvPrim`, Lib/Time.lean),
+  and `signal.getsignal` says `SIG_DFL` for it. A second `faulthandler.enable(file)` moves the first line of the report too. Found with pytest's own tests (3,893, one different). `tests/conformance/fault_sent.py`.
 
 ## Decisions that still hold
 

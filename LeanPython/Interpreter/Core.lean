@@ -76,7 +76,11 @@ def startMain : M Unit := do
   if !cf.noSite then loadSite
   if !cf.warnopts.isEmpty then discard <| importModule "warnings"
   if cf.faulthandler then
-    try discard <| callMeth (← importModule "faulthandler") "enable" #[] catch _ => pure ()
+    try
+      discard <| callMeth (← importModule "faulthandler") "enable" #[]
+      -- the handlers of `faulthandler` are in place before `signal` looks for the first time, in CPython
+      sigHandlers.modify fun a => Fault.fatal.foldl (fun a n => a.set! n .none) a
+    catch _ => pure ()
 /-- Prepare the interpreter for a program. -/
 def start (path : Array String) : M Unit := do
   startCore path

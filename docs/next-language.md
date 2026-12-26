@@ -145,7 +145,7 @@ CPython: False / False / 2 / True
 here:    True / True / 1 / False
 ```
 
-A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.lean`). Texts and floats used as marks ("nothing given") are the case that a program can meet; 6 tests of pandas ask for it, and the tests of CPython's suite that `known.txt` marks so. An identity for all of them costs a cell for each number: do not try without measuring first.
+A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.lean`). Texts and floats used as marks ("nothing given") are the case that a program can meet; 6 tests of pandas ask for it, and the tests of CPython's suite that `known.txt` marks so. An identity for all of them costs a cell for each number: do not try without measuring first. Since 26 December, identity comes before speed ([priorities.md](priorities.md)): the cost is to be measured, texts and floats first.
 
 ## 2. Extensions in C
 

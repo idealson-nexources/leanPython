@@ -22,6 +22,7 @@
 
 | Page | Subject |
 | --- | --- |
+| [docs/priorities.md](docs/priorities.md) | **read first**: the order of the aims, and what may not be done for speed |
 | [docs/language.md](docs/language.md) | tokenizer, compiler, evaluator, bytecode, `.pyc` files, tracing, `tracemalloc` |
 | [docs/runtime.md](docs/runtime.md) | garbage collector, finalizers, threads, fork, signals, locales, sockets |
 | [docs/c-api.md](docs/c-api.md) | C API, embedding, several interpreters, `numba` |
