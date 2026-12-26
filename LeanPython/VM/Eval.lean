@@ -3737,7 +3737,8 @@ partial def delegateOf (fr : @& Frame) (v : Value) (aw : Bool) : M Value := do
   if aw then return ← awaitIter v
   match v with
   | .gen 1 _ =>
-    if fr.code.info.flags &&& 0x180 == 0 then typeError "cannot 'yield from' a coroutine object in a non-coroutine generator"
+    -- in an asynchronous generator (0x200), this is what `__anext__` gave to `async for`
+    if fr.code.info.flags &&& 0x380 == 0 then typeError "cannot 'yield from' a coroutine object in a non-coroutine generator"
     return v
   | _ => getIter v
 
