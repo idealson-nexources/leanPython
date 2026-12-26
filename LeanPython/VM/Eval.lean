@@ -2124,6 +2124,19 @@ partial def evalCond (fr : @& Frame) (e : @& E) : M Bool := do
   | .or_ a b => if ← evalCond fr a then return true else evalCond fr b
   | _ => truthy (← quick evalB fr e)
 
+/-- The value of an f-string: `s`, then its parts from the `i`th on. `one`: `s` is still the text of one part, which the result, made of several, must not be, even if
+the others are empty. -/
+partial def joinParts (fr : @& Frame) (ps : @& Array E) (i : Nat) (s : String) (one : Bool) : M Value := do
+  if h : i < ps.size then
+    match ← eval fr ps[i] with
+    | .str t =>
+      if t.utf8ByteSize > 0x40000 then textRoom s t.utf8ByteSize
+      if s.isEmpty then joinParts fr ps (i + 1) t true
+      else if t.isEmpty then joinParts fr ps (i + 1) s one
+      else joinParts fr ps (i + 1) (s ++ t) false
+    | _ => joinParts fr ps (i + 1) s one
+  else return .str (← if one then newText s else pure s)
+
 partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
   match e with
   | .take i => do
@@ -2250,16 +2263,10 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
   | .slice a b c => return .slice (← eval fr a) (← eval fr b) (← eval fr c)
   | .star _ e => eval fr e
   | .fstr ps => do
-    let mut s := ""
-    -- a text that is made of several is another object than each of them, even if the others are empty
-    let mut one := false
-    for p in ps do
-      match ← eval fr p with
-      | .str t =>
-        if t.utf8ByteSize > 0x40000 then textRoom s t.utf8ByteSize
-        if s.isEmpty then s := t; one := true else if !t.isEmpty then s := s ++ t; one := false
-      | _ => pure ()
-    return .str (← if one && ps.size > 1 then newText s else pure s)
+    if h : ps.size = 0 then return .str "" else
+    let .str s ← eval fr ps[0] | return .str ""
+    if ps.size == 1 then return .str s
+    joinParts fr ps 1 s true
   | .fmt p e conv spec => do
     let v ← eval fr e
     setPos p

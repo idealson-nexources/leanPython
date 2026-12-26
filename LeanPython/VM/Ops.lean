@@ -316,7 +316,9 @@ def modGives (x y : Int) : Bool :=
 /-- Operators on plain builtin values other than sets and `|` on dicts and types. -/
 def primOp (op : BinOp) (a b : Value) : M (Option Value) := do
   match a, b with
-  | .int x, .int y => if op == .mod && y.natAbs > 0x3FFFFFFF && modGives x y then return some a else intOp op x y
+  | .int x, .int y => match op with
+    | .mod => if y.natAbs > 0x3FFFFFFF && modGives x y then return some a else intOp .mod x y
+    | op => intOp op x y
   | .float x, .float y => floatOp op x y
   | .str x, .str y =>
     if op == .add then
