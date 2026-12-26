@@ -1205,7 +1205,7 @@ partial def closeGen (kind : Nat) (r : U) : M Unit := do
     | .ok none => return
     | .ok (some _) => raise "RuntimeError" s!"{if kind == 0 then "generator" else if kind == 1 then "coroutine" else "async generator"} ignored GeneratorExit"
     | .error x =>
-      if (← isExc x "GeneratorExit") || (← isExc x "StopIteration") || (kind == 2 && (← isExc x "StopAsyncIteration")) then return
+      if (← isExc x "GeneratorExit") || (← isExc x "StopIteration") || (kind == 2 && (← isExc x "StopAsyncIteration")) then letEnd x; return
       throw x
 
 /-- Resume a delegate of `yield from`/`await`.
@@ -1971,7 +1971,12 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
     | .add, .float m, .float n => return .float (m + n)
     | .sub, .float m, .float n => return .float (m - n)
     | .mult, .float m, .float n => return .float (m * n)
-    | _, _, _ => setPos p; binop op x y
+    | _, _, _ =>
+      setPos p
+      let v ← binop op x y
+      -- `tracemalloc` gives it to the line of the operation
+      if ← attending then memSee v
+      return v
   | .call p f args => do
     let f ← quick evalB fr f
     if let .bi _ 0 r := f then
@@ -2064,6 +2069,8 @@ partial def evalLine (fr : @& Frame) (p back : Nat) (e : @& E) : M Value := do
     setPos p
     if ← attending then attendIn fr p
   let v ← eval fr e
+  -- `tracemalloc` gives what was made to this line
+  if ← attending then memSee v
   if back != 0 then
     setPos back
     if ← attending then traceIn fr back
@@ -3050,7 +3057,7 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
       return f
     | .error e =>
       if let some l ← jumpOf fr e then return .jump l
-      if ← exitCtx fr p m ex e then return .next else rethrow e
+      if ← exitCtx fr p m ex e then letEnd e; return .next else rethrow e
   | .try_ body hs orelse fin star => do
     if fin.size == 0 then execTry fr body hs orelse star
     else
@@ -3072,7 +3079,7 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
           monReraise fr e true
           leftAt fr (lastPos fin)
           rethrow e
-        | .ok f => return f
+        | .ok f => letEnd e; return f
         | .error e2 => monReraise fr e2; rethrow e2
   | .raise e cause => do
     match e with
@@ -3157,6 +3164,7 @@ partial def execTry (fr : @& Frame) (body : @& Block) (hs : Array H) (orelse : B
     let saved ← enterHandler e
     let r ← try handle hs e 0 catch e2 => caughtAt fr e2; pure (.error e2)
     leaveHandler saved
+    letEnd e
     match r with
     | .ok f => return f
     | .error e2 =>
@@ -4034,8 +4042,10 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
           return .go under flow
     | .handler saved name =>
       if let .error e := flow then if ← tracing.get then try monReraise fr e catch _ => pure ()
+      let e ← if ← orderly then curExc.get else pure .none
       leaveHandler saved
       unbind fr name
+      letEnd e
       return .go ks flow
     | .star x hs i rest raised saved name =>
       unbind fr name
