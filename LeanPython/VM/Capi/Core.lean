@@ -906,13 +906,18 @@ structure TypeInfo where
 def typeText : String := include_str "types.txt"
 /-- The type of a class is being made, from what the interpreter alone knows of the class. -/
 initialize asking : Cell Bool ← mkCell false
+/-- `tp_basicsize` on macOS with Apple's processors, where `long double` has 8 bytes and `ffi_cif` one word more, of the types that hold them; `types.txt` has the sizes of Linux. -/
+def macSize (name : String) (n : Nat) : Nat :=
+  if name == "_ctypes.CThunkObject" then n + 8
+  else if ["_ctypes._CData", "_ctypes.Structure", "_ctypes.Union", "_ctypes._Pointer", "_ctypes.Array", "_ctypes._SimpleCData", "_ctypes.CFuncPtr", "_ctypes.CArgObject"].contains name then n - 8
+  else n
 def typeInfos : Thunk (Std.HashMap String TypeInfo) := Thunk.mk fun _ => Id.run do
   let mut m := {}
   for l in Uni.split1 typeText '\n' do
     match Uni.split1 l '|' with
     | sym :: name :: tp :: _ :: flags :: basic :: item :: dict :: weak :: vector :: more =>
       let i (s : String) := (s.toInt?).getD 0
-      m := m.insert name { sym := if sym == "-" then "" else sym, flags := (i flags).toNat, basic := (i basic).toNat, item := (i item).toNat, dict := i dict, weak := i weak, vector := (i vector).toNat, slots := more.getD 1 "", tpName := tp, owner := more.getD 2 "" }
+      m := m.insert name { sym := if sym == "-" then "" else sym, flags := (i flags).toNat, basic := if Ffi.isMac then macSize name (i basic).toNat else (i basic).toNat, item := (i item).toNat, dict := i dict, weak := i weak, vector := (i vector).toNat, slots := more.getD 1 "", tpName := tp, owner := more.getD 2 "" }
     | _ => pure ()
   return m
 /-- Symbol of a class made for one, by the address of its cell. -/

@@ -31,6 +31,7 @@ lone = set("""Token.MISSING _ctypes.DictRemover _ctypes.StructParam_Type _pickle
         _xxsubinterpreters.RunFailedError audioop.error builtins.callable_iterator_ builtins.codeextra curses.ncurses_version
         ossaudiodev.OSSAudioError ossaudiodev.oss_audio_device ossaudiodev.oss_mixer_device select.kevent select.kqueue spwd.struct_spwd
         xxsubtype.spamdict xxsubtype.spamlist""".split())
+if sys.platform == "darwin": lone |= {"posix.sched_param", "posix.waitid_result", "select.epoll"}  # in no module there, but made
 # Known limits, in the README of the C API
 differ = {"flags", "tp_doc", "tp_methods", "tp_members", "tp_getset", "tp_dict", "tp_dictoffset", "tp_weaklistoffset", "tp_subclasses", "tp_weaklist", "tp_cache",
           "tp_vectorcall", "am_send", "tp_is_gc", "tp_clear", "ht_cached_keys"}
