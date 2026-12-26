@@ -4288,10 +4288,10 @@ def compileAst (body : List Syn.Stmt ⊕ Syn.Expr) (src : String) (o : Compile.O
       catch e => if ← isExc e "SyntaxWarning" then syntaxError ⟨m, p, 0⟩ src o.file (hasText := false) else throw e
     return c
 
-def originOf (src : String) (mode : SrcMode) (o : Compile.Options) : Origin :=
-  { src, mode := match mode with | .exec => 0 | .eval | .funcType => 1 | .single => 2, optimize := o.optimize, topAwait := o.topAwait, annotations := o.annotations, barry := o.barry }
+def originOf (src : String) (mode : SrcMode) (o : Compile.Options) : BaseIO Origin :=
+  return { source := ← Packed.of src, mode := match mode with | .exec => 0 | .eval | .funcType => 1 | .single => 2, optimize := o.optimize, topAwait := o.topAwait, annotations := o.annotations, barry := o.barry }
 def parseCode (src file : String) (mode : SrcMode := .exec) (opts : Compile.Options := { file := "", optimize := 0 }) : M Code := do
-  compileAst (← parseSrc src file mode (barry := opts.barry)) src { opts with file, interactive := mode == .single, origin := some (originOf src mode opts) }
+  compileAst (← parseSrc src file mode (barry := opts.barry)) src { opts with file, interactive := mode == .single, origin := some (← originOf src mode opts) }
 
 /-- May compiled code be written? -/
 def writesPyc : M Bool := do return !(← truthy ((← rdDict sysD).getStr? "dont_write_bytecode" |>.getD .none))

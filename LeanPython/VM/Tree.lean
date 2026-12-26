@@ -486,7 +486,7 @@ def decode (b : ByteArray) (src : Option String) (file : String) (stamp : UInt64
   let topAwait := (← getNat r) == 1
   let annotations := (← getNat r) == 1
   let barry := (← getNat r) == 1
-  let origin := some { src := src.getD own, mode, optimize, topAwait, annotations, barry }
+  let origin := some { source := ← Packed.of (src.getD own), mode, optimize, topAwait, annotations, barry }
   -- the names of all modules are the same objects
   let mut r := { r with nms := ← getArray (fun r => return Nm.of (← getText r)) r }
   for _ in [0:← getNat r] do

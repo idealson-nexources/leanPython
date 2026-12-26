@@ -2,6 +2,7 @@
 Names are resolved to frame slots at compile time. A slot holds either a value or, when
 an inner function captures it, a cell shared with that function. -/
 import LeanPython.VM.Value
+import LeanPython.VM.Fast
 import LeanPython.AST.Types
 set_option autoImplicit false
 
@@ -11,9 +12,28 @@ open LeanPython.AST (BinOp CmpOp UnaryOp)
 inductive CodeKind where | plain | gen | coro | agen
   deriving BEq, Inhabited
 
+/-- A long text that is seldom read, and may be packed. -/
+inductive Packed where | plain (s : String) | packed (b : ByteArray)
+  deriving Inhabited
+/-- Bytes of such texts met since the start. -/
+initialize packedSeen : Cell USize ← mkCell 0
+/-- The first 4 MB stay as they are: a small program has nothing to win, and pays nothing. -/
+def Packed.of (s : String) : BaseIO Packed := do
+  let n := s.utf8ByteSize.toUSize
+  if n < 2048 then return .plain s
+  let t ← packedSeen.get
+  packedSeen.set (t + n)
+  if t < 0x400000 then return .plain s
+  let b := packText s
+  return if b.size == 0 then .plain s else .packed b
+def Packed.text : Packed → String
+  | .plain s => s
+  | .packed b => unpackText b
+
 /-- What a code object was compiled from; enough to compile it again. -/
 structure Origin where
-  src : String
+  /-- The source, read by `Origin.src`: for the bytecode, `marshal`, comparisons of code. -/
+  source : Packed := .plain ""
   /-- 0 exec, 1 eval, 2 single -/
   mode : Nat := 0
   optimize : Nat := 0
@@ -23,6 +43,7 @@ structure Origin where
   /-- For what was compiled from a syntax tree: that tree in a form that `marshal` writes. -/
   tree : Option (BaseIO Value) := none
   deriving Inhabited
+def Origin.src (o : Origin) : String := o.source.text
 
 /-- First character of the internal names of slots, which no name has: `$` can be in those of a tree that a program made (pytest does). -/
 def slotMark : String := "\x00"
