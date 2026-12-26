@@ -1,4 +1,4 @@
-import signal, threading, time, hasslot
+import signal, sys, threading, time, hasslot
 from hasslot import Has, Items, Bare, alive, has, number
 
 def show(name, f):
@@ -48,7 +48,9 @@ print(most <= 2, alive() - base)
 print("-- while signals and other threads ask for attention")
 seen = []
 signal.signal(signal.SIGALRM, lambda *a: seen.append(1))
-signal.setitimer(signal.ITIMER_REAL, 0.001, 0.001)
+# on macOS a signal ends the wait for the GIL (5 ms) before its time: with one each millisecond the main thread never asks for it, with CPython too
+pace = 0.02 if sys.platform == "darwin" else 0.001
+signal.setitimer(signal.ITIMER_REAL, pace, pace)
 stop = False
 def work():
     k = Has(4)
