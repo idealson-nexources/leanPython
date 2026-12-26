@@ -60,7 +60,7 @@ CPython: f
 here:    <module>
 ```
 
-What the last statement of a generator released is finalized once the generator is left, so a `ResourceWarning` names the line of the caller. A function does as in CPython. What was tried: `docs/language.md`, "What remains", point 3.
+What the last statement of a generator released is finalized once the generator is left, so a `ResourceWarning` names the line of the caller. A function does as in CPython. What was tried: `docs/language.md`, "What remains", point 2.
 
 ### 1.4 Finalizers: in what order
 
@@ -287,7 +287,7 @@ CPython: bytes: True
 here:    bytes: False
 ```
 
-`docs/language.md`, point 5.
+`docs/language.md`, point 4.
 
 ### 3.8 Texts of errors
 
@@ -468,7 +468,6 @@ What a statement of several lines makes is counted at its first line. `perf` wou
 
 - A function that already runs when `sys.settrace` is called by another function gets no `opcode` event (`test_sys_settrace`, `test_09`): `docs/language.md`, point 1.
 - Interpreters of one process share one lock: they never run Python code at the same time, also when they ask for their own (`Lib/Thread.lean`, `Lib/Interps.lean`).
-- After `gc.set_threshold(1, 0, 0)` a collection does not begin at the very next object (`test_frame`, `test_sneaky_frame_object`): `docs/language.md`, point 2.
 - `nis`, `_testcapi`, `_testinternalcapi` in part and `_xxtestfuzz` are absent.
 - The parts of a cycle are emptied in another order, and a weak reference that a finalizer makes to one of them is dead once they are emptied: CPython may still give the object, half cleared (`test_gc`, `test_function_tp_clear`, a function without a name). To give it, every kind of object would need a state "emptied" that all its users expect.
 - `Unpickler.memo = {…}` keeps the values given; CPython 3.12 loses them, and may crash at the next `load`. Ours is right on purpose.

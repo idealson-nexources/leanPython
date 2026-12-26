@@ -41,7 +41,6 @@ test_unicodedata\.\S*test_(function|method)_checksum | limit | surrogates are ke
 test_genexps\. | limit | the memory of an object that ended is not given at once to the next one: `id()` does not repeat
 test_gc\.\S*test_function_tp_clear | limit | garbage is emptied in another order than by `tp_clear`
 test_unittest\.\S*testSelectedTestNamesFunctionalTest | cpython | the suite of the run is reached through a symbolic link (CPython fails too)
-test_frame\.\S*test_sneaky_frame_object | limit | after `gc.set_threshold(1)` a collection does not begin at the very next object: they are counted by 1024
 test_sys\.\S*test_objecttypes | limit | `sys.getsizeof` of a list or of the dict of an instance: what CPython has in advance depends on how the list grew and on how many instances the class had
 test_httpservers\.\S*test_large_content_length_truncated | limit | slower: the server of the test waits 1 ms for the client (three times of four; run without root only)
 test_ctypes\.\S*test_PyObj_FromPtr | limit | `id()` of a text or a number is not an address for C
