@@ -50,6 +50,8 @@ structure Origin where
   topAwait : Bool := false
   annotations : Bool := false
   barry : Bool := false
+  /-- As in `Symtab.Future`. -/
+  old : Nat := 0
   /-- For what was compiled from a syntax tree: that tree in a form that `marshal` writes. -/
   tree : Option (BaseIO Value) := none
   deriving Inhabited

@@ -237,7 +237,7 @@ def encode (c : Code) (withSource : Bool) (stamp : UInt64) (named : Bool := true
     b := varint b p.size ++ p
     b := str b (if withSource && p.isEmpty then o.src else "")
     b := str b (if named then c.info.file else "")
-    for n in [o.mode, o.optimize, if o.topAwait then 1 else 0, if o.annotations then 1 else 0, if o.barry then 1 else 0] do b := varint b n
+    for n in [o.mode, o.optimize, if o.topAwait then 1 else 0, if o.annotations then 1 else 0, (if o.barry then 1 else 0) + o.old] do b := varint b n
     let ss := (← w.strs.get).2
     b := varint b ss.size
     for s in ss do b := str b s
@@ -495,8 +495,9 @@ def decode (b : ByteArray) (src : Option String) (file : String) (stamp : UInt64
   let optimize ← getNat r
   let topAwait := (← getNat r) == 1
   let annotations := (← getNat r) == 1
-  let barry := (← getNat r) == 1
-  let origin := some { source := if long.isEmpty then .plain (src.getD own) else .packed long, mode, optimize, topAwait, annotations, barry }
+  let last ← getNat r
+  let barry := last % 2 == 1
+  let origin := some { source := if long.isEmpty then .plain (src.getD own) else .packed long, mode, optimize, topAwait, annotations, barry, old := last - last % 2 }
   -- the names of all modules are the same objects; two modules have each their own of another text
   let mut r := { r with nms := ← getArray (fun r => do let s ← getText r; return if nameChars s then Nm.of s else { s, h := hashStr s }) r }
   let n ← getNat r
@@ -651,7 +652,7 @@ def pycKey (data : ByteArray) : ByteArray := data.extract 0 16 ++ word64 (hash d
 of what source they are (0 if the code is not that of a plain source file). -/
 def pycEnd (data : ByteArray) (origin : Option Origin) : ByteArray :=
   let src : UInt64 := match origin with
-    | some o => if o.mode == 0 && !o.topAwait && !o.annotations && !o.barry && o.tree.isNone then pycSource o.src o.optimize else 0
+    | some o => if o.mode == 0 && !o.topAwait && !o.annotations && !o.barry && o.old == 0 && o.tree.isNone then pycSource o.src o.optimize else 0
     | none => 0
   pycMark ++ word64 (hash data) ++ word64 src
 /-- A `.pyc` file without the end that we write. -/

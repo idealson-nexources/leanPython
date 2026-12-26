@@ -23,7 +23,7 @@ initialize lastModules : Cell (List (Origin × String × Module)) ← mkCell []
 
 def moduleCodes (o : Origin) (file : String) : M Module := do
   let same (q : Origin) := q.mode == o.mode && q.optimize == o.optimize && q.topAwait == o.topAwait && q.annotations == o.annotations &&
-    q.barry == o.barry && q.source.same o.source
+    q.barry == o.barry && q.old == o.old && q.source.same o.source
   if o.tree.isNone then
     if let some (q, _, cs) := (← lastModules.get).find? fun (q, f, _) => f == file && same q then
       -- tools that look at every function go from module to module: those that serve stay

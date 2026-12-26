@@ -353,6 +353,23 @@ def divRound (t k : Int) (round : UInt32) : Int :=
 
 underscored osNames "_PyLong_FileDescriptor_Converter _Py_fopen_obj _PyOS_IsMainThread _Py_HashPointerRaw _Py_HashPointer _Py_HashBytes _PyTime_GetSystemClock _PyTime_GetMonotonicClock _PyTime_GetPerfCounter _PyTime_GetMonotonicClockWithInfo _PyTime_GetPerfCounterWithInfo _PyTime_GetSystemClockWithInfo _PyTime_AsSecondsDouble _PyTime_FromSeconds _PyTime_FromNanoseconds _PyTime_AsNanoseconds _PyTime_AsNanosecondsObject _PyLong_FromTime_t _PyTime_AsMilliseconds _PyTime_AsMicroseconds _PyDeadline_Init _PyDeadline_Get _PyOS_URandom _PyOS_URandomNonblock"
 
+/-- The function itself: `hash(b"")` is 0 without asking it. -/
+@[export PyLean_siphash] def siphashC (p n : USize) : BaseIO USize := return (sip p n hashKey0 hashKey1).toUSize
+/-- `PyHash_FuncDef`: the function, its name, the bits of a hash and of the seed. -/
+@[extern c inline "({ static struct { size_t f; const char* name; int bits, seed; } d_ = {0, \"siphash13\", 64, 128}; d_.f = (size_t)PyLean_siphash; (size_t)&d_; })"]
+private opaque hashFuncPrim (u : UInt8) : BaseIO USize
+@[export PyHash_GetFuncDef] def hashFuncDef : BaseIO USize := hashFuncPrim 0
+
+-- variables of the environment, unless they are to be ignored
+@[extern c inline "({ extern int Py_IgnoreEnvironmentFlag; extern char* getenv(const char*); Py_IgnoreEnvironmentFlag ? 0 : (size_t)getenv((const char*)#1); })"]
+private opaque getenvPrim (name : USize) : BaseIO USize
+@[export Py_GETENV] def getenvC (name : USize) : BaseIO USize := getenvPrim name
+
+/-- `signal.set_wakeup_fd`, without its checks. -/
+@[export PySignal_SetWakeupFd] def signalSetWakeupFd (fd : UInt32) : BaseIO UInt32 := do
+  wakeWarn.set true
+  Ffi.sigState 1 (Ffi.usz (if fd >>> 31 != 0 then -1 else (fd.toNat : Int)))
+
 startsLean osStarts "Py_EncodeLocale PyFile_SetOpenCodeHook"
 
 end LeanPython.VM.Capi

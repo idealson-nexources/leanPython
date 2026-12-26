@@ -149,6 +149,8 @@ private opaque linePrim (buf : USize) (n : UInt32) (file fobj : USize) : BaseIO 
   if k == 0 then return 0
   poke size k
   return buf
+@[export Py_UniversalNewlineFgets] def universalFgets0 (buf : USize) (n : UInt32) (file fobj : USize) : BaseIO USize := do
+  return if (← linePrim buf n file fobj) == 0 then 0 else buf
 
 @[export PyLean_Py_dup] def dupC (fd : UInt32) : BaseIO USize := leaf (0 - 1) do
   let r := Ffi.int32 (← Ffi.blocking "fcntl" #[.i fd.toNat, .i (Ffi.plat 1030 67), .i 0])

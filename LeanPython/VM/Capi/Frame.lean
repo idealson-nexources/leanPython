@@ -2,6 +2,7 @@
 import LeanPython.VM.Capi.TypeApi
 import LeanPython.VM.Capi.Abstract
 import LeanPython.VM.Bytecode.CodeType
+import LeanPython.VM.Lib.Opcode
 set_option autoImplicit false
 
 namespace LeanPython.VM.Capi
@@ -586,10 +587,28 @@ def setTracer (name : String) (f arg : USize) : M Unit := do discard <| call (�
     setTracer "settrace" f arg
     traceAll.set (f != 0)
 @[export PyEval_SetProfile] def evalSetProfile (f arg : USize) : BaseIO Unit := do discard <| int0 (setTracer "setprofile" f arg)
+@[export PyEval_SetTraceAllThreads] def evalSetTraceAll (f arg : USize) : BaseIO Unit := do
+  discard <| int0 do
+    setTracer "_settraceallthreads" f arg
+    traceAll.set (f != 0)
+@[export PyEval_SetProfileAllThreads] def evalSetProfileAll (f arg : USize) : BaseIO Unit := do discard <| int0 (setTracer "_setprofileallthreads" f arg)
 
 -- ============================================================
 -- Functions
 -- ============================================================
+
+@[export PyCode_Optimize] def codeOptimize (code _consts _names _lines : USize) : BaseIO USize := do
+  incRef code
+  return code
+private def stackEffect (op arg : UInt32) (jump : Option Bool) : BaseIO UInt32 := do
+  let n (x : UInt32) : Int := x.toInt32.toInt
+  match if n op < 0 then none else Opcode.effect op.toNat (n arg) jump with
+  | some k => return (Ffi.usz k).toUInt32
+  | none => return 0x7FFFFFFF
+@[export PyCompile_OpcodeStackEffect] def opcodeStackEffect (op arg : UInt32) : BaseIO UInt32 := stackEffect op arg none
+/-- `jump`: 0 no, 1 yes, -1 the greater of both. -/
+@[export PyCompile_OpcodeStackEffectWithJump] def opcodeStackEffectJump (op arg jump : UInt32) : BaseIO UInt32 :=
+  stackEffect op arg (if jump >>> 31 != 0 then none else some (jump != 0))
 
 def newFunction (code globals : USize) (qual : USize) : M Value := do
   let f ← call funcT #[← fromC code, ← fromC globals]

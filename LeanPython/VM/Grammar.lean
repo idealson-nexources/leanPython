@@ -513,8 +513,8 @@ def levelsOf (toks : Array Tok) : Array Nat := Id.run do
 /-- What `explain` answers with `deep` when there is no error. -/
 def fits : Err := ⟨"", {}, 0⟩
 /-- The error CPython reports for tokens that do not form a `start` (`file`, `eval`, `interactive`, `func_type`). `room`: how deep the stack allows
-the rules to call each other. -/
-def explain (r : Rules) (toks : Array Tok) (start : String) (incomplete : Bool) (room : Nat := most) (deep := false) (src : String := "") : Err × List Sp := Id.run do
+the rules to call each other. `typed`: the lines come from a prompt, and CPython does not read on after an error, to find one of the tokenizer that would be told instead. -/
+def explain (r : Rules) (toks : Array Tok) (start : String) (incomplete : Bool) (room : Nat := most) (deep typed := false) (src : String := "") : Err × List Sp := Id.run do
   -- of an f-string that the rules did not go into, only the prefix and the quotes are a token
   let opened (p : Sp) : Sp :=
     let l := (((src.splitOn "\n")[p.l - 1]?.getD "").toUTF8.toList.drop p.c).map (Char.ofUInt8 ·)
@@ -537,7 +537,7 @@ def explain (r : Rules) (toks : Array Tok) (start : String) (incomplete : Bool) 
   let atEof (t : Tok) : Bool := t.1 matches .dedent | .eof
   let atEnd (s : St) := s.fill ≥ toks.size || (atEof ((toks[s.fill - 1]?).getD (.eof, {})) && (toks.extract s.fill toks.size).all atEof)
   -- errors later in the file take over
-  let late (e : Err) (line : Nat) (s : St) : Err := if e.at_ != 0 then e else match tail with
+  let late (e : Err) (line : Nat) (s : St) : Err := if e.at_ != 0 || typed then e else match tail with
     | none => e
     | some b => if isQuiet b then e else if isUnclosed b then (if line > b.p.l && !atEnd s then b else e) else if atEnd s then e else b
   let mut lastT : Tok := (.eof, {})
@@ -557,7 +557,9 @@ def explain (r : Rules) (toks : Array Tok) (start : String) (incomplete : Bool) 
     if deep && r.isSome then return (fits, strs)
     lastT := (toks[s.fill - 1]?).getD (.eof, {}); s1 := s
   if incomplete && atEnd s1 then return (fin ⟨"incomplete input", lastT.2, 0⟩ s1, strs)
-  let again := (go.run { env with second := true }).run { inv := true, depth }
+  -- where CPython would ask for one more line, it now takes the end of the file
+  let toks := if typed && incomplete && tail.any isUnclosed then toks.pop.push (.eof, (toks.back?.getD default).2) else toks
+  let again := (go.run { env with toks, second := true }).run { inv := true, depth }
   let strs := (match again with | .ok _ s | .error _ s => s.strs) ++ strs
   match again with
   | .error (.tokErr e) _ => return (e, strs)
@@ -574,7 +576,7 @@ def explain (r : Rules) (toks : Array Tok) (start : String) (incomplete : Bool) 
       | .eof => { lastT.2 with c := colZero, ec := colZero }
       | _ => lastT.2, max (reached s1) (reached s2)⟩
     let line := max lastT.2.l ((toks[s2.fill - 1]?).getD (.eof, {})).2.l
-    return (match tail with
+    return (match if typed then none else tail with
     | some b => if isQuiet b then e else if isUnclosed b then (if line > b.p.l then b else e) else b
     | none => e, strs)
 

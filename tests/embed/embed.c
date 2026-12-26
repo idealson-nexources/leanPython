@@ -278,6 +278,18 @@ static int before(int k) {
         break;
     case 5: PyEval_InitThreads(); printf("%d %d %d\n", PyEval_ThreadsInitialized(), PyGILState_Check(), PyGILState_GetThisThreadState() == 0); break;
     case 6: printf("%d %d\n", PyInterpreterState_Main() == 0, _PyThreadState_UncheckedGet() == 0); break;
+    case 7: {
+        PyObjectArenaAllocator old, now;
+        PyObject_GetArenaAllocator(&old);
+        PyObject_SetArenaAllocator(&old);
+        PyObject_GetArenaAllocator(&now);
+        char *p = now.alloc(now.ctx, 1 << 18);
+        p[100] = 7;
+        printf("%d %d\n", p[100], now.alloc == old.alloc && now.free == old.free);
+        now.free(now.ctx, p, 1 << 18);
+        break;
+    }
+    case 8: Py_IgnoreEnvironmentFlag = 1; printf("%d", Py_GETENV("PATH") == 0); Py_IgnoreEnvironmentFlag = 0; printf(" %d\n", Py_GETENV("PATH") != 0); break;
     }
     PyConfig config;
     PyConfig_InitPythonConfig(&config);

@@ -608,6 +608,22 @@ a borrowed reference, good until the next call; empty for the collector and for 
   methodOf (← clsC t) t { m with flags := (m.flags &&& 0xFFFFDF) ||| 0x10 }
 @[export PyDescr_NewMember] def descrNewMember (t d : USize) : BaseIO USize := obj do memberOf (← clsC t) d
 @[export PyDescr_NewGetSet] def descrNewGetSet (t d : USize) : BaseIO USize := obj do getsetOf (← clsC t) d
+/-- `struct wrapperbase`: name, place of the slot, its function, what calls it, documentation, flags (1: takes keywords). The wrapper is called with what C gave here,
+and `callKw` has checked the first argument. -/
+@[export PyDescr_NewWrapper] def descrNewWrapper (t base wrapped : USize) : BaseIO USize := obj do
+  let c ← clsC t
+  let name ← cstr (← peek base)
+  let doc ← peek (base + 32)
+  let (text, sig) ← if doc == 0 then pure (.none, .none) else pure (splitDoc name (← cstr doc))
+  let fn : Fn := fun a kw => do
+    let f ← peek (base + 24)
+    let keywords := (← peek32 (base + 40)) &&& 1 != 0
+    if !keywords && !kw.isEmpty then typeError s!"wrapper {name}() takes no keyword arguments"
+    let k ← if kw.isEmpty then pure 0 else toC (← mkDict (← dictOfKw kw))
+    let r ← withC a[0]! fun s => withTuple a 1 fun args => if keywords then callC f s args wrapped k else callC f s args wrapped
+    decRef? k
+    result r (pure s!"<slot wrapper '{name}'>")
+  return .bi name 2 (← mkU ({ fn, owner := c, doc := text, sig } : NFn))
 @[export PyDescr_IsData] def descrIsData (p : USize) : BaseIO USize := do
   return ofBool ((← peek ((← tyOf p) + ty.tp_descr_set)) != 0)
 @[export PyMember_GetOne] def memberGetOne (p d : USize) : BaseIO USize := obj do

@@ -293,7 +293,7 @@ def recompile (o : Origin) (file : String) (no : Nat) : M Value := do
     | some t => match ← (← unpackTree.get) (← t) mode with | some t => pure t | none => valueError "bad syntax tree"
     | none => pure (← parseSrc o.src file mode (barry := o.barry), #[])
   discard <| compileAst tree o.src
-    { file, given, optimize := o.optimize, interactive := mode == .single, topAwait := o.topAwait, annotations := o.annotations, barry := o.barry, origin := some o, codes := some box }
+    { file, given, optimize := o.optimize, interactive := mode == .single, topAwait := o.topAwait, annotations := o.annotations, barry := o.barry, old := o.old, origin := some o, codes := some box }
   match (← box.get).find? (·.info.no == no) with
   | some c => return c.self
   | none => valueError "unknown code object"
@@ -518,7 +518,7 @@ def dumpAll (v : Value) : M ByteArray := do
   if !isCode v then return ← whole
   let i := (← codeOf v).info
   let some o := i.origin | whole
-  if i.name != "<module>" || i.raw.isSome || o.mode != 0 || o.topAwait || o.annotations || o.barry || o.tree.isSome
+  if i.name != "<module>" || i.raw.isSome || o.mode != 0 || o.topAwait || o.annotations || o.barry || o.old != 0 || o.tree.isSome
     || !i.file.startsWith "/" || !i.file.endsWith ".py" then return ← whole
   let file := (← mdump { counts := some (({} : Std.HashMap String Nat).insert (← constKey (.str i.file)) 2) } (.str i.file)).out
   if let some b ← Tree.getShared o.src o.optimize "marshal" dumpVersion then
@@ -562,6 +562,8 @@ def initMarshal : BaseIO Unit := do
     return [← f "is_replacement" "name, /" fun a => do
         let .str n := a[0]! | return .bool false
         return .bool ((← replacements.get).contains n),
+      -- `compile` for `_repl`, whose lines come one after the other
+      ← f "compile_typed" "source, filename, mode, flags, dont_inherit, /" fun a => pyCompile a #[] (typed := true),
       ← f "is_package" "name, /" fun a => do
         let n := str a[0]!
         if !(← embedded.get).contains n then return .none
