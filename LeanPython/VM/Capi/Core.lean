@@ -153,7 +153,7 @@ def cstr (p : USize) : BaseIO String := do
 
 /-- Tables from words to words: 0 mirrors by the key of their value, 1 `CRef` by the address of their object.
 2 keys of the mirrors by their address, once asked for (`isMirror`).
-Operations: 0 look up, 1 set, which gives the word that was there, 2 remove, 3 first place from there on whose key is that of an object (`ofObject`), 4 number of
+Operations: 0 look up, 1 set, which gives the word that was there, 2 remove (only if the word is `v`, when that is not 0), 3 first place from there on whose key is that of an object (`ofObject`), 4 number of
 places, 5 key and 6 word of a place, 7 how many there are, 8 the first of `v` cells, whose addresses stand at `k`, that belongs to an object of the table
  or that has a node (see `keyOf`, `nodesOf`), or `v`; 9 before, for `v` cells in all: bits by the
  addresses in the table, which spare most of the looks at it when it is small beside them; 10 forgets the bits.
@@ -183,7 +183,7 @@ a page of macOS. -/
     while (t_[2 * i_] && t_[2 * i_] != k_) i_ = (i_ + 1) & m_; \
     if (op_ == 0) r_ = t_[2 * i_] ? t_[2 * i_ + 1] : 0; \
     else if (op_ == 1) { if (t_[2 * i_]) r_ = t_[2 * i_ + 1]; else num_[w_]++; t_[2 * i_] = k_; t_[2 * i_ + 1] = x_; } \
-    else if (t_[2 * i_]) { num_[w_]--; size_t hole_ = i_, j_ = i_; \
+    else if (t_[2 * i_] && (!x_ || t_[2 * i_ + 1] == x_)) { num_[w_]--; size_t hole_ = i_, j_ = i_; \
       for (;;) { j_ = (j_ + 1) & m_; if (!t_[2 * j_]) break; size_t h_ = (size_t)((t_[2 * j_] * 0x9E3779B97F4A7C15ULL) >> 32) & m_; \
         if (((j_ - h_) & m_) >= ((j_ - hole_) & m_)) { t_[2 * hole_] = t_[2 * j_]; t_[2 * hole_ + 1] = t_[2 * j_ + 1]; hole_ = j_; } } \
       t_[2 * hole_] = 0; } } \
@@ -198,6 +198,7 @@ initialize backOn : Cell Bool ← mkCell false
 @[noinline] def table (which op : UInt32) (k v : USize) : BaseIO USize := do
   if which == 0 && (op == 1 || op == 2) then if ofObject k then if ← backOn.get then
     let old ← tableOp 0 0 k 0
+    if op == 2 && v != 0 && old != v then return 0
     if old != 0 then discard <| tableOp 2 2 old 0
     if op == 1 then discard <| tableOp 2 1 v k
   tableOp which op k v
@@ -2450,6 +2451,29 @@ def endType (p : USize) : BaseIO Unit := do
   blockFree p
   dropWord w
   for q in out do decRef q
+/-- The short end of a block, for the frequent types: what the rest of `mirrorFree` does for it, without the questions that have one answer here. False, and nothing
+done, if it is not for this block. When a block may end this way:
+1. its type is the built-in one itself, no subclass: no attributes, no `tp_free` or finalizer of C, no cell that a module of Lean keeps;
+2. it lent nothing and noted nothing (`extraAt` is 0): no block of an item depends on it;
+3. nothing else has its value, nor the text or the array in it (`alone`): no program can meet the object again. So nothing has to wait in `pool` for C
+   code (`heldStill` is false), the block does not sleep, and no list is to be looked at again for its end (`lookSoon`).
+Only what C sees changes: the line of the table, if it is of this block, the references that the block owns, its memory. The value is given back as it is, by the
+reference that the block had, and Lean ends it. This comes before the items: those that only the value had need not wait in `pool`. -/
+@[noinline] def shortEnd (p ty : USize) : BaseIO Bool := do
+  if (← peek (extraAt p)) != 0 then return false
+  let w ← peek (wordAt p)
+  if !(← alone w) then return false
+  let key ← peek (keyAt p)
+  if key != 0 then discard <| table 0 2 key p
+  if (← peek (heldAt p)) != 0 then discard <| heldFreed 1
+  poke (wordAt p) 0
+  dropWord w
+  if (← peek32 (p + Off.ascii.state)) &&& 0x40 == 0 then cfree (← peek (p + Off.compact.utf8))
+  -- as in `blockFree`
+  poke (p + 8) 0xDDDDDDDDDDDDDDDD
+  cfree (p - prefixSize)
+  decRef ty
+  return true
 /-- `tp_dealloc` of every type of Lean. -/
 @[export PyLean_dealloc] def mirrorFree (p : USize) : BaseIO Unit := do
   let ty ← tyOf p
@@ -2474,6 +2498,7 @@ def endType (p : USize) : BaseIO Unit := do
     cfree (p - prefixSize)
     decRef ty
     return
+  if ty == strTyP () then if ← shortEnd p ty then return
   if fl &&& fType != 0 then typeGone
   -- an object that C++ made with `new` has no prefix, and its type says so
   let prefixed := fl &&& (fMirror ||| fPayload ||| fAttrs) != 0
