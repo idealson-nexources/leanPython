@@ -1,6 +1,6 @@
 # `__spec__` read while a package runs, by the package and by what it holds
 import os, subprocess, sys, tempfile
-d = tempfile.mkdtemp()
+d = os.path.realpath(tempfile.mkdtemp())
 for p in "q", "q/s": os.mkdir(f"{d}/{p}")
 for f in "q/__init__", "q/s/__init__", "q/s/m", "q/t":
     with open(f"{d}/{f}.py", "w") as o: o.write("print(__name__, __spec__.name, __spec__.parent, __loader__ is __spec__.loader, __package__, __spec__.cached is not None)\n")
