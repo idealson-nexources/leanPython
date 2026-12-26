@@ -84,10 +84,10 @@ def methodOf (c : Value) (t : USize) (m : MethDef) : M Value := do
     callDef fn flags what self cls args kw skip
   if m.flags &&& 0x10 != 0 then
     if m.flags &&& 0x20 != 0 then valueError "method cannot be both class and static"
-    let u ← mkU ({ fn := fun a kw => do withC a[0]! fun s => callDef m.fn m.flags what s t a kw 1, owner := c, doc := m.text, sig := m.sig, cdef := m.addr } : NFn)
+    let u ← mkU ({ fn := fun a kw => do withC a[0]! fun s => do callDef (← m.now) m.flags what s t a kw 1, owner := c, doc := m.text, sig := m.sig, cdef := m.addr } : NFn)
     return .bi m.name 3 u
   else if m.flags &&& 0x20 != 0 then
-    let u ← mkU ({ fn := fun a kw => callDef m.fn m.flags what 0 0 a kw, owner := c, doc := m.text, sig := m.sig, cdef := m.addr } : NFn)
+    let u ← mkU ({ fn := fun a kw => do callDef (← m.now) m.flags what 0 0 a kw, owner := c, doc := m.text, sig := m.sig, cdef := m.addr } : NFn)
     mkObj staticT (.staticm (← mkU (Value.bi m.name 0 u)))
   else
     let fn : Fn := fun a kw => .of do
@@ -98,7 +98,7 @@ def methodOf (c : Value) (t : USize) (m : MethDef) : M Value := do
         if !ok then
           let r ← (descrCheck m.name c self).run
           if h : r.isErr then return r.fail h
-        (withSelf self more fun s => callDef m.fn m.flags what s t a kw 1).run
+        (withSelf self more fun s => do callDef (← m.now) m.flags what s t a kw 1).run
       else (typeError s!"unbound method {← what}() needs an argument" : M Value).run
     let u ← mkU ({ fn, owner := c, doc := m.text, sig := m.sig, cdef := m.addr } : NFn)
     return .bi m.name 1 u

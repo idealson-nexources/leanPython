@@ -244,6 +244,10 @@ def stepBody (v : Value) (r : Cell Fut) (exc : Value) : M Unit := do
       discard <| cancelFut v r (← r.get).cancelMsg
     else setResult v r ret
   | .error e =>
+    -- raised by a function written in C, with no frame that would have told what is being handled
+    if exc matches .unbound then if let .exc d := e.prim then
+      let d ← rdExc d
+      if d.tb matches .none then if d.context matches .none then setContext e (← curExc.get)
     if ← isInstance e (← cancelledError.get) then
       r.modify ({ · with cancelledExc := e })
       discard <| cancelFut v r .unbound

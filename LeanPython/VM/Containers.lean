@@ -208,7 +208,7 @@ def initSeqs : BaseIO Unit := do
   regS rangeT "index" "value, /" fun v a => do
     match ← find v a[0]! with
     | some i => return .int i
-    | none => valueError s!"{← reprV a[0]!} is not in range"
+    | none => if a[0]! matches .int _ | .bool _ then valueError s!"{← reprV a[0]!} is not in range" else valueError "sequence.index(x): x not in sequence"
   regS rangeT "count" "value, /" fun v a => do
     if a[0]! matches .int _ | .bool _ then return .int (if ← contains v a[0]! then 1 else 0)
     let mut n := 0

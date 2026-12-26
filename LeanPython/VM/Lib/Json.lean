@@ -37,8 +37,13 @@ structure Doc where
   s : String
   /-- Offset behind the last value read. -/
   pos : Cell Nat
-  /-- The keys met: equal ones are one object, in one call. -/
-  keys : Cell (Std.HashMap String Nm)
+  /-- The keys met: equal ones are one object, in one call. With each, how many there were in `row` once it was there. -/
+  keys : Cell (Std.HashMap String (Nm × Nat))
+  /-- Those written without an escape, in the order in which they came: objects mostly have the same keys in the same order, so the next one is tried first,
+  on the bytes of the document, and neither copied nor looked for. -/
+  row : Cell (Array Nm)
+  /-- The place in `row` of the key that is tried next. It decides what is tried, never what is answered. -/
+  turn : Cell Nat
 
 @[inline] def Doc.size (d : @& Doc) : USize := d.s.utf8ByteSize.toUSize
 /-- The byte at an offset; 0 at the end, as for a NUL. -/
@@ -171,14 +176,33 @@ where
   /-- The key at `i`; `pos` is then at its value. -/
   key (i : USize) : M Nm := do
     if d.at i != 34 then bad "Expecting property name enclosed in double quotes" d i
+    let t ← d.turn.get
+    let row ← d.row.get
+    let t := if t < row.size then t else 0
+    if let some n := row[t]? then
+      let e := i + 1 + n.s.utf8ByteSize.toUSize
+      if textBegins d.s n.s (i + 1) d.size then if d.at e == 34 then
+        d.turn.set (t + 1)
+        colon (e + 1)
+        return n
     let k ← scanStr d (i + 1) h.strict
-    let i := wsPrim d.s (← d.next)
+    let e ← d.next
+    colon e
+    if let some (n, t) := (← d.keys.get)[k]? then
+      d.turn.set t
+      return n
+    let n := Nm.plain k
+    -- an escape is longer than what it stands for
+    if k.utf8ByteSize.toUSize == e - i - 2 then d.row.modify (·.push n)
+    let t := (← d.row.get).size
+    d.keys.modify (·.insert k (n, t))
+    d.turn.set t
+    return n
+  /-- After a key. -/
+  colon (i : USize) : M Unit := do
+    let i := wsPrim d.s i
     if d.at i != 58 then bad "Expecting ':' delimiter" d i
     d.done (wsPrim d.s (i + 1))
-    if let some n := (← d.keys.get)[k]? then return n
-    let n := Nm.plain k
-    d.keys.modify (·.insert k n)
-    return n
   /-- After a value: where the next key is, or 0 after the end of the object. -/
   comma : M USize := do
     let i := wsPrim d.s (← d.next)
@@ -339,7 +363,7 @@ initialize do
     if i < 0 then valueError "idx cannot be negative"
     -- not in the text: `StopIteration` has the number that was asked for
     if i.toNat ≥ s.length then throw (← mkExc (excT "StopIteration") #[.int i])
-    let d : Doc := ⟨a[0]!, s, ← mkCell 0, ← mkCell {}⟩
+    let d : Doc := ⟨a[0]!, s, ← mkCell 0, ← mkCell {}, ← mkCell #[], ← mkCell 0⟩
     let b ← offsetOf s i.toNat
     let v ← scan (← sc self) d b
     return .tuple #[v, .int (charAfter s i.toNat b (← d.next))]
@@ -370,7 +394,7 @@ initialize do
       let .str s := a[0]!.prim | typeError s!"first argument must be a string, not {← typeName a[0]!}"
       if i < 0 || i > s.length then valueError "end is out of bounds"
       let strict ← if a[2]! matches .unbound then pure true else truthy a[2]!
-      let d : Doc := ⟨a[0]!, s, ← mkCell 0, ← mkCell {}⟩
+      let d : Doc := ⟨a[0]!, s, ← mkCell 0, ← mkCell {}, ← mkCell #[], ← mkCell 0⟩
       let b ← offsetOf s i.toNat
       let r ← scanStr d b strict
       return .tuple #[.str r, .int (charAfter s i.toNat b (← d.next))]]

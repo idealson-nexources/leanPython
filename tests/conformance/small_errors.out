@@ -1,0 +1,202 @@
+a = 1; b = 0; r = a % b -> ZeroDivisionError integer modulo by zero [(1, 18, 23)] None
+a = 1; b = 0; r = a // b -> ZeroDivisionError integer division or modulo by zero [(1, 18, 24)] None
+a = 1; b = 0; r = a / b -> ZeroDivisionError division by zero [(1, 18, 23)] None
+r = divmod(1, 0) -> ZeroDivisionError integer division or modulo by zero [(1, 4, 16)] None
+a = 1; b = 0.0; r = a % b -> ZeroDivisionError float modulo [(1, 20, 25)] None
+a = 1; b = 0.0; r = a // b -> ZeroDivisionError float floor division by zero [(1, 20, 26)] None
+a = 1; b = 0.0; r = a / b -> ZeroDivisionError float division by zero [(1, 20, 25)] None
+r = divmod(1, 0.0) -> ZeroDivisionError float divmod() [(1, 4, 18)] None
+a = 1; b = -0.0; r = a % b -> ZeroDivisionError float modulo [(1, 21, 26)] None
+a = 1; b = -0.0; r = a // b -> ZeroDivisionError float floor division by zero [(1, 21, 27)] None
+a = 1; b = -0.0; r = a / b -> ZeroDivisionError float division by zero [(1, 21, 26)] None
+r = divmod(1, -0.0) -> ZeroDivisionError float divmod() [(1, 4, 19)] None
+a = 1; b = False; r = a % b -> ZeroDivisionError integer modulo by zero [(1, 22, 27)] None
+a = 1; b = False; r = a // b -> ZeroDivisionError integer division or modulo by zero [(1, 22, 28)] None
+a = 1; b = False; r = a / b -> ZeroDivisionError division by zero [(1, 22, 27)] None
+r = divmod(1, False) -> ZeroDivisionError integer division or modulo by zero [(1, 4, 20)] None
+a = 1.0; b = 0; r = a % b -> ZeroDivisionError float modulo [(1, 20, 25)] None
+a = 1.0; b = 0; r = a // b -> ZeroDivisionError float floor division by zero [(1, 20, 26)] None
+a = 1.0; b = 0; r = a / b -> ZeroDivisionError float division by zero [(1, 20, 25)] None
+r = divmod(1.0, 0) -> ZeroDivisionError float divmod() [(1, 4, 18)] None
+a = 1.0; b = 0.0; r = a % b -> ZeroDivisionError float modulo [(1, 22, 27)] None
+a = 1.0; b = 0.0; r = a // b -> ZeroDivisionError float floor division by zero [(1, 22, 28)] None
+a = 1.0; b = 0.0; r = a / b -> ZeroDivisionError float division by zero [(1, 22, 27)] None
+r = divmod(1.0, 0.0) -> ZeroDivisionError float divmod() [(1, 4, 20)] None
+a = 1.0; b = -0.0; r = a % b -> ZeroDivisionError float modulo [(1, 23, 28)] None
+a = 1.0; b = -0.0; r = a // b -> ZeroDivisionError float floor division by zero [(1, 23, 29)] None
+a = 1.0; b = -0.0; r = a / b -> ZeroDivisionError float division by zero [(1, 23, 28)] None
+r = divmod(1.0, -0.0) -> ZeroDivisionError float divmod() [(1, 4, 21)] None
+a = 1.0; b = False; r = a % b -> ZeroDivisionError float modulo [(1, 24, 29)] None
+a = 1.0; b = False; r = a // b -> ZeroDivisionError float floor division by zero [(1, 24, 30)] None
+a = 1.0; b = False; r = a / b -> ZeroDivisionError float division by zero [(1, 24, 29)] None
+r = divmod(1.0, False) -> ZeroDivisionError float divmod() [(1, 4, 22)] None
+a = True; b = 0; r = a % b -> ZeroDivisionError integer modulo by zero [(1, 21, 26)] None
+a = True; b = 0; r = a // b -> ZeroDivisionError integer division or modulo by zero [(1, 21, 27)] None
+a = True; b = 0; r = a / b -> ZeroDivisionError division by zero [(1, 21, 26)] None
+r = divmod(True, 0) -> ZeroDivisionError integer division or modulo by zero [(1, 4, 19)] None
+a = True; b = 0.0; r = a % b -> ZeroDivisionError float modulo [(1, 23, 28)] None
+a = True; b = 0.0; r = a // b -> ZeroDivisionError float floor division by zero [(1, 23, 29)] None
+a = True; b = 0.0; r = a / b -> ZeroDivisionError float division by zero [(1, 23, 28)] None
+r = divmod(True, 0.0) -> ZeroDivisionError float divmod() [(1, 4, 21)] None
+a = True; b = -0.0; r = a % b -> ZeroDivisionError float modulo [(1, 24, 29)] None
+a = True; b = -0.0; r = a // b -> ZeroDivisionError float floor division by zero [(1, 24, 30)] None
+a = True; b = -0.0; r = a / b -> ZeroDivisionError float division by zero [(1, 24, 29)] None
+r = divmod(True, -0.0) -> ZeroDivisionError float divmod() [(1, 4, 22)] None
+a = True; b = False; r = a % b -> ZeroDivisionError integer modulo by zero [(1, 25, 30)] None
+a = True; b = False; r = a // b -> ZeroDivisionError integer division or modulo by zero [(1, 25, 31)] None
+a = True; b = False; r = a / b -> ZeroDivisionError division by zero [(1, 25, 30)] None
+r = divmod(True, False) -> ZeroDivisionError integer division or modulo by zero [(1, 4, 23)] None
+a = 10**30; b = 0; r = a % b -> ZeroDivisionError integer modulo by zero [(1, 23, 28)] None
+a = 10**30; b = 0; r = a // b -> ZeroDivisionError integer division or modulo by zero [(1, 23, 29)] None
+a = 10**30; b = 0; r = a / b -> ZeroDivisionError division by zero [(1, 23, 28)] None
+r = divmod(10**30, 0) -> ZeroDivisionError integer division or modulo by zero [(1, 4, 21)] None
+a = 10**30; b = 0.0; r = a % b -> ZeroDivisionError float modulo [(1, 25, 30)] None
+a = 10**30; b = 0.0; r = a // b -> ZeroDivisionError float floor division by zero [(1, 25, 31)] None
+a = 10**30; b = 0.0; r = a / b -> ZeroDivisionError float division by zero [(1, 25, 30)] None
+r = divmod(10**30, 0.0) -> ZeroDivisionError float divmod() [(1, 4, 23)] None
+a = 10**30; b = -0.0; r = a % b -> ZeroDivisionError float modulo [(1, 26, 31)] None
+a = 10**30; b = -0.0; r = a // b -> ZeroDivisionError float floor division by zero [(1, 26, 32)] None
+a = 10**30; b = -0.0; r = a / b -> ZeroDivisionError float division by zero [(1, 26, 31)] None
+r = divmod(10**30, -0.0) -> ZeroDivisionError float divmod() [(1, 4, 24)] None
+a = 10**30; b = False; r = a % b -> ZeroDivisionError integer modulo by zero [(1, 27, 32)] None
+a = 10**30; b = False; r = a // b -> ZeroDivisionError integer division or modulo by zero [(1, 27, 33)] None
+a = 10**30; b = False; r = a / b -> ZeroDivisionError division by zero [(1, 27, 32)] None
+r = divmod(10**30, False) -> ZeroDivisionError integer division or modulo by zero [(1, 4, 25)] None
+r = (1.0).__rmod__(0.0) -> 0.0
+r = (0.0).__rdivmod__(2) -> ZeroDivisionError float divmod() [(1, 4, 24)] None
+r = format('ab', ',') -> ValueError Cannot specify ',' with 's'. [(1, 4, 21)] None
+r = '{:,}'.format('ab') -> ValueError Cannot specify ',' with 's'. [(1, 4, 23)] None
+r = format('ab', '_') -> ValueError Cannot specify '_' with 's'. [(1, 4, 21)] None
+r = '{:_}'.format('ab') -> ValueError Cannot specify '_' with 's'. [(1, 4, 23)] None
+r = format('ab', '5,') -> ValueError Cannot specify ',' with 's'. [(1, 4, 22)] None
+r = '{:5,}'.format('ab') -> ValueError Cannot specify ',' with 's'. [(1, 4, 24)] None
+r = format('ab', ',s') -> ValueError Cannot specify ',' with 's'. [(1, 4, 22)] None
+r = '{:,s}'.format('ab') -> ValueError Cannot specify ',' with 's'. [(1, 4, 24)] None
+r = format('ab', '_s') -> ValueError Cannot specify '_' with 's'. [(1, 4, 22)] None
+r = '{:_s}'.format('ab') -> ValueError Cannot specify '_' with 's'. [(1, 4, 24)] None
+r = format('ab', 's,') -> ValueError Invalid format specifier 's,' for object of type 'str' [(1, 4, 22)] None
+r = '{:s,}'.format('ab') -> ValueError Invalid format specifier 's,' for object of type 'str' [(1, 4, 24)] None
+r = format('ab', ',.3') -> ValueError Cannot specify ',' with 's'. [(1, 4, 23)] None
+r = '{:,.3}'.format('ab') -> ValueError Cannot specify ',' with 's'. [(1, 4, 25)] None
+r = format('ab', '<5,') -> ValueError Cannot specify ',' with 's'. [(1, 4, 23)] None
+r = '{:<5,}'.format('ab') -> ValueError Cannot specify ',' with 's'. [(1, 4, 25)] None
+r = format('ab', '^_') -> ValueError Cannot specify '_' with 's'. [(1, 4, 22)] None
+r = '{:^_}'.format('ab') -> ValueError Cannot specify '_' with 's'. [(1, 4, 24)] None
+r = format('ab', 'z') -> ValueError Negative zero coercion (z) not allowed in string format specifier [(1, 4, 21)] None
+r = '{:z}'.format('ab') -> ValueError Negative zero coercion (z) not allowed in string format specifier [(1, 4, 23)] None
+r = format('ab', '#') -> ValueError Alternate form (#) not allowed in string format specifier [(1, 4, 21)] None
+r = '{:#}'.format('ab') -> ValueError Alternate form (#) not allowed in string format specifier [(1, 4, 23)] None
+r = format('ab', '0') -> ab
+r = '{:0}'.format('ab') -> ab
+r = format('ab', '05') -> ab000
+r = '{:05}'.format('ab') -> ab000
+r = format('ab', '=5') -> ValueError '=' alignment not allowed in string format specifier [(1, 4, 22)] None
+r = '{:=5}'.format('ab') -> ValueError '=' alignment not allowed in string format specifier [(1, 4, 24)] None
+r = format('ab', '+') -> ValueError Sign not allowed in string format specifier [(1, 4, 21)] None
+r = '{:+}'.format('ab') -> ValueError Sign not allowed in string format specifier [(1, 4, 23)] None
+r = format('ab', ' ') -> ValueError Space not allowed in string format specifier [(1, 4, 21)] None
+r = '{: }'.format('ab') -> ValueError Space not allowed in string format specifier [(1, 4, 23)] None
+r = format(1, ',') -> 1
+r = format(1.5, ',') -> 1.5
+r = format(True, ',') -> 1
+r = format(1j, ',') -> 1j
+r = format(None, ',') -> TypeError unsupported format string passed to NoneType.__format__ [(1, 4, 21)] None
+  case C(a, b): r = 1 -> TypeError C() got multiple sub-patterns for attribute 'x' [(7, 7, 14)] None
+  case C(a): r = 1 -> TypeError C.__match_args__ must be a tuple (got list) [(7, 7, 11)] None
+  case C(a): r = 1 -> TypeError __match_args__ elements must be strings (got int) [(7, 7, 11)] None
+  case C(a, b): r = 1 -> TypeError C() accepts 1 positional sub-pattern (2 given) [(7, 7, 14)] None
+  case C(a, x=b): r = 1 -> TypeError C() got multiple sub-patterns for attribute 'x' [(7, 7, 16)] None
+  case C(p=b): r = 1 -> ValueError p [(7, 7, 13), (5, 15, 36)] None
+  case C(2): r = 1 -> None
+  case int(a, b): r = a -> TypeError int() accepts 1 positional sub-pattern (2 given) [(2, 7, 16)] None
+  case X(): r = 1 -> TypeError called match pattern must be a class [(3, 7, 10)] None
+  case str() | Y(): r = 1 -> NameError name 'Y' is not defined [(2, 15, 16)] None
+    r = 1 -> ValueError len [(11, 7, 9), (4, 21, 44)] None
+    r = 1 -> ValueError len [(11, 7, 9), (4, 21, 44)] None
+    r = 1 -> ValueError len [(11, 7, 9), (4, 21, 44)] None
+    r = 1 -> ValueError len [(11, 7, 9), (4, 21, 44)] None
+    r = 1 -> ValueError len [(11, 7, 9), (4, 21, 44)] None
+    r = 1 -> ValueError len [(11, 7, 9), (4, 21, 44)] None
+    r = 1 -> ValueError len [(11, 7, 9), (4, 21, 44)] None
+    r = 1 -> ValueError len [(11, 7, 9), (4, 21, 44)] None
+    r = 1 -> ValueError len [(11, 7, 9), (4, 21, 44)] None
+    r = 1 -> ValueError len [(11, 7, 9), (4, 21, 44)] None
+    r = 1 -> ValueError len [(11, 7, 9), (4, 21, 44)] None
+    r = 1 -> ValueError len [(11, 7, 9), (4, 21, 44)] None
+    r = 1 -> ValueError len [(11, 7, 9), (4, 21, 44)] None
+    r = 1 -> ValueError len [(11, 7, 9), (4, 21, 44)] None
+    r = 1 -> ValueError len [(11, 7, 9), (4, 21, 44)] None
+    r = 1 -> ValueError len [(11, 7, 9), (4, 21, 44)] None
+    r = 1 -> ValueError eq [(12, 7, 8), (3, 23, 45)] None
+    r = 1 -> ValueError eq [(12, 7, 9), (3, 23, 45)] None
+    r = 1 -> ValueError eq [(12, 7, 11), (3, 23, 45)] None
+    r = 1 -> ValueError eq [(12, 7, 14), (3, 23, 45)] None
+    r = 1 -> None
+    r = 1 -> None
+    r = 1 -> ValueError eq [(12, 7, 10), (3, 23, 45)] None
+    r = 1 -> ValueError eq [(12, 7, 8), (3, 23, 45)] None
+    r = 1 -> ValueError item [(12, 7, 13), (5, 28, 52)] None
+    r = 1 -> ValueError item [(12, 7, 14), (5, 28, 52)] None
+    r = 1 -> ValueError item [(12, 7, 11), (5, 28, 52)] None
+    r = 1 -> 1
+    r = 1 -> None
+    r = 1 -> None
+    r = 1 -> None
+    r = 1 -> 1
+    r = 1 -> ValueError eq [(12, 7, 8), (3, 23, 45)] None
+    r = 1 -> ValueError eq [(12, 7, 9), (3, 23, 45)] None
+    r = 1 -> ValueError eq [(12, 7, 11), (3, 23, 45)] None
+    r = 1 -> ValueError eq [(12, 7, 14), (3, 23, 45)] None
+    r = 1 -> None
+    r = 1 -> None
+    r = 1 -> ValueError eq [(12, 7, 10), (3, 23, 45)] None
+    r = 1 -> ValueError eq [(12, 7, 8), (3, 23, 45)] None
+    r = 1 -> None
+    r = 1 -> None
+    r = 1 -> None
+    r = 1 -> None
+    r = 1 -> ValueError len [(12, 7, 15), (4, 21, 44)] None
+    r = 1 -> ValueError len [(12, 7, 20), (4, 21, 44)] None
+    r = 1 -> ValueError keys [(12, 7, 12), (6, 18, 42)] None
+    r = 1 -> None
+    r = 1 -> ValueError eq [(12, 7, 8), (3, 23, 45)] None
+    r = 1 -> ValueError eq [(12, 7, 9), (3, 23, 45)] None
+    r = 1 -> ValueError eq [(12, 7, 11), (3, 23, 45)] None
+    r = 1 -> ValueError eq [(12, 7, 14), (3, 23, 45)] None
+    r = 1 -> None
+    r = 1 -> None
+    r = 1 -> ValueError eq [(12, 7, 10), (3, 23, 45)] None
+    r = 1 -> ValueError eq [(12, 7, 8), (3, 23, 45)] None
+    r = 1 -> None
+    r = 1 -> None
+    r = 1 -> None
+    r = 1 -> None
+    r = 1 -> ValueError get [(12, 7, 15), (7, 21, 44)] None
+    r = 1 -> ValueError get [(12, 7, 20), (7, 21, 44)] None
+    r = 1 -> ValueError keys [(12, 7, 12), (6, 18, 42)] None
+    r = 1 -> None
+r = bytearray(b'a').extend('ab') -> TypeError 'str' object cannot be interpreted as an integer [(1, 4, 32)] None
+r = bytearray(b'a').extend('') -> None
+r = range(5)['a'] -> TypeError range indices must be integers or slices, not str [(1, 4, 17)] None
+r = range(5).index('a') -> ValueError sequence.index(x): x not in sequence [(1, 4, 23)] None
+r = range(5).index(9) -> ValueError 9 is not in range [(1, 4, 21)] None
+r = range(5).index(True) -> 1
+r = range(5).index(2.0) -> 2
+r = range(5).index(2.5) -> ValueError sequence.index(x): x not in sequence [(1, 4, 23)] None
+except* ValueError as e: r = e, e.args -> (ExceptionGroup('', (ValueError(1),)), ('', (ValueError(1),)))
+except* KeyboardInterrupt as e: r = e, e.args -> (BaseExceptionGroup('', (KeyboardInterrupt(1),)), ('', (KeyboardInterrupt(1),)))
+except* TypeError as e: r += e, e.args -> (ExceptionGroup('g', [ValueError(1)]), ('g', [ValueError(1)]), ExceptionGroup('g', [TypeError(2)]), ('g', [TypeError(2)]))
+r = [k.__name__ for k in A.__mro__] -> ['A', 'object']
+r = [k.__name__ for k in A.__mro__] -> ['A', 'object']
+r = [k.__name__ for k in A.__mro__] -> ['A', 'object']
+r = [k.__name__ for k in A.__mro__] -> ['A', 'object']
+r = [k.__name__ for k in A.__mro__] -> TypeError 'int' object is not iterable [(3, 0, 26)] None
+r = [k.__name__ for k in A.__mro__] -> TypeError 'NoneType' object is not iterable [(3, 0, 26)] None
+r = [k.__name__ for k in A.__mro__] -> TypeError mro() returned a non-class ('int') [(3, 0, 26)] None
+r = [k.__name__ for k in A.__mro__] -> TypeError mro() returned a non-class ('str') [(3, 0, 26)] None
+r = [k.__name__ for k in A.__mro__] -> TypeError type MRO must not be empty [(3, 0, 26)] None
+r = [k.__name__ for k in A.__mro__] -> ['A', 'object']
+["RuntimeError('async generator ignored GeneratorExit')"]
+[['StopAsyncIteration()', "KeyError('outside')"]]
+["RuntimeError('async generator ignored GeneratorExit')"]
+[['StopAsyncIteration()']]

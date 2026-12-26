@@ -306,55 +306,22 @@ partial def run (s : Inf) (want : Nat) (ahead := false) : Inf × Stop := Id.run 
 -- Encoding
 -- ============================================================
 
-/-- Output of bits, least significant first. -/
+/-- Output of bits, least significant first; less than a byte waits in `acc`. -/
 structure Bits where
   out : ByteArray := ByteArray.empty
   acc : UInt64 := 0
   n : Nat := 0
   deriving Inhabited
 
-def Bits.put (w : Bits) (v n : Nat) : Bits := Id.run do
-  let mut { out, acc, n := k } := w
-  acc := acc ||| (v.toUInt64 <<< k.toUInt64)
-  k := k + n
-  while k ≥ 8 do
-    out := out.push acc.toUInt8
-    acc := acc >>> 8
-    k := k - 8
-  return { out, acc, n := k }
+partial def Bits.drain (out : ByteArray) (acc : UInt64) (n : Nat) : Bits :=
+  if n < 8 then { out, acc, n } else Bits.drain (out.push acc.toUInt8) (acc >>> 8) (n - 8)
+def Bits.put (w : Bits) (v n : Nat) : Bits :=
+  let { out, acc, n := k } := w
+  Bits.drain out (acc ||| (v.toUInt64 <<< k.toUInt64)) (k + n)
 def Bits.align (w : Bits) : Bits := if w.n == 0 then w else w.put 0 (8 - w.n)
 
-/-- Code lengths of a Huffman code for the frequencies, no longer than `limit`. -/
-partial def huffLens (freq : Array Nat) (limit : Nat) : Array Nat := Id.run do
-  let used := (Array.range freq.size).filter (freq[·]! > 0)
-  if used.size ≤ 1 then return (Array.range freq.size).map fun i => if used.contains i then 1 else 0
-  -- two queues: leaves by weight, then inner nodes in order of creation
-  let leaves := used.qsort fun a b => freq[a]! < freq[b]! || (freq[a]! == freq[b]! && a < b)
-  let n := leaves.size
-  let mut w := leaves.map (freq[·]!)
-  let mut parent := Array.replicate (2 * n) 0
-  let mut i := 0
-  let mut j := n
-  while w.size < 2 * n - 1 do
-    let mut s := 0
-    for _ in [0:2] do
-      let leaf := i < n && (j ≥ w.size || w[i]! ≤ w[j]!)
-      let k := if leaf then i else j
-      if leaf then i := i + 1 else j := j + 1
-      s := s + w[k]!
-      parent := parent.set! k w.size
-    w := w.push s
-  let mut depth := Array.replicate (2 * n) 0
-  let mut out := Array.replicate freq.size 0
-  let mut top := 0
-  for r in [1:2 * n - 1] do
-    let k := 2 * n - 2 - r
-    depth := depth.set! k (depth[parent[k]!]! + 1)
-    if k < n then
-      out := out.set! leaves[k]! depth[k]!
-      top := max top depth[k]!
-  if top > limit then return huffLens (freq.map fun f => if f == 0 then 0 else f / 2 + 1) limit
-  return out
+/-! What follows gives the bytes that zlib gives: `deflate.c` and `trees.c` of zlib 1.3, with the names of their functions. The choices that show in the output are kept,
+also the odd ones: the text at the start of the window is never matched, and what the window forgets depends on when it slides. -/
 
 def slot (base : Array Nat) (v : Nat) : Nat := Id.run do
   let mut lo := 0
@@ -364,22 +331,182 @@ def slot (base : Array Nat) (v : Nat) : Nat := Id.run do
     if base[m]! ≤ v then lo := m else hi := m
   return lo
 def lenSlot : Array Nat := (Array.range 259).map fun l => if l == 258 then 28 else slot lenBase (max l 3)
+/-- Slots of the distances below 257, then of the others by 128. -/
+def distTab : Array Nat := (Array.range 256).map (fun d => slot distBase (d + 1)) ++ (Array.range 256).map fun d => slot distBase (d * 128 + 1)
+@[inline] def distSlot (dist : Nat) : Nat := if dist ≤ 256 then distTab[dist - 1]! else distTab[256 + (dist - 1) / 128]!
 
-/-- Compression state: text from the start of the window, and how much of it was written. -/
-structure Def where
-  wrap : Wrap
-  wbits : Nat
-  level : Nat
-  strategy : Nat := 0
-  buf : ByteArray := ByteArray.empty
-  done : Nat := 0
-  bits : Bits := {}
-  check : UInt32 := 1
-  total : Nat := 0
-  started : Bool := false
-  dict : Option UInt32 := none
-  finished : Bool := false
-  deriving Inhabited
+/-- A Huffman tree: the code lengths, the last code that has one, and the bits that the codes take with (`stat`: those of the fixed code) their extra bits. -/
+structure Tree where
+  len : Array Nat
+  top : Nat
+  opt : Nat
+  stat : Nat
+
+/-- `pqdownheap`: `heap` is counted from 1, a node is lighter if its weight is, or its depth when the weights are the same. -/
+partial def sift (freq depth heap : Array Nat) (n v k : Nat) : Array Nat :=
+  let smaller (a b : Nat) : Bool := let fa := freq[a]!; let fb := freq[b]!; fa < fb || (fa == fb && depth[a]! ≤ depth[b]!)
+  let j := 2 * k
+  if j > n then heap.set! k v else
+  let j := if j < n && smaller heap[j + 1]! heap[j]! then j + 1 else j
+  let c := heap[j]!
+  if smaller v c then heap.set! k v else sift freq depth (heap.set! k c) n v j
+
+/-- `build_tree` and `gen_bitlen`. -/
+def buildTree (weights extra fixed : Array Nat) (base limit : Nat) : Tree := Id.run do
+  let elems := weights.size
+  let mut freq := weights
+  let mut depth := Array.replicate elems 0
+  let mut heap := #[0]
+  for i in [0:elems] do if freq[i]! != 0 then heap := heap.push i
+  let mut top := if heap.size == 1 then 0 else heap.back! + 1
+  -- at least two codes, whatever the text is
+  let mut forced := 0
+  while heap.size < 3 do
+    let node := if top < 3 then top else 0
+    if top < 3 then top := top + 1
+    heap := heap.push node
+    freq := freq.set! node 1
+    forced := forced + 1
+  let mut n := heap.size - 1
+  for i in [0:n / 2] do
+    let k := n / 2 - i
+    heap := sift freq depth heap n heap[k]! k
+  let mut order := Array.mkEmpty (2 * elems)
+  let mut dad := Array.replicate (2 * elems) 0
+  repeat
+    let a := heap[1]!
+    let v := heap[n]!
+    n := n - 1
+    heap := sift freq depth heap n v 1
+    let b := heap[1]!
+    order := (order.push a).push b
+    let node := freq.size
+    freq := freq.push (freq[a]! + freq[b]!)
+    depth := depth.push (max depth[a]! depth[b]! + 1)
+    dad := (dad.set! a node).set! b node
+    heap := sift freq depth heap n node 1
+    if n < 2 then break
+  let mut count := Array.replicate 17 0
+  let mut len := Array.replicate freq.size 0
+  let mut over := 0
+  for i in [0:order.size] do
+    let m := order[order.size - 1 - i]!
+    let l := len[dad[m]!]! + 1
+    if l > limit then over := over + 1
+    let l := min l limit
+    len := len.set! m l
+    if m < elems then count := count.modify l (· + 1)
+  if over > 0 then
+    while over > 0 do
+      let mut b := limit - 1
+      while count[b]! == 0 do b := b - 1
+      count := ((count.modify b (· - 1)).modify (b + 1) (· + 2)).modify limit (· - 1)
+      over := over - 2
+    let mut h := 0
+    for i in [0:limit] do
+      let b := limit - i
+      for _ in [0:count[b]!] do
+        while order[h]! ≥ elems do h := h + 1
+        len := len.set! order[h]! b
+        h := h + 1
+  let mut opt := 0
+  let mut stat := 0
+  for i in [0:top] do
+    let f := weights[i]!
+    -- what was given a code for nothing costs only its length, less one, which is nothing
+    if f != 0 then
+      let x := if i ≥ base then extra[i - base]! else 0
+      opt := opt + f * (len[i]! + x)
+      stat := stat + f * (fixed.getD i 0 + x)
+    else if freq[i]! != 0 then opt := opt + len[i]! - 1
+  return { len := len.extract 0 elems, top, opt, stat }
+
+/-- `scan_tree` and `send_tree`: the lengths below `top` as codes of the third tree, each with its extra bits. -/
+def runLens (a : Array Nat) (top : Nat) (r : Array (Nat × Nat × Nat)) : Array (Nat × Nat × Nat) := Id.run do
+  let mut r := r
+  let mut prev := 16
+  let mut next := a[0]!
+  let mut n := 0
+  let mut (most, least) := if next == 0 then (138, 3) else (7, 4)
+  for i in [0:top] do
+    let cur := next
+    next := if i + 1 < top then a[i + 1]! else 0xFFFF
+    n := n + 1
+    if n < most && cur == next then continue
+    if n < least then for _ in [0:n] do r := r.push (cur, 0, 0)
+    else if cur != 0 then
+      if cur != prev then
+        r := r.push (cur, 0, 0)
+        n := n - 1
+      r := r.push (16, n - 3, 2)
+    else if n ≤ 10 then r := r.push (17, n - 3, 3)
+    else r := r.push (18, n - 11, 7)
+    n := 0
+    prev := cur
+    (most, least) := if next == 0 then (138, 3) else if cur == next then (6, 3) else (7, 4)
+  return r
+
+/-- `_tr_stored_block`. -/
+def putStored (w : Bits) (s : ByteArray) (last : Bool) : Bits :=
+  let w := ((w.put (if last then 1 else 0) 3).align.put s.size 16).put (0xFFFF - s.size) 16
+  { w with out := w.out ++ s }
+
+/-- `compress_block`. A code is given as `bits * 16 + length`, and a symbol as `distance * 256 + (length - 3)`, or a byte. -/
+partial def putSyms (syms lit dist : Array Nat) (i : Nat) (out : ByteArray) (acc : UInt64) (n : Nat) : Bits :=
+  if n ≥ 8 then putSyms syms lit dist i (out.push acc.toUInt8) (acc >>> 8) (n - 8) else
+  if h : i < syms.size then
+    let t := syms[i]
+    if t < 256 then
+      let c := lit[t]!
+      putSyms syms lit dist (i + 1) out (acc ||| ((c >>> 4).toUInt64 <<< n.toUInt64)) (n + (c &&& 15))
+    else
+      let len := (t &&& 255) + 3
+      let d := t >>> 8
+      let l := lenSlot[len]!
+      let c := lit[257 + l]!
+      let acc := acc ||| (((c >>> 4).toUInt64 ||| ((len - lenBase[l]!).toUInt64 <<< (c &&& 15).toUInt64)) <<< n.toUInt64)
+      let n := n + (c &&& 15) + lenExtra[l]!
+      let l := distSlot d
+      let c := dist[l]!
+      let acc := acc ||| (((c >>> 4).toUInt64 ||| ((d - distBase[l]!).toUInt64 <<< (c &&& 15).toUInt64)) <<< n.toUInt64)
+      putSyms syms lit dist (i + 1) out acc (n + (c &&& 15) + distExtra[l]!)
+  else { out, acc, n }
+
+partial def countSyms (syms lf df : Array Nat) (i : Nat) : Array Nat × Array Nat :=
+  if h : i < syms.size then
+    let t := syms[i]
+    if t < 256 then countSyms syms (lf.modify t (· + 1)) df (i + 1)
+    else countSyms syms (lf.modify (257 + lenSlot[(t &&& 255) + 3]!) (· + 1)) (df.modify (distSlot (t >>> 8)) (· + 1)) (i + 1)
+  else (lf, df)
+
+def codesOf (lens : Array Nat) : Array Nat := (canon lens).zipWith (fun c l => c * 16 + l) lens
+def fixedDists : Array Nat := Array.replicate 30 5
+def fixedCodes : Array Nat × Array Nat := (codesOf fixedLens, codesOf fixedDists)
+
+/-- `_tr_flush_block`: one block with the cheapest encoding. `text`: what it says, if the window still has it. -/
+def putBlock (w : Bits) (syms : Array Nat) (size : Nat) (text : Option ByteArray) (last fixedOnly : Bool) : Bits := Id.run do
+  let (lf, df) := countSyms syms ((Array.replicate 286 0).set! 256 1) (Array.replicate 30 0) 0
+  let lt := buildTree lf lenExtra fixedLens 257 15
+  let dt := buildTree df distExtra fixedDists 0 15
+  let rl := runLens dt.len dt.top (runLens lt.len lt.top #[])
+  let bt := buildTree (rl.foldl (fun (a : Array Nat) (s, _) => a.modify s (· + 1)) (Array.replicate 19 0)) #[2, 3, 7] #[] 16 7
+  let mut nc := 19
+  while nc > 4 && bt.len[codeOrder[nc - 1]!]! == 0 do nc := nc - 1
+  let stat := (lt.stat + dt.stat + 10) / 8
+  let dyn := (lt.opt + dt.opt + bt.opt + 3 * nc + 14 + 10) / 8
+  let best := if stat ≤ dyn || fixedOnly then stat else dyn
+  if size + 4 ≤ best then if let some t := text then return putStored w t last
+  let fin := if last then 1 else 0
+  if stat == best then
+    let { out, acc, n } := w.put (2 + fin) 3
+    return (putSyms syms fixedCodes.1 fixedCodes.2 0 out acc n).put 0 7
+  let mut w := (((w.put (4 + fin) 3).put (lt.top - 257) 5).put (dt.top - 1) 5).put (nc - 4) 4
+  for i in [0:nc] do w := w.put bt.len[codeOrder[i]!]! 3
+  let cc := codesOf bt.len
+  for (s, v, b) in rl do w := (w.put (cc[s]! >>> 4) bt.len[s]!).put v b
+  let lc := codesOf lt.len
+  let { out, acc, n } := w
+  return (putSyms syms lc (codesOf dt.len) 0 out acc n).put (lc[256]! >>> 4) lt.len[256]!
 
 @[extern c inline "({ const uint8_t* p_ = lean_sarray_cptr(#1); size_t e_ = lean_sarray_size(#1) - #3, n_ = 0; if (e_ > 258) e_ = 258; \
   for (; n_ + 8 <= e_; n_ += 8) { uint64_t a_, b_; __builtin_memcpy(&a_, p_ + #2 + n_, 8); __builtin_memcpy(&b_, p_ + #3 + n_, 8); if (a_ != b_) break; } \
@@ -388,149 +515,294 @@ private opaque matchLenPrim (s : @& ByteArray) (a b : USize) : USize
 /-- How many bytes from `a` and from `b` are the same, 258 at most; `a < b ≤ s.size`. -/
 @[noinline] def matchLen (s : @& ByteArray) (a b : Nat) : Nat := (matchLenPrim s a.toUSize b.toUSize).toNat
 
-/-- The longest match for the text at `i` among the places in the chain that begins with `c`, as `len * 65536 + distance`. -/
-partial def longest (s : ByteArray) (prev : Array Nat) (window i c k best dist : Nat) : Nat :=
-  if c == 0 || k == 0 || i - (c - 1) > window then best * 65536 + dist else
-  let q := c - 1
-  if best < 3 || (i + best < s.size && s.get! (q + best) == s.get! (i + best)) then
-    let l := matchLen s q i
-    if l > best then
-      if l ≥ 258 then l * 65536 + (i - q) else longest s prev window i prev[q]! (k - 1) l (i - q)
-    else longest s prev window i prev[q]! (k - 1) best dist
-  else longest s prev window i prev[q]! (k - 1) best dist
+/-- What does not change while a text is searched. -/
+structure Search where
+  wsize : Nat
+  shift : Nat
+  hmask : Nat
+  /-- `good_length`, `max_lazy`, `nice_length`, `max_chain`. -/
+  good : Nat
+  lazy : Nat
+  nice : Nat
+  chain : Nat
+  /-- Short matches are not wanted. -/
+  filtered : Bool
+  /-- As many symbols make a block. -/
+  most : Nat
+  deriving Inhabited
 
-@[extern c inline "({ const uint8_t* p_ = lean_sarray_cptr(#1) + #2; (size_t)((p_[0] << 10 ^ p_[1] << 5 ^ p_[2]) & 32767); })"]
-private opaque hash3 (s : @& ByteArray) (i : USize) : USize
-/-- Remember the places from `i` to `stop`, which begin no token. -/
-partial def pass (s : ByteArray) (head prev : Array Nat) (i stop : Nat) : Array Nat × Array Nat :=
-  if i ≥ stop then (head, prev) else
-  let h := (hash3 s i.toUSize).toNat
-  let c := head[h]!
-  pass s (head.set! h (i + 1)) (prev.set! i c) (i + 1) stop
+/-- `longest_match`, from the place `c`: `length * 65536 + place`. The window ends with the text, so nothing is matched after it. -/
+partial def longest (win : ByteArray) (prev : Array Nat) (mask limit nice i c k best at_ : Nat) : Nat :=
+  if i + best ≥ win.size then best * 65536 + at_ else
+  let l := if win.get! (c + best) == win.get! (i + best) then matchLen win c i else 0
+  if l > best && l ≥ nice then l * 65536 + c else
+  let best' := if l > best then l else best
+  let at_ := if l > best then c else at_
+  let c := prev[c &&& mask]!
+  if c ≤ limit || k ≤ 1 then best' * 65536 + at_ else longest win prev mask limit nice i c (k - 1) best' at_
 
-/-- `pend`, `pendD`: the match found at `i - 1`; no token begins before `skip`. -/
-partial def tokens (s : ByteArray) (window chain : Nat) (lazy : Bool) (head prev toks : Array Nat) (i pend pendD skip : Nat) : Array Nat :=
-  if i ≥ s.size then if pend > 0 then toks.push (pend * 65536 + pendD) else toks else
-  if i < skip then
-    let (head, prev) := pass s head prev i (min skip (s.size - 2))
-    tokens s window chain lazy head prev toks skip pend pendD skip
+/-- The places that begin with the same three bytes: the last one in `head`, the one before in `prev`, which grows up to the size of the window. -/
+@[inline] def setPrev (prev : Array Nat) (k v : Nat) : Array Nat :=
+  if k < prev.size then prev.set! k v else if k == prev.size then prev.push v else (prev ++ Array.replicate (k - prev.size) 0).push v
+
+/-- Remember the places from `i` to `stop`. -/
+partial def insert (c : Search) (win : ByteArray) (head prev : Array Nat) (h i stop : Nat) : Array Nat × Array Nat × Nat :=
+  if i ≥ stop then (head, prev, h) else
+  let h := ((h <<< c.shift) ^^^ (win.get! (i + 2)).toNat) &&& c.hmask
+  let p := head[h]!
+  insert c win (head.set! h i) (setPrev prev (i &&& (c.wsize - 1)) p) h (i + 1) stop
+
+/-- Why a search stopped: more text is wanted, or a block is full; then, with `lit`, its last symbol is the byte before the place, which is still to be passed. -/
+structure Found where
+  head : Array Nat
+  prev : Array Nat
+  syms : Array Nat
+  h : Nat
+  i : Nat
+  /-- The match at the place before (`deflate_slow`), and if there is a place before that has no symbol. -/
+  len : Nat := 2
+  start : Nat := 0
+  avail : Bool := false
+  full : Bool := false
+  lit : Bool := false
+  deriving Inhabited
+
+/-- `deflate_fast`, as long as `need` bytes are ahead. -/
+partial def fast (c : Search) (win : ByteArray) (need : Nat) (head prev syms : Array Nat) (h i : Nat) : Found :=
+  if syms.size ≥ c.most then { head, prev, syms, h, i, full := true } else
+  let ahead := win.size - i
+  if ahead < need then { head, prev, syms, h, i } else
+  if ahead < 3 then fast c win need head prev (syms.push (win.get! i).toNat) h (i + 1) else
+  let h := ((h <<< c.shift) ^^^ (win.get! (i + 2)).toNat) &&& c.hmask
+  let p := head[h]!
+  let head := head.set! h i
+  let prev := setPrev prev (i &&& (c.wsize - 1)) p
+  let far := c.wsize - 262
+  let m := if p != 0 && i - p ≤ far then longest win prev (c.wsize - 1) (i - far) (min c.nice ahead) i p c.chain 2 0 else 0
+  let len := m >>> 16
+  if len < 3 then fast c win need head prev (syms.push (win.get! i).toNat) h (i + 1) else
+  let syms := syms.push ((i - (m &&& 65535)) * 256 + (len - 3))
+  let j := i + len
+  if len ≤ c.lazy && ahead - len ≥ 3 then
+    let (head, prev, h) := insert c win head prev h (i + 1) j
+    fast c win need head prev syms h j
   else
-    -- one function and not two that call each other: that is no loop for the compiler, and took the stack of a thread
-    let (head, prev, m) := if i + 2 < s.size then
-        let h := (hash3 s i.toUSize).toNat
-        let c := head[h]!
-        let m := if chain > 0 then longest s prev window i c chain 0 0 else 0
-        (head.set! h (i + 1), prev.set! i c, m)
-      else (head, prev, 0)
-    let best := m >>> 16
-    let dist := m &&& 65535
-    let best := if best < 3 || (best == 3 && dist > 4096) then 0 else best
-    if pend > 0 then
-      if best > pend then tokens s window chain lazy head prev (toks.push (s.get! (i - 1)).toNat) (i + 1) best dist skip
-      else tokens s window chain lazy head prev (toks.push (pend * 65536 + pendD)) (i + 1) 0 pendD (i - 1 + pend)
-    else if best > 0 then
-      if lazy && best < 32 then tokens s window chain lazy head prev toks (i + 1) best dist skip
-      else tokens s window chain lazy head prev (toks.push (best * 65536 + dist)) (i + 1) pend pendD (i + best)
-    else tokens s window chain lazy head prev (toks.push (s.get! i).toNat) (i + 1) pend pendD skip
+    let at_ (k : Nat) : Nat := if k < win.size then (win.get! k).toNat else 0
+    fast c win need head prev syms (((at_ j <<< c.shift) ^^^ at_ (j + 1)) &&& c.hmask) j
 
-/-- Tokens (`len * 65536 + distance`, or a byte) for the text from `start`. -/
-def lz77 (s : ByteArray) (start window chain : Nat) (lazy : Bool) : Array Nat :=
-  tokens s window chain lazy (Array.replicate 32768 0) (Array.replicate s.size 0) (Array.mkEmpty (s.size - start)) (start - min start window) 0 0 start
+/-- `deflate_slow`: a match is taken if there is none better at the next place. -/
+partial def slow (c : Search) (win : ByteArray) (need : Nat) (head prev syms : Array Nat) (h i len start : Nat) (avail : Bool) : Found :=
+  let ahead := win.size - i
+  if ahead < need then { head, prev, syms, h, i, len, start, avail } else
+  let h := if ahead ≥ 3 then ((h <<< c.shift) ^^^ (win.get! (i + 2)).toNat) &&& c.hmask else h
+  let p := if ahead ≥ 3 then head[h]! else 0
+  let head := if ahead ≥ 3 then head.set! h i else head
+  let prev := if ahead ≥ 3 then setPrev prev (i &&& (c.wsize - 1)) p else prev
+  let far := c.wsize - 262
+  let m := if p != 0 && len < c.lazy && i - p ≤ far then
+      longest win prev (c.wsize - 1) (i - far) (min c.nice ahead) i p (if len ≥ c.good then c.chain / 4 else c.chain) len start
+    else 2 * 65536 + start
+  let new := min (m >>> 16) ahead
+  let place := m &&& 65535
+  let new := if new ≤ 5 && (c.filtered || (new == 3 && i - place > 4096)) then 2 else new
+  if len ≥ 3 && new ≤ len then
+    let syms := syms.push ((i - 1 - start) * 256 + (len - 3))
+    let j := i + len - 1
+    let (head, prev, h) := insert c win head prev h (i + 1) (min j (win.size - 2))
+    if syms.size ≥ c.most then { head, prev, syms, h, i := j, start := place, full := true }
+    else slow c win need head prev syms h j 2 place false
+  else if avail then
+    let syms := syms.push (win.get! (i - 1)).toNat
+    if syms.size ≥ c.most then { head, prev, syms, h, i, len := new, start := place, avail, full := true, lit := true }
+    else slow c win need head prev syms h (i + 1) new place true
+  else slow c win need head prev syms h (i + 1) new place true
 
-def runLens (a : Array Nat) : Array (Nat × Nat × Nat) := Id.run do
-  let mut r := #[]
-  let mut i := 0
-  while i < a.size do
-    let v := a[i]!
-    let mut n := 1
-    while i + n < a.size && a[i + n]! == v do n := n + 1
-    i := i + n
-    if v == 0 then
-      while n ≥ 11 do
-        let k := min n 138
-        r := r.push (18, k - 11, 7)
-        n := n - k
-      if n ≥ 3 then
-        r := r.push (17, n - 3, 3)
-        n := 0
-    else
-      r := r.push (v, 0, 0)
-      n := n - 1
-      while n ≥ 3 do
-        let k := min n 6
-        r := r.push (16, k - 3, 2)
-        n := n - k
-    for _ in [0:n] do r := r.push (v, 0, 0)
-  return r
+/-- `deflate_rle`: only matches of the byte before. -/
+partial def runs (win : ByteArray) (most need : Nat) (syms : Array Nat) (i : Nat) : Array Nat × Nat :=
+  let ahead := win.size - i
+  if syms.size ≥ most || ahead < need then (syms, i) else
+  let n := if ahead ≥ 3 && i > 0 then matchLen win (i - 1) i else 0
+  if n ≥ 3 then runs win most need (syms.push (256 + (n - 3))) (i + n) else runs win most need (syms.push (win.get! i).toNat) (i + 1)
 
-def putStored (w : Bits) (s : ByteArray) (last : Bool) : Bits := Id.run do
-  let mut w := w
-  let mut i := 0
-  repeat do
-    let k := min 65535 (s.size - i)
-    let fin := i + k ≥ s.size
-    w := ((w.put (if last && fin then 1 else 0) 3).align.put k 16).put (0xFFFF - k) 16
-    w := { w with out := w.out ++ s.extract i (i + k) }
-    i := i + k
-    if fin then break
-  return w
+/-- `deflate_huff`: no matches. -/
+partial def bytesOnly (win : ByteArray) (most : Nat) (syms : Array Nat) (i : Nat) : Array Nat × Nat :=
+  if syms.size ≥ most || i ≥ win.size then (syms, i) else bytesOnly win most (syms.push (win.get! i).toNat) (i + 1)
 
-/-- One block with the cheapest encoding. -/
-def putBlock (w : Bits) (toks : Array Nat) (text : ByteArray) (last fixedOnly : Bool) : Bits := Id.run do
-  let mut lf := Array.replicate 286 0
-  let mut df := Array.replicate 30 0
-  let mut extra := 0
-  for t in toks do
-    if t < 256 then lf := lf.modify t (· + 1)
-    else
-      let l := lenSlot[t / 65536]!
-      let d := slot distBase (t % 65536)
-      lf := lf.modify (257 + l) (· + 1)
-      df := df.modify d (· + 1)
-      extra := extra + lenExtra[l]! + distExtra[d]!
-  lf := lf.set! 256 1
-  let cost (f l : Array Nat) := (Array.range f.size).foldl (fun a i => a + f[i]! * l[i]!) 0
-  let ll := huffLens lf 15
-  let dl := huffLens df 15
-  let trim (a : Array Nat) (lo : Nat) : Array Nat := Id.run do
-    let mut n := a.size
-    while n > lo && a[n - 1]! == 0 do n := n - 1
-    return a.extract 0 n
-  let llT := trim ll 257
-  let dlT := trim dl 1
-  let rl := runLens (llT ++ dlT)
-  let cf := rl.foldl (fun (a : Array Nat) (s, _) => a.modify s (· + 1)) (Array.replicate 19 0)
-  let cl0 := huffLens cf 7
-  -- a code of one symbol is not complete, so another symbol is given a code
-  let cl := if (cl0.filter (· != 0)).size == 1 then cl0.set! (if cl0[0]! == 0 then 0 else 1) 1 else cl0
-  let cc := canon cl
-  let mut nc := 19
-  while nc > 4 && cl[codeOrder[nc - 1]!]! == 0 do nc := nc - 1
-  let dyn := 3 + 14 + 3 * nc + rl.foldl (fun a (s, _, b) => a + cl[s]! + b) 0 + cost lf ll + cost df dl + extra
-  let fixL := fixedLens
-  let fix := 3 + cost lf fixL + 5 * df.foldl (· + ·) 0 + extra
-  if text.size * 8 + 40 * (text.size / 65535 + 1) < min dyn fix && !fixedOnly then return putStored w text last
-  let mut w := w
-  let mut lens := (fixL, Array.replicate 30 5)
-  if fix ≤ dyn || fixedOnly then w := w.put (2 + (if last then 1 else 0)) 3
+/-- Compression state (`deflate_state` and `z_stream`). The window ends with the text that was read: `lookahead` is `win.size - i`. -/
+structure Def where
+  wrap : Wrap
+  wbits : Nat
+  level : Nat
+  strategy : Nat := 0
+  mem : Nat := 8
+  /-- The system, in the header of gzip. -/
+  os : Nat := 3
+  win : ByteArray := ByteArray.empty
+  head : Array Nat := #[]
+  prev : Array Nat := #[]
+  syms : Array Nat := #[]
+  h : Nat := 0
+  /-- `strstart`, and `block_start`, which is out of the window when it is negative. -/
+  i : Nat := 0
+  block : Int := 0
+  /-- As many places before `i` are not yet in `head`. -/
+  late : Nat := 0
+  len : Nat := 2
+  start : Nat := 0
+  avail : Bool := false
+  bits : Bits := {}
+  /-- Input, and how much of it was read. -/
+  src : ByteArray := ByteArray.empty
+  read : Nat := 0
+  out : ByteArray := ByteArray.empty
+  /-- Room for output, and how many blocks of it the caller gave: what is written depends on it, a little. -/
+  room : Nat := 0
+  blocks : Nat := 0
+  lastFlush : Int := -2
+  check : UInt32 := 1
+  total : Nat := 0
+  started : Bool := false
+  dict : Option UInt32 := none
+  /-- `FINISH_STATE`; then, with the bytes after the last block, the end. -/
+  closed : Bool := false
+  finished : Bool := false
+  deriving Inhabited
+
+def Def.wsize (d : Def) : Nat := 1 <<< d.wbits
+def Def.search (d : Def) : Search :=
+  let (good, lazy, nice, chain) := #[(0, 0, 0, 0), (4, 4, 8, 4), (4, 5, 16, 8), (4, 6, 32, 32), (4, 4, 16, 16), (8, 16, 32, 32), (8, 16, 128, 128),
+    (8, 32, 128, 256), (32, 128, 258, 1024), (32, 258, 258, 4096)][d.level]!
+  { wsize := d.wsize, shift := (d.mem + 9) / 3, hmask := (1 <<< (d.mem + 7)) - 1, good, lazy, nice, chain, filtered := d.strategy == 1, most := (1 <<< (d.mem + 6)) - 1 }
+def Def.waiting (d : Def) : Nat := d.src.size - d.read
+def Def.noPlaces (d : Def) : Def := { d with head := Array.replicate (1 <<< (d.mem + 7)) 0, prev := #[] }
+
+/-- `flush_pending`. -/
+def Def.pour (d : Def) : Def :=
+  let { out := p, acc, n } := d.bits
+  let d := { d with bits := {} }
+  if p.size ≤ d.room then
+    let k := p.size
+    let out := d.out
+    let d := { d with out := ByteArray.empty }
+    { d with out := out ++ p, room := d.room - k, bits := { acc, n } }
+  else { d with out := d.out ++ p.extract 0 d.room, room := 0, bits := { out := p.extract d.room p.size, acc, n } }
+
+/-- `fill_window`. -/
+partial def Def.fill (d : Def) : Def :=
+  let w := d.wsize
+  let more := 2 * w - d.win.size
+  let (d, more) := if d.i < 2 * w - 262 then (d, more) else
+    let slide (a : Array Nat) : Array Nat := a.map fun m => if m ≥ w then m - w else 0
+    let { win, head, prev, .. } := d
+    let d := { d with win := ByteArray.empty, head := #[], prev := #[] }
+    ({ d with win := win.extract w win.size, head := slide head, prev := slide prev, start := d.start - w, i := d.i - w, block := d.block - w, late := min d.late (d.i - w) }, more + w)
+  if d.waiting == 0 then d else
+  let k := min more d.waiting
+  let win := d.win
+  let d := { d with win := ByteArray.empty }
+  let d := { d with win := win ++ d.src.extract d.read (d.read + k), read := d.read + k }
+  let d := if d.win.size - d.i + d.late < 3 then d else
+    let c := d.search
+    let s := d.i - d.late
+    let h := (((d.win.get! s).toNat <<< c.shift) ^^^ (d.win.get! (s + 1)).toNat) &&& c.hmask
+    let stop := min d.i (d.win.size - 2)
+    let { head, prev, .. } := d
+    let d := { d with head := #[], prev := #[] }
+    let (head, prev, h) := insert c d.win head prev h s stop
+    { d with head, prev, h, late := d.i - stop }
+  if d.win.size - d.i < 262 && d.waiting > 0 then d.fill else d
+
+/-- `FLUSH_BLOCK_ONLY`. -/
+def Def.flushBlock (d : Def) (last : Bool) : Def :=
+  let text := if d.block ≥ 0 then some (d.win.extract d.block.toNat d.i) else none
+  let { bits, syms, .. } := d
+  let d := { d with bits := {}, syms := #[] }
+  Def.pour { d with bits := putBlock bits syms (d.i - d.block).toNat text last (d.strategy == 4), block := d.i }
+
+inductive State | needMore | blockDone | finishStarted | finishDone
+  deriving BEq, Inhabited
+
+/-- `deflate_fast`, `deflate_slow`, `deflate_rle` and `deflate_huff` around their searches. -/
+partial def Def.compress (d : Def) (flush : Nat) : Def × State :=
+  let ahead := d.win.size - d.i
+  let few := if d.strategy == 2 then 1 else if d.strategy == 3 then 259 else 262
+  let d := if ahead < few then d.fill else d
+  let ahead := d.win.size - d.i
+  if ahead < few && flush == 0 then (d, .needMore) else
+  if ahead == 0 then
+    let d := if d.avail then { d with syms := d.syms.push (d.win.get! (d.i - 1)).toNat, avail := false } else d
+    let d := { d with late := if d.strategy == 2 || d.strategy == 3 then 0 else min d.i 2 }
+    if flush == 4 then
+      let d := d.flushBlock true
+      (d, if d.room == 0 then .finishStarted else .finishDone)
+    else if d.syms.size > 0 then
+      let d := d.flushBlock false
+      (d, if d.room == 0 then .needMore else .blockDone)
+    else (d, .blockDone)
   else
-    w := (((w.put (4 + (if last then 1 else 0)) 3).put (llT.size - 257) 5).put (dlT.size - 1) 5).put (nc - 4) 4
-    for i in [0:nc] do w := w.put cl[codeOrder[i]!]! 3
-    for (s, v, b) in rl do w := (w.put cc[s]! cl[s]!).put v b
-    lens := (ll, dl)
-  let lc := canon lens.1
-  let dc := canon lens.2
-  for t in toks do
-    if t < 256 then w := w.put lc[t]! lens.1[t]!
-    else
-      let l := lenSlot[t / 65536]!
-      let d := slot distBase (t % 65536)
-      w := (w.put lc[257 + l]! lens.1[257 + l]!).put (t / 65536 - lenBase[l]!) lenExtra[l]!
-      w := (w.put dc[d]! lens.2[d]!).put (t % 65536 - distBase[d]!) distExtra[d]!
-  return w.put lc[256]! lens.1[256]!
+    let c := d.search
+    -- at the end of the text too, the window slides as soon as it can
+    let need := if ahead ≥ few then few else if d.i + ahead < 2 * d.wsize - 262 then 1 else ahead
+    let { head, prev, syms, .. } := d
+    let d := { d with head := #[], prev := #[], syms := #[] }
+    let r : Found := if d.strategy == 2 then let (syms, i) := bytesOnly d.win c.most syms d.i; { head, prev, syms, h := d.h, i, full := syms.size ≥ c.most }
+      else if d.strategy == 3 then let (syms, i) := runs d.win c.most need syms d.i; { head, prev, syms, h := d.h, i, full := syms.size ≥ c.most }
+      else if d.level < 4 then fast c d.win need head prev syms d.h d.i
+      else slow c d.win need head prev syms d.h d.i d.len d.start d.avail
+    let d := { d with head := r.head, prev := r.prev, syms := r.syms, h := r.h, i := r.i, len := r.len, start := r.start, avail := r.avail }
+    if !r.full then d.compress flush else
+    let d := d.flushBlock false
+    let d := if r.lit then { d with i := d.i + 1 } else d
+    if d.room == 0 then (d, .needMore) else d.compress flush
 
-/-- Take the finished bytes. -/
-def Def.take (d : Def) : ByteArray × Def := (d.bits.out, { d with bits := { d.bits with out := ByteArray.empty } })
+/-- `deflate_stored`. -/
+def Def.store (d : Def) (flush : Nat) : Def × State := Id.run do
+  let mut d := d
+  let w := d.wsize
+  let pend := 1 <<< (d.mem + 8)
+  let least := min (pend - 5) w
+  let before := d.read
+  let mut last := false
+  repeat
+    let headSize := (d.bits.n + 42) / 8
+    if d.room < headSize then break
+    let left := d.i - d.block.toNat
+    let all := left + d.waiting
+    let len := min (min 65535 all) (d.room - headSize)
+    if len < least && ((len == 0 && flush != 4) || flush == 0 || len != all) then break
+    last := flush == 4 && len == all
+    let bits := d.bits
+    d := { d with bits := {} }
+    let bits := ((bits.put (if last then 1 else 0) 3).align.put len 16).put (0xFFFF - len) 16
+    d := Def.pour { d with bits }
+    let k := min left len
+    let out := d.out
+    d := { d with out := ByteArray.empty }
+    d := { d with out := (out ++ d.win.extract d.block.toNat (d.block.toNat + k)) ++ d.src.extract d.read (d.read + (len - k)),
+                  block := d.block + k, read := d.read + (len - k), room := d.room - len }
+    if last then break
+  let used := d.read - before
+  if used > 0 then
+    if used ≥ w then d := { d with win := d.src.extract (d.read - w) d.read, i := w }
+    else
+      let win := if 2 * w - d.i ≤ used then d.win.extract w d.win.size else d.win
+      d := { d with win := win ++ d.src.extract before d.read, i := win.size + used }
+    d := { d with block := d.i }
+  if last then return (d, .finishDone)
+  if flush != 0 && flush != 4 && d.waiting == 0 && d.block == d.i then return (d, .blockDone)
+  let mut have_ := 2 * w - d.i
+  if d.waiting > have_ && d.block ≥ w then
+    d := { d with win := d.win.extract w d.win.size, i := d.i - w, block := d.block - w }
+    have_ := have_ + w
+  let k := min have_ d.waiting
+  d := { d with win := d.win ++ d.src.extract d.read (d.read + k), read := d.read + k, i := d.i + k }
+  let most := min (pend - (d.bits.n + 42) / 8) 65535
+  let left := d.i - d.block.toNat
+  if left ≥ min most w || ((left > 0 || flush == 4) && flush != 0 && d.waiting == 0 && left ≤ most) then
+    let len := min left most
+    last := flush == 4 && d.waiting == 0 && len == left
+    d := Def.pour { d with bits := putStored d.bits (d.win.extract d.block.toNat (d.block.toNat + len)) last, block := d.block + len }
+  return (d, if last then .finishStarted else .needMore)
 
 def beBytes (v : UInt32) : ByteArray := ⟨#[(v >>> 24).toUInt8, (v >>> 16).toUInt8, (v >>> 8).toUInt8, v.toUInt8]⟩
 def leBytes (v : UInt32) : ByteArray := ⟨#[v.toUInt8, (v >>> 8).toUInt8, (v >>> 16).toUInt8, (v >>> 24).toUInt8]⟩
@@ -545,55 +817,80 @@ def Def.header (d : Def) : Def := Id.run do
     let a := (8 + (d.wbits - 8) * 16) * 256 + lv * 64 + (if d.dict.isSome then 32 else 0)
     let a := a + (31 - a % 31)
     return raw (⟨#[(a / 256).toUInt8, (a % 256).toUInt8]⟩ ++ (match d.dict with | some i => beBytes i | none => ByteArray.empty))
-  | .gzip => return raw ⟨#[0x1F, 0x8B, 8, 0, 0, 0, 0, 0, if d.level == 9 then 2 else if d.level == 1 then 4 else 0, 3]⟩
+  | .gzip => return raw ⟨#[0x1F, 0x8B, 8, 0, 0, 0, 0, 0, if d.level == 9 then 2 else if d.strategy ≥ 2 || d.level < 2 then 4 else 0, d.os.toUInt8]⟩
   | _ => return d
 
-/-- Write the text waiting in the buffer. -/
-def Def.emit (d : Def) (last : Bool) : Def := Id.run do
-  let mut d := d.header
-  if d.done < d.buf.size || last then
-    let text := d.buf.extract d.done d.buf.size
-    let w := d.bits
-    d := { d with bits := {} }
-    if d.level == 0 then d := { d with bits := putStored w text last }
-    else
-      let chain := if d.strategy == 2 then 0 else #[0, 4, 5, 8, 16, 32, 128, 256, 1024, 4096].getD d.level 128
-      let window := if d.strategy == 3 then 1 else (1 <<< d.wbits) - 262
-      let toks := lz77 d.buf d.done window chain (d.level ≥ 4)
-      d := { d with bits := putBlock w toks text last (d.strategy == 4) }
-    let keep := min d.buf.size 32768
-    d := { d with buf := d.buf.extract (d.buf.size - keep) d.buf.size, done := keep }
-  return d
+/-- `deflate`, with the flush modes of zlib: 0 none, 1 partial, 2 sync, 3 full, 4 finish, 5 block. -/
+def Def.deflate (d : Def) (flush : Nat) : Def := Id.run do
+  let rank (f : Int) : Int := f * 2 - (if f > 4 then 9 else 0)
+  let old := d.lastFlush
+  let mut d := { d with lastFlush := flush }
+  if d.bits.out.size > 0 then
+    d := d.pour
+    if d.room == 0 then return { d with lastFlush := -1 }
+  else if d.waiting == 0 && rank flush ≤ rank old && flush != 4 then return d
+  if !d.started then
+    d := d.header.pour
+    if d.bits.out.size > 0 then return { d with lastFlush := -1 }
+  if d.waiting > 0 || d.i < d.win.size || (flush != 0 && !d.closed) then
+    let (e, st) := if d.level == 0 then d.store flush else d.compress flush
+    d := e
+    if st == .finishStarted || st == .finishDone then d := { d with closed := true }
+    if st == .needMore || st == .finishStarted then return if d.room == 0 then { d with lastFlush := -1 } else d
+    if st == .blockDone then
+      let bits := d.bits
+      d := { d with bits := {} }
+      if flush == 1 then d := { d with bits := (bits.put 2 3).put 0 7 }
+      else if flush == 5 then d := { d with bits }
+      else
+        d := { d with bits := putStored bits ByteArray.empty false }
+        if flush == 3 then
+          if d.level > 0 then d := d.noPlaces
+          if d.i == d.win.size then d := { d with win := ByteArray.empty, i := 0, block := 0, late := 0 }
+      d := d.pour
+      if d.room == 0 then return { d with lastFlush := -1 }
+  if flush != 4 || d.finished then return d
+  let tail := match d.wrap with
+    | .zlib => beBytes d.check
+    | .gzip => leBytes d.check ++ leBytes d.total.toUInt32
+    | _ => ByteArray.empty
+  return Def.pour { d with bits := { d.bits.align with out := d.bits.align.out ++ tail }, finished := true }
 
-def Def.add (d : Def) (b : ByteArray) : Def := Id.run do
-  let mut d := { d.header with total := d.total + b.size, check := match d.wrap with | .zlib => adler32 b d.check | .gzip => crc32 b d.check | _ => d.check }
-  let mut i := 0
-  while i < b.size do
-    let k := min (b.size - i) (65536 - min 65535 (d.buf.size - d.done))
-    -- asked of the new buffer, its size would be that of a second copy, made for it
-    let full := d.buf.size + k - d.done ≥ 65536
-    d := { d with buf := d.buf ++ b.extract i (i + k) }
-    i := i + k
-    if full then d := d.emit false
-  return d
+/-- What `zlibmodule.c` does around `deflate`: a new buffer, of the sizes of `pycore_blocks_output_buffer.h`, as long as the last one was filled. -/
+partial def Def.run (d : Def) (flush : Nat) : Def :=
+  let d := if d.room > 0 then d else
+    let k := #[32, 64, 256, 1024, 4096, 8192, 16384, 16384, 32768, 32768, 32768, 32768, 65536, 65536, 131072, 131072].getD d.blocks 262144
+    { d with room := k * 1024, blocks := d.blocks + 1 }
+  let d := d.deflate flush
+  if d.room == 0 then d.run flush else d
 
-/-- Flush modes of zlib: 1 partial, 2 sync, 3 full, 4 finish, 5 block. -/
-def Def.flush (d : Def) (mode : Nat) : Def := Id.run do
-  if mode == 0 then return d
-  if mode == 4 then
-    if d.finished then return d
-    let d := d.emit true
-    let b := d.bits.align
-    let tail := match d.wrap with
-      | .zlib => beBytes d.check
-      | .gzip => leBytes d.check ++ leBytes d.total.toUInt32
-      | _ => ByteArray.empty
-    return { d with bits := { b with out := b.out ++ tail }, finished := true }
-  let d := d.emit false
-  if mode == 5 then return d
-  if mode == 1 then return { d with bits := (d.bits.put 2 3).put 0 7 }
-  let d := { d with bits := putStored d.bits ByteArray.empty false }
-  if mode == 3 then return { d with buf := ByteArray.empty, done := 0 }
-  return d
+def Def.give (d : Def) (b : ByteArray) : Def :=
+  { d with src := b, read := 0, total := d.total + b.size, check := match d.wrap with | .zlib => adler32 b d.check | .gzip => crc32 b d.check | _ => d.check }
+
+/-- Take the output; the next call begins with a buffer of its own. -/
+def Def.take (d : Def) : ByteArray × Def :=
+  let out := d.out
+  (out, { d with out := ByteArray.empty, room := 0, blocks := 0, src := ByteArray.empty, read := 0 })
+
+def Def.add (d : Def) (b : ByteArray) : Def := (d.give b).run 0
+def Def.flush (d : Def) (mode : Nat) : Def := if mode == 0 || d.finished then d else d.run mode
+/-- `zlib.compress`: all the text at once, with the order to finish. -/
+def Def.whole (d : Def) (b : ByteArray) : ByteArray := ((d.give b).run 4).out
+
+/-- `deflateInit2`, and `deflateSetDictionary` if there is a dictionary. -/
+def Def.new (wrap : Wrap) (wbits level strategy mem os : Nat) (zdict : ByteArray) : Def :=
+  let d : Def := { wrap, wbits := max wbits 9, level, strategy, mem, os, check := if wrap == .gzip then 0 else 1 }
+  let d := if level == 0 then d else d.noPlaces
+  if zdict.isEmpty then d else
+  let win := zdict.extract (zdict.size - min zdict.size d.wsize) zdict.size
+  let id := if wrap == .zlib then some (adler32 zdict 1) else none
+  let n := win.size
+  if level == 0 then { d with win, i := n, block := n, dict := id } else
+  let c := d.search
+  let { head, prev, .. } := d
+  let d := { d with head := #[], prev := #[] }
+  let at_ (k : Nat) : Nat := if k < n then (win.get! k).toNat else 0
+  let (head, prev, h) := insert c win head prev (((at_ 0 <<< c.shift) ^^^ at_ 1) &&& c.hmask) 0 (n - 2)
+  { d with win, head, prev, h, i := n, block := n, late := min n 2, dict := id }
 
 end LeanPython.VM.Zlib
