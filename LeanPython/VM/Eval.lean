@@ -120,13 +120,15 @@ def framePos (fr : Frame) : BaseIO Nat := do
 partial def setContext (e ctx : Value) : BaseIO Unit := do
   if ctx matches .none then return
   if (← e.is ctx) then return
-  -- avoid cycles
-  let rec cut (v : Value) (fuel : Nat) : BaseIO Unit := do
-    if let .exc r := v.prim then
-      let c := (← rdExc r).context
-      if c matches .none || fuel == 0 then return
-      if (← c.is e) then modExc r ({ · with context := .none }) else cut c (fuel - 1)
-  cut ctx 10000
+  -- avoid new cycles, and do not hang on old ones: to the end of the chain, however long, with Floyd's second walker as in `_PyErr_SetObject`
+  let context (v : Value) : BaseIO Value := do if let .exc r := v.prim then return (← rdExc r).context else return .none
+  let rec cut (o slow : Value) (step : Bool) : BaseIO Unit := do
+    let c ← context o
+    if c matches .none then return
+    if ← c.is e then if let .exc r := o.prim then return ← modExc r ({ · with context := .none })
+    if ← c.is slow then return
+    cut c (← if step then context slow else pure slow) (!step)
+  cut ctx ctx false
   if let .exc r := e.prim then modExc r ({ · with context := ctx })
 
 /-- Local variables of a frame, as `locals()` returns them. -/

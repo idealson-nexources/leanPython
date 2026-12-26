@@ -1,0 +1,21 @@
+a b c a [['a', 'c', 'b'], ['b'], ['c', 'b']]
+a b c b [['a'], ['b', 'c'], ['c']]
+abcdbda [['a', 'd', 'b'], ['b'], ['c'], ['d', 'b']]
+a a ['a']
+ctx replaced ['a', 'b'] ['d']
+raised before ['a', 'b'] ['b']
+raised twice ['a', 'c'] ['b'] ['c']
+old cycle [['a', 'b', 'c', 'b', 'CYCLE'], ['b', 'c', 'b', 'CYCLE'], ['c', 'b', 'c', 'CYCLE'], ['d', 'a', 'b', 'c', 'b', 'CYCLE']]
+old cycle raised [['a', 'd'], ['b', 'a', 'd'], ['d']]
+finally ['b'] ['a', 'b']
+throw ['a', 'c'] ['b'] ['c']
+throw a ['a', 'c'] ['c']
+with ['a', 'b'] ['b']
+from ['a', 'b'] ['b'] b a
+through C ['a', 'b'] ['b']
+generator ['a', 'b'] ['b']
+9000 True 9000 8999
+9999 True 9999 9998
+10001 True 10001 10000
+10002 True 10002 10001
+30000 True 30000 29999
