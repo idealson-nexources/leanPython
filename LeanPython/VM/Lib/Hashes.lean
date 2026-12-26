@@ -152,16 +152,28 @@ initialize xofT : Value ← mkCls "_hashlib" "HASHXOF" hashT
 initialize hmacT : Value ← mkCls "_hashlib" "HMAC"
 initialize unsupT : Value ← mkExcClass "UnsupportedDigestmodError" "_hashlib" (excT "ValueError")
 
-/-- Name used by OpenSSL → name used here. -/
+/-- Those that CPython has from OpenSSL alone. -/
+def sslOnly : List String := ["md5-sha1", "ripemd160", "sha512_224", "sha512_256", "sm3"]
+/-- The names that CPython lists. -/
+def sslNames : List String := algs.map (·.1) ++ ["blake2b", "blake2s"] ++ sslOnly
+/-- Name used by CPython or by OpenSSL 3, in capital letters or not → name used here. -/
 def algOf (n : String) : Option String :=
-  let n := n.toLower
-  let m := n.replace "-" "_"
-  let ns := algs.map (·.1) ++ ["blake2b", "blake2s"]
-  if ns.contains n then some n else if ns.contains m then some m else
-  match n with
-  | "sha2-224" => some "sha224" | "sha2-256" => some "sha256" | "sha2-384" => some "sha384" | "sha2-512" => some "sha512"
-  | "blake2b512" | "blake2b-512" => some "blake2b" | "blake2s256" | "blake2s-256" => some "blake2s"
-  | "sha-1" => some "sha1" | "sha-224" => some "sha224" | "sha-256" => some "sha256" | "sha-384" => some "sha384" | "sha-512" => some "sha512"
+  if sslNames.contains n then some n else
+  match n.toLower with
+  | "md5" | "ssl3-md5" | "1.2.840.113549.2.5" => some "md5"
+  | "sha1" | "sha-1" | "ssl3-sha1" | "1.3.14.3.2.26" => some "sha1"
+  | "sha224" | "sha-224" | "sha2-224" | "2.16.840.1.101.3.4.2.4" => some "sha224"
+  | "sha256" | "sha-256" | "sha2-256" | "2.16.840.1.101.3.4.2.1" => some "sha256"
+  | "sha384" | "sha-384" | "sha2-384" | "2.16.840.1.101.3.4.2.2" => some "sha384"
+  | "sha512" | "sha-512" | "sha2-512" | "2.16.840.1.101.3.4.2.3" => some "sha512"
+  | "sha512-224" | "sha-512/224" | "sha2-512/224" | "2.16.840.1.101.3.4.2.5" => some "sha512_224"
+  | "sha512-256" | "sha-512/256" | "sha2-512/256" | "2.16.840.1.101.3.4.2.6" => some "sha512_256"
+  | "sha3-224" | "2.16.840.1.101.3.4.2.7" => some "sha3_224" | "sha3-256" | "2.16.840.1.101.3.4.2.8" => some "sha3_256"
+  | "sha3-384" | "2.16.840.1.101.3.4.2.9" => some "sha3_384" | "sha3-512" | "2.16.840.1.101.3.4.2.10" => some "sha3_512"
+  | "shake-128" | "shake128" | "2.16.840.1.101.3.4.2.11" => some "shake_128" | "shake-256" | "shake256" | "2.16.840.1.101.3.4.2.12" => some "shake_256"
+  | "blake2b512" | "blake2b-512" | "1.3.6.1.4.1.1722.12.2.1.16" => some "blake2b" | "blake2s256" | "blake2s-256" | "1.3.6.1.4.1.1722.12.2.2.8" => some "blake2s"
+  | "md5-sha1" => some "md5-sha1" | "sm3" | "1.2.156.10197.1.401" => some "sm3"
+  | "ripemd160" | "ripemd-160" | "ripemd" | "rmd160" | "1.3.36.3.2.1" => some "ripemd160"
   | _ => none
 
 structure Mac where
@@ -221,7 +233,7 @@ def cryptoName (n : String) : String :=
   | some "blake2b" => "blake2b512"
   | some "blake2s" => "blake2s256"
   | some a => a.replace "_" "-"
-  | none => if n == "sha512_224" || n == "sha512_256" then n.replace "_" "-" else n
+  | none => n
 
 /-- `pbkdf2_hmac` once its arguments are read. -/
 def pbkdf2 (name : String) (pw salt : ByteArray) (it : Int) (dklen : Value) : M Value := do
@@ -302,11 +314,10 @@ initialize do
   regGet hmacT "block_size" fun v => return .int ((← (← mc v).get).mac.outer.block)
   regGet hmacT "name" fun v => return .str ("hmac-" ++ (← (← mc v).get).alg)
   reg hmacT "__repr__" fun a _ => return .str s!"<{(← (← mc a[0]!).get).alg} HMAC object @ {addrText a[0]!}>"
-  let names := algs.map (·.1) ++ ["blake2b", "blake2s"]
   let ctors ← (algs.map (·.1)).mapM fun alg => fnS "_hashlib" ("openssl_" ++ alg) "string=b'', *, usedforsecurity=True" fun a => mk alg a[0]!
   defMod "_hashlib" do return ctors ++ [("HASH", hashT), ("HASHXOF", xofT), ("HMAC", hmacT), ("UnsupportedDigestmodError", unsupT), ("_GIL_MINSIZE", .int 2048),
     ("openssl_md_meth_names", ← (do
-      match ← (call fsetT #[.tuple (names.toArray.map .str)]).toBaseIO with | .ok v => return v | .error _ => return .tuple #[])),
+      match ← (call fsetT #[.tuple (sslNames.toArray.map .str)]).toBaseIO with | .ok v => return v | .error _ => return .tuple #[])),
     ← fnS "_hashlib" "new" "name, string=b'', *, usedforsecurity=True" fun a => do
       let .str n := a[0]!.prim | typeError "name must be a string"
       let some alg := algOf n | valueError s!"unsupported hash type {n}"

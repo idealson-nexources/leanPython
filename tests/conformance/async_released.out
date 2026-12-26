@@ -1,0 +1,65 @@
+== brk
+freed g
+end
+== full
+freed g
+end
+== els
+freed g
+else
+end
+== exc
+freed g
+handler
+end
+== ret
+ret value
+freed g
+== cont
+freed 0
+next
+freed 1
+next
+end
+== wit
+in
+freed g
+end
+== wit2
+in
+freed a
+mid
+freed b
+end
+== witexc
+freed eat
+end
+== witexc2
+freed no
+handler
+end
+== comp
+freed g
+a
+freed s
+b
+freed d
+c
+freed in
+[1, 0] end
+== genx
+made
+freed gx
+done
+end
+== nested
+freed i
+inner
+freed i
+inner
+freed o
+end
+== retw
+r
+freed w
+True ex

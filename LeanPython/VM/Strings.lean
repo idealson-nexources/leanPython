@@ -339,7 +339,7 @@ def initStr : BaseIO Unit := do
   regSStatic strT "maketrans" "x, y=, z=, /" fun a => do
     let mut d := Dict.empty
     if a[1]! matches .unbound then
-      let .dict r := a[0]!.prim | typeError "if you give only one argument to maketrans it must be a dict"
+      let .dict r := a[0]! | typeError "if you give only one argument to maketrans it must be a dict"
       for (k, v) in (← rdDict r).items do
         let k ← match k.prim with
           | .str s => match s.toList with

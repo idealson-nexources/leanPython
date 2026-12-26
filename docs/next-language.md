@@ -24,7 +24,7 @@ CPython: finalized {'a': 1} / end
 here:    end / finalized {'a': 1}
 ```
 
-An instance and its `__dict__` are one cell. `o.__dict__` gives the attributes a cell of their own when the instance already has a weak reference (`dictApart`, `Objects.lean`; `takeBack`, `Obj.lean`; `tests/conformance/weakref_vars.py`); a dict taken before stays the cell of the instance, and a weak reference made later lives as long as it. `__del__` runs at the right time. Doing it at every `__dict__` was tried: this program is then right, but reading an attribute while a program holds the dict takes 1,455 instructions in place of 494, and `o.__dict__["a"] = i; o.a` 4,247 in place of 2,552.
+An instance and its `__dict__` are one cell. `o.__dict__` gives the attributes a cell of their own when the instance already has a weak reference (`dictApart`, `Objects.lean`; `takeBack`, `Obj.lean`; `tests/conformance/weakref_vars.py`); so does an object that a weak reference gave back, and one that is being finalized. A dict taken before stays the cell of the instance, and a weak reference made later lives as long as it. `__del__` runs at the right time. Doing it at every `__dict__` was tried: this program is then right, but reading an attribute while a program holds the dict takes 1,455 instructions in place of 494, and `o.__dict__["a"] = i; o.a` 4,247 in place of 2,552.
 
 ### 1.3 Finalizers: when they run
 
@@ -145,7 +145,7 @@ CPython: False / False / 2 / True
 here:    True / True / 1 / False
 ```
 
-A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.lean`). Texts and floats used as marks ("nothing given") are the case that a program can meet; 6 tests of pandas ask for it, and the tests of CPython's suite that `known.txt` marks so. An identity for all of them costs a cell for each number: do not try without measuring first. Since 26 December, identity comes before speed ([priorities.md](priorities.md)): the cost is to be measured, texts and floats first.
+A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.lean`). Texts and floats used as marks ("nothing given") are the case that a program can meet; 6 tests of pandas ask for it, and the tests of CPython's suite that `known.txt` marks so. [identity.md](identity.md) studies what an identity would take: the address of the object of Lean costs nothing that can be measured; not decided. Since 26 December, identity comes before speed ([priorities.md](priorities.md)): the cost is to be measured, texts and floats first.
 
 ## 2. Extensions in C
 
@@ -189,30 +189,10 @@ print("encoding" in dir(UnicodeError), "__format__" in vars(list), "__sizeof__" 
 
 ```text
 CPython: [] [] [] [] [] [] [] / False False False
-here:    ['__repr__'] ['__new__'] [] ['result', 'done', '__await__'] ['__eq__', '__hash__', '__repr__'] ['__iter__', '__setitem__'] ['__setattr__'] / False True True
+here:    [] [] [] ['result', 'done', '__await__'] [] ['__iter__', '__setitem__'] ['__setattr__'] / False False True
 ```
 
 A class that nobody may call (`_thread.lock`, `_csv.reader`, `_ssl.SSLSession`…) has a `__new__` of its own here, which refuses: `inspect.signature(cls)` raises `ValueError` where CPython answers `()`. A dozen classes with a finalizer have `__del__`. The text and the signature of what a class has here by itself are those of the base in CPython (`docIn`, `Objects.lean`). Seen by programs that read `vars(cls)` (`inspect.classify_class_attrs`, `pydoc`). For a full list, compare `vars` of all classes of all modules on both.
-
-### 3.4 A subclass of `super` with its own `__init__`
-
-```python
-class S(super):
-    def __init__(self, a, b, more): super().__init__(a, b); self.more = more
-class A:
-    def f(self): return "A.f"
-class B(A):
-    def f(self): s = S(B, self, 7); return s.f(), s.more
-try: print(B().f())
-except TypeError as e: print("TypeError", e)
-```
-
-```text
-CPython: ('A.f', 7)
-here:    TypeError super() expected at most 2 arguments, got 3
-```
-
-Our `super` takes its arguments in `__new__` and its `__init__` does nothing (`superT` in `Objects.lean`); CPython takes them in `__init__`.
 
 ### 3.5 `__getattr__` given to the class while a property fails
 
@@ -314,7 +294,7 @@ c = C(); list(map(c, [1])); list(filter(c, [1])); functools.partial(c)(); sorted
 
 ```text
 CPython: 4 4 4 4 5 6 4 7 4
-here:    5 6 5 6 6 4 8 7 5
+here:    5 6 5 6 6 4 8 8 5
 ```
 
 One or two more here, or less, whatever holds the object: the operations of the language themselves are right (`tests/conformance/special_methods_refs.py`, `operations_seen.py`, and `docs/runtime.md` for what adds or loses one). No program is known that decides by these.
@@ -437,6 +417,10 @@ What a statement of several lines makes is counted at its first line. `perf` wou
 - `gc.get_referents` of `functools.partial`, `deque`, `SimpleNamespace`, `types.GenericAlias` and functions does not give all that CPython gives.
 - `vars` of built-in types: 35 have a `__getattribute__` of their own here or not where CPython has one; `__buffer__` of the types of `ctypes`, `__weakref__` of exceptions, `__sizeof__` of `bytes`, `tuple` and `memoryview` differ too. No program is known that sees it other than by reading `vars`.
 - An error in a source given as bytes to `eval`, or for a single statement, shows its line with an end of line that CPython leaves out; bytes that are wrong and indented give `IndentationError` in CPython.
+- A `super` made for an instance or a class (`super(A, x)`, `super()`) keeps them: `__init__` called on it again with others raises `NotImplementedError`. One made for another value, or of a subclass, takes them as in CPython.
+- `hashlib.new` knows the hashes that CPython lists and all their names in OpenSSL 3, not the two others that OpenSSL answers to (`null`, `KECCAK-KMAC-128`).
+
+- To correct: `(5).to_bytes(10**29)` and `round(1, -10**29)` end the process; CPython raises `OverflowError`, and counts without end.
 
 ## 5. No longer different
 

@@ -227,10 +227,14 @@ partial def encode (e : Encoder) (out : Cell String) (v : Value) : M Unit := do
   | .str s => str v s
   | .int n => if n.natAbs < 1000000000000000000 then w (toString n) else w (← reprV (.int n))
   | .float f => w (← flt f)
-  | .list l => recurse " while encoding a JSON object" do seq (rdList l)
-  | .tuple l => recurse " while encoding a JSON object" (seq (pure l))
+  | .list l => recurse " while encoding a JSON object" do
+    -- a subclass gives its items by its `__iter__`, once
+    if v matches .obj .. then do let xs ← fastArr v; seq (pure xs) else seq (rdList l)
+  | .tuple l => recurse " while encoding a JSON object" do
+    let xs ← if v matches .obj .. then fastArr v else pure l
+    seq (pure xs)
   | .dict d => recurse " while encoding a JSON object" do
-    if (← rdDict d).items.isEmpty && !(v matches .obj ..) then return ← w "{}"
+    if (← rdDict d).live == 0 then return ← w "{}"
     marked v do
       let items ← if e.sort || v matches .obj .. then do
           let items ← toArr (← callMeth v "items" #[])

@@ -387,7 +387,11 @@ def initArray : BaseIO Unit := do
       | .str s => o.grow (s.foldl (fun b ch => b ++ writeNat (ordC ch) 4) .empty)
       | _ =>
         if ← isInstance ini arrayT then for x in ← (← arr ini).items do o.grow (← arrPack c x)
-        else if ini.prim matches .list _ | .tuple _ then arrExtend o ini.prim (made := true)
+        else if ini matches .list _ | .tuple _ then arrExtend o ini (made := true)
+        else if ini.prim matches .list _ | .tuple _ then
+          -- the length is the one in memory, the items are asked one by one
+          let n := (← toArr ini.prim).size
+          for i in [0:n] do o.grow (← o.pack (← getitem ini (.int i)))
         else arrExtend o (← getIter ini)
     return r
   reg arrayT "__init__" fun _ _ => return .none
