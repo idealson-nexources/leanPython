@@ -432,12 +432,17 @@ def jumpOf (fr : Frame) (e : Value) : BaseIO (Option Nat) := do
   return some l
 /-- Keeps the arguments of a call until its end has been told: what they release comes after. -/
 @[noinline] def keepArgs (a : @& Array Value) : BaseIO Unit := do if a.size > 0xFFFFFFFF then setPos 0
+/-- Does `super.__new__` take `self` for the class `c` without asking for its `__class__` (`supercheck`)? A class first counts as a subclass, then as an instance of its metaclass. -/
+@[noinline] def superFits (c : @& U) (self : @& Value) : BaseIO Bool := do
+  match self with
+  | .obj (.cls r) _ _ => inMro r c
+  | .cls r => if ← inMro r c then return true else match (← rdCls r).mcls with | .cls m => inMro m c | _ => return false
+  | _ => return false
 /-- `super()` with the arguments that the compiler of CPython leaves out: tools are told of a call without any. -/
 def callSuper (fr : Frame) (args : Array Value) : M Value := do
   if !(← tracing.get) then
-    -- what `super.__new__` does for a class and one of its instances
-    if h : args.size = 2 then if let .cls c := args[0] then if let .obj (.cls r) _ _ := args[1] then
-      if ← inMro r c then return .super args[0] args[1]
+    if h : args.size = 2 then if let .cls c := args[0] then
+      if ← superFits c args[1] then return .super args[0] args[1]
     return ← call superT args
   if !(← Mon.wants Mon.call_) then return ← call superT args
   let off ← Mon.offAt fr.code.self Mon.call_ (← monPos fr)
@@ -778,12 +783,45 @@ def setNm : Nm := "__set__"
   if !(← isExc e "AttributeError") then throw e
   if last matches .unbound then tellAttr o n.s e; throw e
   (do call (← bind last o (.cls cr)) #[.str n.s] : M Value).cases (err := fun e => do tellAttr o n.s e; throw e) pure
+/-- What `C.n` gives for a class `r`: what a descriptor of the metaclass such as `__name__` says, or else a function, a static method, a class method or a plain value of the
+class; `unbound` for all others (`clsAttr` says). -/
+@[noinline] def fetchCls (r : @& U) (n : @& Nm) : M Value := do
+  let .cls m := (match (← rdCls r).mcls with | .unbound => typeT | m => m) | return .unbound
+  if (← clsKind m) &&& 1 == 1 then return .unbound
+  match ← mroStr m n.h n.s with
+  -- these hide nothing that the class has
+  | .unbound | .func _ | .bi .. => pure ()
+  -- not for another metaclass: an error is told of there (`tellAttr`)
+  | .desc _ d => if isCls (.cls m) typeT then return ← (← (d.ref DescData).get).get (.cls r) else return .unbound
+  | _ => return .unbound
+  match ← mroStr r n.h n.s with
+  | v@(.func _) | v@(.bi _ 0 _) | v@(.int _) | v@(.str _) | v@(.bool _) | v@(.tuple _) | v@(.dict _) | v@(.list _) => return v
+  | a@(.obj _ _ (.staticm _)) | a@(.obj _ _ (.classm _)) => wrapped a (.cls r)
+  | _ => return .unbound
+/-- What `super(c, r).n(…)` calls for a class `r`, and whether `r` is its first argument, where no method need be bound: a static method of a class after `c` in the MRO
+of `r`, above all `__new__`, or, for a method of a metaclass, a function after `c` in the MRO of that; `unbound` for all others (`superAttr` says). -/
+@[noinline] def superOfCls (c r : @& U) (n : @& Nm) : BaseIO (Value × Bool) := do
+  if n.h == classH then return (.unbound, false)
+  match ← mroStrAfter r c n.h n.s with
+  | f@(.bi _ 0 _) => return (f, false)
+  | .obj ac _ (.staticm u) => if isCls ac staticT then return (← (u.ref Value).get, false) else return (.unbound, false)
+  | .unbound =>
+    if ← inMro r c then return (.unbound, false)
+    let .cls m := (← rdCls r).mcls | return (.unbound, false)
+    match ← mroStrAfter m c n.h n.s with
+    | f@(.func _) | f@(.bi _ 1 _) | f@(.bi _ 2 _) => return (f, true)
+    | _ => return (.unbound, false)
+  | _ => return (.unbound, false)
+
 /-- `getattr`, with the most common cases first. -/
 def fetch (o : @& Value) (n : Nm) : M Value := do
   match o with
   | .super (.cls c) s@(.obj (.cls r) _ _) =>
     if n.s != "__class__" then if let f@(.func _) ← mroStrAfter r c n.h n.s then return .meth s f
     getattr o n
+  | .super (.cls c) s@(.cls r) => match ← superOfCls c r n with
+    | (.unbound, _) => getattr o n
+    | (f, self) => return if self then .meth s f else f
   | .obj (.cls cr) d _ =>
     let k ← clsKind cr
     if k &&& 1 == 1 then return ← getattr o n
@@ -805,6 +843,11 @@ def fetch (o : @& Value) (n : Nm) : M Value := do
         let g := (← (r.ref PropData).get).get
         if g matches .func _ then return ← (call g #[o]).cases (err := fetchLast (← last) cr o n) pure
       getattr o n
+    | .obj _ _ (.staticm _) | .obj _ _ (.classm _) => match ← wrapped a (.cls cr) with
+      | .unbound => getattr o n
+      | x => match ← own with
+        | .unbound => return x
+        | v => return v
     | .obj (.cls ar) _ _ => match ← mroStr ar getNm.h getNm.s with
       -- an object like any other; one that has `__set__` alone does not hide what the instance has
       | .unbound => match ← own with
@@ -827,6 +870,9 @@ def fetch (o : @& Value) (n : Nm) : M Value := do
   | .module r => match ← dictStr r n.h n.s with
     | .unbound | .none | .dummy => getattr o n
     | v => if n.s == "__dict__" || n.s == "__class__" then getattr o n else return v
+  | .cls r => match ← fetchCls r n with
+    | .unbound => getattr o n
+    | v => return v
   | _ => getattr o n
 
 /-- What `_PyObject_GetMethod` gives to be called with the object as its first argument, when it is an object of C whose type says so
@@ -975,11 +1021,21 @@ partial def fillDefaults (d : @& Array Value) (first n j : Nat) (a : Array Value
   if j < n then
     fillDefaults d first n (j + 1) (if j ≥ first && (a[j]! matches .unbound) then a.set! j (d[j - first]?.getD .unbound) else a)
   else a
+/-- `a`, which has the first `j` parameters, with the default values of those up to `n`; `j ≥ first`. -/
+partial def pushDefaults (d : @& Array Value) (first n j : Nat) (a : Array Value) : Array Value :=
+  if j < n then pushDefaults d first n (j + 1) (a.push (d[j - first]?.getD .unbound)) else a
+/-- The default value of the parameter `s` where it usually is: its place among the keyword-only parameters is `c`. `unbound`: to be looked for. -/
+@[inline] def kwDefaultAt (d : @& Dict) (s : @& String) (c : Nat) : Value :=
+  match d.ks[c]? with
+  | some (.str t) => if t == s then (d.vals[c]?.getD .unbound) else .unbound
+  | _ => .unbound
 /-- A parameter remains `unbound` without a default value, and is `dummy` when a key of `__kwdefaults__` must be asked. -/
-partial def fillKwDefaults (d : @& Dict) (ps : @& Array String) (n j : Nat) (a : Array Value) : Array Value :=
+partial def fillKwDefaults (d : @& Dict) (ps : @& Array String) (first n j : Nat) (a : Array Value) : Array Value :=
   if j < n then
-    fillKwDefaults d ps n (j + 1) <| if a[j]! matches .unbound then
+    fillKwDefaults d ps first n (j + 1) <| if a[j]! matches .unbound then
       let s := ps[j]!
+      let v := kwDefaultAt d s (j - first)
+      if !(v matches .unbound) then a.set! j v else
       let i := d.findStrU (hashStr s) s
       if i < Dict.unsure then a.set! j (d.valAt i) else if i == Dict.nowhere then a else a.set! j .dummy
     else a
@@ -1010,20 +1066,23 @@ def bindArgs (fd : @& FuncData) (args : Array Value) (kw : Kw) : M (Array Value)
   let i := fd.code.info
   if kw.isEmpty && args.size == i.npos && i.nkw == 0 && !i.hasVar && !i.hasKw then return args
   let size := args.size
-  let var := if i.hasVar then args.extract i.npos size else #[]
+  let first := i.npos - fd.defaults.size
+  -- the usual call that leaves out arguments
+  if kw.isEmpty && i.nkw == 0 && !i.hasVar && !i.hasKw && size < i.npos && size ≥ first then return pushDefaults fd.defaults first i.npos size args
+  let var := if i.hasVar && size > i.npos then args.extract i.npos size else #[]
   let n := i.npos + i.nkw
-  let a := padArr (if size > i.npos then args.extract 0 i.npos else args) n
+  let a := padArr (if size > i.npos then args.shrink i.npos else args) n
   let (a, extra) ← if kw.isEmpty then pure (a, Dict.empty) else do
     let r ← placeKw fd i kw (← anyOwn.get) 0 a Dict.empty
     -- only the variables hold the arguments now; without this the array would live as long as the call
     letGo kw
     pure r
   if size > i.npos && !i.hasVar then tooMany fd size a
-  let a := fillDefaults fd.defaults (i.npos - fd.defaults.size) i.npos size a
+  let a := fillDefaults fd.defaults first i.npos size a
   if anyUnbound a i.npos size then missingArgs fd a 0 i.npos "positional"
   let a ← if i.nkw > 0 && anyUnbound a n i.npos then do
       let kd ← match fd.kwDefaults with | .dict r => rdDict r | _ => pure Dict.empty
-      let a := fillKwDefaults kd i.params n i.npos a
+      let a := fillKwDefaults kd i.params i.npos n i.npos a
       if !anyLeft a n i.npos then pure a else do
         let a ← askKwDefaults kd i.params n i.npos a
         if anyUnbound a n i.npos then missingArgs fd a i.npos n "keyword-only"
@@ -1987,6 +2046,12 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
           let y ← quick evalB fr args[1]
           setPos p
           return ← if (← attending) || (← stackLow) then callV fr f #[x, y] else g x y
+    -- `type(x)`, `bool(x)`
+    if let .cls _ := f then if h : args.size = 1 then if isCls f typeT || isCls f boolT then
+      let x ← quick evalB fr args[0]
+      setPos p
+      if (← attending) || (← stackLow) then return ← callV fr f #[x]
+      return ← if isCls f boolT then .ofBool <$> truthy x else typeOfM x
     callArgs fr f (← argArr f (args.size + 4)) args p
   | .meth p at_ o n args => do
     let o ← quick evalB fr o
@@ -2002,6 +2067,11 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
       match ← mroStrAfter r c n.h n.s with
       | f@(.func _) => callArgs fr f ((← argArr f (args.size + 5)).push s) args p
       | _ => callOther fr o n args p
+    | .super (.cls c) s@(.cls r) =>
+      let (f, self) ← superOfCls c r n
+      if f matches .unbound then callOther fr o n args p else
+      let a ← argArr f (args.size + 5)
+      callArgs fr f (if self then a.push s else a) args p
     | .cls _ | .module _ | .func _ | .super .. | .cell _ => callOther fr o n args p
     | .list r =>
       if n.h != appendH then callNat fr o n args p else
@@ -2238,6 +2308,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       | .attr q o n => if packed || (← tracing.get) then pure (← eval fr f, .unbound) else
         let o ← eval fr o
         setPos q
+        if let f@(.func _) ← methStr o n.h n.s then pure (f, o) else
         match ← plainMethod o n with
         | .unbound => match ← ownStr o n.h n.s with
           | .unbound => pure (← fetch o n, .unbound)
@@ -2316,8 +2387,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     let cls ← rawLoc fr c
     if cls matches .unbound then raise "RuntimeError" "super(): empty __class__ cell"
     if !(cls matches .cls _) then raise "RuntimeError" s!"super(): __class__ is not a type ({← typeName cls})"
-    -- what `super.__new__` does for a class and one of its instances
-    if !(← tracing.get) then if let .cls k := cls then if let .obj (.cls r) _ _ := self then if ← inMro r k then return .super cls self
+    if !(← tracing.get) then if let .cls k := cls then if ← superFits k self then return .super cls self
     callSuper fr #[cls, self]
   | .fn code dflts kwd ann => do
     let i := code.info
@@ -3413,6 +3483,14 @@ partial def callFuncB (r : U) (args : Array Value) (kw : Kw) : M Value := do
   if ← usualCall r args kw tracing.ref Mon.watching.ref then
     let fr ← openFrame r args curFrame.ref curPos.ref
     finished fr (← runBody fr)
+  else if ← plainCall r tracing.ref Mon.watching.ref then
+    let fd ← (r.ref FuncData).get
+    if fd.vector != 0 then callFuncS r fd args kw else
+    let i := fd.code.info
+    let a ← bindArgs fd args kw
+    let a ← if i.cells.isEmpty && i.caps.isEmpty then pure a else mkLocals i a fd.caps
+    let fr ← openFrame r a curFrame.ref curPos.ref
+    finished fr (← runBody fr)
   else callFuncS r (← (r.ref FuncData).get) args kw
 
 partial def callFuncS (r : U) (fd : FuncData) (args : Array Value) (kw : Kw) : M Value := do
@@ -4102,6 +4180,7 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
     if let some r := convQuick c args[0]! then return r
     -- nobody else has the list while it is filled
     if isCls c listT then return ← mkList (← toArr args[0]!)
+    if isCls c boolT then return .ofBool (← truthy args[0]!)
   -- `list()`, `dict()`, `set()`, as factories above all
   if args.isEmpty && kw.isEmpty then
     if isCls c listT then return ← mkList #[]
@@ -4137,9 +4216,9 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
       if ← isObjectFn i "__init__" then
         let cd ← rdCls r
         if !cd.builtin && !cd.hasDel && ((isCls cd.layout objectT) || (← cd.layout.is c)) then return ← newObj c .unbound
-    if let some f@(.func _) := ini then
+    if let some (.func f) := ini then
       let o ← newObj c .unbound
-      finish (← callKw f (consArr o args) kw)
+      finish (← callFuncB f (consArr o args) kw)
       return o
   let mut made := nw
   if !plain then if let .cls cr := c then
@@ -4152,7 +4231,9 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
   -- a type of C whose `__new__` has done everything; not those that may give an object of a subclass, whose `__init__` then runs
   if !plain && !isCls c strT && !isCls c bytesT then if let some i := ini then if let .cls r := c then if (← rdCls r).builtin then
     if ← isObjectFn i "__init__" then return ← callKw make (consArr c args) kw
-  let o ← callKw make (consArr c args) kw
+  let o ← match make with
+    | .func f => callFuncB f (consArr c args) kw
+    | _ => callKw make (consArr c args) kw
   let t ← typeOfM o
   if !(← isSubclassRaw t c) then return o
   match ← lookupMro t "__init__" with
@@ -4163,7 +4244,7 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
     match f with
     | .bi _ 1 _ | .bi _ 2 _ => finish (← callKw f (consArr o args) kw)
     | _ => finish (← callKw (← bind f o c) args kw)
-  | some f@(.func _) => finish (← callKw f (consArr o args) kw)
+  | some (.func f) => finish (← callFuncB f (consArr o args) kw)
   | some f => finish (← callKw (← bind f o c) args kw)
   return o
 where

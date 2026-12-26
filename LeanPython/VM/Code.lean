@@ -375,6 +375,11 @@ is counted. `CodeInfo`: the field 6 is `npos`, the bytes 2, 3, 4, 7, 8 are `simp
 private opaque usualPrim (r : @& U) (args : @& Array Value) (kw : @& Kw) (tracing watching : @& U) : BaseIO Bool
 @[noinline] def usualCall (r : @& U) (args : @& Array Value) (kw : @& Kw) (tracing watching : @& U) : BaseIO Bool := usualPrim r args kw tracing watching
 example : CodeKind.plain.ctorIdx = 0 := rfl
+/-- The same but for the arguments and the cells: a call of a function, no generator, that needs nothing special once its arguments are in their places. -/
+@[extern c inline "({ lean_object* i_ = lean_ctor_get(lean_ctor_get(((lean_ref_object*)#1)->m_value, 0), 0); uint8_t* b_ = (uint8_t*)(lean_ctor_obj_cptr(i_) + lean_ctor_num_objs(i_)); \
+  (uint8_t)(!(b_[3] | b_[4] | b_[7] | b_[8]) && !(lean_unbox(((lean_ref_object*)#2)->m_value) & 255) && !(lean_unbox(((lean_ref_object*)#3)->m_value) & 255)); })"]
+private opaque plainPrim (r : @& U) (tracing watching : @& U) : BaseIO Bool
+@[noinline] def plainCall (r : @& U) (tracing watching : @& U) : BaseIO Bool := plainPrim r tracing watching
 
 /-- The frame of a usual call of the function `r`, with room for its variables; `cur`: `curFrame`, `pos`: `curPos`. `FuncData`: the field 0 is the code, 4 the globals, 13 the
 built-in names. The blocks are those of calls that have ended (`lp_pool_`). -/
