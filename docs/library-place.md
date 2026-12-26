@@ -1,6 +1,6 @@
 # Where the library of the binary is seen: a study
 
-Nothing of this page is in the code. It compares three answers to one question: which directory do `os.__file__`, `sys.path` and `sysconfig` name when the library is inside the binary? Measured on 211df69 and 97c5d8f, Linux x86-64; what was not run is said at the end.
+**Decided on 26 December 2026**: answer 1, and `listxattr` mended; not answer 3, of which nothing is in the code. It compares three answers to one question: which directory do `os.__file__`, `sys.path` and `sysconfig` name when the library is inside the binary? Measured on 211df69 and 97c5d8f, Linux x86-64; what was not run is said at the end.
 
 ## Today
 
@@ -84,12 +84,12 @@ The empty program does not make the tree now. In 3 it asks at each start for `PR
 - **Two binaries of different versions in one directory** give one name to two texts. The cache tells them apart by the text; a person who reads a traceback does not.
 - **macOS**: the same rule; Homebrew's CPython keeps its library in a framework, so a conflict is less likely (not looked at on a Mac).
 
-## Without waiting
+## Without waiting (done)
 
-`shutil.copy2` and `copytree` fail on files of the library, because `os.listxattr` says `ENOTDIR` where there are simply no attributes. An empty list would mend both, and with them `test_zippath_from_non_installed_posix`: a few lines in `Posix.lean`, whatever is chosen.
+`shutil.copy2` and `copytree` failed on files of the library, because `os.listxattr` said `ENOTDIR` where there are simply no attributes. Now the four functions answer as Linux does for a file on a file system mounted for reading only (`Vfs.xattr`), and `test_zippath_from_non_installed_posix` passes.
 
 ## Advice
 
-Take 1, and the few lines for `listxattr`. 3 touches how each path below the prefix is read, adds a second place for the library that is needed because of `/usr`, and brings at most six tests that also depend on where the suite is put, none of them in the measure as it is made now. Its real gain is for programs that join `sys.prefix` and `lib/python3.12` themselves; the only one met so far is `get_python_lib(standard_lib=1)` of setuptools. If more are met, 3 with the rule of `os.py` is the way.
+1, and the few lines for `listxattr`. 3 touches how each path below the prefix is read, adds a second place for the library that is needed because of `/usr`, and brings at most six tests that also depend on where the suite is put, none of them in the measure as it is made now. Its real gain is for programs that join `sys.prefix` and `lib/python3.12` themselves; the only one met so far is `get_python_lib(standard_lib=1)` of setuptools. If more are met, 3 with the rule of `os.py` is the way.
 
 Not run: anything of 3 itself (there is no code), macOS, a LeanPython installed in `/usr`, `--copies` with a replaced base.
