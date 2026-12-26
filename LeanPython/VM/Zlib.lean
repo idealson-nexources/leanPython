@@ -285,11 +285,6 @@ partial def run (s : Inf) (want : Nat) (ahead := false) : Inf × Stop := Id.run 
     match s.phase with
     | .done => return (s, .eob)
     | .dict => return (s, .eob)
-    | .stored (_ + 1) => if ahead && s.out.size + 1 ≥ limit then return (s, .full)
-      let a := s.out.size
-      match step (if ahead then limit - 1 else limit) s with
-      | .ok ((), t) => s := note t a
-      | .error e => return (s, e)
     | .codes l d =>
       let a := s.out.size
       let out := s.out
@@ -301,7 +296,8 @@ partial def run (s : Inf) (want : Nat) (ahead := false) : Inf × Stop := Id.run 
       | st => return (s, st)
     | _ =>
       let a := s.out.size
-      match step limit s with
+      let stored := s.phase matches .stored (_ + 1)
+      match step (if ahead && stored then limit - 1 else limit) s with
       | .ok ((), t) => s := note t a
       | .error e => return (s, e)
   return (s, .eob)
