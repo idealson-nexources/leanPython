@@ -13,6 +13,8 @@ Compared test by test with CPython 3.12.16 (`tests/packages/pure.py`). Defects o
 | trees.py on black | 82c36f9 | `def a():` with `return 3`, then `await b`, then `yield 2` | 'return' with value in async generator | 'await' outside async function | told to « langage » |
 | tornado, util_test | 82c36f9 | a stream of stored blocks read by `zlib.decompressobj(31).decompress(x, 1)` until `unconsumed_tail` is empty | all the bytes | the last one is missing | told to the pilot |
 | markdown-it-py, test_cli | 82c36f9 | `TextIOWrapper`: `read()`, `seek(0)`, `reconfigure(encoding="utf-8")` | accepted | UnsupportedOperation | told to the pilot |
+| pyflakes, test_api | 82c36f9 | `compile(b"\xff\0", "f", "exec")`, `compile(b"# coding: foo\n\0", "f", "exec")` | source code string cannot contain null bytes | the error of the decoding | told to « langage » |
+| beside it | 82c36f9 | `compile(b"\xff", "f", "exec")`: end_offset of the error | -1 | 2 | told to « langage » |
 
 Not a defect to correct: tornado asks for `gc.DEBUG_STATS` (NotImplementedError, on purpose).
 

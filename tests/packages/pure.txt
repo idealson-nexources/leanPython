@@ -37,7 +37,7 @@ h2 | h2==4.4.1 | pytest hypothesis | tests
 hpack | hpack==4.2.0 | pytest hypothesis | tests
 pexpect | pexpect==4.9.0 | pytest ptyprocess | tests
 prompt-toolkit | prompt-toolkit==3.0.53 | pytest | tests
-wcwidth | wcwidth==0.9.6 | pytest | tests | -o addopts=
+wcwidth | wcwidth==0.9.6 | pytest pytest-benchmark | tests | -o addopts=
 coverage | coverage==7.18.0 | pytest flaky hypothesis pytest-xdist | tests | -o addopts= $COVERAGE_CORE=pytrace
 astroid | astroid==4.4.2 | pytest | tests | -o addopts=
 pylint | pylint==4.2.1 | pytest pytest-benchmark gitpython typing_extensions six | tests | -o addopts= --benchmark-disable
