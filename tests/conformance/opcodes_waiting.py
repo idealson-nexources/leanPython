@@ -8,7 +8,7 @@ def tracer(frame, event, arg):
     frame.f_trace_opcodes = True
     if frame.f_code.co_name in WATCHED:
         line = frame.f_lineno
-        events.append((frame.f_code.co_name, event, line and line - frame.f_code.co_firstlineno, frame.f_lasti))
+        events.append((frame.f_code.co_name, event, line and line - frame.f_code.co_firstlineno))
     return tracer
 
 

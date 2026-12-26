@@ -4,7 +4,7 @@ Of CPython's 42,871 tests, 25 failed here only on b25a4ef (`tests/final/results/
 
 | | Tests |
 | --- | --- |
-| a correction is written, not checked yet | `test_sys_settrace` `test_09` |
+| mended, for functions of the same file (`docs/language.md`, "What remains", 1) | `test_sys_settrace` `test_09` |
 | the machine: `/nonexistent` exists, CPython fails too | `test_realpath_invalid_paths` |
 | where the suite stands in the measure; they pass, with nothing changed, when real files are in `PREFIX/lib/python3.12` with the suite beside them, and `LEANPYTHON_LIB` names them | `test_stdlib_validates`, four of `test_finder`, `test_mixed_case_module_names`, `test_user_similar` |
 | decided: compiled code is kept in a cache, not beside the library | `test_synopsis_sourceless` |
