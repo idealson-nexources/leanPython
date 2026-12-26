@@ -259,16 +259,6 @@ def blockFree (p : USize) : BaseIO Unit := do
 
 def immortal : USize := 0xFFFFFFFF
 def sleepBit : USize := (1 : USize) <<< 61
-/-- Does this mirror sleep? The block of an object that has a cell stays where it is when C gives its last reference back and Lean still has the object:
-C code relies on addresses that do not change. It holds nothing but its type then, has a reference count of one, and wakes up when C gets the object
-again (`mirror`) or uses an address that it kept (`rouse`). The word is 0, or this bit and the kind of value (`sleepKind`). -/
-def asleep (p : USize) : BaseIO Bool := return (← peek (workAt p)) &&& sleepBit != 0
-initialize hasBlock.set fun r => (· != 0) <$> mirrorAt r
-/-- Mirror of the value with this key, or 0 if C has no reference to it. -/
-def mirrorGet (key : USize) : BaseIO USize := do
-  let p ← mirrorAt key
-  if p == 0 then return 0
-  return if ← asleep p then 0 else p
 initialize numAsleep : Cell Nat ← mkCell 0
 /-- How many were left by the last `sweepSleepers`. -/
 initialize sweptAt : Cell Nat ← mkCell 0
@@ -301,6 +291,23 @@ def fStr : USize := (1 : USize) <<< 28
 def fDict : USize := (1 : USize) <<< 29
 def fExc : USize := (1 : USize) <<< 30
 def fType : USize := (1 : USize) <<< 31
+/-- Does this mirror sleep? The block of an object that has a cell stays where it is when C gives its last reference back and Lean still has the object:
+C code relies on addresses that do not change. It holds nothing but its type then, has a reference count of one, and wakes up when C gets the object
+again (`mirror`) or uses an address that it kept (`rouse`). The word is 0, or this bit and the kind of value (`sleepKind`).
+A type never sleeps, and one that C code made (a static one, or in memory of its own as those of numpy) has no words of ours before it: what is read there is the end
+of something else, any number. -/
+def asleep (p : USize) : BaseIO Bool := do
+  if (← peek (workAt p)) &&& sleepBit == 0 then return false
+  let ty ← tyOf p
+  -- a type that is not ready may have none
+  if ty == 0 then return false
+  return (← flagsOf ty) &&& fType == 0
+initialize hasBlock.set fun r => (· != 0) <$> mirrorAt r
+/-- Mirror of the value with this key, or 0 if C has no reference to it. -/
+def mirrorGet (key : USize) : BaseIO USize := do
+  let p ← mirrorAt key
+  if p == 0 then return 0
+  return if ← asleep p then 0 else p
 
 -- Calls of C functions, with as many arguments as they are given (at most 8).
 @[extern c inline "((size_t(*)(size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t))#1)(#2,#3,#4,#5,#6,#7,#8,#9)"]
@@ -933,8 +940,7 @@ def sweepSleepers : BaseIO Unit := do
     let key ← tableOp 0 5 i 0
     let p ← tableOp 0 6 i 0
     i ← tableOp 0 3 (i + 1) 0
-    -- a type may be of an extension, without words before it: what stands there says nothing
-    if (← flagsOf (← tyOf p)) &&& fType == 0 then if ← asleep p then
+    if ← asleep p then
       found := found + 1
       if !(← stillThere key) then gone := gone.push key
   if Gc.gcCheck then if found != (← numAsleep.get) then
@@ -1520,9 +1526,9 @@ def unbindC (p : USize) : BaseIO Unit := do
   dropWord w
 
 /-- CPython's `_PyRuntime`: code compiled with its internal headers finds constant objects there (`_Py_ID`, `_Py_STR`, `_PyLong_GetZero`…). No prefix can
-stand before them: they have the address of their value nowhere. 0 on macOS, where the offsets were not measured and the symbol is not there. -/
-@[extern c inline "({\n%:ifdef __APPLE__\n(size_t)0;\n%:else\n extern char _PyRuntime[]; (size_t)_PyRuntime;\n%:endif\n})"] opaque runtimeP (u : Unit) : USize
-@[extern c inline "({\n%:ifdef __APPLE__\n(uint8_t)0;\n%:else\n extern char _PyRuntime[]; (uint8_t)__builtin_expect((size_t)#1 - (size_t)_PyRuntime < #2, 0);\n%:endif\n})"] private opaque inRuntimePrim (p size : USize) : Bool
+stand before them: they have the address of their value nowhere. -/
+@[extern c inline "({ extern char _PyRuntime[]; (size_t)_PyRuntime; })"] opaque runtimeP (u : Unit) : USize
+@[extern c inline "({ extern char _PyRuntime[]; (uint8_t)__builtin_expect((size_t)#1 - (size_t)_PyRuntime < #2, 0); })"] private opaque inRuntimePrim (p size : USize) : Bool
 @[inline] def inRuntime (p : USize) : Bool := inRuntimePrim p rtSize
 /-- Value of one of these objects, read each time. -/
 @[noinline] private def runtimeValue (p ty : USize) : BaseIO Value := do
@@ -2882,7 +2888,6 @@ initialize flagsHook.set writeFlags
 
 /-- `_PyRuntime.preconfig`: ten integers, in the order of `preTable`. -/
 def writePre (t : CfgTable) : BaseIO Unit := do
-  if Ffi.isMac then return
   for ((k, _), i) in t.zipIdx do poke32 (runtimeP () + Off.rt.preconfig + 4 * i.toUSize) (Ffi.usz (t.int k)).toUInt32
 
 /-- Fill `_PyRuntime` as CPython does at its start: its constant objects, its settings, and the empty name that the parser gives for an expression that it does not need. -/
@@ -3020,7 +3025,7 @@ def start : M Unit := do
     poke8 (low + i.toUSize) (if a then c.toLower.toNat.toUInt8 else i.toUInt8)
     poke8 (up + i.toUSize) (if a then c.toUpper.toNat.toUInt8 else i.toUInt8)
     if a then poke8 (space + i.toUSize) (if (9 ≤ i && i ≤ 13) || (28 ≤ i && i ≤ 32) then 1 else 0)
-  if !Ffi.isMac then fillRuntime
+  fillRuntime
   for h in ← startHooks.get do h
 
 underscored coreNames "_Py_Dealloc"

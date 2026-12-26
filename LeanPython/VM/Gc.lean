@@ -57,7 +57,7 @@ They write where nothing is anchored:
 
 They write into an array, a text or a dictionary that is theirs alone. In Lean they are functions: the result is the changed argument when nothing else
 holds it, and a changed copy otherwise.
-- `erasePrim`, `insertPrim`, `splicePrim`, `spliceBPrim` (`Fast.lean`), `padPrim`, `consPrim`, `restPrim` (`Value.lean`), `widen` (`Obj.lean`): items of an
+- `erasePrim`, `insertPrim`, `splicePrim`, `spliceBPrim`, `textSplicePrim` (`Fast.lean`), `padPrim`, `consPrim`, `restPrim` (`Value.lean`), `widen` (`Obj.lean`): items of an
   array, or bytes.
 - `addHashPrim` (`Value.lean`): the hash of a new entry and its position in the table of a dictionary, which are bytes.
 - `copyBackPrim` (`Zlib.lean`): bytes added at the end.

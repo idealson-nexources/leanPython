@@ -764,7 +764,10 @@ private opaque hashPrim (tab : @& ByteArray) (i : USize) : UInt64
 @[inline] private def width (d : @& Dict) : USize := widthPrim d.tab
 @[inline] def hashAt (d : @& Dict) (i : USize) : UInt64 := hashPrim d.tab i
 /-- The entry `i`. -/
-@[inline] def at! (d : Dict) (i : Nat) : Entry := ⟨d.hashAt i.toUSize, d.keyAt i.toUSize, d.valAt i.toUSize⟩
+def at! (d : @& Dict) (i : Nat) : Entry :=
+  match d.vals[i]! with
+  | .unbound => ⟨d.hashAt i.toUSize, .unbound, .unbound⟩
+  | v => ⟨d.hashAt i.toUSize, d.ks[i]!, v⟩
 @[inline] def at? (d : Dict) (i : Nat) : Option Entry := if i < d.size then some (d.at! i) else Option.none
 /-- The first position that is not erased, from `i` on; `size` if there is none. An erased one may say where to go on (`dropFirst`). -/
 def skip (d : @& Dict) (i : Nat) : Nat :=
@@ -886,7 +889,8 @@ where
   go (i : USize) : USize :=
     if i == nowhere then i else
     let p := entryPrim d i
-    match keyEqFast (d.keyAt p) k with
+    -- `seek` finds entries that were not erased
+    match keyEqFast d.ks[p.toNat]! k with
     | some true => p
     | some false => go (d.seek h i)
     | Option.none => unsure
@@ -1039,7 +1043,7 @@ where
     if h : i < d.size then
       match d.valAt i.toUSize with
       | .unbound => go (i + 1) a
-      | v => go (i + 1) (a.push (d.keyAt i.toUSize, v))
+      | v => go (i + 1) (a.push (d.ks[i]!, v))
     else a
   termination_by d.size - i
 def keys (d : Dict) : Array Value := d.foldEntries (fun a e => a.push e.k) (Array.mkEmpty d.live)

@@ -1,0 +1,56 @@
+ascii 100 0 3636635419
+ascii 300 0 3479528621
+ascii 700 0 1865418721
+two 100 0 1098156886
+two 300 0 2793636911
+two 700 0 442720111
+three 100 0 1522606601
+three 300 0 2007860974
+three 700 0 3826845511
+four 100 0 3025288174
+four 300 0 802427650
+four 700 0 3683042571
+mixed 100 0 2570211749
+mixed 300 0 1737257315
+mixed 700 0 1941272723
+rare 100 0 3519219996
+rare 300 0 1614454674
+rare 700 0 2782862060
+surrogates 100 0 1050339810
+surrogates 300 0 572930705
+surrogates 700 0 935834038
+-- past the end
+400 -1 -1 0
+400 -1 -1 400
+1 0 0 401
+True False False True
+True False False True
+substring not found
+substring not found
+string index out of range
+string index out of range
+cannot fit 'int' into an index-sized integer
+-- several texts by turns, and texts that grow and go away
+0
+0
+0
+-- threads
+[]
+-- re
+mixed 0
+rare 0
+three 0
+surrogates 0
+-- json
+True ({'ééé': 23, 'k': '😀'}, 537) ({'': 5, 'k': '😀'}, 127)
+-- StringIO
+ascii 0 True True
+two 0 True True
+three 0 True True
+four 0 True True
+mixed 0 True True
+rare 0 True True
+surrogates 0 True True
+True aéaXYZaé aé
+-- compressobj, byte by byte
+True

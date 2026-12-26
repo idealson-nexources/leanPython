@@ -24,30 +24,11 @@ private opaque cutPrim (s : @& String) (lo hi : USize) : String
 /-- Value of at most 18 digits. -/
 @[extern c inline "({ const char* p_ = lean_string_cstr(#1); size_t i_ = #2, e_ = #3; uint64_t r_ = 0; for (; i_ < e_; i_++) r_ = r_ * 10 + (uint64_t)(p_[i_] - '0'); r_; })"]
 private opaque valuePrim (s : @& String) (lo hi : USize) : UInt64
-/-- Offset of the character that is `n` further than the one at `i`, or the end. -/
-@[extern c inline "({ const char* p_ = lean_string_cstr(#1); size_t z_ = lean_string_size(#1) - 1, i_ = #2, k_ = #3; while (k_ && i_ < z_) { i_++; while (i_ < z_ && (p_[i_] & 0xC0) == 0x80) i_++; k_--; } i_; })"]
-private opaque forthPrim (s : @& String) (i n : USize) : USize
-/-- Number of characters between two offsets. -/
-@[extern c inline "({ const char* p_ = lean_string_cstr(#1); size_t l_ = 0; for (size_t i_ = #2; i_ < #3; i_++) l_ += (p_[i_] & 0xC0) != 0x80; l_; })"]
-private opaque charsPrim (s : @& String) (lo hi : USize) : USize
 @[noinline] private def runEnd (s : @& String) (i : USize) : USize := runPrim s i
 @[noinline] private def cut (s : @& String) (lo hi : USize) : String := cutPrim s lo hi
 
-/-- A place in the last text that is not ASCII, in characters and in bytes: decoders come back to the same text for its other values. -/
-initialize lastText : Cell (String × Nat × Nat) ← mkCell ("", 0, 0)
-/-- Offset of a character, at most the end. -/
-def offsetOf (s : String) (i : Nat) : BaseIO USize := do
-  if i ≥ s.length then return s.utf8ByteSize.toUSize
-  if s.length == s.utf8ByteSize then return i.toUSize
-  let (t, c, b) ← lastText.get
-  return if c ≤ i && t == s then forthPrim s b.toUSize (i - c).toUSize else forthPrim s 0 i.toUSize
 /-- Character at the offset `j`, which a value that began at the character `i`, of offset `b`, ends before. -/
-def charAfter (s : String) (i : Nat) (b j : USize) : BaseIO Nat := do
-  if s.length == s.utf8ByteSize then return j.toNat
-  let c := i + (charsPrim s b j).toNat
-  -- a text that is read to its end is not kept
-  lastText.set (if c < s.length then (s, c, j.toNat) else ("", 0, 0))
-  return c
+def charAfter (s : String) (i : Nat) (b j : USize) : Nat := if isAsciiS s then j.toNat else i + (charsIn s b j).toNat
 
 /-- A text that is read, as Python knows it too. -/
 structure Doc where
@@ -61,7 +42,7 @@ structure Doc where
 @[inline] def Doc.at (d : @& Doc) (i : USize) : UInt8 := bytePrim d.s i
 @[inline] def Doc.done (d : @& Doc) (i : USize) : BaseIO Unit := d.pos.set i.toNat
 @[inline] def Doc.next (d : @& Doc) : BaseIO USize := return (← d.pos.get).toUSize
-def Doc.char (d : Doc) (i : USize) : Nat := (charsPrim d.s 0 i).toNat
+def Doc.char (d : Doc) (i : USize) : Nat := (charsIn d.s 0 i).toNat
 @[noinline] def bad {α : Type} (m : String) (d : Doc) (i : USize) (less : Nat := 0) : M α := do
   throw (← call (← getattr (← importModule "json.decoder") "JSONDecodeError") #[.str m, d.val, .int ((d.char i : Int) - less)])
 @[noinline] def stop {α : Type} (d : Doc) (i : USize) : M α := do throw (← mkExc (excT "StopIteration") #[.int (d.char i)])
@@ -358,7 +339,7 @@ initialize do
     let d : Doc := ⟨a[0]!, s, ← mkCell 0⟩
     let b ← offsetOf s i.toNat
     let v ← scan (← sc self) d b
-    return .tuple #[v, .int (← charAfter s i.toNat b (← d.next))]
+    return .tuple #[v, .int (charAfter s i.toNat b (← d.next))]
   regNew encoderT "markers, default, encoder, indent, key_separator, item_separator, sort_keys, skipkeys, allow_nan" fun c a => do
     let str (i : Nat) : M String := do
       let .str s := a[i]!.prim | typeError s!"make_encoder() argument {i + 1} must be str, not {← typeName a[i]!}"
@@ -389,6 +370,6 @@ initialize do
       let d : Doc := ⟨a[0]!, s, ← mkCell 0⟩
       let b ← offsetOf s i.toNat
       let r ← scanStr d b strict
-      return .tuple #[.str r, .int (← charAfter s i.toNat b (← d.next))]]
+      return .tuple #[.str r, .int (charAfter s i.toNat b (← d.next))]]
 
 end LeanPython.VM.JsonMod
