@@ -474,10 +474,10 @@ print("frozen:", __import__("_imp").is_frozen("os"), type(__import__("json").__s
 
 ```text
 CPython: collect(0): 0 id() used again: True / sizes: 1704 88 288 432 / first descriptor: 3 / frozen: True SourceFileLoader
-here:    collect(0): 1 id() used again: False / sizes: 1080 80 64 1080 / first descriptor: 10 / frozen: False EmbeddedLoader
+here:    collect(0): 1 id() used again: False / sizes: 1080 80 64 1080 / first descriptor: 10 / frozen: False EmbeddedLoader (since corrected: frozen: True SourceFileLoader)
 ```
 
-The collector has no generations: `gc.collect(0)` finds all the garbage. The memory of an object that ended is not given at once to the next one. The runtime of Lean opens its own descriptors first. The library is in the binary, with a loader of its own. All of this is in the README.
+The collector has no generations: `gc.collect(0)` finds all the garbage. The memory of an object that ended is not given at once to the next one. The runtime of Lean opens its own descriptors first. The library is in the binary, with a finder of its own. All of this is in the README.
 
 A program that closes all its descriptors to become a daemon (`os.closerange(3, 1024)`) works: threads, `subprocess`, `asyncio`, signals and imports were tried after it.
 

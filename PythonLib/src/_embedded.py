@@ -22,56 +22,6 @@ def _module_name(path):
 
 
 def _make(ext):
-    class EmbeddedLoader(ext._LoaderBasics):
-        """Loader of modules embedded in the executable."""
-
-        def __init__(self, fullname, path):
-            self.name = fullname
-            self.path = path
-
-        def __eq__(self, other):
-            return self.__class__ == other.__class__ and self.__dict__ == other.__dict__
-
-        def __hash__(self):
-            return hash(self.name) ^ hash(self.path)
-
-        def _source(self):
-            source = _embed.source(_module_name(self.path))
-            if source is None:
-                raise ImportError(f"cannot find {self.path!r}", name=self.name, path=self.path)
-            return source
-
-        def get_filename(self, fullname=None):
-            return self.path
-
-        def is_package(self, fullname=None):
-            return self.path.endswith("/__init__.py")
-
-        def get_source(self, fullname=None):
-            return self._source()
-
-        def get_code(self, fullname=None):
-            code = _embed.code(_module_name(self.path), self.path, sys.flags.optimize)
-            if code is None:
-                self._source()
-            return code
-
-        def source_to_code(self, data, path, *, _optimize=-1):
-            return compile(data, path, "exec", dont_inherit=True, optimize=_optimize)
-
-        def get_data(self, path):
-            name = _module_name(path)
-            source = _embed.source(name) if name and path.endswith(".py") else None
-            if source is None:
-                import _io
-                with _io.FileIO(path, "r") as file:
-                    return file.read()
-            return source.encode()
-
-        def get_resource_reader(self, module):
-            from importlib.readers import FileReader
-            return FileReader(self)
-
     class EmbeddedFinder:
         """Finder for one directory of the embedded library."""
 
@@ -98,9 +48,9 @@ def _make(ext):
             base = self.path + "/" + last
             if package:
                 path = base + "/__init__.py"
-                return ext.spec_from_file_location(fullname, path, loader=EmbeddedLoader(fullname, path), submodule_search_locations=[base])
+                return ext.spec_from_file_location(fullname, path, loader=ext.SourceFileLoader(fullname, path), submodule_search_locations=[base])
             path = base + ".py"
-            return ext.spec_from_file_location(fullname, path, loader=EmbeddedLoader(fullname, path))
+            return ext.spec_from_file_location(fullname, path, loader=ext.SourceFileLoader(fullname, path))
 
         def invalidate_caches(self):
             pass
@@ -122,20 +72,23 @@ def _make(ext):
         def __repr__(self):
             return f"EmbeddedFinder({self.path!r})"
 
-    return EmbeddedLoader, EmbeddedFinder
+    return EmbeddedFinder
 
 
 def _fix(name, module):
     """Give a module loaded at start-up the attributes importlib would have set."""
     path = getattr(module, "__file__", None)
+    if name not in sys.builtin_module_names:
+        spec = _boot.FrozenImporter.find_spec(name)
+        if spec is not None and spec.loader_state.filename == path:
+            module.__spec__ = spec
+            module.__loader__ = spec.loader
+            return
     if not isinstance(path, str):
         if name in sys.builtin_module_names:
             _boot._init_module_attrs(_boot._spec_from_module(module, _boot.BuiltinImporter), module)
         return
-    if _module_name(path) is not None:
-        loader = EmbeddedLoader(name, path)
-    else:
-        loader = _ext.SourceFileLoader(name, path)
+    loader = _ext.SourceFileLoader(name, path)
     if name in ("__main__", "__mp_main__"):
         module.__loader__ = loader
         return
@@ -144,6 +97,25 @@ def _fix(name, module):
     module.__loader__ = loader
     if spec.cached:
         module.__cached__ = spec.cached
+
+
+def _load_embedded(ext):
+    """`SourceFileLoader` takes the code of a module of the binary there, instead of compiling it again: no `.pyc` file can stand beside it."""
+    source_get_code = ext.SourceLoader.get_code
+
+    def get_code(self, fullname):
+        # a class derived from it may treat the source in its own way
+        if type(self) is ext.SourceFileLoader and type(self.path) is str and self.path.startswith(_root + "/"):
+            path = self.get_filename(fullname)
+            code = _embed.code(_module_name(path), path, sys.flags.optimize)
+            if code is not None:
+                return code
+        return source_get_code(self, fullname)
+
+    get_code.__qualname__ = source_get_code.__qualname__
+    get_code.__module__ = source_get_code.__module__
+    get_code.__doc__ = source_get_code.__doc__
+    ext.SourceLoader.get_code = get_code
 
 
 def _keep_trees(ext):
@@ -192,16 +164,22 @@ def _keep_trees(ext):
 
 
 def setup(boot, ext, old, root):
-    global _root, _boot, _ext, EmbeddedLoader, EmbeddedFinder
+    global _root, _boot, _ext, EmbeddedFinder
     import _imp
     _root, _boot, _ext = root, boot, ext
     sys.meta_path = []
     sys.path_hooks = []
     sys.path_importer_cache = {}
-    boot._install(sys, _imp)
+    # frozen modules that ran before importlib are for `_fix`: `_setup` expects them as `PyImport_ImportFrozenModuleObject` leaves them
+    imp = type(sys)("_imp")
+    imp.__dict__.update(_imp.__dict__)
+    imp.is_frozen = ("_frozen_importlib", "_frozen_importlib_external").__contains__
+    boot._install(sys, imp)
+    boot._imp = _imp
     boot._install_external_importers()
     _keep_trees(ext)
-    EmbeddedLoader, EmbeddedFinder = _make(ext)
+    _load_embedded(ext)
+    EmbeddedFinder = _make(ext)
     sys.path_hooks.insert(0, EmbeddedFinder)
     for name in old + [__name__]:
         module = sys.modules.get(name)

@@ -124,6 +124,7 @@ def frozenOf (name : String) : BaseIO (Option (ByteArray × Bool)) := do
     let m ← addModule n
     if isPkg then setattr m "__path__" (← mkList #[])
     discard <| call (← getattr (.module builtinsD) "exec") #[c, ← getattr m "__dict__"]
+    setattr m "__origname__" (.str s)
     return 1
   let r ← callMeth (← importModule "_imp") "init_frozen" #[n]
   return if r matches .none then 0 else 1

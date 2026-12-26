@@ -1,0 +1,72 @@
+<module 'os' (frozen)> FrozenImporter frozen False True LIB/os.py False namespace(filename='LIB/os.py', origname='os') None True True
+<module 'posixpath' (frozen)> FrozenImporter frozen False True LIB/posixpath.py False namespace(filename='LIB/posixpath.py', origname='posixpath') None True True
+<module 'abc' (frozen)> FrozenImporter frozen False True LIB/abc.py False namespace(filename='LIB/abc.py', origname='abc') None True True
+<module 'io' (frozen)> FrozenImporter frozen False True LIB/io.py False namespace(filename='LIB/io.py', origname='io') None True True
+<module 'codecs' (frozen)> FrozenImporter frozen False True LIB/codecs.py False namespace(filename='LIB/codecs.py', origname='codecs') None True True
+<module 'stat' (frozen)> FrozenImporter frozen False True LIB/stat.py False namespace(filename='LIB/stat.py', origname='stat') None True True
+<module 'site' (frozen)> FrozenImporter frozen False True LIB/site.py False namespace(filename='LIB/site.py', origname='site') None True True
+<module 'genericpath' (frozen)> FrozenImporter frozen False True LIB/genericpath.py False namespace(filename='LIB/genericpath.py', origname='genericpath') None True True
+<module 'ntpath' (frozen)> FrozenImporter frozen False True LIB/ntpath.py False namespace(filename='LIB/ntpath.py', origname='ntpath') None True True
+<module '_collections_abc' (frozen)> FrozenImporter frozen False True LIB/_collections_abc.py False namespace(filename='LIB/_collections_abc.py', origname='_collections_abc') None True True
+<module '_sitebuiltins' (frozen)> FrozenImporter frozen False True LIB/_sitebuiltins.py False namespace(filename='LIB/_sitebuiltins.py', origname='_sitebuiltins') None True True
+<module 'runpy' (frozen)> FrozenImporter frozen False True LIB/runpy.py False namespace(filename='LIB/runpy.py', origname='runpy') None True True
+<module 'importlib.util' (frozen)> FrozenImporter frozen False True LIB/importlib/util.py False namespace(filename='LIB/importlib/util.py', origname='importlib.util') None True True
+<module 'importlib.machinery' (frozen)> FrozenImporter frozen False True LIB/importlib/machinery.py False namespace(filename='LIB/importlib/machinery.py', origname='importlib.machinery') None True True
+<module 'json' from 'LIB/json/__init__.py'> SourceFileLoader LIB/json/__init__.py True False LIB/json/__init__.py True None ['LIB/json'] True False
+<module 'importlib' from 'LIB/importlib/__init__.py'> SourceFileLoader LIB/importlib/__init__.py True False LIB/importlib/__init__.py True None ['LIB/importlib'] True False
+<module 'threading' from 'LIB/threading.py'> SourceFileLoader LIB/threading.py True False LIB/threading.py True None None True False
+<module '_frozen_importlib_external' (frozen)> FrozenImporter frozen False True LIB/importlib/_bootstrap_external.py False namespace(filename='LIB/importlib/_bootstrap_external.py', origname='importlib._bootstrap_external') None True True
+True True
+True <module>
+loader for threading cannot handle json
+join <frozen posixpath>
+could not get source code
+makedirs <frozen os>
+could not get source code
+register <frozen abc>
+could not get source code
+_Environ LIB/os.py
+True
+dumps LIB/json/__init__.py
+True
+Traceback (most recent call last):
+  File "FILE", line 40, in <module>
+    f()
+  File "FILE", line 38, in <lambda>
+    for f in lambda: os.environ[3], lambda: json.loads("["), lambda: os.path.join(3, 4):
+                     ~~~~~~~~~~^^^
+  File "<frozen os>", line N, in __getitem__
+  File "<frozen os>", line N, in encode
+
+Traceback (most recent call last):
+  File "FILE", line 40, in <module>
+    f()
+  File "FILE", line 38, in <lambda>
+    for f in lambda: os.environ[3], lambda: json.loads("["), lambda: os.path.join(3, 4):
+                                            ^^^^^^^^^^^^^^^
+  File "LIB/json/__init__.py", line N, in loads
+    return _default_decoder.decode(s)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "LIB/json/decoder.py", line N, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "LIB/json/decoder.py", line N, in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+
+Traceback (most recent call last):
+  File "FILE", line 40, in <module>
+    f()
+  File "FILE", line 38, in <lambda>
+    for f in lambda: os.environ[3], lambda: json.loads("["), lambda: os.path.join(3, 4):
+                                                                     ^^^^^^^^^^^^^^^^^^
+  File "<frozen posixpath>", line N, in join
+
+['_frozen_importlib', '_frozen_importlib_external', 'zipimport', 'abc', 'codecs', 'io', '_collections_abc', '_sitebuiltins', 'genericpath', 'ntpath', 'posixpath', 'os.path', 'os', 'site', 'stat', 'importlib.util', 'importlib.machinery', 'runpy', '__hello__', '__hello_alias__', '__phello_alias__', '__phello_alias__.spam', '__phello__', '__phello__.__init__', '__phello__.ham', '__phello__.ham.__init__', '__phello__.ham.eggs', '__phello__.spam', '__hello_only__']
+None None
+False frozen True
+type False False ['_frozen_importlib', '_frozen_importlib_external', 'zipimport', 'abc', 'codecs', 'io', '_collections_abc', '_sitebuiltins', 'genericpath', 'ntpath', 'posixpath', 'os.path', 'os', 'site', 'stat', 'importlib.util', 'importlib.machinery', 'runpy', '__hello__', '__hello_alias__', '__phello_alias__', '__phello_alias__.spam', '__phello__', '__phello__.__init__', '__phello__.ham', '__phello__.ham.__init__', '__phello__.ham.eggs', '__phello__.spam', '__hello_only__']
+
+type False False ['_frozen_importlib', '_frozen_importlib_external', 'zipimport', 'abc', 'codecs', 'io', '_collections_abc', '_sitebuiltins', 'genericpath', 'ntpath', 'posixpath', 'os.path', 'os', 'site', 'stat', 'importlib.util', 'importlib.machinery', 'runpy', '__hello__', '__hello_alias__', '__phello_alias__', '__phello_alias__.spam', '__phello__', '__phello__.__init__', '__phello__.ham', '__phello__.ham.__init__', '__phello__.ham.eggs', '__phello__.spam', '__hello_only__']
+
+SourceFileLoader True True ['_frozen_importlib', '_frozen_importlib_external', 'zipimport']
+
