@@ -204,6 +204,13 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   the creation of a class, 5 to 6 % more instructions before the profile was made again.
 - **`lzma` writes the very bytes of liblzma**, as `zlib` does of zlib. Price: level 6 on 200 KB takes 365 ms instead of 44 (CPython 63); being reduced.
 - **A long text made longer when memory ends**, by `+=` or in an f-string, raises `MemoryError`; the process ended.
+- **A collection of more than 16 million objects ends** (`8a3f3fd`): the hash of the collector's tables gave too few places above 2^24, and `gc.collect()` was quadratic. A fault of long standing, never met by a test.
+- **C API, what headers read without a function**: the fields of the types of built-in classes (`ht_name` was NULL: simplejson crashed), the function of an `instancemethod` (an enumeration of pybind11 was not equal
+  to itself, and only one overload was left), the module and annotations of a function. `tests/capi/typefields.c`, `fields.c`.
+- **`vars()` of the built-in classes is that of CPython**; `Base.__new__(Sub)` refuses what is not safe, but C code may call `tp_new` directly (PyO3 does).
+- **The reader of JSON and the packing of sources are Lean**, no C reads their bytes; the encoders of `lzma` and `zlib` count places in machine words.
+- **A program starts with 22 % fewer instructions** (67.9 M to 53.0 M, CPython 32.4 M): tables written out and checked by `#guard`, or made at their first use.
+- **`count` and `split` are proved**, and each belief about the C of texts can be refuted: 24 falsified versions, all found (`tests/mutants.py`).
 
 ## Decisions that still hold
 
