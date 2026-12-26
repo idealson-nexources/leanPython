@@ -1435,42 +1435,46 @@ where searchWith (own : USize) (all : Bool) (weakTab : Cell (Std.HashMap USize (
   -- what refers to what in the garbage, for the order of the finalizers
   let mut graph : Order.Graph := {}
   let mut places := #[]
-  if owners.size > 1 then
-    -- the number of each stands in the place of its count of references meanwhile: nothing else uses the garbage here
-    let mut nodes : Array USize := #[]
-    let mut counts : Array UInt32 := #[]
-    for i in [0:num.toNat] do
-      let o ← rd (objs + 8 * i.toUSize)
-      let h ← rd o
-      if h &&& aliveBit == 0 then
-        counts := counts.push h.toUInt32
-        wr32 o nodes.size.toUInt32
-        nodes := nodes.push o
-    let dead (h : USize) : Bool := h &&& (metBit ||| aliveBit) == metBit
-    -- CPython goes through a list and a tuple from the end: here they are the array in a cell, and the one in a value of a tuple
-    let mut backwards := Array.replicate nodes.size false
-    for o in nodes do
-      let tag := (← rd o) >>> 56
-      if tag == 253 || tag == tupleTag then
-        let a ← rd (o + 8)
-        if a &&& 1 == 0 && a != 0 then
-          let h ← rd a
-          if dead h && h >>> 56 == 246 then backwards := backwards.set! (h &&& 0xFFFFFFFF).toNat true
+  -- the objects that the owners lead to, in the order in which they are met, then the counts of references of these; the number of each stands in the place of its
+  -- count meanwhile, with the highest bit, which no count has here (`meet`): nothing else uses the garbage now
+  let near ← if owners.size < 2 then pure 0 else take' (12 * num) false false
+  if near != 0 then
+    let counts := near + 8 * num
+    let place ← mkCell (0 : USize)
     let out ← mkCell (#[] : Array Nat)
+    -- The number of a dead object. CPython goes through a list and a tuple from the end: here they are the array in a cell, and the one in a value of a tuple.
+    let number (c h : USize) (backwards : Bool) : BaseIO USize := do
+      let n := h &&& 0xFFFFFFFF
+      if n &&& 0x80000000 != 0 then return n &&& 0x7FFFFFFF
+      let i ← place.get
+      wr (near + 8 * i) (if backwards && h >>> 56 == 246 then c ||| 1 else c)
+      wr32 (counts + 4 * i) n.toUInt32
+      wr32 c (i ||| 0x80000000).toUInt32
+      place.set (i + 1)
+      return i
+    let edge (backwards : Bool) (c h : USize) : BaseIO Unit := do
+      if h &&& (metBit ||| aliveBit) == metBit then
+        let i ← number c h backwards
+        out.modify (·.push i.toNat)
+    for o in owners do
+      places := places.push ((← number o (← rd o) false).toNat, ← rd (o + 24))
     let mut starts := #[0]
-    for h : i in [0:nodes.size] do
-      let o := nodes[i]
-      let add (h : USize) : BaseIO Unit := if dead h then out.modify (·.push (h &&& 0xFFFFFFFF).toNat) else pure ()
-      if backwards[i]! then
+    for i in [0:num.toNat] do
+      if i.toUSize == (← place.get) then break
+      let o ← rd (near + 8 * i.toUSize)
+      if o &&& 1 != 0 then
+        let o := o - 1
         let n ← rd (o + 8)
         for i in [0:n.toNat] do
           let c ← rd (o + 24 + 8 * (n - 1 - i.toUSize))
-          if c &&& 1 == 0 && c != 0 then add (← rd c)
-      else kids own o g ext (fun _ => pure ()) fun _ h => add h
+          if c &&& 1 == 0 && c != 0 then edge false c (← rd c)
+      else
+        let tag := (← rd o) >>> 56
+        kids own o g ext (fun _ => pure ()) (edge (tag == 253 || tag == tupleTag))
       starts := starts.push (← out.get).size
+    for i in [0:(← place.get).toNat] do wr32 ((← rd (near + 8 * i.toUSize)) &&& ~~~1) (← rd32 (counts + 4 * i.toUSize))
+    freePrim near
     graph := { starts, kids := ← out.get }
-    for o in owners do places := places.push (((← rd o) &&& 0xFFFFFFFF).toNat, ← rd (o + 24))
-    for o in nodes, n in counts do wr32 o n
   let rec pack (i n : USize) : BaseIO USize := do
     if i < numCells then
       let c ← rd (cellPlace cells i)
@@ -1527,7 +1531,7 @@ made that would have made CPython collect since the last search. -/
   let sorted := Order.order f.graph items fresh
   -- none may be missed: it would never be finalized
   if sorted.size != items.size then return f
-  return { f with owners := sorted.map (at_[·.node]!) }
+  return { f with owners := sorted.map (at_[·.node]!), graph := {}, places := #[] }
 
 /-- Contents of the garbage owners; the owners are disarmed. -/
 @[noinline] def Found.owned (f : Found) : BaseIO (Array (Cell Unit)) := do
