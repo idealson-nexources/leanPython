@@ -1,0 +1,78 @@
+plain 2 0 3
+   plain line 3 26
+   plain line 4 36
+   plain return 4 38
+plain 2 6 9
+   plain line 3 26
+   plain opcode 3 26
+   plain opcode 3 28
+   plain opcode 3 30
+   plain opcode 3 34
+   plain line 4 36
+   plain opcode 4 36
+   plain opcode 4 38
+   plain return 4 38
+raised None 7 11
+   raised exception 2 20
+   raised opcode None 26
+   raised line 3 28
+   raised opcode 3 28
+   raised opcode 3 38
+   raised opcode 3 40
+   raised opcode 3 42
+   raised line 4 44
+   raised opcode 4 44
+   raised opcode 4 46
+   raised return 4 46
+looped 3 19 26
+   looped line 5 64
+   looped opcode 5 64
+   looped opcode 5 66
+   looped opcode 5 68
+   looped opcode 5 72
+   looped opcode 5 74
+   looped line 2 28
+   looped opcode 2 28
+   looped opcode 2 32
+   looped line 3 34
+   looped opcode 3 34
+   looped opcode 3 36
+   looped opcode 3 38
+   looped opcode 3 42
+   looped line 5 64
+   looped opcode 5 64
+   looped opcode 5 66
+   looped opcode 5 68
+   looped opcode 5 72
+   looped opcode 5 74
+   looped line 2 28
+   looped opcode 2 28
+   looped line 6 78
+   looped opcode 6 78
+   looped opcode 6 80
+   looped return 6 80
+exhaust [1, 2, 3] 7 14
+   generator line 3 34
+   generator opcode 3 34
+   generator opcode 3 36
+   generator return 3 36
+   generator call 3 38
+   generator opcode 3 40
+   generator line 4 42
+   generator opcode 4 42
+   generator opcode 4 44
+   generator return 4 44
+   generator call 4 46
+   generator opcode 4 48
+   generator opcode 4 50
+   generator return 4 50
+go 1 6 8
+   go line 2 34
+   go opcode 2 34
+   go opcode 2 36
+   go opcode 2 38
+   go opcode 2 40
+   go opcode 2 42
+   go opcode 2 46
+   go return 2 46
+('begin',) ('start',)
