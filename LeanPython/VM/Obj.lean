@@ -1985,7 +1985,9 @@ partial def runPending : BaseIO Unit := do
     for (f, r) in cbs do protect (do discard <| call f #[r]) "Exception ignored in: " f
   -- a `tp_del` runs once the weak references are gone, and may bring the object back without them
   let legacyDel (v : Value) : BaseIO Unit := do
-    if let .obj _ d _ := v then if let some g := (← rdDict d).guard then tell (← loosen g.key #[])
+    if let .obj _ d _ := v then if let some g := (← rdDict d).guard then
+      intact.modify (·.insert g.key)
+      tell (← loosen g.key #[])
     finalizeAgain v (.tuple #[v]) (← legacyEnd.get)
   let mut cbs := #[]
   for k in keys do cbs ← loosen k cbs
@@ -2135,6 +2137,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     -- the callbacks of references that are garbage too are not called
     for k in keys do for w in (← weakTab.get)[k]?.getD #[] do if f.isDead w.raw then (w.ref WeakData).modify ({ · with callback := .none })
     f.release
+    intact.modify (·.insertMany keys)
     deadKeys.modify (· ++ keys)
     runPending
     deadObjs.modify (· ++ owned)
