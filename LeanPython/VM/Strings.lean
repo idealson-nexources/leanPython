@@ -176,19 +176,23 @@ def initStr : BaseIO Unit := do
     m n "sub, start=, end=, /" fun s a => do
       let p ← needStr a[0]!
       let r ← range a 1 s.length
-      match r.bind fun (lo, hi) => strFind s p lo hi right with
+      match ← (match r with | some (lo, hi) => strFind s p lo hi right | none => pure none) with
       | some i => return .int i
       | none => if n == "find" || n == "rfind" then return .int (-1) else valueError "substring not found"
   m "count" "sub, start=, end=, /" fun s a => do
     let p ← needStr a[0]!
     let some (lo, hi) ← range a 1 s.length | return .int 0
     if p.isEmpty then return .int (hi - lo + 1)
-    return .int (countSub (subStr s lo hi).toUTF8 p.toUTF8 0 0)
+    return .int (countSub (← subStr s lo hi).toUTF8 p.toUTF8 0 0)
   for (n, pre) in [("startswith", true), ("endswith", false)] do
     m n "prefix, start=, end=, /" fun s a => do
-      let r ← range a 1 s.length
-      let part := r.map fun (lo, hi) => subStr s lo hi
-      let test (p : String) : Bool := part.any fun s => if pre then p.isPrefixOf s else s.endsWith p
+      let mut from_ : USize := 0
+      let mut to_ := s.utf8ByteSize.toUSize
+      if !((a[1]! matches .unbound) && (a[2]! matches .unbound)) then
+        let (lo, hi) := (← range a 1 s.length).getD (1, 0)
+        from_ ← spanFrom s lo hi
+        to_ ← spanTo s lo hi from_
+      let test (p : String) : Bool := if pre then textBegins s p from_ to_ else textEnds s p from_ to_
       match a[0]!.prim with
       | .str p => return .bool (test p)
       | .tuple ps =>

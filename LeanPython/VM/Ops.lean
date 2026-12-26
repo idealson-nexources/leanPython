@@ -2062,23 +2062,66 @@ def bytesPart (b : ByteArray) (sp : Int × Int × Nat) : ByteArray :=
 
 def isAsciiS (s : String) : Bool := s.length == s.utf8ByteSize
 
-/-- Characters of the last long non-ASCII string that was indexed. -/
-initialize lastChars : Cell (String × Array Char) ← mkCell ("", #[])
-def charsOf (s : String) : BaseIO (Array Char) := do
-  let (t, a) ← lastChars.get
-  if sameStr s t then return a
-  let a := s.foldl (·.push ·) (Array.mkEmpty s.length)
-  if a.size > 16 then lastChars.set (s, a)
-  return a
+/-- The last few long texts for which something was made, the newest first. The newest is always kept, the others only when they are not large. -/
+def recentPut {α : Type} (l : Array (String × α)) (s : String) (a : α) : Array (String × α) :=
+  #[(s, a)] ++ (l.filter fun (t, _) => t.utf8ByteSize ≤ 0x100000).extract 0 3
+/-- Texts that are not ASCII, with their `charPlaces`. -/
+initialize textPlaces : Cell (Array (String × ByteArray)) ← mkCell #[]
+/-- Which texts were asked for a place in their middle: their address and size. An old mark only has a table made one time too early. -/
+initialize placesAsked : Cell (Array USize) ← mkCell (.replicate 16 0)
+@[extern c inline "((size_t)#1 ^ lean_string_size(#1) << 48)"] private opaque textMark (s : @& String) : USize
+/-- The table of a text that is asked for the second time: the first time is a walk, and does not keep the text. -/
+@[noinline] private def placesOf (s : String) : BaseIO (Option ByteArray) := do
+  let l ← textPlaces.get
+  if h : 0 < l.size then if sameStr s l[0].1 then return some l[0].2
+  if let some (_, p) := l.find? fun (t, _) => sameStr s t then return some p
+  let k := textMark s
+  let h := ((k >>> 4) ^^^ (k >>> 12)).toNat % 16
+  if (← placesAsked.get)[h]! != k then
+    placesAsked.modify (·.set! h k)
+    return none
+  -- no table when memory is short; nothing is said of it, since the walk does without
+  if s.length > 0x400000 then if (← keepAside 10) != 0 || !(← hasRoom (s.length / 4 + 64).toUSize) then return none
+  let p := charPlaces s
+  textPlaces.modify (recentPut · s p)
+  return some p
+/-- Offset of the character `i` in a text that is not ASCII, or its end. -/
+@[noinline] private def placeOf (s : String) (i : Nat) : BaseIO USize := do
+  let n := s.length
+  let z := s.utf8ByteSize.toUSize
+  if i ≥ n then return z
+  if i ≤ 128 then return charsForth s 0 i.toUSize
+  if n - i ≤ 128 then return charsBack s z (n - i).toUSize
+  match ← placesOf s with
+  | some p => return placeIn s p i.toUSize
+  | none => return if i ≤ n / 2 then charsForth s 0 i.toUSize else charsBack s z (n - i).toUSize
+/-- Offset of the character `i`, or the end of the text. -/
+@[inline] def offsetOf (s : String) (i : Nat) : BaseIO USize := do
+  if isAsciiS s then return (min i s.length).toUSize else placeOf s i
+/-- Offset of the character `n` further than `i`, which is at the offset `a`. -/
+def offsetPast (s : String) (i : Nat) (a : USize) (n : Nat) : BaseIO USize := do
+  if isAsciiS s then return (min (i + n) s.length).toUSize
+  if n ≤ 256 then return charsForth s a n.toUSize else placeOf s (i + n)
 
-def strAt (s : String) (i : Nat) : BaseIO Char := do
-  if isAsciiS s then return String.Pos.Raw.get s ⟨i⟩ else return (← charsOf s)[i]!
+def strAt (s : String) (i : Nat) : BaseIO Char := return String.Pos.Raw.get s ⟨(← offsetOf s i).toNat⟩
 
-def strSlice (s : String) (sp : Int × Int × Nat) : String :=
+/-- The characters from `lo` to `hi`, both at most the length. -/
+def strPart (s : String) (lo hi : Nat) : BaseIO String := do
+  if lo ≥ hi then return ""
+  let a ← offsetOf s lo
+  return textCut s a (← offsetPast s lo a (hi - lo)) (hi - lo).toUSize
+def strSlice (s : String) (sp : Int × Int × Nat) : BaseIO String := do
   let (st, step, n) := sp
-  if step == 1 then if isAsciiS s then String.Pos.Raw.extract s ⟨st.toNat⟩ ⟨st.toNat + n⟩ else charSlice s st.toNat n
-  else if isAsciiS s then latin1 (pickBytes s.toUTF8 st step n)
-  else (pick (s.foldl (·.push ·) (Array.mkEmpty s.length)) sp).foldl String.push ""
+  if n == 0 then return ""
+  if step == 1 then return ← strPart s st.toNat (st.toNat + n)
+  -- only what lies between the first and the last one
+  let last := st + step * (n - 1 : Nat)
+  let low := min st last
+  let high := (max st last).toNat + 1
+  let s ← if low == 0 && (high == s.length || s.utf8ByteSize < 64) then pure s else strPart s low.toNat high
+  let st := st - low
+  return if isAsciiS s then latin1 (pickBytes s.toUTF8 st step n)
+    else (pick (s.foldl (·.push ·) (Array.mkEmpty s.length)) (st, step, n)).foldl String.push ""
 
 /-- `PyIndex_Check`: runs nothing. -/
 def isIndex (v : @& Value) : M Bool := do
@@ -2127,7 +2170,7 @@ partial def getitem (o i : @& Value) : M Value := do
     | some v => return v
     | none => keyError i
   | .str s => match i with
-    | .slice x y z => return .str (strSlice s (← copySpan x y z s.length 1))
+    | .slice x y z => return .str (← strSlice s (← copySpan x y z s.length 1))
     | _ => return .str (← strAt s (← normIdx (← needIdx i "string") s.length "string")).toString
   | .bytes b => match i with
     | .slice x y z => return .bytes (bytesPart b (← copySpan x y z b.size 1))

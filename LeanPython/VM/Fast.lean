@@ -166,17 +166,67 @@ private opaque textPrim (b : @& ByteArray) (lo hi : USize) : String
 /-- The text in the bytes from `lo` to `hi`, known to be UTF-8 that is cut between characters. -/
 def textAt (b : ByteArray) (lo hi : Nat) : String := if lo < hi && hi ≤ b.size then textU b lo.toUSize hi.toUSize else ""
 
-@[extern c inline "({ const char* p_ = lean_string_cstr(#1); size_t z_ = lean_string_size(#1) - 1, i_ = 0, k_ = #2, n_ = #3; \
-  while (k_ && i_ < z_) { i_++; while (i_ < z_ && (p_[i_] & 0xC0) == 0x80) i_++; k_--; } size_t j_ = i_, m_ = 0; \
-  while (m_ < n_ && j_ < z_) { j_++; while (j_ < z_ && (p_[j_] & 0xC0) == 0x80) j_++; m_++; } lean_mk_string_unchecked(p_ + i_, j_ - i_, m_); })"]
-private opaque charsPrim (s : @& String) (i n : USize) : String
-@[noinline] private def charsU (s : @& String) (i n : USize) : String := charsPrim s i n
+-- characters begin at the bytes that are not 10xxxxxx; eight bytes are looked at together
+@[extern c inline "({ const uint8_t* p_ = (const uint8_t*)lean_string_cstr(#1); size_t i_ = #2, e_ = #3, l_ = 0; \
+  for (; i_ + 8 <= e_; i_ += 8) { uint64_t x_; __builtin_memcpy(&x_, p_ + i_, 8); l_ += ((~x_ >> 7 | x_ >> 6) & 0x0101010101010101ull) * 0x0101010101010101ull >> 56; } \
+  for (; i_ < e_; i_++) l_ += (p_[i_] & 0xC0) != 0x80; l_; })"]
+private opaque charsPrim (s : @& String) (lo hi : USize) : USize
+/-- Number of characters between two offsets. -/
+@[noinline] def charsIn (s : @& String) (lo hi : USize) : USize := charsPrim s lo hi
+@[extern c inline "({ const uint8_t* p_ = (const uint8_t*)lean_string_cstr(#1); size_t z_ = lean_string_size(#1) - 1, i_ = #2, k_ = #3; \
+  for (; i_ + 8 <= z_; i_ += 8) { uint64_t x_; __builtin_memcpy(&x_, p_ + i_, 8); size_t c_ = ((~x_ >> 7 | x_ >> 6) & 0x0101010101010101ull) * 0x0101010101010101ull >> 56; if (c_ > k_) break; k_ -= c_; } \
+  for (; i_ < z_; i_++) if ((p_[i_] & 0xC0) != 0x80) { if (!k_) break; k_--; } i_; })"]
+private opaque forthPrim (s : @& String) (i n : USize) : USize
+/-- Offset of the character that is `n` further than the one at the offset `i`, or the end. -/
+@[noinline] def charsForth (s : @& String) (i n : USize) : USize := forthPrim s i n
+@[extern c inline "({ const uint8_t* p_ = (const uint8_t*)lean_string_cstr(#1); size_t i_ = #2, k_ = #3; \
+  for (; i_ >= 8; i_ -= 8) { uint64_t x_; __builtin_memcpy(&x_, p_ + i_ - 8, 8); size_t c_ = ((~x_ >> 7 | x_ >> 6) & 0x0101010101010101ull) * 0x0101010101010101ull >> 56; if (c_ >= k_) break; k_ -= c_; } \
+  while (k_ && i_) { i_--; if ((p_[i_] & 0xC0) != 0x80) k_--; } i_; })"]
+private opaque charsBackPrim (s : @& String) (i n : USize) : USize
+/-- Offset of the character that is `n` before the offset `i`, or the start. -/
+@[noinline] def charsBack (s : @& String) (i n : USize) : USize := charsBackPrim s i n
+-- the offsets of the characters 0, 32, 64…, each in 8 bytes
+@[extern c inline "({ const uint8_t* p_ = (const uint8_t*)lean_string_cstr(#1); size_t z_ = lean_string_size(#1) - 1, n_ = (lean_to_string(#1)->m_length + 31) / 32, c_ = 0; lean_object* r_ = lean_alloc_sarray(1, n_ * 8, n_ * 8); \
+  uint64_t* o_ = (uint64_t*)lean_sarray_cptr(r_); size_t k_ = 0; for (size_t i_ = 0; i_ < z_ && k_ < n_; i_++) if ((p_[i_] & 0xC0) != 0x80) { if (!(c_ & 31)) o_[k_++] = i_; c_++; } while (k_ < n_) o_[k_++] = z_; r_; })"]
+private opaque placesPrim (s : @& String) : ByteArray
+/-- Offsets of every 32nd character of a text. -/
+@[noinline] def charPlaces (s : @& String) : ByteArray := placesPrim s
+@[extern c inline "(size_t)((const uint64_t*)lean_sarray_cptr(#1))[#2 >> 5]"]
+private opaque placePrim (t : @& ByteArray) (i : USize) : USize
+/-- Offset of the character `i`, which must be one of the text's, with its `charPlaces`. -/
+@[noinline] def placeIn (s : @& String) (t : @& ByteArray) (i : USize) : USize := charsForth s (placePrim t i) (i &&& 31)
+
+@[extern c inline "lean_mk_string_unchecked(lean_string_cstr(#1) + #2, #3 - #2, #4)"]
+private opaque cutPrim (s : @& String) (lo hi n : USize) : String
+/-- The `n` characters between two offsets. -/
+@[noinline] def textCut (s : @& String) (lo hi n : USize) : String := cutPrim s lo hi n
 /-- `n` characters from the character `i`. -/
-def charSlice (s : String) (i n : Nat) : String := charsU s i.toUSize n.toUSize
-@[extern c inline "({ const char* p_ = lean_string_cstr(#1); size_t l_ = 0; for (size_t i_ = 0; i_ < #2; i_++) l_ += (p_[i_] & 0xC0) != 0x80; l_; })"]
-private opaque charAtPrim (s : @& String) (off : USize) : USize
-/-- Number of characters before a byte offset. -/
-@[noinline] def charIndex (s : @& String) (off : USize) : USize := charAtPrim s off
+def charSlice (s : String) (i n : Nat) : String :=
+  let a := charsForth s 0 i.toUSize
+  let b := charsForth s a n.toUSize
+  textCut s a b (charsIn s a b)
+@[extern c inline "(uint8_t)(#3 <= #4 && lean_string_size(#2) - 1 <= #4 - #3 && __builtin_memcmp(lean_string_cstr(#1) + #3, lean_string_cstr(#2), lean_string_size(#2) - 1) == 0)"]
+private opaque beginsPrim (s p : @& String) (lo hi : USize) : Bool
+/-- Does `p` stand at the offset `lo` of `s`, and end at `hi` or before? No if `lo > hi`. -/
+@[noinline] def textBegins (s p : @& String) (lo hi : USize) : Bool := beginsPrim s p lo hi
+@[extern c inline "(uint8_t)(#3 <= #4 && lean_string_size(#2) - 1 <= #4 - #3 && __builtin_memcmp(lean_string_cstr(#1) + #4 - (lean_string_size(#2) - 1), lean_string_cstr(#2), lean_string_size(#2) - 1) == 0)"]
+private opaque endsPrim (s p : @& String) (lo hi : USize) : Bool
+/-- Does `p` end at the offset `hi` of `s`, and begin at `lo` or after? No if `lo > hi`. -/
+@[noinline] def textEnds (s p : @& String) (lo hi : USize) : Bool := endsPrim s p lo hi
+@[extern c inline "({ const char* s_ = lean_string_cstr(#1); const char* p_ = lean_string_cstr(#2); size_t m_ = lean_string_size(#2) - 1, r_ = (size_t)-1; if (m_ <= #4 - #3) \
+  for (size_t i_ = #4 - m_ + 1; i_ > #3; i_--) if ((!m_ || s_[i_ - 1] == p_[0]) && __builtin_memcmp(s_ + i_ - 1, p_, m_) == 0) { r_ = i_ - 1; break; } r_; })"]
+private opaque textLastPrim (s p : @& String) (lo hi : USize) : USize
+/-- Offset of the last place of `p` between two offsets of `s`, by trying each; -1 when there is none. -/
+@[noinline] def textLast (s p : @& String) (lo hi : USize) : USize := textLastPrim s p lo hi
+-- writes: a text that nothing else has, which `Cell.modify` puts back
+@[extern c inline "({ lean_object* a_ = #1; size_t i_ = #2, j_ = #3; lean_object* x_ = (lean_object*)#4; size_t m_ = lean_string_size(x_) - 1, n_ = lean_string_size(a_), t_ = n_ - (j_ - i_) + m_, l_ = #5; const char* p_ = lean_string_cstr(a_); \
+  if (!lean_is_exclusive(a_) || lean_string_capacity(a_) < t_) { size_t c_ = t_ > n_ ? t_ + t_ / 4 + 16 : t_; lean_object* r_ = lean_alloc_object(sizeof(lean_string_object) + c_); lean_set_st_header(r_, LeanString, 0); \
+    lean_to_string(r_)->m_capacity = c_; char* q_ = lean_to_string(r_)->m_data; __builtin_memcpy(q_, p_, i_); __builtin_memcpy(q_ + i_, lean_string_cstr(x_), m_); __builtin_memcpy(q_ + i_ + m_, p_ + j_, n_ - j_); lean_dec(a_); a_ = r_; } \
+  else { char* q_ = lean_to_string(a_)->m_data; __builtin_memmove(q_ + i_ + m_, q_ + j_, n_ - j_); __builtin_memcpy(q_ + i_, lean_string_cstr(x_), m_); } \
+  lean_to_string(a_)->m_size = t_; lean_to_string(a_)->m_length = l_; a_; })"]
+private opaque textSplicePrim (s : String) (i j : USize) (t : @& String) (n : USize) : String
+/-- `s` with `t` in the place of the bytes from `i` to `j`, changed in place if nothing else holds it; it has `n` characters then. -/
+@[noinline] def textSplice (s : String) (i j : USize) (t : @& String) (n : USize) : String := textSplicePrim s i j t n
 
 @[extern c inline "({ size_t n_ = #4, i_ = #2, d_ = #3; const uint8_t* p_ = lean_sarray_cptr(#1); lean_object* r_ = lean_alloc_sarray(1, n_, n_); uint8_t* o_ = lean_sarray_cptr(r_); for (size_t k_ = 0; k_ < n_; k_++, i_ += d_) o_[k_] = p_[i_]; r_; })"]
 private opaque pickPrim (b : @& ByteArray) (i step n : USize) : ByteArray
