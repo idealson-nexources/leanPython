@@ -319,40 +319,93 @@ partial def putNat (m k : Nat) (big : Bool) (out : ByteArray) : ByteArray :=
   else putWord out m.toUInt64 k.toUSize big
 
 /- A text in fewer bytes, as LZ4 does: what was there before, up to 65,535 bytes back, is named by its distance and its length. Python sources take 0.37 of their
-size, 175 MB are packed in a second and 1 GB read. First 16 bytes: the size in bytes, the number of characters. Then, for each piece: a byte, the number of plain
+size. First 16 bytes: the size in bytes, the number of characters. Then, for each piece: a byte, the number of plain
 bytes (4 bits) and the length of the copy less 4 (4 bits), 15 being continued in the bytes that follow; the plain bytes; the distance, 2 bytes. The last piece has no copy. -/
-@[extern c inline "({ typedef struct { uint32_t head[16384]; uint16_t back[65536]; } W_; static W_ w_; extern void* malloc(size_t); extern void free(void*); \
-  const uint8_t* s_ = (const uint8_t*)lean_string_cstr(#1); size_t n_ = lean_string_size(#1) - 1, i_ = 0, a_ = 0, q_ = 16, end_ = n_ > 12 ? n_ - 12 : 0; \
-  uint8_t* o_ = n_ < 0x7fffffff ? (uint8_t*)malloc(n_ + n_ / 255 + 48) : 0; lean_object* r_; \
-  if (!o_) r_ = lean_alloc_sarray(1, 0, 0); else { \
-    uint64_t t_ = n_; __builtin_memcpy(o_, &t_, 8); t_ = lean_string_len(#1); __builtin_memcpy(o_ + 8, &t_, 8); __builtin_memset(w_.head, 255, sizeof w_.head); \
-    for (;;) { size_t len_ = 0, at_ = 0; \
-      while (i_ < end_) { uint64_t x_; __builtin_memcpy(&x_, s_ + i_, 8); uint32_t h_ = (uint32_t)(((x_ << 24) * 889523592379ull) >> 50), c_ = w_.head[h_], k_ = c_; \
-        for (int d_ = 0; d_ < 4 && k_ != 0xffffffffu && i_ - k_ < 65536; d_++) { size_t l_ = 0; \
-          while (i_ + l_ + 8 <= n_) { uint64_t u_, v_; __builtin_memcpy(&u_, s_ + k_ + l_, 8); __builtin_memcpy(&v_, s_ + i_ + l_, 8); if (u_ ^= v_) { l_ += __builtin_ctzll(u_) >> 3; break; } l_ += 8; } \
-          if (l_ > len_) { len_ = l_; at_ = k_; } uint32_t b_ = w_.back[k_ & 65535]; if (!b_) break; k_ -= b_; } \
-        w_.back[i_ & 65535] = c_ != 0xffffffffu && i_ - c_ < 65536 ? (uint16_t)(i_ - c_) : 0; w_.head[h_] = (uint32_t)i_; \
-        if (len_ >= 4) break; len_ = 0; i_++; } \
-      if (!len_) i_ = n_; \
-      size_t p_ = i_ - a_, m_ = len_ ? len_ - 4 : 0; o_[q_++] = (uint8_t)((p_ < 15 ? p_ : 15) << 4 | (m_ < 15 ? m_ : 15)); \
-      if (p_ >= 15) { size_t z_ = p_ - 15; for (; z_ >= 255; z_ -= 255) o_[q_++] = 255; o_[q_++] = (uint8_t)z_; } \
-      __builtin_memcpy(o_ + q_, s_ + a_, p_); q_ += p_; if (!len_) break; \
-      size_t g_ = i_ - at_; o_[q_++] = (uint8_t)g_; o_[q_++] = (uint8_t)(g_ >> 8); if (m_ >= 15) { size_t z_ = m_ - 15; for (; z_ >= 255; z_ -= 255) o_[q_++] = 255; o_[q_++] = (uint8_t)z_; } \
-      a_ = i_ + len_; for (i_++; i_ < a_ && i_ < end_; i_++) { uint64_t x_; __builtin_memcpy(&x_, s_ + i_, 8); uint32_t h_ = (uint32_t)(((x_ << 24) * 889523592379ull) >> 50), c_ = w_.head[h_]; \
-        w_.back[i_ & 65535] = c_ != 0xffffffffu && i_ - c_ < 65536 ? (uint16_t)(i_ - c_) : 0; w_.head[h_] = (uint32_t)i_; } i_ = a_; } \
-    r_ = lean_alloc_sarray(1, q_, q_); __builtin_memcpy(lean_sarray_cptr(r_), o_, q_); free(o_); } r_; })"]
-private opaque packPrim (s : @& String) : ByteArray
-/-- Empty if there is no memory for it, or for a text of 2 GB. -/
-@[noinline] def packText (s : @& String) : ByteArray := packPrim s
-@[extern c inline "({ const uint8_t* s_ = lean_sarray_cptr(#1); const uint8_t* e_ = s_ + lean_sarray_size(#1); uint64_t n_, c_; __builtin_memcpy(&n_, s_, 8); __builtin_memcpy(&c_, s_ + 8, 8); s_ += 16; \
-  lean_object* r_ = lean_alloc_string(n_ + 1, n_ + 1, c_); uint8_t* b_ = (uint8_t*)lean_string_cstr(r_); uint8_t* o_ = b_; \
-  for (;;) { uint8_t t_ = *s_++; size_t p_ = t_ >> 4; if (p_ == 15) { uint8_t x_; do { x_ = *s_++; p_ += x_; } while (x_ == 255); } __builtin_memcpy(o_, s_, p_); o_ += p_; s_ += p_; if (s_ >= e_) break; \
-    size_t g_ = s_[0] | (size_t)s_[1] << 8; s_ += 2; size_t l_ = (t_ & 15) + 4; if (l_ == 19) { uint8_t x_; do { x_ = *s_++; l_ += x_; } while (x_ == 255); } \
-    if (g_ >= l_) { __builtin_memcpy(o_, o_ - g_, l_); o_ += l_; } else for (; l_; l_--, o_++) *o_ = o_[-(ptrdiff_t)g_]; } \
-  *o_ = 0; r_; })"]
-private opaque unpackPrim (b : @& ByteArray) : String
+namespace Pack
+/-- The byte at `i`, 0 after the end. -/
+@[inline] def byte (b : @& ByteArray) (i : USize) : UInt8 :=
+  if h : i < b.usize then b.uget i (Nat.lt_of_lt_of_le (USize.lt_iff_toNat_lt.mp h) (Nat.mod_le ..)) else 0
+/-- The first offset from `i` on, up to `lim`, whose byte is not that at the same distance from `k`. -/
+partial def equalTo (b : @& ByteArray) (k i lim : USize) : USize :=
+  if i < lim && byte b k == byte b i then equalTo b (k + 1) (i + 1) lim else i
+-- Where five bytes were seen last: `head`, by a number made of them, the place after it, 0 for none; `back`, by the last 16 bits of a place, how far before it
+-- another one with the same number was, 0 for too far.
+/-- The five bytes from `i` on, in the high bits. `next` has them for `i` when `w` was for `i - 1`. -/
+@[inline] def next (b : @& ByteArray) (w : UInt64) (i : USize) : UInt64 := ((w >>> 8) &&& (0xFFFFFFFFFF000000 : UInt64)) ||| ((byte b (i + 4)).toUInt64 <<< 56)
+@[inline] def first (b : @& ByteArray) (i : USize) : UInt64 := next b (next b (next b (next b (next b 0 (i - 4)) (i - 3)) (i - 2)) (i - 1)) i
+@[inline] def slot (w : UInt64) : Nat := ((w * 889523592379) >>> 50).toNat
+/-- What `back` gets for the place `i`, when `c` was in `head`. -/
+@[inline] def far (c i : USize) : Nat := if c != 0 && i + 1 - c < 65536 then (i + 1 - c).toNat else 0
+/-- The longest of four places where `i` stood before: how much longer than 0, and in the 32 bits above, that place plus 1. -/
+partial def best (b : @& ByteArray) (back : @& Array Nat) (i lim k tries r : USize) : USize :=
+  if tries == 0 || i + 1 - k ≥ 65536 then r else
+  let l := equalTo b (k - 1) i lim - i
+  let r := if l > (r &&& 0xFFFFFFFF) then (k <<< (32 : USize)) ||| l else r
+  let d := back[((k - 1) &&& 65535).toNat]!
+  if d == 0 then r else best b back i lim (k - d.toUSize) (tries - 1) r
+/-- What a number has beyond 15. -/
+partial def more (o : ByteArray) (z : USize) : ByteArray := if z ≥ 255 then more (o.push 255) (z - 255) else o.push z.toUInt8
+def nat8 (o : ByteArray) (n : Nat) : ByteArray := (List.range 8).foldl (fun o i => o.push (n >>> (8 * i)).toUInt8) o
+/-- A piece: the plain bytes from `a` to `i`; then the copy of `len` bytes, `far` before, if `len` is not 0. -/
+def piece (b : @& ByteArray) (o : ByteArray) (a i len far : USize) : ByteArray :=
+  let p := i - a
+  let m := if len == 0 then 0 else len - 4
+  let o := o.push ((min p 15).toUInt8 <<< 4 ||| (min m 15).toUInt8)
+  let o := if p ≥ 15 then more o (p - 15) else o
+  let o := b.copySlice a.toNat o o.size p.toNat (exact := false)
+  if len == 0 then o else
+  let o := (o.push far.toUInt8).push (far >>> 8).toUInt8
+  if m ≥ 15 then more o (m - 15) else o
+mutual
+/-- Go on at `i`, with `w` for it; the plain bytes since `a` are not written yet. No copy begins in the last 12 bytes. -/
+partial def go (b : @& ByteArray) (head back : Array Nat) (o : ByteArray) (a i : USize) (w : UInt64) : ByteArray :=
+  if i + 12 ≥ b.usize then piece b o a b.usize 0 0 else
+  let h := slot w
+  let c := head[h]!.toUSize
+  let r := if c == 0 then 0 else best b back i (i + (b.usize - i) / 8 * 8) c 4 0
+  let head := head.set! h (i + 1).toNat
+  let back := back.set! (i &&& 65535).toNat (far c i)
+  let l := r &&& 0xFFFFFFFF
+  if l ≥ 4 then through b head back (piece b o a i l ((i + 1 : USize) - (r >>> (32 : USize)))) (i + l) (i + 1) (next b w (i + 1))
+  else go b head back o a (i + 1) (next b w (i + 1))
+/-- Note the places up to `e`, the end of a copy, and go on there. -/
+partial def through (b : @& ByteArray) (head back : Array Nat) (o : ByteArray) (e i : USize) (w : UInt64) : ByteArray :=
+  if i ≥ e then go b head back o e e w else
+  if i + 12 ≥ b.usize then through b head back o e (i + 1) (next b w (i + 1)) else
+  let h := slot w
+  let c := head[h]!.toUSize
+  through b (head.set! h (i + 1).toNat) (back.set! (i &&& 65535).toNat (far c i)) o e (i + 1) (next b w (i + 1))
+end
+def pack (s : String) : ByteArray :=
+  let b := s.toUTF8
+  let o := nat8 (nat8 (ByteArray.emptyWithCapacity (b.size / 2 + 48)) b.size) s.length
+  let o := go b (Array.replicate 16384 0) (Array.replicate (min 65536 b.size) 0) o 0 0 (first b 0)
+  o.extract 0 o.size
+/-- A number of 4 bits, that goes on from `i` if it is 15, and where the next byte is. -/
+partial def number (b : @& ByteArray) (i n : USize) : USize × USize :=
+  if n != 15 then (n, i) else rest i n
+where
+  rest (i n : USize) : USize × USize := let x := byte b i; if x == 255 then rest (i + 1) (n + 255) else (n + x.toUSize, i + 1)
+/-- The last bytes again, `l` of them from `k` on. -/
+partial def again (o : ByteArray) (k l : USize) : ByteArray := if l == 0 then o else let x := byte o k; again (o.push x) (k + 1) (l - 1)
+partial def unpack (b : @& ByteArray) (i : USize) (o : ByteArray) : ByteArray :=
+  let t := byte b i
+  let (p, i) := number b (i + 1) (t >>> 4).toUSize
+  let o := b.copySlice i.toNat o o.size p.toNat (exact := false)
+  let i := i + p
+  if i ≥ b.usize then o else
+  let far := (byte b i).toUSize ||| (byte b (i + 1)).toUSize <<< 8
+  let (l, i) := number b (i + 2) (t &&& 15).toUSize
+  let l := l + 4
+  let k := o.usize - far
+  unpack b i (if l ≥ 48 && far ≥ l then let c := o.extract k.toNat (k + l).toNat; c.copySlice 0 o o.size l.toNat (exact := false) else again o k l)
+end Pack
+/-- Empty for a text of 2 GB. -/
+@[noinline] def packText (s : @& String) : ByteArray := if s.utf8ByteSize ≥ 0x7fffffff then .empty else Pack.pack s
 /-- The text that `packText` packed. -/
-@[noinline] def unpackText (b : @& ByteArray) : String := unpackPrim b
+@[noinline] def unpackText (b : @& ByteArray) : String :=
+  let n := (List.range 8).foldl (fun n i => n ||| (Pack.byte b i.toUSize).toNat <<< (8 * i)) 0
+  (String.fromUTF8? (Pack.unpack b 16 (.emptyWithCapacity n))).getD ""
 @[extern c inline "({ size_t n_ = lean_sarray_size(#1); (uint8_t)(n_ == lean_sarray_size(#2) && !__builtin_memcmp(lean_sarray_cptr(#1), lean_sarray_cptr(#2), n_)); })"]
 private opaque samePackedPrim (a b : @& ByteArray) : Bool
 @[noinline] def samePacked (a b : @& ByteArray) : Bool := samePackedPrim a b
