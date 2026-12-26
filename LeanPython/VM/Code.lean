@@ -29,6 +29,10 @@ def Packed.of (s : String) : BaseIO Packed := do
 def Packed.text : Packed → String
   | .plain s => s
   | .packed b => unpackText b
+/-- Is this the same text? A text is packed in one way only. -/
+def Packed.same : Packed → Packed → Bool
+  | .packed a, .packed b => samePacked a b
+  | a, b => a.text == b.text
 
 /-- What a code object was compiled from; enough to compile it again. -/
 structure Origin where
@@ -43,6 +47,7 @@ structure Origin where
   /-- For what was compiled from a syntax tree: that tree in a form that `marshal` writes. -/
   tree : Option (BaseIO Value) := none
   deriving Inhabited
+/-- Unpacked at each call. -/
 def Origin.src (o : Origin) : String := o.source.text
 
 /-- First character of the internal names of slots, which no name has: `$` can be in those of a tree that a program made (pytest does). -/

@@ -296,5 +296,8 @@ private opaque packPrim (s : @& String) : ByteArray
 private opaque unpackPrim (b : @& ByteArray) : String
 /-- The text that `packText` packed. -/
 @[noinline] def unpackText (b : @& ByteArray) : String := unpackPrim b
+@[extern c inline "({ size_t n_ = lean_sarray_size(#1); (uint8_t)(n_ == lean_sarray_size(#2) && !__builtin_memcmp(lean_sarray_cptr(#1), lean_sarray_cptr(#2), n_)); })"]
+private opaque samePackedPrim (a b : @& ByteArray) : Bool
+@[noinline] def samePacked (a b : @& ByteArray) : Bool := samePackedPrim a b
 
 end LeanPython.VM

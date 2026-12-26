@@ -565,6 +565,9 @@ def store (dir name : String) (b : ByteArray) : BaseIO Unit := do
   if (← (IO.FS.writeBinFile tmp b *> IO.FS.rename tmp s!"{dir}/{name}").toBaseIO) matches .error _ then
     discard (IO.FS.removeFile tmp).toBaseIO
 
+/-- Code that was just compiled, read from the bytes that were made of it: as at the next start, a body has no tree before its first call. -/
+def again (c : Code) (b : ByteArray) (src file : String) (stamp : UInt64) (named : Bool := true) : M Code := return (← decode b (some src) file stamp named).getD c
+
 /-- The code of a module of the library, compiled by `make` if the cache has none. -/
 def cached (src file : String) (optimize : Nat) (write : M Bool) (make : M Code) : M Code := do
   let some dir ← getCacheDir | make
@@ -572,7 +575,9 @@ def cached (src file : String) (optimize : Nat) (write : M Bool) (make : M Code)
   if let .ok b ← (IO.FS.readBinFile s!"{dir}/{name}").toBaseIO then
     if let some c ← decode b (some src) file 0 then return c
   let c ← make
-  if ← write then if let some b ← encode c false 0 then store dir name b
+  if ← write then if let some b ← encode c false 0 then
+    store dir name b
+    return ← again c b src file 0
   return c
 
 /-- Name for what is made of a source wherever its file is: the files of a package are the same in every environment. -/
@@ -585,10 +590,14 @@ def shared (src file : String) (optimize : Nat) : M (Option Code) := do
 def isShared (src : String) (optimize : Nat) : M Bool := do
   let some dir ← getCacheDir | return false
   io (System.FilePath.pathExists s!"{dir}/{shareName src optimize "tree"}")
-def share (c : Code) (src : String) (optimize : Nat) : M Unit := do
-  let some dir ← getCacheDir | return
-  if !(← canStore dir) then return
-  if let some b ← encode c false src.utf8ByteSize.toUInt64 (named := false) then store dir (shareName src optimize "tree") b
+/-- Write code that was just compiled for `shared`; gives what that would read. -/
+def share (c : Code) (src file : String) (optimize : Nat) : M Code := do
+  let some dir ← getCacheDir | return c
+  if !(← canStore dir) then return c
+  let stamp := src.utf8ByteSize.toUInt64
+  let some b ← encode c false stamp (named := false) | return c
+  store dir (shareName src optimize "tree") b
+  again c b src file stamp (named := false)
 
 /-- Something else made of a source, for `version`. -/
 def getShared (src : String) (optimize : Nat) (kind : String) (version : UInt64) : M (Option ByteArray) := do

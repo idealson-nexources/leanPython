@@ -22,15 +22,15 @@ structure Module where
 initialize lastModules : Cell (List (Origin × String × Module)) ← mkCell []
 
 def moduleCodes (o : Origin) (file : String) : M Module := do
-  let text := o.src
   let same (q : Origin) := q.mode == o.mode && q.optimize == o.optimize && q.topAwait == o.topAwait && q.annotations == o.annotations &&
-    q.barry == o.barry && q.src == text
+    q.barry == o.barry && q.source.same o.source
   if o.tree.isNone then
     if let some (_, _, cs) := (← lastModules.get).find? fun (q, f, _) => f == file && same q then return cs
   let mode := match o.mode with | 1 => SrcMode.eval | 2 => .single | _ => .exec
   let (tree, given) ← match o.tree with
     | some t => match ← (← unpackTree.get) (← t) mode with | some t => pure t | none => valueError "bad syntax tree"
     | none =>
+      let text := o.src
       let known := match ← lastTree.get with
         | some (src, barry, ss) => if mode == .exec && barry == o.barry && src == text then some ss else none
         | none => none

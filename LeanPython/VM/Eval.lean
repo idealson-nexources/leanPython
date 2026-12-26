@@ -4347,7 +4347,7 @@ def sharedCode (src file : String) (optimize : Nat) : M Code := do
   if let some c ← Tree.shared src file optimize then return c
   setMine warned none
   let c ← parseCode src file .exec { file := "", optimize }
-  if (← mine warned).isNone then if ← cachesCode file then try Tree.share c src optimize catch _ => pure ()
+  if (← mine warned).isNone then if ← cachesCode file then return ← try Tree.share c src file optimize catch _ => pure c
   return c
 
 /-- The coroutine that a body with `await` outside of a function is. -/
