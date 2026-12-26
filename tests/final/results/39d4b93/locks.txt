@@ -1,0 +1,11 @@
+write            0.005s (0.00 cpu) 0.006s (0.01 cpu) 0.040s (0.05 cpu) 0.200s (0.32 cpu) 0.191s (0.35 cpu)
+lock: write      0.009s (0.01 cpu) 0.010s (0.01 cpu) 0.106s (0.12 cpu) 0.309s (0.36 cpu) 0.297s (0.35 cpu)
+rlock: write     0.010s (0.01 cpu) 0.011s (0.01 cpu) 0.141s (0.17 cpu) 0.300s (0.35 cpu) 0.291s (0.34 cpu)
+lock: sum        0.009s (0.01 cpu) 0.009s (0.01 cpu) 0.009s (0.01 cpu) 0.010s (0.01 cpu) 0.011s (0.01 cpu)
+nonblock: write  0.007s (0.01 cpu) 0.009s (0.00 cpu) 0.007s (0.01 cpu) 0.005s (0.01 cpu) 0.005s (0.01 cpu)
+==
+write            0.012s (0.00 cpu) 0.029s (0.03 cpu) 0.137s (0.17 cpu) 0.272s (0.38 cpu) 0.272s (0.40 cpu)
+lock: write      0.032s (0.03 cpu) 0.032s (0.03 cpu) 0.121s (0.15 cpu) 0.289s (0.37 cpu) 0.608s (0.84 cpu)
+rlock: write     0.032s (0.04 cpu) 0.033s (0.03 cpu) 0.127s (0.15 cpu) 0.278s (0.36 cpu) 0.604s (0.84 cpu)
+lock: sum        0.025s (0.02 cpu) 0.025s (0.03 cpu) 0.025s (0.02 cpu) 0.026s (0.03 cpu) 0.029s (0.03 cpu)
+nonblock: write  0.029s (0.03 cpu) 0.030s (0.03 cpu) 0.018s (0.02 cpu) 0.014s (0.01 cpu) 0.022s (0.02 cpu)
