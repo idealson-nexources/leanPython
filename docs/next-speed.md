@@ -128,7 +128,7 @@ Measured (742227f and the pilot's a047d73, without and with; no profile; instruc
 
 A prototype with 24 more pieces of C gave 27 MB instead of 17, on the state of the morning; the difference was the room left in arrays and the names that `o.__dict__.pop(…)` erased. Both are done here (`pushTight`, `eraseAt`), as far as Lean goes: it cannot cut an array to its size without copying it.
 
-- **A key is taken from another dict only if it is the very same object** (`sameStr`): a program can ask which one a dict has, with `is`. This costs nothing on Odoo: the names of attributes and the constants of code are one object each.
+- **A key is taken from another dict only if it is the very same object** (`sameStr`): a program can ask which one a dict has, with `is`. This is an action, so `push` and `setStr`, which are functions, never do it: only `putAttr`, `dictSet`, `dictFill` and `Dict.putStr` do. This costs nothing on Odoo: the names of attributes and the constants of code are one object each.
 - An erased entry of a small dict keeps its key: to write there would copy an array that others have. Odoo does this for each field.
 - Programs above 1.01: a class, a dataclass, an enum that are made (their dicts have three blocks to begin with), `json.dumps`, `deepcopy`, `difflib`, `random`: small dicts made for a moment.
 - Tried and left: adding a key in place to arrays that others have, which look at their own part only. As fast, and not one byte better; but what a value is would have changed under those who hold it.
@@ -142,7 +142,6 @@ A prototype with 24 more pieces of C gave 27 MB instead of 17, on the state of t
 - `del b[:1]` on a bytearray moves the rest: 64,000 times on 64,000 bytes, 29 ms (CPython: 2). An array of bytes of Lean cannot begin later; 75 places read a bytearray.
 - A `bytes` given to C is copied once (`Capi`): 0.38 s for 500 MB. gevent's `test_sendall_timeout` fails for this.
 
-- **Near a limit of addresses** (742227f; `many` of `tests/capi/test_cycle.py`, 20 MB of room, sizes 30,000 to 79,000 by 1,000): two of fifty fail. 65,000: `MemoryError`, what is kept aside is not had again after the collection. 68,000: the program stops, `INTERNAL PANIC: out of memory`. With `LEANPYTHON_GCCHECK=1`, whose searches take more room, five fail; four with 25 MB, five with 30, two with 40. Not explained further.
 
 ## In order
 
