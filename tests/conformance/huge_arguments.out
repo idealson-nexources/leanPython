@@ -1,0 +1,21 @@
+OverflowError Python int too large to convert to C ssize_t
+OverflowError Python int too large to convert to C ssize_t
+ValueError length argument must be non-negative
+MemoryError 
+b'\x05'
+b'\xff\xff\xfb'
+20
+20
+0
+0
+0
+100
+200
+0
+-100000000000000000000000000000
+1000000000000000000000000000000
+0
+2000000000000000000000000000000
+0
+10
+0

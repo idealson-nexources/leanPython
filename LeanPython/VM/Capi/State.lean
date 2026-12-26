@@ -100,7 +100,7 @@ where
       else if known.contains p then awayKeys.modify (·.push k)
       else
         for w in (← weakTab.get)[k]?.getD #[] do
-          (w.ref WeakData).modify ({ · with alive := false, cls := .none, prim := .unbound, callback := .none })
+          (w.ref WeakData).modify ({ · with alive := false, cls := .none, prim := .unbound, callback := .none, called := false })
         weakTab.modify (·.erase k)
 def setState (t : USize) : BaseIO Unit := do
   discard <| curSlot 1 t

@@ -41,7 +41,7 @@ LeanPython/
     Code.lean        — intermediate representation (IR); Compile.lean — tree → IR
     Tree.lean        — compiled code as bytes, and the cache directory that keeps it
     Obj.lean         — interpreter state, built-in classes, exceptions, attribute access, calls, class creation, weak references
-    Gc.lean          — cyclic garbage collector
+    Gc.lean, Order.lean — cyclic garbage collector; the order of the finalizers that it runs
     Ops.lean         — operators, protocols (iteration, hashing, comparison), repr/str
     Eval.lean        — expressions, statements, function calls, generators, imports
     Bytecode/        — CPython's bytecode: made from the IR for `dis`, and run (`Run.lean`) for code that is traced, monitored or shown with its specialized forms

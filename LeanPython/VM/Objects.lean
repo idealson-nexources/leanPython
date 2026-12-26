@@ -39,7 +39,7 @@ private opaque docField (text key : @& String) (sig : Bool) : String
 def docKey (c : Value) : BaseIO String := do
   let .cls r := c | return ""
   let cd ← rdCls r
-  let m := match (← rdDict cd.ns).getStr? "__module__" with | some (.str m) => m | _ => if cd.name == "TypeAliasType" then "typing" else "builtins"
+  let m := match (← rdDict cd.ns).getStr? "__module__" with | some (.str m) => m | _ => if cd.name == "TypeAliasType" then "typing" else cd.module
   return m ++ "." ++ cd.name
 /-- `docs.py` writes one character for a text that is empty (3), and for what has none though the same name in a base has one (4). -/
 def docText (d : String) : Value := if d.isEmpty || d == "\x04" then .none else .str (if d == "\x03" then "" else d)
@@ -419,10 +419,11 @@ partial def remro (r : U) (old : Cell (Array (U × Array Value))) : M Unit := do
   modCls r ({ · with mro := l })
   clsGrew
   -- methods that need special care may have come or gone
-  let mut (ga, sa, de, eq) := (false, false, false, false)
+  let mut (ga, sa, de, eq, last) := (false, false, false, false, false)
   for k in l do
     if let .cls kr := k then
       let kd ← rdCls kr
+      last := last || ((← rdDict kd.ns).getStr? "__getattr__").isSome
       if kd.builtin then (ga, sa, de) := (ga || kd.hasGetattribute, sa || kd.hasSetattr, de || kd.hasDel)
       else
         let ns ← rdDict kd.ns
@@ -430,7 +431,7 @@ partial def remro (r : U) (old : Cell (Array (U × Array Value))) : M Unit := do
         ga := ga || (ns.getStr? "__getattribute__").isSome
         sa := sa || (ns.getStr? "__setattr__").isSome || (ns.getStr? "__delattr__").isSome
         de := de || (ns.getStr? "__del__").isSome
-  modCls r ({ · with hasGetattribute := ga, hasSetattr := sa, hasDel := de, ownEq := eq })
+  modCls r ({ · with hasGetattribute := ga, hasSetattr := sa, hasDel := de, ownEq := eq, hasGetattr := last })
   for s in ← subclassesOf r do if let .cls sr := s then remro sr old
 
 /-- The instance of a subclass of `dict` that was given to an object as its `__dict__`; `x` is what the object began with. -/
@@ -1639,6 +1640,8 @@ def initCode : BaseIO Unit := do
 -- ============================================================
 
 def initWeak : BaseIO Unit := do
+  -- the first slot: the callback
+  if let .cls r := weakT then modCls r ({ · with nslots := 1 })
   let wd (v : Value) : M (Cell WeakData) := do match v.prim with | .weak r => return r.ref WeakData | _ => typeError "expected a weak reference"
   let target (v : Value) : M (Option Value) := do weakGet (← (← wd v).get)
   regStatic weakT "__new__" fun a _ => do
@@ -1651,7 +1654,7 @@ def initWeak : BaseIO Unit := do
   reg weakT "__call__" fun a kw => do
     if a.size > 1 || !kw.isEmpty then typeError s!"weakref.__call__() takes no arguments"
     return (← target a[0]!).getD .none
-  regGet weakT "__callback__" (fun v => return (← (← wd v).get).callback) none true
+  regGet weakT "__callback__" (fun v => do weakCallback (← (← wd v).get)) none true
   let cmp (op : CmpOp) (a : Array Value) : M Value := do
     if !(a[1]!.prim matches .weak _) then return .notImpl
     match ← target a[0]!, ← target a[1]! with

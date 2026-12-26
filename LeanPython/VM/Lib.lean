@@ -64,6 +64,7 @@ import LeanPython.VM.Capi.Tables
 import LeanPython.VM.Capi.Os
 import LeanPython.VM.Capi.Run
 import LeanPython.VM.Capi.Subinterp
+import LeanPython.VM.Lib.Vars
 import LeanPython.VM.Capi.Collect
 import LeanPython.VM.Capi.Frame
 import LeanPython.VM.Capi.Watch

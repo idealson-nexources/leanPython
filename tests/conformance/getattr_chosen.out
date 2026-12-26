@@ -1,0 +1,70 @@
+add x AttributeError no x
+add again two x
+add getattr default
+add hasattr False
+add own AttributeError 'C' object has no attribute 'zz'
+add first x one x
+add first again two x
+add first getattr one x
+add first hasattr True
+add first own one zz
+add first base x one x
+add first base again two x
+add first base getattr one x
+add first base hasattr True
+add first base own one zz
+addb x AttributeError no x
+addb again two x
+addb getattr default
+addb hasattr False
+addb own AttributeError 'C' object has no attribute 'zz'
+addb first x one x
+addb first again one x
+addb first getattr one x
+addb first hasattr True
+addb first own one zz
+addb first base x one x
+addb first base again two x
+addb first base getattr one x
+addb first base hasattr True
+addb first base own one zz
+drop x AttributeError no x
+drop again AttributeError no x
+drop getattr default
+drop hasattr False
+drop own AttributeError 'C' object has no attribute 'zz'
+drop first x one x
+drop first again AttributeError no x
+drop first getattr one x
+drop first hasattr True
+drop first own one zz
+drop first base x one x
+drop first base again AttributeError no x
+drop first base getattr one x
+drop first base hasattr True
+drop first base own one zz
+whole x AttributeError no x
+whole again whole x
+whole getattr default
+whole hasattr False
+whole own AttributeError 'C' object has no attribute 'zz'
+whole first x one x
+whole first again whole x
+whole first getattr one x
+whole first hasattr True
+whole first own one zz
+whole first base x one x
+whole first base again whole x
+whole first base getattr one x
+whole first base hasattr True
+whole first base own one zz
+before AttributeError 'R' object has no attribute 'a'
+bases one a
+back AttributeError 'R' object has no attribute 'a'
+deleted AttributeError 'Q' object has no attribute 'a'
+set two a
+slot AttributeError 'Slot' object has no attribute 'x'
+slot one x
+other one y
+class AttributeError type object 'K' has no attribute 'z'
+class two z

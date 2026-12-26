@@ -1,0 +1,14 @@
+late 0 failed [] free True
+late 0 failed [] free True
+late 0 failed [] free True
+late 0 failed [] free True
+main thread served True
+late 0 failed [] free True
+late 0 failed [] free True
+late 0 failed [] free True
+interrupted 100 True
+interrupted 100 True
+sent 60 True
+condition [60] {(True, 3)} True
+late 0 failed [] free True
+True
