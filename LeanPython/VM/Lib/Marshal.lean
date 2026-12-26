@@ -150,7 +150,7 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
   | .ellipsis => return w.byte '.'
   | _ =>
   if isCls v (excT "StopIteration") then return w.byte 'S'
-  if let .str s := v then if nameLike s then return ← wname w s
+  if let .str s := v then if ← (if w.counts.isSome then pure (nameLike s) else pure (oneText s) <||> isInterned s) then return ← wname w s
   -- objects met before are written as references
   -- in code, by what the compiler of CPython merges; elsewhere by the object
   let key ← if w.counts.isNone then (return s!"o{← idOf v}") else match v with

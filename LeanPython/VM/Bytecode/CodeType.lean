@@ -55,10 +55,15 @@ partial def pooled : K → Bool
   | .tuple xs | .fset xs => xs.all pooled
   | k => !Gen.hasNaN k
 
-partial def constant (pool : Cell (HashMap K Value)) (kids : Array Value) (k : K) : M Value := do
-  let share := (k matches .tuple _ | .fset _) && pooled k
+/-- Constants by `shapeHash`. -/
+abbrev Shapes := HashMap UInt64 (List Value)
+
+/-- The value of a constant: the object that the code which runs has (`known`), or the one that the module has already. -/
+partial def constant (pool : Cell (HashMap K Value)) (kids : Array Value) (k : K) (known : Shapes := {}) : M Value := do
+  let share := !(k matches .none_ | .ellipsis | .bool _ | .code _) && pooled k
   if share then if let some v := (← pool.get)[k]? then return v
   let v ← make
+  let v := ((known.getD (Compile.shapeHash v) []).find? (Compile.sameShape v)).getD v
   if share then pool.modify (·.insert k v)
   return v
 where make : M Value := do
@@ -69,10 +74,10 @@ where make : M Value := do
   | .int n => return .int n
   | .float b => return .float (ofRawBits b)
   | .complex a b => return .complex (ofRawBits a) (ofRawBits b)
-  | .str s => return .str s
+  | .str s => return .str (if nameChars s then interned s else s)
   | .bytes b => return .bytes b
-  | .tuple ks => return .tuple (← ks.mapM (constant pool kids)).toArray
-  | .fset ks => return .fset (← mkU (← constSet (← ks.mapM (constant pool kids)).toArray))
+  | .tuple ks => return .tuple (← ks.mapM (constant pool kids · known)).toArray
+  | .fset ks => return .fset (← mkU (← constSet (← ks.mapM (constant pool kids · known)).toArray))
   | .code i =>
     for v in kids do
       if let .obj _ _ (.opq u) := v then
@@ -120,7 +125,9 @@ partial def fill (m : Module) (v : Value) : M Raw := do
   if let some r ← cached v then return r
   let c ← codeOf v
   let some (some b) := m.codes[c.info.ste]? | raise "NotImplementedError" s!"no bytecode for {c.info.qual}"
-  let consts := match ← constant m.pool c.info.consts (.tuple b.consts.toList) with | .tuple a => a | _ => #[]
+  let known : Shapes := c.info.consts.foldl (init := {}) fun m v => let h := Compile.shapeHash v; m.insert h (v :: m.getD h [])
+  -- the tuple itself is one for all functions that have the same constants
+  let consts := match ← constant m.pool c.info.consts (.tuple b.consts.toList) known with | .tuple a => a | _ => #[]
   let r : Raw := { code := b.code, lines := if ← noRanges then bareLines b.lines else b.lines, excs := b.excs, consts, names := b.names, stack := b.stack, locals := b.locals }
   cache v r
   let h := hash r.code

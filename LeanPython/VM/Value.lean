@@ -648,6 +648,7 @@ structure Nm where
   if (cap_) { i_ = (h_ ^ (h_ >> 16) ^ (h_ >> 32)) & (cap_ - 1); \
     for (; tab_[2 * i_ + 1]; i_ = (i_ + 1) & (cap_ - 1)) if (tab_[2 * i_] == h_) { lean_object* o_ = (lean_object*)tab_[2 * i_ + 1]; if (lean_string_eq(lean_ctor_get(o_, 0), s_)) { r_ = o_; break; } } } \
   if (r_) { lean_inc(r_); lean_dec(s_); } \
+  else if (#3) { r_ = lean_alloc_ctor(0, 1, 8); lean_ctor_set(r_, 0, lean_mk_string_unchecked(lean_string_cstr(s_), lean_string_size(s_) - 1, lean_string_len(s_))); lean_ctor_set_uint64(r_, sizeof(void*), h_); lean_dec(s_); } \
   else { \
     if (num_ * 2 >= cap_ || big_ > 4194304) { \
       size_t n_ = 0; for (size_t j_ = 0; j_ < cap_; j_++) { lean_object* o_ = (lean_object*)tab_[2 * j_ + 1]; if (o_ && !(o_->m_rc == 1 && lean_ctor_get(o_, 0)->m_rc == 1)) n_++; } \
@@ -663,9 +664,11 @@ structure Nm where
       i_ = (h_ ^ (h_ >> 16) ^ (h_ >> 32)) & (cap_ - 1); while (tab_[2 * i_ + 1]) i_ = (i_ + 1) & (cap_ - 1); } \
     r_ = lean_alloc_ctor(0, 1, 8); lean_ctor_set(r_, 0, s_); lean_ctor_set_uint64(r_, sizeof(void*), h_); lean_inc(r_); \
     tab_[2 * i_] = h_; tab_[2 * i_ + 1] = (uint64_t)r_; num_++; if (lean_string_size(s_) > 256) big_ += lean_string_size(s_); } r_; })"]
-private opaque shareNmPrim (s : String) (h : UInt64) : { n : Nm // n = ⟨s, h⟩ } := ⟨⟨s, h⟩, rfl⟩
-/-- The one object that stands for this name. In one place only: the table is a static variable of this expression. -/
-@[noinline] def shareNm (s : String) (h : UInt64) : Nm := (shareNmPrim s h).1
+private opaque shareNmPrim (s : String) (h : UInt64) (look : Bool) : { n : Nm // n = ⟨s, h⟩ } := ⟨⟨s, h⟩, rfl⟩
+/-- The one object that stands for this name; if `look` and there is none, a copy that the table does not have. In one place only: the table is a static
+variable of this expression. -/
+@[noinline] private def shareNm' (s : String) (h : UInt64) (look : Bool) : Nm := (shareNmPrim s h look).1
+@[inline] def shareNm (s : String) (h : UInt64) : Nm := shareNm' s h false
 def Nm.of (s : String) : Nm := shareNm s (hashStr s)
 /-- A text with its hash, as it is: for the key of a dict that is not to be interned (`f(**d)`, `json.loads`). -/
 def Nm.plain (s : String) : Nm := ⟨s, hashStr s⟩
@@ -700,6 +703,8 @@ type that has propositions or types inside: they are erased, and all have the sa
 /-- Are these the same text in memory? -/
 @[inline] def sameStr (a b : @& String) : BaseIO { r : Bool // r = true → a = b } := sameStrPrim a b
 @[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameBytesPrim (a b : @& ByteArray) : BaseIO { r : Bool // r = true → a = b } := pure ⟨false, nofun⟩
+/-- Is this very text the interned one? -/
+def isInterned (s : String) : BaseIO Bool := return (← sameStr (shareNm' s (hashStr s) true).s s).1
 @[inline] def sameBytes (a b : @& ByteArray) : BaseIO { r : Bool // r = true → a = b } := sameBytesPrim a b
 @[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameCellPrim (a b : @& U) : BaseIO { r : Bool // r = true → a = b } := pure ⟨false, nofun⟩
 @[inline] def sameCell (a b : @& U) : BaseIO { r : Bool // r = true → a = b } := sameCellPrim a b

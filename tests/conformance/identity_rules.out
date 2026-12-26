@@ -15,6 +15,7 @@ F unpack T T T
 F match T
 F exception T
 F weakref cannot create weak reference to 'float' object
+F refcount +3: 3 True
 I made twice .
 I itself T T T
 I kept T T T T T T T T
@@ -32,6 +33,7 @@ I unpack T T T
 I match T
 I exception T
 I weakref cannot create weak reference to 'int' object
+I refcount +3: 3 True
 B made twice .
 B itself T T T
 B kept T T T T T T T T
@@ -49,6 +51,7 @@ B unpack T T T
 B match T
 B exception T
 B weakref cannot create weak reference to 'int' object
+B refcount +3: 3 True
 S made twice .
 S itself T T T
 S kept T T T T T T T T
@@ -66,6 +69,7 @@ S unpack T T T
 S match T
 S exception T
 S weakref cannot create weak reference to 'str' object
+S refcount +3: 3 True
 C made twice .
 C itself T T T
 C kept T T T T T T T T
@@ -83,6 +87,7 @@ C unpack T T T
 C match T
 C exception T
 C weakref cannot create weak reference to 'complex' object
+C refcount +3: 3 True
 R made twice .
 R itself T T T
 R kept T T T T T T T T
@@ -100,6 +105,7 @@ R unpack T T T
 R match T
 R exception T
 R weakref cannot create weak reference to 'range' object
+R refcount +3: 3 True
 L made twice .
 L itself T T T
 L kept T T T T T T T T
@@ -116,6 +122,7 @@ L unpack T T T
 L match T
 L exception T
 L weakref cannot create weak reference to 'slice' object
+L refcount +3: 3 True
 Y made twice .
 Y itself T T T
 Y kept T T T T T T T T
@@ -133,6 +140,7 @@ Y unpack T T T
 Y match T
 Y exception T
 Y weakref cannot create weak reference to 'bytes' object
+Y refcount +3: 3 True
 T made twice .
 T itself T T T
 T kept T T T T T T T T
@@ -150,6 +158,7 @@ T unpack T T T
 T match T
 T exception T
 T weakref cannot create weak reference to 'tuple' object
+T refcount +3: 3 True
 own type T T T T T T T T T
 str same T T T T T T . T T . T T T T T T T T T T T T T . .
 bytes same T T T T T T T T T

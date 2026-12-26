@@ -11,16 +11,8 @@
 # For commit acc1534 (24 December 2026), Linux x86-64, run as root, with the suite's modules in C built and without `.pyc` files.
 # The lines were tried on earlier versions before that; the measure of this very commit says whether each is still needed.
 
-test_dict\.DictTest\.test_str_nonstr | limit | numbers and strings compare by value with `is`
-test_marshal\.(InstancingTestCase\.test(Int|Str|Float|Bytes)|InterningTestCase\.testNoIntern) | limit | numbers and strings compare by value with `is`
-test_code\.\S*test_interned_string_with_null | limit | numbers and strings compare by value with `is`
-test_class\.\S*testSetattrWrapperNameIntern | limit | numbers and strings compare by value with `is`
 test_dict\.DictTest\.test_splittable | limit | dicts have one form of table: `sys.getsizeof` does not change with it
-test_operator\.\S*test_is(_not)?$ | limit | numbers and strings compare by value with `is`
-test_slice\.\S*test_pickle$ | limit | numbers and strings compare by value with `is`
-test_sys\.\S*test_subinterp_intern_dynamically_allocated | limit | numbers and strings compare by value with `is`
-test_unicode\.\S*test_getnewargs | limit | numbers and strings compare by value with `is`
-test_capi\.test_unicode\.\S*test_fromobject | limit | numbers and strings compare by value with `is`
+test_sys\.\S*test_subinterp_intern_dynamically_allocated | limit | the table of interned texts is one for all interpreters of the process
 test_unicode\.\S*test_codecs$ | limit | surrogates are kept as private characters
 test_capi\.test_tuple\.\S*test_tuple_set_item | limit | C code that writes into a tuple that the program holds changes only what C sees; the content of a tuple is immutable here, so that another representation would be needed
 test_capi\.test_misc\.\S*test_c_subclass\S*modifying_dunder_class_only_decrefs_once | limit | `Py_REFCNT` in C counts the references of C only: it is not what `sys.getrefcount` says of the class; the macro reads `ob_refcnt`, which would have to follow each copy of a reference in Lean

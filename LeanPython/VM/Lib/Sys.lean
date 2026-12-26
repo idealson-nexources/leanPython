@@ -591,10 +591,16 @@ def initSys (path : Array String) : M Unit := do
         let own ← match a[0]! with | .obj _ _ (.owned g _) => pure (if ← g.owns then 1 else 0) | _ => pure 0
         return .int ((valueRefs a 0).toNat + (n - 2 - own) + (← (← cRefs.get) a[0]!))
       | none =>
-        if a[0]! matches .bytes _ | .tuple _ then
+        let k := valueRefs a 0
+        let single := match a[0]! with | .str s => oneText s | .bytes b => b.size ≤ 1 | .tuple t => t.isEmpty | _ => false
+        if single then return .int 0xFFFFFFFF
+        if a[0]! matches .bytes _ | .tuple _ | .str _ then
+          -- one object of Python may be several values here, which share its contents
           let n := contentRefs a 0
-          let k := valueRefs a 0
           if n != 0 && k != 0 && k < 0x7FFFFFFF then return .int (k.toNat + n.toNat - 1)
+        else
+          let own := match a[0]! with | .int n => !oneInt n | .float _ | .complex .. | .range .. | .slice .. => true | _ => false
+          if own && k != 0 && k < 0x7FFFFFFF then return .int k.toNat
         return .int 0xFFFFFFFF,
     ← f "exc_info" "" fun _ => do
       match ← curExc.get with

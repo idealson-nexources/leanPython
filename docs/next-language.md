@@ -115,38 +115,6 @@ here:    False <class 'PyCapsule'>
 
 `_socket.CAPI`, `_curses._C_API` and `datetime.datetime_CAPI` are there from the start, and get what C code asks for when the C API starts (`capsules`, `Mod.lean`; `offer`, `Capi/Capsule.lean`). `unicodedata._ucnhash_CAPI` has only its name: `PyCapsule_Import` refuses it. `pyexpat.expat_CAPI` is absent: it is a table of the functions of the expat library, and the parser here is written in Lean. In CPython only `_elementtree` uses it; an extension of someone else that asks for it (`PyCapsule_Import("pyexpat.expat_CAPI", 0)`, `PyExpat_CAPSULE_NAME` of `pyexpat.h`) gets an `AttributeError` when it is imported. The other names and constants of the modules in C were compared with CPython's on Linux (Ubuntu 24.04) on 25 December 2026: none is missing.
 
-### 1.9 A slice nested very deep, compared with itself
-
-```python
-s = None
-for _ in range(100000): s = slice(s)
-try: print([s] == [s])
-except RecursionError as e: print(e)
-```
-
-```text
-CPython: True
-here:    maximum recursion depth exceeded in comparison
-```
-
-CPython asks first whether two items are the same object. A slice has no address of its own here (1.10), so that `Ops.lean` goes down. In a thread, `hash` of data nested as deep raises `RecursionError` here, where CPython uses the stack of C until it crashes: nothing to correct.
-
-### 1.10 Numbers, texts, ranges and slices have no identity
-
-```python
-a = float("nan"); print(a is float("nan"))
-x = "".join(["mis", "sing"]); print(x is "".join(["mis", "sing"]))
-print(len({id(v): v for v in [float("1.5"), float("1.5")]}))
-import sys; big = 12345; print(sys.getrefcount(big) < 100)
-```
-
-```text
-CPython: False / False / 2 / True
-here:    True / True / 1 / False
-```
-
-A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.lean`). Texts and floats used as marks ("nothing given") are the case that a program can meet; 6 tests of pandas ask for it, and the tests of CPython's suite that `known.txt` marks so. [identity.md](identity.md) studies what an identity would take: the address of the object of Lean costs nothing that can be measured; not decided. Since 26 December, identity comes before speed ([priorities.md](priorities.md)): the cost is to be measured, texts and floats first.
-
 ## 2. Extensions in C
 
 | Subject | What happens | Where |
