@@ -1,0 +1,25 @@
+1
+1 True
+0 []
+701 0 []
+1 end 0
+1
+0
+1
+0
+['ResourceWarning'] unclosed scandir iterator < 0
+2 0
+701 701 0
+701 701 0
+True True
+701
+FileNotFoundError [Errno 2] No such file or directory: 'D/none'
+FileNotFoundError [Errno 2] No such file or directory: 'D/none'
+NotADirectoryError [Errno 20] Not a directory: 'D/file0001'
+NotADirectoryError [Errno 20] Not a directory: 'D/file0001'
+OSError [Errno 9] Bad file descriptor
+OSError [Errno 9] Bad file descriptor
+ValueError scandir: embedded null character in path
+ValueError listdir: embedded null character in path
+700 ['sub'] 0
+['os.py'] True

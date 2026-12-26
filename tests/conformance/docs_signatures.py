@@ -5,7 +5,7 @@ import os, signal, sys, typing, weakref, xml.etree.ElementTree as E
 def sig(f):
     try: return str(inspect.signature(f))
     except ValueError: return "none"
-for f in (os.getrandom, os.copy_file_range, dis.stack_effect, E.Element.find, E.XMLParser.feed, s._multiprocessing.SemLock.acquire, _statistics._normal_dist_inv_cdf,
+for f in (*((os.getrandom, os.copy_file_range) if sys.platform == "linux" else ()), dis.stack_effect, E.Element.find, E.XMLParser.feed, s._multiprocessing.SemLock.acquire, _statistics._normal_dist_inv_cdf,
           _decimal.getcontext, _decimal.localcontext, list.__format__, array.array.__init__, bytes.__sizeof__, _hashlib.HASH.digest, _hashlib.HASHXOF.digest, typing.TypeAliasType.__or__):
     print(f.__name__, sig(f), (f.__doc__ or "None").split("\n")[0])
 # a text of a class and one of a function under the same name; none, or an empty one

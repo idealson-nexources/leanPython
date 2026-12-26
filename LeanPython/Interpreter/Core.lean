@@ -471,6 +471,13 @@ where
     let explicit := n.contains '/'
     let n := if n.startsWith "./" then (n.drop 2).toString else n
     if explicit then return (← if n.startsWith "/" then pure n else do pure s!"{← IO.currentDir}/{n}")
+    -- macOS tells a program its path, and CPython then does not search (`real_executable` in `getpath.py`)
+    if Ffi.isMac then
+      let own : M String := do
+        let b ← roomM 4096
+        if (← ci "_NSGetExecutablePath" #[.b b, .b ⟨#[0, 16, 0, 0]⟩]) != 0 then return ""
+        return fsDecode (b.extract 0 ((b.data.findIdx? (· == 0)).getD b.size))
+      if let .ok p ← own.toBaseIO then if p.startsWith "/" then return p
     for d in ((← IO.getEnv "PATH").getD "").splitOn ":" do
       if ← System.FilePath.pathExists (d ++ "/" ++ n) then return d ++ "/" ++ n
     return ""

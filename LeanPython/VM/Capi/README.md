@@ -87,7 +87,7 @@ Nothing is done before the first load of a .so (`start`).
   (`ob_item`, or a loan of `lend`) it keeps one address while the container's mirror lives.
 - Keys of the table: the address of the cell; + 2 for a module, + 4 for an instance, which share their cell with their `__dict__`.
 - A class that crossed has a block of 3 KB as long as it lives; asking its `id()` does not make it cross. Types made by C code stay for ever.
-- `_PyRuntime` (Linux only: `tools/capi_data.py` measures its offsets with the internal headers) is a block of zeros where `fillRuntime` writes what CPython has
+- `_PyRuntime` (`tools/capi_data.py` measures its offsets with the internal headers; its locks have another size on each system, table `LOCKED`) is a block of zeros where `fillRuntime` writes what CPython has
   there at its start: small ints, bytes of one character, the texts of `_Py_ID` and `_Py_STR`, the empty tuple, `parser.dummy_name`, `preconfig` (`writePre`), the first
   interpreter and thread. These objects touch each other: no prefix can stand before them, so `fromC` knows them by their address (`inRuntime`) and reads them each time.
   They never cross the other way: a text equal to `_Py_ID(x)`, interned or not, has another address. A new field that C code wants: give it here, or it reads zero.

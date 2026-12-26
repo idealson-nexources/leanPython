@@ -26,7 +26,6 @@ WANT = {
     "`id()` of a text or a number is not an address for C": r"`id\(\)` of a text or a number is not an address",
     "what the last statement of a function released is finalized once the function is left": "What the last statement of a function released is finalized once the function is left",
     "embedding: the hash seed is chosen before the library is loaded, not in `PyConfig`": "Not supported: choosing the hash seed in `PyConfig`",
-    "macOS: the structure `_PyRuntime` is not there for C code": "`_PyRuntime`.*absent on macOS",
 }
 readme = open(sys.argv[1]).read()
 part = readme[readme.index("## Known limitations"):]

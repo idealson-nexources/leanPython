@@ -43,8 +43,7 @@ Most calls of the API by an extension begin and end in C. These are done without
 5. Embedding: the hash seed of `PyConfig` is not taken, because of its price (README, "The 3 tests of `test_embed` that fail"). Where a program finds its library is in `Interpreter/Places.lean`, after `getpath.py`.
 6. C API: `mm_class` in the blocks of `PyCMethod`; `_ctypes.PyObj_FromPtr(id(text))`.
 7. PEP 523 is done, with limits that raise (README, Known limitations; `Capi/Frame.lean`, `evalHook` in `Eval.lean`; `tests/capi/evaluate.c`). Not tried: `torch.compile`.
-8. **A crash, seen on macOS ARM64 only**: `tests/capi/test_faults.py` ends with a segmentation fault about three times of ten when three run at once, also with versions older than this list. The end of a type that could not be made (`make` 0 and 1, a few thousand times) reads the items of a tuple out of memory: `mirrorFree`, called by `dropType`, called by `fromSpec`. It does not show with `libgmalloc` and fewer turns, nor with these calls alone.
-9. **The node of a list** could go the way of those of dicts: its address in the block, found by that of the cell, would save two entries of three.
+8. **The node of a list** could go the way of those of dicts: its address in the block, found by that of the cell, would save two entries of three.
 
 ## numba (0.68.1)
 numba relies on three things that CPython allows and does not promise. How each is held is told in `Capi/README.md` ("What C may keep without a reference", "`id()`").

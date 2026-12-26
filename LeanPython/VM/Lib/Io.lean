@@ -356,7 +356,7 @@ def fileInit (v file : Value) (mode : String) (closefd : Bool) (opener : Value) 
         osErrN 21 file
       let bs := u32 b 4
       st := { st with blksize := if bs > 1 then bs else 8192 }
-    | none => if (← errno) == 9 then osErrN 9 file
+    | none => if (← errno) == 9 then osErrN 9
     r.set st
     setattr v "name" file
     if st.appending then
@@ -756,8 +756,15 @@ def sioSt (v : Value) : M (Cell SIO × SIO) := do
   if !s.ok then valueError "I/O operation on uninitialized object"
   return (c, s)
 
-def byteOff (s : String) (n k : Nat) : Nat :=
-  if s.utf8ByteSize == n then min k n else if k ≥ n then s.utf8ByteSize else (s.toList.take k).foldl (fun a c => a + c.utf8Size) 0
+/-- Offset of the character `k` in the buffer, from what is nearest: the start, the end or the place where it is. -/
+def SIO.offset (s : SIO) (k : Nat) : Nat :=
+  let z := s.buf.utf8ByteSize
+  if z == s.n then min k s.n else if k ≥ s.n then z else
+  let here := if s.pos ≤ s.n then (if s.pos ≤ k then k - s.pos else s.pos - k) else k
+  (if k ≤ here && k ≤ s.n - k then charsForth s.buf 0 k.toUSize
+    else if s.n - k ≤ here then charsBack s.buf z.toUSize (s.n - k).toUSize
+    else if s.pos ≤ k then charsForth s.buf s.bpos.toUSize here.toUSize
+    else charsBack s.buf s.bpos.toUSize here.toUSize).toNat
 
 def sioWrite (c : Cell SIO) (t : String) : M Unit := do
   let s ← c.get
@@ -771,12 +778,10 @@ def sioWrite (c : Cell SIO) (t : String) : M Unit := do
   else if s.pos > s.n then
     c.modify fun s => let b := (s.buf.pushn '\x00' (s.pos - s.n)) ++ t; { s with buf := b, n := s.pos + k, pos := s.pos + k, bpos := b.utf8ByteSize }
   else
-    let b := s.buf.toUTF8
-    let a := b.extract 0 s.bpos
-    let rest := String.fromUTF8! (b.extract s.bpos b.size)
-    let e := byteOff rest (s.n - s.pos) k
-    let r := a ++ t.toUTF8 ++ b.extract (s.bpos + e) b.size
-    c.set { s with buf := String.fromUTF8! r, n := max s.n (s.pos + k), pos := s.pos + k, bpos := s.bpos + t.utf8ByteSize }
+    let e := s.offset (s.pos + k)
+    -- the cell must be the only one that has the buffer
+    let (at_, n, z) := (s.bpos, s.n, t.utf8ByteSize)
+    c.modify fun s => { s with buf := textSplice s.buf at_.toUSize e.toUSize t (max n (s.pos + k)).toUSize, n := max n (s.pos + k), pos := s.pos + k, bpos := at_ + z }
 
 /-- How `strLineEnd` names the newlines of a mode. -/
 def NlMode.kind (nl : NlMode) : UInt8 :=
@@ -830,7 +835,7 @@ def initStringIO : BaseIO Unit := do
     if k == s.n && s.pos == 0 then
       c.set { s with pos := s.n, bpos := s.buf.utf8ByteSize }
       return .str s.buf
-    let e := if k == left then s.buf.utf8ByteSize else if s.buf.utf8ByteSize == s.n then s.bpos + k else advChars s.buf.toUTF8 s.bpos k
+    let e := if k == left then s.buf.utf8ByteSize else if s.buf.utf8ByteSize == s.n then s.bpos + k else (charsForth s.buf s.bpos.toUSize k.toUSize).toNat
     c.set { s with pos := s.pos + k, bpos := e }
     return .str (String.Pos.Raw.extract s.buf ⟨s.bpos⟩ ⟨e⟩)
   let line (v : Value) (k : Int) : M String := do
@@ -839,7 +844,7 @@ def initStringIO : BaseIO Unit := do
     let size := s.buf.utf8ByteSize
     let e := (strLineEnd s.buf s.bpos.toUSize s.nl.kind).toNat
     let e := if e == 0 then size else e
-    let e := if k ≥ 0 then min e (if size == s.n then s.bpos + k.toNat else advChars s.buf.toUTF8 s.bpos k.toNat) else e
+    let e := if k ≥ 0 then min e (if size == s.n then s.bpos + k.toNat else (charsForth s.buf s.bpos.toUSize k.toNat.toUSize).toNat) else e
     let n := if size == s.n then e - s.bpos else (strCount s.buf s.bpos.toUSize e.toUSize).toNat
     c.set { s with pos := s.pos + n, bpos := e }
     return String.Pos.Raw.extract s.buf ⟨s.bpos⟩ ⟨e⟩
@@ -857,7 +862,7 @@ def initStringIO : BaseIO Unit := do
     if w == 0 && p < 0 then valueError s!"Negative seek position {p}"
     if w != 0 && p != 0 then raise "OSError" "Can't do nonzero cur-relative seeks"
     let q := if w == 0 then p.toNat else if w == 1 then s.pos else s.n
-    c.set { s with pos := q, bpos := byteOff s.buf s.n q }
+    c.set { s with pos := q, bpos := s.offset q }
     return .int q
   regS t "truncate" "pos=, /" fun v a => do
     let n ← sizeArg? a[0]!
@@ -865,7 +870,7 @@ def initStringIO : BaseIO Unit := do
     let n := n.getD s.pos
     if n < 0 then valueError s!"Negative size value {n}"
     if n < s.n then
-      let b := String.Pos.Raw.extract s.buf 0 ⟨byteOff s.buf s.n n.toNat⟩
+      let b := String.Pos.Raw.extract s.buf 0 ⟨s.offset n.toNat⟩
       c.set { s with buf := b, n := n.toNat, bpos := min s.bpos b.utf8ByteSize }
     return .int n
   regS t "close" "" fun v _ => do (← payload SIO v).modify ({ · with closed := true, buf := "" }); return .none
@@ -895,7 +900,7 @@ def initStringIO : BaseIO Unit := do
     if !isLong xs[2]! then typeError s!"third item of state must be an integer, got {← typeName xs[2]!}"
     let p ← ssize xs[2]!
     if p < 0 then valueError "position value cannot be negative"
-    c.modify fun s => { s with pos := p.toNat, bpos := byteOff ini ini.length p.toNat }
+    c.modify fun s => { s with pos := p.toNat, bpos := (charsForth ini 0 p.toNat.toUSize).toNat }
     match xs[3]!.prim with
     | .none => pure ()
     | .dict d => if let some m ← dictOf? v then for (k, x) in (← rdDict d).items do dictSetR m k x

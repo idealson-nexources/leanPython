@@ -20,6 +20,10 @@ def writeErr (s : String) : M Unit := io do (← IO.getStderr).putStr s
 def pyPrint (a : Array Value) (kw : Kw) : M Value := do
   let mut sep := " "
   let mut fin := "\n"
+  -- a separator or an end of a subclass of `str` is asked each time for its text
+  let mut sepV := Value.none
+  let mut finV := Value.none
+  let again (v : Value) (s : String) : M String := if v matches .obj .. then strV v else pure s
   let mut file := Value.none
   let mut flush := false
   let txt (n : String) (v : Value) (d : String) : M String := do
@@ -29,11 +33,11 @@ def pyPrint (a : Array Value) (kw : Kw) : M Value := do
       | .str s => return s
       | _ => typeError s!"{n} must be None or a string, not {← typeName v}"
   onlyNamed kw "print()" ["sep", "end", "file", "flush"]
-  if let some v := kw.find "sep" then sep ← txt "sep" v " "
+  if let some v := kw.find "sep" then sep ← txt "sep" v " "; sepV := v
   for (k, v) in kw do
     match k with
     | "sep" => pure ()
-    | "end" => fin ← txt k v "\n"
+    | "end" => fin ← txt k v "\n"; finV := v
     | "file" => file := v
     | "flush" => flush ← truthy v
     | _ => pure ()
@@ -45,14 +49,14 @@ def pyPrint (a : Array Value) (kw : Kw) : M Value := do
   if ← (← stdWrite.get) file "" then
     let mut s := ""
     for h : i in [0:a.size] do
-      if i > 0 then s := s ++ sep
+      if i > 0 then s := s ++ (← again sepV sep)
       s := s ++ (← strV a[i])
-    discard <| (← stdWrite.get) file (s ++ fin)
+    discard <| (← stdWrite.get) file (s ++ (← again finV fin))
   else
     for h : i in [0:a.size] do
-      if i > 0 then discard <| callMeth file "write" #[.str sep]
+      if i > 0 then discard <| callMeth file "write" #[.str (← again sepV sep)]
       discard <| callMeth file "write" #[.str (← strV a[i])]
-    discard <| callMeth file "write" #[.str fin]
+    discard <| callMeth file "write" #[.str (← again finV fin)]
   if flush then discard <| callMeth file "flush" #[]
   return .none
 

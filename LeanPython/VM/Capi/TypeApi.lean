@@ -120,7 +120,12 @@ def dropType (t : USize) : BaseIO Unit := do
   for o in [ty.tp_dict, ty.tp_mro, ty.tp_bases, ty.tp_base, ht.ht_name, ht.ht_qualname, ht.ht_module] do
     let q ← peek (t + o)
     poke (t + o) 0
-    if q != 0 then out := out.push q
+    if q != 0 then
+      out := out.push q
+      -- it is in its own `mro`, which ends after its block
+      if o == ty.tp_mro then for i in [0:(← peek (q + var.ob_size)).toNat] do
+        let at_ := q + Off.tuple.ob_item + 8 * i.toUSize
+        if (← peek at_) == t then poke at_ 0
   cfree (← peek (t + ty.tp_doc))
   cfree (← peek (t + ty.tp_name))
   let w ← peek (t + ty.tp_cache)
