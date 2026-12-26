@@ -184,10 +184,11 @@ and then functions of 2 % and less. It is the ordinary price of Python code here
 
 ## Where the work stopped (26 December), and what could come next
 None of these is begun. Largest for a program first.
-- `json.dumps` and a class that is made: 1.05 of what they cost before the dicts in columns (with the profile).
+- ~~`json.dumps` and a class that is made: 1.05 of what they cost before the dicts in columns~~: 0.81 and 0.97 of that since (26 December). The text of `json.dumps` goes from one step to the next, which adds to it in place; before, each piece went through a cell. A class with one base takes the MRO of the base (`mro_implementation` does the same). A class that is made takes 20,526 instructions, CPython 50,437.
 - Attribute search (`mroStr`, `ownStr`, `dictStr`): about 12 % of Odoo's server. It is also the first line of hypothesis.
 - `lzma`: `Plan` in machine words. `zlib`: the tables of places in 16 bits.
-- The start: `site`, 22 M instructions of 53.
+- The start: `site`, 22 M instructions of 50 (54.4 before 26 December: three numbers of `sys.float_info` were made from their texts at each start, 0.7 M each, and the names of all modules were cut to find the hidden ones). CPython: 32.4 in all.
+- A million objects at once, looked at on 26 December: a list of instances takes 0.33 s with `__slots__` and 0.27 with a dict (CPython 0.27 and 0.31). Only instances of a class derived from `list`, one in the other, are slow (1.3 s, section 11), and that is the pace of the collector.
 - The order of finalizers with very many other objects (above), and the proof of `unpackText (packText s) = s`.
 
 ## In order
@@ -244,7 +245,20 @@ The profile is flat: no single cause is left, nearly every part of Odoo is 5 to 
 
 **A second one**: `website/get_new_page_templates`, the panel of templates for a new page: 6.3 to 7.9 s at the first calls within the whole group `website`, against 0.6 to 0.9 with CPython; two of them at once made `test_website_seo_notification` miss its 10 s. The first request takes 9 to 10 s instead of 5.5 in a server that has served for half an hour: whether the collector is the cause, on a heap of more than 1 GB, is being measured.
 
-Single operations in Odoo's shapes (`operations.py`, nanoseconds, CPython and us): `not record` 106 and 1,827 (`__bool__` that calls `bool(self._ids)`), `property(attrgetter)` 116 and 1,656, `weak_key_dict[k]` 287 and 6,385, `Mapping.get` 122 and 1,182, `Markup('abc')` 499 and 4,003, `sys._getframe` followed 40 levels 4,141 and 53,327. Each is short enough to be looked at alone with `objects.py`.
+**Not in the code yet** (26 December): the figures of this table, of `json.dumps`, of a class that is made and of the start (section "Where the work stopped") are those of a change that is still being checked.
+
+Single operations in Odoo's shapes, instructions of one turn (26 December, without the profile):
+
+| | CPython | before | now |
+| --- | --- | --- | --- |
+| `not record` (`__bool__` that calls `bool(self._ids)`) | 968 | 4,848 | 2,638 |
+| `property(attrgetter('_ids'))` | 648 | 6,513 | 5,428 |
+| `weak_key_dict[k]` | 1,758 | 21,073 | 14,139 |
+| `weakref.ref(o)`, which has one already; `hash` of it | 1,100; 549 | 8,692; 5,751 | 4,774; 2,880 |
+| `Mapping.get` | 1,051 | 4,705 | 4,227 |
+| `Markup('abc')` | 3,012 | 13,030 | 8,638 |
+
+What is left of `Mapping.get` and `Markup` is calls, with no part that stands out. `sys._getframe` followed 40 levels (4,141 ns and 53,327) was looked at and left: each `f_back` searches the frame again from the top (`initCode`, `Objects.lean`), as the frame of a generator that runs has another caller than the one it was stored with; a plain function would not need it, but a greenlet that goes on elsewhere was not looked at.
 
 ## 2. Small calls of C extensions
 Today, in µs for one node (`lxml_calls.py`), CPython and us: `iter` 0.03 and 0.9, `children` 0.26 and 9.2, `get` 0.16 and 3.0, `getparent` 0.04 and 2.8, `tag` 0.03 and 0.25, `text` 0.09 and 0.6, `set` 0.7 and 5.5, `xpath` 29 and 157, make and move 2.7 and 26.5. psycopg2: `description` 0.22 and 1.6, `execute` 21 and 43. In instructions: `iter` 4,526 a node (1 passage from Python to C, 15 objects made), `getparent` 15,065 (3 passages, 50 objects), `get` 19,196 (3 passages, 58 objects). No function dominates: the number of objects has to go down.
