@@ -715,7 +715,7 @@ number of slots of a table, eight bytes: 0 for at most 8 entries, where a scan i
 each; then the hashes, eight bytes each.
 A dict has no more entries than values: `ks` and `tab` may hold others beyond. So the instances of a class have their keys in common while they get them one after the
 other, and nobody writes into arrays that several dicts have: who adds something else gets its own (`push`). The keys beyond the values are texts, all different (`common`).
-An erased entry keeps its hash, and its position. -/
+An erased entry keeps its hash, its position, and in a small dict its key if that is a short text (`eraseAt`). -/
 structure Dict where
   vals : Array Value
   tab : ByteArray
@@ -911,14 +911,21 @@ where
 /-- Stands in the dicts of classes: a name added to one of them, whoever adds it, voids what is remembered of the attributes of classes (`clsGrew`). -/
 initialize ofClass : U ← mkU ()
 @[extern c inline "({ extern lean_object* lp_class_grew(void); lp_class_grew(); (lean_object*)#1; })"] private opaque grown (fwd : Option U) : Option U
-/-- Is the text `s`, whose hash is `h`, the key that comes next in those that the dict began with? They are texts, all different, so it is not in the dict then. -/
+/-- Is this very text `s`, whose hash is `h`, the key that comes next in those that the dict began with? They are texts, all different, so it is not in the dict then. An equal
+text that is another object is not taken for it: a program may ask which one the dict has (`is`). -/
 @[noinline] def nextIs (d : @& Dict) (h : UInt64) (s : @& String) : Bool :=
   let n := d.vals.size
   if _ : n < d.ks.size then
     match d.ks[n] with
-    | .str t => sameStr t s || d.hashAt n.toUSize == h && t == s
+    | .str t => sameStr t s && d.hashAt n.toUSize == h
     | _ => false
   else false
+/-- `a.push x`. The array grows by half at the sizes 4, 6, 9, 14, 21, 32 and 48, where `Array.push` would double its room: most dicts stay small, and get nothing more once
+they are made. -/
+@[inline] private def pushTight (a : Array Value) (x : Value) : Array Value :=
+  if a.usize < 64 && (0x1000100204250 : UInt64) >>> a.usize.toUInt64 &&& 1 == 1 then widen a x else a.push x
+where
+  @[noinline] widen (a : Array Value) (x : Value) : Array Value := (a.foldl (·.push ·) (Array.mkEmpty (a.size + (a.size + 1) / 2))).push x
 /-- With a value for the key that comes next. -/
 @[inline] def fill (d : Dict) (v : Value) : Dict :=
   let ⟨vs, tab, live, sl, fw, g, ks⟩ := d
@@ -933,7 +940,7 @@ initialize ofClass : U ← mkU ()
   let ⟨vs, tab, live, sl, fw, g, ks⟩ := d
   let fw := if fw.isSome then grown fw else fw
   let tab := addHashPrim tab vs h vs.usize
-  ⟨vs.push v, tab, live + 1, sl, fw, g, ks.push k⟩
+  ⟨pushTight vs v, tab, live + 1, sl, fw, g, pushTight ks k⟩
 /-- Append a key known to be absent. -/
 def push (d : Dict) (h : UInt64) (k v : Value) : Dict :=
   if d.begun then match k with
@@ -958,7 +965,9 @@ def setAt (d : Dict) (i : Nat) (v : Value) : Dict :=
 
 def eraseAt (d : Dict) (i : Nat) : Dict :=
   let ⟨vs, tab, live, sl, fw, g, ks⟩ := d
-  let d := ⟨vs.set! i .unbound, tab, live - 1, sl, fw, g, ks.set! i .unbound⟩
+  -- the key may stay where it costs little: others may have this array too (`o.__dict__.pop(…)`), and the one that writes into it gets its own
+  let stays := ks.size ≤ 30 && (match ks[i]! with | .str s => s.utf8ByteSize ≤ 100 | _ => false)
+  let d := ⟨vs.set! i .unbound, tab, live - 1, sl, fw, g, if stays then ks else ks.set! i .unbound⟩
   if d.vals.size > 2 * d.live + 8 then rebuild d else d
 
 /-- A dict that has nothing yet, with room for `n` values, which begins with the keys of `t`. -/
@@ -1070,18 +1079,18 @@ where
   go (i : Nat) (r : UInt64) : Nat :=
     if i < d.vals.size then go (i + 1) ((r ^^^ d.hashAt i.toUSize) * 0x9E3779B97F4A7C15) else (r >>> 54).toNat
   termination_by d.vals.size - i
-/-- Does `t` begin with the keys of `d`, texts all, in the same order? -/
+/-- Does `t` begin with the keys of `d`, these very texts, in the same order? -/
 @[noinline] private def same (d t : @& Dict) : Bool := d.width == t.width && d.vals.size ≤ t.ks.size && go 0
 where
   go (i : Nat) : Bool :=
     if i < d.vals.size then
       match d.ks[i]!, t.ks[i]! with
-      | .str a, .str b => (sameStr a b || d.hashAt i.toUSize == t.hashAt i.toUSize && a == b) && go (i + 1)
+      | .str a, .str b => sameStr a b && go (i + 1)
       | _, _ => false
     else true
   termination_by d.vals.size - i
 /-- Keys that dicts have, by their hashes: for those that got theirs from another dict (`dictUpdate`) or left those of the class (`putAttr`).
-What is kept, when it is true and what ends it: as for `shapes`; `same` compares all the texts before they are taken. -/
+What is kept, when it is true and what ends it: as for `shapes`; `same` compares all the keys before they are taken. -/
 initialize known : Cell (Array Dict) ← mkCell (Array.replicate 1024 empty)
 /-- The same dict; its keys are those of another one that has the same, if there is one. -/
 private def share (d : Dict) : BaseIO Dict := do
