@@ -7,6 +7,12 @@ Compared test by test with CPython 3.12.16 (`tests/packages/pure.py`). Defects o
 | starlette, test_gzip | 82c36f9 and before | `threading.Thread(target=zlib.compress, args=(os.urandom(65536),)).start()` | nothing | signal 11: `Zlib.tokens` and its `next` call each other once a byte, the stack of the thread is too small | told to the pilot |
 | anyio, test_taskgroups | 82c36f9 | `ExceptionGroup("g", [ValueError(1), TypeError(2)]).split(ValueError)[0].__suppress_context__`, the same with `subgroup` and after `except*` | True | False | told to « langage » |
 | anyio, starlette | 82c36f9 | `async for` in an asynchronous generator over an object whose `__anext__` is a coroutine function | works | TypeError | known, corrected by f2edbc7 |
+| black, test_format | 82c36f9 | `a[*b or c]`, `a[*b if c else d]`, `a[*b < c]`, `a[*lambda: 1]` | valid | invalid syntax | told to « langage » |
+| trees.py on black | 82c36f9 | `ast.parse('U""').body[0].value.kind` | None | 'u' | told to « langage » |
+| trees.py on black | 82c36f9 | first line of the code of a bound that is not on the line of its type parameter | the bound's | the parameter's | told to « langage » |
+| trees.py on black | 82c36f9 | `def a():` with `return 3`, then `await b`, then `yield 2` | 'return' with value in async generator | 'await' outside async function | told to « langage » |
+
+Speed: black compiled by mypyc (the wheel of PyPI) takes 15 times as long as with CPython, and 2.5 times as long as black in pure Python with LeanPython.
 
 Found beside them, by programs of ours, on 82c36f9:
 

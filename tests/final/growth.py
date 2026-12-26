@@ -155,6 +155,39 @@ r.append([r]) ## r=[]
 o.f() ## class K:@  def f(self): pass@o=K();r=[K() for i in range(n)]
 x=(x,) ## x=()
 x=[x] ## x=[]
+l.insert(0,i) ## l=list(range(n))
+l.pop(0) ## l=list(range(n))
+l.insert(i,i); l.remove(i) ## l=[]
+heapq.heappushpop(h,i) ## import heapq;h=list(range(n))
+s.pop(); len(s) ## s=set(map(str,range(n)))
+q[i]; q[len(q)//2] ## import collections;q=collections.deque(range(9))@q.extend(range(n))
+q.insert(1,i) ## import collections;q=collections.deque(range(9))
+a[i:i+3]; a[-1] ## import array;a=array.array('i',range(n))
+a.pop() ## import array;a=array.array('d',range(n))
+m[i:i+4].cast('B') ## m=memoryview(bytearray(n+9))
+f.getvalue()[:1] if i%1000==0 else f.write(b'ab') ## import io;f=io.BytesIO()
+f.getbuffer()[i:i+1] ## import io;f=io.BytesIO(bytes(n))
+o.s+='a' ## class K: s=''@o=K()
+d['a']+='a' ## d={'a':''}
+l[0]+='a' ## l=['']
+s=s+'a'+'b' ## s=''
+s='%s%s'%(s[-5:],'a') ## s=''
+next(p).group() ## import re;p=re.finditer('.','\u00e9a'*n)
+p.sub('',s[:9]); p.match(s,i).end() ## import re;s='\u00e9'*n;p=re.compile('\w?')
+next(r) ## import csv;r=csv.reader(['a,b']*n)
+next(r) ## import csv,io;r=csv.reader(io.StringIO('\u00e9,b\n'*n))
+c.fetchone() ## import sqlite3;c=sqlite3.connect(':memory:').execute('with recursive c(x) as (select 1 union all select x+1 from c) select x from c')
+j.scan_once('[1]',0); next(it) ## import json;j=json.JSONDecoder();it=json.JSONEncoder().iterencode(range(0) or list(range(2*n)))
+log.info('a') ## import logging,io;log=logging.getLogger('x');log.setLevel(10);log.addHandler(logging.StreamHandler(io.StringIO()))
+logging.getLogger('a%d.b'%i) ## import logging
+r.append([i,[i]]) ## r=[[j] for j in range(n)]
+r.append(K()) ## class K: pass@r=[]
+r.append({i:[i]}) ## r=[]
+t.feed('<a>b</a>') ## import html.parser;t=html.parser.HTMLParser()
+q.put(i); q.get() ## import queue;q=queue.Queue()
+q.put(i) ## import queue;q=queue.PriorityQueue()
+s.enter(9,1,id) ## import sched;s=sched.scheduler()
+c.maps[0][i]=1; c.new_child() ## import collections;c=collections.ChainMap({})
 """
 lines = [l.replace("\\\\", "\\").split(" ## ") for l in OPS.strip().split("\n")]
 
