@@ -9,6 +9,8 @@ BIN="${LEANPYTHON:-.lake/build/bin/leanPython}"
 export LEAN_ABORT_ON_PANIC=1
 # some programs look at the compiled files
 unset PYTHONDONTWRITEBYTECODE
+# the order of what a program and its children write depends on it
+unset PYTHONUNBUFFERED
 # closed_descriptors: a number given to another file while a thread waits on it, where macOS closes the pair (CPython fails there too);
 # first_descriptors: Lean's event loop stays on macOS, whose linker cannot take it out; sock_addresses: address families of Linux; memory_limit, memory_collect, memory_calls, memory_heap: RLIMIT_AS, which macOS refuses below what a process has at its start
 only_linux=" sock_addresses memory_limit memory_collect memory_calls memory_heap closed_descriptors first_descriptors "
