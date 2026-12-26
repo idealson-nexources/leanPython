@@ -338,6 +338,12 @@ def decRef (p : USize) : BaseIO Unit := do
     poke p (n - 1)
     if n == 1 then dealloc p
 def decRef? (p : USize) : BaseIO Unit := do if p != 0 then decRef p
+/-- `decRef?` for `n` references that stand one after the other. -/
+@[noinline] def dropItems (at_ : USize) : Nat → BaseIO Unit
+  | 0 => pure ()
+  | n + 1 => do
+    decRef? (← peek at_)
+    dropItems (at_ + 8) n
 
 /-- Address of an exported symbol, which must exist. -/
 def symAddr (n : String) : BaseIO USize := return (← sym? n).getD 0
@@ -2471,7 +2477,8 @@ reference that the block had, and Lean ends it. This comes before the items: tho
   if (← peek (heldAt p)) != 0 then discard <| heldFreed 1
   poke (wordAt p) 0
   dropWord w
-  if (← peek32 (p + Off.ascii.state)) &&& 0x40 == 0 then cfree (← peek (p + Off.compact.utf8))
+  if ty == tupleTyP () then dropItems (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size)).toNat
+  else if (← peek32 (p + Off.ascii.state)) &&& 0x40 == 0 then cfree (← peek (p + Off.compact.utf8))
   -- as in `blockFree`
   poke (p + 8) 0xDDDDDDDDDDDDDDDD
   cfree (p - prefixSize)
@@ -2494,14 +2501,14 @@ reference that the block had, and Lean ends it. This comes before the items: tho
     -- never looked at by Lean
     if !plain then for o in ← rawFields ty do decRef? (← peek (p + o))
     if fl &&& fTuple != 0 then
-      for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (p + Off.tuple.ob_item + i.toUSize * 8))
+      dropItems (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size)).toNat
     else if fl &&& fStr != 0 then
       if (← peek32 (p + Off.ascii.state)) &&& 0x40 == 0 then cfree (← peek (p + Off.compact.utf8))
     if (← peek (heldAt p)) != 0 then discard <| heldFreed 1
     cfree (p - prefixSize)
     decRef ty
     return
-  if ty == strTyP () then if ← shortEnd p ty then return
+  if ty == strTyP () || ty == tupleTyP () then if ← shortEnd p ty then return
   if fl &&& fType != 0 then typeGone
   -- an object that C++ made with `new` has no prefix, and its type says so
   let prefixed := fl &&& (fMirror ||| fPayload ||| fAttrs) != 0
@@ -2532,7 +2539,7 @@ reference that the block had, and Lean ends it. This comes before the items: tho
   let kind := moreKind v v.prim
   let rest ← if sleeps then if kind == 0 || kind == 2 then (← moreRest.get) v p else pure 0 else pure 0
   if fl &&& fTuple != 0 then
-    for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (p + Off.tuple.ob_item + i.toUSize * 8))
+    dropItems (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size)).toNat
   else if fl &&& (fList ||| fDict) != 0 || (v.prim matches .set _ | .bytearray _) then
     if fl &&& fList != 0 && w != 0 then if !(← alone w) then
       -- what C wrote last, for those who have the list in Lean
