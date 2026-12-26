@@ -121,9 +121,13 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   It costs 2 million instructions (0.2 ms) to a program that asks `sysconfig` for its paths: `sysconfig` hands its 1,091 variables to each path by name, and a path that we place is a class in Python, which gets them in one more dict.
 - **Files of the library can be copied with their attributes** (`shutil.copy2`, `copytree`): `os.listxattr` and its three companions answer as on a file system for reading only. 318 answers compared with CPython on such a mount.
 - **The library stays where it is seen**, in the binary and not in the prefix: `docs/library-place.md` says why.
-- **Two faults at the end of the memory**, both older than bc4e55e, rare, and dependent on where the system puts things (`tests/conformance/memory_calls.py` failed now and then).
+- **Four faults at the end of the memory**, both older than bc4e55e, rare, and dependent on where the system puts things (`tests/conformance/memory_calls.py` failed now and then).
   A collection that came by itself in the `except` of a `MemoryError` lacked memory to note what it had gone through (`Gc.anchor`), and the program got a second `MemoryError` for it.
-  And `mi_heap_malloc` read address 0x10 when the allocator had made a heap but not what the thread keeps of it: signal 11. With addresses moved at random and 1,900 limits: 10 bad ends before, none after.
+  And `mi_heap_malloc` read address 0x10, signal 11: without memory the allocator does not note what the thread keeps of a new heap, remembers it all the same, and gave it to the next heap at
+  the same address. The first correction (7656e1e) only looked at one field of it and was not enough.
+  A third one always came with the right margin: a list tried whether its next array finds room from 4 MB on, when only 2 MB are sure (`listPush`): the program was ended.
+  The last one ended it too: when half of what is kept aside was given back, all in heaps, the request that waited did not always find it; a part of the system's goes with them now.
+  A list of dicts with 190 limits: 13 bad ends in 7,600 with 7656e1e and `listPush`, none in 35,150 after. `tests/packages/limit.py` did not gain: 38 to 40 of 48 (without `psycopg2`) before and after.
 - `test_conformance.sh` takes `PYTHONUNBUFFERED` out of the environment, and `fork_warnings.out` was recorded again without it.
 
 ## Decisions that still hold

@@ -1663,7 +1663,8 @@ private opaque widen (a : Array Value) : Array Value
 @[inline] def listPush (r : U) (v : Value) : M Unit := do
   let c := r.ref (Array Value)
   let a ← c.take
-  if a.usize < 0x40000 then c.set (a.push v) else long c a v
+  -- the next array is twice as large: from 2 MB on it is tried (`sizeOk`)
+  if a.usize < 0x20000 then c.set (a.push v) else long c a v
 where
   @[noinline] long (c : Cell (Array Value)) (a : Array Value) (v : Value) : M Unit := do
     if !isFull a then c.set (a.push v)

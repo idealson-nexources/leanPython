@@ -14,6 +14,7 @@ tee {3}
 batched {3}
 set comprehension {3}
 dict comprehension {3}
+dicts in a list {3}
 sort True True
 sorted, two kinds True True
 sorted, reverse True True
