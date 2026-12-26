@@ -188,10 +188,14 @@ thread takes it or passes it on; it is never lost, and two threads never have it
 - A thread that is woken when the program ends, and stops there, passes it on (`waitLock`).
 - In the child of a fork there is no such thread: the locks on their way are free (`freeHanded`).
 - Another thread may release it, or make it new (`_at_fork_reinit`), before its new owner runs: it is taken off this table, and that owner leaves the state as it
-  finds it, for it has had the lock and lost it since. -/
+  finds it, for it has had the lock and lost it since.
+- Programs see it free until then (`onWay`): in CPython the field that `locked()` reads is set by the new owner once it runs. `threading._shutdown` counts on it: it releases
+  the lock that a thread in `join()` waits for, and asserts at once that it is free. -/
 initialize handed : Cell (Std.HashMap USize (Nat × BaseIO Unit)) ← mkCell {}
 /-- The lock is not on its way any more. -/
 def notHanded (key : USize) : BaseIO Unit := do if !(← handed.get).isEmpty then handed.modify (·.erase key)
+/-- Was this lock released, and handed to a thread that has not run since? -/
+def onWay (key : USize) : BaseIO Bool := return (← handed.get).contains key
 /-- Take the lock that was handed to this thread; false: it was released since. -/
 def takeHanded (key : USize) (me : Nat) : BaseIO Bool := do
   let some (to, _) := (← handed.get)[key]? | return false
@@ -295,9 +299,13 @@ structure RL where
   count : Nat := 0
 instance : Nonempty RL := ⟨{}⟩
 
+/-- `locked()` -/
+def isLocked (v : Value) : M Bool := do
+  let c ← payload Bool v
+  if ← c.get then return !(← onWay c.ref.addr) else return false
 def lockRelease (v : Value) : M Unit := do
   let c ← payload Bool v
-  if !(← c.get) then threadError "release unlocked lock"
+  if !(← isLocked v) then threadError "release unlocked lock"
   freeLock c.ref.addr (c.set false) fun _ => pure ()
 /-- What waits for the end of a thread in an interpreter goes on. -/
 def dropSentinel (l : Value) : BaseIO Unit := do
@@ -529,7 +537,7 @@ def initThread : BaseIO Unit := do
     return .bool (← lockWait c.ref.addr (c.modifyGet fun b => (!b, true)) ns)
   for n in ["acquire", "acquire_lock"] do regS t n "blocking=, timeout=" acq
   for n in ["release", "release_lock"] do regS t n "" fun v _ => do lockRelease v; return .none
-  for n in ["locked", "locked_lock"] do regS t n "" fun v _ => do return .bool (← (← payload Bool v).get)
+  for n in ["locked", "locked_lock"] do regS t n "" fun v _ => return .bool (← isLocked v)
   regS t "__enter__" "" fun v _ => acq v #[.unbound, .unbound]
   reg t "__exit__" fun a _ => do lockRelease a[0]!; return .none
   regS t "_at_fork_reinit" "" fun v _ => do
@@ -537,7 +545,7 @@ def initThread : BaseIO Unit := do
     notHanded c.ref.addr
     c.set false
     return .none
-  regS t "__repr__" "" fun v _ => do return .str s!"<{if ← (← payload Bool v).get then "locked" else "unlocked"} _thread.lock object at {← addrText v}>"
+  regS t "__repr__" "" fun v _ => do return .str s!"<{if ← isLocked v then "locked" else "unlocked"} _thread.lock object at {← addrText v}>"
   -- recursive ones
   let t := rlockT
   regStatic t "__new__" fun a _ => mkInst a[0]! ({} : RL)
@@ -585,7 +593,8 @@ def initThread : BaseIO Unit := do
     c.set {}
     return .none
   regS t "__repr__" "" fun v _ => do
-    let s ← (← payload RL v).get
+    let r ← payload RL v
+    let s ← if ← onWay r.ref.addr then pure {} else r.get
     let c := typeOf v
     return .str s!"<{if s.count > 0 then "locked" else "unlocked"} {← strV (← getattr c "__module__")}.{← clsName c} object owner={s.owner} count={s.count} at {← addrText v}>"
   -- thread-local data
