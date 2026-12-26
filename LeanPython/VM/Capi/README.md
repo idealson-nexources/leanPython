@@ -94,8 +94,10 @@ Nothing is done before the first load of a .so (`start`).
 - The state of an interpreter is a block of zeros too (`interpRoom`), larger than a `PyInterpreterState`: we read nothing there. `Python-ast.c` compiled into a module makes its
   classes in the field `ast`; they stay for ever. `Pegen.lean` has the functions that CPython's parser asks for; `tests/capi/pegen.c`.
 - `Internal.lean` has the private functions that `_testinternalcapi` asks for (`_Py_hashtable_*`, `_Py_normpath`, `_Py_EncodeLocaleEx`, `_PyEval_AddPendingCall`,
-  `_PyCompile_*`…); `tests/capi/internal.c`. Of what CPython's test modules use, five functions stay absent: `PyUnstable_InterpreterFrame_*` (there is no `_PyInterpreterFrame`),
-  `_PyInterpreterState_SetEvalFrameFunc` and `_Py_Get_Getpath_CodeObject` (`getpath` is no frozen code here).
+  `_PyCompile_*`…); `tests/capi/internal.c`. Of what CPython's test modules use, only `_Py_Get_Getpath_CodeObject` stays absent
+  (`getpath` is no frozen code here).
+- `Frozen.lean`: the tables `_PyImport_FrozenBootstrap`, `…Stdlib`, `…Test`, from the list `frozen` of `Lib/Marshal.lean`. `code` is NULL and `size` 0, as CPython allows for
+  what is only "deepfrozen": `get_code` makes the code from the text in the binary.
 - A module made by C code stays for ever: its block holds `md_def` and `md_state`.
 - `_PyX` cannot be the name of an `@[export]`: the Lean function is exported as `PyLean_PyX` and `underscored` makes the symbol lead to it.
 - A C call that does not return, such as the loop of gevent's hub: what C released and that waits in `pool` (`poolKeep`, lowest bit set) is looked at when 16

@@ -641,7 +641,7 @@ partial def iterOpt (v : @& Value) : M (Option Value) := do
           if let .cls c := (← rdFn r).owner then
             if (← rdCls c).native then
               if (← (← nativeAttr.get) "sq_item" (← typeOfM v)).isNone then return none
-            else if !["mmap", "Array", "Element"].contains (← rdCls c).name then return none
+            else if !["mmap", "Array", "_Pointer", "Element"].contains (← rdCls c).name then return none
         return some (← mkIter "iterator" (.getitem v 0))
       | none => return none
 

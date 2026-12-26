@@ -10,3 +10,8 @@ for n in range(2000): ctypes.CDLL(None).strlen(b"y" * (n % 300))
 print(all(name(c) == n.split(b"\0")[0] for c, n in zip(caps, names)))
 c = ctypes.c_char_p(names[3]); a = ctypes.cast(c, ctypes.c_void_p).value
 print(a == ctypes.cast(names[3], ctypes.c_void_p).value, ctypes.string_at(a))
+
+# a pointer is a sequence without an end
+p = ctypes.cast((ctypes.c_int * 3)(5, 6, 7), ctypes.POINTER(ctypes.c_int))
+it = iter(p)
+print(type(it).__name__, next(it), next(it), 7 in p, hasattr(p, "__iter__"), [x for x, _ in zip(p, range(3))])
