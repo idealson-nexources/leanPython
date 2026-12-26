@@ -22,6 +22,13 @@ Compared test by test with CPython 3.12.16 (`tests/packages/pure.py`). Defects o
 | anyio, test_pytest_plugin (hypothesis) | b780162 | code after a callback of `sys.monitoring` gave `DISABLE` (`tests/final/tracing.py`) | at full speed | 10 to 50 times slower | told to the pilot |
 | pytest, test_faulthandler | b780162 | a second `faulthandler.enable(file)`: where the line « Fatal Python error » goes | the new file | the old one | told to the pilot |
 | beside it | b780162 | `os.kill(os.getpid(), 11)`, the same with 7 | the process ends | goes on | told to the pilot |
+| hypothesis, beside it | b780162 | `sys.monitoring`: an event taken away from a tool and given back, where the tool had answered `DISABLE` | told again | never told | corrected with the speed of `DISABLE` |
+| celery, test_canvas (4) | b780162 | `json.dumps` of a subclass of `list` with its own `__iter__` (as django): the messages of groups had no tasks | what `__iter__` gives | the list itself, `[]` | told to « langage » |
+| dulwich, test_index (4) | b780162 | `os.stat_result` of a tuple of 10: `st_atime`, `st_mtime`, `st_ctime` | the elements 7 to 9 | `None`, and `?=` in the repr | told to « langage » |
+| sqlalchemy, test_memusage (2) | b780162 | a weak reference with a callback that ends before its object: the callback | freed at once | freed by the next collection | told to « langage » |
+
+sqlalchemy: 46 tests more failed at first and pass alone; files that run at once share a database of sqlite there. coverage: 30 tests fail with CPython and pass here,
+the cause was not looked for.
 
 Not a defect to correct: tornado asks for `gc.DEBUG_STATS` (NotImplementedError, on purpose).
 
