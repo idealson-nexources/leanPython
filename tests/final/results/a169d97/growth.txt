@@ -1,0 +1,37 @@
+Why the program of test_print_exception_gh_102056 grows by 300 MB a second here and by 2 MB in CPython: the rate, not a leak. 26 December 2026.
+f calls itself in `try` and again in `except RecursionError`, without end: each exception is the `__context__` of the next, and all stay alive, in both.
+
+N exceptions, all in one chain (length of the chain = N in both), seconds, bytes of memory for each, collections of each generation:
+     N   CPython                         a169d97                    81d2836 and its next commit (the chain walked only when it can matter)
+  1000    0.00 s  901 B  [11, 1, 0]       0.00 s  606 B  [0, 0, 0]
+ 10000    0.26 s  697 B  [69, 6, 0]       0.01 s  696 B  [0, 0, 0]
+ 40000    4.79 s  680 B  [263, 23, 2]     0.06 s  646 B  [0, 0, 0]
+ 80000   20.62 s  677 B  [520, 47, 4]     0.17 to 0.25 s  823 B  [0, 0, 1]    0.15 to 0.19 s  822 B  [0, 0, 1]
+320000   not run (more than 48 s)         1.2 s   832 B  [0, 0, 2]            1.1 s   831 B  [0, 0, 2]
+
+CPython walks the whole chain for each exception (`_PyErr_SetObject`: "This is O(chain length)"), so its time grows with the square of N.
+Fewer collections here keep nothing alive: everything is reachable. Six chains of 20000, made and dropped one after the other, leave the memory
+where it was (62 MB after each, 12 MB in CPython; the first one takes 13 MB that later ones use again).
+512a74a (claude/langage): 0.16 s and 824 B for 80000, the same.
+Every run under `ulimit -v 8000000`. The cuts of cycles are in tests/conformance/context_chains.py. The program (its argument: N):
+
+import sys, time, os, gc
+n = 0
+last = None
+steps = [1000, 3000, 10000, 20000, 40000, 80000, 160000, 320000]
+end = int(sys.argv[1])
+fd = os.open("/proc/self/statm", os.O_RDONLY)
+def f():
+    global n, last
+    try: f()
+    except RecursionError as e:
+        n += 1
+        if n in steps:
+            c, k = e, 0
+            s = time.time()
+            while c is not None: c = c.__context__; k += 1
+            print(f"{n} t={s-t:.2f}s kB={(int(os.pread(fd, 99, 0).split()[1])*4-m)} per={(int(os.pread(fd, 99, 0).split()[1])*4-m)*1024//n} chain={k} gc={[g['collections'] for g in gc.get_stats()]}", flush=True)
+            if n >= end: os._exit(0)
+        f()
+m = int(os.pread(fd, 99, 0).split()[1])*4; t = time.time()
+f()
