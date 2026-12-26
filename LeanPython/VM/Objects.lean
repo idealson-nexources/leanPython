@@ -289,7 +289,7 @@ def initObject : BaseIO Unit := do
       return .bool !(← truthy r)
     | none => return .notImpl
   for n in ["__lt__", "__le__", "__gt__", "__ge__"] do m1 n 1 fun _ => return .notImpl
-  m1 "__hash__" 0 fun a => do if a[0]! matches .float _ then return .int (← hashV a[0]!).toInt64.toInt else return .int (idOf a[0]! / 16)
+  m1 "__hash__" 0 fun a => do if a[0]! matches .float _ then return .int (← hashV a[0]!).toInt64.toInt else if let .gen _ r := a[0]! then return .int ((← genAddr r) / 16) else return .int (idOf a[0]! / 16)
   m1 "__repr__" 0 fun a => return .str (← defaultRepr a[0]!)
   m1 "__str__" 0 fun a => reprObj a[0]!
   m1 "__format__" 1 fun a => do

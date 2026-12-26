@@ -3354,6 +3354,7 @@ partial def makeGen (fd : FuncData) (k : CodeKind) (fr : Frame) : M Value := do
     let r ← mkU { ← (copy.ref GenState).get with owner := some own }
     setStatus copy ({ · with addr := r.addr })
     return .gen kind r
+  if kind == 2 then return .gen kind (← mkU { st with ident := some (← mkCell ()) })
   return .gen kind (← mkU st)
 
 -- ------------------------------------------------------------

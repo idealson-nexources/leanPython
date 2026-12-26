@@ -24,7 +24,7 @@ CPython: finalized {'a': 1} / end
 here:    end / finalized {'a': 1}
 ```
 
-An instance and its `__dict__` are one cell. `o.__dict__` gives the attributes a cell of their own when the instance already has a weak reference (`dictApart`, `Objects.lean`; `takeBack`, `Obj.lean`; `tests/conformance/weakref_vars.py`); a dict taken before stays the cell of the instance, and a weak reference made later lives as long as it. `__del__` runs at the right time. Doing it at every `__dict__` was tried: this program is then right, but reading an attribute while a program holds the dict takes 1,455 instructions in place of 494, and `o.__dict__["a"] = i; o.a` 4,247 in place of 2,552.
+An instance and its `__dict__` are one cell. `o.__dict__` gives the attributes a cell of their own when the instance already has a weak reference (`dictApart`, `Objects.lean`; `takeBack`, `Obj.lean`; `tests/conformance/weakref_vars.py`); so does an object that a weak reference gave back, and one that is being finalized. A dict taken before stays the cell of the instance, and a weak reference made later lives as long as it. `__del__` runs at the right time. Doing it at every `__dict__` was tried: this program is then right, but reading an attribute while a program holds the dict takes 1,455 instructions in place of 494, and `o.__dict__["a"] = i; o.a` 4,247 in place of 2,552.
 
 ### 1.3 Finalizers: when they run
 
@@ -189,7 +189,7 @@ print("encoding" in dir(UnicodeError), "__format__" in vars(list), "__sizeof__" 
 
 ```text
 CPython: [] [] [] [] [] [] [] / False False False
-here:    ['__repr__'] ['__new__'] [] ['result', 'done', '__await__'] ['__eq__', '__hash__', '__repr__'] ['__iter__', '__setitem__'] ['__setattr__'] / False True True
+here:    [] [] [] ['result', 'done', '__await__'] [] ['__iter__', '__setitem__'] ['__setattr__'] / False False True
 ```
 
 A class that nobody may call (`_thread.lock`, `_csv.reader`, `_ssl.SSLSession`…) has a `__new__` of its own here, which refuses: `inspect.signature(cls)` raises `ValueError` where CPython answers `()`. A dozen classes with a finalizer have `__del__`. The text and the signature of what a class has here by itself are those of the base in CPython (`docIn`, `Objects.lean`). Seen by programs that read `vars(cls)` (`inspect.classify_class_attrs`, `pydoc`). For a full list, compare `vars` of all classes of all modules on both.
@@ -294,7 +294,7 @@ c = C(); list(map(c, [1])); list(filter(c, [1])); functools.partial(c)(); sorted
 
 ```text
 CPython: 4 4 4 4 5 6 4 7 4
-here:    5 6 5 6 6 4 8 7 5
+here:    5 6 5 6 6 4 8 8 5
 ```
 
 One or two more here, or less, whatever holds the object: the operations of the language themselves are right (`tests/conformance/special_methods_refs.py`, `operations_seen.py`, and `docs/runtime.md` for what adds or loses one). No program is known that decides by these.

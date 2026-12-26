@@ -757,6 +757,12 @@ partial def genNext? (r : @& U) : M (Option Value) := do
     if !(ret matches .none) then throw (← stopWith ret)
   return v
 
+/-- `iterNext?` of an iterator that another one goes through and whose `iterStep` gave nothing: that of `it` gave nothing either, as it was tried from
+there, and is not tried again. So iterators of iterators, `n` deep, take `n` steps and not `32 * n` for an item. -/
+partial def innerNext? (it : @& Value) : M (Option Value) := match it with
+  | .iter _ r => do memoryLeft; iterMore it r
+  | _ => iterNext? it
+
 /-- `iterNext?` where `iterStep` gives nothing: `r` is the cell of the iterator `it`. -/
 partial def iterMore (it : @& Value) (r : @& U) : M (Option Value) := do
     let c := r.ref Iter
@@ -845,7 +851,7 @@ partial def iterMore (it : @& Value) (r : @& U) : M (Option Value) := do
       return some (.tuple args)
     | .enum i .. =>
       askRoom
-      let some v ← iterNext? i | return none
+      let some v ← innerNext? i | return none
       let .enum i n last ← c.get | return none
       c.set (.enum i (n + 1) last)
       let (args, mine) ← lend last 2
@@ -1085,12 +1091,19 @@ initialize proxyId : Cell (Value → BaseIO Nat) ← mkCell fun v => pure (idOf 
 /-- Where the block of a class or of a constant is, or will be if C code gets it (0 for other values), and the class of such a place (`Capi/Core.lean`). -/
 initialize blockPlace : Cell (Value → BaseIO USize) ← mkCell fun _ => return 0
 initialize classAt : Cell (USize → BaseIO (Option U)) ← mkCell fun _ => return none
+/-- The address that stands for a generator (`GenState.addr`, `GenState.ident`). -/
+def genAddr (r : U) : BaseIO Nat := do
+  let s ← (r.ref GenState).get
+  match s.ident with
+  | some c => return c.ref.addr.toNat
+  | none => return (if s.addr == 0 then r.addr else s.addr).toNat
 /-- What `id()` tells: `idOf`, but for classes and constants, whose address is asked by programs that give it to C. -/
 def pyId (v : Value) : BaseIO Nat := do
   match v with
   | .cls _ | .none | .bool _ | .ellipsis | .notImpl =>
     let p ← (← blockPlace.get) v
     return if p == 0 then idOf v else p.toNat
+  | .gen _ r => genAddr r
   | _ => return idOf v
 
 /-- `contains`, below. -/
@@ -1404,6 +1417,7 @@ partial def hashV (v : @& Value) : M UInt64 := do
   | .ellipsis => return 7
   | .notImpl => return 11
   | .mproxy v => askRoom; hashV v
+  | .gen _ r => return ofInt ((← genAddr r) / 16)
   | _ => ident
 where
   /-- By the identity. -/
@@ -1863,7 +1877,7 @@ partial def reprV (v : @& Value) : M String := do
               return s!"<module {name} (namespace) from {← reprV (← mkList (← toArr p))}>"
           return s!"<module {name} ({← reprV l})>"
       | o => if ← truthy (← at_ "has_location") then return s!"<module {name} from {← reprV o}>" else return s!"<module {name} ({← strOf (← call strT #[o])})>"
-  | .gen k r => return s!"<{if k == 0 then "generator" else if k == 1 then "coroutine" else "async_generator"} object {(← (r.ref GenState).get).qual} at {← do let a := (← (r.ref GenState).get).addr; if a == 0 then pure (addrText v) else pure ("0x" ++ hexPad a.toNat 1)}>"
+  | .gen k r => return s!"<{if k == 0 then "generator" else if k == 1 then "coroutine" else "async_generator"} object {(← (r.ref GenState).get).qual} at 0x{hexPad (← genAddr r) 1}>"
   | v@(.super ..) => do
     let some (c, s) ← superOf v | return "<super: <class 'NULL'>, NULL>"
     let cr := s!"<class '{← tpName c}'>"
