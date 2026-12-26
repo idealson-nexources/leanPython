@@ -526,7 +526,9 @@ def getCacheDir : BaseIO (Option String) := do
       let x ← var "XDG_CACHE_HOME"
       if x.startsWith "/" then pure (x ++ "/leanpython") else
         let h ← var "HOME"
-        pure (if h.startsWith "/" then h ++ "/.cache/leanpython" else "")
+        let there ← if h.startsWith "/" then System.FilePath.isDir h else pure false
+        -- a home that does not exist is not ours to make
+        pure (if there then h ++ "/.cache/leanpython" else "")
   let d := if base.isEmpty then none else some s!"{base}/{version.toNat}"
   cacheDir.set (some d)
   return d

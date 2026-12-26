@@ -780,8 +780,8 @@ def forkExec (a : Array Value) : M Value := do
     execs := execs.push (← bufArg (← getitem a[1]! (.int i)))
   let args ← match a[0]!.prim with
     | .none => pure #[]
-    | _ => (← toArr a[0]!).mapM fun x => return (← pathOf (← fspathV x) "fork_exec").b
-  let cwd ← match a[4]! with | .none => pure none | v => do pure (some (← pathOf (← fspathV v) "fork_exec").b)
+    | _ => (← toArr a[0]!).mapM fun x => return (← fsPath x).b
+  let cwd ← match a[4]! with | .none => pure none | v => do pure (some (← fsPath v).b)
   let env ← match a[5]! with
     | .none => pure none
     | v => do pure (some (← (← toArr v).mapM fun x => bufArg x))

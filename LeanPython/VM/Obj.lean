@@ -294,6 +294,8 @@ def excInitFields (kind : String) (a : Array Value) : Dict :=
   let g (i : Nat) := a[i]?.getD .none
   match kind with
   | "StopIteration" => Dict.ofStrs [("value", g 0)]
+  | "UnicodeEncodeError" | "UnicodeDecodeError" => if a.size == 5 then Dict.ofStrs [("encoding", g 0), ("object", g 1), ("start", g 2), ("end", g 3), ("reason", g 4)] else Dict.empty
+  | "UnicodeTranslateError" => if a.size == 4 then Dict.ofStrs [("object", g 0), ("start", g 1), ("end", g 2), ("reason", g 3)] else Dict.empty
   | "SystemExit" => Dict.ofStrs [("code", if a.size > 1 then .tuple a else g 0)]
   | "ImportError" => Dict.ofStrs (if a.size == 1 then [("msg", g 0)] else [])
   | "OSError" => if 2 ≤ a.size && a.size ≤ 5 then
