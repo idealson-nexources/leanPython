@@ -488,12 +488,19 @@ def sip13 (k0 k1 : UInt64) (b : ByteArray) : UInt64 := Id.run do
 
 /-- Frozen modules: name, source among the embedded ones, original name. -/
 def frozen : List (String × String × String) := [("_frozen_importlib", "importlib._bootstrap", "importlib._bootstrap"),
-  ("_frozen_importlib_external", "importlib._bootstrap_external", "importlib._bootstrap_external"), ("zipimport", "zipimport", "zipimport"),
-  ("__hello__", "__hello__", "__hello__"), ("__hello_alias__", "__hello__", "__hello__"), ("__phello_alias__", "__hello__", "__hello__"), ("__phello_alias__.spam", "__hello__", "__hello__"),
+  ("_frozen_importlib_external", "importlib._bootstrap_external", "importlib._bootstrap_external"), ("zipimport", "zipimport", "zipimport")] ++
+  frozenLib.flatMap (fun n => if n == "os" then [("os.path", "posixpath", "posixpath"), (n, n, n)] else [(n, n, n)]) ++
+  [("__hello__", "__hello__", "__hello__"), ("__hello_alias__", "__hello__", "__hello__"), ("__phello_alias__", "__hello__", "__hello__"), ("__phello_alias__.spam", "__hello__", "__hello__"),
   ("__phello__", "__phello__", "__phello__"), ("__phello__.__init__", "__phello__", "<__phello__"), ("__phello__.ham", "__phello__.ham", "__phello__.ham"),
   ("__phello__.ham.__init__", "__phello__.ham", "<__phello__.ham"), ("__phello__.ham.eggs", "__phello__.ham.eggs", "__phello__.ham.eggs"), ("__phello__.spam", "__phello__.spam", "__phello__.spam"),
   ("__hello_only__", "", "")]
 def frozenPkg (n : String) : Bool := ["__phello__", "__phello__.ham", "__phello_alias__"].contains n
+
+/-- Code of a frozen module. -/
+def frozenCodeOf (x : String × String × String) : M Value := do
+  let src := (← frozenSource x.2.1).getD ""
+  return (← libCode (if x.2.1.isEmpty then "initialized = True\nprint(\"Hello world!\")\n" else src)
+    s!"<frozen {if x.2.2.isEmpty then "frozen_only" else if x.2.2.startsWith "<" then (x.2.2.drop 1).toString else x.2.2}>").self
 
 /-- Loading of modules made of machine code (`Capi/Module.lean`): spec, name, file; module. -/
 initialize createDynamic : Cell (Value → String → String → M Value) ← mkCell fun _ _ _ => raise "NotImplementedError" "extension modules are not available"
@@ -602,18 +609,13 @@ def initMarshal : BaseIO Unit := do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_imp" n sig g
     let name (v : Value) : M String := do match v.prim with | .str s => return s | _ => typeError s!"argument must be str, not {← typeName v}"
     let find (n : String) : M (Option (String × String × String)) := do
-      let lib ← embedded.get
       -- what the start needs stays when frozen modules are off
-      if (← frozenOverride.get) < 0 && n != "_frozen_importlib" && n != "_frozen_importlib_external" && n != "zipimport" then return none
+      if !(← useFrozen) && n != "_frozen_importlib" && n != "_frozen_importlib_external" && n != "zipimport" then return none
       match frozen.find? (·.1 == n) with
-      | some x => return if x.2.1.isEmpty || lib.contains x.2.1 then some x else none
+      | some x => if x.2.1.isEmpty then return some x else return if (← frozenSource x.2.1).isSome then some x else none
       | none => return none
     let err (n m : String) : M Value := do
       throw (← mkExcF (excT "ImportError") #[.str m] (Dict.ofStrs [("msg", .str m), ("name", .str n)]))
-    let code (x : String × String × String) : M Value := do
-      let src := (← embedded.get)[x.2.1]?.getD ""
-      return (← libCode (if x.2.1.isEmpty then "initialized = True\nprint(\"Hello world!\")\n" else src)
-        s!"<frozen {if x.2.2.isEmpty then x.1 else if x.2.2.startsWith "<" then (x.2.2.drop 1).toString else x.2.2}>").self
     let builtinMod (n : String) : M Value := do
       match n with
       | "sys" => return .module sysD
@@ -643,7 +645,7 @@ def initMarshal : BaseIO Unit := do
       ← f "find_frozen" "name, /, *, withdata=" fun a => do
         let n ← name a[0]!
         let some x ← find n | return .none
-        let data ← if ← optBool a[1]! false then pure (Value.bytes (← mdump {} (← code x)).out) else pure .none
+        let data ← if ← optBool a[1]! false then pure (Value.bytes (← mdump {} (← frozenCodeOf x)).out) else pure .none
         return .tuple #[data, .bool (frozenPkg n), if x.2.2.isEmpty then .none else .str x.2.2],
       ← f "get_frozen_object" "name, data=, /" fun a => do
         let n ← name a[0]!
@@ -656,15 +658,22 @@ def initMarshal : BaseIO Unit := do
           if !isCode c then typeError s!"frozen object {strRepr n} is not a code object"
           return c
         let some x ← find n | err n s!"No such frozen object named {strRepr n}"
-        code x,
+        frozenCodeOf x,
       ← f "init_frozen" "name, /" fun a => do
         let n ← name a[0]!
         let some x ← find n | return .none
-        let d ← newModule n none (frozenPkg n)
-        modDict sysModules (·.setStr n (.module d))
-        discard <| runModule (← codeOf (← code x)) d
+        -- in the module of that name, if there is one
+        let d ← match (← rdDict sysModules).getStr? n with
+          | some (.module d) => pure d
+          | _ => do
+            let d ← newModule n none (frozenPkg n)
+            modDict sysModules (·.setStr n (.module d))
+            pure d
+        if frozenPkg n then let path ← mkList #[]; modDict d (·.setStr "__path__" path)
+        discard <| runModule (← codeOf (← frozenCodeOf x)) d
+        modDict d (·.setStr "__origname__" (if x.2.2.isEmpty then .none else .str x.2.2))
         return .module d,
-      ← f "_frozen_module_names" "" fun _ => mkList (frozen.toArray.map fun x => .str x.1),
+      ← f "_frozen_module_names" "" fun _ => do mkList (((if ← useFrozen then frozen else frozen.take 3).map fun x => .str x.1).toArray),
       ← f "_override_frozen_modules_for_tests" "override, /" fun a => do frozenOverride.set (← index a[0]!); return .none,
       ← f "_override_multi_interp_extensions_check" "override, /" fun a => do
         let i ← curInterp.get

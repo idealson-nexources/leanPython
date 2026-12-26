@@ -71,6 +71,7 @@ import LeanPython.VM.Capi.Observe
 import LeanPython.VM.Capi.Debug
 import LeanPython.VM.Capi.Pegen
 import LeanPython.VM.Capi.Internal
+import LeanPython.VM.Capi.Frozen
 import PythonLib
 set_option autoImplicit false
 
@@ -95,7 +96,7 @@ initialize
   else
     -- what `importlib` starts from is always needed
     for d in ((← IO.getEnv "LEANPYTHON_LIB").getD "").splitOn ":" do
-      for (_, n, _) in frozen do
+      for (_, n, _) in frozen.filter (!frozenLib.contains ·.2.1) do
         for suffix in ["/__init__.py", ".py"] do
           let f := d ++ "/" ++ n.replace "." "/" ++ suffix
           if !n.isEmpty then if ← System.FilePath.pathExists f then

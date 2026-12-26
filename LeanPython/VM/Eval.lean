@@ -4296,6 +4296,24 @@ def writesPyc : M Bool := do return !(← truthy ((← rdDict sysD).getStr? "don
 
 /-- The library comes from `LEANPYTHON_LIB`, near which no `.pyc` file is wanted: the cache is written unless `-B` was given. -/
 initialize devLib : Cell (Option (Bool × List String)) ← mkCell none
+/-- Modules of the library that CPython freezes, besides those of `importlib`: their code is in the interpreter, and says that it comes from `<frozen NAME>`. -/
+def frozenLib : List String := ["abc", "codecs", "io", "_collections_abc", "_sitebuiltins", "genericpath", "ntpath", "posixpath", "os", "site", "stat",
+  "importlib.util", "importlib.machinery", "runpy"]
+/-- `use_frozen_modules` is 0. -/
+initialize frozenOff : Cell Bool ← mkCell false
+/-- `_imp._override_frozen_modules_for_tests` -/
+initialize frozenOverride : Cell Int ← mkCell 0
+def useFrozen : BaseIO Bool := do
+  let o ← frozenOverride.get
+  if o == 0 then return !(← frozenOff.get) else return o > 0
+/-- Text of a frozen module: in the binary, or in the directories that stand for it. -/
+def frozenSource (name : String) : BaseIO (Option String) := do
+  if let some s := (← embedded.get)[name]? then return some s
+  let some (_, dirs) ← devLib.get | return none
+  for d in dirs do for suffix in [".py", "/__init__.py"] do
+    if let .ok s ← (IO.FS.readFile (d ++ name.replace "." "/" ++ suffix)).toBaseIO then return some s
+  return none
+
 /-- Code of a module of the library, from the cache of compiled code if it is there. -/
 def libCode (src file : String) (optimize : Nat := 0) : M Code :=
   Tree.cached src file optimize (do match ← devLib.get with | some (b, _) => return b | none => writesPyc) (parseCode src file .exec { file := "", optimize })
@@ -4399,13 +4417,15 @@ def notFoundErr {α : Type} (name : String) (extra : String := "") : M α := do
 partial def trimImport (e : Value) : M Unit := do
   let always ← isExc e "ImportError"
   let lib (f : Frame) : Bool := f.code.info.file == "<frozen importlib._bootstrap>" || f.code.info.file == "<frozen importlib._bootstrap_external>"
+  -- `get_code` of `_embedded.py`, which calls the one of `importlib`: CPython has no such function
+  let ours (f : Frame) : Bool := f.code.info.name == "get_code" && f.code.info.file.endsWith "/_embedded.py"
   -- entries, innermost last
   let mut tbs := #[]
   let mut t ← match e.prim with | .exc x => pure (← rdExc x).tb | _ => pure .none
   repeat
     let .obj _ _ (.opq u) := t | break
     let d ← (u.ref TbData).get
-    tbs := tbs.push (t, d)
+    if !ours d.frame then tbs := tbs.push (t, d)
     t := d.next
   if !tbs.any (fun (x : Value × TbData) => lib x.2.frame) then return
   let mut keep := #[]
@@ -4572,6 +4592,11 @@ partial def importModule (name : String) : M Value := do
     modDict sysModules (·.setStr name m)
     if let some f := (← nativeExec.get)[name]? then f
     return ← specified d m
+  if frozenLib.contains name then if ← useFrozen then
+    if let some src ← frozenSource name then
+      let file := match (← rdDict sysD).getStr? "_stdlib_dir" with | some (.str d) => some (d ++ "/" ++ name.replace "." "/" ++ ".py") | _ => none
+      let d ← newModule name file false
+      return ← finish (← specified d (← run d (do libCode src s!"<frozen {name}>" (← optLevel.get))))
   let mut dirs := #[]
   if atStart then dirs ← startDirs.get
   else if parent.isEmpty then

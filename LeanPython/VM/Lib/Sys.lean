@@ -80,7 +80,7 @@ structure Config where
   pythonPath : Option String := none
   /-- `sys.path` was given by `Py_SetPath`, which leaves `sys.prefix` empty. -/
   bare : Bool := false
-  /-- `use_frozen_modules`: it changes nothing here. -/
+  /-- `use_frozen_modules` is 0 (`frozenOff`). -/
   noFrozen : Bool := false
   /-- `_init_main = 0`: the program finishes the start with `_Py_InitializeMain`. -/
   twoParts : Bool := false
@@ -201,8 +201,6 @@ initialize switchInterval : Cell Float ← mkCell 0.005
 /-- Told when it changes. -/
 initialize switchHook : Cell (BaseIO Unit) ← mkCell (pure ())
 initialize dlFlags : Cell Int ← mkCell 2
-/-- `_imp._override_frozen_modules_for_tests` -/
-initialize frozenOverride : Cell Int ← mkCell 0
 
 /-- Text to `sys.stderr`, or to the descriptor when there is none. -/
 def toStderr (s : String) : M Unit := do
@@ -519,6 +517,7 @@ def initSys (path : Array String) : M Unit := do
       basePrefix := or_ cf.gave.basePrefix prefix_, baseExecPrefix := or_ cf.gave.baseExecPrefix execPrefix }
   firstPlaces.set here
   places.set here
+  frozenOff.set cf.noFrozen
   if dirs != [""] then devLib.set (some (!cf.dontWrite, dirs.filterMap fun d => if d.isEmpty then none else some (d ++ "/")))
   if cf.xopts.any (·.1 == "adaptive") || (!cf.ignoreEnv && !((← IO.getEnv "LEANPYTHON_ADAPTIVE").getD "").isEmpty) then Compile.observing.set 3
   let d := Dict.ofStrs [
