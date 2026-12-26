@@ -17,10 +17,12 @@ inductive Packed where | plain (s : String) | packed (b : ByteArray)
   deriving Inhabited
 /-- Bytes of such texts met since the start. -/
 initialize packedSeen : Cell USize ← mkCell 0
+/-- A shorter text is never packed. -/
+def packedFrom : USize := 2048
 /-- The first 4 MB stay as they are: a small program has nothing to win, and pays nothing. -/
 def Packed.of (s : String) : BaseIO Packed := do
   let n := s.utf8ByteSize.toUSize
-  if n < 2048 then return .plain s
+  if n < packedFrom then return .plain s
   let t ← packedSeen.get
   packedSeen.set (t + n)
   if t < 0x400000 then return .plain s
@@ -29,6 +31,10 @@ def Packed.of (s : String) : BaseIO Packed := do
 def Packed.text : Packed → String
   | .plain s => s
   | .packed b => unpackText b
+/-- The packed form, for a file that keeps it: empty if the text is not worth it. -/
+def Packed.bytes : Packed → ByteArray
+  | .plain s => if s.utf8ByteSize.toUSize < packedFrom then .empty else packText s
+  | .packed b => b
 /-- Is this the same text? A text is packed in one way only. -/
 def Packed.same : Packed → Packed → Bool
   | .packed a, .packed b => samePacked a b

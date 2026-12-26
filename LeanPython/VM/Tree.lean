@@ -10,7 +10,7 @@ namespace LeanPython.VM.Tree
 open LeanPython.AST (BinOp CmpOp UnaryOp)
 
 /-- Hash of the files that decide what the bytes mean: other versions do not read them. -/
-def version : UInt64 := UInt64.ofNat (files_hash% "Code.lean" "Compile.lean" "Parse.lean" "Symtab.lean" "Syntax.lean" "Tokens.lean" "Tree.lean" "Unparse.lean")
+def version : UInt64 := UInt64.ofNat (files_hash% "Code.lean" "Compile.lean" "Fast.lean" "Parse.lean" "Symtab.lean" "Syntax.lean" "Tokens.lean" "Tree.lean" "Unparse.lean")
 
 -- ============================================================
 -- Writing
@@ -232,7 +232,10 @@ def encode (c : Code) (withSource : Bool) (stamp : UInt64) (named : Bool := true
   | .ok _ =>
     let mut b : ByteArray := .empty
     let str (b : ByteArray) (s : String) : ByteArray := varint b s.utf8ByteSize ++ s.toUTF8
-    b := str b (if withSource then o.src else "")
+    -- the source, packed if it is long: whoever has it too is spared the packing
+    let p := o.source.bytes
+    b := varint b p.size ++ p
+    b := str b (if withSource && p.isEmpty then o.src else "")
     b := str b (if named then c.info.file else "")
     for n in [o.mode, o.optimize, if o.topAwait then 1 else 0, if o.annotations then 1 else 0, if o.barry then 1 else 0] do b := varint b n
     let ss := (← w.strs.get).2
@@ -481,6 +484,11 @@ def decode (b : ByteArray) (src : Option String) (file : String) (stamp : UInt64
   let b := b.extract 32 b.size
   if hash b != word 24 then return none
   let r : R := { b, pos := ← mkCell 0 }
+  let n ← getNat r
+  let p ← r.pos.get
+  if p + n > b.size then return none
+  let long := b.extract p (p + n)
+  r.pos.set (p + n)
   let own ← getText r
   if (← getText r) != (if named then file else "") then return none
   let mode ← getNat r
@@ -488,7 +496,7 @@ def decode (b : ByteArray) (src : Option String) (file : String) (stamp : UInt64
   let topAwait := (← getNat r) == 1
   let annotations := (← getNat r) == 1
   let barry := (← getNat r) == 1
-  let origin := some { source := ← Packed.of (src.getD own), mode, optimize, topAwait, annotations, barry }
+  let origin := some { source := if long.isEmpty then .plain (src.getD own) else .packed long, mode, optimize, topAwait, annotations, barry }
   -- the names of all modules are the same objects
   let mut r := { r with nms := ← getArray (fun r => return Nm.of (← getText r)) r }
   let n ← getNat r

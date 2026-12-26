@@ -86,7 +86,7 @@ Odoo's server (`tests/odoo/drive.sh`, all pages), resident MB, side by side:
 | after all pages, code from the cache | 560 | 493 | 306 (older run) |
 | after all pages, empty cache at the start | 602 | 492 | |
 
-Living blocks 436 → about 365 MB, compiled code 187 → about 133. The start takes about 0.2 s more, of 5.2 (sources are packed), and the first one, with an empty cache, 12.6 s in place of 11.6.
+Living blocks 436 → about 365 MB, compiled code 187 → about 133. Packing the sources took 0.2 s at each start and 1 s at the first one; now the cache keeps them packed: ready after 12.0 s of processor with an empty cache (13.2 before the lot, 14.1 with it), and with a full one 5.9 and 5.5 s (5.4 and 5.95; 6.3 and 6.4). It takes 4 MB more, and the cache 63 MB in place of 50.
 The 64 programs, instructions, without the profile: 0.997 on the mean, at most 1.009 (`pickle._dumps`), least 0.970 (`json.loads`). The code object, its bytecode and what `marshal` writes are the same (686 modules of the library).
 
 - `Origin.source`: the source of a code object, which only bytecode, `marshal` and comparisons read, is packed (LZ77 in C, `packText` in `Fast.lean`) after the first 4 MB: 38 → 16 MB. Not dropped, though the file has it: a file may have changed.
