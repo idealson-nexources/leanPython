@@ -1,0 +1,10 @@
+del b[:1] ## b=bytearray(n)
+    CPython  n=16000: 0.0009 s, 4 n: 0.0036 s
+    ours     n=16000: 0.0032 s, 4 n: 0.0356 s
+v.set(i); contextvars.copy_context() ## import contextvars;v=contextvars.ContextVar('v');[contextvars.ContextVar('v').set(1) for i in range(n)]
+    CPython  n=16000: 0.0073 s, 4 n: 0.0307 s
+    ours     n=2000: 0.0252 s, 4 n: 0.2762 s
+r.append([i,[i]]) ## r=[[j] for j in range(n)]
+    CPython  n=16000: 0.0091 s, 4 n: 0.0251 s
+    ours     n=16000: 0.0025 s, 4 n: 0.0357 s
+180 loops, 3 grow otherwise
