@@ -147,6 +147,10 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   `re` was only slow when two texts took turns, even a short one between two places of a long one, as in parsers: 7.8 -> 0.03. `startswith` and `rfind` copied ASCII texts too.
   `compressobj().compress` of one byte copied all that waits: the compiler had made a second buffer to ask it for its size (`Def.add`). `tests/conformance/text_positions.py`.
 - **A rare fault that is not explained**: `tests/capi` watch, "a function that holds itself": the end of the function is told with another address (1 run in 750 before this work, none in 750 after, one in a full run).
+- **Under a limit of addresses, the place for a search of the collector is asked for when the limit is set** (`limitSet`, `VM/Obj.lean`), before what is kept aside, if 4 MB are left to the program after both.
+  Before, it was asked for when the program had used up what the limit left: refused for good, no collection any more, and `INTERNAL PANIC: out of memory` after some `MemoryError`.
+  `bulky` then compares with the addresses that are left (`leeway`), not only with the memory in use. `tests/packages/limit.py`, 48 cases: 37 to 39 before, 42 and 43 after; `pandas` 300000/50 ends well without
+  any `MemoryError`. `pandas` 300000/20 still ends badly: 1.6 million blocks, whose search takes 20 MB, all that the limit leaves. That it once ended by a `MemoryError` was the second one from the `except`, corrected since.
 - **A third join, 26 December**: memory of compiled code (sources kept packed, one `Nm` for each name, code read again from the bytes of the cache: Odoo's server 560 -> 493 MB after all pages, measured by its session),
   the third lot of the language (subclasses of iterators, slices with a step on millions of elements, methods of built-in types), `PySequence_Contains`. 179 files of CPython's suite as before.
 - **zlib lost the last byte** of a stored block when the output is asked for in small pieces (`decompressobj().decompress(x, 1)`; found with tornado): the byte read ahead to see the end of the stream is
