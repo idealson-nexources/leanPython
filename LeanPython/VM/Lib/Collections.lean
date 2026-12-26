@@ -20,7 +20,7 @@ instance : Inhabited Deque := ⟨{}⟩
 def bump (r : U) (k : Value) : M Bool := do
   let h ← hashV k
   match ← (← rdDict r).find h k eqv with
-  | some i => if !(← countAt r i.toUSize) then match (← rdDict r).valAt i.toUSize with
+  | some i => match (← rdDict r).valAt i.toUSize with
     | .int n => modDict r (·.setAt i (.int (n + 1)))
     -- adding may run a program, which may change the dict
     | v => dictSetH r h k (← binop .add v (.int 1))

@@ -1690,7 +1690,7 @@ def hashKey (k : @& Value) : M UInt64 := do
   return h
 def dictSet (d : Dict) (k v : Value) : M Dict := do
     let h ← hashKey k
-    if let .str s := k then if d.putNext h s v then return d
+    if let .str s := k then if d.nextIs h s then return d.fill v
     match ← d.find h k eqv with
     | some i => return d.setAt i v
     | none => return d.push h k v
@@ -1731,7 +1731,7 @@ where
     if i + 1 < xs.usize then if let .str s := xs[i.toNat]! then
       let v := xs[i.toNat + 1]!
       let h := hashStr s
-      if d.putNext h s v then return ← names (i + 2) d
+      if d.nextIs h s then return ← names (i + 2) (d.fill v)
       return ← names (i + 2) (← dictSet d (.str s) v)
     return (d, i)
   rest (i : USize) : M Unit := do

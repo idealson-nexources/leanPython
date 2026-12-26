@@ -714,8 +714,8 @@ instance : Inhabited Entry := ⟨⟨0, .unbound, .unbound⟩⟩
 number of slots of a table, eight bytes: 0 for at most 8 entries, where a scan is faster. Then comes the table, open addressing, of positions + 1 (0 = free), four bytes
 each; then the hashes, eight bytes each.
 A dict has no more entries than values: `ks` and `tab` may hold others beyond. So the instances of a class have their keys in common while they get them one after the
-other, and nobody writes into arrays that several dicts have: who adds something else gets its own (`push`). The keys beyond the values are texts, all different (`commonPrim`).
-An erased entry keeps its hash, its position, and its key, a text then, if others have it. -/
+other, and nobody writes into arrays that several dicts have: who adds something else gets its own (`push`). The keys beyond the values are texts, all different (`common`).
+An erased entry keeps its hash, and its position. -/
 structure Dict where
   vals : Array Value
   tab : ByteArray
@@ -748,31 +748,39 @@ instance : Inhabited Dict := ⟨empty⟩
 /-- How many entries there are, with those that were erased. -/
 @[inline] def size (d : Dict) : Nat := d.vals.size
 
-@[extern c inline "({ lean_object* d_ = (lean_object*)#1; size_t i_ = #2; lean_object* v_ = lean_box(0); lean_object* es_ = lean_ctor_get(d_, 0); if (i_ < lean_array_size(es_) && lean_array_get_core(es_, i_) != lean_box(0)) \
-  v_ = lean_array_get_core(lean_ctor_get(d_, 6), i_); lean_inc(v_); v_; })"]
-private opaque keyPrim (d : @& Dict) (i : USize) : Value
-/-- The key of the entry `i`; `unbound` if that was erased, or is not there. -/
-@[noinline] def keyAt (d : @& Dict) (i : USize) : Value := keyPrim d i
-@[extern c inline "({ lean_object* es_ = lean_ctor_get((lean_object*)#1, 0); size_t i_ = #2; lean_object* v_ = i_ < lean_array_size(es_) ? lean_array_get_core(es_, i_) : lean_box(0); lean_inc(v_); v_; })"]
-private opaque valPrim (d : @& Dict) (i : USize) : Value
-/-- The value of the entry `i`; `unbound` like its key. -/
-@[noinline] def valAt (d : @& Dict) (i : USize) : Value := valPrim d i
-@[extern c inline "({ lean_object* d_ = (lean_object*)#1; size_t i_ = #2; lean_object* ix_ = lean_ctor_get(d_, 1); uint64_t h_ = 0; if (i_ < lean_array_size(lean_ctor_get(d_, 0))) { const uint64_t* hs_ = (const uint64_t*)lean_sarray_cptr(ix_); size_t n_ = *hs_++; const uint32_t* tb_ = (const uint32_t*)hs_; hs_ += n_ / 2; h_ = hs_[i_]; } h_; })"]
-private opaque hashPrim (d : @& Dict) (i : USize) : UInt64
-@[noinline] def hashAt (d : @& Dict) (i : USize) : UInt64 := hashPrim d i
+/-- The value of the entry `i`; `unbound` if that was erased, or is not there. -/
+@[inline] def valAt (d : @& Dict) (i : USize) : Value := if h : i.toNat < d.vals.size then d.vals[i] else .unbound
+/-- The key of the entry `i`; `unbound` like its value. -/
+@[noinline] def keyAt (d : @& Dict) (i : USize) : Value :=
+  match d.valAt i with
+  | .unbound => .unbound
+  | _ => if h : i.toNat < d.ks.size then d.ks[i] else .unbound
+-- The two reads of the bytes of `tab`, as `addHashPrim` and `tablePrim` write them.
+/-- Slots of the table, 0 without one. -/
+@[extern c inline "(*(size_t*)lean_sarray_cptr((lean_object*)#1))"] private opaque widthPrim (tab : @& ByteArray) : USize
+/-- The hash at the place `i`, 0 if there is none. -/
+@[extern c inline "({ lean_object* ix_ = (lean_object*)#1; size_t b_ = 8 + 4 * *(size_t*)lean_sarray_cptr(ix_) + 8 * #2; b_ + 8 <= lean_sarray_size(ix_) ? *(uint64_t*)(lean_sarray_cptr(ix_) + b_) : 0; })"]
+private opaque hashPrim (tab : @& ByteArray) (i : USize) : UInt64
+@[inline] private def width (d : @& Dict) : USize := widthPrim d.tab
+@[inline] def hashAt (d : @& Dict) (i : USize) : UInt64 := hashPrim d.tab i
 /-- The entry `i`. -/
 @[inline] def at! (d : Dict) (i : Nat) : Entry := ⟨d.hashAt i.toUSize, d.keyAt i.toUSize, d.valAt i.toUSize⟩
 @[inline] def at? (d : Dict) (i : Nat) : Option Entry := if i < d.size then some (d.at! i) else Option.none
 /-- The first position that is not erased, from `i` on; `size` if there is none. An erased one may say where to go on (`dropFirst`). -/
-@[extern c inline "({ lean_object* es_ = lean_ctor_get((lean_object*)#1, 0); size_t i_ = #2, n_ = lean_array_size(es_); lean_object* ks_ = lean_ctor_get((lean_object*)#1, 6); while (i_ < n_ && lean_array_get_core(es_, i_) == lean_box(0)) { lean_object* k_ = lean_array_get_core(ks_, i_); i_++; \
-  if (!lean_is_scalar(k_) && lean_ptr_tag(k_) == 4 && lean_is_scalar(lean_ctor_get(k_, 0))) { int64_t j_ = lean_scalar_to_int64(lean_ctor_get(k_, 0)); if (j_ > (int64_t)i_) i_ = j_; } } i_ < n_ ? i_ : n_; })"]
-private opaque skipPrim (d : @& Dict) (i : USize) : USize
-@[noinline] def skip (d : @& Dict) (i : USize) : USize := skipPrim d i
+def skip (d : @& Dict) (i : Nat) : Nat :=
+  if h : i < d.vals.size then
+    match d.vals[i] with
+    | .unbound => match d.ks[i]! with
+      | .int (.ofNat n) => if i < n then d.skip n else d.skip (i + 1)
+      | _ => d.skip (i + 1)
+    | _ => i
+  else d.vals.size
+termination_by d.vals.size - i
 @[specialize] partial def foldEntries {α : Type} (d : Dict) (f : α → Entry → α) (a : α) (i : Nat := 0) : α :=
-  let i := (d.skip i.toUSize).toNat
+  let i := d.skip i
   if i < d.size then foldEntries d f (f a (d.at! i)) (i + 1) else a
 @[specialize] partial def allKeys (d : Dict) (p : Value → Bool) (i : Nat := 0) : Bool :=
-  let i := (d.skip i.toUSize).toNat
+  let i := d.skip i
   if i < d.size then p (d.keyAt i.toUSize) && allKeys d p (i + 1) else true
 /-- All the entries that were not erased, each made anew: `at!` is for what is asked often. -/
 @[noinline] def entries (d : Dict) : Array Entry := d.foldEntries (·.push ·) (Array.mkEmpty d.live)
@@ -788,49 +796,25 @@ entries, as they do when there is no memory left. -/
   *(uint64_t*)q_ = N_; for (size_t i_ = 0; i_ < N_; i_++) t_[i_] = 0; \
   for (size_t p_ = 0; p_ < L_ && k_ < l_; p_++) if (lean_array_get_core(es_, p_) != lean_box(0)) { uint64_t h_ = hs_[p_]; g_[k_++] = h_; if (N_) { size_t i_ = (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_); while (t_[i_]) i_ = (i_ + 1) & m_; t_[i_] = (uint32_t)k_; } } r_; })"]
 private opaque tablePrim (d : @& Dict) (n free : USize) : ByteArray
-/-- What `push` can do with a key: 0, nothing before `rebuild`; 1, it goes to the end of `ks` and `tab`; 2, it is there already, the dict had it from another one that has these keys. -/
-@[extern c inline "({ lean_object* d_ = (lean_object*)#1; uint64_t h_ = #2; lean_object* k_ = (lean_object*)#3; lean_object* ks_ = lean_ctor_get(d_, 6); lean_object* ix_ = lean_ctor_get(d_, 1); size_t l_ = lean_array_size(lean_ctor_get(d_, 0)), y_ = lean_array_size(ks_); \
-  const uint64_t* hs_ = (const uint64_t*)lean_sarray_cptr(ix_); size_t n_ = *hs_++; const uint32_t* tb_ = (const uint32_t*)hs_; hs_ += n_ / 2; size_t c_ = (lean_sarray_size(ix_) - 8 - 4 * n_) / 8; uint8_t r_ = 0; int s_ = !lean_is_scalar(k_) && lean_ptr_tag(k_) == 7; \
-  if (y_ == l_ && c_ == l_) r_ = n_ ? (l_ + 1) * 2 <= n_ : l_ < 8; \
-  else if (s_ && y_ > l_ && c_ > l_ && hs_[l_] == h_) { lean_object* o_ = lean_array_get_core(ks_, l_); r_ = !lean_is_scalar(o_) && lean_ptr_tag(o_) == 7 && (o_ == k_ || lean_string_eq(lean_ctor_get(o_, 0), lean_ctor_get(k_, 0))) ? 2 : 0; } r_; })"]
-private opaque roomPrim (d : @& Dict) (h : UInt64) (k : @& Value) : UInt8
-/-- `tab` with one entry more, whose hash is `h`, about to go to the end of `vs`: in an empty slot, or in that of an entry that was erased. -/
+/-- `tab` with the hash `h` for the place `p`: that after the last one, or one without a value. Its position goes to an empty slot, or to that of an entry of `vs` that was erased. -/
 -- writes: numbers, in a table that nothing else has
-@[extern c inline "({ lean_object* ix_ = (lean_object*)#1; lean_object* es_ = (lean_object*)#2; uint64_t h_ = #3; size_t z_ = lean_sarray_size(ix_); \
-  if (!lean_is_exclusive(ix_) || z_ + 8 > lean_sarray_capacity(ix_)) { size_t b_ = 8 + 4 * *(uint64_t*)lean_sarray_cptr(ix_), c_ = b_ > 8 ? z_ + (z_ - b_) / 2 + 16 : z_ == 8 ? 24 : z_ <= 24 ? 40 : 72; \
+@[extern c inline "({ lean_object* ix_ = (lean_object*)#1; lean_object* es_ = (lean_object*)#2; uint64_t h_ = #3; size_t p_ = #4, z_ = lean_sarray_size(ix_), n_ = *(size_t*)lean_sarray_cptr(ix_), b_ = 8 + 4 * n_; int end_ = b_ + 8 * p_ == z_; \
+  if (!lean_is_exclusive(ix_) || (end_ && z_ + 8 > lean_sarray_capacity(ix_))) { size_t c_ = n_ ? z_ + (z_ - b_) / 2 + 16 : z_ == 8 ? 24 : z_ <= 24 ? 40 : 72; \
     lean_object* o_ = lean_alloc_sarray(1, z_, c_); __builtin_memcpy(lean_sarray_cptr(o_), lean_sarray_cptr(ix_), z_); lean_dec(ix_); ix_ = o_; } \
-  uint8_t* q_ = lean_sarray_cptr(ix_); size_t n_ = *(uint64_t*)q_; if (n_) { uint32_t* t_ = (uint32_t*)(q_ + 8); size_t m_ = n_ - 1, i_ = (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_); \
-    while (t_[i_] && lean_array_get_core(es_, t_[i_] - 1) != lean_box(0)) i_ = (i_ + 1) & m_; t_[i_] = (uint32_t)lean_array_size(es_) + 1; } \
-  *(uint64_t*)(q_ + z_) = h_; lean_to_sarray(ix_)->m_size = z_ + 8; ix_; })"]
-private opaque addHashPrim (tab : ByteArray) (vs : @& Array Value) (h : UInt64) : ByteArray
-/-- `ks` with one key more. -/
--- writes: an array that nothing else has
-@[extern c inline "({ lean_object* ks_ = (lean_object*)#1; size_t l_ = lean_array_size(ks_); if (!lean_is_exclusive(ks_) || l_ == lean_array_capacity(ks_)) { lean_object* o_ = lean_alloc_array(l_, 2 * l_ + 1); int x_ = lean_is_exclusive(ks_); \
-    for (size_t i_ = 0; i_ < l_; i_++) { lean_object* k_ = lean_array_get_core(ks_, i_); if (!x_) lean_inc(k_); lean_to_array(o_)->m_data[i_] = k_; } if (x_) lean_to_array(ks_)->m_size = 0; lean_dec(ks_); ks_ = o_; } \
-  lean_to_array(ks_)->m_data[l_] = (lean_object*)#2; lean_to_array(ks_)->m_size = l_ + 1; ks_; })"]
-private opaque addKeyPrim (ks : Array Value) (k : Value) : Array Value
-/-- `ks` without the key of an entry that was erased, unless others have it: a text among 30 at most stays then, for others all are copied. -/
--- writes: an array that nothing else has
-@[extern c inline "({ lean_object* ks_ = (lean_object*)#1; size_t i_ = #2; if (i_ < lean_array_size(ks_)) { lean_object* k_ = lean_array_get_core(ks_, i_); if (lean_is_exclusive(ks_) || lean_array_size(ks_) > 30 || lean_is_scalar(k_) || lean_ptr_tag(k_) != 7) { \
-    ks_ = lean_ensure_exclusive_array(ks_); k_ = lean_array_get_core(ks_, i_); lean_to_array(ks_)->m_data[i_] = lean_box(0); lean_dec(k_); } } ks_; })"]
-private opaque dropKeyPrim (ks : Array Value) (i : USize) : Array Value
+  uint32_t* t_ = (uint32_t*)(lean_sarray_cptr(ix_) + 8); if (n_) { size_t m_ = n_ - 1, i_ = (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_); \
+    while (t_[i_] && lean_array_get_core(es_, t_[i_] - 1) != lean_box(0)) i_ = (i_ + 1) & m_; t_[i_] = (uint32_t)p_ + 1; } \
+  ((uint64_t*)(t_ + n_))[p_] = h_; if (end_) lean_to_sarray(ix_)->m_size = z_ + 8; ix_; })"]
+private opaque addHashPrim (tab : ByteArray) (vs : @& Array Value) (h : UInt64) (p : USize) : ByteArray
 
-/-- The first `n` keys, in an array that nothing else has. -/
-@[extern c inline "({ lean_object* ks_ = (lean_object*)#1; size_t n_ = #2; if (!lean_is_exclusive(ks_) || lean_array_size(ks_) != n_) { lean_object* o_ = lean_alloc_array(n_, n_ + n_ / 2 + 2); \
-    for (size_t i_ = 0; i_ < n_; i_++) { lean_object* k_ = lean_array_get_core(ks_, i_); lean_inc(k_); lean_to_array(o_)->m_data[i_] = k_; } lean_dec(ks_); ks_ = o_; } ks_; })"]
-private opaque ownKeysPrim (ks : Array Value) (n : USize) : Array Value
-
+/-- Are there keys beyond the values, those of another dict? -/
+@[inline] def begun (d : @& Dict) : Bool := d.vals.size < d.ks.size
 /-- The same entries without the erased ones, in keys and a table of its own, with room for one more. -/
 private def rebuild (d : Dict) : Dict :=
-  let n := d.vals.size
   let tab := tablePrim d d.live.toUSize 0
-  if d.live == n then
-    let ⟨vs, _, live, sl, fw, g, ks⟩ := d
-    ⟨vs, tab, live, sl, fw, g, ownKeysPrim ks n.toUSize⟩
-  else
-    let ks := d.foldEntries (fun a e => a.push e.k) (Array.mkEmpty (d.live + 1))
-    let ⟨vs, _, live, sl, fw, g, _⟩ := d
-    ⟨vs.filter fun | .unbound => false | _ => true, tab, live, sl, fw, g, ks⟩
+  if d.live == d.vals.size && !d.begun then { d with tab } else
+  let ks := d.foldEntries (fun a e => a.push e.k) (Array.mkEmpty (d.live + d.live / 2 + 2))
+  let ⟨vs, _, live, sl, fw, g, _⟩ := d
+  ⟨if live == vs.size then vs else vs.filter fun | .unbound => false | _ => true, tab, live, sl, fw, g, ks⟩
 
 /-- No slot, no position. -/
 abbrev nowhere : USize := 0xFFFFFFFFFFFFFFFF
@@ -845,9 +829,6 @@ private opaque seekPrim (d : @& Dict) (h : UInt64) (i : USize) : USize
 /-- The position of the entry that a slot found by `seek` holds. -/
 @[extern c inline "({ lean_object* ix_ = lean_ctor_get((lean_object*)#1, 1); size_t i_ = #2; *(size_t*)lean_sarray_cptr(ix_) ? (size_t)((uint32_t*)(lean_sarray_cptr(ix_) + 8))[i_] - 1 : i_; })"]
 private opaque entryPrim (d : @& Dict) (i : USize) : USize
-/-- Slots of the table, 0 without one. -/
-@[extern c inline "({ lean_object* ix_ = lean_ctor_get((lean_object*)#1, 1); *(size_t*)lean_sarray_cptr(ix_); })"]
-private opaque widthPrim (d : @& Dict) : USize
 
 -- See `dictStr` below about reading structures in place.
 /-- What `findStrU` answers when a key with the same hash must be asked: the numbers below it are positions. -/
@@ -890,23 +871,16 @@ def hasHash (d : Dict) (h : UInt64) : Bool := d.seek h nowhere != nowhere
 
 /-- Slots read to learn that there is no other entry with this hash: what an operation on it costs (for the tests). -/
 partial def steps (d : Dict) (h : UInt64) : Nat :=
-  if widthPrim d == 0 then d.size else count (((h ^^^ (h >>> 32)) * 0x9E3779B97F4A7C15) >>> 32).toNat 1
+  if d.width == 0 then d.size else count (((h ^^^ (h >>> 32)) * 0x9E3779B97F4A7C15) >>> 32).toNat 1
 where
   count (i n : Nat) : Nat :=
-    let i := i % (widthPrim d).toNat
+    let i := i % (d.width).toNat
     if entryPrim d i.toUSize == nowhere then n else count (i + 1) (n + 1)
 
-/-- Position of the int `n` among keys, `nowhere`, or `unsure` if another kind of key has the same hash. -/
-@[extern c inline "({ lean_object* d_ = (lean_object*)#1; uint64_t h_ = #2; lean_object* x_ = (lean_object*)#3; size_t v_ = (size_t)-1; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); const uint64_t* hs_ = (const uint64_t*)lean_sarray_cptr(ix_); size_t n_ = *hs_++; const uint32_t* tb_ = (const uint32_t*)hs_; hs_ += n_ / 2; lean_object* ks_ = lean_ctor_get(d_, 6); size_t m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); \
-  for (;;) { size_t p_; if (n_) { p_ = tb_[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } \
-    if (hs_[p_] != h_ || p_ >= l_ || lean_array_get_core(es_, p_) == lean_box(0)) continue; lean_object* k_ = lean_array_get_core(ks_, p_); \
-    if (lean_is_scalar(k_) || lean_ptr_tag(k_) != 4) { v_ = (size_t)-2; break; } lean_object* z_ = lean_ctor_get(k_, 0); if (z_ == x_ || (!lean_is_scalar(x_) && lean_int_eq(z_, x_))) { v_ = p_; break; } } v_; })"]
-private opaque findIntPrim (d : @& Dict) (h : UInt64) (n : @& Int) : USize
 /-- Position of the key `k`, with hash `h`, where no `__eq__` is needed to tell: else `nowhere` or `unsure`, as for `findStrU`. -/
 partial def findFast (d : @& Dict) (h : UInt64) (k : @& Value) : USize :=
   match k with
   | .str s => findStrU d h s
-  | .int n => let i := findIntPrim d h n; if i == unsure then go (d.seek h nowhere) else i
   | _ => go (d.seek h nowhere)
 where
   go (i : USize) : USize :=
@@ -933,61 +907,36 @@ where
 /-- Stands in the dicts of classes: a name added to one of them, whoever adds it, voids what is remembered of the attributes of classes (`clsGrew`). -/
 initialize ofClass : U ← mkU ()
 @[extern c inline "({ extern lean_object* lp_class_grew(void); lp_class_grew(); (lean_object*)#1; })"] private opaque grown (fwd : Option U) : Option U
-/-- The entry that `push` adds, in place, if nothing else has the dict nor its values and there is room; tells if it did. Not for the dict of a class. -/
--- writes: a dict that nothing else has, which `Cell.modify` puts back; its keys and its table if nothing else has them
-@[extern c inline "({ lean_object* d_ = (lean_object*)#1; uint64_t h_ = #2; lean_object* k_ = (lean_object*)#3; lean_object* v_ = (lean_object*)#4; lean_object* es_ = lean_ctor_get(d_, 0); size_t l_ = lean_array_size(es_); uint8_t r_ = 0; \
-  if (lean_is_exclusive(d_) && lean_is_exclusive(es_) && l_ < lean_array_capacity(es_) && lean_is_scalar(lean_ctor_get(d_, 4))) { lean_object* ks_ = lean_ctor_get(d_, 6); lean_object* ix_ = lean_ctor_get(d_, 1); size_t y_ = lean_array_size(ks_), z_ = lean_sarray_size(ix_); \
-    const uint64_t* hs_ = (const uint64_t*)lean_sarray_cptr(ix_); size_t n_ = *hs_++; const uint32_t* tb_ = (const uint32_t*)hs_; hs_ += n_ / 2; const uint8_t* e_ = lean_sarray_cptr(ix_) + z_; size_t w_ = lean_unbox(lean_ctor_get(d_, 2)); int s_ = !lean_is_scalar(k_) && lean_ptr_tag(k_) == 7; \
-    if (y_ > l_) { if (s_ && (const uint8_t*)(hs_ + l_) < e_ && hs_[l_] == h_) { lean_object* o_ = lean_array_get_core(ks_, l_); r_ = !lean_is_scalar(o_) && lean_ptr_tag(o_) == 7 && lean_string_eq(lean_ctor_get(o_, 0), lean_ctor_get(k_, 0)); } } \
-    else if ((const uint8_t*)(hs_ + l_) == e_ && (n_ ? (l_ + 1) * 2 <= n_ : l_ < 8) && z_ + 8 <= lean_sarray_capacity(ix_) && l_ < lean_array_capacity(ks_)) { int x_ = lean_is_exclusive(ix_); \
-      if (x_ && lean_is_exclusive(ks_)) { \
-        if (n_) { uint32_t* t_ = (uint32_t*)tb_; size_t m_ = n_ - 1, i_ = (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_); while (t_[i_] && lean_array_get_core(es_, t_[i_] - 1) != lean_box(0)) i_ = (i_ + 1) & m_; t_[i_] = (uint32_t)l_ + 1; } \
-        *(uint64_t*)e_ = h_; lean_to_sarray(ix_)->m_size = z_ + 8; lean_inc(k_); lean_to_array(ks_)->m_data[l_] = k_; lean_to_array(ks_)->m_size = l_ + 1; r_ = 1; } } \
-    if (r_) { lean_inc(v_); lean_to_array(es_)->m_data[l_] = v_; lean_to_array(es_)->m_size = l_ + 1; lean_ctor_set(d_, 2, lean_box(w_ + 1)); } } r_; })"]
-private opaque pushAtPrim (d : @& Dict) (h : UInt64) (k v : @& Value) : Bool
-@[noinline] private def pushFast (d : @& Dict) (h : UInt64) (k v : @& Value) : Bool := pushAtPrim d h k v
-/-- The same for a text `s` that comes next in the keys that the dict shares: nothing need be looked for then, they are all different. -/
--- writes: a dict that nothing else has
-@[extern c inline "({ lean_object* d_ = (lean_object*)#1; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; lean_object* v_ = (lean_object*)#4; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ks_ = lean_ctor_get(d_, 6); size_t l_ = lean_array_size(es_); uint8_t r_ = 0; \
-  if (l_ < lean_array_size(ks_) && lean_is_exclusive(d_) && lean_is_exclusive(es_) && l_ < lean_array_capacity(es_) && !lean_is_exclusive(ks_) && lean_is_scalar(lean_ctor_get(d_, 4)) && lean_ctor_get(d_, 2) == lean_box(l_)) { \
-    lean_object* k_ = lean_array_get_core(ks_, l_); lean_object* ix_ = lean_ctor_get(d_, 1); const uint64_t* hs_ = (const uint64_t*)lean_sarray_cptr(ix_); size_t n_ = *hs_++; const uint32_t* tb_ = (const uint32_t*)hs_; hs_ += n_ / 2; \
-    if ((const uint8_t*)(hs_ + l_) < lean_sarray_cptr(ix_) + lean_sarray_size(ix_) && hs_[l_] == h_ && !lean_is_scalar(k_) && lean_ptr_tag(k_) == 7 && lean_string_eq(lean_ctor_get(k_, 0), S_)) { \
-      lean_inc(v_); lean_to_array(es_)->m_data[l_] = v_; lean_to_array(es_)->m_size = l_ + 1; lean_ctor_set(d_, 2, lean_box(l_ + 1)); r_ = 1; } } r_; })"]
-private opaque nextPrim (d : @& Dict) (h : UInt64) (s : @& String) (v : @& Value) : Bool
-@[noinline] def putNext (d : @& Dict) (h : UInt64) (s : @& String) (v : @& Value) : Bool := nextPrim d h s v
-
--- writes: the arrays and the dict that it makes, or one that nothing else has
-/-- The dict, for nobody else, with room for one value more; for one key and its hash too, unless they are there (`keys`): what `pushFast` needs. -/
-@[extern c inline "({ lean_object* d_ = (lean_object*)#1; if (!lean_is_exclusive(d_)) { lean_object* o_ = lean_alloc_ctor(0, 7, 0); for (int i_ = 0; i_ < 7; i_++) { lean_object* f_ = lean_ctor_get(d_, i_); lean_inc(f_); lean_ctor_set(o_, i_, f_); } lean_dec(d_); d_ = o_; } \
-  lean_object* ks_ = lean_ctor_get(d_, 6); size_t l_ = lean_array_size(lean_ctor_get(d_, 0)), y_ = lean_array_size(ks_); \
-  for (int j_ = 0; j_ < (#2 ? 1 : 7); j_ += 6) { lean_object* a_ = lean_ctor_get(d_, j_); int x_ = lean_is_exclusive(a_); if (x_ && l_ < lean_array_capacity(a_)) continue; \
-    size_t c_ = l_ < 8 ? 2 * l_ + 1 : l_ + l_ / 2; lean_object* o_ = lean_alloc_array(l_, #2 && c_ < y_ && y_ <= 30 ? y_ : c_); lean_object** p_ = lean_to_array(a_)->m_data; lean_object** q_ = lean_to_array(o_)->m_data; \
-    if (x_) { __builtin_memcpy(q_, p_, l_ * sizeof(void*)); lean_to_array(a_)->m_size = 0; } else for (size_t i_ = 0; i_ < l_; i_++) { lean_inc(p_[i_]); q_[i_] = p_[i_]; } lean_dec(a_); lean_ctor_set(d_, j_, o_); } \
-  if (!#2) { lean_object* ix_ = lean_ctor_get(d_, 1); size_t z_ = lean_sarray_size(ix_); if (!lean_is_exclusive(ix_) || z_ + 8 > lean_sarray_capacity(ix_)) { size_t b_ = 8 + 4 * *(size_t*)lean_sarray_cptr(ix_), c_ = b_ > 8 ? z_ + (z_ - b_) / 2 + 16 : l_ < 1 ? 24 : l_ < 3 ? 40 : 72; \
-    lean_object* o_ = lean_alloc_sarray(1, z_, c_); __builtin_memcpy(lean_sarray_cptr(o_), lean_sarray_cptr(ix_), z_); lean_dec(ix_); lean_ctor_set(d_, 1, o_); } } d_; })"]
-private opaque widenPrim (d : Dict) (keys : Bool) : Dict
-
-/-- `push` for the dict of a class. -/
-@[noinline] private def pushClass (d : Dict) (h : UInt64) (k v : Value) : Dict :=
-  let room := roomPrim d h k
-  let d := if room == 0 then rebuild d else d
+/-- Is the text `s`, whose hash is `h`, the key that comes next in those that the dict began with? They are texts, all different, so it is not in the dict then. -/
+@[noinline] def nextIs (d : @& Dict) (h : UInt64) (s : @& String) : Bool :=
+  let n := d.vals.size
+  if _ : n < d.ks.size then
+    match d.ks[n] with
+    | .str t => sameStr t s || d.hashAt n.toUSize == h && t == s
+    | _ => false
+  else false
+/-- With a value for the key that comes next. -/
+@[inline] def fill (d : Dict) (v : Value) : Dict :=
   let ⟨vs, tab, live, sl, fw, g, ks⟩ := d
   let fw := if fw.isSome then grown fw else fw
-  -- it will probably get all these keys
-  if room == 2 then ⟨(if vs.isEmpty then Array.mkEmpty ks.size else vs).push v, tab, live + 1, sl, fw, g, ks⟩ else
-  let tab := addHashPrim tab vs h
-  ⟨vs.push v, tab, live + 1, sl, fw, g, addKeyPrim ks k⟩
-@[noinline] private def pushGrow (d : Dict) (h : UInt64) (k v : Value) : Dict :=
-  if d.fwd.isSome then pushClass d h k v else
-  let room := roomPrim d h k
-  let d := widenPrim (if room == 0 then rebuild d else d) (room == 2)
-  if pushFast d h k v then d else pushClass d h k v
+  ⟨vs.push v, tab, live + 1, sl, fw, g, ks⟩
+/-- `push` for a key that is not the next one of another dict. -/
+@[noinline] private def pushNew (d : Dict) (h : UInt64) (k v : Value) : Dict :=
+  let w := d.width
+  let n := d.vals.size
+  -- at most half of the slots are taken
+  let d := if d.begun || (if w == 0 then n ≥ 8 else (n + 1) * 2 > w.toNat) then rebuild d else d
+  let ⟨vs, tab, live, sl, fw, g, ks⟩ := d
+  let fw := if fw.isSome then grown fw else fw
+  let tab := addHashPrim tab vs h vs.usize
+  ⟨vs.push v, tab, live + 1, sl, fw, g, ks.push k⟩
 /-- Append a key known to be absent. -/
-def push (d : Dict) (h : UInt64) (k v : Value) : Dict := if pushFast d h k v then d else pushGrow d h k v
-
-/-- Are there keys beyond the values, those of another dict? -/
-@[inline] def begun (d : @& Dict) : Bool := d.ks.size > d.vals.size
-/-- The same dict without them. -/
+def push (d : Dict) (h : UInt64) (k v : Value) : Dict :=
+  if d.begun then match k with
+    | .str s => if d.nextIs h s then d.fill v else pushNew d h k v
+    | _ => pushNew d h k v
+  else pushNew d h k v
+/-- The same dict without the keys that it began with and has not. -/
 def own (d : Dict) : Dict := if d.begun then rebuild d else d
 /-- `push` for C code: the dict gets this very key, not an equal one that it began with, since C may give up its reference and go on with the address. -/
 def pushOwn (d : Dict) (h : UInt64) (k v : Value) : Dict := d.own.push h k v
@@ -1005,33 +954,23 @@ def setAt (d : Dict) (i : Nat) (v : Value) : Dict :=
 
 def eraseAt (d : Dict) (i : Nat) : Dict :=
   let ⟨vs, tab, live, sl, fw, g, ks⟩ := d
-  let d := ⟨vs.set! i .unbound, tab, live - 1, sl, fw, g, dropKeyPrim ks i.toUSize⟩
+  let d := ⟨vs.set! i .unbound, tab, live - 1, sl, fw, g, ks.set! i .unbound⟩
   if d.vals.size > 2 * d.live + 8 then rebuild d else d
 
 /-- A dict that has nothing yet, with room for `n` values, which begins with the keys of `t`. -/
-@[extern c inline "({ lean_object* t_ = (lean_object*)#1; lean_object* d_ = lean_alloc_ctor(0, 7, 0); lean_ctor_set(d_, 0, lean_alloc_array(0, #2)); for (int i_ = 1; i_ < 7; i_++) { lean_object* o_ = lean_ctor_get(t_, i_); lean_inc(o_); lean_ctor_set(d_, i_, o_); } d_; })"]
-private opaque likePrim (t : @& Dict) (n : USize) : Dict
-@[noinline] def like (t : @& Dict) (n : USize) : Dict := likePrim t n
+def like (t : @& Dict) (n : Nat) : Dict := { vals := Array.mkEmpty n, tab := t.tab, live := 0, ks := t.ks }
 /-- May other dicts begin with its keys? All are texts of at most 100 bytes, which a cache can keep, none was erased, and they are not more than 30. -/
-@[extern c inline "({ lean_object* d_ = (lean_object*)#1; lean_object* ks_ = lean_ctor_get(d_, 6); size_t l_ = lean_array_size(lean_ctor_get(d_, 0)); uint8_t r_ = l_ <= 30 && l_ == lean_array_size(ks_) && lean_ctor_get(d_, 2) == lean_box(l_); \
-  for (size_t i_ = 0; i_ < l_ && r_; i_++) { lean_object* k_ = lean_array_get_core(ks_, i_); r_ = !lean_is_scalar(k_) && lean_ptr_tag(k_) == 7 && lean_string_size(lean_ctor_get(k_, 0)) <= 101; } r_; })"]
-private opaque commonPrim (d : @& Dict) : Bool
+@[noinline] def common (d : @& Dict) : Bool :=
+  d.ks.size ≤ 30 && d.vals.size == d.ks.size && d.live == d.ks.size && d.ks.all fun | .str s => s.utf8ByteSize ≤ 100 | _ => false
 /-- The keys alone. -/
 def keysOnly (d : Dict) : Dict := { empty with tab := d.tab, ks := d.ks }
-/-- Has `d` other keys in memory than `t`? -/
-@[extern c inline "((uint8_t)(lean_ctor_get((lean_object*)#1, 6) != lean_ctor_get((lean_object*)#2, 6) || lean_ctor_get((lean_object*)#1, 1) != lean_ctor_get((lean_object*)#2, 1)))"]
-private opaque otherPrim (d t : @& Dict) : Bool
 
 /- The two ends. A program that takes the first or the last key again and again would pass each time over all those that it took before. So the place of the key of an entry
 that was erased may say where the search goes on (`skip`, `last`): the int `n > 0`, forwards at the place `n`; `-n`, backwards with the `n` first places. This stays
 true, since a place that was erased is never taken again. The one exception are places left free for this in front of the others (`toFront`), where `dummy` stands. -/
-/-- The keys, with `v` at the place `i` if nothing else has them: without it, the search goes on step by step. -/
--- writes: an array that nothing else has
-@[extern c inline "({ lean_object* ks_ = (lean_object*)#1; size_t i_ = #2; lean_object* v_ = (lean_object*)#3; if (i_ < lean_array_size(ks_) && lean_is_exclusive(ks_)) { lean_object* o_ = lean_array_get_core(ks_, i_); lean_to_array(ks_)->m_data[i_] = v_; v_ = o_; } lean_dec(v_); ks_; })"]
-private opaque hintPrim (ks : Array Value) (i : USize) (v : Value) : Array Value
 private def hint (d : Dict) (at_ : Nat) (n : Int) : Dict :=
   match d.valAt at_.toUSize with
-  | .unbound => let ⟨vs, tab, live, sl, fw, g, ks⟩ := d; ⟨vs, tab, live, sl, fw, g, hintPrim ks at_.toUSize (.int n)⟩
+  | .unbound => let ⟨vs, tab, live, sl, fw, g, ks⟩ := d; ⟨vs, tab, live, sl, fw, g, ks.set! at_ (.int n)⟩
   | _ => d
 /-- Erase the first key, at the place `i`. What was before it is told before: a size kept for later would keep the entries, and have them copied. -/
 def dropFirst (d : Dict) (i : Nat) : Dict := (if i == 0 then d else d.hint 0 (i + 1)).eraseAt i
@@ -1039,7 +978,7 @@ def dropFirst (d : Dict) (i : Nat) : Dict := (if i == 0 then d else d.hint 0 (i 
 def dropLast (d : Dict) (i : Nat) : Dict := (if i == 0 then d else d.hint (d.size - 1) (-i)).eraseAt i
 /-- The first place from `i` on that has a key. -/
 def first (d : Dict) (i : Nat) : Option (Nat × Entry) :=
-  let i := (d.skip i.toUSize).toNat
+  let i := d.skip i
   if i < d.size then some (i, d.at! i) else Option.none
 /-- Like `first` from the end; `i` counts the places already passed. -/
 def last (d : Dict) (i : Nat) : Option (Nat × Entry) :=
@@ -1052,12 +991,6 @@ def last (d : Dict) (i : Nat) : Option (Nat × Entry) :=
     | _ => some (i, d.at! j)
   else Option.none
 termination_by d.size - i
-/-- `tab` with an entry more, whose hash is `h`, at the free place `p` of the values `vs`. -/
--- writes: numbers, in a table that nothing else has
-@[extern c inline "({ lean_object* ix_ = lean_sarray_ensure_exclusive((lean_object*)#1); lean_object* es_ = (lean_object*)#2; uint64_t h_ = #3; size_t p_ = #4, n_ = *(size_t*)lean_sarray_cptr(ix_); uint32_t* t_ = (uint32_t*)(lean_sarray_cptr(ix_) + 8); \
-  if (n_) { size_t m_ = n_ - 1, i_ = (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_); while (t_[i_] && lean_array_get_core(es_, t_[i_] - 1) != lean_box(0)) i_ = (i_ + 1) & m_; t_[i_] = (uint32_t)p_ + 1; } \
-  ((uint64_t*)(t_ + n_))[p_] = h_; ix_; })"]
-private opaque placePrim (tab : ByteArray) (vs : @& Array Value) (h : UInt64) (p : USize) : ByteArray
 /-- Put the key of the place `i` before all others. -/
 def toFront (d : Dict) (i : Nat) : Dict :=
   let ⟨h, k, v⟩ := d.at! i
@@ -1067,7 +1000,7 @@ def toFront (d : Dict) (i : Nat) : Dict :=
     | _ => room d
   -- the first place keeps saying where the first key is
   let p := match ks[0]! with | .int n => n.toNat - 1 | _ => 0
-  let tab := placePrim tab vs h p.toUSize
+  let tab := addHashPrim tab vs h p.toUSize
   ⟨vs.set! p v, tab, live + 1, sl, fw, g, (ks.set! p k).set! 0 (.int p)⟩
 where
   /-- With free places in front, half as many as there are keys. -/
@@ -1085,7 +1018,7 @@ where
   | Option.none => Option.none
 
 def setStr (d : Dict) (n : Nm) (v : Value) : Dict :=
-  if d.putNext n.h n.s v then d else
+  if d.nextIs n.h n.s then d.fill v else
   match d.findStr n.h n.s with
   | some i => d.setAt i v
   | Option.none => d.push n.h (.str n.s) v
@@ -1100,7 +1033,7 @@ def get? (d : Dict) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) :
   | some i => return some (d.valAt i.toUSize)
   | Option.none => return Option.none
 
-def items (d : Dict) : Array (Value × Value) := go (d.skip 0).toNat (Array.mkEmpty d.live)
+def items (d : Dict) : Array (Value × Value) := go (d.skip 0) (Array.mkEmpty d.live)
 where
   go (i : Nat) (a : Array (Value × Value)) : Array (Value × Value) :=
     if h : i < d.size then
@@ -1114,53 +1047,50 @@ def values (d : Dict) : Array Value := if d.live == d.size then d.vals else d.va
 
 /-- The keys of dicts made lately, by their first key and their number: the next one that begins so probably has the same (dict displays, objects of JSON).
 What is kept: empty dicts (`keysOnly`), whose keys are texts, which lead to no object. When it is true: always, since nobody writes into arrays that several have, and that
-a dict begins with keys says nothing of what it has (`Dict`): each is compared with the one that comes (`push`, `nextPrim`) and left at the first that differs. What ends it:
+a dict begins with keys says nothing of what it has (`Dict`): each is compared with the one that comes (`nextIs`) and left at the first that differs. What ends it:
 another dict at the same place. -/
 initialize shapes : Cell (Array Dict) ← mkCell (Array.replicate 256 empty)
 @[inline] private def shapeAt (h : UInt64) (n : Nat) : Nat := ((h + n.toUInt64 * 0x9E3779B1) >>> 7 &&& 255).toNat
 /-- An empty dict for `n` keys, the first of which has the hash `h`; `n` = 0: it is not known how many. -/
 def begin (h : UInt64) (n : Nat) : BaseIO Dict := do
   let t := (← shapes.get)[shapeAt h n]!
-  return t.like (if n == 0 then t.ks.usize else n.toUSize)
+  return t.like (if n == 0 then t.ks.size else n)
 /-- `d` was begun with `h` and `n`, and is complete: the next one has its keys. -/
 def finish (d : Dict) (h : UInt64) (n : Nat) : BaseIO Unit := do
   let i := shapeAt h n
-  if otherPrim d (← shapes.get)[i]! && commonPrim d then shapes.modify (·.set! i d.keysOnly)
+  if !sameArr d.ks (← shapes.get)[i]!.ks && d.common then shapes.modify (·.set! i d.keysOnly)
 
-/-- A number made of the hashes of the entries. -/
-@[extern c inline "({ lean_object* d_ = (lean_object*)#1; const uint64_t* hs_ = (const uint64_t*)lean_sarray_cptr(lean_ctor_get(d_, 1)); size_t l_ = lean_array_size(lean_ctor_get(d_, 0)); hs_ += 1 + hs_[0] / 2; uint64_t r_ = l_; \
-  for (size_t i_ = 0; i_ < l_; i_++) r_ = (r_ ^ hs_[i_]) * 0x9E3779B97F4A7C15ull; (size_t)(r_ >> 54); })"]
-private opaque sumPrim (d : @& Dict) : USize
+/-- A place in `known`, made of the hashes of the entries. -/
+@[noinline] private def sum (d : @& Dict) : Nat := go 0 d.vals.size.toUInt64
+where
+  go (i : Nat) (r : UInt64) : Nat :=
+    if i < d.vals.size then go (i + 1) ((r ^^^ d.hashAt i.toUSize) * 0x9E3779B97F4A7C15) else (r >>> 54).toNat
+  termination_by d.vals.size - i
 /-- Does `t` begin with the keys of `d`, texts all, in the same order? -/
-@[extern c inline "({ lean_object* d_ = (lean_object*)#1; lean_object* t_ = (lean_object*)#2; lean_object* a_ = lean_ctor_get(d_, 6); lean_object* b_ = lean_ctor_get(t_, 6); size_t l_ = lean_array_size(lean_ctor_get(d_, 0)); \
-  lean_object* x_ = lean_ctor_get(d_, 1); lean_object* y_ = lean_ctor_get(t_, 1); const uint64_t* p_ = (const uint64_t*)lean_sarray_cptr(x_); const uint64_t* q_ = (const uint64_t*)lean_sarray_cptr(y_); size_t u_ = 1 + p_[0] / 2, v_ = 1 + q_[0] / 2; \
-  uint8_t r_ = l_ <= lean_array_size(b_) && (v_ + l_) * 8 <= lean_sarray_size(y_) && (p_[0] == q_[0]) && !__builtin_memcmp(p_ + u_, q_ + v_, l_ * 8); \
-  for (size_t i_ = 0; i_ < l_ && r_; i_++) { lean_object* j_ = lean_array_get_core(a_, i_); lean_object* k_ = lean_array_get_core(b_, i_); r_ = j_ == k_ || lean_string_eq(lean_ctor_get(j_, 0), lean_ctor_get(k_, 0)); } r_; })"]
-private opaque samePrim (d t : @& Dict) : Bool
-/-- Are the keys for this dict alone, 4 at least and 30 at most? -/
-@[extern c inline "({ lean_object* d_ = (lean_object*)#1; size_t l_ = lean_unbox(lean_ctor_get(d_, 2)); (uint8_t)(l_ > 3 && l_ <= 30 && lean_is_scalar(lean_ctor_get(d_, 4)) && lean_array_size(lean_ctor_get(d_, 3)) == 0 && lean_is_exclusive(lean_ctor_get(d_, 6))); })"]
-private opaque alonePrim (d : @& Dict) : Bool
--- writes: the array that it makes, or one that nothing else has
-/-- The values in an array of their number, if more than an eighth of it is not filled. -/
-@[extern c inline "({ lean_object* a_ = (lean_object*)#1; size_t l_ = lean_array_size(a_), c_ = lean_array_capacity(a_); if (lean_is_exclusive(a_) && c_ > l_ + l_ / 8) { lean_object* o_ = lean_alloc_array(l_, l_); \
-  __builtin_memcpy(lean_to_array(o_)->m_data, lean_to_array(a_)->m_data, l_ * sizeof(void*)); lean_to_array(a_)->m_size = 0; lean_dec(a_); a_ = o_; } a_; })"]
-private opaque exactPrim (a : Array Value) : Array Value
+@[noinline] private def same (d t : @& Dict) : Bool := d.width == t.width && d.vals.size ≤ t.ks.size && go 0
+where
+  go (i : Nat) : Bool :=
+    if i < d.vals.size then
+      match d.ks[i]!, t.ks[i]! with
+      | .str a, .str b => (sameStr a b || d.hashAt i.toUSize == t.hashAt i.toUSize && a == b) && go (i + 1)
+      | _, _ => false
+    else true
+  termination_by d.vals.size - i
 /-- Keys that dicts have, by their hashes: for those that got theirs from another dict (`dictUpdate`) or left those of the class (`putAttr`).
-What is kept, when it is true and what ends it: as for `shapes`; `samePrim` compares all the texts before they are taken. -/
+What is kept, when it is true and what ends it: as for `shapes`; `same` compares all the texts before they are taken. -/
 initialize known : Cell (Array Dict) ← mkCell (Array.replicate 1024 empty)
 /-- The same dict; its keys are those of another one that has the same, if there is one. -/
 private def share (d : Dict) : BaseIO Dict := do
   let d := if d.live == d.size then d else rebuild d
-  if !commonPrim d then return d
-  let i := sumPrim d
-  let t := (← known.get)[i.toNat]!
-  let { vals, tab, live, slots, fwd, guard, ks } := d
-  let vals := exactPrim vals
-  let d : Dict := ⟨vals, tab, live, slots, fwd, guard, ks⟩
-  if samePrim d t then return { d with tab := t.tab, ks := t.ks }
-  known.modify (·.set! i.toNat d.keysOnly)
+  if !d.common then return d
+  let i := d.sum
+  let t := (← known.get)[i]!
+  if sameArr d.ks t.ks then return d
+  if d.same t then return { d with tab := t.tab, ks := t.ks }
+  known.modify (·.set! i d.keysOnly)
   return d
-@[noinline] private def alone (d : @& Dict) : Bool := alonePrim d
+/-- 4 entries at least and 30 at most, in a plain dict that has not the keys of another one. -/
+@[noinline] private def alone (d : @& Dict) : Bool := d.live > 3 && d.live ≤ 30 && !d.begun && d.fwd.isNone && d.slots.isEmpty
 /-- `share` for the dict of a cell. Not if C code has a block for it: the addresses of keys that it was given (`PyDict_Next`) stay good as long as the dict
 has these keys, these very ones (`tests/capi/firm.c`). -/
 def shareIn (r : U) : BaseIO Unit := do
@@ -1201,7 +1131,7 @@ where
     | Option.none =>
       let same ← eq ek k
       let now ← (r.ref Dict).get
-      let there := widthPrim now == widthPrim d && p < now.size && (widthPrim d == 0 || (entryPrim now i).toNat == p) && sameObj (now.keyAt p.toUSize) ek
+      let there := now.width == d.width && p < now.size && (d.width == 0 || (entryPrim now i).toNat == p) && sameObj (now.keyAt p.toUSize) ek
       if !there then if now.slots.isEmpty then findIn r h k eq else moved now ek same
       else if same then return some p
       else go now (now.seek h i)
@@ -1241,14 +1171,9 @@ private opaque strAtPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO USize
   | some i => (d.ref Dict).modify (·.setAt i v)
   | none => (d.ref Dict).modify (·.push n.h (.str n.s) v)
 -- The value of a name that is there, in place if nothing else has the dict, its entries or this one, and C does not look at it; else like `strAtPrim`.
--- And if it is the key that comes next in those that the dict shares, a value more, without a search: they are all different.
-@[extern c inline "({ extern size_t lp_find_str(size_t, uint64_t, size_t); lean_object* c_ = (lean_object*)#1; lean_object* d_ = ((lean_ref_object*)c_)->m_value; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; size_t r_ = (size_t)-1; \
-  if (!lean_is_scalar(d_)) { lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ks_ = lean_ctor_get(d_, 6); size_t l_ = lean_array_size(es_); int x_ = !(c_->m_other & 131) && lean_is_exclusive(d_) && lean_is_exclusive(es_), y_ = 0; \
-    if (x_ && l_ < lean_array_size(ks_) && l_ < lean_array_capacity(es_) && !lean_is_exclusive(ks_) && lean_is_scalar(lean_ctor_get(d_, 4)) && lean_ctor_get(d_, 2) == lean_box(l_)) { lean_object* k_ = lean_array_get_core(ks_, l_); lean_object* ix_ = lean_ctor_get(d_, 1); const uint64_t* hs_ = (const uint64_t*)lean_sarray_cptr(ix_); size_t n_ = *hs_++; const uint32_t* tb_ = (const uint32_t*)hs_; hs_ += n_ / 2; \
-      y_ = !lean_is_scalar(k_) && lean_ptr_tag(k_) == 7 && lean_ctor_get(k_, 0) == S_ && (const uint8_t*)(hs_ + l_) < lean_sarray_cptr(ix_) + lean_sarray_size(ix_) && hs_[l_] == h_; } \
-    if (y_) { if (c_->m_other & 8) c_->m_other ^= 24; lean_inc(#4); lean_to_array(es_)->m_data[l_] = #4; lean_to_array(es_)->m_size = l_ + 1; lean_ctor_set(d_, 2, lean_box(l_ + 1)); r_ = (size_t)-3; } else { \
-    r_ = lp_find_str((size_t)d_, h_, (size_t)S_); if (x_ && r_ < (size_t)-2) { \
-      lean_object* o_ = lean_array_get_core(es_, r_); if (c_->m_other & 8) c_->m_other ^= 24; lean_inc(#4); lean_to_array(es_)->m_data[r_] = #4; lean_dec(o_); r_ = (size_t)-3; } } } r_; })"]
+@[extern c inline "({ extern size_t lp_find_str(size_t, uint64_t, size_t); lean_object* c_ = (lean_object*)#1; lean_object* d_ = ((lean_ref_object*)c_)->m_value; size_t r_ = (size_t)-1; \
+  if (!lean_is_scalar(d_)) { r_ = lp_find_str((size_t)d_, #2, (size_t)#3); lean_object* es_ = lean_ctor_get(d_, 0); if (r_ < (size_t)-2 && !(c_->m_other & 131) && lean_is_exclusive(d_) && lean_is_exclusive(es_)) { \
+      lean_object* o_ = lean_array_get_core(es_, r_); if (c_->m_other & 8) c_->m_other ^= 24; lean_inc(#4); lean_to_array(es_)->m_data[r_] = #4; lean_dec(o_); r_ = (size_t)-3; } } r_; })"]
 private opaque putAtPrim (d : @& U) (h : UInt64) (s : @& String) (v : @& Value) : BaseIO USize
 @[noinline] private def putAt (d : @& U) (h : UInt64) (s : @& String) (v : @& Value) : BaseIO USize := putAtPrim d h s v
 -- Reads only: the content of the dict, its entries, the value of one, whose address is compared.
@@ -1257,14 +1182,6 @@ private opaque putAtPrim (d : @& U) (h : UInt64) (s : @& String) (v : @& Value) 
 private opaque hasAtPrim (d : @& U) (i : USize) (v : @& Value) : BaseIO Bool
 /-- Is the value at the place `i` this very one already? Then nothing is written: what C keeps of the dict stays good, its version too. -/
 @[inline] def hasAt (d : @& U) (i : Nat) (v : @& Value) : BaseIO Bool := hasAtPrim d i.toUSize v
-/-- Adds 1 to the value at the place `i` if that is an int of one digit, nothing else has the dict and C does not look at it; tells if it did. -/
--- writes: a number, in a dict that nothing else has
-@[extern c inline "({ lean_object* c_ = (lean_object*)#1; lean_object* d_ = ((lean_ref_object*)c_)->m_value; size_t i_ = #2; uint8_t r_ = 0; if (!(c_->m_other & 131) && !lean_is_scalar(d_) && lean_is_exclusive(d_)) { \
-  lean_object* es_ = lean_ctor_get(d_, 0); if (i_ < lean_array_size(es_) && lean_is_exclusive(es_)) { lean_object* v_ = lean_array_get_core(es_, i_); if (!lean_is_scalar(v_) && lean_ptr_tag(v_) == 4 && lean_is_scalar(lean_ctor_get(v_, 0))) { \
-    int64_t n_ = lean_scalar_to_int64(lean_ctor_get(v_, 0)); if (n_ >= 0 && n_ < 0x7ffffff0) { lean_object* o_ = lean_box((size_t)(uint32_t)(n_ + 1)); r_ = 1; if (lean_is_exclusive(v_)) lean_ctor_set(v_, 0, o_); \
-      else { lean_object* w_ = lean_alloc_ctor(4, 1, 0); lean_ctor_set(w_, 0, o_); lean_to_array(es_)->m_data[i_] = w_; lean_dec(v_); } } } } } r_; })"]
-private opaque countPrim (d : @& U) (i : USize) : BaseIO Bool
-@[noinline] def countAt (d : @& U) (i : USize) : BaseIO Bool := countPrim d i
 def putStr (d : U) (n : Nm) (v : Value) : M Unit := do
   .withNum (putAt d n.h n.s v) fun i => do
   if i == (0 : USize) - 3 then return
@@ -1511,29 +1428,29 @@ structure ClassData where
   /-- Reference to the type that C code knows for a class written in Python, which ends with the class (`typeC` in `Capi/Core.lean`). -/
   cref : Option Guard := none
   /-- An empty dict that has the keys of the instances, texts all: what a new instance begins with. It is a guess, never an answer: whether an instance has an attribute
-  is known from its own dict (see `Dict.shapes`). It is replaced when an instance has got more of them (`keepKeys`), and ends with the class. -/
+  is known from its own dict (see `Dict.shapes`). It is replaced when an instance has got more of them (`learn`), and ends with the class. -/
   keys : Dict := .empty
 instance : Nonempty ClassData := ⟨{ name := "", bases := #[], mro := #[], ns := Classical.choice inferInstance, mcls := .none }⟩
 
-/-- Has this instance of the class `c`, which just got an attribute, more keys than the class knows? Those of a dict of more than 30, or with one that is no text, or was
-erased, are its own, as in CPython. Reads only. -/
-@[extern c inline "({ lean_object* t_ = lean_ctor_get(((lean_ref_object*)#1)->m_value, 16); lean_object* d_ = ((lean_ref_object*)#2)->m_value; uint8_t r_ = 0; \
-  if (!lean_is_scalar(d_) && (lean_ctor_get(t_, 6) != lean_ctor_get(d_, 6) || lean_ctor_get(t_, 1) != lean_ctor_get(d_, 1))) { lean_object* ks_ = lean_ctor_get(d_, 6); lean_object* ix_ = lean_ctor_get(t_, 1); size_t l_ = lean_array_size(lean_ctor_get(d_, 0)), g_ = (lean_sarray_size(ix_) - 8 - 4 * *(size_t*)lean_sarray_cptr(ix_)) / 8; \
-    r_ = l_ <= 30 && l_ == lean_array_size(ks_) && lean_ctor_get(d_, 2) == lean_box(l_) && (l_ > lean_array_size(lean_ctor_get(t_, 6)) || l_ > g_); for (size_t i_ = 0; i_ < l_ && r_; i_++) { lean_object* k_ = lean_array_get_core(ks_, i_); r_ = !lean_is_scalar(k_) && lean_ptr_tag(k_) == 7; } } r_; })"]
-private opaque moreKeysPrim (c d : @& U) : BaseIO Bool
-@[noinline] def moreKeys (c d : @& U) : BaseIO Bool := moreKeysPrim c d
-@[noinline] def keepKeys (c d : U) : BaseIO Unit := do
+/-- The class `c` learns the keys of the dict `d` of an instance, if that has more of them than the class knows. Those of a dict of more than 30, or with one that is no text, or
+was erased, are its own, as in CPython. `false`: they are other keys. -/
+def learn (c d : U) : BaseIO Bool := do
+  let t := (← (c.ref ClassData).get).keys
   let x ← (d.ref Dict).get
+  if sameArr x.ks t.ks then return true
+  if x.size ≤ t.ks.size || !x.common then return false
   (c.ref ClassData).modify fun cd => { cd with keys := x.keysOnly }
+  return true
 /-- `putStr` for an attribute of an instance of the class `c`. -/
 def putAttr (c d : U) (n : Nm) (v : Value) : M Unit := do
+  -- mostly the instance gets the name that comes next in its class
+  if (← (d.ref Dict).get).nextIs n.h n.s then return ← (d.ref Dict).modify (·.fill v)
   .withNum (putAt d n.h n.s v) fun i => do
   if i == (0 : USize) - 3 then return
   else if i == Dict.nowhere then
     (d.ref Dict).modify (·.push n.h (.str n.s) v)
-    if ← moreKeys c d then keepKeys c d
     -- it left the keys of its class, or lost one: others did the same perhaps
-    else Dict.shareIn d
+    if !(← learn c d) then Dict.shareIn d
   else putStr d n v
 
 /-- Addresses of the classes that an object left since the last collection: a value was changed in place, not through its cell, and this may have been the path by which

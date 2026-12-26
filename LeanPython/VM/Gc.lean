@@ -59,12 +59,7 @@ They write into an array, a text or a dictionary that is theirs alone. In Lean t
 holds it, and a changed copy otherwise.
 - `erasePrim`, `insertPrim`, `splicePrim`, `spliceBPrim` (`Fast.lean`), `padPrim`, `consPrim`, `restPrim` (`Value.lean`), `widen` (`Obj.lean`): items of an
   array, or bytes.
-- `dropKeyPrim` (`Value.lean`): 0 in place of the key of an entry that was erased.
-- `addHashPrim`, `addKeyPrim` (`Value.lean`): the hash and the key of a new entry, and its position in the table. `placePrim`: the hash and the position of one that goes to a free
-  place. `hintPrim`: a number in the place of an erased key, if nothing else has the keys; without it a search is slower, no more.
-- `pushAtPrim`, `nextPrim` (`Value.lean`): a new entry in a dictionary on loan that nothing else has; they answer whether they did it. Only `push` and `setStr`, `dictSet`,
-  which have the dictionary for themselves, may call them, and go on with the changed one. The keys and the table change only if nothing else has them.
-- `widenPrim`, `exactPrim` (`Value.lean`): the same values and keys, in arrays with more room, or with none left.
+- `addHashPrim` (`Value.lean`): the hash of a new entry and its position in the table of a dictionary, which are bytes.
 - `copyBackPrim` (`Zlib.lean`): bytes added at the end.
 - `walkInPrim` (`Capi/Core.lean`): the size of the bytes of a bytearray, which C code changed in its mirror; their place stays.
 - `openPrim` (`Code.lean`): the arguments of a call become the variables of its frame: the rest of the array is filled with 0.
@@ -75,7 +70,6 @@ holds it, and a changed copy otherwise.
 
 They write numbers, which refer to nothing:
 - `iterStepPrim` (`Code.lean`): the place of an iterator, if nothing else holds its state; reads the item at that place.
-- `countPrim` (`Value.lean`): 1 more in the value of an entry, if that is a small int and nothing else has the dictionary.
 - `putStatusPrim` (`Eval.lean`): the status of a generator, also in a state that is shared.
 - `slotIntPrim` (`Value.lean`): a small integer in a slot, into the value that is there, if nothing else holds it.
 - `setPosPrim` (`Obj.lean`): the content of a cell that holds a number (`curPos`, `depth`).

@@ -127,9 +127,9 @@ def newAttrs : BaseIO U := do
 def newAttrsOf (c : U) : BaseIO U := do
   Gc.tick 0
   let t := (← rdCls c).keys
-  mkU (if t.ks.isEmpty then t else t.like t.ks.usize)
+  mkU (if t.ks.isEmpty then t else t.like t.ks.size)
 /-- An instance of the class `c` got its attributes: the next ones begin with their names. -/
-def knownAttrs (c d : U) : BaseIO Unit := do if ← moreKeys c d then keepKeys c d
+def knownAttrs (c d : U) : BaseIO Unit := do discard <| learn c d
 /-- Instance of a built-in class around a payload. -/
 def mkObj (c prim : Value) : BaseIO Value := do
   if let .cls r := c then return .obj c (← newAttrsOf r) prim

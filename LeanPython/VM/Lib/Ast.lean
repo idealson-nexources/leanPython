@@ -76,7 +76,7 @@ partial def toObj (n : Nd) (depth : Nat := 0) : M Value := match n with
     if let some v := singles[k]? then return v
     let some (kd, c) := kinds[k]? | return .none
     let mut d := Dict.empty
-    if let .cls r := c then let t := (← rdCls r).keys; d := t.like t.ks.usize
+    if let .cls r := c then let t := (← rdCls r).keys; d := t.like t.ks.size
     for h : i in [0:kd.fields.size] do d := d.setStr kd.fields[i].2 (← toObj (fs[i]?.getD .none) (depth + 1))
     if kd.located then
       d := (((d.setStr "lineno" (.int p.l)).setStr "col_offset" (.int p.c)).setStr "end_lineno" (.int p.el)).setStr "end_col_offset" (.int p.ec)

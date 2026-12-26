@@ -425,7 +425,7 @@ partial def plainList (j : Job) (r : U) (i k : Nat) (w : Out) : M Out := do
 /-- The items of a dict of `n`, from the entry `i` on. -/
 partial def plainDict (j : Job) (r : U) (n i k : Nat) (w : Out) : M Out := do
   let d ← rdDict r
-  let q := (d.skip i.toUSize).toNat
+  let q := d.skip i
   if q ≥ d.size then same (w.push 0x75)
   else
     let v := d.valAt q.toUSize
