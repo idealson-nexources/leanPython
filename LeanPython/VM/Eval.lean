@@ -2130,7 +2130,7 @@ partial def joinParts (fr : @& Frame) (ps : @& Array E) (i : Nat) (s : String) (
   if h : i < ps.size then
     match ← eval fr ps[i] with
     | .str t =>
-      if t.utf8ByteSize > 0x40000 then textRoom s t.utf8ByteSize
+      if s.utf8ByteSize + t.utf8ByteSize > 0x40000 then textRoom s t.utf8ByteSize
       if s.isEmpty then joinParts fr ps (i + 1) t true
       else if t.isEmpty then joinParts fr ps (i + 1) s one
       else joinParts fr ps (i + 1) (s ++ t) false
