@@ -2073,19 +2073,22 @@ def isAsciiS (s : String) : Bool := s.length == s.utf8ByteSize
 /-- The last few long texts for which something was made, the newest first. The newest is always kept, the others only when they are not large. -/
 def recentPut {α : Type} (l : Array (String × α)) (s : String) (a : α) : Array (String × α) :=
   #[(s, a)] ++ (l.filter fun (t, _) => t.utf8ByteSize ≤ 0x100000).extract 0 3
+/-- A text and its `charPlaces`, which the type says. -/
+abbrev TextPlaces := { e : String × ByteArray // e.2 = charPlaces e.1 }
 /-- Texts that are not ASCII, with their `charPlaces`. A cache: programs cannot see it, but by the time.
-Invariant: in each entry `(s, p)`, `p = charPlaces s`. It is made so (`placesOf`, the only writer), and stays so: `s` is a value of Lean, and the entry has a reference to it, so
+Invariant: in each entry `(s, p)`, `p = charPlaces s`: no other can be written. It stays so in memory too: `s` is a value of Lean, and the entry has a reference to it, so
 that nothing changes it in place (what does asks first whether it is alone) and its address is not given to another text. An entry is used for `t` only when `sameStr s t`, which proves `s = t`.
-It ends when `recentPut` lets it go. -/
-initialize textPlaces : Cell (Array (String × ByteArray)) ← mkCell #[]
+It ends when `placesOf`, the only writer, lets it go (as `recentPut` does). -/
+initialize textPlaces : Cell (Array TextPlaces) ← mkCell #[]
 /-- Which texts were asked for a place in their middle: their address and size. Nothing is true of a mark, whose text may be gone: it only decides whether a table is made now, never what is answered. -/
 initialize placesAsked : Cell (Array USize) ← mkCell (.replicate 16 0)
 @[extern c inline "((size_t)#1 ^ lean_string_size(#1) << 48)"] private opaque textMark (s : @& String) : USize
 /-- The table of a text that is asked for the second time: the first time is a walk, and does not keep the text. -/
-@[noinline] private def placesOf (s : String) : BaseIO (Option ByteArray) := do
+@[noinline] private def placesOf (s : String) : BaseIO (Option { p : ByteArray // p = charPlaces s }) := do
   let l ← textPlaces.get
-  if h : 0 < l.size then if sameStr s l[0].1 then return some l[0].2
-  if let some (_, p) := l.find? fun (t, _) => sameStr s t then return some p
+  if h : 0 < l.size then if e : sameStr s l[0].1.1 = true then return some ⟨l[0].1.2, by rw [l[0].2, ← eq_of_sameStr e]⟩
+  if let some p := l.findSome? fun t => if e : sameStr s t.1.1 = true then some (⟨t.1.2, by rw [t.2, ← eq_of_sameStr e]⟩ : { p : ByteArray // p = charPlaces s }) else none then
+    return some p
   let k := textMark s
   let h := ((k >>> 4) ^^^ (k >>> 12)).toNat % 16
   if (← placesAsked.get)[h]! != k then
@@ -2094,33 +2097,63 @@ initialize placesAsked : Cell (Array USize) ← mkCell (.replicate 16 0)
   -- no table when memory is short; nothing is said of it, since the walk does without
   if s.length > 0x400000 then if (← keepAside 10) != 0 || !(← hasRoom (s.length / 4 + 64).toUSize) then return none
   let p := charPlaces s
-  textPlaces.modify (recentPut · s p)
-  return some p
+  textPlaces.modify fun l => #[⟨(s, p), rfl⟩] ++ (l.filter fun t => t.1.1.utf8ByteSize ≤ 0x100000).extract 0 3
+  return some ⟨p, rfl⟩
+/-- The offset of the character `i` of `s`, or of its end. -/
+abbrev Offset (s : String) (i : Nat) := { a : USize // Ref.Fits s → Ref.IsOffset s (min i s.length) a }
 /-- Offset of the character `i` in a text that is not ASCII, or its end. -/
-@[noinline] private def placeOf (s : String) (i : Nat) : BaseIO USize := do
-  let n := s.length
+@[noinline] private def placeOf (s : String) (i : Nat) : BaseIO (Offset s i) := do
   let z := s.utf8ByteSize.toUSize
-  if i ≥ n then return z
-  if i ≤ 128 then return charsForth s 0 i.toUSize
-  if n - i ≤ 128 then return charsBack s z (n - i).toUSize
+  if h : i ≥ s.length then return ⟨z, fun f => by rw [Nat.min_eq_right h]; exact Ref.isOffset_end f⟩ else
+  if i ≤ 128 then return ⟨charsForth s 0 i.toUSize, forth h⟩
+  if s.length - i ≤ 128 then return ⟨charsBack s z (s.length - i).toUSize, back h⟩
   match ← placesOf s with
-  | some p => return placeIn s p i.toUSize
-  | none => return if i ≤ n / 2 then charsForth s 0 i.toUSize else charsBack s z (n - i).toUSize
+  | some p => return ⟨placeIn s p.1 i.toUSize, fun f => by
+    have a := size f (Nat.le_of_not_ge h)
+    have b := placeIn_eq (i := i.toUSize) f (by omega)
+    have e : min i s.length = i := by omega
+    rw [← p.2, a] at b; rw [e]; exact b⟩
+  | none => return if i ≤ s.length / 2 then ⟨charsForth s 0 i.toUSize, forth h⟩ else ⟨charsBack s z (s.length - i).toUSize, back h⟩
+where
+  size {s : String} {n : Nat} (f : Ref.Fits s) (h : n ≤ s.length) : n.toUSize.toNat = n :=
+    Ref.toNat_toUSize (Nat.lt_of_le_of_lt (Nat.le_trans h (Ref.length_le s)) f.lt)
+  forth {s : String} {i : Nat} (h : ¬ i ≥ s.length) (f : Ref.Fits s) : Ref.IsOffset s (min i s.length) (charsForth s 0 i.toUSize) := by
+    have b := charsForth_eq (n := i.toUSize) f (Ref.isOffset_zero s)
+    rwa [size f (Nat.le_of_not_ge h), Nat.zero_add] at b
+  back {s : String} {i : Nat} (h : ¬ i ≥ s.length) (f : Ref.Fits s) :
+      Ref.IsOffset s (min i s.length) (charsBack s s.utf8ByteSize.toUSize (s.length - i).toUSize) := by
+    have b := charsBack_eq (n := (s.length - i).toUSize) f (Ref.isOffset_end f)
+    rw [size f (by omega)] at b
+    have e : s.length - (s.length - i) = min i s.length := by omega
+    rwa [e] at b
 /-- Offset of the character `i`, or the end of the text. -/
-@[inline] def offsetOf (s : String) (i : Nat) : BaseIO USize := do
-  if isAsciiS s then return (min i s.length).toUSize else placeOf s i
+@[inline] def offsetOf (s : String) (i : Nat) : BaseIO (Offset s i) := do
+  if h : isAsciiS s = true then return ⟨(min i s.length).toUSize, fun f => Ref.isOffset_ascii f (by simpa [isAsciiS] using h) (by omega)⟩ else placeOf s i
 /-- Offset of the character `n` further than `i`, which is at the offset `a`. -/
-def offsetPast (s : String) (i : Nat) (a : USize) (n : Nat) : BaseIO USize := do
-  if isAsciiS s then return (min (i + n) s.length).toUSize
-  if n ≤ 256 then return charsForth s a n.toUSize else placeOf s (i + n)
+def offsetPast (s : String) (i : Nat) (a : Offset s i) (n : Nat) : BaseIO (Offset s (i + n)) := do
+  if h : isAsciiS s = true then return ⟨(min (i + n) s.length).toUSize, fun f => Ref.isOffset_ascii f (by simpa [isAsciiS] using h) (by omega)⟩ else
+  if h : n ≤ 256 then return ⟨charsForth s a.1 n.toUSize, fun f => by
+    have b := charsForth_eq (n := n.toUSize) f (a.2 f)
+    rw [Ref.toNat_toUSize (by rcases USize.size_eq with q | q <;> omega)] at b
+    have e : min (min i s.length + n) s.length = min (i + n) s.length := by omega
+    rwa [e] at b⟩
+  else placeOf s (i + n)
 
-def strAt (s : String) (i : Nat) : BaseIO Char := return String.Pos.Raw.get s ⟨(← offsetOf s i).toNat⟩
+def strAt (s : String) (i : Nat) : BaseIO Char := return String.Pos.Raw.get s ⟨(← offsetOf s i).1.toNat⟩
 
 /-- The characters from `lo` to `hi`, both at most the length. -/
-def strPart (s : String) (lo hi : Nat) : BaseIO String := do
-  if lo ≥ hi then return ""
+def strCut (s : String) (lo hi : Nat) : BaseIO { r : String // Ref.Fits s → hi ≤ s.length → r = Ref.part s lo hi } := do
+  if h : lo ≥ hi then return ⟨"", fun _ _ => by rw [Ref.part, List.drop_of_length_le (by rw [List.length_take]; omega)]⟩ else
   let a ← offsetOf s lo
-  return textCut s a (← offsetPast s lo a (hi - lo)) (hi - lo).toUSize
+  let b ← offsetPast s lo a (hi - lo)
+  return ⟨textCut s a.1 b.1 (hi - lo).toUSize, fun f l => by
+    have x := a.2 f; have y := b.2 f
+    have ex : min lo s.length = lo := by omega
+    have ey : min (lo + (hi - lo)) s.length = hi := by omega
+    generalize a.1 = a at *; generalize b.1 = b at *
+    rw [ex] at x; rw [ey] at y
+    exact textCut_eq x y (by omega) (Ref.toNat_toUSize (by have := Ref.length_le s; have := f.lt; omega))⟩
+@[inline] def strPart (s : String) (lo hi : Nat) : BaseIO String := return (← strCut s lo hi).1
 def strSlice (s : String) (sp : Int × Int × Nat) : BaseIO String := do
   let (st, step, n) := sp
   if n == 0 then return ""

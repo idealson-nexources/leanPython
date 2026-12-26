@@ -59,24 +59,100 @@ def rfindBytes (s p : ByteArray) (i : Nat) : Option Nat :=
 
 /-- Offset of the first occurrence of `p` in the bytes `lo` to `hi` of `s`, without copying them. -/
 @[extern c inline "({ \n%:ifdef __APPLE__\nextern size_t lp_memmem(size_t, size_t, size_t, size_t);\n%:define LP_MEMMEM(a, b, c, d) ((void*)lp_memmem((size_t)(a), b, (size_t)(c), d))\n%:else\nextern void* memmem(const void*, size_t, const void*, size_t);\n%:define LP_MEMMEM memmem\n%:endif\n const char* a_ = lean_string_cstr(#1); void* r_ = LP_MEMMEM(a_ + #3, #4 - #3, lean_string_cstr(#2), lean_string_size(#2) - 1); r_ ? (size_t)((char*)r_ - a_) : (size_t)-1; })"]
-private opaque strmem (s p : @& String) (lo hi : USize) : USize
+private opaque strmem (s p : @& String) (lo hi : USize) :
+    { r : USize // ∀ i j, Ref.Fits s → Ref.IsOffset s i lo → Ref.IsOffset s j hi → i ≤ j → Ref.Found s (Ref.find s p i j) r } :=
+  ⟨Ref.findAt s p lo hi, fun _ _ f a b _ => Ref.findAt_ok f a b⟩
+private unsafe def lastFarImpl (s p : String) (lo hi : USize) :
+    { r : USize // ∀ i j, Ref.Fits s → Ref.IsOffset s i lo → Ref.IsOffset s j hi → i ≤ j → Ref.Found s (Ref.rfind s p i j) r } :=
+  ⟨match rfindBytes (s.toUTF8.extract lo.toNat hi.toNat) p.toUTF8 (hi - lo).toNat with
+    | some r => lo + r.toUSize
+    | none => 0 - 1, lcProof⟩
+/-- As `textLast`, for a long `p`: not each place is tried. Believed like the functions in C, since `findBytes` is one, and tested with them. -/
+@[implemented_by lastFarImpl] private opaque lastFar (s p : String) (lo hi : USize) :
+    { r : USize // ∀ i j, Ref.Fits s → Ref.IsOffset s i lo → Ref.IsOffset s j hi → i ≤ j → Ref.Found s (Ref.rfind s p i j) r } :=
+  ⟨Ref.rfindAt s p lo hi, fun _ _ f a b _ => Ref.rfindAt_ok f a b⟩
 
-/-- Character index of `p` in `s[lo:hi]`. -/
-def strFind (s p : String) (lo hi : Nat) (right : Bool) : BaseIO (Option Nat) := do
-  let hi := min hi s.length
-  if lo > hi then return none
+/-- Character index of `p` in `s[lo:hi]`, the first or the last, as the reference says. -/
+def strFindAt (s p : String) (lo hi : Nat) (right : Bool) : BaseIO { r : Option Nat //
+    Ref.Fits s → r = if lo ≤ min hi s.length then (if right then Ref.rfind s p lo (min hi s.length) else Ref.find s p lo (min hi s.length)) else none } := do
+  let e := min hi s.length
+  if h : lo > e then return ⟨none, fun _ => by rw [ite_eq_right (Nat.not_le_of_gt h)]⟩ else
   let a ← offsetOf s lo
-  let b ← offsetPast s lo a (hi - lo)
-  let r := if !right then strmem s p a b else if p.utf8ByteSize ≤ 16 then textLast s p a b else
-    match rfindBytes (s.toUTF8.extract a.toNat b.toNat) p.toUTF8 (b - a).toNat with
-    | some r => a + r.toUSize
-    | none => (0 : USize) - 1
-  if r == (0 : USize) - 1 then return none
-  return some (if isAsciiS s then r.toNat else if right then hi - (charsIn s r b).toNat else lo + (charsIn s a r).toNat)
+  let b ← offsetPast s lo a (e - lo)
+  have oa (f : Ref.Fits s) : Ref.IsOffset s lo a.1 := by
+    have x := a.2 f
+    have q : min lo s.length = lo := by omega
+    generalize a.1 = a at *; rwa [q] at x
+  have ob (f : Ref.Fits s) : Ref.IsOffset s e b.1 := by
+    have x := b.2 f
+    have q : min (lo + (e - lo)) s.length = e := by omega
+    generalize b.1 = b at *; rwa [q] at x
+  have le : lo ≤ e := Nat.le_of_not_gt h
+  let r : { r : USize // Ref.Fits s → Ref.Found s (if right then Ref.rfind s p lo e else Ref.find s p lo e) r } :=
+    if c : right = true then
+      if p.utf8ByteSize ≤ 16 then ⟨textLast s p a.1 b.1, fun f => by rw [ite_eq_left c]; exact textLast_eq f (oa f) (ob f) le⟩
+      else ⟨(lastFar s p a.1 b.1).1, fun f => by rw [ite_eq_left c]; exact (lastFar s p a.1 b.1).2 lo e f (oa f) (ob f) le⟩
+    else ⟨(strmem s p a.1 b.1).1, fun f => by rw [ite_eq_right c]; exact (strmem s p a.1 b.1).2 lo e f (oa f) (ob f) le⟩
+  have is (f : Ref.Fits s) : (r.1 = 0 - 1 ∧ (if right then Ref.rfind s p lo e else Ref.find s p lo e) = none) ∨
+      ∃ k, (if right then Ref.rfind s p lo e else Ref.find s p lo e) = some k ∧ lo ≤ k ∧ k ≤ e ∧ Ref.IsOffset s k r.1 ∧ r.1 ≠ 0 - 1 := by
+    rcases Ref.Found.cases f (r.2 f) with w | ⟨k, w, o, n⟩
+    · exact .inl w
+    · have l : lo ≤ k ∧ k ≤ e := by
+        cases right with
+        | true => exact Ref.rfind_le (by simpa using w)
+        | false => exact Ref.find_le (by simpa using w)
+      exact .inr ⟨k, w, l.1, l.2, o, n⟩
+  if n : r.1 = 0 - 1 then return ⟨none, fun f => by
+    rw [ite_eq_left le]
+    rcases is f with ⟨_, w⟩ | ⟨k, _, _, _, _, w⟩
+    · exact w.symm
+    · exact absurd n w⟩ else
+  return ⟨some (if isAsciiS s then r.1.toNat else if right then e - (charsIn s r.1 b.1).toNat else lo + (charsIn s a.1 r.1).toNat), fun f => by
+    rw [ite_eq_left le]
+    rcases is f with ⟨w, _⟩ | ⟨k, w, l, l', o, _⟩
+    · exact absurd w n
+    · refine Eq.trans ?_ w.symm
+      congr 1
+      by_cases c : isAsciiS s = true
+      · rw [ite_eq_left c]
+        have x := (Ref.isOffset_ascii f (by simpa [isAsciiS] using c) (i := k) (by omega)).2
+        have z := Ref.toNat_toUSize (n := k) (by have := Ref.length_le s; have := f.lt; omega)
+        rw [o.2, ← x, z]
+      · rw [ite_eq_right c]
+        split
+        · rw [charsIn_eq f o (ob f) l']; omega
+        · rw [charsIn_eq f (oa f) o l]; omega⟩
+@[inline] def strFind (s p : String) (lo hi : Nat) (right : Bool) : BaseIO (Option Nat) := return (← strFindAt s p lo hi right).1
 
-/-- The offset where `s[lo:hi]` begins, and where it ends; behind that end when `lo > hi`. For `startswith` and `endswith`. -/
-@[inline] def spanFrom (s : String) (lo hi : Nat) : BaseIO USize := do if lo > hi then return 1 else if lo == 0 then return 0 else offsetOf s lo
-@[inline] def spanTo (s : String) (lo hi : Nat) (a : USize) : BaseIO USize := do if lo > hi then return 0 else if hi ≥ s.length then return s.utf8ByteSize.toUSize else offsetPast s lo a (hi - lo)
+/-- The offset where `s[lo:hi]` begins, and where it ends; behind that end when `lo > hi`. For `startswith` and `endswith`: `begins_span`, `ends_span`. -/
+abbrev From (s : String) (lo hi : Nat) := { a : USize // (lo > hi → a = 1) ∧ (Ref.Fits s → lo ≤ hi → hi ≤ s.length → Ref.IsOffset s lo a) }
+abbrev To (s : String) (lo hi : Nat) := { b : USize // (lo > hi → b = 0) ∧ (Ref.Fits s → lo ≤ hi → hi ≤ s.length → Ref.IsOffset s hi b) }
+@[inline] def spanFrom (s : String) (lo hi : Nat) : BaseIO (From s lo hi) := do
+  if h : lo > hi then return ⟨1, fun _ => rfl, fun _ l => absurd h (Nat.not_lt_of_le l)⟩ else
+  if z : lo = 0 then return ⟨0, fun g => absurd g h, fun _ _ _ => z ▸ Ref.isOffset_zero s⟩ else
+  let a ← offsetOf s lo
+  return ⟨a.1, fun g => absurd g h, fun f _ l => by
+    have x := a.2 f
+    have q : min lo s.length = lo := by omega
+    generalize a.1 = a at *; rwa [q] at x⟩
+@[inline] def spanTo (s : String) (lo hi : Nat) (a : From s lo hi) : BaseIO (To s lo hi) := do
+  if h : lo > hi then return ⟨0, fun _ => rfl, fun _ l => absurd h (Nat.not_lt_of_le l)⟩ else
+  if z : hi ≥ s.length then return ⟨s.utf8ByteSize.toUSize, fun g => absurd g h, fun f _ l => Nat.le_antisymm l z ▸ Ref.isOffset_end f⟩ else
+  let b ← offsetPast s lo ⟨a.1, fun f => by rw [Nat.min_eq_left (by omega)]; exact a.2.2 f (by omega) (by omega)⟩ (hi - lo)
+  return ⟨b.1, fun g => absurd g h, fun f _ l => by
+    have x := b.2 f
+    have q : min (lo + (hi - lo)) s.length = hi := by omega
+    generalize b.1 = b at *; rwa [q] at x⟩
+theorem begins_span {s : String} {lo hi : Nat} (p : String) (a : From s lo hi) (b : To s lo hi) (f : Ref.Fits s) (l : hi ≤ s.length) :
+    textBegins s p a.1 b.1 = Ref.begins s p lo hi := by
+  by_cases h : lo > hi
+  · rw [a.2.1 h, b.2.1 h, textBegins_none _ _ (USize.lt_iff_toNat_lt.mpr (by simp))]; simp [Ref.begins]; omega
+  · exact textBegins_eq (a.2.2 f (Nat.le_of_not_gt h) l) (b.2.2 f (Nat.le_of_not_gt h) l)
+theorem ends_span {s : String} {lo hi : Nat} (p : String) (a : From s lo hi) (b : To s lo hi) (f : Ref.Fits s) (l : hi ≤ s.length) :
+    textEnds s p a.1 b.1 = Ref.ends s p lo hi := by
+  by_cases h : lo > hi
+  · rw [a.2.1 h, b.2.1 h, textEnds_none _ _ (USize.lt_iff_toNat_lt.mpr (by simp))]; simp [Ref.ends]; omega
+  · exact textEnds_eq (a.2.2 f (Nat.le_of_not_gt h) l) (b.2.2 f (Nat.le_of_not_gt h) l)
 
 partial def countSub (s p : ByteArray) (i acc : Nat) : Nat :=
   match findBytes s p i with
@@ -641,7 +717,7 @@ def initStr : BaseIO Unit := do
       let to_ ← spanTo s lo hi from_
       let test (p : Value) : M Bool := do
         match p.prim with
-        | .str p => return if pre then textBegins s p from_ to_ else textEnds s p from_ to_
+        | .str p => return if pre then textBegins s p from_.1 to_.1 else textEnds s p from_.1 to_.1
         | _ => typeError s!"{n} first arg must be str or a tuple of str, not {← typeName p}"
       match a[1]! with
       | .tuple ps => return .bool (← ps.anyM test)

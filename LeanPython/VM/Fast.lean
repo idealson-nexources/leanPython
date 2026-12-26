@@ -167,36 +167,55 @@ private opaque textPrim (b : @& ByteArray) (lo hi : USize) : String
 /-- The text in the bytes from `lo` to `hi`, known to be UTF-8 that is cut between characters. -/
 def textAt (b : ByteArray) (lo hi : Nat) : String := if lo < hi && hi ≤ b.size then textU b lo.toUSize hi.toUSize else ""
 
--- All that follows in C is `opaque`: no theorem says anything of it but of `textCut`, whose type does; the comments are what the others are trusted for (`tests/conformance/text_positions.py` compares it with lists of characters).
+-- What follows in C is `opaque`. What is believed of it stands in its type, in the words of `Ref.lean`, and in a theorem beside it; where there is none, only the comment says it.
+-- `LeanPythonTest/Texts.lean` compares it with the reference, `tests/conformance/text_positions.py` with lists of characters.
 -- characters begin at the bytes that are not 10xxxxxx; eight bytes are looked at together
 @[extern c inline "({ const uint8_t* p_ = (const uint8_t*)lean_string_cstr(#1); size_t i_ = #2, e_ = #3, l_ = 0; \
   for (; i_ + 8 <= e_; i_ += 8) { uint64_t x_; __builtin_memcpy(&x_, p_ + i_, 8); l_ += ((~x_ >> 7 | x_ >> 6) & 0x0101010101010101ull) * 0x0101010101010101ull >> 56; } \
   for (; i_ < e_; i_++) l_ += (p_[i_] & 0xC0) != 0x80; l_; })"]
-private opaque charsPrim (s : @& String) (lo hi : USize) : USize
+private opaque charsPrim (s : @& String) (lo hi : USize) :
+    { r : USize // ∀ i j, Ref.Fits s → Ref.IsOffset s i lo → Ref.IsOffset s j hi → i ≤ j → r.toNat = j - i } :=
+  ⟨Ref.count s lo hi, fun _ _ f a b _ => Ref.count_ok f a b⟩
 /-- Number of characters between two offsets. -/
-@[noinline] def charsIn (s : @& String) (lo hi : USize) : USize := charsPrim s lo hi
+@[noinline] def charsIn (s : @& String) (lo hi : USize) : USize := (charsPrim s lo hi).1
+theorem charsIn_eq {s : String} {lo hi : USize} {i j : Nat} (f : Ref.Fits s) (a : Ref.IsOffset s i lo) (b : Ref.IsOffset s j hi) (le : i ≤ j) :
+    (charsIn s lo hi).toNat = j - i := (charsPrim s lo hi).2 i j f a b le
 @[extern c inline "({ const uint8_t* p_ = (const uint8_t*)lean_string_cstr(#1); size_t z_ = lean_string_size(#1) - 1, i_ = #2, k_ = #3; \
   for (; i_ + 8 <= z_; i_ += 8) { uint64_t x_; __builtin_memcpy(&x_, p_ + i_, 8); size_t c_ = ((~x_ >> 7 | x_ >> 6) & 0x0101010101010101ull) * 0x0101010101010101ull >> 56; if (c_ > k_) break; k_ -= c_; } \
   for (; i_ < z_; i_++) if ((p_[i_] & 0xC0) != 0x80) { if (!k_) break; k_--; } i_; })"]
-private opaque forthPrim (s : @& String) (i n : USize) : USize
+private opaque forthPrim (s : @& String) (i n : USize) :
+    { r : USize // ∀ k, Ref.Fits s → Ref.IsOffset s k i → Ref.IsOffset s (min (k + n.toNat) s.length) r } :=
+  ⟨Ref.forth s i n, fun _ f a => Ref.forth_ok f n a⟩
 /-- Offset of the character that is `n` further than the one at the offset `i`, or the end. -/
-@[noinline] def charsForth (s : @& String) (i n : USize) : USize := forthPrim s i n
+@[noinline] def charsForth (s : @& String) (i n : USize) : USize := (forthPrim s i n).1
+theorem charsForth_eq {s : String} {i n : USize} {k : Nat} (f : Ref.Fits s) (a : Ref.IsOffset s k i) :
+    Ref.IsOffset s (min (k + n.toNat) s.length) (charsForth s i n) := (forthPrim s i n).2 k f a
 @[extern c inline "({ const uint8_t* p_ = (const uint8_t*)lean_string_cstr(#1); size_t i_ = #2, k_ = #3; \
   for (; i_ >= 8; i_ -= 8) { uint64_t x_; __builtin_memcpy(&x_, p_ + i_ - 8, 8); size_t c_ = ((~x_ >> 7 | x_ >> 6) & 0x0101010101010101ull) * 0x0101010101010101ull >> 56; if (c_ >= k_) break; k_ -= c_; } \
   while (k_ && i_) { i_--; if ((p_[i_] & 0xC0) != 0x80) k_--; } i_; })"]
-private opaque charsBackPrim (s : @& String) (i n : USize) : USize
+private opaque charsBackPrim (s : @& String) (i n : USize) :
+    { r : USize // ∀ k, Ref.Fits s → Ref.IsOffset s k i → Ref.IsOffset s (k - n.toNat) r } :=
+  ⟨Ref.back s i n, fun _ f a => Ref.back_ok f n a⟩
 /-- Offset of the character that is `n` before the offset `i`, or the start. -/
-@[noinline] def charsBack (s : @& String) (i n : USize) : USize := charsBackPrim s i n
+@[noinline] def charsBack (s : @& String) (i n : USize) : USize := (charsBackPrim s i n).1
+theorem charsBack_eq {s : String} {i n : USize} {k : Nat} (f : Ref.Fits s) (a : Ref.IsOffset s k i) :
+    Ref.IsOffset s (k - n.toNat) (charsBack s i n) := (charsBackPrim s i n).2 k f a
 -- the offsets of the characters 0, 32, 64…, each in 8 bytes
 @[extern c inline "({ const uint8_t* p_ = (const uint8_t*)lean_string_cstr(#1); size_t z_ = lean_string_size(#1) - 1, n_ = (lean_to_string(#1)->m_length + 31) / 32, c_ = 0; lean_object* r_ = lean_alloc_sarray(1, n_ * 8, n_ * 8); \
   uint64_t* o_ = (uint64_t*)lean_sarray_cptr(r_); size_t k_ = 0; for (size_t i_ = 0; i_ < z_ && k_ < n_; i_++) if ((p_[i_] & 0xC0) != 0x80) { if (!(c_ & 31)) o_[k_++] = i_; c_++; } while (k_ < n_) o_[k_++] = z_; r_; })"]
 private opaque placesPrim (s : @& String) : ByteArray
 /-- Offsets of every 32nd character of a text. -/
 @[noinline] def charPlaces (s : @& String) : ByteArray := placesPrim s
-@[extern c inline "(size_t)((const uint64_t*)lean_sarray_cptr(#1))[#2 >> 5]"]
-private opaque placePrim (t : @& ByteArray) (i : USize) : USize
+@[extern c inline "(size_t)((const uint64_t*)lean_sarray_cptr(#2))[#3 >> 5]"]
+private opaque placePrim (s : @& String) (t : @& ByteArray) (i : USize) :
+    { r : USize // Ref.Fits s → t = charPlaces s → i.toNat < s.length → Ref.IsOffset s (i.toNat - (i &&& 31).toNat) r } :=
+  ⟨(Ref.offs s.toList (i.toNat - (i &&& 31).toNat)).toUSize, fun f _ h => Ref.isOffset f (by rw [String.length_toList]; omega)⟩
 /-- Offset of the character `i`, which must be one of the text's, with its `charPlaces`. -/
-@[noinline] def placeIn (s : @& String) (t : @& ByteArray) (i : USize) : USize := charsForth s (placePrim t i) (i &&& 31)
+@[noinline] def placeIn (s : @& String) (t : @& ByteArray) (i : USize) : USize := charsForth s (placePrim s t i).1 (i &&& 31)
+theorem placeIn_eq {s : String} {i : USize} (f : Ref.Fits s) (h : i.toNat < s.length) : Ref.IsOffset s i.toNat (placeIn s (charPlaces s) i) := by
+  have a := charsForth_eq (n := i &&& 31) f ((placePrim s (charPlaces s) i).2 f rfl h)
+  have le : (i &&& 31).toNat ≤ i.toNat := by rw [USize.toNat_and]; exact Nat.and_le_left
+  rwa [Nat.sub_add_cancel le, Nat.min_eq_left (Nat.le_of_lt h)] at a
 
 @[extern c inline "lean_mk_string_unchecked(lean_string_cstr(#1) + #2, #3 - #2, #4)"]
 private opaque cutPrim (s : @& String) (lo hi n : USize) :
@@ -213,18 +232,32 @@ def charSlice (s : String) (i n : Nat) : String :=
   let b := charsForth s a n.toUSize
   textCut s a b (charsIn s a b)
 @[extern c inline "(uint8_t)(#3 <= #4 && lean_string_size(#2) - 1 <= #4 - #3 && __builtin_memcmp(lean_string_cstr(#1) + #3, lean_string_cstr(#2), lean_string_size(#2) - 1) == 0)"]
-private opaque beginsPrim (s p : @& String) (lo hi : USize) : Bool
+private opaque beginsPrim (s p : @& String) (lo hi : USize) :
+    { r : Bool // (hi < lo → r = false) ∧ ∀ i j, Ref.IsOffset s i lo → Ref.IsOffset s j hi → r = Ref.begins s p i j } :=
+  ⟨Ref.beginsAt s p lo hi, fun h => by simp [Ref.beginsAt, USize.not_le.mpr h], fun _ _ a b => Ref.beginsAt_ok a b⟩
 /-- Does `p` stand at the offset `lo` of `s`, and end at `hi` or before? No if `lo > hi`. -/
-@[noinline] def textBegins (s p : @& String) (lo hi : USize) : Bool := beginsPrim s p lo hi
+@[noinline] def textBegins (s p : @& String) (lo hi : USize) : Bool := (beginsPrim s p lo hi).1
+theorem textBegins_eq {s p : String} {lo hi : USize} {i j : Nat} (a : Ref.IsOffset s i lo) (b : Ref.IsOffset s j hi) :
+    textBegins s p lo hi = Ref.begins s p i j := (beginsPrim s p lo hi).2.2 i j a b
+theorem textBegins_none (s p : String) {lo hi : USize} (h : hi < lo) : textBegins s p lo hi = false := (beginsPrim s p lo hi).2.1 h
 @[extern c inline "(uint8_t)(#3 <= #4 && lean_string_size(#2) - 1 <= #4 - #3 && __builtin_memcmp(lean_string_cstr(#1) + #4 - (lean_string_size(#2) - 1), lean_string_cstr(#2), lean_string_size(#2) - 1) == 0)"]
-private opaque endsPrim (s p : @& String) (lo hi : USize) : Bool
+private opaque endsPrim (s p : @& String) (lo hi : USize) :
+    { r : Bool // (hi < lo → r = false) ∧ ∀ i j, Ref.IsOffset s i lo → Ref.IsOffset s j hi → r = Ref.ends s p i j } :=
+  ⟨Ref.endsAt s p lo hi, fun h => by simp [Ref.endsAt, USize.not_le.mpr h], fun _ _ a b => Ref.endsAt_ok a b⟩
 /-- Does `p` end at the offset `hi` of `s`, and begin at `lo` or after? No if `lo > hi`. -/
-@[noinline] def textEnds (s p : @& String) (lo hi : USize) : Bool := endsPrim s p lo hi
+@[noinline] def textEnds (s p : @& String) (lo hi : USize) : Bool := (endsPrim s p lo hi).1
+theorem textEnds_eq {s p : String} {lo hi : USize} {i j : Nat} (a : Ref.IsOffset s i lo) (b : Ref.IsOffset s j hi) :
+    textEnds s p lo hi = Ref.ends s p i j := (endsPrim s p lo hi).2.2 i j a b
+theorem textEnds_none (s p : String) {lo hi : USize} (h : hi < lo) : textEnds s p lo hi = false := (endsPrim s p lo hi).2.1 h
 @[extern c inline "({ const char* s_ = lean_string_cstr(#1); const char* p_ = lean_string_cstr(#2); size_t m_ = lean_string_size(#2) - 1, r_ = (size_t)-1; if (m_ <= #4 - #3) \
   for (size_t i_ = #4 - m_ + 1; i_ > #3; i_--) if ((!m_ || s_[i_ - 1] == p_[0]) && __builtin_memcmp(s_ + i_ - 1, p_, m_) == 0) { r_ = i_ - 1; break; } r_; })"]
-private opaque textLastPrim (s p : @& String) (lo hi : USize) : USize
+private opaque textLastPrim (s p : @& String) (lo hi : USize) :
+    { r : USize // ∀ i j, Ref.Fits s → Ref.IsOffset s i lo → Ref.IsOffset s j hi → i ≤ j → Ref.Found s (Ref.rfind s p i j) r } :=
+  ⟨Ref.rfindAt s p lo hi, fun _ _ f a b _ => Ref.rfindAt_ok f a b⟩
 /-- Offset of the last place of `p` between two offsets of `s`, by trying each; -1 when there is none. -/
-@[noinline] def textLast (s p : @& String) (lo hi : USize) : USize := textLastPrim s p lo hi
+@[noinline] def textLast (s p : @& String) (lo hi : USize) : USize := (textLastPrim s p lo hi).1
+theorem textLast_eq {s p : String} {lo hi : USize} {i j : Nat} (f : Ref.Fits s) (a : Ref.IsOffset s i lo) (b : Ref.IsOffset s j hi) (le : i ≤ j) :
+    Ref.Found s (Ref.rfind s p i j) (textLast s p lo hi) := (textLastPrim s p lo hi).2 i j f a b le
 -- writes: a text that nothing else has, which `Cell.modify` puts back
 @[extern c inline "({ lean_object* a_ = #1; size_t i_ = #2, j_ = #3; lean_object* x_ = (lean_object*)#4; size_t m_ = lean_string_size(x_) - 1, n_ = lean_string_size(a_), t_ = n_ - (j_ - i_) + m_, l_ = #5; const char* p_ = lean_string_cstr(a_); \
   if (!lean_is_exclusive(a_) || lean_string_capacity(a_) < t_) { size_t c_ = t_ > n_ ? t_ + t_ / 4 + 16 : t_; lean_object* r_ = lean_alloc_object(sizeof(lean_string_object) + c_); lean_set_st_header(r_, LeanString, 0); \
