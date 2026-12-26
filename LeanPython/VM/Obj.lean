@@ -128,6 +128,11 @@ def newAttrsOf (c : U) : BaseIO U := do
   Gc.tick 0
   let t := (← rdCls c).keys
   mkU (if t.ks.isEmpty then t else t.like t.ks.size)
+/-- `newAttrsOf` with the room of the `__slots__`, `n` of them, none of which has a value yet: `slotPut` takes it from there. -/
+@[noinline] def newSlotsOf (c : U) (n : Nat) : BaseIO U := do
+  Gc.tick 0
+  let t := (← rdCls c).keys
+  mkU { (if t.ks.isEmpty then t else t.like t.ks.size) with slots := padArr (Array.mkEmpty n) n }
 /-- An instance of the class `c` got its attributes: the next ones begin with their names. -/
 def knownAttrs (c d : U) : BaseIO Unit := do discard <| learn c d
 /-- Instance of a built-in class around a payload. -/
@@ -2788,8 +2793,9 @@ initialize tellHook : Cell (String → Array Value → M Unit) ← mkCell fun _ 
 /-- New instance of `c` with an empty dict, tracked if the class has a finalizer. -/
 def newObj (c prim : Value) : M Value := do
   let .cls r := c | mkObj c prim
-  let attrs ← newAttrsOf r
-  if (← rdCls r).hasDel then
+  let cd ← rdCls r
+  let attrs ← if cd.nslots > 0 && !cd.builtin && (prim matches .unbound) then newSlotsOf r cd.nslots else newAttrsOf r
+  if cd.hasDel then
     if let some v ← (← nativeNew.get) c prim then return v
     if !(← rdCls r).builtin then anyDel.set true
     -- the owner refers to the attributes, so they outlive the instance
