@@ -82,12 +82,12 @@ initialize
   -- `LEANPYTHON_LIB` takes the library from directories (separated by `:`) instead, to work on it without rebuilding
   if ((← IO.getEnv "LEANPYTHON_LIB").getD "").isEmpty then
     let mods := PythonLib.sources ++ PythonLib.cpythonSources
-    let pkgs := mods.foldl (fun (s : Std.HashSet String) (n, _) => match (n.splitOn ".").dropLast with
-      | [] => s
-      | l => s.insert (".".intercalate l)) {}
+    let pkgs := mods.foldl (fun (s : Std.HashSet String) (n, _) => match beforeLast n 46 with
+      | none => s
+      | some p => s.insert p) {}
     libPackages.set pkgs
     let ours (top : String) : Bool := top.startsWith "_" && top != "_sqlite3"
-    replacements.set <| PythonLib.sources.foldl (fun s (n, _) => let top := (n.splitOn ".").headD ""; if ours top then s else s.insert top) {}
+    replacements.set <| PythonLib.sources.foldl (fun s (n, _) => let top := (pieces n 46).headD ""; if ours top then s else s.insert top) {}
     -- the first source found for a module wins
     embedded.modify fun m => mods.foldl (fun m (n, s) => m.insertIfNew n s) m
     Vfs.lister.set do

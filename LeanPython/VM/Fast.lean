@@ -1,5 +1,6 @@
 -- Searches in text that are done byte by byte in C, for the paths that go through whole files
 import LeanPython.VM.Ref
+import LeanPython.VM.Pieces
 set_option autoImplicit false
 
 namespace LeanPython.VM
