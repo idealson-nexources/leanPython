@@ -1950,6 +1950,9 @@ is `asked` for, or told to `gc.callbacks`; the number of cells otherwise, which 
 partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
   if (← collecting.get) || (← hosted.get) then return 0
   collecting.set true
+  -- what the collection itself lacks is not for the program to hear: its next statement would raise `MemoryError`, often the first one of the `except` that
+  -- handles another
+  let short := (← keepAside 10) != 0
   -- what is allocated on the way, small things, may not fail
   Gc.lacking.set ((← keepAside 6) != 0)
   (← gcTell.get) true gen 0 0
@@ -1994,6 +1997,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     leastRoom.set (← if n == 0 || now ≤ 262144 && !limited then pure now else if 4 * now ≤ 5 * was then pure (min was now) else do Gc.giveBack; Gc.memory false, 1)
     lookCost.modify fun (cost, _) => (cost, ended)
     (← gcTell.get) false gen n left
+    if !short then discard <| keepAside 2
     collecting.set false
     return n + left
   if ← Gc.lacking.get then return ← done 0
