@@ -96,10 +96,14 @@ where
   if o == falseC || o == noneC then return 0
   if let some n ← quickSize o then return if n != 0 then 1 else 0
   if o != 0 then if (← tyOf o) == (← intTy) then return if (← peek (o + Off.long.lv_tag)) ≥ 8 then 1 else 0
+  let r ← directTrue o
+  if r != noWay then return if r == 2 then 1 else r
   bool0 do truthy (← fromC o)
 @[export PyObject_Not] def objectNot (o : USize) : BaseIO USize := do
   if o == trueC then return 0
   if o == falseC || o == noneC then return 1
+  let r ← directTrue o
+  if r != noWay then return if r == 2 then 0 else if r == 0 then 1 else r
   bool0 do return !(← truthy (← fromC o))
 @[export PyCallable_Check] def callableCheck (o : USize) : BaseIO USize := do if o == 0 then return 0 else test do isCallable (← fromC o)
 @[export PyObject_Dir] def objectDir (o : USize) : BaseIO USize := obj do if o == 0 then bltn "dir" #[] else bltn "dir" #[← fromC o]
@@ -124,7 +128,10 @@ def cmpOf (op : UInt32) : M CmpOp := match op with
     else truthy (← richcmp (← cmpOf op) x y)
 
 def isAttrErr (e : Value) : BaseIO Bool := isExc e "AttributeError"
-@[export PyObject_GetAttr] def getAttrC (o n : USize) : BaseIO USize := obj do getattr (← fromC o) (← attrName n)
+@[export PyObject_GetAttr] def getAttrC (o n : USize) : BaseIO USize := do
+  let r ← directGet o n
+  if r != noWay then return r
+  obj do getattr (← fromC o) (← attrName n)
 @[export PyObject_GetAttrString] def getAttrS (o n : USize) : BaseIO USize := do
   let r ← directAttr o n
   if r != noWay then return r
@@ -137,6 +144,14 @@ def setAttrV (o v : USize) (n : Nm) : M Unit := do if v == 0 then delattr (← f
 /-- 1 with the attribute, 0 and no exception if there is none, -1 for another exception. -/
 @[export PyLean_PyObject_LookupAttr] def lookupAttr (o n res : USize) : BaseIO USize := api (0 - 1) do
   poke res 0
+  match ← classHas o (← attrName n) with
+  | .unbound | .dummy => pure ()
+  | v =>
+    let r ← boundTo o v
+    if r != noWay then
+      if r == 0 then if let some e ← getErr then if ← isAttrErr e then return 0 else throw e
+      poke res r
+      return 1
   match ← tryAttr (← fromC o) (← attrName n) with
   | some v => poke res (← toC v); return 1
   | none => return 0
@@ -343,12 +358,15 @@ def span (i j : USize) : Value := .slice (sz i) (sz j) .none
   if v matches .tuple _ | .list _ then return v
   let it ← try getIter v catch e => if ← isExc e "TypeError" then typeError (← cstr msg) else throw e
   mkList (← toArr it)
-@[export PySequence_Contains] def sContains (o x : USize) : BaseIO USize := bool0 do
-  let v ← fromC o
-  -- nothing is compared
-  if x == 0 then if (match v.prim with | .tuple a => a.isEmpty | .list _ => true | _ => false) then if (← pyLen v) == 0 then return false
-  contains v (← fromC x)
-@[export PySequence_In] def sIn (o x : USize) : BaseIO USize := bool0 do contains (← fromC o) (← fromC x)
+@[export PySequence_Contains] def sContains (o x : USize) : BaseIO USize := do
+  let r ← directHas o x
+  if r != notHere then return r
+  bool0 do
+    let v ← fromC o
+    -- nothing is compared
+    if x == 0 then if (match v.prim with | .tuple a => a.isEmpty | .list _ => true | _ => false) then if (← pyLen v) == 0 then return false
+    contains v (← fromC x)
+@[export PySequence_In] def sIn (o x : USize) : BaseIO USize := sContains o x
 @[export PySequence_Count] def sCount (o x : USize) : BaseIO USize := size0 do
   let x ← fromC x
   let it ← getIter (← fromC o)

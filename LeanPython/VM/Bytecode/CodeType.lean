@@ -23,19 +23,20 @@ initialize lastModules : Cell (List (Origin × String × Module)) ← mkCell []
 
 def moduleCodes (o : Origin) (file : String) : M Module := do
   let same (q : Origin) := q.mode == o.mode && q.optimize == o.optimize && q.topAwait == o.topAwait && q.annotations == o.annotations &&
-    q.barry == o.barry && q.src == o.src
+    q.barry == o.barry && q.source.same o.source
   if o.tree.isNone then
     if let some (_, _, cs) := (← lastModules.get).find? fun (q, f, _) => f == file && same q then return cs
   let mode := match o.mode with | 1 => SrcMode.eval | 2 => .single | _ => .exec
   let (tree, given) ← match o.tree with
     | some t => match ← (← unpackTree.get) (← t) mode with | some t => pure t | none => valueError "bad syntax tree"
     | none =>
+      let text := o.src
       let known := match ← lastTree.get with
-        | some (src, barry, ss) => if mode == .exec && barry == o.barry && src == o.src then some ss else none
+        | some (src, barry, ss) => if mode == .exec && barry == o.barry && src == text then some ss else none
         | none => none
       match known with
       | some ss => lastTree.set none; pure (.inl ss, #[])
-      | none => pure (← parseSrc o.src file mode (barry := o.barry), #[])
+      | none => pure (← parseSrc text file mode (barry := o.barry), #[])
   match ← (Gen.program tree { optimize := o.optimize, interactive := o.mode == 2, topAwait := o.topAwait, annotations := o.annotations }).toBaseIO with
   | .error e => raise "SystemError" e
   | .ok cs =>
@@ -254,7 +255,7 @@ def codedInfo (i : CodeInfo) (r : Raw) : CodeInfo :=
 /-- The code object described by `i` and `r`, running what `like`, or another code object with that bytecode, runs. -/
 def build (i : CodeInfo) (r : Raw) (like : Option Value) : M Value := do
   if r.names.contains "_co_code_adaptive" || r.consts.any (fun | .tuple ks => ks.any (· matches .str "adaptive") | _ => false) then
-    if !Compile.ofLibrary i.file then Compile.observing.modify (max 2)
+    if !(← Compile.ofLibrary i.file) then Compile.observing.modify (max 2)
   let r := if ← noRanges then { r with lines := bareLines r.lines } else r
   let nargs := i.npos + i.nkw + (if i.hasVar then 1 else 0) + (if i.hasKw then 1 else 0)
   let vars := r.locals.filter (·.2 &&& 32 != 0)
@@ -312,7 +313,7 @@ def sourceCodes (file : String) : M (Array VM.Code) := do
       let box ← mkCell #[]
       let o : Compile.Options := { file, optimize := opt }
       let tree ← parseSrc src file .exec
-      match ← (Compile.program tree { o with origin := some (originOf src .exec o), codes := some box }).toBaseIO with
+      match ← (Compile.program tree { o with origin := some (← originOf src .exec o), codes := some box }).toBaseIO with
       | .ok _ => box.get
       | .error _ => pure #[]
     catch _ => pure #[]

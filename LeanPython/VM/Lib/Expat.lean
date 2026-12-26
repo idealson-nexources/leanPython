@@ -456,7 +456,7 @@ partial def textH (c : C) (b : ByteArray) (s e : Nat) (whole : Bool := false) : 
     -- the handler may have changed everything
     if ← has c hText then
       if n > (← c.get).bufSize then discard <| callH c hText #[.str (str b s e)]
-      else c.modify fun p => { p with acc := b.copySlice s p.acc p.acc.size n }
+      else c.modify fun p => { p with acc := b.copySlice s p.acc p.acc.size n (exact := false) }
   return true
 def textOr (c : C) (d : ByteArray) (b : ByteArray) (s e : Nat) : M Unit := do
   if !(← textH c d 0 d.size) then dfltText c b s e
@@ -518,7 +518,7 @@ partial def attValue (c : C) (b : ByteArray) (main : Bool) (s e : Nat) (cdata pr
     | .charRef => match charRefNum x.b p n with
       | none => setEv c main p; fail (code "BAD_CHAR_REF")
       | some k => if !cdata && k == 32 && lastSp then go out x n main ent rest else go (out ++ (String.singleton (chrN k)).toUTF8) x n main ent rest
-    | .dataChars => go (x.b.copySlice p out out.size (n - p)) x n main ent rest
+    | .dataChars => go (x.b.copySlice p out out.size (n - p) (exact := false)) x n main ent rest
     | .trailingCr | .valueS | .dataNewline => if !cdata && lastSp then go out x n main ent rest else go (out.push 32) x n main ent rest
     | .entityRef =>
       let name := str x.b (p + 1) (n - 1)
@@ -563,7 +563,7 @@ partial def entValue (c : C) (b : ByteArray) (main : Bool) (s e : Nat) (kind : N
       | [] => return
       | (x, p, main, ent) :: rest => go x p main ent rest
     | .invalid => setEv c main n; fail eInvalid
-    | .entityRef | .dataChars => add (fun o => x.b.copySlice p o o.size (n - p)); go x n main ent rest
+    | .entityRef | .dataChars => add (fun o => x.b.copySlice p o o.size (n - p) (exact := false)); go x n main ent rest
     | .trailingCr | .dataNewline => add (·.push 10); go x n main ent rest
     | .charRef => match charRefNum x.b p n with
       | none => setEv c main p; fail (code "BAD_CHAR_REF")

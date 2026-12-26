@@ -33,16 +33,10 @@ def shakeLen (v : Value) : M Nat := do
   if n ≥ 2 ^ 29 then valueError "length is too large"
   return n.toNat
 
-/-- Methods shared by every hash class. -/
-def common (t : Value) (name : St → String) : BaseIO Unit := do
-  let st (v : Value) : M (Cell St) := payload St v
+/-- `digest` and `hexdigest`: `length` belongs to the classes of shake. -/
+def digests (t : Value) : BaseIO Unit := do
+  let sig (v : Value) : M St := do (← payload St v).get
   let shake (s : St) : Bool := s.alg.startsWith "shake"
-  regS t "update" "obj, /" fun v a => do
-    let b ← input a[0]!
-    (← st v).modify fun s => { s with ctx := s.ctx.update b }
-    return .none
-  regS t "copy" "" fun v _ => do mkInst (typeOf v) (← (← st v).get)
-  let sig (v : Value) : M St := do (← st v).get
   reg t "digest" fun a kw => do
     let s ← sig a[0]!
     if shake s then return .bytes (s.digest (← shakeLen (← bindSig "digest" "digest" (parseSig "length") (a.extract 1 a.size) kw)[0]!))
@@ -53,6 +47,17 @@ def common (t : Value) (name : St → String) : BaseIO Unit := do
     if shake s then return .str (hexStr (s.digest (← shakeLen (← bindSig "hexdigest" "hexdigest" (parseSig "length") (a.extract 1 a.size) kw)[0]!)))
     if a.size > 1 || !kw.isEmpty then typeError s!"{← clsName t}.hexdigest() takes no arguments ({a.size - 1} given)"
     return .str (hexStr s.digest)
+
+/-- Methods shared by every hash class. -/
+def common (t : Value) (name : St → String) : BaseIO Unit := do
+  let st (v : Value) : M (Cell St) := payload St v
+  regS t "update" "obj, /" fun v a => do
+    let b ← input a[0]!
+    (← st v).modify fun s => { s with ctx := s.ctx.update b }
+    return .none
+  regS t "copy" "" fun v _ => do mkInst (typeOf v) (← (← st v).get)
+  let sig (v : Value) : M St := do (← st v).get
+  digests t
   let size (s : St) : Nat × Nat := match algs.lookup s.alg with
     | some p => p
     | none => (s.ctx.size, s.ctx.block)
@@ -277,6 +282,7 @@ def sslName (a : String) : String := if a == "blake2b" then "blake2b" else a
 initialize do
   common hashT fun s => sslName s.alg
   hidden hashT "_hashlib.HASH"
+  digests xofT
   hidden xofT "_hashlib.HASHXOF"
   hidden hmacT "_hashlib.HMAC"
   reg hashT "__repr__" fun a _ => do

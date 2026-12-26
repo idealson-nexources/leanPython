@@ -1,0 +1,65 @@
+6f32f0cadee421ef3d7a4d55e492a91a465649b2 2026-12-25 22:53:36 +0000 Journal: four lots joined
+34fd40226701e7666952dee509c0dfa065f51f521099c776e07af9037415562f
+Python 3.12.16 (tags/v3.12.16:2c2462a, Dec 24 2026, 20:00:14) [GCC 13.3.0]
+Ubuntu 24.04.5 LTS, 6.18.44-fc-v5705, 4 processors, 15Gi, Intel(R) Xeon(R) Processor @ 2.10GHz
+
+Compared with measure-e30da26 (tests/final/two.py):
+test_ast.test_ast 4 s, 4 s
+   1 [165, 2, 2, 0] -> 1 [165, 0, 2, 0]
+   only in the first  test.test_ast.test_ast.AST_Tests.test_issue31592: AssertionError: TypeError not raised by parse
+   only in the first  test.test_ast.test_ast.ConstantTests.test_singletons: AssertionError: frozenset() is not frozenset()
+test_call 1 s, 1 s
+   1 [181, 0, 3, 0] -> 0 [181, 0, 0, 0]
+   only in the first  test.test_call.TestPEP590.test_setvectorcall: lacks PyFunction_SetVectorcall
+   only in the first  test.test_call.TestPEP590.test_setvectorcall_load_attr_specialization_deopt: lacks PyFunction_SetVectorcall
+   only in the first  test.test_call.TestPEP590.test_setvectorcall_load_attr_specialization_skip: lacks PyFunction_SetVectorcall
+test_capi.test_misc 40 s, 43 s
+   1 [167, 3, 6, 2] -> 1 [167, 2, 0, 2]
+   only in the first  test.test_capi.test_misc.Test_Pep523API.test_inlined_binary_subscr: AttributeError: module '_testinternalcapi' has no attribute 'set_eval_frame_default'
+   only in the first  test.test_capi.test_misc.Test_Pep523API.test_inlined_call: AttributeError: module '_testinternalcapi' has no attribute 'set_eval_frame_default'
+   only in the first  test.test_capi.test_misc.Test_Pep523API.test_inlined_call_function_ex: AttributeError: module '_testinternalcapi' has no attribute 'set_eval_frame_default'
+   only in the first  test.test_capi.test_misc.Test_Pep523API.test_inlined_for_iter: AttributeError: module '_testinternalcapi' has no attribute 'set_eval_frame_default'
+   only in the first  test.test_capi.test_misc.Test_Pep523API.test_inlined_load_attr: AttributeError: module '_testinternalcapi' has no attribute 'set_eval_frame_default'
+   only in the first  test.test_capi.test_misc.Test_Pep523API.test_inlined_send: AttributeError: module '_testinternalcapi' has no attribute 'set_eval_frame_default'
+   only in the first  test.test_capi.test_misc.CAPITest.test_c_subclass_of_heap_ctype_with_tpdealloc_decrefs_once: AssertionError: 17 != 16
+test_embed 5 s, 4 s
+   1 [71, 10, 0, 4] -> 1 [71, 3, 0, 4]
+   only in the first  test.test_embed.EmbeddingTests.test_specialized_static_code_gets_unspecialized_at_Py_FINALIZE: AssertionError: 1 != 0 : bad returncode 1, stderr is '--- Loop #1 ---\nTraceback (most recent call last):\n  File "<string>", line 26, in <module>\nAssertionError: no specialized instructions found\n'
+   only in the first  test.test_embed.InitConfigTests.test_init_is_python_build_with_home: AssertionError: {'_co[129 chars] 0, 'faulthandler': 0, 'tracemalloc': 0, 'perf[1876 chars]4300} != {'_co[129 chars] 0, 'int_max_str_digits': 4300, 'faulthandler'[2260 chars]': 0}
+   only in the first  test.test_embed.InitConfigTests.test_init_isolated_config: AssertionError: -6 != 0 : bad returncode -6, stderr is "_testembed: /home/user/leanPython/.lake/final/cpython/Programs/_testembed.c:1046: check_preinit_isolated_config: Assertion `rt_preconfig->isolat
+   only in the first  test.test_embed.InitConfigTests.test_init_pybuilddir: AssertionError: {'_co[129 chars] 0, 'faulthandler': 0, 'tracemalloc': 0, 'perf[1868 chars]4300} != {'_co[129 chars] 0, 'int_max_str_digits': 4300, 'faulthandler'[1774 chars]': 0}
+   only in the first  test.test_embed.InitConfigTests.test_init_pyvenv_cfg: AssertionError: {'_co[129 chars] 0, 'faulthandler': 0, 'tracemalloc': 0, 'perf[1553 chars]4300} != {'_co[129 chars] 0, 'int_max_str_digits': 4300, 'faulthandler'[1719 chars]': 0}
+   only in the first  test.test_embed.InitConfigTests.test_init_setpythonhome: AssertionError: {'_co[129 chars] 0, 'faulthandler': 0, 'tracemalloc': 0, 'perf[2020 chars]4300} != {'_co[129 chars] 0, 'int_max_str_digits': 4300, 'faulthandler'[2136 chars]': 0}
+   only in the first  test.test_embed.InitConfigTests.test_preinit_isolated_config: AssertionError: -6 != 0 : bad returncode -6, stderr is "_testembed: /home/user/leanPython/.lake/final/cpython/Programs/_testembed.c:1035: check_preinit_isolated_config: Assertion `rt_preconfig->isolat
+test_finalization 0 s, 0 s
+   1 [18, 2, 0, 0] -> 0 [18, 0, 0, 0]
+   only in the first  test.test_finalization.LegacyFinalizationTest.test_legacy_resurrect: AssertionError: <test.test_finalization.LegacyResurrector object at 0x442be086120> is not None
+   only in the first  test.test_finalization.SimpleFinalizationTest.test_non_gc_resurrect: AssertionError: Lists differ: [4684642908448] != [4684642908448, 4684642908448]
+test_peg_generator.test_c_parser 17 s, 16 s
+   1 [25, 22, 0, 0] -> 0 [25, 0, 0, 0]
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_advanced_left_recursive: ImportError: /tmp/tmphnm8jotf/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_c_parser: ImportError: /tmp/tmpnykxzmv6/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_cut: ImportError: /tmp/tmpjccdgm8v/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_error_in_rules: ImportError: /tmp/tmpgh5vgj_a/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_forced: ImportError: /tmp/tmp5f7jpndt/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_forced_with_group: ImportError: /tmp/tmpgv3g93se/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_gather: ImportError: /tmp/tmpkhkbyq6q/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_gather_action_ast: ImportError: /tmp/tmpsprjgx9x/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_if_stmt_action: ImportError: /tmp/tmpbroxm47g/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_left_recursion: ImportError: /tmp/tmpb_p5x2me/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_lookahead: ImportError: /tmp/tmp91n_jvib/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_mutually_left_recursive: ImportError: /tmp/tmplcmidy__/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_nasty_mutually_left_recursive: ImportError: /tmp/tmph23tqu7g/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_negative_lookahead: ImportError: /tmp/tmprpuf9r8v/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_pass_stmt_action: ImportError: /tmp/tmp6_ythjq1/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_return_stmt_noexpr_action: ImportError: /tmp/tmp85w0a47d/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_same_name_different_types: ImportError: /tmp/tmpq6uw4l0g/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_soft_keywords_lookahead: ImportError: /tmp/tmpl9j0n2ul/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_soft_keywords_parse: ImportError: /tmp/tmpq9gbcbrg/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_syntax_error_for_string: ImportError: /tmp/tmpgy8gegmo/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_ternary_operator: ImportError: /tmp/tmpdlu5a6nb/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+   only in the first  test.test_peg_generator.test_c_parser.TestCParser.test_with_stmt_with_paren: ImportError: /tmp/tmpi5lpdsro/parse.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyUnicode_ScanIdentifier
+test_warnings 1 s, 1 s
+   1 [147, 1, 0, 0] -> 0 [147, 0, 0, 0]
+   only in the first  test.test_warnings.PyWarningsDisplayTests.test_tracemalloc: AssertionError: '/tmp[28 chars]tmpæ:7: ResourceWarning: unclosed file <...>\n[80 chars]back' != '/tmp[28 chars]tmpæ:5: ResourceWarning: unclosed file <...>\n[82 chars]back'
+669 parts in both, 662 the same; seconds: 2095 and 2073

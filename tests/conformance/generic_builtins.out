@@ -1,0 +1,32 @@
+generator TypeError: type 'generator' is not subscriptable
+False False
+async_generator async_generator[int] True
+True True
+coroutine TypeError: type 'coroutine' is not subscriptable
+False False
+function TypeError: type 'function' is not subscriptable
+False False
+function TypeError: type 'function' is not subscriptable
+False False
+list_reverseiterator TypeError: type 'list_reverseiterator' is not subscriptable
+False False
+enumerate enumerate[int] True
+True True
+list_iterator TypeError: type 'list_iterator' is not subscriptable
+False False
+map TypeError: type 'map' is not subscriptable
+False False
+slice TypeError: type 'slice' is not subscriptable
+False False
+range TypeError: type 'range' is not subscriptable
+False False
+zip TypeError: type 'zip' is not subscriptable
+False False
+super TypeError: type 'super' is not subscriptable
+False False
+property TypeError: type 'property' is not subscriptable
+False False
+dict_keys TypeError: type 'dict_keys' is not subscriptable
+False False
+memoryview TypeError: type 'memoryview' is not subscriptable
+False False

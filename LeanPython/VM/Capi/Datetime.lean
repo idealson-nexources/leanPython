@@ -62,8 +62,7 @@ def kindOf (v : Value) : BaseIO (Option Nat) := do
   return none
 
 initialize
-  let old ← moreFill.get
-  moreFill.set fun v pay p => do
+  moreFill.also 2 fun v pay p => do
     match pay with
     | .opq u =>
       match ← kindOf v with
@@ -79,18 +78,12 @@ initialize
           let f ← (u.ref SFmt).get
           poke (p + 16) f.size.toUSize
           poke (p + 24) f.len.toUSize
-        else old v pay p
-    | _ => old v pay p
-  let old ← moreFree.get
-  moreFree.set fun v p => do
-    match v.prim with
-    | .opq _ =>
-      match ← kindOf v with
-      | some 1 => decRef? (← peek (p + dataStart + 15))
-      | some 2 => decRef? (← peek (p + dataStart + 7))
-      | some _ => pure ()
-      | none => old v p
-    | _ => old v p
+    | _ => pure ()
+  moreFree.also 2 fun v p => do
+    match ← kindOf v with
+    | some 1 => decRef? (← peek (p + dataStart + 15))
+    | some 2 => decRef? (← peek (p + dataStart + 7))
+    | _ => pure ()
 
 initialize startHooks.modify (·.push do
   let t ← calloc 120

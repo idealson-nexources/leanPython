@@ -37,12 +37,12 @@ pendErr nothingGot boundSelf AsyncioMod.wakeup capture notes CtypesMod.pending
 Capi.taken Capi.toldOf Capi.asking Capi.lookSoon Capi.lateRefs Capi.kept Capi.trash Capi.waiting Capi.frameTexts Capi.dictCell
 
 a constant that never changes once made, or a cache of such
-Dict.ofClass Dec.ln10 Syn.uniFns Syn.Gram.cache lastChars lastTable lastSubj fmtCache lastTree JsonMod.lastText stdHandlerFns builtinsNew excFns callHook lruClass lruHook
+Dict.ofClass Dec.ln10 Syn.uniFns Syn.Gram.cache lastChars lastTable lastSubj fmtCache lastTree JsonMod.lastText stdHandlerFns builtinsNew excInit callHook lruClass lruHook
 DtMod.utcC DtMod.epochC capsules interpParts itimerErrorT defaultInt oddSeen natives nativeCond nativeExec pycHooks bufHooks
 Bytecode.lastModules Bytecode.knownCodes Bytecode.knownMax Bytecode.sources Bytecode.Spec.lastKeys Bytecode.Spec.keyTags lastFuncTag Mon.beginnings
 
 the files, the options and the libraries of the process
-Vfs.root Vfs.tree Tree.cacheDir Tree.writable embedded libPackages devLib frozenOff libRoot startDirs replacements optLevel config firstPlaces foundPlaces running ownLibrary executable
+Vfs.root Vfs.tree Tree.cacheDir Tree.writable embedded libPackages devLib packedSeen Compile.libDirs frozenOff libRoot startDirs replacements optLevel config firstPlaces foundPlaces running ownLibrary executable
 realExecutable warnDefaultEnc bytesWarn Ffi.finalizing Ffi.utf8Mode Ffi.localeEnc ioThread ioForks MmapMod.cryptAddr
 CtypesMod.loaded CursesMod.loaded CursesMod.panelLoaded DbmMod.loaded DbmMod.uuidLoaded HashMod.cryptoLoaded ReadlineMod.loaded SqliteMod.loaded SslMod.loaded TkinterMod.loaded
 
@@ -60,7 +60,7 @@ Capi.followed Capi.followedBy Capi.dictsBy
 
 the C API's own memory: blocks, pools, tables of functions, texts
 Capi.fmtB Capi.viewFrom Capi.strays Capi.backOn Collect.before Capi.lastGraph Capi.numAsleep Capi.sweptAt Capi.sleepLimit Capi.poolLevel Capi.pool Capi.poolSwept Capi.pools Capi.started Capi.crowd Capi.syncHead
-pinned Capi.startHooks Capi.stubs Capi.genericStubs Capi.iterStubs Capi.interned Capi.names Capi.attrErr Capi.typeCallStub Capi.readBound Capi.lastings Capi.texts Capi.defCount Capi.ctxP Capi.modulesP Capi.sysP Capi.lastTag Capi.fixedTag Capi.sizeNodes
+pinned Capi.startHooks Capi.stubs Capi.genericStubs Capi.iterStubs Capi.hasStub Capi.interned Capi.names Capi.attrErr Capi.typeCallStub Capi.readBound Capi.lastings Capi.texts Capi.defCount Capi.ctxP Capi.modulesP Capi.sysP Capi.lastTag Capi.untold Capi.fixedTag Capi.sizeNodes
 
 common in CPython too: _PyRuntime, static variables, the table of single-phase extensions
 Capi.single Capi.cHooks Capi.atExits Capi.earlyWarn Capi.earlyX Capi.earlyHooks Capi.perfMap Capi.shareable Capi.cShareable Capi.crossed Capi.nextCrossed Capi.channels Capi.nextChannel syslogOpen
@@ -85,3 +85,6 @@ builtinNs
 
 only makes `list.append` be looked for, which gives the same where nothing was replaced
 listOpen
+
+the allocators that C code sets are those of the whole process, in CPython too
+otherAlloc

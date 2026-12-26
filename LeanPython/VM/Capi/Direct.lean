@@ -184,12 +184,14 @@ def attrName (n : USize) : M Nm := do
   | _ => typeError s!"attribute name must be string, not '{← nameOf n}'"
 
 /-- What the class of an object has under a name, when the object can have nothing else there: an instance of a type made by C, with the ordinary access
-to attributes and no attributes of its own. `unbound` if there is nothing, `dummy` when it is for the interpreter to say. -/
-def classHas (o : USize) (n : Nm) : BaseIO Value := do
+to attributes and no attributes of its own. `unbound` if there is nothing, `dummy` when it is for the interpreter to say. `ordinary`: that access is what
+is asked for, whatever the type has. -/
+def classHas (o : USize) (n : Nm) (ordinary := false) : BaseIO Value := do
   if o == 0 then return .dummy
   let t ← tyOf o
   let fl ← flagsOf t
-  if fl &&& (fMirror ||| fType) != 0 || (← peek (t + ty.tp_getattro)) != genericGetP () then return .dummy
+  if fl &&& (fMirror ||| fType) != 0 then return .dummy
+  if !ordinary then if (← peek (t + ty.tp_getattro)) != genericGetP () then return .dummy
   if fl &&& fAttrs != 0 then if (← peek (extraAt o)) != 0 then return .dummy
   let off ← peek (t + ty.tp_dictoffset)
   if off != 0 then
@@ -336,5 +338,56 @@ def directAttr (o name : USize) : BaseIO USize := do
     if d == 0 then return noWay
     if (← peek32 (d + ml.ml_flags)) &&& 0x200 != 0 then return noWay
     boundC d o
+/-- An attribute that the class has: a method defined in C, or an object of C, which binds itself (`tp_descr_get`: the functions of Cython). -/
+def boundTo (o : USize) (v : Value) : BaseIO USize := do
+  let d ← cMethod o v
+  if d != 0 then return ← if (← peek32 (d + ml.ml_flags)) &&& 0x200 != 0 then pure noWay else boundC d o
+  let q ← nativeOf v
+  if q == 0 then return noWay
+  let f ← peek ((← tyOf q) + ty.tp_descr_get)
+  if f != 0 then if ← stubP f then return noWay
+  incRef q
+  if f == 0 then return q
+  let r ← callRaw f q o (← tyOf o)
+  decRefC q
+  return r
+/-- `PyObject_GetAttr` where `classHas` knows, or `noWay`. -/
+def directGet (o name : USize) (ordinary := false) : BaseIO USize := do
+  let .ok n ← (attrName name).toBaseIO | return noWay
+  boundTo o (← classHas o n ordinary)
+/-- `PyObject_IsTrue` of an object of C, by the slots of its type; 2 for true, `noWay` when it is for the interpreter to say. -/
+def directTrue (o : USize) : BaseIO USize := do
+  if o == 0 then return noWay
+  let t ← tyOf o
+  if (← flagsOf t) &&& (fMirror ||| fType) != 0 then return noWay
+  let slot (group at_ : USize) : BaseIO USize := do
+    let g ← peek (t + group)
+    if g == 0 then return 0 else peek (g + at_)
+  -- `nb_bool`, `mp_length`, `sq_length`
+  let f ← slot ty.tp_as_number 72
+  if f != 0 then
+    if ← stubP f then return noWay
+    let r := (← callRaw f o).toUInt32.toInt32
+    return if r > 0 then 2 else if r == 0 then 0 else 0 - 1
+  let f ← slot ty.tp_as_mapping 0
+  let f ← if f == 0 then slot ty.tp_as_sequence 0 else pure f
+  if f == 0 then return 2
+  if ← stubP f then return noWay
+  let r ← callRaw f o
+  return if toI r > 0 then 2 else r
+/-- `noWay` for the functions that may answer 1: more than an `int` holds. -/
+abbrev notHere : USize := 0x100000000
+/-- `PySequence_Contains` of an object of C whose type has `sq_contains`: its answer as it is, 1 or another number; `notHere` when it is for the
+interpreter to say. -/
+def directHas (o x : USize) : BaseIO USize := do
+  if o == 0 || x == 0 then return notHere
+  let t ← tyOf o
+  if (← flagsOf t) &&& (fMirror ||| fType) != 0 then return notHere
+  let g ← peek (t + ty.tp_as_sequence)
+  if g == 0 then return notHere
+  let f ← peek (g + (slotOff "sq_contains").2)
+  if f == 0 || (← stubP f) then return notHere
+  -- an `int`: the upper half of the register says nothing
+  return (← callRaw f o x) &&& 0xffffffff
 
 end LeanPython.VM.Capi

@@ -730,22 +730,23 @@ def askHandler (st : Cell ErrState) (enc : Bool) (errors name : String) (cs : Ar
 
 def push (out : ByteArray) (l : List Nat) : ByteArray := l.foldl (fun o u => o.push u.toUInt8) out
 
-mutual
-/-- Decode up to an incomplete sequence: the text, where it stops, the state. -/
+/-- Decode up to an incomplete sequence: the text, where it stops, the state. One function and not two that call each other: that is no loop for the
+compiler, and took the stack of a thread. -/
 partial def decodeAll (c : Cdc) (b : ByteArray) (s : St) (st : Cell ErrState) (errors : String) (final : Bool) (i : Nat := 0) (out : String := "") : M (String × Nat × St) := do
   if i ≥ b.size then return (out, i, s) else
   match c.dec b i s with
   | .out n l s => decodeAll c b s st errors final (i + n) (l.foldl (fun o u => o.push (chrN u)) out)
-  | .few => if !final then return (out, i, s) else badDec c b s st errors final i out (b.size - i) incomplete
-  | .bad n => badDec c b s st errors final i out n illegal
   | .wrong => raise "RuntimeError" "internal codec error"
-partial def badDec (c : Cdc) (b : ByteArray) (s : St) (st : Cell ErrState) (errors : String) (final : Bool) (i : Nat) (out : String) (n : Nat) (why : String) : M (String × Nat × St) := do
-  if errors == "ignore" then decodeAll c b s st errors final (i + n) out
-  else if errors == "replace" then decodeAll c b s st errors final (i + n) (out.push (Char.ofNat 0xFFFD))
-  else
-    let (r, p) ← askHandler st false errors c.name #[] (.bytes b) b.size i (i + n) why
-    decodeAll c b s st errors final p (match r with | .str r => out ++ r | _ => out)
-end
+  | r =>
+    let bad := match r with | .bad n => n | _ => 0
+    if bad == 0 && !final then return (out, i, s)
+    let n := if bad == 0 then b.size - i else bad
+    let why := if bad == 0 then incomplete else illegal
+    if errors == "ignore" then decodeAll c b s st errors final (i + n) out
+    else if errors == "replace" then decodeAll c b s st errors final (i + n) (out.push (Char.ofNat 0xFFFD))
+    else
+      let (r, p) ← askHandler st false errors c.name #[] (.bytes b) b.size i (i + n) why
+      decodeAll c b s st errors final p (match r with | .str r => out ++ r | _ => out)
 
 mutual
 /-- Encode; unless `flush`, stop before a character that waits for the next one. -/

@@ -207,7 +207,7 @@ static void code() {
     if (k == "Str") k = "Str of " + (from[i] == NONE ? "?" : types[kind[from[i]]].name);
     auto &x = t[k]; x[0]++; x[1] += blocks[i].size;
   }
-  puts("\nCOMPILED CODE (ModBytes: files of the cache not decoded to the end; SrcStr: source texts)"); int n = 0;
+  puts("\nCOMPILED CODE (ModBytes: files of the cache not decoded to the end; SrcStr, PackedSrc: source texts)"); int n = 0;
   for (auto &x : sorted(t, 1)) if (n++ < 24) printf("%9.2f MB %9lu  %s\n", mb(x.second[1]), x.second[0], x.first.c_str());
 }
 static void texts() {
@@ -218,6 +218,39 @@ static void texts() {
   }
   puts("\nTEXTS, by what refers to them; on the right, those that another block holds already"); int n = 0;
   for (auto &x : sorted(t, 1)) if (n++ < 12) printf("%9.2f MB %8lu, again %8.2f MB %8lu  %s\n", mb(x.second[1]), x.second[0], mb(x.second[3]), x.second[2], x.first.c_str());
+}
+/// What dicts would take if those with the same keys in the same order had them in common: an array of values each.
+static void shapes() {
+  static const char *names[] = {"DictInst", "DictPlain", "DictMod", "DictFn"};
+  puts("\nDICTS WITH THE SAME KEYS: number, of which not empty, lists of keys, MB now (entries, their array, table), MB with common keys, of which the keys; MB with own keys as columns, with common ones as columns");
+  for (auto nm : names) {
+    int ty = type(nm); map<vector<u64>, long> seen; long n = 0, full = 0; u64 now = 0, then = 0, keys = 0, holes = 0, own = 0, col = 0;
+    for (size_t i = 0; i < blocks.size(); i++) if (kind[i] == ty) {
+      Object o = object(i); if (o.tag() || o.fields() != 6) continue;
+      n++; long e = number(o.word(1)), x = number(o.word(2)); if (e < 0) continue; Object a = object(e); u64 l = a.word(1); if (!l) continue;
+      vector<u64> ks; u64 z = blocks[e].size + (x >= 0 ? blocks[x].size : 0); bool ok = true, gone = false;
+      for (u64 j = 0; j < l; j++) { long k = number(a.word(3 + j)); if (k < 0) { ok = false; break; } z += blocks[k].size; u64 key = object(k).word(1); if (small(key)) { gone = true; continue; }
+        long kb = number(key); if (kb >= 0 && object(kb).tag() == 7) key = object(kb).word(1); ks.push_back(key); }
+      if (!ok) continue; holes += gone; l = ks.size(); if (!l) { now += z; continue; } u64 kc = 48 + 16 * l + (l > 8 ? 24 + 4 * max<u64>(32, 1ull << (64 - __builtin_clzll(3 * l - 1))) : 0); own += 24 + 8 * l + kc;
+      full++; now += z; u64 v = 24 + 8 * l; bool fresh = !seen[ks]++; u64 k = fresh ? 24 + 32 * l + (l > 8 ? 24 + 4 * max<u64>(32, 1ull << (64 - __builtin_clzll(3 * l - 1))) : 0) : 0;
+      then += v + k; col += v + (fresh ? kc : 0); keys += k;
+    }
+    long once = 0; for (auto &x : seen) once += x.second == 1;
+    printf("%-10s %8ld %8ld %7zu (%ld once) %8.2f MB %8.2f %8.2f; %8.2f %8.2f; %lu with an erased entry\n", nm, n, full, seen.size(), once, mb(now), mb(then), mb(keys), mb(own), mb(col), holes);
+  }
+}
+/// The texts that several blocks hold: which ones, and through what.
+static void repeated() {
+  map<string, Row> t; map<string, Row> by; int str = type("Str"), key = type("KStr");
+  for (size_t i = 0; i < blocks.size(); i++) if ((kind[i] == str || kind[i] == key) && from[i] != NONE && group[i] != CODE) {
+    auto &x = t[text(blocks[i].at)]; x[0]++; if (x[0] == 1) continue; x[1] += blocks[i].size;
+    string way; uint32_t j = from[i]; for (int d = 0; d < 6 && j != NONE; d++, j = from[j]) way += (d ? " <- " : "") + types[kind[j]].name;
+    auto &y = by[way]; y[0]++; y[1] += blocks[i].size;
+  }
+  puts("\nTEXTS HELD SEVERAL TIMES outside of code: number, bytes of all but the first"); int n = 0;
+  for (auto &x : sorted(t, 1)) if (n++ < 30) { string s = x.first.substr(0, 90); for (char &c : s) if (c < 32) c = '.'; printf("%9.2f MB %8lu  %lu bytes  %s\n", mb(x.second[1]), x.second[0], x.first.size(), s.c_str()); }
+  puts("through:"); n = 0;
+  for (auto &x : sorted(by, 1)) if (n++ < 16) printf("%9.2f MB %8lu  %s\n", mb(x.second[1]), x.second[0], x.first.c_str());
 }
 static void dicts() {
   puts("\nDICTS       number  entries      arrays, not filled         tables");
@@ -280,5 +313,5 @@ int main(int argc, char **argv) {
   kind.assign(blocks.size(), -1); from.assign(blocks.size(), NONE); spread();
   u64 all = 0, known = 0, pages = 0; for (size_t i = 0; i < blocks.size(); i++) { all += blocks[i].size; if (kind[i] >= 0) known += blocks[i].size; } for (auto &a : areas) pages += a[2];
   printf("%zu blocks of mimalloc, %.1f MB, of which %.1f identified; %.1f MB of room between them\n", blocks.size(), mb(all), mb(known), mb(pages - all));
-  groups(); code(); texts(); dicts(); arrays(); instances(); unknown();
+  groups(); code(); texts(); shapes(); repeated(); dicts(); arrays(); instances(); unknown();
 }

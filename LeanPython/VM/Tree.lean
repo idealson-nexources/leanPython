@@ -10,7 +10,7 @@ namespace LeanPython.VM.Tree
 open LeanPython.AST (BinOp CmpOp UnaryOp)
 
 /-- Hash of the files that decide what the bytes mean: other versions do not read them. -/
-def version : UInt64 := UInt64.ofNat (files_hash% "Code.lean" "Compile.lean" "Parse.lean" "Symtab.lean" "Syntax.lean" "Tokens.lean" "Tree.lean" "Unparse.lean")
+def version : UInt64 := UInt64.ofNat (files_hash% "Code.lean" "Compile.lean" "Fast.lean" "Parse.lean" "Symtab.lean" "Syntax.lean" "Tokens.lean" "Tree.lean" "Unparse.lean")
 
 -- ============================================================
 -- Writing
@@ -232,7 +232,10 @@ def encode (c : Code) (withSource : Bool) (stamp : UInt64) (named : Bool := true
   | .ok _ =>
     let mut b : ByteArray := .empty
     let str (b : ByteArray) (s : String) : ByteArray := varint b s.utf8ByteSize ++ s.toUTF8
-    b := str b (if withSource then o.src else "")
+    -- the source, packed if it is long: whoever has it too is spared the packing
+    let p := o.source.bytes
+    b := varint b p.size ++ p
+    b := str b (if withSource && p.isEmpty then o.src else "")
     b := str b (if named then c.info.file else "")
     for n in [o.mode, o.optimize, if o.topAwait then 1 else 0, if o.annotations then 1 else 0, if o.barry then 1 else 0] do b := varint b n
     let ss := (← w.strs.get).2
@@ -255,7 +258,6 @@ def encode (c : Code) (withSource : Bool) (stamp : UInt64) (named : Bool := true
 structure R where
   b : ByteArray
   pos : Cell Nat
-  strs : Array String := #[]
   nms : Array Nm := #[]
   vals : Array Value := #[]
   /-- All that were read, for a constant; for a body, those that it refers to. -/
@@ -300,13 +302,15 @@ def getText (r : R) : BaseIO String := do
   return textAt r.b p n
 /-- Bytes for a value, with room for the zero that C reads at the end: `ctypes` would make a copy, which is another object. -/
 def cutBytes (b : ByteArray) (p n : Nat) : ByteArray := b.copySlice p (.emptyWithCapacity (n + 1)) 0 n
-def getStr (r : R) : BaseIO String := do return r.strs[← getNat r]!
+def getStr (r : R) : BaseIO String := do return r.nms[← getNat r]!.s
 def getNm (r : R) : BaseIO Nm := do return r.nms[← getNat r]!
 def getBool (r : R) : BaseIO Bool := do return (← r.byte) == 1
 def getChar (r : R) : BaseIO Char := do return Char.ofNat (← getNat r)
 def getVal (r : R) : BaseIO Value := do return r.vals[← getNat r]!
 @[specialize] def getArray {α : Type} (f : R → BaseIO α) (r : R) : BaseIO (Array α) := do
   let n ← getNat r
+  -- the one empty array, no block for each
+  if n == 0 then return #[]
   let mut out := Array.mkEmpty n
   for _ in [0:n] do out := out.push (← f r)
   return out
@@ -445,6 +449,7 @@ def codeAt (r : R) (file : String) (origin : Option Origin) : BaseIO Code := do
   let hasKw ← getBool r
   let names ← getArray getStr r
   let slotNames ← getArray getStr r
+  let params := if params == slotNames then slotNames else params
   let cells ← getArray getNat r
   let caps ← getArray (getPair getNat getNat) r
   let kind := match ← r.byte with | 0 => CodeKind.plain | 1 => .gen | 2 => .coro | _ => .agen
@@ -479,6 +484,11 @@ def decode (b : ByteArray) (src : Option String) (file : String) (stamp : UInt64
   let b := b.extract 32 b.size
   if hash b != word 24 then return none
   let r : R := { b, pos := ← mkCell 0 }
+  let n ← getNat r
+  let p ← r.pos.get
+  if p + n > b.size then return none
+  let long := b.extract p (p + n)
+  r.pos.set (p + n)
   let own ← getText r
   if (← getText r) != (if named then file else "") then return none
   let mode ← getNat r
@@ -486,13 +496,16 @@ def decode (b : ByteArray) (src : Option String) (file : String) (stamp : UInt64
   let topAwait := (← getNat r) == 1
   let annotations := (← getNat r) == 1
   let barry := (← getNat r) == 1
-  let origin := some { src := src.getD own, mode, optimize, topAwait, annotations, barry }
+  let origin := some { source := if long.isEmpty then .plain (src.getD own) else .packed long, mode, optimize, topAwait, annotations, barry }
   -- the names of all modules are the same objects
-  let nms := (← getArray getText r).map Nm.of
-  let mut r := { r with strs := nms.map (·.s), nms }
-  for _ in [0:← getNat r] do
+  let mut r := { r with nms := ← getArray (fun r => return Nm.of (← getText r)) r }
+  let n ← getNat r
+  r := { r with vals := Array.mkEmpty n }
+  for _ in [0:n] do
     let v ← constant r
     r := { r with vals := r.vals.push v }
+  -- the bodies that are not read yet keep the bytes: without the texts and constants, two fifths of them
+  r := { r with b := r.b.extract (← r.pos.get) r.b.size, pos := ← mkCell 0 }
   for _ in [0:← getNat r] do
     let c ← codeAt r file origin
     r := { r with codes := r.codes.push c }
@@ -560,6 +573,9 @@ def store (dir name : String) (b : ByteArray) : BaseIO Unit := do
   if (← (IO.FS.writeBinFile tmp b *> IO.FS.rename tmp s!"{dir}/{name}").toBaseIO) matches .error _ then
     discard (IO.FS.removeFile tmp).toBaseIO
 
+/-- Code that was just compiled, read from the bytes that were made of it: as at the next start, a body has no tree before its first call. -/
+def again (c : Code) (b : ByteArray) (src file : String) (stamp : UInt64) (named : Bool := true) : M Code := return (← decode b (some src) file stamp named).getD c
+
 /-- The code of a module of the library, compiled by `make` if the cache has none. -/
 def cached (src file : String) (optimize : Nat) (write : M Bool) (make : M Code) : M Code := do
   let some dir ← getCacheDir | make
@@ -567,7 +583,9 @@ def cached (src file : String) (optimize : Nat) (write : M Bool) (make : M Code)
   if let .ok b ← (IO.FS.readBinFile s!"{dir}/{name}").toBaseIO then
     if let some c ← decode b (some src) file 0 then return c
   let c ← make
-  if ← write then if let some b ← encode c false 0 then store dir name b
+  if ← write then if let some b ← encode c false 0 then
+    store dir name b
+    return ← again c b src file 0
   return c
 
 /-- Name for what is made of a source wherever its file is: the files of a package are the same in every environment. -/
@@ -580,10 +598,14 @@ def shared (src file : String) (optimize : Nat) : M (Option Code) := do
 def isShared (src : String) (optimize : Nat) : M Bool := do
   let some dir ← getCacheDir | return false
   io (System.FilePath.pathExists s!"{dir}/{shareName src optimize "tree"}")
-def share (c : Code) (src : String) (optimize : Nat) : M Unit := do
-  let some dir ← getCacheDir | return
-  if !(← canStore dir) then return
-  if let some b ← encode c false src.utf8ByteSize.toUInt64 (named := false) then store dir (shareName src optimize "tree") b
+/-- Write code that was just compiled for `shared`; gives what that would read. -/
+def share (c : Code) (src file : String) (optimize : Nat) : M Code := do
+  let some dir ← getCacheDir | return c
+  if !(← canStore dir) then return c
+  let stamp := src.utf8ByteSize.toUInt64
+  let some b ← encode c false stamp (named := false) | return c
+  store dir (shareName src optimize "tree") b
+  again c b src file stamp (named := false)
 
 /-- Something else made of a source, for `version`. -/
 def getShared (src : String) (optimize : Nat) (kind : String) (version : UInt64) : M (Option ByteArray) := do

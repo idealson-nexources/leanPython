@@ -164,6 +164,20 @@ initialize deadObjs : Cell (Array (Cell Unit)) ← mkCell #[]
 
 /-- Something must be looked at before the next statement: released objects, signals, tracing. -/
 initialize attention : Cell Bool ← mkCell false
+/-- Read `attention`, which signal handlers change behind the compiler's back. It is never read in another way: see `refsWait`. -/
+@[extern c inline "(uint8_t)lean_unbox(*(lean_object* volatile*)((char*)(#1) + 8))"]
+private opaque attnPrim (r : @& U) : BaseIO UInt8
+@[inline] def attending : BaseIO Bool := do return (← attnPrim attention.ref) != 0
+/-- The cell holds 2 when nothing waits but references to objects of C (`deadRefs`): any other cause writes `true` over it, a signal handler too, and so the change
+from one value to another is made in one step. -/
+@[extern c inline "((uint8_t)({ size_t o_ = (size_t)lean_box(#2); __atomic_compare_exchange_n((size_t*)((char*)(#1) + 8), &o_, (size_t)lean_box(#3), 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); }))"]
+private opaque attnSwap (r : @& U) (old new : UInt8) : BaseIO Bool
+/-- Does something wait that `attendHook` may have to deal with? -/
+@[inline] def hailed : BaseIO Bool := do return (← attnPrim attention.ref) == 1
+/-- A reference to an object of C waits. -/
+@[inline] def refsWait : BaseIO Unit := do discard <| attnSwap attention.ref 0 2
+/-- Does nothing else wait? Then `attention` is false from now on: what comes later sets it again. -/
+@[inline] def onlyRefs : BaseIO Bool := attnSwap attention.ref 2 0
 /-- Something waits for `attendHook`, which `runPending` alone does not deal with: `attention` stays set until then. -/
 initialize owed : Cell Bool ← mkCell false
 /-- Have the running thread call `attendHook` before its next statement. -/
@@ -625,13 +639,16 @@ structure Nm where
   s : String
   h : UInt64
   deriving Inhabited
--- The names met last, by their hash: 65,536 places, whose texts are kept. All occurrences of a name are then one text in memory, and are compared by their address.
-@[extern c inline "({ static lean_object* tab_[65536]; lean_object* s_ = #1; uint64_t h_ = #2; if (lean_string_size(s_) <= 65) { lean_object** p_ = &tab_[(h_ ^ (h_ >> 16) ^ (h_ >> 32)) & 65535]; lean_object* o_ = *p_; \
-  if (o_ != s_) { if (o_ && lean_string_eq(o_, s_)) { lean_inc(o_); lean_dec(s_); s_ = o_; } else { lean_inc(s_); *p_ = s_; if (o_) lean_dec(o_); } } } s_; })"]
-private opaque sharePrim (s : String) (h : UInt64) : String
-/-- The same text, as the one object that stands for this name if it is not long. In one place only: the table is a static variable of this expression. -/
-@[noinline] def shareText (s : String) (h : UInt64) : String := sharePrim s h
-def Nm.of (s : String) : Nm := let h := hashStr s; ⟨shareText s h, h⟩
+-- The names met last, by their hash: 65,536 places, which keep them. All occurrences of a name are then one text in memory, compared by its address, and one `Nm`:
+-- the code of a large program names 130,000 things in 560,000 places of its modules.
+@[extern c inline "({ static lean_object* tab_[65536]; lean_object* s_ = #1; uint64_t h_ = #2; lean_object* r_ = 0; lean_object** p_ = 0; \
+  if (lean_string_size(s_) <= 65) { p_ = &tab_[(h_ ^ (h_ >> 16) ^ (h_ >> 32)) & 65535]; lean_object* o_ = *p_; \
+    if (o_ && lean_ctor_get_uint64(o_, sizeof(void*)) == h_ && lean_string_eq(lean_ctor_get(o_, 0), s_)) { lean_inc(o_); lean_dec(s_); r_ = o_; } } \
+  if (!r_) { r_ = lean_alloc_ctor(0, 1, 8); lean_ctor_set(r_, 0, s_); lean_ctor_set_uint64(r_, sizeof(void*), h_); if (p_) { lean_object* o_ = *p_; lean_inc(r_); *p_ = r_; if (o_) lean_dec(o_); } } r_; })"]
+private opaque shareNmPrim (s : String) (h : UInt64) : { n : Nm // n = ⟨s, h⟩ } := ⟨⟨s, h⟩, rfl⟩
+/-- The one object that stands for this name if it is not long. In one place only: the table is a static variable of this expression. -/
+@[noinline] def shareNm (s : String) (h : UInt64) : Nm := (shareNmPrim s h).1
+def Nm.of (s : String) : Nm := shareNm s (hashStr s)
 instance : Coe Nm String := ⟨Nm.s⟩
 instance : Coe String Nm := ⟨Nm.of⟩
 instance : BEq Nm := ⟨fun a b => a.s == b.s⟩
@@ -898,6 +915,14 @@ end Dict
 initialize eqHook : Cell (Value → Value → M Bool) ← mkCell fun _ _ => return false
 
 namespace Dict
+/-- Position of this very key, with hash `h`. -/
+partial def placeOf (d : Dict) (h : UInt64) (k : Value) : Option Nat := go (d.seek h nowhere)
+where
+  go (i : USize) : Option Nat :=
+    if i == nowhere then Option.none else
+    let p := (entryPrim d i).toNat
+    if sameObj d.entries[p]!.k k then some p else go (d.seek h i)
+
 /-- Position of the key `k` in the dict of a cell. As in CPython, the search starts again when the `__eq__` of a key changed the dict under it. -/
 partial def findIn (r : U) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Option Nat) := do
   let d ← (r.ref Dict).get
@@ -915,9 +940,29 @@ where
       let same ← eq ek k
       let now ← (r.ref Dict).get
       let there := now.idx.size == d.idx.size && p < now.entries.size && (d.idx.isEmpty || (entryPrim now i).toNat == p) && sameObj now.entries[p]!.k ek
-      if !there then findIn r h k eq
+      if !there then if now.slots.isEmpty then findIn r h k eq else moved now ek same
       else if same then return some p
       else go now (now.seek h i)
+  /-- The same, for an `OrderedDict`: a key put elsewhere meanwhile (`move_to_end`) has not left the table of CPython, which goes on. -/
+  moved (now : Dict) (ek : Value) (same : Bool) : M (Option Nat) := do
+    match now.placeOf h ek with
+    | Option.none => findIn r h k eq
+    | some p => if same then return some p else past now (now.seek h nowhere) #[ek]
+  /-- Search that leaves aside the keys compared already. -/
+  past (d : Dict) (i : USize) (seen : Array Value) : M (Option Nat) := do
+    if i == nowhere then return Option.none
+    let p := (entryPrim d i).toNat
+    let ek := d.entries[p]!.k
+    if seen.any (sameObj · ek) then return ← past d (d.seek h i) seen
+    let same ← match keyEqFast ek k with
+      | some b => pure b
+      | Option.none => eq ek k
+    let now ← (r.ref Dict).get
+    if same then
+      match now.placeOf h ek with
+      | some p => return some p
+      | Option.none => findIn r h k eq
+    else past now (now.seek h nowhere) (seen.push ek)
 
 @[noinline] private def askAll (d : Dict) (n : Nm) : M (Option Value) := do d.get? n.h (.str n.s) (← eqHook.get)
 /-- The value of a name. -/
@@ -939,10 +984,18 @@ private opaque strAtPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO USize
     lean_object* o_ = lean_ctor_get(e_, 1); if (c_->m_other & 8) c_->m_other ^= 24; lean_inc(#4); lean_ctor_set(e_, 1, #4); lean_dec(o_); r_ = (size_t)-3; } } r_; })"]
 private opaque putAtPrim (d : @& U) (h : UInt64) (s : @& String) (v : @& Value) : BaseIO USize
 @[noinline] private def putAt (d : @& U) (h : UInt64) (s : @& String) (v : @& Value) : BaseIO USize := putAtPrim d h s v
+-- Reads only: the content of the dict, its entries, the value of one, whose address is compared.
+@[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; uint8_t r_ = 0; if (!lean_is_scalar(d_)) { lean_object* es_ = lean_ctor_get(d_, 0); size_t i_ = #2; \
+  r_ = i_ < lean_array_size(es_) && lean_ctor_get(lean_array_get_core(es_, i_), 1) == (lean_object*)#3; } r_; })"]
+private opaque hasAtPrim (d : @& U) (i : USize) (v : @& Value) : BaseIO Bool
+/-- Is the value at the place `i` this very one already? Then nothing is written: what C keeps of the dict stays good, its version too. -/
+@[inline] def hasAt (d : @& U) (i : Nat) (v : @& Value) : BaseIO Bool := hasAtPrim d i.toUSize v
 def putStr (d : U) (n : Nm) (v : Value) : M Unit := do
   .withNum (putAt d n.h n.s v) fun i => do
   if i == (0 : USize) - 3 then return
-  else if i < Dict.unsure then (d.ref Dict).modify (·.setAt i.toNat v)
+  else if i < Dict.unsure then
+    if ← hasAt d i.toNat v then return
+    (d.ref Dict).modify (·.setAt i.toNat v)
   else if i == Dict.nowhere then (d.ref Dict).modify (·.push n.h (.str n.s) v) else putRare d n v
 /-- Take a name out; tells if it was there. -/
 def dropStr (d : U) (n : Nm) : M Bool := do
@@ -1169,6 +1222,8 @@ structure ClassData where
   inC : Bool := false
   /-- `Py_TPFLAGS_METHOD_DESCRIPTOR` of a type made by C code: `o.f(x)` is `f(o, x)`, no method is bound (`plainMethod`). -/
   methDescr : Bool := false
+  /-- A `__new__` written in Python was taken away: `tp_new` stays the one that looks for it (`pyNew`). -/
+  hadNew : Bool := false
   /-- 1 for sequences and 2 for mappings, as seen by `match`. -/
   seqMap : Nat := 0
   /-- Addresses of the direct subclasses, with the key of their guard. -/
@@ -1320,6 +1375,8 @@ structure NFn where
   one : Option (Value → M Value) := none
   two : Option (Value → Value → M Value) := none
   cdef : USize := 0
+  /-- The `__new__` of an exception that only keeps its arguments. -/
+  keeps : Bool := false
 instance : Inhabited NFn := ⟨{ fn := fun _ _ => pure .none }⟩
 
 -- Accesses made for nearly every name, attribute and variable of a program: they read the structures above
@@ -1393,11 +1450,12 @@ example : (Value.bool true).ctorIdx = 3 := rfl
 -- of the dict lives as long as the class it was found for lives and has the same MRO, and a line is right as long as no name is added to a class before that place.
 -- `Dict.push` calls `clsGrew` for the dicts of classes, and so does, before anything else runs, whoever makes a class, sets an MRO or gives a class another dict;
 -- nothing that was remembered counts after that. The array of the MRO is compared all the same: a line that outlives its class would read freed memory.
--- Operations: 0 what an instance has in its own dictionary, or in a slot, 1 a function of its class, 2 what a class has, 3 what it has after the class at the address `d`, 4 `clsGrew`.
+-- Operations: 0 what an instance has in its own dictionary, or in a slot, 1 a function of its class, 2 what a class has, 3 what it has after the class at the address `d`, 4 `clsGrew`,
+-- 5 tell `classSought` of each search that the table does not answer (`d` 1) or not (0).
 -- When a key must be asked (`Dict.unsure`), 0 and 1 find nothing, 2 asks, and 3 answers `dummy`.
-@[extern c inline "({ typedef struct { lean_object *c_, *m_, *s_, *k_, *n_; size_t d_; uint64_t h_; uint32_t e_, p_; } mro_line_; static mro_line_ tab_[4096] __attribute__((aligned(64))); static uint32_t epoch_ = 1; \
+@[extern c inline "({ typedef struct { lean_object *c_, *m_, *s_, *k_, *n_; size_t d_; uint64_t h_; uint32_t e_, p_; } mro_line_; static mro_line_ tab_[4096] __attribute__((aligned(64))); static uint32_t epoch_ = 1; static uint8_t ask_ = 0; \
   lean_object* o_ = (lean_object*)#2; size_t after_ = #3; uint64_t h_ = #4; lean_object* S_ = (lean_object*)#5; uint8_t op_ = #6; lean_object* v_ = lean_box(0); lean_object* cell_ = 0; \
-  if (op_ >= 2) { if (op_ < 4) cell_ = o_; else if (!++epoch_) { for (int i_ = 0; i_ < 4096; i_++) tab_[i_].c_ = 0; epoch_ = 1; } } \
+  if (op_ >= 2) { if (op_ < 4) cell_ = o_; else if (op_ == 5) ask_ = (uint8_t)after_; else if (!++epoch_) { for (int i_ = 0; i_ < 4096; i_++) tab_[i_].c_ = 0; epoch_ = 1; } } \
   else { lean_object* cl_ = !lean_is_scalar(o_) && lean_ptr_tag(o_) == 21 ? lean_ctor_get(o_, 0) : lean_box(0); if (!lean_is_scalar(cl_) && lean_ptr_tag(cl_) == 20) cell_ = lean_ctor_get(cl_, 0); } \
   if (cell_) { lean_object* cd_ = ((lean_ref_object*)cell_)->m_value; uint8_t* f_ = (uint8_t*)(lean_ctor_obj_cptr(cd_) + lean_ctor_num_objs(cd_)); if (op_ >= 2 || !f_[2]) { \
   lean_object* mro_ = lean_ctor_get(cd_, 3); lean_object* a_ = 0; \
@@ -1407,7 +1465,9 @@ example : (Value.bool true).ctorIdx = 3 := rfl
       lean_object* ns_ = ((lean_ref_object*)t_->s_)->m_value; lean_object* es_ = lean_is_scalar(ns_) ? 0 : lean_ctor_get(ns_, 0); \
       if (es_ && t_->p_ < lean_array_size(es_)) { lean_object* e_ = lean_array_get_core(es_, t_->p_); if (lean_ctor_get(e_, 0) == t_->k_) { \
         if (t_->n_ != S_ && lean_string_eq(lean_ctor_get(t_->k_, 0), S_)) t_->n_ = S_; if (t_->n_ == S_) { a_ = lean_ctor_get(e_, 1); known_ = 1; } } } } } \
-  if (!known_) { size_t c_ = lean_array_size(mro_); lean_object *at_ = 0, *key_ = 0; uint32_t pos_ = (uint32_t)lean_string_size(S_); int in_ = !after_; int plain_ = 1; \
+  if (!known_) { if (__builtin_expect(ask_, 0)) { extern lean_object* lp_class_sought(lean_object*); lean_inc(cell_); lp_class_sought(cell_); \
+    cd_ = ((lean_ref_object*)cell_)->m_value; f_ = (uint8_t*)(lean_ctor_obj_cptr(cd_) + lean_ctor_num_objs(cd_)); mro_ = lean_ctor_get(cd_, 3); } \
+  size_t c_ = lean_array_size(mro_); lean_object *at_ = 0, *key_ = 0; uint32_t pos_ = (uint32_t)lean_string_size(S_); int in_ = !after_; int plain_ = 1; \
   for (size_t j_ = 0; j_ < c_ && !a_; j_++) { lean_object* t_ = lean_array_get_core(mro_, j_); if (lean_is_scalar(t_) || lean_ptr_tag(t_) != 20) continue; if (!in_) { in_ = (size_t)lean_ctor_get(t_, 0) == after_; continue; } \
   lean_object* u_ = lean_ctor_get(((lean_ref_object*)lean_ctor_get(t_, 0))->m_value, 4); lean_object* d_ = ((lean_ref_object*)u_)->m_value; if (lean_is_scalar(d_)) { plain_ = 0; continue; } lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_sarray_size(ix_) / 4, m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); \
   for (;;) { size_t p_; if (n_) { p_ = ((uint32_t*)lean_sarray_cptr(ix_))[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } \
@@ -1453,6 +1513,10 @@ def mroAsk (c : U) (after : USize) (n : Nm) : M Value := do
   (mroAsk c 0 ⟨s, h⟩).casesIO pure fun _ => return .unbound
 /-- A name was added to a class, its MRO or its dict was set, or a class was made, maybe at the address of one that ended. -/
 @[export lp_class_grew] def clsGrew : BaseIO Unit := discard <| attrOp () 0 0 "" 4
+/-- Told of the classes in which something is looked for that the table above does not know, while `askSought` is on. It must not look for attributes. -/
+initialize classSought : Cell (U → BaseIO Unit) ← mkCell fun _ => pure ()
+@[export lp_class_sought] private def clsSought (c : U) : BaseIO Unit := do (← classSought.get) c
+def askSought (on : Bool) : BaseIO Unit := discard <| attrOp () (if on then 1 else 0) 0 "" 5
 /-- Attribute `s`, with hash `h`, that an instance has in its own dictionary while its class has none that comes first; `unbound` if it takes
 more than that to find it. -/
 def ownStr (o : @& Value) (h : UInt64) (s : @& String) : BaseIO Value := attrOp o 0 h s 0

@@ -67,7 +67,7 @@ def setting(what, val):
         @classmethod
         def from_param(cls, v): setattr(g, what, val); return c_int(-6)
     attempt(what, lambda: g(P())); g.argtypes = [T]; attempt(what, lambda: g(1)); attempt(what, lambda: g(2))
-setting("errcheck", lambda r, f, a: ("checked", r, len(a))); setting("restype", c_ubyte); setting("restype", lambda x: x * 100); setting("argtypes", [c_double])
+setting("errcheck", lambda r, f, a: ("checked", r, len(a))); setting("restype", c_ubyte); setting("restype", lambda x: x * 100); setting("argtypes", [c_short])
 def cbset(x):
     k.errcheck = lambda r, f, a: ("late", r); return x * 2
 k = F(cbset); attempt("errcheck in the callback", lambda: k(4))

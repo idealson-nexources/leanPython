@@ -1,0 +1,74 @@
+Coroutine agen [1, 2, 3, 'end']
+Coroutine function [1, 2, 3]
+Coroutine comprehension [1, 3]
+Coroutine expression [2, 4, 6]
+Coroutine within [[1], [1, 2], [1, 2, 3]]
+Coroutine both [1, 2, 3]
+Generator agen [1, 2, 3, 'end']
+Generator function [1, 2, 3]
+Generator comprehension [1, 3]
+Generator expression [2, 4, 6]
+Generator within [[1], [1, 2], [1, 2, 3]]
+Generator both [1, 2, 3]
+Awaitable agen [1, 2, 3, 'end']
+Awaitable function [1, 2, 3]
+Awaitable comprehension [1, 3]
+Awaitable expression [2, 4, 6]
+Awaitable within [[1], [1, 2], [1, 2, 3]]
+Awaitable both [1, 2, 3]
+Future agen [1, 2, 3, 'end']
+Future function [1, 2, 3]
+Future comprehension [1, 3]
+Future expression [2, 4, 6]
+Future within [[1], [1, 2], [1, 2, 3]]
+Future both [1, 2, 3]
+Wrong agen TypeError: 'async for' received an invalid object from __anext__: int
+Wrong function TypeError: 'async for' received an invalid object from __anext__: int
+Wrong comprehension TypeError: 'async for' received an invalid object from __anext__: int
+Wrong expression TypeError: 'async for' received an invalid object from __anext__: int
+Wrong within TypeError: 'async for' received an invalid object from __anext__: int
+Wrong both TypeError: 'async for' received an invalid object from __anext__: int
+1 sent 2
+thrown 'k'
+1
+closed
+none
+Coroutine agen [1, 2, 3, 'end']
+Coroutine function [1, 2, 3]
+Coroutine comprehension [1, 3]
+Coroutine expression [2, 4, 6]
+Coroutine within [[1], [1, 2], [1, 2, 3]]
+Coroutine both [1, 2, 3]
+Generator agen [1, 2, 3, 'end']
+Generator function [1, 2, 3]
+Generator comprehension [1, 3]
+Generator expression [2, 4, 6]
+Generator within [[1], [1, 2], [1, 2, 3]]
+Generator both [1, 2, 3]
+Awaitable agen [1, 2, 3, 'end']
+Awaitable function [1, 2, 3]
+Awaitable comprehension [1, 3]
+Awaitable expression [2, 4, 6]
+Awaitable within [[1], [1, 2], [1, 2, 3]]
+Awaitable both [1, 2, 3]
+Future agen [1, 2, 3, 'end']
+Future function [1, 2, 3]
+Future comprehension [1, 3]
+Future expression [2, 4, 6]
+Future within [[1], [1, 2], [1, 2, 3]]
+Future both [1, 2, 3]
+Wrong agen TypeError: 'async for' received an invalid object from __anext__: int
+Wrong function TypeError: 'async for' received an invalid object from __anext__: int
+Wrong comprehension TypeError: 'async for' received an invalid object from __anext__: int
+Wrong expression TypeError: 'async for' received an invalid object from __anext__: int
+Wrong within TypeError: 'async for' received an invalid object from __anext__: int
+Wrong both TypeError: 'async for' received an invalid object from __anext__: int
+1 sent 2
+thrown 'k'
+1
+closed
+none
+cannot 'yield from' a coroutine object in a non-coroutine generator
+[]
+'yield from' inside async function (x, line 2)
+'yield from' inside async function (x, line 3)

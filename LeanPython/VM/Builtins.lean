@@ -357,7 +357,7 @@ def pyCompile (a : Array Value) (kw : Kw) : M Value := do
         return (← sharedCode s file level).self
       pure (← parseSrc s file m (fl &&& 0x4000 != 0) (fl &&& 0x200 != 0) o.barry (onlyAst && fl &&& 0x1000 != 0) version, s, false, #[])
   if onlyAst then return ← (← astHook.get) tree m
-  let org := originOf src m o
+  let org ← originOf src m o
   let pack ← packTree.get
   return (← compileAst tree src { o with given, origin := some (if isTree then { org with tree := some (pack tree m given) } else org) }).self
 
@@ -473,7 +473,7 @@ def initBuiltins : BaseIO Unit := do
       sliceT, rangeT, propT, staticT, classmT, superT, mapT, filterT, zipT, enumT, reversedT, baseExcT] do ty t
   for (n, _) in excTree do ty (excT n)
   for (n, v) in [("EnvironmentError", excT "OSError"), ("IOError", excT "OSError"), ("NotImplemented", .notImpl), ("Ellipsis", .ellipsis),
-      ("None", .none), ("True", .bool true), ("False", .bool false), ("__debug__", .bool true), ("__name__", .str "builtins")] do
+      ("None", .none), ("True", .bool true), ("False", .bool false), ("__debug__", .bool true), ("__name__", .str "builtins"), ("__doc__", docOf "builtins")] do
     modDict builtinsD (·.setStr n v)
   let b (n : String) (lo hi : Nat) (f : Array Value → M Value) := builtin n fun a kw => do
     if !kw.isEmpty then typeError s!"{n}() takes no keyword arguments"
@@ -571,7 +571,7 @@ def initBuiltins : BaseIO Unit := do
       | none => if a.size == 2 then return a[1]! else
         let _ := v
         stopIter (← (r.ref GenState).get).ret
-    | v@(.iter ..) => match ← next? v with
+    | v@(.iter ..) => match ← if a.size == 2 then next? v else iterNext? v with
       | some x => return x
       | none => if a.size == 2 then return a[1]! else stopIter .none
     | v =>

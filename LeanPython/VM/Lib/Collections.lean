@@ -227,7 +227,6 @@ def initDeque : BaseIO Unit := do
     let i ← idx c a[0]!
     c.modify fun d => d.ofArray (arrErase d.toArray i); return .none
   regS dequeT "__len__" "" fun v _ => return .int (← (← dq v).get).size
-  regS dequeT "__bool__" "" fun v _ => return .bool ((← (← dq v).get).size > 0)
   regS dequeT "__iter__" "" fun v _ => dequeIter "_deque_iterator" v false
   regS dequeT "__reversed__" "" fun v _ => dequeIter "_deque_reverse_iterator" v true
   regS dequeT "__sizeof__" "" fun v _ => do return .int ((← sizesOf (typeOf v)).1 + 528 * ((← (← dq v).get).size / 64 + 1))
@@ -391,11 +390,15 @@ def initDicts : BaseIO Unit := do
   regS odictT "move_to_end" "key, last=" fun v a => do
     let r ← dOf v
     let k := a[0]!
-    let h ← hashV k
+    let toEnd ← optBool a[1]! true
+    let edge (d : Dict) : Option (Nat × Entry) := if toEnd then prevEntry d 0 else nextEntry d 0
+    let some (_, x) := edge (← rdDict r) | keyError k
+    if x.k.is k then return .none
+    let some i ← Dict.findIn r (← hashV k) k eqv | keyError k
     let d ← rdDict r
-    let some i ← d.find h k eqv | keyError k
     let e ← readAt d.entries i
-    if ← optBool a[1]! true then modDict r fun d => (d.eraseAt i).push e.h e.k e.v
+    if let some (_, x) := edge d then if x.h == e.h && x.k.is e.k then return .none
+    if toEnd then modDict r fun d => (d.eraseAt i).push e.h e.k e.v
     else
       modDict r fun d =>
         let rest := d.eraseAt i

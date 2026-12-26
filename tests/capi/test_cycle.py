@@ -246,7 +246,8 @@ saved = []; b = Back(); b.f = function(b); w = weakref.ref(b.f); cycle.look(b.f)
 print(len(saved), w() is None, saved[0].__closure__[1].cell_contents is saved[0]); cycle.look(saved[0]); w = weakref.ref(saved[0]); saved.clear(); gc.collect(); print(len(saved), w() is None)
 
 # memory: 1,000 classes each time, each with a registry of its own that leads to all the others; functions and lists that hold 100 KB
-# (free pages go back to the system or not yet: the most at first against the least at the end)
+# (free pages go back to the system or not yet: the most of the first four rounds against the least at the end. The allocator may take 12 MB more in the third
+# one, and no more after; what is lost at each round would go on)
 # macOS keeps large free blocks, with CPython too: 64 MB more is still far from the 180 that 1,800 lost blocks of 100 KB would take
 def most(n): return 64 if sys.platform == "darwin" and n < 1000 else 8
 def rounds(name, make, n, count=8):
@@ -254,7 +255,7 @@ def rounds(name, make, n, count=8):
     for _ in range(count):
         for _ in range(n): cycle.look(make(bytearray(100000 if n < 1000 else 1000)))
         gc.collect(); m.append(cycle.memory())
-    grown = min(m[-2:]) - max(m[:2]); print(name, "no more" if grown < most(n) << 20 else [x >> 20 for x in m])
+    grown = min(m[-2:]) - max(m[:4]); print(name, "no more" if grown < most(n) << 20 else [x >> 20 for x in m])
 rounds("functions:", function, 300); rounds("lists:", a_list, 300); rounds("cells:", cell, 300)
 rounds("classes:", a_class, 1000); rounds("instances of classes:", of_class, 1000); rounds("classes of C:", of_c, 1000)
 def registry(a):

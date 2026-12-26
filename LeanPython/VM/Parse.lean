@@ -6,7 +6,8 @@ namespace LeanPython.VM.Syn
 
 structure PS where
   i : Nat := 0
-  depth : Nat := 0
+  /-- How much deeper the source may still be nested. -/
+  room : Nat := 0
   /-- Type comments, by line and column of the node they are for. -/
   notes : Array ((Nat × Nat) × String) := #[]
 abbrev P := ReaderT (Array Tok) (EStateM Err PS)
@@ -35,18 +36,24 @@ def note (a : Nat) : P Unit := do
   if let .tc s ← tk then
     let p := (← read)[a]!.2
     modify fun st => { st with i := st.i + 1, notes := st.notes.push ((p.l, p.c), s) }
+def tooDeep : Err := ⟨"MemoryError: Parser stack overflowed - Python source too complex to parse", {}, 0⟩
 def attempt {α : Type} (x : P α) : P (Option α) := do
   let s ← get
-  try return some (← x) catch _ => set s; return none
-/-- The nesting that is allowed on a stack of the usual size. -/
+  try return some (← x)
+  catch e =>
+    -- another way to read it would not be the one that CPython takes
+    if e.msg == tooDeep.msg then throw e
+    set s; return none
+/-- The nesting that is read at once. For more, `Grammar.lean` says first whether CPython's parser reads it: it counts its rules, up to 6,000, and no
+count here gives the same places (`parseSrc`, `Eval.lean`). -/
 def most : Nat := 2000
 /-- Bound the nesting of the input. -/
 @[inline] def deeper {α : Type} (x : P α) : P α := do
-  let d := (← get).depth
-  if d ≥ most then throw ⟨"MemoryError: Parser stack overflowed - Python source too complex to parse", {}, 0⟩
-  modify ({ · with depth := d + 1 })
+  let d := (← get).room
+  if d == 0 then throw tooDeep
+  modify ({ · with room := d - 1 })
   let r ← x
-  modify ({ · with depth := d })
+  modify ({ · with room := d })
   return r
 
 /-- Check an expression used as an assignment target. -/
@@ -247,7 +254,9 @@ partial def slices : P Expr := deeper do
   let one : P Expr := do
     let s ← pos
     if ← eat "*" then let e ← bitwiseOr; return .starred e (← sp s)
+    let named ← match ← tk with | .name _ => pure ((← tkAt 1) matches .op ":=") | _ => pure false
     let lo ← if ← isOp ":" then pure none else some <$> namedExpr
+    if named && (← isOp ":") then fail
     if !(← isOp ":") then match lo with | some e => return e | none => fail
     next
     let stops : P Bool := return (← isOp ":") || (← isOp "]") || (← isOp ",")
@@ -354,8 +363,8 @@ partial def fparts (ps : Array FPart) : P (List Expr) := do
     | .lit s p => if !s.isEmpty then out := pushPart out (.constant (.string s) p)
     | .bad e => throw e
     | .expr toks _ conv spec p =>
-      let d := (← get).depth
-      let e ← match ((do let e ← yieldOr starExprs; (match ← tk with | .eof => pure () | _ => fail); return e : P Expr).run toks).run { i := 0, depth := d + 1 } with
+      let d := (← get).room
+      let e ← match ((do let e ← yieldOr starExprs; (match ← tk with | .eof => pure () | _ => fail); return e : P Expr).run toks).run { i := 0, room := d - 1 } with
         | .ok e _ => pure e
         | .error e _ => throw e
       let sp' ← match spec with
@@ -1116,7 +1125,7 @@ def interactive : P (List Stmt) := do
 
 /-- Result of a parser, and type comments met. `room`: how deep the stack allows the source to be nested. -/
 def run {α : Type} (x : P α) (toks : Array Tok) (room : Nat := most) : Except Err (α × Array ((Nat × Nat) × String)) :=
-  match (x.run toks).run { depth := most - room } with
+  match (x.run toks).run { room } with
   | .ok a s => .ok (a, s.notes)
   | .error e _ => .error e
 

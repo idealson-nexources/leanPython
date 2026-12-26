@@ -47,6 +47,56 @@ An empty program: 52 MB resident, of which 36 are pages of the executable, share
 
 Since pull request 5, as its author measured: `y = x + 1; z = y` at the level of a module takes 1.042 times the instructions, the end of an object with `__del__` 1.033. Not looked at.
 
+## The third lot of the speed session (26 December)
+
+In instructions, one turn, without the profile of clang:
+
+| | CPython | before | now |
+| --- | --- | --- | --- |
+| `e.attrib`, lxml | 748 | 7,926 | 5,079 |
+| `'b' in e.attrib` | 1,270 | 13,759 | 9,302 |
+| `d[0]`, an element of `lxml.html`: its class is chosen by a method in Python | 4,038 | 83,691 | 56,276 |
+| `etree.Element('a', e.attrib)` | 18,740 | 93,741 | 61,736 |
+| `html.fromstring('<div><p>x</p></div>')` | 89,771 | 880,353 | 756,674 |
+| `etree.fromstring` of 800 characters with accents | 148,515 | 564,972 | 207,416 |
+| `textwrap.dedent`, 200 lines | 2,924,335 | 5,376,130 | 1,363,728 |
+| `M('abc')`, an empty subclass of `str` | 1,225 | 5,438 | 3,920 |
+
+- The end of an object of C (`noteDead`) set the flag that signals, traces and the turn use, and the next statement did all that they need. The flag has a second value for it (`refsWait`, `onlyRefs` in `Value.lean`).
+- The blocks of functions in Python and of their code objects keep their texts while they sleep (`codeRest`, `funcRest`); what fills a block is found by the kind of its value (`moreKind`), it went through five functions.
+- Texts that are not ASCII were copied to C and back one character at a time in Lean, about 480 instructions for each.
+- C code that asks an object of C for an attribute (`directGet`) or its truth (`directTrue`), and `in` and `bool()` in Python (`nativeHas`, `nativeTruth`), go to the slots of its type.
+- `re`: a pattern that begins with `^` under `re.MULTILINE`, in a group or not, is tried at the beginning of lines only (`lineFrom`).
+- A class whose `__init__` is the one of `object` does not call it where it has nothing to do.
+
+The 64 programs hardly change, they use none of this: 0.9996 on the mean without the profile, from `bytes` 0.985 to `csv` 1.006. With the profile made again, 1.0014 against the second lot; five are more than 1 % above:
+`gc.collect` 1.022, `gc.small` 1.015, `slice` 1.015, `csv` 1.014, `lru` 1.012. Without the profile this lot adds nothing to the first three and to `lru` (`gc.collect` 0.989): it is the code joined since the second lot (`gc.small` 1.009, `csv` 1.008) and what clang chooses with new counts. Odoo, `render_public_asset`, seconds of processor time, three runs each side by side, without the profile: 2.24 to 2.28 before, 2.06 to 2.15 now, 0.60 with CPython. Its profile is flat: a third is the C API, spread over lxml's calls; then calls 11 %, evaluation 9 %, compilation 7 %, generators 7 %, `re` 5 %.
+
+What is left in the C API, by what one call takes: `iter(e.attrib)` 10 times CPython (a list made by C and read by Lean, `listIn`), a compiled XPath 10.8 (76,351: four functions of Lean called through their slots, 4,800 each, `PyDict_Contains` 3,800 each, `PyEval_RestoreThread` 4,400 each), `html.fromstring` 8.4. `tests/speed/tree.py` shows such paths.
+
+Found on the way, not touched: a class whose `__new__` in Python was deleted says `B() takes no arguments`, CPython `object.__new__() takes exactly one argument (the type to instantiate)` (its slot stays the one of a class with `__new__`).
+
+## The fourth lot of the speed session (26 December): memory of compiled code
+
+Odoo's server (`tests/odoo/drive.sh`, all pages), resident MB, side by side:
+
+| | before | now | CPython |
+| --- | --- | --- | --- |
+| ready | 384 | 331 | 191 |
+| after all pages, code from the cache | 560 | 493 | 306 (older run) |
+| after all pages, empty cache at the start | 602 | 492 | |
+
+Living blocks 436 → about 365 MB, compiled code 187 → about 133. Packing the sources took 0.2 s at each start and 1 s at the first one; now the cache keeps them packed: ready after 12.0 s of processor with an empty cache (13.2 before the lot, 14.1 with it), and with a full one 5.9 and 5.5 s (5.4 and 5.95; 6.3 and 6.4). It takes 4 MB more, and the cache 63 MB in place of 50.
+The 64 programs, instructions, without the profile: 0.997 on the mean, at most 1.009 (`pickle._dumps`), least 0.970 (`json.loads`). The code object, its bytecode and what `marshal` writes are the same (686 modules of the library).
+
+- `Origin.source`: the source of a code object, which only bytecode, `marshal` and comparisons read, is packed (LZ77 in C, `packText` in `Fast.lean`) after the first 4 MB: 38 → 16 MB. Not dropped, though the file has it: a file may have changed.
+- What waits to be decoded kept the texts and constants of its module too, two fifths of the bytes (`Tree.decode`): 40.6 → 24.7 MB.
+- One `Nm` for all occurrences of a name (`shareNm`), not only one text: 560,000 → 248,000 nodes.
+- Code that was just compiled is read again from the bytes written for the cache (`Tree.again`). Nothing changes when nothing is written: `-B`, no cache, a source that warns.
+- `census.py` says which texts are held several times: rows of the database, names of files; nothing to win there.
+
+What is left there: the tree of the functions that ran (19 MB), the bytes that wait (25), `CodeInfo` and its lists (19). Then come dicts and instances, 87 MB: see "Memory", 4 and 5.
+
 ## In order
 
 | | Subject | Expected gain | Work | Risk |
@@ -56,7 +106,7 @@ Since pull request 5, as its author measured: `y = x + 1; z = y` at the level of
 | 3 | Records: `C(…)` with `__slots__`, `__new__`, `__init__` | 3 to 5 % of Odoo | medium | low |
 | 4 | Table of the MRO keeps the value | 4 to 5 % of Odoo | medium | medium |
 | 5 | ~~Frames used again~~ | done (pull request 3): simple calls, attributes and `len` 0.69 times the instructions, −0.02 on the mean of the 64 programs on Linux | | |
-| 6 | Source text not kept (names are shared since pull request 3) | −38 MB | medium | low |
+| 6 | ~~Source text, names, bytes that wait~~ | done (fourth lot): Odoo's server 560 → 493 MB | | |
 | 7 | ~~`re.compile`: nodes at the first search~~ | done: 0.85; the rest is Python code (section 7) | | |
 | 8 | Small iterators (`filter`, `map`, `combinations` begun), `struct`, sets in one step of C | 1.5 to 3 times on each | small, one by one | low |
 | 9 | Generators | at most their share of Odoo, 4 to 5 % | medium | medium |
@@ -152,8 +202,8 @@ Beside them: 75 MB of room in the pages of mimalloc (it follows the living block
 Compiled code: 64 lists of codes, one for each decoded body, of which 45 never filled; 40 bytes of modules not decoded to the end; 38 source texts; 26 trees; 45 names and short texts, of which 35 are there already; 12 nodes of names (481,000, of which 134,000 differ).
 
 1. **Each body keeps only the codes that it refers to**, not the list of its whole module (`Tree.decode`, `codeAt`): −64 MB on a server that was restarted, −42 when everything has just been compiled. No change of speed. First thing to do.
-2. **Names and short texts shared by all code** when it is decoded: −40 MB. Two equal names then have the same address, so comparisons are faster; decoding a little slower.
-3. **Source text not kept**: read again from the file when a traceback or `inspect` asks, and checked by its hash: −38 MB. A file that has changed since: CPython reads it all the same.
+2. **Names and short texts shared by all code** when it is decoded: done, the texts in pull request 3, their nodes in the fourth lot.
+3. **Source text**: packed, 38 → 16 MB (fourth lot).
 4. **Instances with keys that belong to the class**, an array of values instead of a dict: −30 to −35 MB and faster to make and read. Large: attributes, `__dict__`, collector, C API.
 5. **Dicts with keys and values in one array**, no object for each entry: −20 MB, and −13 for the nodes of keys (nearly free after 2).
 6. **Views of sleeping objects given back sooner**: done in `a0f324c`. `sweepSleepers` goes through the table of these views, not through the heap, at each full collection, at another one when a quarter of them are new, and when there are twice as many as were left the last time (20,000 at least); the table gets smaller, and free memory goes back to the system. What it brought to Odoo's server was not measured again.
@@ -246,6 +296,9 @@ Since 25 December 2026 the profile is in the repository, `tools/profile/linux-x8
 - No new tool for an ordinary build: Lean's clang reads the profile. Only who makes one needs more, and `make.py` fetches it (conda-forge, clang's exact version).
 - Read only on Linux x86-64, where it is made. Without the file, or with one that does not begin as a profile does (clang stops, or crashes on one that is cut short), the program is compiled as before. `LEANPYTHON_PROFILE= lake build` leaves it out.
 - `lakefile.lean` looks at the file each time Lake runs, and a hash of it is among the options: another profile, or none, compiles all the C again. Its path is not among them, so two clones can share their results (`LAKE_ARTIFACT_CACHE`).
+- With `LAKE_ARTIFACT_CACHE`, clang was given `artifacts/HASH.c`, and a `static` function is `Gc.c;name` in the profile: 9,383 of 10,743 had no counts, without a word (26 December). `restoreAllArtifacts` in
+  `lakefile.lean` puts the files under their names first, by hard links: 96 of 10,743 now, and the program is the same, byte for byte, with the cache, without it, and in a second clone that takes all from it.
+  What it had cost: 1.0002 on the mean of the 64 programs in instructions, 1.005 at most (`str+=`); the time was not measured. All figures of this page were taken without that cache. `make.py --check` fails where a file has lost its names.
 - After a change of the profile alone, 4.5 minutes on 4 processors.
 - Measured on the sources of `eb1547b` against the same without the profile, 64 programs, `pairs.py`, 3 rounds: 0.881 of the time (control: 1.000), from 0.74 to 1.04; above 1.02: `sort` 1.04, `split.join` 1.02. The study had 0.854, on another machine.
 - A change of Lean's version is the moment to make it again: `lean-toolchain` fixes the clang that reads it.

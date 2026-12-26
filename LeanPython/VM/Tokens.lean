@@ -126,14 +126,15 @@ def isIdStart (c : Char) : Bool := c.isAlpha || c == '_' || c.toNat > 127
 def isIdCont (c : Char) : Bool := c.isAlphanum || c == '_' || c.toNat > 127
 def utf8Len (c : Char) : Nat := if c.toNat < 0x80 then 1 else if c.toNat < 0xE0 then 2 else if c.toNat < 0xF0 then 3 else 4
 
-partial def takeWhile (p : Char → Bool) (i : Nat) : L Nat := do
-  if i < (← size) && p (← byte i) then takeWhile p (i + 1) else return i
+/-- The first place from `i` on whose byte does not have the property `p`. -/
+@[specialize] partial def runEnd (p : Char → Bool) (b : ByteArray) (i : Nat) : Nat :=
+  if i < b.size && p (Char.ofUInt8 (b.get! i)) then runEnd p b (i + 1) else i
+@[inline] def takeWhile (p : Char → Bool) (i : Nat) : L Nat := return runEnd p (← read).1 i
 
 def hexU (n : Nat) : String := (hexPad n 4).toUpper
 
-/-- An identifier starting at `i`; its end. -/
-def ident (i : Nat) : L (String × Nat) := do
-  let j ← takeWhile isIdCont i
+/-- The identifier from `i` to `j`, where its letters end; its end. -/
+def identTo (i j : Nat) : L (String × Nat) := do
   let s ← text i j
   if s.utf8ByteSize == s.length then return (s, j)
   let u := (← read).2
@@ -147,6 +148,8 @@ def ident (i : Nat) : L (String × Nat) := do
     first := false
     k := k + c.utf8Size
   return (u.nfkc s, j)
+/-- An identifier starting at `i`; its end. -/
+def ident (i : Nat) : L (String × Nat) := do identTo i (← takeWhile isIdCont i)
 
 /-- Digits with single underscores between them. -/
 partial def digits (p : Char → Bool) (i : Nat) (kind : String := "decimal") : L Nat := do
@@ -249,6 +252,7 @@ partial def unesc (u : UniFns) (isBytes : Bool) (cs : List Char) (pos : Nat) (ou
         | '{' :: r' =>
           let (nm, rest) := r'.span (· != '}')
           if rest.isEmpty then throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos}-{pos + 2 + nm.length}: malformed \\N character escape"
+          if nm.isEmpty then throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos}-{pos + 2}: malformed \\N character escape"
           if !u.names then throw "(unicode error) \\N escapes not supported (can't load unicodedata module)"
           match u.lookup (String.ofList nm) with
           | some s => unesc u isBytes (rest.drop 1) (pos + 4 + nm.length) (out ++ s) bad
@@ -322,7 +326,9 @@ partial def fBody (q : Char) (tri raw spec : Bool) (depth : Nat) (start : Sp) (i
     let t := buf ++ (← text a j)
     if t.isEmpty then return parts
     let p ← spanTo p0 j
-    return parts.push (.lit (← cook t raw false p p0) p)
+    -- a wrong escape is told at the end of the f-string, unless something else is wrong before
+    try return parts.push (.lit (← cook t raw false p p0) p) catch e => if spec then throw e else return parts.push (.bad e)
+  let good (parts : Array FPart) := parts.filter fun | .bad _ => false | _ => true
   try
     repeat do
       if j ≥ (← size) then
@@ -345,7 +351,10 @@ partial def fBody (q : Char) (tri raw spec : Bool) (depth : Nat) (start : Sp) (i
         if spec then
           let e : Err := ⟨"f-string: expecting '}', or format specs", ← spanTo (← here j) (if tri then j + 3 else j + 1), (← get).line⟩
           return ((← flush parts buf a j p0).push (.bad e), j)
-        return (← flush parts buf a j p0, j)
+        parts ← flush parts buf a j p0
+        if let some e := parts.findSome? fun | .bad e => some e | _ => none then
+          return ((good parts).push (.bad { e with p := ← spanTo (← here j) (if tri then j + 3 else j + 1) }), j)
+        return (parts, j)
       else if c == '\n' then
         if !tri then
           if spec then return (← flush parts buf a j p0, j)
@@ -363,7 +372,7 @@ partial def fBody (q : Char) (tri raw spec : Bool) (depth : Nat) (start : Sp) (i
           if depth ≥ 3 && spec then fail "f-string: expressions nested too deeply" (← here (j - 1))
           let (ps, k) ← fExpr q tri raw depth start j
           parts := parts ++ ps
-          if ps.back? matches some (.bad _) then return (parts, k)
+          if let some (.bad e) := ps.back? then return ((good parts).push (.bad e), k)
           j := k
           a := j
           p0 ← here j
@@ -375,7 +384,7 @@ partial def fBody (q : Char) (tri raw spec : Bool) (depth : Nat) (start : Sp) (i
           a := j
         else fail "f-string: single '}' is not allowed" (← here j)
       else j := j + 1
-  catch e => parts := parts.push (.bad e)
+  catch e => parts := (good parts).push (.bad e)
   return (parts, j)
 
 /-- A replacement field whose `{` is at `i`. -/
@@ -553,7 +562,7 @@ partial def token : L Unit := do
     if (q == '\'' || q == '"') && j - i ≤ 2 then
       let pre := (← text i j).toLower
       if ["r", "u", "b", "f", "br", "rb", "fr", "rf"].contains pre then return ← string i j
-    let (n, j) ← ident i
+    let (n, j) ← identTo i j
     push (if keywords.contains n then .op n else .name n) (← spanTo start j)
     modify ({ · with i := j })
   else if c.isDigit || (c == '.' && (← byte (i + 1)).isDigit) then

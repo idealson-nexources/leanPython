@@ -17,7 +17,7 @@
 - **Odoo 20** tourne : une base avec 34 applications et leurs données de démonstration, 1 839 réponses du serveur et 40 étapes dans un navigateur comme avec CPython ; les tests d'Odoo prennent 2,7 fois le temps de CPython ([docs/odoo.md](docs/odoo.md)).
 - **Paquets** : les 133 paquets de notre liste s'installent avec `pip` et donnent la sortie de CPython. Dix paquets avec du code natif sont vérifiés en profondeur.
 - **Vitesse** : 2,8 fois le temps de CPython en moyenne sur 64 programmes, et 2,30 fois ses instructions, mesuré sur `e30da26`.
-- **Mesure finale**, sur `e30da26` : 99,49 % des 42 871 tests de CPython donnent son résultat, sans plantage ni test perdu ; 97 tests échouent ici seulement, chacun avec sa raison. Paquets : 133 sur 133 ; suites de `gevent`, `greenlet`, `uvloop` et `msgspec` faites. Point faible : quand la mémoire est presque épuisée, 14 cas sur 60 s'arrêtent là où CPython continue.
+- **Mesure finale**, sur `e30da26` : 99,49 % des 42 871 tests de CPython donnent son résultat, sans plantage ni test perdu ; 97 tests échouent ici seulement, chacun avec sa raison. Depuis, `82c36f9` : 99,63 %, 38 tests échouent ici seulement, dont un nouveau (`test_user_similar`, choisi). Paquets : 133 sur 133 ; suites de `gevent`, `greenlet`, `uvloop` et `msgspec` faites. Point faible : quand la mémoire est presque épuisée, 14 cas sur 60 s'arrêtent là où CPython continue.
 
 ## Ce qui reste
 

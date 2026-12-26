@@ -81,7 +81,9 @@ def truthy (v : @& Value) : M Bool := do
   | .cls _ => match ← special v "__bool__" with
     | some f => truthy' (← call f #[v])
     | none => return true
-  | .obj .. => match ← special v "__bool__" with
+  | .obj _ _ p =>
+    if let .owned g _ := p then if g.block != 0 then if let some b ← (← nativeTruth.get) v then return b
+    match ← special v "__bool__" with
     | some f => truthy' (← call f #[v])
     | none =>
       if ← isNoneSlot v "__bool__" then typeError "'NoneType' object is not callable"
@@ -717,24 +719,53 @@ def odictNext (c : Cell Iter) (k : Nat) (r : U) (i live state : Nat) : M (Option
   c.set (if (from_ (i + 1)).isNone then .done else .dict k r (i + 1) live state)
   return some (if k % 3 == 0 then e.k else if k % 3 == 1 then e.v else .tuple #[e.k, e.v])
 
+/-- `StopIteration` with its value. -/
+def stopWith (r : Value) : BaseIO Value := mkExcF (excT "StopIteration") (if r matches .none then #[] else #[r]) (Dict.ofStrs [("value", r)])
+
+/-- The end, if `e` is a `StopIteration`. -/
+@[noinline] def ended {α : Type} (x : α) (e : Value) : M α := do
+  if ← isExc e "StopIteration" then return x else throw e
+
 mutual
-/-- Next item, or `none` at the end. The loops of built-in functions ask here whether what they kept took the last of the memory. -/
+/-- Next item, or `none` at the end, also where that is said by a `StopIteration`. The loops of built-in functions ask here whether what they kept
+took the last of the memory. -/
 partial def next? (it : @& Value) : M (Option Value) := do
+  match it with
+  | .iter _ r =>
+    memoryLeft
+    let v ← iterStep r
+    if !(v matches .unbound) then return some v
+    try iterMore it r catch e => ended none e
+  | .gen _ r => memoryLeft; (← genHook.get) r (.ok .none)
+  | _ => try iterNext? it catch e => ended none e
+
+/-- What `tp_iternext` gives: the next item, or `none` at the end; a `StopIteration` that has a value, or that comes from code of the program, is
+raised. It is what iterators ask of another one, and `next()`, `yield from`; the others ask `next?`. -/
+partial def iterNext? (it : @& Value) : M (Option Value) := do
   memoryLeft
   match it with
   | .iter _ r =>
     let v ← iterStep r
     if !(v matches .unbound) then return some v
     iterMore it r
-  | .gen _ r => (← genHook.get) r (.ok .none)
+  | .gen _ r => genNext? r
   | .obj .. => match it.prim with
     | .opq u => match ← (← lineHook.get) it u with
       | .unbound => nextOther it
       | l => return some l
+    -- a subclass of an iterator: its own `__next__` counts
+    | p@(.iter ..) => if (← special it "__next__") matches some (.bi ..) then iterNext? p else nextOther it
     | _ => nextOther it
   | _ => nextOther it
 
-/-- `next?` where `iterStep` gives nothing: `r` is the cell of the iterator `it`. -/
+partial def genNext? (r : @& U) : M (Option Value) := do
+  let v ← (← genHook.get) r (.ok .none)
+  if v.isNone then
+    let ret := (← (r.ref GenState).get).ret
+    if !(ret matches .none) then throw (← stopWith ret)
+  return v
+
+/-- `iterNext?` where `iterStep` gives nothing: `r` is the cell of the iterator `it`. -/
 partial def iterMore (it : @& Value) (r : @& U) : M (Option Value) := do
     let c := r.ref Iter
     match ← c.get with
@@ -809,7 +840,7 @@ partial def iterMore (it : @& Value) (r : @& U) : M (Option Value) := do
       let (args', mine) ← lend last its.size
       let mut args := args'
       for h : k in [0:its.size] do
-        match ← next? its[k] with
+        match ← if strict then next? its[k] else iterNext? its[k] with
         | some v => args := args.set! k v
         | none =>
           if strict then
@@ -822,7 +853,7 @@ partial def iterMore (it : @& Value) (r : @& U) : M (Option Value) := do
       return some (.tuple args)
     | .enum i .. =>
       askRoom
-      let some v ← next? i | return none
+      let some v ← iterNext? i | return none
       let .enum i n last ← c.get | return none
       c.set (.enum i (n + 1) last)
       let (args, mine) ← lend last 2
@@ -856,24 +887,22 @@ partial def iterMore (it : @& Value) (r : @& U) : M (Option Value) := do
     | .fn f _ | .via f _ => askRoom; f
     | .held _ u =>
       askRoom
-      let v ← next? (.iter "" u)
+      let v ← iterNext? (.iter "" u)
       if v.isNone then c.set .done
       return v
     | .coro g => match g with
-      | .gen _ r => (← genHook.get) r (.ok .none)
+      | .gen _ r => genNext? r
       | _ => return none
     | .agen .. => match ← (← agenHook.get) it (.ok .none) with
       | .inl y => return some y
-      | .inr r => throw (← mkExc (excT "StopIteration") #[r])
+      | .inr r => throw (← stopWith r)
 
-/-- `next?` of an iterator that Lean does not know: its `__next__`. -/
+/-- `iterNext?` of an iterator that Lean does not know: its `__next__`. -/
 partial def nextOther (it : @& Value) : M (Option Value) := do
     if let .obj _ _ (.owned g _) := it then if g.block != 0 then
-      if let some v ← (← nativeNext.get) it false then return if v matches .unbound then none else some v
+      if let some v ← (← nativeNext.get) it true then return if v matches .unbound then none else some v
     match ← special it "__next__" with
-    | some f =>
-      try return some (← call f #[it])
-      catch e => if ← isExc e "StopIteration" then return none else throw e
+    | some f => return some (← call f #[it])
     | none => typeError s!"'{← typeName it}' object is not an iterator"
 
 /-- Next item that `f`, or its own truth, lets through. -/
@@ -885,11 +914,11 @@ partial def sift (f i : @& Value) : M (Option Value) := do
     | _ => if isCls f boolT then truthy v else truthy (← call f #[v])
   if good then return some v else sift f i
 
-/-- `nextV` where `iterStep` gives nothing. -/
+/-- `stepV` where `iterStep` gives nothing. -/
 partial def nextMore (it : @& Value) : M Value := do
-  match ← (match it with | .iter _ r => do memoryLeft; iterMore it r | _ => next? it) with | some v => return v | none => return .unbound
+  match ← (match it with | .iter _ r => do memoryLeft; iterMore it r | _ => iterNext? it) with | some v => return v | none => return .unbound
 
-/-- Next item, or `unbound` at the end; a generator is not asked in the short way (`nextV`). -/
+/-- `iterNext?` with `unbound` at the end; a generator is not asked in the short way (`nextV`). -/
 partial def stepV (it : @& Value) : M Value := do
   match it with
   | .iter _ r => match ← iterStep r with
@@ -898,14 +927,17 @@ partial def stepV (it : @& Value) : M Value := do
   | _ => nextMore it
 end
 
+@[noinline] private def nextLast (it : @& Value) : M Value := do
+  try nextMore it catch e => ended .unbound e
+
 /-- Next item, or `unbound` at the end. -/
 @[inline] def nextV (it : Value) : M Value := do
   match it with
   | .iter _ r => match ← iterStep r with
-    | .unbound => nextMore it
+    | .unbound => nextLast it
     | v => return v
   | .gen _ r => (← genNextHook.get) r
-  | _ => nextMore it
+  | _ => nextLast it
 
 /-- Call `f` on every item until it returns false. -/
 @[specialize] partial def forEach (v : Value) (f : Value → M Bool) : M Unit := do
@@ -1029,6 +1061,11 @@ partial def bytesLt (a b : ByteArray) : Bool :=
       if x == y then go (i + 1) else x < y
   go 0
 
+/-- 40 bits that depend on all those of two numbers. -/
+def mixed (a b : UInt64) : UInt64 :=
+  let x := a * 0x9E3779B97F4A7C15
+  let x := ((x ^^^ (x >>> 32)) + b) * 0xC2B2AE3D27D4EB4F
+  ((x ^^^ (x >>> 29)) * 0x9E3779B97F4A7C15) >>> 24
 partial def idOf (v : Value) : Nat :=
   let c : USize := match v with | .obj _ _ (.owned g _) => g.block | _ => 0
   -- what stands for an object of C may be made again
@@ -1047,7 +1084,7 @@ partial def idOf (v : Value) : Nat :=
     | .meth .. | .mproxy _ | .dview .. => v.raw.toNat
     | .slice a b c => (idOf a * 961 + idOf b * 31 + idOf c) % 0x7FFFFFFFFFFF
     | .super a b => (idOf a * 37 + idOf b) % 0x7FFFFFFFFFFF
-    | .complex a b => 0x200000000000 + (a.toBits.toNat * 31 + b.toBits.toNat) % 0x100000000000
+    | .complex a b => 0x200000000000 + (16 * mixed a.toBits b.toBits).toNat
     | .range a b c => 0x100000000000 + (a.natAbs * 961 + b.natAbs * 31 + c.natAbs) % 0x100000000000
     | _ => 0
 
@@ -1673,7 +1710,7 @@ def dictOfKw (kw : Kw) : M Dict := do
 /-- Set with a known hash, keeping the dict unshared. -/
 def dictSetH (r : U) (h : UInt64) (k v : Value) : M Unit := do
   match ← Dict.findIn r h k eqv with
-  | some i => modDict r (·.setAt i v)
+  | some i => if !(← hasAt r i v) then modDict r (·.setAt i v)
   | none => dictRoom r; modDict r (·.push h k v)
 def dictSetR (r : U) (k v : Value) : M Unit := do
   match k with
@@ -1694,8 +1731,13 @@ def dictDel (r : U) (k : @& Value) : M (Option Value) := do
 
 /-- Limit on the length of decimal integers in text, 0 for none. -/
 initialize maxDigits : Cell Nat ← mkCell 4300
-/-- `repr` of modules. -/
-initialize modReprHook : Cell Value ← mkCell .none
+/-- What a program put in the place of a function of `_pylong`, which CPython calls for big numbers: ours are converted by GMP, and the module is not asked
+as long as it is the one of the library. -/
+@[noinline] def ownPylong (name : String) : M (Option Value) := do
+  let some (.module d) := (← rdDict sysModules).getStr? "_pylong" | return none
+  let some f := (← rdDict d).getStr? name | return none
+  if let .func r := f then if (← (r.ref FuncData).get).globals.raw == d.raw then return none
+  return some f
 
 def withReprGuard (v : Value) (rec_ : String) (x : M String) : M String := do
   match v.handle? with
@@ -1855,12 +1897,18 @@ where
 /-- Decimal text of an integer, refused beyond the configured number of digits. -/
 partial def intText (n : Int) : M String := do
   let lim ← maxDigits.get
-  if lim > 0 && n.natAbs.log2 > 2128 then
-    if n.natAbs.log2 * 30102 / 100000 > lim then
-      valueError s!"Exceeds the limit ({lim} digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit"
+  let bits := n.natAbs.log2
+  if bits > 2128 then
+    let exceeds : M Unit := valueError s!"Exceeds the limit ({lim} digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit"
+    -- `long_to_decimal_string_internal`: the first look is at the digits of 30 bits, and the only one where `_pylong` is asked
+    let size := bits / 30 + 1
+    if lim > 0 && lim / 90 ≤ (size - 11) / 10 then exceeds
+    if size > 1000 then
+      let some f ← ownPylong "int_to_decimal_string" | return intStr n
+      let .str s := (← call f #[.int n]).prim | typeError "_pylong.int_to_decimal_string did not return a str"
+      return s
     let t := intStr n
-    if (if n < 0 then t.length - 1 else t.length) > lim then
-      valueError s!"Exceeds the limit ({lim} digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit"
+    if lim > 0 && (if n < 0 then t.length - 1 else t.length) > lim then exceeds
     return t
   return intStr n
 end
@@ -2106,7 +2154,7 @@ partial def getitem (o i : @& Value) : M Value := do
     if let some g ← special o "__getitem__" then return ← call g #[o, i]
     if isCls o typeT then return ← (← aliasHook.get) o i
     match ← tryAttr o "__class_getitem__" with
-    | some .none | none => typeError s!"type '{(← rdCls r).name}' is not subscriptable"
+    | some .none | none => typeError s!"type '{← tpName o}' is not subscriptable"
     | some f => call f #[i]
   | .obj c _ (.dict r) =>
     if ← sameAsDict c "__getitem__" then
@@ -2122,22 +2170,34 @@ where
     | some f => call f #[o, i]
     | none => typeError s!"'{← typeName o}' object is not subscriptable"
 
+/-- `a` with `xs` at `at_`, `at_ + step`… A loop of its own: a `for` over any type is run by closures, one within the other. -/
+partial def putSpan {α : Type} (a : Array α) (at_ step : Int) (xs : @& Array α) (i : Nat := 0) : Array α :=
+  if h : i < xs.size then putSpan (a.set! at_.toNat xs[i]) (at_ + step) step xs (i + 1) else a
+/-- `putSpan` for bytes. -/
+partial def putBytes (a : ByteArray) (at_ step : Int) (xs : @& ByteArray) (i : Nat := 0) : ByteArray :=
+  if i < xs.size then putBytes (a.set! at_.toNat (xs.get! i)) (at_ + step) step xs (i + 1) else a
+def spanFits (size n : Nat) (what := "sequence") : M Unit := do
+  if size != n then valueError s!"attempt to assign {what} of size {size} to extended slice of size {n}"
 /-- Replace the span of a slice. -/
-def spliceArr {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat) (xs : Array α) (what := "sequence") : M (Array α) := do
+def spliceArr {α : Type} (a : Array α) (sp : Int × Int × Nat) (xs : Array α) : M (Array α) := do
   let (s, st, n) := sp
   if st == 1 then return arrSplice a s.toNat (s.toNat + n) xs
-  if xs.size != n then valueError s!"attempt to assign {what} of size {xs.size} to extended slice of size {n}"
-  let mut a := a
-  for i in [0:n] do a := a.set! (s + st * i).toNat xs[i]!
-  return a
+  spanFits xs.size n
+  return putSpan a s st xs
 
 /-- `a` without the elements of a span. -/
-def dropSpan {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat) : Array α := Id.run do
+def dropSpan {α : Type} (a : Array α) (sp : Int × Int × Nat) : Array α :=
   let (s, st, n) := sp
-  if st == 1 then return a.extract 0 s.toNat ++ a.extract (s.toNat + n) a.size
-  let mut dead := Array.replicate a.size false
-  for k in [0:n] do dead := dead.set! (s + st * (k : Int)).toNat true
-  return (a.zip dead).filterMap fun (x, d) => if d then none else some x
+  if n == 0 then a else
+  if st == 1 then a.extract 0 s.toNat ++ a.extract (s.toNat + n) a.size else
+  let first := if st > 0 then s.toNat else (s + st * (n - 1 : Nat)).toNat
+  go st.natAbs first (first + st.natAbs * (n - 1)) 0 (Array.mkEmpty (a.size - n))
+where
+  /-- Without those from `first` to `last`, one in `step`. -/
+  go (step first last i : Nat) (out : Array α) : Array α :=
+    if h : i < a.size then
+      go step first last (i + 1) (if first ≤ i && i ≤ last && (i - first) % step == 0 then out else out.push a[i])
+    else out
 
 /-- The items of a span that is about to be replaced. They are held until this is done: CPython releases them afterwards. -/
 def removed (a : Array Value) (sp : Int × Int × Nat) : Array Value :=
@@ -2159,9 +2219,10 @@ def setitem (o : @& Value) (i v : Value) : M Unit := do
       let xs ← fastOr v (return "must assign iterable to extended slice")
       let (s, st, n) ← sliceSpan x y z (← rdList r).size
       if n == 0 && xs.isEmpty then return
+      if st != 1 then spanFits xs.size n
       let old := removed (← rdList r) (s, st, n)
       if st == 1 then (r.ref (Array Value)).modify fun a => arrSplice a s.toNat (s.toNat + n) xs
-      else (r.ref (Array Value)).set (← spliceArr (← rdList r) (s, st, n) xs)
+      else (r.ref (Array Value)).modify (putSpan · s st xs)
       dropRemoved old st
     | _ =>
       let k ← normIdx (← needIdx i "list") (← rdList r).size "list assignment"
@@ -2183,14 +2244,12 @@ def setitem (o : @& Value) (i v : Value) : M Unit := do
       if sp.2.1 == 1 then
         if xs.size != sp.2.2 then noExports r
         return ← (r.ref ByteArray).modify fun a => bytesSplice a sp.1.toNat (sp.1.toNat + sp.2.2) xs
-      let a ← (r.ref ByteArray).get
-      if xs.size == 0 && sp.2.1 != 1 then
+      if xs.size == 0 then
         if sp.2.2 > 0 then noExports r
-        (r.ref ByteArray).set ⟨dropSpan a.data sp⟩
+        (r.ref ByteArray).modify fun a => ⟨dropSpan a.data sp⟩
         return
-      let new ← spliceArr a.data sp xs.data "bytes"
-      if new.size != a.size then noExports r
-      putAll (r.ref ByteArray) ⟨new⟩
+      spanFits xs.size sp.2.2 "bytes"
+      (r.ref ByteArray).modify (putBytes · sp.1 sp.2.1 xs)
     | _ =>
       let n ← needIdx i "bytearray"
       let b ← byteOf v
@@ -2326,7 +2385,10 @@ partial def contains (o x : @& Value) : M Bool := do
     | none => match ← bytesOf? x with
       | some p => return (findBytes (← whole) p 0).isSome
       | none => typeError s!"a bytes-like object is required, not '{← typeName x}'"
-  | _ => match ← special o "__contains__" with
+  | _ =>
+    if let .obj _ _ (.owned g _) := o then if g.block != 0 then
+      if let some r ← (← nativeHas.get) o x then return r
+    match ← special o "__contains__" with
     | some f => truthy (← call f #[o, x])
     | none => if ← isNoneSlot o "__contains__" then typeError s!"'{← typeName o}' object is not a container" else iterHas
 where

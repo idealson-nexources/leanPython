@@ -34,13 +34,17 @@ def intParse (v : Value) (base : Int) : M Int := do
     let i := if t.get! 0 == 43 || t.get! 0 == 45 then 1 else 0
     if t.size - i > lim && t.foldl (fun ok c => ok && c ≥ 48 && c ≤ 57) true i then
       valueError s!"Exceeds the limit ({lim} digits) for integer string conversion: value has {t.size - i} digits; use sys.set_int_max_str_digits() to increase the limit"
-  if base == 10 && (lim == 0 || s.utf8ByteSize ≤ lim) then if let some n := plainNat? s then return n
+  let own ← if base == 10 && s.utf8ByteSize > 6000 then ownPylong "int_from_string" else pure none
+  if own.isNone && base == 10 && (lim == 0 || s.utf8ByteSize ≤ lim) then if let some n := plainNat? s then return n
   match (if isB && s.any (fun (c : Char) => c.toNat > 127) then none else intDigits? s base.toNat) with
   | some (neg, b, ds) =>
     if b &&& (b - 1) != 0 && ds.size > 640 then
       let lim ← maxDigits.get
       if lim > 0 && ds.size > lim then
         valueError s!"Exceeds the limit ({lim} digits) for integer string conversion: value has {ds.size} digits; use sys.set_int_max_str_digits() to increase the limit"
+    if let some f := own then if ds.size > 6000 then
+      let .int n := (← call f #[.str (String.ofList (ds.toList.map fun d => Char.ofNat (48 + d)))]).prim | typeError "_pylong.int_from_string did not return an int"
+      return if neg then -n else n
     let n := natOfDigits b ds
     return if neg then -(n : Int) else n
   | none =>
@@ -246,7 +250,9 @@ def initProtocols : BaseIO Unit := do
   let containers := [strT, bytesT, bytearrayT, mviewT, tupleT, listT, dictT, setT, fsetT, rangeT, keysT, valuesT, itemsT]
   let numeric := [intT, floatT, complexT]
   for t in containers ++ numeric ++ [sliceT, noneT] do
-    for (n, op) in cmpOps do
+    -- the values of a dict are compared as any object
+    let values := isCls t valuesT
+    if !values then for (n, op) in cmpOps do
       regN t n 1 1 fun a => do
         match a[0]!.prim, a[1]!.prim with
         -- answered by the other operand
@@ -277,9 +283,10 @@ def initProtocols : BaseIO Unit := do
       regO t "__repr__" 0 fun a => shown a[0]!
       regO t "__str__" 0 fun a => do warnBytes "str() on a bytearray instance"; shown a[0]!
     if [listT, dictT, setT, bytearrayT, keysT, itemsT].any (isCls t ·) then regV t "__hash__" .none
-    else regN t "__hash__" 0 0 fun a => return .int (← hashV a[0]!).toInt64.toInt
+    else if !values then regN t "__hash__" 0 0 fun a => return .int (← hashV a[0]!).toInt64.toInt
     let own ← clsName t
-    reg t "__format__" fun a kw => do
+    -- the others have the one of `object`
+    if [strT, intT, floatT, complexT].any (isCls t ·) then reg t "__format__" fun a kw => do
       if a.size != 2 || !kw.isEmpty then typeError s!"{own}.__format__() takes exactly one argument ({a.size - 1} given)"
       let spec ← strArg a[1]! "__format__() argument"
       -- without a specification the format of an instance of a subclass is its text
@@ -293,7 +300,7 @@ def initProtocols : BaseIO Unit := do
       if a.isEmpty then typeError "unbound method __iter__() needs an argument"
       if a.size != 1 || !kw.isEmpty then slotArgs own "__iter__" (a.size - 1) !kw.isEmpty
       heldIter a[0]! (← getIter a[0]!.prim)
-    regN t "__contains__" 1 1 fun a => return .bool (← contains a[0]! a[1]!)
+    if !isCls t valuesT && !isCls t mviewT then regN t "__contains__" 1 1 fun a => return .bool (← contains a[0]! a[1]!)
   for t in [strT, bytesT, bytearrayT, mviewT, tupleT, listT, rangeT] do
     regN t "__getitem__" 1 1 fun a => getitem a[0]! a[1]!
   for t in [bytearrayT, listT, dictT, mviewT] do
