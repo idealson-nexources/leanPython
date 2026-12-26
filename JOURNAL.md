@@ -151,6 +151,8 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   Before, it was asked for when the program had used up what the limit left: refused for good, no collection any more, and `INTERNAL PANIC: out of memory` after some `MemoryError`.
   `bulky` then compares with the addresses that are left (`leeway`), not only with the memory in use. `tests/packages/limit.py`, 48 cases: 37 to 39 before, 42 and 43 after; `pandas` 300000/50 ends well without
   any `MemoryError`. `pandas` 300000/20 still ends badly: 1.6 million blocks, whose search takes 20 MB, all that the limit leaves. That it once ended by a `MemoryError` was the second one from the `except`, corrected since.
+- **The change above brought too many collections**: with the room of the search taken beforehand, `Gc.room` said no each time that it was asked, every 1024 objects (`tests/conformance/memory_collect.py`: 688 searches for 135 before).
+  It is asked again now when the process has grown by an eighth of what the limit leaves, 512 KB to 8 MB (`lastAfter`): 136 to 138 searches. A step of 8 MB in all cases lost what had been won (`tests/packages/limit.py`: 31 to 38 of 48; now 40 to 43, and 40 just before).
 - **A watcher in C (`PyFunction_AddWatcher`, `PyCode_AddWatcher`) was sometimes told of an end at an address that it did not know** (`tests/capi/watch`, 1 in 750). Two faults, each shown by a program, now
   `tests/capi/told`: 633 ends of 24,000 were lost, none now. The block of an object whose end was told still slept under its key, and was taken for that of the next object at the same place (`attach` ends it now). And an object that
   the collector found, still whole when that is told, was thought gone if something else had once had its place: `whole` looked at what else stood there. The collector says it now (`intact`, `VM/Value.lean`).
@@ -188,6 +190,9 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **`is` and `id()` go by the address of the object** ([docs/identity.md](docs/identity.md)). Of the 179 files of CPython's suite that are run before each version, 23 tests fail instead of 50. Price: 0.8 % more instructions on the 64 programs, 4.7 % at worst (`fstring`), this join as a whole.
 - **A lock let go is handed to the thread that has waited for 1 ms**: before, a thread that took a lock again at once kept it for ever from the others (found by the tests of celery, `tests/final/starve.py`). A Ctrl-C at the end of a `with` no longer leaves the lock taken.
 - **`time.time()` took 8.5 µs**, for the nanoseconds of today have more than 53 bits: 0.2 µs now.
+- **macOS builds again** (pull request 7, `4954732` did not): the check of syntax for macOS had seen it, and its script said that all was well; it fails now.
+- **After `gc.collect()` the next collection comes within 8,000 objects** on both systems, but for a big heap; **under a limit of memory**, the collector asks for its room again only once the process has grown
+  (688 searches instead of 135 in `memory_collect.py` with the first form, 137 now).
 
 ## Decisions that still hold
 
