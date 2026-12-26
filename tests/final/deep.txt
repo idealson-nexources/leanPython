@@ -1,0 +1,258 @@
+b.hex() ## b=os.urandom(N)
+bytes.fromhex(h) ## h=os.urandom(N).hex()
+base64.b64encode(b) ## b=os.urandom(N);import base64
+base64.b64decode(b) ## import base64;b=base64.b64encode(os.urandom(N))
+base64.b85encode(b) ## b=os.urandom(N//4);import base64
+binascii.b2a_qp(b) ## b=os.urandom(N);import binascii
+binascii.a2b_qp(b) ## import binascii;b=binascii.b2a_qp(os.urandom(N))
+binascii.crc32(b) ## b=os.urandom(N);import binascii
+zlib.adler32(b) ## b=os.urandom(N);import zlib
+hashlib.md5(b).digest() ## b=os.urandom(N);import hashlib
+hashlib.sha256(b).digest() ## b=os.urandom(N);import hashlib
+hashlib.sha3_256(b).digest() ## b=os.urandom(N);import hashlib
+hashlib.blake2b(b).digest() ## b=os.urandom(N);import hashlib
+hashlib.sha1(b).digest() ## b=os.urandom(N);import hashlib
+json.dumps(l) ## import json;l=list(range(N))
+json.loads(s) ## import json;s=json.dumps(list(range(N)))
+json.dumps(l) ## import json;l='é"\\\n'*N
+json.loads(s) ## import json;s=json.dumps('é"\\\n'*N)
+json.dumps(l,indent=1) ## import json;l={str(i):[i] for i in range(N//5)}
+pickle.dumps(l) ## import pickle;l=[str(i) for i in range(N)]
+pickle.loads(s) ## import pickle;s=pickle.dumps([str(i) for i in range(N)])
+pickle.loads(s) ## import pickle;s=pickle.dumps([(i,) for i in range(N)],0)
+marshal.loads(marshal.dumps(l)) ## import marshal;l=[str(i) for i in range(N)]
+re.findall(r'\w+',s) ## import re;s='ab cd '*N
+re.sub(r'(a)(b)?',r'\2\1',s) ## import re;s='ab cd '*(N//5)
+re.match(r'(?:a|b)*',s) ## import re;s='ab'*N
+re.match(r'(a|b)*?c',s) ## import re;s='ab'*(N//5)+'c'
+re.match(r'(?:.|\n)*',s) ## import re;s='ab\n'*N
+re.split(r'[,;]',s) ## import re;s='a,b;'*N
+re.fullmatch(r'(?:(a)|b)*',s) ## import re;s='ab'*(N//5)
+s.split() ## s='ab  cd é'*N
+s.split(',') ## s='a,b'*N
+s.splitlines() ## s='a\nb\r\n'*N
+s.replace('a','bc') ## s='ab'*N
+s.upper().lower().title().swapcase().casefold() ## s='aéßB '*N
+s.translate(t) ## s='aéßB '*N;t={97:'xx',233:None}
+s.encode('utf-8').decode('utf-8') ## s='aé€𝄞'*N
+s.encode('utf-16').decode('utf-16') ## s='aé€𝄞'*N
+s.encode('utf-7').decode('utf-7') ## s='aé€𝄞'*(N//10)
+s.encode('cp1252').decode('cp1252') ## s='aé€'*N
+s.encode('ascii','xmlcharrefreplace') ## s='aé€'*N
+s.encode('ascii','backslashreplace').decode('unicode_escape') ## s='aé€'*N
+s.encode('shift_jis').decode('shift_jis') ## s='aあ'*N
+s.encode('gb18030').decode('gb18030') ## s='aあé'*N
+s.encode('iso2022_jp').decode('iso2022_jp') ## s='aあ'*N
+s.encode('punycode').decode('punycode') ## s='aé'*2000
+b.decode('utf-8','replace') ## b=os.urandom(N)
+b.decode('latin-1') ## b=os.urandom(N)
+repr(b) ## b=os.urandom(N)
+repr(s) ## s='aé\n\x01'*N
+ast.literal_eval(s) ## import ast;s=repr(['é\n']*(N//20))
+s.strip('ab') ## s='ab'*N+'c'+'ba'*N
+s.expandtabs() ## s='a\tb\n'*N
+s.zfill(3*N).center(4*N) ## s='ab'*N
+s.isalnum(),s.isidentifier(),s.isprintable() ## s='ab'*N
+s.find('abc'),s.count('ab'),s.rfind('ba c') ## s='ab'*N
+s%tuple(l) ## s='%d,'*N;l=range(N)
+s.format(*l) ## s='{},'*N;l=range(N)
+''.join(l) ## l=['a','é']*N
+unicodedata.normalize('NFKD',s) ## import unicodedata;s='éﬁ각'*N
+unicodedata.normalize('NFC',s) ## import unicodedata;s='e\u0301\u0300'*N
+unicodedata.normalize('NFC',s) ## import unicodedata;s='e'+'\u0301\u0327'*(N//50)
+sorted(l) ## import random;l=[random.random() for i in range(N)]
+sorted(l) ## l=list(range(N))[::-1]
+sorted(l,key=str) ## l=list(range(N))
+l.reverse(),l.index(N-1),l.count(3),l*2,l==l[:] ## l=list(range(N))
+l.remove(N-1) ## l=list(range(N))
+min(l),max(l),sum(l) ## l=list(range(N))
+sum(l),math.fsum(l) ## import math;l=[i/7 for i in range(N)]
+str(n) ## n=(1<<N//4)-1;sys.set_int_max_str_digits(0)
+int(s) ## s='7'*(N//10);sys.set_int_max_str_digits(0)
+pow(3,n,m) ## n=(1<<2000)-1;m=(1<<2000)-5
+n*n//7,n>>5,n&(n>>3),n.bit_count() ## n=(1<<N*8)-1
+n.to_bytes(N,'little'),int.from_bytes(bytes(N)+b'1','big') ## n=(1<<N*8)-1
+math.factorial(20000) ## import math
+math.comb(20000,10000) ## import math
+math.gcd(a,b),math.isqrt(a) ## import math;a=3**20000;b=7**15000
+Decimal(s)+Decimal(s)*2 ## from decimal import *;s='7'*(N//10);getcontext().prec=N//10
+str(Decimal(s)/3) ## from decimal import *;s='7'*(N//50);getcontext().prec=N//50
+set(l)|set(m),set(l)&set(m),set(l)-set(m),frozenset(l) ## l=range(N);m=range(N//2,2*N)
+dict.fromkeys(l) ## l=range(N)
+{**d},d==dict(d),list(d.items()) ## d={i:i for i in range(N)}
+hash(t),t==tuple(l),t+t,t*2 ## l=list(range(N));t=tuple(l)
+list(itertools.accumulate(l)),list(itertools.chain.from_iterable([[i] for i in l])) ## import itertools;l=range(N)
+list(itertools.dropwhile(lambda x:x<N-1,l)),list(itertools.compress(l,l)),list(itertools.filterfalse(None,[0]*N+[1])) ## import itertools;l=range(N)
+list(itertools.combinations(range(100),3)),list(itertools.permutations(range(60),3)),list(itertools.product(range(100),repeat=3)) ## import itertools
+next(filter(None,l)) ## l=[0]*N+[1]
+any(l),all(l) ## l=[0]*N+[1]
+list(zip(l,l)),list(map(str,l)),list(enumerate(l)),list(reversed(l)) ## l=list(range(N))
+collections.Counter(s),collections.deque(s,10) ## import collections;s='ab'*N
+collections.deque(l).index(N-1) ## import collections;l=range(N)
+heapq.nsmallest(5,l),heapq.heapify(l),list(heapq.merge(l,l)) ## import heapq;l=list(range(N))[::-1]
+bisect.bisect(l,5) ## import bisect;l=list(range(N))
+array.array('i',l).tobytes() ## import array;l=range(N)
+array.array('d',l).byteswap() ## import array;l=range(N)
+struct.pack('%di'%N,*l),struct.unpack('%di'%N,bytes(4*N)) ## import struct;l=range(N)
+memoryview(b).tolist(),memoryview(b)[::3].tobytes(),memoryview(b)==b ## b=os.urandom(N)
+bytearray(b).translate(bytes(range(256)),b'ab') ## b=os.urandom(N)
+b.split(b'a'),b.replace(b'a',b''),b.find(b'abcdefgh'),b.count(b'a'),b.strip(b'a') ## b=os.urandom(N)
+list(csv.reader(l)) ## import csv;l=['a,"b '+chr(34)*2+'c",d']*(N//3)
+list(csv.reader([s])) ## import csv;csv.field_size_limit(9*N);s='"'+'a'*N+'",'+'b,'*N
+csv.writer(io.StringIO()).writerows(l) ## import csv,io;l=[('a,b',1,'"')]*(N//3)
+io.StringIO(s).readlines(),io.StringIO(s).read() ## import io;s='ab\r\n'*N
+io.TextIOWrapper(io.BytesIO(s),encoding='utf-8').readlines() ## import io;s='aé\r\n'.encode()*N
+io.BufferedReader(io.BytesIO(b)).readline() ## import io;b=b'a'*N*5
+compile(s,'f','exec') ## s='x=1\n'*(N//20)
+compile(s,'f','exec') ## s='x=['+'1,'*(N//5)+']'
+compile(s,'f','exec') ## s='x='+'+'.join(['1']*2000)
+compile(s,'f','exec') ## s='x="'+'a'*N+'"'
+compile(s,'f','exec') ## s='#'+'a'*N+'\n'+'\n'*N
+compile(s,'f','exec') ## s='if a: pass\n'+'elif b: pass\n'*900
+exec(s,{}) ## s='x=1\n'*(N//20)
+ast.unparse(ast.parse(s)) ## import ast;s='x=1\n'*(N//20)
+list(tokenize.generate_tokens(io.StringIO(s).readline)) ## import io,tokenize;s='x = (1, "a")\n'*(N//50)
+xml.etree.ElementTree.fromstring(s) ## import xml.etree.ElementTree;s='<a>'+'<b c="d">e&amp;</b>'*(N//10)+'</a>'
+xml.etree.ElementTree.fromstring(s) ## import xml.etree.ElementTree;s='<a b="'+'c'*N+'">'+'d'*N+'<!--'+'e'*N+'--></a>'
+xml.etree.ElementTree.tostring(x_) ## import xml.etree.ElementTree;x_=xml.etree.ElementTree.fromstring('<a>'+'<b c="d">e&amp;</b>'*(N//10)+'</a>')
+html.unescape(s),html.escape(s) ## import html;s='&lt;a&#233;'*(N//5)
+lzma.decompress(z) ## import lzma;z=lzma.compress(os.urandom(N))
+lzma.compress(b,preset=9) ## import lzma;b=os.urandom(N//2)+b'abc'*N
+bz2.decompress(z) ## import bz2;z=bz2.compress(os.urandom(N))
+bz2.compress(b) ## import bz2;b=(b'ab'*N)
+gzip.compress(b) ## import gzip;b=os.urandom(N)
+zlib.decompress(z) ## import zlib;z=zlib.compress(os.urandom(N),0)
+random.Random(1).getrandbits(N*8),random.Random(1).randbytes(N),random.shuffle(l) ## import random;l=list(range(N))
+statistics.fmean(l),statistics.linear_regression(l,l) ## import statistics;l=list(range(N//10))
+datetime.datetime.now().strftime('%Y'*20000) ## import datetime
+fnmatch.filter(l,'*a*') ## import fnmatch;l=['bab']*N
+textwrap.wrap(s) ## import textwrap;s='abc '*(N//20)
+difflib.SequenceMatcher(None,s,s).ratio() ## import difflib;s=[str(i) for i in range(N//20)]
+sqlite3.connect(':memory:').execute('select length(?)',(s,)).fetchone() ## import sqlite3;s='a'*N
+range(N)==range(N),N-1 in range(N),range(0,N,3).index(N//3*3-3) ## pass
+f'{s:>{3*N}}',s[::-1],s[::2],s*3,s==s[:],s<s+'a' ## s='aé'*N
+l.__setitem__(slice(None,None,2),[0]*N) ## l=[1]*(2*N)
+l.__delitem__(slice(None,None,2)) ## l=[1]*(2*N)
+del_(l) ## del_=lambda l:l.clear();l=[[] for i in range(N)]
+lzma.decompress(z) ## import lzma;z=lzma.compress(b''.join(os.urandom(5)+b'abcabc'*3 for i in range(N//10)))
+lzma.decompress(z) ## import lzma;z=lzma.compress(os.urandom(9)*N,format=lzma.FORMAT_ALONE)
+bz2.decompress(z) ## import bz2;z=bz2.compress(b''.join(os.urandom(5)+b'abcabc'*3 for i in range(N//10)))
+zlib.decompress(z) ## import zlib;z=zlib.compress(b''.join(os.urandom(5)+b'abcabc'*3 for i in range(N//10)))
+[b.decode(c,'replace') for c in C] ## b=os.urandom(N);C='utf-8 utf-16 utf-32 utf-7 ascii cp1252 cp1253'.split()
+[b.decode(c,'ignore') for c in C] ## b=os.urandom(N);C='gbk gb2312 gb18030 big5 big5hkscs hz shift_jis euc_jp euc_kr johab cp949'.split()
+[b.decode(c,'backslashreplace') for c in C] ## b=b'\xff'*N;C='utf-8 utf-7 ascii gbk big5 shift_jis euc_jp iso2022_jp iso2022_kr'.split()
+b.decode('utf-8','surrogateescape').encode('utf-8','surrogateescape') ## b=os.urandom(N)
+[s.encode(c,'replace') for c in C] ## s='a\u20ac\u3042\U0001f600'*(N//4);C='ascii latin-1 cp1252 gbk big5 shift_jis euc_jp euc_kr iso2022_jp hz'.split()
+[s.encode('ascii',e) for e in ('ignore','replace','namereplace','xmlcharrefreplace')] ## s='\u00e9'*N
+s.encode('unicode_escape').decode('unicode_escape') ## s='\u00e9\u20ac\U0001f600\n'*(N//4)
+s.encode('raw_unicode_escape').decode('raw_unicode_escape') ## s='\u00e9\u20ac\U0001f600\n'*(N//4)
+codecs.escape_decode(b) ## import codecs;b=b'\\x41\\n'*N
+codecs.encode(s,'rot13'),codecs.encode(b,'uu'),codecs.encode(b,'quopri') ## import codecs;s='ab'*N;b=os.urandom(N//5)
+list(codecs.iterdecode(l,'utf-8')) ## import codecs;l=[b'\xe2',b'\x82',b'\xac']*(N//10)
+s.encode('idna') ## s='.'.join(['\u00e9a']*50)
+base64.b32encode(b),base64.b16encode(b),base64.a85encode(b) ## import base64;b=os.urandom(N//5)
+base64.b64decode(b) ## import base64;b=b'!?'*N+b'YWJj'
+binascii.unhexlify(binascii.hexlify(b)),binascii.b2a_base64(b),binascii.hexlify(b,':',1),b.hex('-',-3) ## import binascii;b=os.urandom(N)
+binascii.a2b_base64(b) ## import binascii;b=b'\n'*N
+email.message_from_string(s).as_string() ## import email;s='A: b\n'*(N//100)+'\n'+'text\n'*(N//20)
+email.message_from_bytes(b,policy=email.policy.default)['Subject'] ## import email,email.policy;b=b'Subject: '+b'=?utf-8?q?=C3=A9?= '*300+b'\n\n'
+email.header.decode_header(s) ## import email.header;s='=?utf-8?q?a?= '*3000
+html.parser.HTMLParser().feed(s) ## import html.parser;s='<p a="b">x&amp;</p>'*(N//50)
+urllib.parse.quote(s),urllib.parse.unquote('%C3%A9'*(N//5)),urllib.parse.parse_qsl('a=b&'*(N//20)) ## import urllib.parse;s='\u00e9 a'*(N//5)
+ssl.MemoryBIO().write(b),ssl.RAND_bytes(N) ## import ssl;b=os.urandom(N)
+[hashlib.new(n,b).hexdigest(*([64] if 'shake' in n else [])) for n in sorted(hashlib.algorithms_guaranteed)] ## import hashlib;b=os.urandom(N)
+hashlib.pbkdf2_hmac('sha256',b,b,1000),hashlib.scrypt(b,salt=b,n=1024,r=8,p=1),hmac.digest(b,b,'sha512') ## import hashlib,hmac;b=os.urandom(N//10)
+Decimal(s).sqrt(),Decimal(s)//7,Decimal(s).to_integral_value(),Decimal(s).normalize(),hash(Decimal(s)) ## from decimal import *;s='1.'+'7'*20000
+Decimal(d),Decimal((0,(1,)*N,0)),format(Decimal('1e200000'),',f') ## from decimal import *;d='0'*N+'1'
+float(s),float('1'+'0'*N),float('0.'+'0'*N+'1') ## s='1.'+'3'*N
+int('_'.join(l),10),int('1'*N,2),int('f'*N,16),int('7'*N,8) ## l=['1']*(N//50);sys.set_int_max_str_digits(0)
+hex(n),bin(n),oct(n),f'{n:_x}' ## n=(1<<N*4)-1
+a/b2,a%b,divmod(a,b),-a//b,a^b,a|b,~a,a<<77,a==b,hash(a) ## a=(1<<N)-1;b=(1<<N//2)+5;b2=(1<<N-9)
+pow(a,-1,b),round(a,-5000),a.bit_length(),a.as_integer_ratio() ## a=(1<<20000)-1;b=2**19937-1
+'%s %r %a'%(s,s,s),'{:>5}{!r}{!a}'.format(s,s,s),f'{s!r:>9}' ## s='\u00e9\n\x01'*(N//3)
+('%%'*N)%(),('{{'*N).format(),string.Template('$a$$'*(N//10)).substitute(a=1) ## import string
+s.rsplit(),s.rsplit(','),s.partition('z'),s.rpartition('z'),s.lstrip('ab'),s.removeprefix('ab') ## s='\u00e9 a,b '*N
+s.splitlines(True),s.istitle(),s.isspace(),s.capitalize(),s.isnumeric() ## s='Ab\u2028\u00e9\r'*N
+s.translate(str.maketrans('ab','\u00e9c','d')),s.replace('','-'),s.replace('ab','',N//2) ## s='abd'*N
+s in q,q.find(s),q.rfind(s),q.index(s) ## s='a'*(N//10)+'b';q='a'*N+s
+unicodedata.normalize('NFKC',s),unicodedata.normalize('NFD',s),unicodedata.is_normalized('NFC',s) ## import unicodedata;s='\u1112\u1161\u11ab\uac01'*(N//4)
+csv.writer(io.StringIO(),quoting=csv.QUOTE_NONE,escapechar='\\').writerow(l),list(csv.reader(['","'*N])) ## import csv,io;l=['a,b\n']*N;csv.field_size_limit(9*N)
+struct.pack('b'*20000,*[1]*20000),struct.calcsize('bi'*N),list(struct.iter_unpack('>hx',bytes(3*N))) ## import struct
+[pickle.loads(pickle.dumps(l,p)) for p in range(6)] ## import pickle;l=[(1,'a',2.5,b'x',None,{'a':1},{3})]*3+[[i,str(i)] for i in range(N//20)]
+pickle.loads(pickle.dumps(s)),pickle.loads(pickle.dumps({i:i for i in range(N)})),pickle.loads(pickle.dumps(set(range(N)))) ## import pickle;s='\u00e9'*N
+pickletools.optimize(pickle.dumps(l)) ## import pickle,pickletools;l=list(range(N//20))
+marshal.loads(marshal.dumps({i:i for i in range(N)})),marshal.loads(marshal.dumps((1<<N)-1)),marshal.loads(marshal.dumps(frozenset(range(N)))) ## import marshal
+copy.deepcopy(l),copy.copy(d) ## import copy;l=[[i] for i in range(N//20)];d={i:i for i in range(N)}
+sorted(l,reverse=True),sorted(m),sorted(zip(m,l)) ## import random;l=[random.randrange(9) for i in range(N)];m=[str(i) for i in range(N)]
+sorted(l)==sorted(l) ## l=[i%1000 if i%3 else -i for i in range(N)]
+d|{1:2},d.keys()&range(5),d.items()-{1},set(d)^set(range(5)),d.copy(),[d.pop(i) for i in range(N)] ## d={i:i for i in range(N)}
+[d.popitem() for i in range(N)],d.clear() ## import collections;d=collections.OrderedDict.fromkeys(range(N))
+s.issubset(t),s<=t,s.isdisjoint(t),s.symmetric_difference_update(t),s.intersection_update(t),hash(frozenset(s)) ## s=set(range(0,N,2));t=set(range(N))
+[x for x in l if x],{x:x for x in l},{x for x in l},tuple(x for x in l),sum(x for x in l) ## l=range(N)
+l.insert(0,1),l.pop(0),l.extend(l),l.sort(),l.__delitem__(slice(5,None)),l.append(1) ## l=list(range(N))
+l.__setitem__(slice(1,-1,3),range(len(range(1,N-1,3)))),l[::-3],l*3,l<l+[1] ## l=list(range(N))
+b.__delitem__(slice(None,None,3)),b.extend(b),b.reverse(),b.replace(b'a',b'bc'),b.split(),b.splitlines(),b.title(),b.expandtabs() ## b=bytearray(os.urandom(N))
+b.isalnum(),b.rsplit(b'a'),b.rfind(b'zzzz'),b.lstrip(bytes(range(200))),b.swapcase(),b.join([b'a']*N),b.partition(b'zz') ## b=os.urandom(N)
+array.array('H',l).__delitem__(slice(None,None,2)),array.array('u','ab'*N).tounicode(),array.array('q',l).count(5) ## import array;l=[i%60000 for i in range(N)]
+q.rotate(N//3),q.remove(N-1),q.reverse(),q.extend(q.copy()),q==q.copy(),q.count(3) ## import collections;q=collections.deque(range(N))
+list(itertools.groupby(l)),list(itertools.takewhile(lambda x:1,l)),list(itertools.islice(l,0,None,2)),list(itertools.batched(l,3)),list(itertools.pairwise(l)),list(itertools.zip_longest(l,l)),[list(x) for x in itertools.tee(l,3)] ## import itertools;l=range(N)
+next(itertools.dropwhile(lambda x:x<N,itertools.count())),next(itertools.compress(itertools.repeat(1),[0]*N+[1])),next(itertools.filterfalse(None,itertools.chain([1]*N,[0]))),next(itertools.islice(itertools.cycle([1,2]),N,None)) ## import itertools
+next(itertools.chain.from_iterable([()]*N+[[1]])) ## import itertools
+functools.reduce(lambda a,b:a+b,range(N)) ## import functools
+random.sample(range(N),N//5),random.choices(range(N),k=N//5),random.seed(b'a'*N),random.seed(1<<N) ## import random
+mm.find(b'zz'),mm.rfind(b'zz'),mm[::2],mm.readline() ## import mmap;mm=mmap.mmap(-1,N)
+io.BytesIO(b).readlines(),io.StringIO(s,newline=None).read(),io.StringIO(s,newline='').readlines() ## import io;b=b'a\n'*N;s='a\rb\r\nc\n'*(N//3)
+io.TextIOWrapper(io.BytesIO(b),newline=None).read(),io.TextIOWrapper(io.BytesIO(b),newline='').readlines() ## import io;b=b'a\rb\r\n'*(N//3)
+json.loads(' '*N+'1'+' '*N),json.loads('['+'"\\u00e9",'*(N//5)+'1]'),json.dumps({i:None for i in range(N)}),json.loads('1'*3000),json.loads('"'+'a'*N+'"') ## import json
+re.search('b',s),re.search('(?=b)',s),re.search('a*?b',s[:3000]),re.findall('a',s),re.sub('a','',s),re.search('(?s).*b?$',s),re.search('^b',s,re.M) ## import re;s='a'*N
+re.match(r'((a)|(b))*',s),re.match(r'(?>a|b)*',s),re.match(r'(?:a|b)*+',s),re.match(r'(?:a?b?)*',s),re.match(r'[ab]*?$',s),re.match(r'(ab)*?$',s),re.match(r'(?:(?=a)a|b)*$',s) ## import re;s='ab'*(N//2)
+re.compile(s),re.compile('['+'ab'*(N//10)+']'),re.escape('a.'*N) ## import re;s='a'*(N//10)+'|b'*2000
+ast.literal_eval('['+'1,'*(N//10)+']'),compile('f"'+'{a}'*5000+'"','f','eval'),compile('('+'"a" '*20000+')','f','eval') ## import ast
+compile('x='+'\\\n'*20000+'1','f','exec'),compile('x="""'+'\n'*N+'"""','f','exec'),compile('def f('+','.join('a%d'%i for i in range(5000))+'):0','f','exec'),compile('global '+','.join('a%d'%i for i in range(5000)),'f','exec') ## pass
+compile('a='*3000+'1','f','exec'),compile('a<'*3000+'1','f','eval'),compile('a and '*3000+'1','f','eval'),compile('f('+'a,'*20000+')','f','eval'),compile('try:0\n'+'except A:0\n'*3000,'f','exec') ## pass
+xml.parsers.expat.ParserCreate().Parse('<!DOCTYPE a ['+'<!ELEMENT a (b)><!ENTITY c "d">'*(N//100)+']><a>'+'\n'*N+'<![CDATA['+']'*N+']]></a>',True) ## import xml.parsers.expat
+xml.parsers.expat.ParserCreate().Parse('<a '+' '.join('b%d="c"'%i for i in range(5000))+'>'+'&#65;'*(N//5)+'</a>',True) ## import xml.parsers.expat
+sqlite3.complete_statement(s),sqlite3.connect(':memory:').execute('with recursive c(x) as (select 1 union all select x+1 from c where x<%d) select x from c'%(N//5)).fetchall() ## import sqlite3;s='select 1;'*(N//10)
+time.strftime('%Y%%'*20000),time.strptime(' '*20000+'2020',' %Y') ## import time
+locale.strxfrm('a'*N),locale.strcoll('a'*N,'a'*N) ## import locale
+ctypes.create_string_buffer(b).raw,(ctypes.c_int*N)(*range(N))[:],ctypes.create_unicode_buffer('a\u00e9'*N).value ## import ctypes;b=os.urandom(N)
+x.clear() ## x=[]@for i in range(N): x=[x]@x=[x]
+x.clear() ## x=()@for i in range(N): x=(x,)@x=[x]
+x.clear() ## x={}@for i in range(N): x={1:x}@x=[x]
+x.clear() ## class K: pass@x=K()@for i in range(N): y=K();y.a=x;x=y@y=None;x=[x]
+x.clear() ## class K: __slots__='a'@x=K()@for i in range(N): y=K();y.a=x;x=y@y=None;x=[x]
+x.clear() ## x=iter([])@for i in range(N): x=iter([x])@x=[x]
+x.clear() ## import itertools@x=iter([])@for i in range(N): x=itertools.chain(x)@x=[x]
+x.clear() ## x=iter([])@for i in range(N): x=map(len,x)@x=[x]
+x.clear() ## x=iter([])@for i in range(N): x=enumerate(x)@x=[x]
+x.clear() ## def g(a): yield a@x=0@for i in range(N//5): x=g(x)@x=[x]
+x.clear() ## def g(a): yield a@x=0@for i in range(N//5): x=g(x);next(x)@x=[x]
+x.clear() ## def g(a): return lambda: a@x=0@for i in range(N): x=g(x)@x=[x]
+x.clear() ## x=None@for i in range(N//5): y=ValueError();y.__context__=x;x=y@y=None;x=[x]
+x.clear() ## import functools@x=len@for i in range(N): x=functools.partial(print,x)@x=[x]
+x.clear() ## class K:@  def m(self): pass@  def __init__(self,a): self.a=a@x=0@for i in range(N): x=K(x).m@x=[x]
+x.clear() ## import collections@x=0@for i in range(N): x=collections.deque([x])@x=[x]
+x.clear() ## class K:@  def __init__(self,a): self.a=a@  def __del__(self): pass@x=0@for i in range(N): x=K(x)@x=[x]
+x.clear() ## import types@x=0@for i in range(N): x=types.SimpleNamespace(a=x)@x=[x]
+x.clear() ## x=object@for i in range(3000): x=type('A',(x,),{})@x=[x]
+x.clear() ## import collections@x={}@for i in range(N): x=collections.OrderedDict(a=x)@x=[x]
+(x.clear(),y.clear(),gc.collect()) ## import gc@y=[];x=y@for i in range(N): x=[x]@y.append(x);x=[x];y=[y]
+x.clear() ## import weakref@class K: pass@x=K()@for i in range(N//5): y=K();y.a=x;y.w=weakref.ref(x,id);x=y@y=None;x=[x]
+pickle.dumps(x) ## import pickle@x=[]@for i in range(N): x=[x]
+repr(x) ## x=[]@for i in range(N): x=[x]
+x==y ## x=[];y=[]@for i in range(N): x=[x];y=[y]
+hash(x) ## x=()@for i in range(N): x=(x,)
+next(x,0) ## x=iter([])@for i in range(N//10): x=map(len,x)
+next(x,0) ## import itertools@x=iter([])@for i in range(N//10): x=itertools.chain(x)
+json.dumps(x) ## import json@x=[]@for i in range(N): x=[x]
+json.loads('['*N) ## import json
+copy.deepcopy(x) ## import copy@x=[]@for i in range(N): x=[x]
+marshal.dumps(x) ## import marshal@x=[]@for i in range(N): x=[x]
+isinstance(1,x) ## x=()@for i in range(N): x=(x,)
+re.compile('('*N) ## import re
+compile('('*N,'f','exec') ## pass
+compile('-'*N+'1','f','eval') ## pass
+compile('x'+'[0]'*N,'f','eval') ## pass
+compile('a.'*N+'b','f','eval') ## pass
+compile('1+'*N+'1','f','eval') ## pass
+traceback.format_exception(x) ## import traceback@x=ValueError()@for i in range(500): y=ValueError();y.__cause__=x;x=y

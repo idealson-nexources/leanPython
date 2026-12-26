@@ -1,0 +1,8 @@
+test_largefile 5 s, 0 s
+   0 [16, 0, 0, 4] -> 0 [16, 0, 0, 6]
+   skipped only in the second test.test_largefile.TestCopyfile.test_it: required 5960 MiB of free disk space
+   skipped only in the second test.test_largefile.TestSocketSendfile.test_it: required 5960 MiB of free disk space
+test_posixpath 1 s, 2 s
+   0 [87, 0, 0, 2] -> 1 [87, 0, 1, 2]
+   only in the second test.test_posixpath.PosixPathTest.test_realpath_invalid_paths: ValueError: lstat: embedded null character in path
+669 parts in both, 667 the same; seconds: 1710 and 1667

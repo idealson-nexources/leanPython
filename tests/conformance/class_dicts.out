@@ -1,0 +1,61 @@
+AttributeError 'datetime.date' object has no attribute '__module__'
+datetime
+False
+NotImplementedError memoryview: unsupported format <i
+<i
+<slot wrapper '__iter__' of 'collections.OrderedDict' objects>
+<slot wrapper '__lt__' of 'weakref.ReferenceType' objects>
+_contextvars
+AttributeError '_contextvars.Context' object has no attribute '__module__'
+<slot wrapper '__getattribute__' of 'datetime.date' objects>
+TypeError cannot set 'x' attribute of immutable type 'datetime.date'
+weakref
+<class 'datetime.date'>
+NotImplemented
+TypeError cannot set 'x' attribute of immutable type 'collections.OrderedDict'
+TypeError cannot set 'x' attribute of immutable type '_contextvars.Token'
+<class 'collections.OrderedDict'> collections False str
+<class '_contextvars.Context'> _contextvars False NoneType
+<class '_contextvars.ContextVar'> _contextvars False NoneType
+<class '_contextvars.Token'> _contextvars False NoneType
+<class '_ctypes.Array'> _ctypes False str
+<class '_ctypes.CFuncPtr'> _ctypes False str
+<class '_ctypes.Structure'> _ctypes False str
+<class '_ctypes.Union'> _ctypes False str
+<class '_ctypes._Pointer'> _ctypes False str
+<class '_ctypes._SimpleCData'> _ctypes False str
+<class 'datetime.date'> datetime False str
+<class 'datetime.datetime'> datetime False str
+<class 'datetime.time'> datetime False str
+<class 'datetime.timedelta'> datetime False str
+<class 'datetime.timezone'> datetime False str
+<class 'datetime.tzinfo'> datetime False str
+<class 'pickle.PickleBuffer'> pickle False str
+<class 'weakref.ProxyType'> weakref False NoneType
+<class 'weakref.CallableProxyType'> weakref False NoneType
+<class 'weakref.ReferenceType'> weakref False NoneType
+<class 'collections.OrderedDict'> ['__lt__', '__le__', '__gt__', '__ge__', '__ne__'] ['__iter__', '__setitem__', '__hash__']
+<class '_contextvars.Context'> ['__lt__', '__le__', '__gt__', '__ge__', '__ne__'] ['__iter__', '__hash__']
+<class 'weakref.ReferenceType'> ['__lt__', '__le__', '__gt__', '__ge__', '__ne__'] ['__hash__']
+<class 'code'> ['__lt__', '__le__', '__gt__', '__ge__', '__ne__'] ['__hash__']
+<class 'method'> ['__lt__', '__le__', '__gt__', '__ge__', '__ne__'] ['__getattribute__', '__hash__']
+code [('_co_code_adaptive', 'getset_descriptor'), ('co_argcount', 'member_descriptor'), ('co_cellvars', 'getset_descriptor'), ('co_code', 'getset_descriptor'), ('co_consts', 'member_descriptor'), ('co_exceptiontable', 'member_descriptor'), ('co_filename', 'member_descriptor'), ('co_firstlineno', 'member_descriptor'), ('co_flags', 'member_descriptor'), ('co_freevars', 'getset_descriptor'), ('co_kwonlyargcount', 'member_descriptor'), ('co_linetable', 'member_descriptor'), ('co_lnotab', 'getset_descriptor'), ('co_name', 'member_descriptor'), ('co_names', 'member_descriptor'), ('co_nlocals', 'member_descriptor'), ('co_posonlyargcount', 'member_descriptor'), ('co_qualname', 'member_descriptor'), ('co_stacksize', 'member_descriptor'), ('co_varnames', 'getset_descriptor')]
+frame [('f_back', 'getset_descriptor'), ('f_builtins', 'getset_descriptor'), ('f_code', 'getset_descriptor'), ('f_globals', 'getset_descriptor'), ('f_lasti', 'getset_descriptor'), ('f_lineno', 'getset_descriptor'), ('f_locals', 'getset_descriptor'), ('f_trace', 'getset_descriptor'), ('f_trace_lines', 'member_descriptor'), ('f_trace_opcodes', 'getset_descriptor')]
+coroutine [('__name__', 'getset_descriptor'), ('__qualname__', 'getset_descriptor'), ('cr_await', 'getset_descriptor'), ('cr_code', 'getset_descriptor'), ('cr_frame', 'getset_descriptor'), ('cr_origin', 'member_descriptor'), ('cr_running', 'getset_descriptor'), ('cr_suspended', 'getset_descriptor')]
+async_generator [('__name__', 'getset_descriptor'), ('__qualname__', 'getset_descriptor'), ('ag_await', 'getset_descriptor'), ('ag_code', 'getset_descriptor'), ('ag_frame', 'getset_descriptor'), ('ag_running', 'member_descriptor'), ('ag_suspended', 'getset_descriptor')]
+builtin_function_or_method [('__doc__', 'getset_descriptor'), ('__module__', 'member_descriptor'), ('__name__', 'getset_descriptor'), ('__qualname__', 'getset_descriptor'), ('__self__', 'getset_descriptor'), ('__text_signature__', 'getset_descriptor')]
+module [('__annotations__', 'getset_descriptor'), ('__dict__', 'member_descriptor')]
+method-wrapper [('__doc__', 'getset_descriptor'), ('__name__', 'getset_descriptor'), ('__objclass__', 'getset_descriptor'), ('__qualname__', 'getset_descriptor'), ('__self__', 'member_descriptor'), ('__text_signature__', 'getset_descriptor')]
+wrapper_descriptor [('__doc__', 'getset_descriptor'), ('__name__', 'member_descriptor'), ('__objclass__', 'member_descriptor'), ('__qualname__', 'getset_descriptor'), ('__text_signature__', 'getset_descriptor')]
+member_descriptor [('__doc__', 'getset_descriptor'), ('__name__', 'member_descriptor'), ('__objclass__', 'member_descriptor'), ('__qualname__', 'getset_descriptor')]
+['mine'] {'a': 2, 'b': 3} D({'a': 2, 'b': 3})
+D({'a': 2, 'b': 3, 'c': 6})
+OrderedDict({'b': 2, 'a': 1}) ['b', 'a'] ['b', 'a'] [('a', 1), ('b', 2)] 
+__main__ __main__ True
+got zz 2020 2020-01-02 __main__ __main__
+7
+AttributeError 'decimal.Context' object has no attribute 'nothing'
+AttributeError context attributes cannot be deleted
+AttributeError 'decimal.Context' object has no attribute 'nothing'
+['__doc__', '__getattribute__', '__new__', '__reduce__', 'dst', 'fromutc', 'tzname', 'utcoffset']
+OrderedDict({'b': 2, 'a': 1}) 2020-01-02
