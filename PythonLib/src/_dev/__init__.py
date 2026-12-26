@@ -92,13 +92,19 @@ def _is_ours(prefix):
         return False
 
 
+def _is_whole(prefix):
+    """Are the files still there? What cleans caches takes old files away and may leave their directories."""
+    return all(os.path.isfile(os.path.join(prefix, name))
+               for name in (f"include/python{_VERSION}/Python.h", f"include/python{_VERSION}/pyconfig.h", f"{_CONFIG}/Makefile"))
+
+
 def _cache():
     """The cache directory, written if it is not there; None if that is not possible."""
     home = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
     name = f"{_VERSION}-{stamp}{_suffix()[:-3]}"
     if os.path.isabs(home):
         final = os.path.join(home, "leanpython", name)
-        if os.path.isdir(final):
+        if _is_whole(final):
             return final
         temporary = f"{final}.{os.getpid()}"
         try:
@@ -107,8 +113,12 @@ def _cache():
             try:
                 os.rename(temporary, final)
             except OSError:
-                # another process was faster
+                # another process was faster, or a part of it is still there
+                if not _is_whole(final):
+                    os.rename(final, temporary + ".old")
+                    os.rename(temporary, final)
                 _remove(temporary)
+                _remove(temporary + ".old")
             return final
         except OSError:
             _remove(temporary)

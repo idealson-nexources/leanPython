@@ -129,9 +129,15 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **A second join, in the night of 25 to 26 December**: extended attributes and place of the library (`sysconfig`), watched types and refused memory, `venv` with pip (C API and Odoo), the second lot of the language, the third of speed. Checked together on `a8eef1f`: conformance and `tests/capi` with and without `LEANPYTHON_GCCHECK=1`, 161 files of CPython's suite (one test lost, `test_user_similar`, chosen for `coverage`; counted since by the whole suite: 38 tests fail here only, 99.63 %), native packages, gevent, uvloop, embedding, memory under a limit. 0.998 of the instructions of `f8d16a7` for the mean of the 64 programs; above 1.01: `ast.walk` 1.020, `product` 1.019, `slice` 1.018.
 - **`PYTHONUNBUFFERED` of the shell hid two failures** of `tests/conformance`: `test_conformance.sh` takes it away now. `memory_calls` then failed now and then on versions of this night (a second `MemoryError` as the `except` of the first begins, `keepAside`): 2 runs of 16 on `f8d16a7`, 0 of 16 on this join; corrected just after (below).
 - **A fault that CPython's suite does not show**: `async for` in an asynchronous generator, over an object whose `__anext__` is an `async def`, raises `TypeError` (Jinja2: 102 of 909 tests). Known since this night, older than it, corrected just after this join. Test suites of packages in pure Python are compared with CPython from now on.
-- **Two faults at the end of the memory**, both older than bc4e55e, rare, and dependent on where the system puts things (`tests/conformance/memory_calls.py` failed now and then).
+- **Four faults at the end of the memory**, all older than bc4e55e, rare, and dependent on where the system puts things (`tests/conformance/memory_calls.py` failed now and then).
   A collection that came by itself in the `except` of a `MemoryError` lacked memory to note what it had gone through (`Gc.anchor`), and the program got a second `MemoryError` for it.
-  And `mi_heap_malloc` read address 0x10 when the allocator had made a heap but not what the thread keeps of it: signal 11. With addresses moved at random and 1,900 limits: 10 bad ends before, none after.
+  And `mi_heap_malloc` read address 0x10, signal 11: without memory the allocator does not note what the thread keeps of a new heap, remembers it all the same, and gave it to the next heap at
+  the same address. The first correction (7656e1e) only looked at one field of it and was not enough.
+  A third one always came with the right margin: a list tried whether its next array finds room from 4 MB on, when only 2 MB are sure (`listPush`): the program was ended.
+  The last one ended it too: when half of what is kept aside was given back, all in heaps, the request that waited did not always find it; a part of the system's goes with them now.
+  A list of dicts with 190 limits: 13 bad ends in 7,600 with 7656e1e and `listPush`, none in 35,150 after. `tests/packages/limit.py` (48 cases, without `psycopg2`) lost a little: 40 of 48 three times
+  before, 37 to 39 seven times after. `pandas` 300000/20, which ended by a `MemoryError` outside of its `try`, now ends by `INTERNAL PANIC: out of memory` each time; the other cases change from run
+  to run. Why was not looked for.
 - **Large data in a thread ended the interpreter** (signal 11), in every version so far, found with the tests of starlette: `zlib.compress` of more than 20 to 30 KB that compress badly,
   `lzma.decompress`, and Asian encodings over many wrong bytes. Two functions that call each other last are no loop when something is given back after the call; each pair is one function now
   (`tests/conformance/large_in_thread.py`). The other pairs of the generated C were tried in a thread with 1 MB: json, sqlite3, ElementTree, tokenize, compile, re, sets: no such end.
@@ -140,6 +146,16 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   the third lot of the language (subclasses of iterators, slices with a step on millions of elements, methods of built-in types), `PySequence_Contains`. 179 files of CPython's suite as before.
 - **zlib lost the last byte** of a stored block when the output is asked for in small pieces (`decompressobj().decompress(x, 1)`; found with tornado): the byte read ahead to see the end of the stream is
   no longer taken from such a block. `tests/conformance/zlib_pieces.py`. `TextIOWrapper.reconfigure` is refused only while a chunk is there, as in CPython (`text_reconfigure.py`; found with markdown-it-py).
+- **A sample of Odoo Community on `82c36f9`**: 4,992 of 4,994 tests as with CPython, no new difference; the server takes 14 % less time and 13 % less memory than with `e30da26` (`docs/odoo.md`).
+- **Extensions compiled by mypyc** (`black` 26.12.0 from PyPI, 23 tests of its own): 11.5 s, now 8.4; one file formatted takes 2.3 times fewer instructions after the first two corrections, a tenth less after the next two. The causes, by size: at the
+  end of each call the whole table of references that wait (`pool`) was copied, so calls within calls cost the square of their number (`poolDrop`); `PyIter_Next` and `PyIter_Send` went through the interpreter for generators of C;
+  the search of that table began again after each inner call; getters and `tp_str`; a new code object for each line of a traceback. `tests/capi/{send,fetch,empty}`. `lxml` and `psycopg2` do not change.
+  **Still slower than the same `black` in pure Python** (8.0 s against 6.7; CPython 1.2 and 1.9), and `mypy` takes 6.3 s (7.2 before; CPython 0.8 to 1.2). No single cause is left: the calls of the API that were looked at cost 1,000 to 4,000 instructions each,
+  spread over names, the passage between blocks and values, and what is released.
+- **A lock given back woke all threads that waited for any lock**, the main one in `join` too, which then asked for the turn: 20,000 `with lock: os.write(...)` in one thread took 0.19 s, now 0.03 (CPython 0.01).
+  Each release wakes one thread, that waits for this lock (`gilPrim`, operations 4, 5 and 13); one that gives up passes it on. `tests/conformance/lock_wakeups.py`.
+- **The headers and the Makefile come back when something cleans the caches** (`~/.cache/leanpython/3.12-…`): files taken away with their directories left made `sysconfig` name files that are not there, and no extension
+  compiled any more. `_dev` looks at three of them now, not at the directory. `tests/conformance/sysconfig_cleaned.py`.
 
 ## Decisions that still hold
 
