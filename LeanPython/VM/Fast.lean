@@ -1,4 +1,5 @@
 -- Searches in text that are done byte by byte in C, for the paths that go through whole files
+import LeanPython.VM.Ref
 set_option autoImplicit false
 
 namespace LeanPython.VM
@@ -166,7 +167,7 @@ private opaque textPrim (b : @& ByteArray) (lo hi : USize) : String
 /-- The text in the bytes from `lo` to `hi`, known to be UTF-8 that is cut between characters. -/
 def textAt (b : ByteArray) (lo hi : Nat) : String := if lo < hi && hi ≤ b.size then textU b lo.toUSize hi.toUSize else ""
 
--- All that follows in C is `opaque`: no theorem says anything of it, its comments are what it is trusted for (`tests/conformance/text_positions.py` compares it with lists of characters).
+-- All that follows in C is `opaque`: no theorem says anything of it but of `textCut`, whose type does; the comments are what the others are trusted for (`tests/conformance/text_positions.py` compares it with lists of characters).
 -- characters begin at the bytes that are not 10xxxxxx; eight bytes are looked at together
 @[extern c inline "({ const uint8_t* p_ = (const uint8_t*)lean_string_cstr(#1); size_t i_ = #2, e_ = #3, l_ = 0; \
   for (; i_ + 8 <= e_; i_ += 8) { uint64_t x_; __builtin_memcpy(&x_, p_ + i_, 8); l_ += ((~x_ >> 7 | x_ >> 6) & 0x0101010101010101ull) * 0x0101010101010101ull >> 56; } \
@@ -198,9 +199,14 @@ private opaque placePrim (t : @& ByteArray) (i : USize) : USize
 @[noinline] def placeIn (s : @& String) (t : @& ByteArray) (i : USize) : USize := charsForth s (placePrim t i) (i &&& 31)
 
 @[extern c inline "lean_mk_string_unchecked(lean_string_cstr(#1) + #2, #3 - #2, #4)"]
-private opaque cutPrim (s : @& String) (lo hi n : USize) : String
+private opaque cutPrim (s : @& String) (lo hi n : USize) :
+    { r : String // ∀ i j, Ref.IsOffset s i lo → Ref.IsOffset s j hi → i ≤ j → n.toNat = j - i → r = Ref.part s i j } :=
+  ⟨Ref.cut s lo hi, fun i j a b _ _ => Ref.cut_eq s lo hi i j a b⟩
 /-- The `n` characters between two offsets. -/
-@[noinline] def textCut (s : @& String) (lo hi n : USize) : String := cutPrim s lo hi n
+@[noinline] def textCut (s : @& String) (lo hi n : USize) : String := (cutPrim s lo hi n).1
+/-- What is believed of the C above: from the offset of the character `i` to that of `j`, it gives the characters from `i` to `j`. Nothing is said of other offsets, nor of another `n`. -/
+theorem textCut_eq {s : String} {lo hi n : USize} {i j : Nat} (a : Ref.IsOffset s i lo) (b : Ref.IsOffset s j hi) (le : i ≤ j) (h : n.toNat = j - i) :
+    textCut s lo hi n = Ref.part s i j := (cutPrim s lo hi n).2 i j a b le h
 /-- `n` characters from the character `i`. -/
 def charSlice (s : String) (i n : Nat) : String :=
   let a := charsForth s 0 i.toUSize

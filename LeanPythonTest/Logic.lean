@@ -26,6 +26,12 @@ example : sameArr #[.none] #[.ellipsis] = false := by
   | false => rfl
   | true => simpa using eq_of_sameArr h
 
+-- A part of a text that a function written in C cuts is that part of its characters; Lean's three usual axioms, none of ours.
+example (s : String) (lo hi n : USize) (i j : Nat) (a : Ref.IsOffset s i lo) (b : Ref.IsOffset s j hi) (le : i ≤ j) (h : n.toNat = j - i) :
+    (textCut s lo hi n).toList = (s.toList.take j).drop i := by rw [textCut_eq a b le h, Ref.part, String.toList_ofList]
+/-- info: 'LeanPython.VM.textCut_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms textCut_eq
+
 open Lean in
 /-- Definitions that the kernel unfolds although other code runs in their place. -/
 def replaced : Array (Name × String) := #[
