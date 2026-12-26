@@ -1,0 +1,19 @@
+os.stat_result(st_mode=33188, st_ino=131078, st_dev=64769, st_nlink=1, st_uid=1000, st_gid=5000, st_size=12288, st_atime=1323629595, st_mtime=1324180496, st_ctime=1324180497)
+1323629595 1324180496 1324180497 None None (1323629595, 1324180496, 1324180497) 10
+True 1324180496 1324180497
+os.stat_result(st_mode=33188, st_ino=131078, st_dev=64769, st_nlink=1, st_uid=1000, st_gid=5000, st_size=12288, st_atime=1323629595, st_mtime=1324180496, st_ctime=1324180497)
+1.5 2.5 1324180497 None None (1323629595, 1324180496, 1324180497) 10
+True 2.5 1324180497
+os.stat_result(st_mode=33188, st_ino=131078, st_dev=64769, st_nlink=1, st_uid=1000, st_gid=5000, st_size=12288, st_atime=1323629595, st_mtime=1324180496, st_ctime=1324180497)
+1323629595 7 1324180497 None None (1323629595, 1324180496, 1324180497) 10
+True 7 1324180497
+os.stat_result(st_mode=33188, st_ino=131078, st_dev=64769, st_nlink=1, st_uid=1000, st_gid=5000, st_size=12288, st_atime=1323629595, st_mtime=1324180496, st_ctime=1324180497)
+1.5 1324180496 3.5 9 None (1323629595, 1324180496, 1324180497) 10
+True 1324180496 3.5
+os.stat_result(st_mode=33188, st_ino=131078, st_dev=64769, st_nlink=1, st_uid=1000, st_gid=5000, st_size=12288, st_atime=1323629595, st_mtime=1324180496, st_ctime=1324180497)
+0 1 2 4 6 (1323629595, 1324180496, 1324180497) 10
+True 1 2
+os.stat_result() takes an at least 10-sequence (9-sequence given)
+0 ['st_mode', 'st_ino', 'st_dev', 'st_nlink', 'st_uid', 'st_gid', 'st_size', 'st_atime', 'st_mtime', 'st_ctime'] <class 'float'> <class 'int'>
+('st_mode', 'st_ino', 'st_dev', 'st_nlink', 'st_uid', 'st_gid', 'st_size') 22 3
+time.struct_time(tm_year=1970, tm_mon=1, tm_mday=1, tm_hour=0, tm_min=0, tm_sec=0, tm_wday=3, tm_yday=1, tm_isdst=0) UTC None

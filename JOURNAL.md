@@ -190,6 +190,9 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **`is` and `id()` go by the address of the object** ([docs/identity.md](docs/identity.md)). Of the 179 files of CPython's suite that are run before each version, 23 tests fail instead of 50. Price: 0.8 % more instructions on the 64 programs, 4.7 % at worst (`fstring`), this join as a whole.
 - **A lock let go is handed to the thread that has waited for 1 ms**: before, a thread that took a lock again at once kept it for ever from the others (found by the tests of celery, `tests/final/starve.py`). A Ctrl-C at the end of a `with` no longer leaves the lock taken.
 - **`time.time()` took 8.5 µs**, for the nanoseconds of today have more than 53 bits: 0.2 µs now.
+- **macOS builds again** (pull request 7, `4954732` did not): the check of syntax for macOS had seen it, and its script said that all was well; it fails now.
+- **After `gc.collect()` the next collection comes within 8,000 objects** on both systems, but for a big heap; **under a limit of memory**, the collector asks for its room again only once the process has grown
+  (688 searches instead of 135 in `memory_collect.py` with the first form, 137 now).
 
 ## 26 December: aims in order, texts and objects of C
 

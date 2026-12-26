@@ -156,14 +156,20 @@ Then, on this Mac: `tests/capi` 49 of 49 (`faults` 40 times more), conformance 2
 each with its reason; it was run before the correction of the path of a program that embeds. With CPython's sources beside: `test_peg_generator` passes, 3 of the 71 tests of `test_embed` fail,
 as on Linux. To run the suite in the background, give SIGINT its default action first.
 
-## To do on a Mac: heaps when memory is short
+## `main` of 26 December, later: `4954732`
 
-Written on Linux on 26 December, never built on a Mac. `VM/Value.lean` and `VM/Gc.lean` call `mi_heap_theap` (and `mi_heap_main`) and read the first two words of what it answers (the thread and the heap):
-a new heap whose words are not these is refused, since `mi_heap_malloc` would read address 0x10 in it.
+Built and run on a Mac after pull request 6. What was found:
 
-- Build: `lake build`; the link says whether Lean's `mimalloc` for macOS exports the two functions (`include/lean/mimalloc.h` declares them).
-- Check: `./test_conformance.sh memory_calls memory_heap text_positions`, then all of it with `LEANPYTHON_GCCHECK=1`. If the two words are elsewhere there, every heap is refused: the collector then
-  takes its memory from the general heap, and what is kept aside has only the system's parts. `memory_calls` says nothing on macOS (no `RLIMIT_AS`): look at the two words in a debugger once.
+- **It did not build**: `LP_WAIT` (`VM/Ffi.lean`), a macro that only macOS uses, had a variable `w_`, the name that the code around it had taken since for the thread that waits.
+- **After `gc.collect()` the next collection could come too late, on Linux too**: a hundredth of the usual pace had no bound, and the pace goes to millions of objects when there is little
+  garbage. CPython's tests wait for 10,000 lists at most: `test_gc.test_bug1055820c` and `d` failed here once the heap had passed a power of two. 8,000 at most now, but for a big heap
+  (`gcNear`, `tests/conformance/gc_soon_after.py`, which fails with older versions).
+- **Heaps when memory is short** (`mi_heap_theap`, `mi_heap_main`): Lean's `mimalloc` for macOS has both, and the first two words of the answer are the thread and the heap, as on Linux: none of
+  1,000 new heaps would be refused. Tried with the allocator alone, in a program in C; `memory_calls` and `memory_heap` still say nothing on macOS.
+- Tests: outputs of macOS for `fault_sent` (number of SIGBUS) and `stat_result_made` (fields of `os.stat`, name of UTC); `spec_in_package` asks for the real path of its directory.
+
+Then, on this Mac: conformance 236 of 236, also with `LEANPYTHON_GCCHECK=1`, 7 more for Linux only; `tests/capi` 54 of 54, `lake test`, the checks of the source, `tests/embed.sh`, leanSpec's scripts
+and its own tests (2,792 pass, 29 want the native prover). CPython's suite: 41,922 tests, 55 fail, each with its reason. Not run: `tests/packages`, `tests/speed`, `test_embed`, `test_peg_generator`.
 
 ## Differences left
 

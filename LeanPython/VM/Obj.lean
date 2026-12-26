@@ -1683,8 +1683,8 @@ def bulky : BaseIO Bool := do
   return !(← Gc.room (← searchExtra))
 /-- After how many objects a program that calls the collector may see it come by itself: soon, for it may wait for what the next collection does (10,000 lists at most
 in CPython's tests). But not before there was an object made for each cell that this one goes through, less 50,000, which take some milliseconds: with a big heap, each call of
-`gc.collect` or `gc.enable` would bring a second collection. -/
-def gcNear : BaseIO Nat := return max 2000 (max ((← gcStep.get) / 100) ((← Gc.nextCost.get) - 50000))
+`gc.collect` or `gc.enable` would bring a second collection. The share of the usual pace has a bound of its own: a program with little garbage has a pace of millions. -/
+def gcNear : BaseIO Nat := return max 2000 (max (min 8000 ((← gcStep.get) / 100)) ((← Gc.nextCost.get) - 50000))
 /-- The next collection comes soon: after `gc.collect`. The count begins again: never call this but after a collection. -/
 def gcSoon : BaseIO Unit := do
   let n := (← gcEvery.get).getD 0
