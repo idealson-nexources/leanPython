@@ -3,12 +3,12 @@
 # The packages that have optional extensions in C run without them.
 attrs | attrs==26.1.0 | pytest hypothesis cloudpickle | tests | -o addopts=
 click | click==8.5.1 | pytest | tests
-flask | flask==3.1.3 | pytest asgiref python-dotenv | tests
+flask | flask==3.1.3 | pytest<9 asgiref python-dotenv | tests
 werkzeug | werkzeug==3.1.9 | pytest pytest-timeout ephemeral-port-reserve watchdog cryptography | tests
 requests | requests==2.34.2 | pytest pytest-httpbin pytest-mock httpbin trustme PySocks | tests
 urllib3 | urllib3==2.8.1 | pytest pytest-timeout trustme PySocks tornado quart quart-trio hypercorn h2 httpx cryptography pyopenssl idna trio | test
 httpx | httpx==0.29.0 | pytest h2 socksio brotli zstandard chardet trio trustme uvicorn click rich pygments | tests | -o addopts= -o filterwarnings=
-anyio | anyio==4.16.0 | pytest trio trustme psutil hypothesis pytest-mock blockbuster exceptiongroup truststore | tests
+anyio | anyio==4.16.0 | pytest trio trustme psutil hypothesis pytest-mock blockbuster exceptiongroup pytest-timeout truststore | tests
 trio | trio==0.35.0 | pytest trustme pyopenssl async_generator astor jedi | site:trio | -p trio._tests.pytest_plugin
 starlette | starlette==1.11.2 | pytest httpx itsdangerous jinja2 python-multipart pyyaml anyio trio typing_extensions | tests | -o addopts=
 aiohttp | aiohttp==3.14.5 | pytest pytest-mock pytest-aiohttp pytest-asyncio re-assert trustme freezegun proxy.py blockbuster isal zlib-ng | tests | -o addopts= $AIOHTTP_NO_EXTENSIONS=1 $MULTIDICT_NO_EXTENSIONS=1 $YARL_NO_EXTENSIONS=1 $FROZENLIST_NO_EXTENSIONS=1 $PROPCACHE_NO_EXTENSIONS=1 -o asyncio_default_fixture_loop_scope=function

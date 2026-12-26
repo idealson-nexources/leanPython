@@ -9,7 +9,7 @@ suites/journal.py. After a crash or the limit, the tests not run yet go on witho
 alone, with both: a difference counts only if it is there both times (`differs`); the others are in `unsteady`.
 Results: OUT/NAME/{ours,cpython}.txt (each test and its result), OUT/NAME/differs, OUT/NAME/log-*; OUT/table, one line a package. What is done is not done again:
 delete OUT/NAME/done for that."""
-import argparse, collections, concurrent.futures as cf, fnmatch, hashlib, io, json, os, re, shlex, shutil, subprocess, sys, tarfile, time, urllib.request
+import argparse, collections, concurrent.futures as cf, fnmatch, hashlib, io, json, os, re, shlex, shutil, signal, subprocess, sys, tarfile, time, urllib.request
 
 a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 for n in ("out", "leanpython", "cpython"): a.add_argument(n)
@@ -38,6 +38,11 @@ def source(req, to):
     (top,) = os.listdir(to + ".part"); os.rename(f"{to}.part/{top}", to); os.rmdir(to + ".part")
 
 
+def plain(n):
+    """The name of a test without what says which run it is of: folders, addresses of objects."""
+    return re.sub(r"0x[0-9a-f]{6,}", "0x", re.sub(r"\b(src|env|tmp|log)-(ours|cpython)(-2)?", r"\1", n))
+
+
 def run(p, who, f, tag=""):
     """One file of tests: {test: result}."""
     d, base = p["dir"], f"{p['dir']}/log-{who}{tag}/{f.replace('/', '_')}"; os.makedirs(os.path.dirname(base), exist_ok=True)
@@ -63,7 +68,7 @@ def run(p, who, f, tag=""):
         before = len(done)
     r = {}
     for l in (l.split("\t") for l in lines(journal)):
-        if l[0] in "RX" and r.get(l[1]) not in ("failed", "error"): r[l[1]] = l[2]
+        if l[0] in "RX" and r.get(plain(l[1])) not in ("failed", "error"): r[plain(l[1])] = l[2]
     if code not in (0, 1, 5): r[f"{f} (the file)"] = f"exit {code}"  # nothing collected, or it did not end by itself
     shutil.rmtree(tmp, ignore_errors=True)
     return r
@@ -97,12 +102,12 @@ def package(line):
     files = [(f"{site}/{f}" if root == site else f) for f in files if not any(fnmatch.fnmatch(f, s) for s in skip)]
     got = {w: {} for w in WHO}; per = {}
     kept = d + "/first-cpython.json"
-    if os.path.exists(kept): per = {("cpython", f): r for f, r in json.load(open(kept)).items() if f in files}
+    if os.path.exists(kept): per = {("cpython", f): {plain(n): x for n, x in r.items()} for f, r in json.load(open(kept)).items() if f in files}
     with cf.ThreadPoolExecutor(a.jobs) as pool:
         todo = {pool.submit(run, p, w, f): (w, f) for f in files for w in WHO if (w, f) not in per and not (a.check and w == "ours")}
         for t in cf.as_completed(todo): per[todo[t]] = t.result()
     json.dump({f: r for (w, f), r in per.items() if w == "cpython"}, open(kept, "w"))
-    for (w, f), r in per.items(): got[w].update(r)
+    for (w, f), r in per.items(): got[w].update({plain(n): x for n, x in r.items()})
     if a.check:
         print(f"{req} | {len(files)} | {dict(collections.Counter(got['cpython'].values()))} | {time.time() - start:.0f} s", *[n for n, r in got["cpython"].items() if n.endswith("(the file)")][:3], flush=True); return
     differ, unsteady = [], []
@@ -121,6 +126,7 @@ def package(line):
     for x in ("tmp-ours", "tmp-cpython", "tmp-ours-2", "tmp-cpython-2"): shutil.rmtree(f"{d}/{x}", ignore_errors=True)
 
 
+for s in (signal.SIGINT, signal.SIGQUIT, signal.SIGHUP): signal.signal(s, lambda *_: sys.exit(1))  # a shell ignores them for what it starts with `&`, and the tests would inherit that
 os.makedirs(OUT, exist_ok=True)
 table = {l.split("|")[0].strip(): l for l in lines(H + "/pure.txt") if "|" in l and l[0] != "#"}
 for n in a.names or list(table):
