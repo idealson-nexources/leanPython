@@ -966,7 +966,7 @@ def initSystem : BaseIO Unit := do
           | 1 => valueError "not allowed to raise maximum limit"
           | _ => osErr
         given r new
-        discard <| keepAside 0
+        limitSet
         return .none,
       ← f "prlimit" "pid, resource, limits=, /" fun a => do
         let b ← room 16
@@ -978,7 +978,7 @@ def initSystem : BaseIO Unit := do
         let old ← if r' == -1 then pure .none else do discard <| sys "getrlimit" #[.i r, .b b]; told r b
         discard <| sys "prlimit" #[.i pid, .i r, ← match new with | some n => do pure (Arg.b (← kept r' n)) | none => pure .null, .b b]
         if r' == -1 then return pair b
-        if let some n := new then given r n; discard <| keepAside 0
+        if let some n := new then given r n; limitSet
         return old]
   let listAll (set next end_ : String) (g : Int → M Value) : M Value := do
     discard <| c set
