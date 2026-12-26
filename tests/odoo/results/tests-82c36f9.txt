@@ -1,0 +1,17 @@
+base: 767 tests, 1 differ; 92 s, 237 s (2.6 times)
+    base.tests.test_ir_attachment:TestIrAttachment.test_17_text_file_index_memory_optimization
+        cpy: ok
+        82c36f9: FAIL
+test_http: 222 tests, 0 differ; 71 s, 134 s (1.9 times)
+test_base: 1490 tests, 0 differ; 146 s, 363 s (2.5 times)
+web: 140 tests, 1 differ; 146 s, 215 s (1.5 times)
+    web.tests.test_health:TestCloc.test_cloc_user_space
+        cpy: FAIL
+        82c36f9: ok
+mail: 507 tests, 0 differ; 806 s, 1100 s (1.4 times)
+test_mail: 635 tests, 0 differ; 296 s, 712 s (2.4 times)
+product: 164 tests, 0 differ; 84 s, 174 s (2.1 times)
+crm: 138 tests, 0 differ; 113 s, 341 s (3.0 times)
+hr_holidays: 475 tests, 0 differ; 217 s, 717 s (3.3 times)
+website: 456 tests, 0 differ; 1515 s, 2781 s (1.8 times)
+4992 of 4994 tests alike
