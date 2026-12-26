@@ -177,23 +177,70 @@ def yieldTurn : BaseIO Unit := do
   tookTurn me
   resume me
 
-/-- Wait until the lock `key` is released (the address of its state), or `ns` nanoseconds. -/
-def waitLock (key : USize) (ns : Option Nat) : BaseIO Unit := do
+/-- Locks on their way: the address of the state of a lock, the thread that it was handed to, and what makes the lock free.
+
+A thread that takes a lock again as soon as it released it still has the turn, while the one that its release woke needs the turn before it can try: without more,
+those that wait would get nothing for as long as the first goes on. So the release of a lock that a thread has wanted for some time hands it over (`gilPrim`, 14).
+
+**A lock that was handed to a thread belongs to that thread from then on**: it is never free in between, its state says that it is taken (an `RLock`: by whom), and that
+thread takes it or passes it on; it is never lost, and two threads never have it.
+- `lockWait` takes it before all else: a time limit that ends, a signal or an exception for this thread come after, as in CPython once the semaphore is had.
+- A thread that is woken when the program ends, and stops there, passes it on (`waitLock`).
+- In the child of a fork there is no such thread: the locks on their way are free (`freeHanded`).
+- Another thread may release it, or make it new (`_at_fork_reinit`), before its new owner runs: it is taken off this table, and that owner leaves the state as it
+  finds it, for it has had the lock and lost it since. -/
+initialize handed : Cell (Std.HashMap USize (Nat × BaseIO Unit)) ← mkCell {}
+/-- The lock is not on its way any more. -/
+def notHanded (key : USize) : BaseIO Unit := do if !(← handed.get).isEmpty then handed.modify (·.erase key)
+/-- Take the lock that was handed to this thread; false: it was released since. -/
+def takeHanded (key : USize) (me : Nat) : BaseIO Bool := do
+  let some (to, _) := (← handed.get)[key]? | return false
+  if to != me then return false
+  handed.modify (·.erase key)
+  return true
+/-- One of the threads that wait for this lock may go on. -/
+def wakeLock (key : USize) : BaseIO Unit := discard <| gilOp 5 key
+/-- Release a lock: `free` makes it free, `give` makes it the lock of a thread. -/
+def freeLock (key : USize) (free : BaseIO Unit) (give : Nat → BaseIO Unit) : BaseIO Unit := do
+  notHanded key
+  if ← finalizing.get then
+    free
+    wakeLock key
+  else
+    let to ← gilOp 14 key
+    if to == 0 then free
+    else
+      give to.toNat
+      handed.modify (·.insert key (to.toNat, free))
+/-- In the child of a fork: the threads that were to take these locks are not there. -/
+def freeHanded : BaseIO Unit := do
+  let m ← handed.get
+  handed.set {}
+  for (_, _, free) in m do free
+
+/-- Wait until the lock `key` is released (the address of its state), or `ns` nanoseconds. True: it was handed to this thread. -/
+def waitLock (key : USize) (ns : Option Nat) : BaseIO Bool := do
   let me ← ident
   suspend me
   holder.set 0
   discard <| gilOp 13 key
-  discard <| gilOp 4 (match ns with | none => 0 - 1 | some n => (min n 0x7fffffffffffffff).toUSize)
+  let mine := (← gilOp 4 (match ns with | none => 0 - 1 | some n => (min n 0x7fffffffffffffff).toUSize)) == 2
+  if mine then if ← finalizing.get then if me != (← mainThread.get) then
+    -- this thread stops in `tookTurn`
+    if let some (to, free) := (← handed.get)[key]? then if to == me then
+      handed.modify (·.erase key)
+      free
+      wakeLock key
   tookTurn me
   resume me
-/-- One of the threads that wait for this lock may go on. -/
-def wakeLock (key : USize) : BaseIO Unit := discard <| gilOp 5 key
+  return mine
 
-/-- Repeat `try_` until it succeeds; `ns` limits the wait. False on time-out. -/
-partial def lockWait (key : USize) (try_ : BaseIO Bool) (ns : Option Nat) : M Bool := do
+/-- Repeat `try_` until it succeeds, or the lock is handed to this thread (`got` then completes its state); `ns` limits the wait. False on time-out. -/
+partial def lockWait (key : USize) (try_ : BaseIO Bool) (ns : Option Nat) (got : BaseIO Unit := pure ()) : M Bool := do
   if ← try_ then return true
   if ns == some 0 then return false
   let stop ← ns.mapM fun n => return (← IO.monoNanosNow) + n
+  discard <| gilOp 15
   repeat
     let left ← match stop with
       | none => pure none
@@ -203,7 +250,9 @@ partial def lockWait (key : USize) (try_ : BaseIO Bool) (ns : Option Nat) : M Bo
         pure (some (t - now))
     -- the main thread looks at signals now and then
     let slice := if ← inMain.get then some (min (left.getD 50000000) 50000000) else left
-    if !(← threaded.get) && (slice.isNone) then waitLock key (some 50000000) else waitLock key slice
+    if ← waitLock key (if !(← threaded.get) && slice.isNone then some 50000000 else slice) then
+      if ← takeHanded key (← ident) then got
+      return true
     if ← inMain.get then
       -- a release that woke this thread, which gives up, is for the next one
       try (← signalHook.get) catch e => wakeLock key; throw e
@@ -249,8 +298,7 @@ instance : Nonempty RL := ⟨{}⟩
 def lockRelease (v : Value) : M Unit := do
   let c ← payload Bool v
   if !(← c.get) then threadError "release unlocked lock"
-  c.set false
-  wakeLock c.ref.addr
+  freeLock c.ref.addr (c.set false) fun _ => pure ()
 /-- What waits for the end of a thread in an interpreter goes on. -/
 def dropSentinel (l : Value) : BaseIO Unit := do
   if l matches .none then return
@@ -441,6 +489,7 @@ def initThread : BaseIO Unit := do
     old
     let id ← ident
     gilSetup
+    freeHanded
     curThread.set id
     ioThread.set id
     mainThread.set id
@@ -483,7 +532,11 @@ def initThread : BaseIO Unit := do
   for n in ["locked", "locked_lock"] do regS t n "" fun v _ => do return .bool (← (← payload Bool v).get)
   regS t "__enter__" "" fun v _ => acq v #[.unbound, .unbound]
   reg t "__exit__" fun a _ => do lockRelease a[0]!; return .none
-  regS t "_at_fork_reinit" "" fun v _ => do (← payload Bool v).set false; return .none
+  regS t "_at_fork_reinit" "" fun v _ => do
+    let c ← payload Bool v
+    notHanded c.ref.addr
+    c.set false
+    return .none
   regS t "__repr__" "" fun v _ => do return .str s!"<{if ← (← payload Bool v).get then "locked" else "unlocked"} _thread.lock object at {← addrText v}>"
   -- recursive ones
   let t := rlockT
@@ -505,8 +558,8 @@ def initThread : BaseIO Unit := do
     let c ← payload RL v
     let s ← c.get
     if s.count == 0 || s.owner != (← ident) then threadError "cannot release un-acquired lock"
-    c.set (if s.count == 1 then {} else { s with count := s.count - 1 })
-    if s.count == 1 then wakeLock c.ref.addr
+    if s.count == 1 then freeLock c.ref.addr (c.set {}) fun to => c.set { owner := to, count := 1 }
+    else c.set { s with count := s.count - 1 }
   regS t "acquire" "blocking=, timeout=" acq
   regS t "__enter__" "" fun v _ => acq v #[.unbound, .unbound]
   regS t "release" "" fun v _ => do rel v; return .none
@@ -517,16 +570,20 @@ def initThread : BaseIO Unit := do
     let .tuple #[n, o] := a[0]!.prim | typeError "_acquire_restore() argument 1 must be 2-item tuple"
     let c ← payload RL v
     let (n, o) := (← index n, ← index o)
-    discard <| lockWait c.ref.addr (c.modifyGet fun s => if s.count == 0 then (true, { owner := o.toNat, count := n.toNat }) else (false, s)) none
+    let to : RL := { owner := o.toNat, count := n.toNat }
+    discard <| lockWait c.ref.addr (c.modifyGet fun s => if s.count == 0 then (true, to) else (false, s)) none (got := c.set to)
     return .none
   regS t "_release_save" "" fun v _ => do
     let c ← payload RL v
     let s ← c.get
     if s.count == 0 then threadError "cannot release un-acquired lock"
-    c.set {}
-    wakeLock c.ref.addr
+    freeLock c.ref.addr (c.set {}) fun to => c.set { owner := to, count := 1 }
     return .tuple #[.int s.count, .int s.owner]
-  regS t "_at_fork_reinit" "" fun v _ => do (← payload RL v).set {}; return .none
+  regS t "_at_fork_reinit" "" fun v _ => do
+    let c ← payload RL v
+    notHanded c.ref.addr
+    c.set {}
+    return .none
   regS t "__repr__" "" fun v _ => do
     let s ← (← payload RL v).get
     let c := typeOf v
