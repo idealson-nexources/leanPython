@@ -169,6 +169,11 @@ windows, dictionaries, flushes), drawn at random. Instructions, the start of the
 - A `bytes` given to C is copied once (`Capi`): 0.38 s for 500 MB. gevent's `test_sendall_timeout` fails for this.
 
 
+## hypothesis, looked at (26 December)
+An example takes about 5 times CPython's time (lists of integers: 1.66 ms for 0.34; 6.179.0, with its native module). Nothing stands out: 14 M instructions an example, attributes 7.5 %, `evalB` 6 %, making and freeing objects about 15 %,
+and then functions of 2 % and less. It is the ordinary price of Python code here, not a fault of one thing. Two small ones: the order of finalizers (`Order.walk`, `survived`), and the state of `random`, copied as 625 numbers at each
+`getstate` and `setstate`: 1 to 3 % each.
+
 ## In order
 
 | | Subject | Expected gain | Work | Risk |
