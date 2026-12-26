@@ -193,6 +193,13 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **macOS builds again** (pull request 7, `4954732` did not): the check of syntax for macOS had seen it, and its script said that all was well; it fails now.
 - **After `gc.collect()` the next collection comes within 8,000 objects** on both systems, but for a big heap; **under a limit of memory**, the collector asks for its room again only once the process has grown
   (688 searches instead of 135 in `memory_collect.py` with the first form, 137 now).
+- **The profile of `f08735f` was not that of its code**: made before the last join, clang threw away the counts of 17 functions, the evaluator among them (0.8 % on the 64 programs, which had been taken for the price of `is`).
+  Made again on `5a970a7`, last; `make.py --check` now fails on such a function.
+
+## 26 December: aims in order, texts and objects of C
+
+- **Texts, believed and proved**: ten functions behind positions and searches in texts say in their types what is believed of C; `strPart`, `strFind`, `startswith` and `endswith` are proved above them (`VM/Ref.lean`).
+- **Objects of built-in types in memory of C code** (static, or `PyObject_Init` in a block of `malloc`) are known by their address, and the words before them are left alone: until now they were read as ours, a wrong value without an error.
 
 ## Decisions that still hold
 

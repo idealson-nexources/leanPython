@@ -139,7 +139,7 @@ INTS = ("Py_BytesWarningFlag Py_DebugFlag Py_DontWriteBytecodeFlag Py_FrozenFlag
         "Py_IgnoreEnvironmentFlag Py_InspectFlag Py_InteractiveFlag Py_IsolatedFlag Py_NoSiteFlag Py_NoUserSiteDirectory Py_OptimizeFlag Py_QuietFlag "
         "Py_UTF8Mode Py_UnbufferedStdioFlag Py_VerboseFlag _Py_HashSecret_Initialized")
 WORDS = ("PyStructSequence_UnnamedField Py_FileSystemDefaultEncodeErrors Py_FileSystemDefaultEncoding Py_hexdigits PyImport_FrozenModules Py_Version "
-         "PyImport_Inittab PyOS_InputHook PyOS_ReadlineFunctionPointer _PyOS_ReadlineTState")
+         "PyImport_Inittab PyOS_InputHook PyOS_ReadlineFunctionPointer _PyOS_ReadlineTState _PyLean_apart")
 # names, bytes, bytes before, alignment
 groups = [(types, size["tySize"], PREFIX, 16), (excs, 8, 0, 8),
           (["_Py_NoneStruct", "_Py_EllipsisObject", "_Py_NotImplementedStruct"], 16, PREFIX, 16), (["_Py_TrueStruct", "_Py_FalseStruct"], 32, PREFIX, 16),
