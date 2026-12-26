@@ -20,7 +20,7 @@ STRUCTS = {  # prefix of the Lean names: C type, fields
            "tp_richcompare tp_weaklistoffset tp_iter tp_iternext tp_methods tp_members tp_getset tp_base tp_dict tp_descr_get tp_descr_set "
            "tp_dictoffset tp_init tp_alloc tp_new tp_free tp_is_gc tp_bases tp_mro tp_cache tp_subclasses tp_weaklist tp_del tp_version_tag "
            "tp_finalize tp_vectorcall"),
-    "ht": ("PyHeapTypeObject", "as_async as_number as_mapping as_sequence as_buffer ht_name ht_slots ht_qualname ht_cached_keys ht_module"),
+    "ht": ("PyHeapTypeObject", "as_async as_number as_mapping as_sequence as_buffer ht_name ht_slots ht_qualname ht_cached_keys ht_module _ht_tpname"),
     "var": ("PyVarObject", "ob_size"),
     "long": ("PyLongObject", "long_value.lv_tag long_value.ob_digit"),
     "float": ("PyFloatObject", "ob_fval"),

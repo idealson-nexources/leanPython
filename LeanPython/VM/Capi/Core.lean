@@ -861,6 +861,10 @@ structure TypeInfo where
   vector : Nat
   /-- Slots that the class has in CPython, with spaces between them. -/
   slots : String
+  /-- `tp_name` -/
+  tpName : String := ""
+  /-- Name of `ht_module`, which `PyType_FromModuleAndSpec` was given, empty if there is none. -/
+  owner : String := ""
 def typeText : String := include_str "types.txt"
 /-- The type of a class is being made, from what the interpreter alone knows of the class. -/
 initialize asking : Cell Bool ← mkCell false
@@ -868,9 +872,9 @@ def typeInfos : Thunk (Std.HashMap String TypeInfo) := Thunk.mk fun _ => Id.run 
   let mut m := {}
   for l in Uni.split1 typeText '\n' do
     match Uni.split1 l '|' with
-    | sym :: name :: _ :: _ :: flags :: basic :: item :: dict :: weak :: vector :: more =>
+    | sym :: name :: tp :: _ :: flags :: basic :: item :: dict :: weak :: vector :: more =>
       let i (s : String) := (s.toInt?).getD 0
-      m := m.insert name { sym := if sym == "-" then "" else sym, flags := (i flags).toNat, basic := (i basic).toNat, item := (i item).toNat, dict := i dict, weak := i weak, vector := (i vector).toNat, slots := more.getD 1 "" }
+      m := m.insert name { sym := if sym == "-" then "" else sym, flags := (i flags).toNat, basic := (i basic).toNat, item := (i item).toNat, dict := i dict, weak := i weak, vector := (i vector).toNat, slots := more.getD 1 "", tpName := tp, owner := more.getD 2 "" }
     | _ => pure ()
   return m
 /-- Symbol of a class made for one, by the address of its cell. -/
@@ -1421,7 +1425,7 @@ partial def typeC (c : Value) : BaseIO USize := do
   poke p (if ours then 1 else immortal)
   mirrorSet r.raw p
   poke (p + Off.ty.tp_cache) (← ownV c)
-  poke (p + Off.ty.tp_name) (← cdup (← tpName c))
+  poke (p + Off.ty.tp_name) (← cdup (← match info with | some i => pure i.tpName | none => tpName c))
   let mtP ← typeC mt
   incRef mtP
   poke (p + 8) mtP
