@@ -258,6 +258,7 @@ initialize do
   let mk (a : Array Value) (kw : Kw) : M (Value × Dia) := do
     let v ← callKw dialectT (a.extract 1 2) kw
     return (v, ← dia v)
+  cannotPickle dialectT
   defMod "_csv" do return [("Error", errorT), ("Dialect", dialectT), ("Reader", readerT), ("Writer", writerT), ("__version__", .str "1.0"), ("_dialects", .dict dialects),
     ("QUOTE_MINIMAL", .int 0), ("QUOTE_ALL", .int 1), ("QUOTE_NONNUMERIC", .int 2), ("QUOTE_NONE", .int 3), ("QUOTE_STRINGS", .int 4), ("QUOTE_NOTNULL", .int 5),
     ("reader", ← fnV "reader" fun a kw => do

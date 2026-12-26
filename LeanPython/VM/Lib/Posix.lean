@@ -498,7 +498,6 @@ def initPosix : BaseIO Unit := do
   regS scandirT "close" "" fun v _ => do (← sc v).set #[]; return .none
   regS scandirT "__enter__" "" fun v _ => return v
   regS scandirT "__exit__" "a=, b=, c=, /" fun v _ => do (← sc v).set #[]; return .none
-  regV dirEntryT "__reduce__" .none
   regV scandirT "__reduce__" .none
 
   defMod "errno" do

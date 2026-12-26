@@ -125,6 +125,10 @@ private def permNext (st last : Cell (Array Value)) : BaseIO (Option Value) := d
     st.set (((s.set! 2 (.tuple ix)).set! 3 (.tuple cy)).set! 4 (.bool false))
     giveNext last pool ix from_ r
 
+/-- `iterNext?` for an iterator that lets go of its source, whatever the exception: `over` does it. -/
+@[inline] private def nextOr (it : Value) (over : M Unit) : M (Option Value) := do
+  try iterNext? it catch e => over; throw e
+
 def initItertools : BaseIO Unit := do
   let mk (cls : Value) (kind : String) (state : Array Value) (step : Cell (Array Value) → M (Option Value)) : M Value := do
     let st ← mkCell state
@@ -153,7 +157,7 @@ def initItertools : BaseIO Unit := do
       if !(s[3]! matches .none) then
         st.set ((s.set! 0 s[3]!).set! 3 .none)
         return some s[3]!
-      let some x ← next? s[1]! | return none
+      let some x ← iterNext? s[1]! | return none
       -- the total as it is now: the iterator may have come back here. So in all that follows
       let total := (← st.get)[0]!
       let t ← if total matches .unbound then pure x else if s[2]! matches .none then binop .add total x else call s[2]! #[total, x]
@@ -177,10 +181,10 @@ def initItertools : BaseIO Unit := do
       if s.isEmpty then return none
       let mut out := #[]
       for _ in [0:nat s[1]!] do
-        match ← next? s[0]! with
+        match ← (try next? s[0]! catch e => st.set #[]; throw e) with
         | some x => out := out.push x
         | none => break
-      if out.size < nat s[1]! then st.set #[]
+      if out.isEmpty then st.set #[]
       return if out.isEmpty then none else some (.tuple out)
 
   -- current iterator, source of iterables
@@ -317,8 +321,8 @@ def initItertools : BaseIO Unit := do
     mk c "compress" #[← getIter a[0]!, ← getIter a[1]!] fun st => do
       let s ← st.get
       repeat
-        let some x ← next? s[0]! | return none
-        let some k ← next? s[1]! | return none
+        let some x ← iterNext? s[0]! | return none
+        let some k ← iterNext? s[1]! | return none
         if ← truthy k then return some x
       return none
   reduce "compress" fun v s => return .tuple #[typeOf v, .tuple s]
@@ -379,7 +383,7 @@ def initItertools : BaseIO Unit := do
     mk c "dropwhile" #[a[0]!, ← getIter a[1]!, .bool false] fun st => do
       let s ← st.get
       repeat
-        let some x ← next? s[1]! | return none
+        let some x ← iterNext? s[1]! | return none
         if (← st.get)[2]! matches .bool true then return some x
         if !(← truthy (← call s[0]! #[x])) then
           st.modify (·.set! 2 (.bool true))
@@ -389,7 +393,7 @@ def initItertools : BaseIO Unit := do
     mk c "takewhile" #[a[0]!, ← getIter a[1]!, .bool false] fun st => do
       let s ← st.get
       if s[2]! matches .bool true then return none
-      let some x ← next? s[1]! | return none
+      let some x ← iterNext? s[1]! | return none
       if ← truthy (← call s[0]! #[x]) then return some x
       st.modify (·.set! 2 (.bool true))
       return none
@@ -400,14 +404,14 @@ def initItertools : BaseIO Unit := do
     mk c "filterfalse" #[a[0]!, ← getIter a[1]!] fun st => do
       let s ← st.get
       repeat
-        let some x ← next? s[1]! | return none
+        let some x ← iterNext? s[1]! | return none
         if !(← truthy (← if s[0]! matches .none then pure x else call s[0]! #[x])) then return some x
       return none
   reduce "filterfalse" fun v s => return .tuple #[typeOf v, .tuple s]
   new "starmap" "function, iterable, /" fun c a => do
     mk c "starmap" #[a[0]!, ← getIter a[1]!] fun st => do
       let s ← st.get
-      let some x ← next? s[1]! | return none
+      let some x ← iterNext? s[1]! | return none
       return some (← call s[0]! (← toArr x))
   reduce "starmap" fun v s => return .tuple #[typeOf v, .tuple s]
 
@@ -495,10 +499,10 @@ def initItertools : BaseIO Unit := do
       repeat
         let #[_, next, _, _, cnt] ← st.get | return none
         if nat cnt ≥ nat next then break
-        if (← next? it).isNone then return ← over
+        if (← nextOr it (discard over)).isNone then return ← over
         st.modify fun s => let n := nat s[4]!; s.set! 4 (.int (n + 1 : Nat))
       if let .int stop := stop then if (nat (← st.get)[4]! : Int) ≥ stop then return ← over
-      match ← next? it with
+      match ← nextOr it (discard over) with
       | none => over
       | some x =>
         st.modify fun s =>
@@ -518,13 +522,13 @@ def initItertools : BaseIO Unit := do
       if s.isEmpty then return none
       let mut old := s[1]!
       if old matches .unbound then
-        match ← next? s[0]! with
+        match ← nextOr s[0]! (st.set #[]) with
         | some x =>
           old := x
           if (← st.get).isEmpty then return none
           st.modify (·.set! 1 x)
         | none => st.set #[]; return none
-      match ← next? s[0]! with
+      match ← nextOr s[0]! (st.set #[]) with
       | some x => st.modify fun s => if s.isEmpty then s else s.set! 1 x
                   return some (.tuple #[old, x])
       | none => st.set #[]; return none
@@ -632,7 +636,7 @@ def initItertools : BaseIO Unit := do
   defMod "itertools" do
     let pub := ["accumulate", "batched", "chain", "combinations", "combinations_with_replacement", "compress", "count", "cycle", "dropwhile", "filterfalse",
       "groupby", "_grouper", "islice", "pairwise", "permutations", "product", "repeat", "starmap", "takewhile", "_tee", "zip_longest"]
-    return pub.map (fun n => (n, iterT n)) ++ [("_tee_dataobject", teeDataT), ("__doc__", .str "Functional tools for creating and using iterators."),
+    return pub.map (fun n => (n, iterT n)) ++ [("_tee_dataobject", teeDataT), 
       ← fnS "itertools" "tee" "iterable, n=, /" fun a => do
         let n ← match a[1]! with | .unbound => pure 2 | v => ssize v
         if n < 0 then valueError "n must be >= 0"

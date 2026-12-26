@@ -938,10 +938,15 @@ private opaque strAtPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO USize
     lean_object* o_ = lean_ctor_get(e_, 1); if (c_->m_other & 8) c_->m_other ^= 24; lean_inc(#4); lean_ctor_set(e_, 1, #4); lean_dec(o_); r_ = (size_t)-3; } } r_; })"]
 private opaque putAtPrim (d : @& U) (h : UInt64) (s : @& String) (v : @& Value) : BaseIO USize
 @[noinline] private def putAt (d : @& U) (h : UInt64) (s : @& String) (v : @& Value) : BaseIO USize := putAtPrim d h s v
+@[extern c inline "#1 == #2"] private opaque onePrim (a b : @& Value) : Bool
+/-- Is the value at the place `i` this very one already? Then nothing is written: what C keeps of the dict stays good, its version too. -/
+@[noinline] def hasAt (d : @& U) (i : Nat) (v : @& Value) : BaseIO Bool := return onePrim (← (d.ref Dict).get).entries[i]!.v v
 def putStr (d : U) (n : Nm) (v : Value) : M Unit := do
   .withNum (putAt d n.h n.s v) fun i => do
   if i == (0 : USize) - 3 then return
-  else if i < Dict.unsure then (d.ref Dict).modify (·.setAt i.toNat v)
+  else if i < Dict.unsure then
+    if ← hasAt d i.toNat v then return
+    (d.ref Dict).modify (·.setAt i.toNat v)
   else if i == Dict.nowhere then (d.ref Dict).modify (·.push n.h (.str n.s) v) else putRare d n v
 /-- Take a name out; tells if it was there. -/
 def dropStr (d : U) (n : Nm) : M Bool := do

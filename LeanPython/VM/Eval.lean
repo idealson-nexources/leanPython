@@ -1177,9 +1177,11 @@ partial def stepSub (it : Value) (inp : Except Value Value) (direct : Bool := fa
     | .agen .. => agenStep r inp
     | .coro g => stepSub g inp
     | _ => match inp with
-      | .ok .none => match ← next? it with
-        | some y => return .inl y
-        | none => return .inr .none
+      | .ok .none =>
+        try match ← iterNext? it with
+          | some y => return .inl y
+          | none => return .inr .none
+        catch e => if ← isExc e "StopIteration" then return .inr (← excField e "value") else throw e
       | .ok _ => attrError s!"'{← typeName it}' object has no attribute 'send'"
       | .error e => throw e
   | _ =>
@@ -4202,6 +4204,13 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
       Syn.raiseAt "invalid syntax" (n, 0, n, 0) (.str (if src.endsWith "\n" then l ++ "\n" else l)) file (zero := true)
   let warnAll : M Unit := do for w in warns do warnSyn w.msg w.p src file
   let room ← stackRoom 1000
+  let run {α : Type} (x : Syn.P α) (start : String) : M (Except Syn.Err (α × Array ((Nat × Nat) × String))) := do
+    match Syn.Parse.run x toks (min room Syn.Parse.most) with
+    | .error e =>
+      if e.msg == Syn.Parse.tooDeep.msg then
+        if (Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete room true).msg.isEmpty then return Syn.Parse.run x toks room
+      return .error e
+    | r => return r
   let fail {α : Type} (start : String) : M α := do
     let e := Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete (← stackRoom 1000)
     if e.msg != "incomplete input" then warnAll
@@ -4213,16 +4222,16 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
     let underscore := if version ≥ 6 then none else (toks.find? place).map (·.2)
     notes.set { types, ignores, version, underscore }
   let (r, types) ← match mode with
-    | .funcType => match Syn.Parse.run Syn.Parse.funcType toks room with
+    | .funcType => match ← run Syn.Parse.funcType "func_type" with
       | .ok (e, n) => pure (.inr e, n)
       | .error _ => fail "func_type"
-    | .exec => match Syn.Parse.run Syn.Parse.file toks room with
+    | .exec => match ← run Syn.Parse.file "file" with
       | .ok (ss, n) => pure (.inl ss, n)
       | .error _ => fail "file"
-    | .eval => match Syn.Parse.run Syn.Parse.evalInput toks room with
+    | .eval => match ← run Syn.Parse.evalInput "eval" with
       | .ok (e, n) => pure (.inr e, n)
       | .error _ => fail "eval"
-    | .single => match Syn.Parse.run Syn.Parse.interactive toks room with
+    | .single => match ← run Syn.Parse.interactive "interactive" with
       | .ok (ss, n) =>
         if (ss.getLast?.any Syn.Parse.isCompound) && !src.endsWith "\n" then
           let block := toks.any fun (t, _) => t matches .dedent

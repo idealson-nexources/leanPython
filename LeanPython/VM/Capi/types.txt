@@ -871,3 +871,12 @@ _PyWeakref_RefType|weakref.ReferenceType|weakref.ReferenceType|object|548098|64|
 -|zlib._ZlibDecompressor|zlib._ZlibDecompressor|object|4864|184|0|0|0|0|False|tp_dealloc tp_new
 -|zlib.error|error|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
 -|zoneinfo.ZoneInfo|zoneinfo.ZoneInfo|tzinfo|22272|208|0|0|32|0|False|tp_clear tp_dealloc tp_new tp_repr tp_str tp_traverse tp_free
+-|_dbm.dbm|_dbm.dbm|object|21376|32|0|0|0|0|False|mp_ass_subscript mp_length mp_subscript nb_bool sq_contains tp_dealloc -tp_new tp_traverse tp_free
+-|_elementtree._element_iterator|_elementtree._element_iterator|object|21376|64|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+-|_multibytecodec.MultibyteCodec|_multibytecodec.MultibyteCodec|object|21376|32|0|0|0|0|False|tp_clear tp_dealloc -tp_new tp_traverse tp_free
+-|_pickle.Pdata|_pickle.Pdata|object|21248|56|8|0|0|0|False|tp_dealloc tp_traverse tp_free
+-|_pickle.PicklerMemoProxy|_pickle.PicklerMemoProxy|object|22272|24|0|0|0|0|False|tp_clear tp_dealloc tp_hash -tp_richcompare tp_traverse tp_free
+-|_pickle.UnpicklerMemoProxy|_pickle.UnpicklerMemoProxy|object|22272|24|0|0|0|0|False|tp_clear tp_dealloc tp_hash -tp_richcompare tp_traverse tp_free
+-|sqlite3.Statement|sqlite3.Statement|object|21376|32|0|0|0|0|False|tp_dealloc -tp_new tp_traverse tp_free
+-|zlib.Compress|zlib.Compress|object|4736|168|0|0|0|0|False|tp_dealloc -tp_new
+-|zlib.Decompress|zlib.Decompress|object|4736|168|0|0|0|0|False|tp_dealloc -tp_new

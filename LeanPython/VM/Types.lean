@@ -34,13 +34,17 @@ def intParse (v : Value) (base : Int) : M Int := do
     let i := if t.get! 0 == 43 || t.get! 0 == 45 then 1 else 0
     if t.size - i > lim && t.foldl (fun ok c => ok && c ≥ 48 && c ≤ 57) true i then
       valueError s!"Exceeds the limit ({lim} digits) for integer string conversion: value has {t.size - i} digits; use sys.set_int_max_str_digits() to increase the limit"
-  if base == 10 && (lim == 0 || s.utf8ByteSize ≤ lim) then if let some n := plainNat? s then return n
+  let own ← if base == 10 && s.utf8ByteSize > 6000 then ownPylong "int_from_string" else pure none
+  if own.isNone && base == 10 && (lim == 0 || s.utf8ByteSize ≤ lim) then if let some n := plainNat? s then return n
   match (if isB && s.any (fun (c : Char) => c.toNat > 127) then none else intDigits? s base.toNat) with
   | some (neg, b, ds) =>
     if b &&& (b - 1) != 0 && ds.size > 640 then
       let lim ← maxDigits.get
       if lim > 0 && ds.size > lim then
         valueError s!"Exceeds the limit ({lim} digits) for integer string conversion: value has {ds.size} digits; use sys.set_int_max_str_digits() to increase the limit"
+    if let some f := own then if ds.size > 6000 then
+      let .int n := (← call f #[.str (String.ofList (ds.toList.map fun d => Char.ofNat (48 + d)))]).prim | typeError "_pylong.int_from_string did not return an int"
+      return if neg then -n else n
     let n := natOfDigits b ds
     return if neg then -(n : Int) else n
   | none =>

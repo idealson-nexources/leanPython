@@ -80,6 +80,9 @@ opaque sigState (op : UInt32) (v : USize) : BaseIO UInt32
   if (!(st & 8)) { st = 8; for (int i = 0; i < 3; i++) if (fcntl(i, 1) < 0) st |= 1u << i; } st + (#1 & 0); })"]
 private opaque closedOp (x : UInt32) : UInt32
 @[noinline, export leanpython_closed_std] def closedStdPure (x : UInt32) : UInt32 := closedOp x
+/-- In the place of `initialize_libuv` of Lean's runtime (`lakefile.lean`, Linux), which would open seven descriptors, that a program sees, and start a
+thread for the timers and sockets of `Std.Async`: nothing here asks for them. -/
+@[noinline, export leanpython_no_event_loop] def noEventLoop (x : UInt32) : UInt32 := x
 def closedStd : BaseIO Nat := do return (closedStdPure 0).toNat &&& 7
 
 /-- Address of the value held by a reference. -/

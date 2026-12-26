@@ -115,46 +115,6 @@ here:    False <class 'PyCapsule'>
 
 `_socket.CAPI`, `_curses._C_API` and `datetime.datetime_CAPI` are there from the start, and get what C code asks for when the C API starts (`capsules`, `Mod.lean`; `offer`, `Capi/Capsule.lean`). `unicodedata._ucnhash_CAPI` has only its name: `PyCapsule_Import` refuses it. `pyexpat.expat_CAPI` is absent: it is a table of the functions of the expat library, and the parser here is written in Lean. In CPython only `_elementtree` uses it; an extension of someone else that asks for it (`PyCapsule_Import("pyexpat.expat_CAPI", 0)`, `PyExpat_CAPSULE_NAME` of `pyexpat.h`) gets an `AttributeError` when it is imported. The other names and constants of the modules in C were compared with CPython's on Linux (Ubuntu 24.04) on 25 December 2026: none is missing.
 
-### 1.7 Functions without a signature
-
-```python
-import inspect, os, dis, xml.etree.ElementTree as E, multiprocessing.synchronize as s
-for f in os.getrandom, dis.stack_effect, E.Element.find, E.XMLParser.feed, s._multiprocessing.SemLock.acquire:
-    try: print(inspect.signature(f))
-    except ValueError as e: print("no signature")
-```
-
-```text
-CPython: (size, flags=0) / (opcode, oparg=None, /, *, jump=None) / (self, /, path, namespaces=None) / (self, data, /) / (self, /, block=True, timeout=None)
-here:    no signature / no signature / no signature / no signature / no signature
-```
-
-Their `__doc__` is `None` too, and that of the modules `_gdbm`, `_opcode`, `_posixshmem`, `_statistics` and `spwd`. `docs.txt` was made by a CPython without `getrandom` and `copy_file_range`, and the list `MODS` of `tools/docs.py` lacks `_elementtree`, `_multibytecodec`, `_multiprocessing`, `_opcode`, `_posixshmem`, `_statistics` and `spwd`. Add them, run it with a CPython built here (`tests/final/setup.sh python`), read the differences, and delete the compiled module that includes the table. `_asyncio.Task` misses 7 of its methods because it inherits them from `Future` (3.2).
-
-### 1.8 Source nested more than 2,000 times
-
-```python
-def deepest(f):
-    lo, hi = 1, 6000
-    while lo < hi:
-        m = (lo + hi + 1) // 2
-        try: compile(f(m), "s", "exec"); lo = m
-        except (SyntaxError, MemoryError) as e: hi = m - 1; said = e
-    return lo, type(said).__name__, str(said)[:44]
-print(deepest(lambda n: "not " * n + "1"))
-print(deepest(lambda n: "lambda: " * n + "1"))
-print(deepest(lambda n: "if 0: pass\n" + "elif 0: pass\n" * n))
-print(deepest(lambda n: "1" + "**1" * n))
-print(deepest(lambda n: "(" * n + ")" * n))
-```
-
-```text
-CPython: (5968, 'MemoryError', 'Parser stack overflowed - Python source too ') / (2984, 'MemoryError', 'Parser stack overflowed - Python source too ') / (5965, 'MemoryError', 'Parser stack overflowed - Python source too ') / (2984, 'MemoryError', 'Parser stack overflowed - Python source too ') / (200, 'SyntaxError', 'too many nested parentheses (s, line 1)')
-here:    (1999, 'SyntaxError', 'invalid syntax (s, line 1)') / (1999, 'SyntaxError', 'invalid syntax (s, line 1)') / (1999, 'SyntaxError', 'invalid syntax (s, line 2001)') / (1999, 'SyntaxError', 'invalid syntax (s, line 1)') / (200, 'SyntaxError', 'too many nested parentheses (s, line 1)')
-```
-
-Programs written by programs have long chains of `elif`. `deeper` in `Parse.lean` stops at 2,000; `Grammar.lean`, which then looks for the message, goes to 6,000 as CPython does, finds nothing wrong, and so the message is `invalid syntax`. Raise the first bound once the stack is known to hold, in a thread too, and read a chain of `elif` in a loop.
-
 ### 1.9 A slice nested very deep, compared with itself
 
 ```python
@@ -239,10 +199,10 @@ print("encoding" in dir(UnicodeError), "__format__" in vars(list), "__sizeof__" 
 
 ```text
 CPython: [] [] [] [] [] [] [] / False False False
-here:    ['__repr__'] ['__new__'] ['start', 'object'] ['result', 'done', '__await__'] ['__eq__', '__hash__', '__repr__'] ['__iter__', '__setitem__'] ['__setattr__'] / True True True
+here:    ['__repr__'] ['__new__'] [] ['result', 'done', '__await__'] ['__eq__', '__hash__', '__repr__'] ['__iter__', '__setitem__'] ['__setattr__'] / False True True
 ```
 
-Seen by programs that read `vars(cls)` (`inspect.classify_class_attrs`, `pydoc`). For a full list, compare `vars` of all classes of all modules on both.
+A class that nobody may call (`_thread.lock`, `_csv.reader`, `_ssl.SSLSession`…) has a `__new__` of its own here, which refuses: `inspect.signature(cls)` raises `ValueError` where CPython answers `()`. A dozen classes with a finalizer have `__del__`. The text and the signature of what a class has here by itself are those of the base in CPython (`docIn`, `Objects.lean`). Seen by programs that read `vars(cls)` (`inspect.classify_class_attrs`, `pydoc`). For a full list, compare `vars` of all classes of all modules on both.
 
 ### 3.3 `classmethod(len)` and `types.MethodType(len, x)`
 
@@ -460,24 +420,27 @@ here:    True False
 
 Lean's characters exclude surrogates: they stand at U+F1800 to U+F1FFF (`surrBase`, `Ops.lean`). The order at least can be corrected: `<` and `sort` compare the private characters, while `hashWide` in `Value.lean` already puts the true ones back. `"é\ud800\U0001f600".encode("punycode")` ends with an `IndexError` for that reason: `encodings/punycode.py` compares characters.
 
-### 4.2 Collector, sizes, descriptors
+### 4.2 Collector, sizes, loader
 
 ```python
-import gc, sys, os
+import gc, sys
 class C: pass
 gc.collect(); a = C(); a.a = a; gc.collect(1); gc.collect(1); del a
 print("collect(0):", gc.collect(0), "id() used again:", len({id(object()) for _ in range(100)}) < 5)
 print("sizes:", sys.getsizeof(C), sys.getsizeof([1, 2, 3]), sys.getsizeof(vars(C())), sys.getsizeof(type))
-print("first descriptor:", os.open("/dev/null", os.O_RDONLY))
 print("frozen:", __import__("_imp").is_frozen("os"), type(__import__("json").__spec__.loader).__name__)
 ```
 
 ```text
-CPython: collect(0): 0 id() used again: True / sizes: 1704 88 288 432 / first descriptor: 3 / frozen: True SourceFileLoader
-here:    collect(0): 1 id() used again: False / sizes: 1080 80 64 1080 / first descriptor: 10 / frozen: False EmbeddedLoader (since corrected: frozen: True SourceFileLoader)
+CPython: collect(0): 0 id() used again: True / sizes: 1704 88 288 432 / frozen: True SourceFileLoader
+here:    collect(0): 1 id() used again: False / sizes: 1704 80 64 432 / frozen: False EmbeddedLoader (since corrected: frozen: True SourceFileLoader)
 ```
 
-The collector has no generations: `gc.collect(0)` finds all the garbage. The memory of an object that ended is not given at once to the next one. The runtime of Lean opens its own descriptors first. The library is in the binary, with a finder of its own. All of this is in the README.
+The collector has no generations: `gc.collect(0)` finds all the garbage. The memory of an object that ended is not given at once to the next one. The library is in the binary, with a finder of its own. All of this is in the README.
+
+The sizes that remain follow no rule that could be written without the history of the object: a list has in advance what CPython's way of growing it gave (88 bytes for `[1, 2, 3]`, 80 for `[a, b, c]`), a `__dict__` the room that the other instances of the class made for the shared keys. They are not copied for the tests that ask them (`test_dict.test_splittable`, `test_sys.test_objecttypes`).
+
+On macOS the runtime of Lean opens descriptors of its own before the program; on Linux the first file opened is number 3.
 
 A program that closes all its descriptors to become a daemon (`os.closerange(3, 1024)`) works: threads, `subprocess`, `asyncio`, signals and imports were tried after it.
 
@@ -505,10 +468,12 @@ What a statement of several lines makes is counted at its first line. `perf` wou
 
 - A function that already runs when `sys.settrace` is called by another function gets no `opcode` event (`test_sys_settrace`, `test_09`): `docs/language.md`, point 1.
 - Interpreters of one process share one lock: they never run Python code at the same time, also when they ask for their own (`Lib/Thread.lean`, `Lib/Interps.lean`).
-- Conversions between integers and text never call `_pylong`.
 - After `gc.set_threshold(1, 0, 0)` a collection does not begin at the very next object (`test_frame`, `test_sneaky_frame_object`): `docs/language.md`, point 2.
 - `nis`, `_testcapi`, `_testinternalcapi` in part and `_xxtestfuzz` are absent.
-- The parts of a cycle are emptied in another order.
+- The parts of a cycle are emptied in another order, and a weak reference that a finalizer makes to one of them is dead once they are emptied: CPython may still give the object, half cleared (`test_gc`, `test_function_tp_clear`, a function without a name). To give it, every kind of object would need a state "emptied" that all its users expect.
+- `Unpickler.memo = {…}` keeps the values given; CPython 3.12 loses them, and may crash at the next `load`. Ours is right on purpose.
+- A function watcher (`PyFunction_AddWatcher`) that fails while the program ends goes on for ever: writing its error makes functions, whose end calls it again. CPython ends. To be corrected.
+- `tests/capi/test_watch.py` fails now and then (25 times of 150 on e30da26): the address that C noted for an object is not the one given at its end. To be understood.
 
 ## 5. No longer different
 
