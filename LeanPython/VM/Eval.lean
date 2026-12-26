@@ -172,14 +172,14 @@ def localsOf (fr : Frame) : M Value := do
       found := found.push n
   return .dict d
 
-/-- Does something want to know what all code does? -/
+/-- Is there something that wants to know what all code does, and cannot be told that it was enough? For tools see `Mon.watched`. -/
 def everywhere : BaseIO Bool := do
-  if (← Mon.wide.get) != 0 || (← profHook.get).isSome then return true
+  if (← profHook.get).isSome then return true
   return !((← traceFn.get) matches .none) || !((← profFn.get) matches .none)
-/-- Set `tracing` for the frame that runs from now on, unless a trace function or the like is running. -/
-def traceIfSeen (f : @& Option Frame) : BaseIO Unit := do
+/-- Set `tracing` for the frame that runs from now on, unless a trace function or the like is running. `begins`: it has not run yet. -/
+def traceIfSeen (f : @& Option Frame) (begins : Bool := false) : BaseIO Unit := do
   if (← tracedFrame.get).isSome || (← untraced.get) != 0 then return
-  let on ← if ← everywhere then pure true else if ← Mon.watching.get then (match f with | some f => Mon.watched f.code | none => pure false) else pure false
+  let on ← if ← everywhere then pure true else if ← Mon.watching.get then (match f with | some f => if begins then Mon.watched f.code else Mon.watchedOn f.code | none => pure false) else pure false
   tracing.set on
   if on then attention.set true
 /-- Follow the trace functions and events now set, unless one of the functions is running. -/
@@ -300,15 +300,38 @@ def monPos (fr : Frame) : BaseIO Nat := do
   let q ← curPos.get
   if let some (i, p) ← notedUnit fr then if p == q then return Mon.exact i
   return q
+/-- Where a frame that runs the tree is for the event `ev` (`Mon.unitHook`). -/
+def monUnit (fr : Frame) (ev : Nat) (to : Nat := 0) (again : Bool := false) : BaseIO (Option (Option (Nat × Nat))) := do
+  let line := match (← rdDict (← frameDict fr)).getStr? "$line" with | some (.int l) => l.toNat | _ => 0
+  (← Mon.unitHook.get) fr.code.self ev (← curPos.get) to line again
+/-- `monPos`, with the unit also for a frame that runs the tree: what is disabled there is disabled for those that run the bytecode. -/
+def monAt (fr : Frame) (ev : Nat) (again : Bool := false) : BaseIO Nat := do
+  if fr.code.info.coded || ev == Mon.pyStart then return ← monPos fr
+  match ← monUnit fr ev (again := again) with
+  | some (some (i, _)) => return Mon.exact i
+  | _ => monPos fr
 /-- Tell monitoring tools of an event. -/
 @[noinline] def mon (fr : Frame) (ev : Nat) (args : Array Value := #[]) (before : Option Nat := none) : M Unit := do
   if !(← Mon.wants (Mon.bitOf ev)) then return
-  if (← tracing.get) && (← tracedFrame.get).isNone then Mon.fire (monCall fr) fr.code.self ev (← monPos fr) (pure args) before
-/-- Tell of a jump or branch from the current position. -/
+  if (← tracing.get) && (← tracedFrame.get).isNone then Mon.fire (monCall fr) fr.code.self ev (← monAt fr ev) (pure args) before
+/-- Tell of a jump or branch from the current position; `to` is 0 at the end of a `for`. -/
 @[noinline] def monTo (fr : Frame) (ev to : Nat) : M Unit := do
   if (← tracing.get) && (← Mon.wants ev) && (← tracedFrame.get).isNone then
     let code := fr.code.self
-    Mon.fire (monCall fr) code ev (← monPos fr) do return #[.int (← (← Mon.offsetHook.get) code to)]
+    let tell (ev i to : Nat) : M Unit := Mon.fire (monCall fr) code ev (Mon.exact i) (return #[.int (2 * to)])
+    -- a `while` that goes on: the test is there twice in the bytecode, and the jump comes after the second one
+    let u ← frameDict fr
+    let turn ← (·.any (· matches .bool true)) <$> (return (← rdDict u).getStr? "$turn")
+    match ← if fr.code.info.coded then pure none else monUnit fr ev to turn with
+    | some (some (i, to)) =>
+      tell ev i to
+      if turn then
+        modDict u (·.setStr "$turn" (.bool false))
+        if ev == Mon.branch then if ← Mon.wants Mon.jump then if let some (some (j, to)) ← monUnit fr Mon.jump (Mon.exact to) then tell Mon.jump j to
+    | some none => if ev == Mon.jump then modDict u (·.setStr "$turn" (.bool true))
+    | none => Mon.fire (monCall fr) code ev (← monPos fr) do
+      let to ← if to == 0 then curPos.get else pure to
+      return #[.int (← (← Mon.offsetHook.get) code to)]
 /-- The branch taken by the `if` or loop at `p`: `b` is run next. -/
 @[noinline] def monBranch (fr : Frame) (p : Nat) (b : Block) : M Unit := do
   if ← Mon.wants Mon.branch then
@@ -340,10 +363,16 @@ def traceEnter (fr : Frame) (kind : String := "") : M Unit := do
   if (← Mon.wanted.get) != 0 && kind != "throw" then mon fr (if kind == "resume" then Mon.pyResume else Mon.pyStart)
   let f ← traceFn.get
   let p ← profFn.get
-  if f matches .none then if p matches .none then return
+  -- what is left of the line of a `yield` is not a new line
+  let mark : BaseIO Unit := do
+    if kind == "resume" && !fr.code.info.coded then modDict (← frameDict fr) (·.setStr "$line" (.int (posLine (← curPos.get))))
+  if f matches .none then
+    if ← Mon.wants Mon.line then mark
+    if p matches .none then return
   if !(f matches .none) then
     let r ← traceCall fr f "call" .none kind
     if !(r matches .none) then if !(← traceAll.get) then modDict (← frameDict fr) (·.setStr "f_trace" r)
+    mark
   if !(p matches .none) then discard <| traceCall fr p "call" .none
 def traceLeave (fr : Frame) (v : Value) (kind : String := "") : M Unit := do
   -- the generators the frame was the last to use end before it does
@@ -361,7 +390,10 @@ def traceLine (fr : Frame) (p : Nat) (again : Bool := false) (onlyTrace : Bool :
   if !(← tracing.get) then return
   let own := !((← traceFn.get) matches .none)
   let told := !onlyTrace && (← Mon.wants Mon.line)
-  if !own && !told then return
+  if !own && !told then
+    -- the last line says which jump of the bytecode the next one is
+    if !onlyTrace && !fr.code.info.coded then if ← Mon.wants Mon.jump then modDict (← frameDict fr) (·.setStr "$line" (.int (posLine p)))
+    return
   let u ← frameDict fr
   let l := Value.int (posLine p)
   let d ← rdDict u
@@ -372,7 +404,7 @@ def traceLine (fr : Frame) (p : Nat) (again : Bool := false) (onlyTrace : Bool :
     traceLocal fr "line" .none
   if told && (← tracedFrame.get).isNone then
     setPos p
-    Mon.fire (monCall fr) fr.code.self Mon.line (posLine p) (pure #[l])
+    Mon.fire (monCall fr) fr.code.self Mon.line (← monAt fr Mon.line (again := again)) (pure #[l])
 /-- A native function is called or left. -/
 def traceNative (fr : Frame) (event : String) (f : Value) : M Unit := do
   if ← tracing.get then
@@ -839,7 +871,7 @@ initialize codedHook : Cell (Code → BaseIO Code) ← mkCell fun c => pure c
 /-- Lines, jumps and instructions are those of the bytecode: that is what runs for trace functions and monitoring tools. -/
 @[noinline] def traced (c : Code) : BaseIO Code := do
   if c.info.coded || (← tracedFrame.get).isSome then return c
-  if !c.info.tracer then if (← traceFn.get) matches .none then if (← Mon.wide.get) == 0 then if !(← Mon.watched c) then return c
+  if !c.info.tracer then if (← traceFn.get) matches .none then if !(← Mon.watched c) then return c
   (← codedHook.get) c
 /-- What a new function runs: its bytecode if somebody looks at the instructions it is specialized to. -/
 @[noinline] def observed (c : Code) : BaseIO Code := do
@@ -1367,7 +1399,10 @@ def attendIn (fr : Frame) (p : Nat) : M Unit := do
 /-- `attend`, then the line a trace function wants to go to. -/
 def attendJ (fr : Frame) (p : Nat) (again : Bool := false) : M (Option Nat) := do
   -- back to the start of a loop
-  if again then monTo fr Mon.jump p
+  if again then
+    if ← tracing.get then if !fr.code.info.coded then if !(← Mon.wants Mon.jump) then if ← Mon.wants Mon.branch then
+      if let some none ← monUnit fr Mon.jump p then modDict (← frameDict fr) (·.setStr "$turn" (.bool true))
+    monTo fr Mon.jump p
   attend fr p again
   -- the functions called by the trace function itself go on normally
   if (← jumpTo.get).isNone || (← tracedFrame.get).isSome then return none
@@ -2722,7 +2757,7 @@ partial def forLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (it :
   setPos p
   match ← nextV it with
   | .unbound =>
-    if ← tracing.get then stopped fr it; monTo fr Mon.branch p
+    if ← tracing.get then stopped fr it; monTo fr Mon.branch 0
     return .next
   | v =>
     if ← attending then memSee v; monTo fr Mon.branch p
@@ -2739,7 +2774,7 @@ partial def listLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (l :
   setPos p
   match (← rdList l)[i]? with
   | none =>
-    if ← attending then monTo fr Mon.branch p
+    if ← attending then monTo fr Mon.branch 0
     return .next
   | some v =>
     if ← attending then memSee v; monTo fr Mon.branch p
@@ -2753,7 +2788,7 @@ partial def listLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (l :
 
 partial def tupLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (a : @& Array Value) (i : Nat) : M Flow := do
   setPos p
-  if ← attending then monTo fr Mon.branch p
+  if ← attending then monTo fr Mon.branch (if i < a.size then p else 0)
   if h : i < a.size then
     assign fr t a[i]
     match ← execFrom fr body 0 with
@@ -2767,7 +2802,7 @@ partial def tupLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (a : 
 partial def rangeLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (x step : Int) (n : Nat) : M Flow := do
   match n with
   | 0 =>
-    if ← attending then setPos p; monTo fr Mon.branch p
+    if ← attending then setPos p; monTo fr Mon.branch 0
     return .next
   | n + 1 =>
     if ← attending then setPos p; monTo fr Mon.branch p
@@ -3237,7 +3272,7 @@ partial def runSeen (fr : @& Frame) : M Value := do
 
 partial def runWatched (fr : @& Frame) : M Value := do
   if !(← isSeen fr.code) then return ← runBody fr
-  traceIfSeen (some fr)
+  traceIfSeen (some fr) true
   let v ← runBody fr
   goOn
   return v
@@ -3587,7 +3622,7 @@ partial def genRest (r : U) (inp : Except Value Value) (first : Option (Step × 
   let fr := { st.frame with back := caller, callPos := pos, gen := genMark st.frame.globals r }
   depth.set (d + 1)
   curFrame.set (some fr)
-  goOn
+  if ← Mon.watching.get then traceIfSeen (some fr) (status == .created && !started)
   genOuter.set outer
   if !(st.exc matches .none) then curExc.set st.exc
   match first with
@@ -3741,7 +3776,7 @@ partial def genGo (fr : @& Frame) (ks : List K) (b : Block) (i : Nat) : M Next :
       setPos q
       if ← attending then genStep fr ks (.ok .next) else
       (nextV it).cases (err := fail ks') fun
-        | .unbound => (do if ← tracing.get then stopped fr it; monTo fr Mon.branch q : M Unit).cases (err := fail ks') fun _ => genGo fr ks' e 0
+        | .unbound => (do if ← tracing.get then stopped fr it; monTo fr Mon.branch 0 : M Unit).cases (err := fail ks') fun _ => genGo fr ks' e 0
         | v => (do if ← attending then monTo fr Mon.branch q
                    assign fr t v : M Unit).cases (err := fail ks') fun _ => genGo fr ks body 0
     | .try_ _ e f _ :: ks => genGo fr (if f.size == 0 then ks else .fin f :: ks) e 0
@@ -3880,7 +3915,7 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
                 return .stop (.yield v again (some t) none)
             | _ => return .go (.block body 0 :: again) (.ok .next)
           | none =>
-            if ← tracing.get then stopped fr it; monTo fr Mon.branch q
+            if ← tracing.get then stopped fr it; monTo fr Mon.branch 0
             return .go (.block e 0 :: ks) (.ok .next)
       | .ok .brk => return .go ks (.ok .next)
       | _ => return .go ks flow

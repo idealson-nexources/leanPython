@@ -1,0 +1,22 @@
+[d.popitem() for i in range(N)],d.clear() ## import collections;d=collections.OrderedDict.fromkeys(range(N))
+    CPython: good
+    ours:    too slow
+x.clear() ## x=iter([])@for i in range(N): x=enumerate(x)@x=[x]
+    CPython: status -11 
+    ours:    good
+x.clear() ## def g(a): yield a@x=0@for i in range(N//5): x=g(x)@x=[x]
+    CPython: status -11 
+    ours:    good
+x.clear() ## import collections@x=0@for i in range(N): x=collections.deque([x])@x=[x]
+    CPython: status -11 
+    ours:    good
+hash(x) ## x=()@for i in range(N): x=(x,)
+    CPython: status -11 
+    ours:    RecursionError maximum recursion depth exceeded
+next(x,0) ## x=iter([])@for i in range(N//10): x=map(len,x)
+    CPython: status -11 
+    ours:    RecursionError maximum recursion depth exceeded
+next(x,0) ## import itertools@x=iter([])@for i in range(N//10): x=itertools.chain(x)
+    CPython: good
+    ours:    RecursionError maximum recursion depth exceeded
+258 operations, 7 end otherwise

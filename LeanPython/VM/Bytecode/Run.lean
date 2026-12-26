@@ -171,6 +171,92 @@ def prepare (r : Raw) (line : Nat) (heat : Cell Nat) : Prog := Id.run do
     if pos[h.target]?.getD 0 != 0 && (ops.get! h.target).toNat != Op.END_ASYNC_FOR then starts := starts.setIfInBounds h.target true
   return { ops, args, pos, starts, excs, consts := r.consts, names := r.names.map .of, sent := r.locals.size, first, heat }
 
+/-- Where this code gives the events that `Mon.quiet` counts, except `PY_START`: with the places that `go`, `newLine` and `stepEnter` tell. One too many
+only keeps the code watched; one that is missing would lose events. -/
+def places (p : Prog) : Array (Nat × Nat) := Id.run do
+  let n := p.args.size
+  let mut out := #[]
+  -- `go` tells of a line where one begins, if what ran before is on another line: from `j` to `to`
+  let mut lines := Array.replicate n false
+  let news (j to : Nat) : Bool := p.starts[to]?.getD false && p.pos[to]! != 0 && (posLine p.pos[j]! != posLine p.pos[to]! || (p.ops.get! j).toNat == Op.RESUME)
+  let mut i := 0
+  while i < n do
+    let op := (p.ops.get! i).toNat
+    let a := p.args[i]!
+    let next := i + 1 + (if op == Op.EXTENDED_ARG then 0 else caches op)
+    let branch := op == Op.POP_JUMP_IF_FALSE || op == Op.POP_JUMP_IF_TRUE || op == Op.POP_JUMP_IF_NONE || op == Op.POP_JUMP_IF_NOT_NONE
+    if op == Op.RETURN_VALUE || op == Op.RETURN_CONST then out := out.push (Mon.pyReturn, Mon.exact i)
+    if op == Op.YIELD_VALUE then out := out.push (Mon.pyYield, Mon.exact i)
+    if op == Op.RESUME && a &&& 3 != 0 then out := out.push (Mon.pyResume, Mon.exact i)
+    if branch || op == Op.FOR_ITER then out := out.push (Mon.branch, Mon.exact i)
+    if op == Op.JUMP_FORWARD || op == Op.JUMP_BACKWARD then out := out.push (Mon.jump, Mon.exact i)
+    let leaves := op == Op.RETURN_VALUE || op == Op.RETURN_CONST || op == Op.RAISE_VARARGS || op == Op.RERAISE || op == Op.JUMP_FORWARD || op == Op.JUMP_BACKWARD
+      || op == Op.JUMP_BACKWARD_NO_INTERRUPT
+    if !leaves && op != Op.END_FOR && news i next then lines := lines.setIfInBounds next true
+    -- a loop that is over goes on after `END_FOR`, which never runs
+    for to in (if branch || op == Op.JUMP_FORWARD then [next + a] else if op == Op.FOR_ITER then [next + a + 1] else if op == Op.SEND then [next + a]
+        else if op == Op.JUMP_BACKWARD || op == Op.JUMP_BACKWARD_NO_INTERRUPT then [next - a] else []) do
+      if news i to || op == Op.JUMP_BACKWARD && posLine (p.pos[to]?.getD 0) == posLine p.pos[i]! then lines := lines.setIfInBounds to true
+    i := next
+  for h in p.excs do
+    for j in [h.start:min h.stop n] do if news j h.target then lines := lines.setIfInBounds h.target true
+  for h : k in [0:lines.size] do if lines[k] then out := out.push (Mon.line, Mon.exact k)
+  return out
+
+/-- `Mon.unitHook`: the unit that stands for what the tree does at `pos`. Where several fit, the first, but the last one for another turn of a loop. -/
+def unitOf (p : Prog) (ev pos to line : Nat) (again : Bool) : Option (Nat × Nat) := Id.run do
+  let n := p.args.size
+  let op (i : Nat) : Nat := if i < n then (p.ops.get! i).toNat else 0
+  let at_ (i : Nat) : Nat := p.pos[i]?.getD 0
+  let next (i : Nat) : Nat := i + 1 + caches (op i)
+  let target (i : Nat) : Nat := if op i == Op.JUMP_BACKWARD then next i - p.args[i]! else next i + p.args[i]! + (if op i == Op.FOR_ITER then 1 else 0)
+  -- the only jump at one unit
+  if ev == Mon.jump then if let some i := Mon.exact? to then
+    return if op i == Op.JUMP_BACKWARD || op i == Op.JUMP_FORWARD then some (i, target i) else none
+  let fits (i : Nat) : Bool :=
+    let o := op i
+    if ev == Mon.line then p.starts[i]! && o != Op.END_FOR && posLine (at_ i) == posLine pos
+    else if ev == Mon.pyReturn then o == Op.RETURN_VALUE || o == Op.RETURN_CONST
+    else if ev == Mon.pyYield then o == Op.YIELD_VALUE
+    else if ev == Mon.pyResume then o == Op.RESUME && p.args[i]! &&& 3 != 0
+    else if ev == Mon.jump then (o == Op.JUMP_FORWARD || o == Op.JUMP_BACKWARD) && at_ (target i) == to
+    else if ev == Mon.branch then o == Op.POP_JUMP_IF_FALSE || o == Op.POP_JUMP_IF_TRUE || o == Op.POP_JUMP_IF_NONE || o == Op.POP_JUMP_IF_NOT_NONE || o == Op.FOR_ITER
+    else false
+  let mut all := #[]
+  let mut k := 0
+  while k < n do
+    if fits k then all := all.push k
+    k := if op k == Op.EXTENDED_ARG then k + 1 else next k
+  let pick (l : Array Nat) : Option Nat := if again then l.back? else l[0]?
+  if ev == Mon.line then
+    let back := all.filter fun k => (List.range n).any fun j => op j == Op.JUMP_BACKWARD && target j == k
+    let some i := (if again then back[0]? <|> all.back? else (all.filter (!back.contains ·))[0]? <|> all[0]?) | return none
+    return some (i, i)
+  if ev == Mon.jump then
+    let some i := pick (all.filter fun i => posLine (at_ i) == line) <|> all[0]? | return none
+    return some (i, target i)
+  if ev == Mon.branch then
+    let near := all.filter fun i => posLine (at_ i) == posLine pos
+    let same := near.filter fun i => at_ i == pos
+    if to == 0 then return near.find? (op · == Op.FOR_ITER) |>.map fun i => (i, target i)
+    let l := posLine to
+    -- where the branch leads: by the position, else by the line if only one side is on it
+    let goes (i : Nat) : Option Nat :=
+      let x := next i
+      let a := at_ (if op x == Op.JUMP_BACKWARD then target x else x)
+      let b := at_ (target i)
+      -- a `continue` is only the jump
+      if op i == Op.FOR_ITER || (a == to || at_ x == to) && a != at_ i then some x
+      else if b == to then some (target i)
+      else if a == to then some x
+      else if (posLine a == l) == (posLine b == l) then none
+      else some (if posLine a == l then x else target i)
+    let some i := pick (same.filter (goes · |>.isSome)) <|> pick (near.filter (goes · |>.isSome)) <|> pick same <|> pick near | return none
+    -- `to` begins neither side: the body of an `except`, after what the handler does first (at the position of the test), or what follows an `if`
+    return some (i, (goes i).getD (if at_ (next i) == at_ i then next i else target i))
+  let some i := pick (all.filter fun i => at_ i == pos) <|> pick (all.filter fun i => posLine (at_ i) == posLine pos) <|> all.back? | return none
+  return some (i, i)
+
 /-- State of a frame that runs bytecode. In `stack`, `.unbound` stands for NULL and `.cell` for a closure cell. -/
 structure Machine where
   prog : U

@@ -1,0 +1,56 @@
+d.popitem() ## d=dict.fromkeys(range(n))
+    CPython  n=16000: 0.0013 s, 4 n: 0.0049 s
+    ours     n=8000: 0.0522 s, 4 n: 0.7808 s
+d.popitem() ## import collections;d=collections.OrderedDict.fromkeys(range(n))
+    CPython  n=16000: 0.0023 s, 4 n: 0.0096 s
+    ours     n=8000: 0.0526 s, 4 n: 0.8877 s
+d.popitem(False) ## import collections;d=collections.OrderedDict.fromkeys(range(n))
+    CPython  n=16000: 0.0014 s, 4 n: 0.0062 s
+    ours     n=8000: 0.0418 s, 4 n: 0.6080 s
+d.move_to_end(i,False) ## import collections;d=collections.OrderedDict.fromkeys(range(n))
+    CPython  n=16000: 0.0014 s, 4 n: 0.0057 s
+    ours     n=1000: 0.0382 s, 4 n: 0.5980 s
+b[i]=1; b.pop() ## b=bytearray(2*n)
+    CPython  n=16000: 0.0007 s, 4 n: 0.0030 s
+    ours     n=16000: 0.0118 s, 4 n: 0.1761 s
+del b[:1] ## b=bytearray(n)
+    CPython  n=16000: 0.0014 s, 4 n: 0.0055 s
+    ours     n=16000: 0.0059 s, 4 n: 0.0563 s
+f.read(1) ## import io;f=io.StringIO('\u00e9'*n)
+    CPython  n=16000: 0.0010 s, 4 n: 0.0037 s
+    ours     n=16000: 0.0180 s, 4 n: 0.2530 s
+s[i:i+3] ## s='\u00e9'*n
+    CPython  n=16000: 0.0024 s, 4 n: 0.0095 s
+    ours     n=8000: 0.0746 s, 4 n: 1.1248 s
+s.startswith('a',i) ## s='\u00e9'*n
+    CPython  n=16000: 0.0017 s, 4 n: 0.0069 s
+    ours     n=4000: 0.0279 s, 4 n: 0.4913 s
+s.find('\u00e9',i) ## s='\u00e9'*n
+    CPython  n=16000: 0.0032 s, 4 n: 0.0127 s
+    ours     n=4000: 0.0415 s, 4 n: 0.4762 s
+globals()['g']=i ## for i in range(n): globals()[str(i)]=1
+    CPython  n=16000: 0.0013 s, 4 n: 0.0054 s
+    ours     n=16000: 0.0023 s, 4 n: 0.0191 s
+c(i) ## import functools@c=functools.lru_cache(n//2)(lambda x:x)@for i in range(n): c(-i)
+    CPython  n=16000: 0.0053 s, 4 n: 0.0246 s
+    ours     n=8000: 0.0392 s, 4 n: 0.5878 s
+c.compress(b'a') ## import zlib;c=zlib.compressobj()
+    CPython  n=16000: 0.0043 s, 4 n: 0.0171 s
+    ours     n=16000: 0.0058 s, 4 n: 0.0708 s
+ev.call_soon(id) ## import asyncio;ev=asyncio.new_event_loop()
+    CPython  n=16000: 0.0162 s, 4 n: 0.0669 s
+    ours     n=16000: 0.0294 s, 4 n: 0.2480 s
+v.set(i); contextvars.copy_context() ## import contextvars;v=contextvars.ContextVar('v');[contextvars.ContextVar('v').set(1) for i in range(n)]
+    CPython  n=16000: 0.0070 s, 4 n: 0.0352 s
+    ours     n=2000: 0.0217 s, 4 n: 0.2797 s
+p.sub('',s[:9]); p.match(s,i).end() ## import re;s='é'*n;p=re.compile('\w?')
+    CPython  n=16000: 0.0235 s, 4 n: 0.0913 s
+    ours     n=2000: 0.0373 s, 4 n: 0.6491 s
+the lines after, run apart:
+wrong line: next(r) ## import csv,io;r=csv.reader(io.StringIO('é,b StringIO('é,b
+                                           ^
+SyntaxError: unterminated string literal (detected at line 1)
+r.append([i,[i]]) ## r=[[j] for j in range(n)]
+    CPython  n=16000: 0.0087 s, 4 n: 0.0255 s
+    ours     n=16000: 0.0024 s, 4 n: 0.0366 s
+27 loops, 1 grow otherwise

@@ -1609,7 +1609,7 @@ for one gone through. Asked every 1024 objects (`Gc.due`). It is time:
   the cycles that a server makes for each request do not pile up;
 - when there is a limit and hardly the room that the search takes (`Gc.room`), of which the greater part is one piece: at the limit, it would be too late. The limit is read each time, for C code
   may set it. Whether there is room is tried, not reckoned: the allocator never gives addresses back, but uses them again. After a collection that gave next to nothing,
-  the next one waits for a part of what remains, and may take 10 % of the time.
+  the next one waits for a part of what remains, and may take 10 % of the time, or more if the process has a quarter more than after the last one.
 What ends without a collection is given back a little later: the least that was seen since counts. Every collection starts from what the
 process has then, freed or not: memory that C code keeps, or a mapped file, calls for one at most each time that it doubles.
 This alone makes the moment of a collection depend on the machine, and only for programs that take more than 256 MB, or that come near a limit. -/
@@ -1638,10 +1638,13 @@ def bulky : BaseIO Bool := do
   if now > bound then return true
   if now ≤ near then return false
   let (cost, since) ← lookCost.get
-  let time := (← Gc.cpu) - since
+  let cpu ← Gc.cpu
+  -- the time of the process begins again in the child of a fork
+  if cpu < since then lookCost.set (cost, 0)
+  let time := if cpu < since then cpu else cpu - since
   let lost := cost * least >>> 20
   if now > soon && time ≥ 50 * lost then return true
-  if limit == 0 || time < 10 * lost then return false
+  if limit == 0 || (time < 10 * lost && 4 * now ≤ 5 * least) then return false
   if group != 0 && now + now / 3 + 65536 > group then return true
   if addresses != 0 then return !(← Gc.room ((← match ← Gc.cWorld.get with | some w => w.size | none => pure 0) + Gc.weakSize * (← weakTab.get).size.toUSize))
   return false

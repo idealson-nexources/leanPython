@@ -466,6 +466,11 @@ def initThread : BaseIO Unit := do
     let mut out := #[(← ident, f, ← curExc.get)]
     for (i, s) in ← states.get do if let some f := s.frame then out := out.push (i, f, s.exc)
     return out
+  framesHere.set do
+    let here := (← curInterp.get).id
+    let mut out := (← curFrame.get).toArray
+    for (_, s) in ← states.get do if s.interp == here then if let some f := s.frame then out := out.push f
+    return out
   -- plain locks
   let t := lockT
   regStatic t "__new__" fun _ _ => typeError "cannot create '_thread.lock' instances"
