@@ -1,0 +1,919 @@
+map for 2 2
+map next 2 2
+map first 1 1
+map exh 3 2
+map in 3 False
+map list 3 2
+map zip 3 2
+map map 2 2
+map comp 3 2
+map unpack 2 1
+map any 3 False
+map gen 3 2
+map chain 3 2
+map from 3 2
+map enum 3 2
+map dunder 2 2
+map default 3 3
+map group 3 2
+map tee 3 2
+map tuple 3 
+map set 3 
+map sorted 3 
+map deque 3 
+map star 3 
+map call 3 
+map contains 3 False
+map extend 3 
+map max 3 b
+map dict 3 
+map Counter 3 
+map all 3 True
+map unp 3 
+map sum 3 2
+map all2 3 True
+map cnt 3 0
+filter for 2 2
+filter next 2 2
+filter first 1 1
+filter exh 3 2
+filter in 3 False
+filter list 3 2
+filter zip 3 2
+filter map 2 2
+filter comp 3 2
+filter unpack 2 1
+filter any 3 False
+filter gen 3 2
+filter chain 3 2
+filter from 3 2
+filter enum 3 2
+filter dunder 2 2
+filter default 3 3
+filter group 3 2
+filter tee 3 2
+filter tuple 3 
+filter set 3 
+filter sorted 3 
+filter deque 3 
+filter star 3 
+filter call 3 
+filter contains 3 False
+filter extend 3 
+filter max 3 b
+filter dict 3 
+filter Counter 3 
+filter all 3 True
+filter unp 3 
+filter sum 3 2
+filter all2 3 True
+filter cnt 3 0
+zip for 2 2
+zip next 2 2
+zip first 1 1
+zip exh 3 2
+zip in 3 False
+zip list 3 2
+zip zip 3 2
+zip map 2 2
+zip comp 3 2
+zip unpack 2 1
+zip any 3 False
+zip gen 3 2
+zip chain 3 2
+zip from 3 2
+zip enum 3 2
+zip dunder 2 2
+zip default 3 3
+zip group 3 2
+zip tee 3 2
+zip tuple 3 
+zip set 3 
+zip sorted 3 
+zip deque 3 
+zip star 3 
+zip call 3 
+zip contains 3 False
+zip extend 3 
+zip max 3 
+zip dict 3 
+zip Counter 3 
+zip all 3 True
+zip unp 3 
+zip sum 3 2
+zip all2 3 True
+zip cnt 3 0
+enumerate for 2 2
+enumerate next 2 2
+enumerate first 1 1
+enumerate exh 3 2
+enumerate in 3 False
+enumerate list 3 2
+enumerate zip 3 2
+enumerate map 2 2
+enumerate comp 3 2
+enumerate unpack 2 1
+enumerate any 3 False
+enumerate gen 3 2
+enumerate chain 3 2
+enumerate from 3 2
+enumerate enum 3 2
+enumerate dunder 2 2
+enumerate default 3 3
+enumerate group 3 2
+enumerate tee 3 2
+enumerate tuple 3 
+enumerate set 3 
+enumerate sorted 3 
+enumerate deque 3 
+enumerate star 3 
+enumerate call 3 
+enumerate contains 3 False
+enumerate extend 3 
+enumerate max 3 
+enumerate dict 3 
+enumerate Counter 3 
+enumerate all 3 True
+enumerate unp 3 
+enumerate sum 3 2
+enumerate all2 3 True
+enumerate cnt 3 0
+reversed for 2 2
+reversed next 2 2
+reversed first 1 1
+reversed exh 3 2
+reversed in 3 False
+reversed list 3 2
+reversed zip 3 2
+reversed map 2 2
+reversed comp 3 2
+reversed unpack 2 1
+reversed any 3 False
+reversed gen 3 2
+reversed chain 3 2
+reversed from 3 2
+reversed enum 3 2
+reversed dunder 2 2
+reversed default 3 3
+reversed group 3 2
+reversed tee 3 2
+reversed tuple 3 
+reversed set 3 
+reversed sorted 3 
+reversed deque 3 
+reversed star 3 
+reversed call 3 
+reversed contains 3 False
+reversed extend 3 
+reversed max 3 b
+reversed dict 3 
+reversed Counter 3 
+reversed all 3 True
+reversed unp 3 
+reversed sum 3 2
+reversed all2 3 True
+reversed cnt 3 0
+groupby for 2 2
+groupby next 2 2
+groupby first 1 1
+groupby exh 3 2
+groupby in 3 False
+groupby list 3 2
+groupby zip 3 2
+groupby map 2 2
+groupby comp 3 2
+groupby unpack 2 1
+groupby any 3 False
+groupby gen 3 2
+groupby chain 3 2
+groupby from 3 2
+groupby enum 3 2
+groupby dunder 2 2
+groupby default 3 3
+groupby group 3 2
+groupby tee 3 2
+groupby tuple 3 
+groupby set 3 
+groupby sorted 3 
+groupby deque 3 
+groupby star 3 
+groupby call 3 
+groupby contains 3 False
+groupby extend 3 
+groupby max 3 
+groupby dict 3 
+groupby Counter 3 
+groupby all 3 True
+groupby unp 3 
+groupby sum 3 2
+groupby all2 3 True
+groupby cnt 3 0
+chain for 2 2
+chain next 2 2
+chain first 1 1
+chain exh 3 2
+chain in 3 False
+chain list 3 2
+chain zip 3 2
+chain map 2 2
+chain comp 3 2
+chain unpack 2 1
+chain any 3 False
+chain gen 3 2
+chain chain 3 2
+chain from 3 2
+chain enum 3 2
+chain dunder 2 2
+chain default 3 3
+chain group 3 2
+chain tee 3 2
+chain tuple 3 
+chain set 3 
+chain sorted 3 
+chain deque 3 
+chain star 3 
+chain call 3 
+chain contains 3 False
+chain extend 3 
+chain max 3 b
+chain dict 3 
+chain Counter 3 
+chain all 3 True
+chain unp 3 
+chain sum 3 2
+chain all2 3 True
+chain cnt 3 0
+islice for 2 2
+islice next 2 2
+islice first 1 1
+islice exh 3 2
+islice in 3 False
+islice list 3 2
+islice zip 3 2
+islice map 2 2
+islice comp 3 2
+islice unpack 2 1
+islice any 3 False
+islice gen 3 2
+islice chain 3 2
+islice from 3 2
+islice enum 3 2
+islice dunder 2 2
+islice default 3 3
+islice group 3 2
+islice tee 3 2
+islice tuple 3 
+islice set 3 
+islice sorted 3 
+islice deque 3 
+islice star 3 
+islice call 3 
+islice contains 3 False
+islice extend 3 
+islice max 3 b
+islice dict 3 
+islice Counter 3 
+islice all 3 True
+islice unp 3 
+islice sum 3 2
+islice all2 3 True
+islice cnt 3 0
+count for 2 2
+count next 2 2
+count first 1 1
+count exh 3 3
+count in 3 False
+count list 3 3
+count zip 3 3
+count map 2 2
+count comp 3 2
+count unpack 2 1
+count any 3 False
+count gen 3 3
+count chain 3 3
+count from 3 3
+count enum 3 3
+count dunder 2 2
+count default 3 3
+count group 3 3
+count tee 3 3
+cycle for 2 2
+cycle next 2 2
+cycle first 1 1
+cycle exh 3 3
+cycle in 3 False
+cycle list 3 3
+cycle zip 3 3
+cycle map 2 2
+cycle comp 3 2
+cycle unpack 2 1
+cycle any 3 False
+cycle gen 3 3
+cycle chain 3 3
+cycle from 3 3
+cycle enum 3 3
+cycle dunder 2 2
+cycle default 3 3
+cycle group 3 3
+cycle tee 3 3
+repeat for 2 2
+repeat next 2 2
+repeat first 1 1
+repeat exh 3 2
+repeat in 3 False
+repeat list 3 2
+repeat zip 3 2
+repeat map 2 2
+repeat comp 3 2
+repeat unpack 2 1
+repeat any 3 False
+repeat gen 3 2
+repeat chain 3 2
+repeat from 3 2
+repeat enum 3 2
+repeat dunder 2 2
+repeat default 3 3
+repeat group 3 1
+repeat tee 3 2
+repeat tuple 3 
+repeat set 3 
+repeat sorted 3 
+repeat deque 3 
+repeat star 3 
+repeat call 3 
+repeat contains 3 False
+repeat extend 3 
+repeat max 3 1
+repeat dict 3 
+repeat Counter 3 
+repeat all 3 True
+repeat unp 3 
+repeat sum 3 2
+repeat all2 3 True
+repeat cnt 3 0
+accumulate for 2 2
+accumulate next 2 2
+accumulate first 1 1
+accumulate exh 3 2
+accumulate in 3 False
+accumulate list 3 2
+accumulate zip 3 2
+accumulate map 2 2
+accumulate comp 3 2
+accumulate unpack 2 1
+accumulate any 3 False
+accumulate gen 3 2
+accumulate chain 3 2
+accumulate from 3 2
+accumulate enum 3 2
+accumulate dunder 2 2
+accumulate default 3 3
+accumulate group 3 2
+accumulate tee 3 2
+accumulate tuple 3 
+accumulate set 3 
+accumulate sorted 3 
+accumulate deque 3 
+accumulate star 3 
+accumulate call 3 
+accumulate contains 3 False
+accumulate extend 3 
+accumulate max 3 3
+accumulate dict 3 
+accumulate Counter 3 
+accumulate all 3 True
+accumulate unp 3 
+accumulate sum 3 2
+accumulate all2 3 True
+accumulate cnt 3 0
+takewhile for 2 2
+takewhile next 2 2
+takewhile first 1 1
+takewhile exh 3 2
+takewhile in 3 False
+takewhile list 3 2
+takewhile zip 3 2
+takewhile map 2 2
+takewhile comp 3 2
+takewhile unpack 2 1
+takewhile any 3 False
+takewhile gen 3 2
+takewhile chain 3 2
+takewhile from 3 2
+takewhile enum 3 2
+takewhile dunder 2 2
+takewhile default 3 3
+takewhile group 3 1
+takewhile tee 3 2
+takewhile tuple 3 
+takewhile set 3 
+takewhile sorted 3 
+takewhile deque 3 
+takewhile star 3 
+takewhile call 3 
+takewhile contains 3 False
+takewhile extend 3 
+takewhile max 3 1
+takewhile dict 3 
+takewhile Counter 3 
+takewhile all 3 True
+takewhile unp 3 
+takewhile sum 3 2
+takewhile all2 3 True
+takewhile cnt 3 0
+dropwhile for 2 2
+dropwhile next 2 2
+dropwhile first 1 1
+dropwhile exh 3 2
+dropwhile in 3 False
+dropwhile list 3 2
+dropwhile zip 3 2
+dropwhile map 2 2
+dropwhile comp 3 2
+dropwhile unpack 2 1
+dropwhile any 3 False
+dropwhile gen 3 2
+dropwhile chain 3 2
+dropwhile from 3 2
+dropwhile enum 3 2
+dropwhile dunder 2 2
+dropwhile default 3 3
+dropwhile group 3 2
+dropwhile tee 3 2
+dropwhile tuple 3 
+dropwhile set 3 
+dropwhile sorted 3 
+dropwhile deque 3 
+dropwhile star 3 
+dropwhile call 3 
+dropwhile contains 3 False
+dropwhile extend 3 
+dropwhile max 3 1
+dropwhile dict 3 
+dropwhile Counter 3 
+dropwhile all 3 True
+dropwhile unp 3 
+dropwhile sum 3 2
+dropwhile all2 1 False
+dropwhile cnt 3 0
+filterfalse for 2 2
+filterfalse next 2 2
+filterfalse first 1 1
+filterfalse exh 3 2
+filterfalse in 3 False
+filterfalse list 3 2
+filterfalse zip 3 2
+filterfalse map 2 2
+filterfalse comp 3 2
+filterfalse unpack 2 1
+filterfalse any 3 False
+filterfalse gen 3 2
+filterfalse chain 3 2
+filterfalse from 3 2
+filterfalse enum 3 2
+filterfalse dunder 2 2
+filterfalse default 3 3
+filterfalse group 3 1
+filterfalse tee 3 2
+filterfalse tuple 3 
+filterfalse set 3 
+filterfalse sorted 3 
+filterfalse deque 3 
+filterfalse star 3 
+filterfalse call 3 
+filterfalse contains 3 False
+filterfalse extend 3 
+filterfalse max 3 0
+filterfalse dict 3 
+filterfalse Counter 3 
+filterfalse all 3 True
+filterfalse unp 3 
+filterfalse sum 3 2
+filterfalse all2 1 False
+filterfalse cnt 3 0
+product for 2 2
+product next 2 2
+product first 1 1
+product exh 3 2
+product in 3 False
+product list 3 2
+product zip 3 2
+product map 2 2
+product comp 3 2
+product unpack 2 1
+product any 3 False
+product gen 3 2
+product chain 3 2
+product from 3 2
+product enum 3 2
+product dunder 2 2
+product default 3 3
+product group 3 2
+product tee 3 2
+product tuple 3 
+product set 3 
+product sorted 3 
+product deque 3 
+product star 3 
+product call 3 
+product contains 3 False
+product extend 3 
+product max 3 
+product dict 3 
+product Counter 3 
+product all 3 True
+product unp 3 
+product sum 3 2
+product all2 3 True
+product cnt 3 0
+permutations for 2 2
+permutations next 2 2
+permutations first 1 1
+permutations exh 3 2
+permutations in 3 False
+permutations list 3 2
+permutations zip 3 2
+permutations map 2 2
+permutations comp 3 2
+permutations unpack 2 1
+permutations any 3 False
+permutations gen 3 2
+permutations chain 3 2
+permutations from 3 2
+permutations enum 3 2
+permutations dunder 2 2
+permutations default 3 3
+permutations group 3 2
+permutations tee 3 2
+permutations tuple 3 
+permutations set 3 
+permutations sorted 3 
+permutations deque 3 
+permutations star 3 
+permutations call 3 
+permutations contains 3 False
+permutations extend 3 
+permutations max 3 
+permutations dict 3 
+permutations Counter 3 
+permutations all 3 True
+permutations unp 3 
+permutations sum 3 2
+permutations all2 3 True
+permutations cnt 3 0
+combinations for 2 2
+combinations next 2 2
+combinations first 1 1
+combinations exh 3 2
+combinations in 3 False
+combinations list 3 2
+combinations zip 3 2
+combinations map 2 2
+combinations comp 3 2
+combinations unpack 2 1
+combinations any 3 False
+combinations gen 3 2
+combinations chain 3 2
+combinations from 3 2
+combinations enum 3 2
+combinations dunder 2 2
+combinations default 3 3
+combinations group 3 2
+combinations tee 3 2
+combinations tuple 3 
+combinations set 3 
+combinations sorted 3 
+combinations deque 3 
+combinations star 3 
+combinations call 3 
+combinations contains 3 False
+combinations extend 3 
+combinations max 3 
+combinations dict 3 
+combinations Counter 3 
+combinations all 3 True
+combinations unp 3 
+combinations sum 3 2
+combinations all2 3 True
+combinations cnt 3 0
+compress for 2 2
+compress next 2 2
+compress first 1 1
+compress exh 3 2
+compress in 3 False
+compress list 3 2
+compress zip 3 2
+compress map 2 2
+compress comp 3 2
+compress unpack 2 1
+compress any 3 False
+compress gen 3 2
+compress chain 3 2
+compress from 3 2
+compress enum 3 2
+compress dunder 2 2
+compress default 3 3
+compress group 3 2
+compress tee 3 2
+compress tuple 3 
+compress set 3 
+compress sorted 3 
+compress deque 3 
+compress star 3 
+compress call 3 
+compress contains 3 False
+compress extend 3 
+compress max 3 b
+compress dict 3 
+compress Counter 3 
+compress all 3 True
+compress unp 3 
+compress sum 3 2
+compress all2 3 True
+compress cnt 3 0
+starmap for 2 2
+starmap next 2 2
+starmap first 1 1
+starmap exh 3 2
+starmap in 3 False
+starmap list 3 2
+starmap zip 3 2
+starmap map 2 2
+starmap comp 3 2
+starmap unpack 2 1
+starmap any 3 False
+starmap gen 3 2
+starmap chain 3 2
+starmap from 3 2
+starmap enum 3 2
+starmap dunder 2 2
+starmap default 3 3
+starmap group 3 1
+starmap tee 3 2
+starmap tuple 3 
+starmap set 3 
+starmap sorted 3 
+starmap deque 3 
+starmap star 3 
+starmap call 3 
+starmap contains 3 False
+starmap extend 3 
+starmap max 3 2
+starmap dict 3 
+starmap Counter 3 
+starmap all 3 True
+starmap unp 3 
+starmap sum 3 2
+starmap all2 3 True
+starmap cnt 3 0
+pairwise for 2 2
+pairwise next 2 2
+pairwise first 1 1
+pairwise exh 3 2
+pairwise in 3 False
+pairwise list 3 2
+pairwise zip 3 2
+pairwise map 2 2
+pairwise comp 3 2
+pairwise unpack 2 1
+pairwise any 3 False
+pairwise gen 3 2
+pairwise chain 3 2
+pairwise from 3 2
+pairwise enum 3 2
+pairwise dunder 2 2
+pairwise default 3 3
+pairwise group 3 2
+pairwise tee 3 2
+pairwise tuple 3 
+pairwise set 3 
+pairwise sorted 3 
+pairwise deque 3 
+pairwise star 3 
+pairwise call 3 
+pairwise contains 3 False
+pairwise extend 3 
+pairwise max 3 
+pairwise dict 3 
+pairwise Counter 3 
+pairwise all 3 True
+pairwise unp 3 
+pairwise sum 3 2
+pairwise all2 3 True
+pairwise cnt 3 0
+batched for 2 2
+batched next 2 2
+batched first 1 1
+batched exh 3 2
+batched in 3 False
+batched list 3 2
+batched zip 3 2
+batched map 2 2
+batched comp 3 2
+batched unpack 2 1
+batched any 3 False
+batched gen 3 2
+batched chain 3 2
+batched from 3 2
+batched enum 3 2
+batched dunder 2 2
+batched default 3 3
+batched group 3 2
+batched tee 3 2
+batched tuple 3 
+batched set 3 
+batched sorted 3 
+batched deque 3 
+batched star 3 
+batched call 3 
+batched contains 3 False
+batched extend 3 
+batched max 3 
+batched dict 3 
+batched Counter 3 
+batched all 3 True
+batched unp 3 
+batched sum 3 2
+batched all2 3 True
+batched cnt 3 0
+zip_longest for 2 2
+zip_longest next 2 2
+zip_longest first 1 1
+zip_longest exh 3 2
+zip_longest in 3 False
+zip_longest list 3 2
+zip_longest zip 3 2
+zip_longest map 2 2
+zip_longest comp 3 2
+zip_longest unpack 2 1
+zip_longest any 3 False
+zip_longest gen 3 2
+zip_longest chain 3 2
+zip_longest from 3 2
+zip_longest enum 3 2
+zip_longest dunder 2 2
+zip_longest default 3 3
+zip_longest group 3 2
+zip_longest tee 3 2
+zip_longest tuple 3 
+zip_longest set 3 
+zip_longest sorted 3 
+zip_longest deque 3 
+zip_longest star 3 
+zip_longest call 3 
+zip_longest contains 3 False
+zip_longest extend 3 
+zip_longest max 3 
+zip_longest dict 3 
+zip_longest Counter 3 
+zip_longest all 3 True
+zip_longest unp 3 
+zip_longest sum 3 2
+zip_longest all2 3 True
+zip_longest cnt 3 0
+StringIO for 2 2
+StringIO next 2 2
+StringIO first 1 1
+StringIO exh 3 2
+StringIO in 3 False
+StringIO list 3 2
+StringIO zip 3 2
+StringIO map 2 2
+StringIO comp 3 2
+StringIO unpack 2 1
+StringIO any 3 False
+StringIO gen 3 2
+StringIO chain 3 2
+StringIO from 3 2
+StringIO enum 3 2
+StringIO dunder 2 2
+StringIO default 3 3
+StringIO group 3 2
+StringIO tee 3 2
+StringIO tuple 3 
+StringIO set 3 
+StringIO sorted 3 
+StringIO deque 3 
+StringIO star 3 
+StringIO call 3 
+StringIO contains 3 False
+StringIO extend 3 
+StringIO max 3 b
+StringIO dict 3 
+StringIO Counter 3 
+StringIO all 3 True
+StringIO unp 3 
+StringIO sum 3 2
+StringIO all2 3 True
+StringIO cnt 3 0
+BytesIO for 2 2
+BytesIO next 2 2
+BytesIO first 1 1
+BytesIO exh 3 2
+BytesIO in 3 False
+BytesIO list 3 2
+BytesIO zip 3 2
+BytesIO map 2 2
+BytesIO comp 3 2
+BytesIO unpack 2 1
+BytesIO any 3 False
+BytesIO gen 3 2
+BytesIO chain 3 2
+BytesIO from 3 2
+BytesIO enum 3 2
+BytesIO dunder 2 2
+BytesIO default 3 3
+BytesIO group 3 2
+BytesIO tee 3 2
+BytesIO tuple 3 
+BytesIO set 3 
+BytesIO sorted 3 
+BytesIO deque 3 
+BytesIO star 3 
+BytesIO call 3 
+BytesIO contains 3 False
+BytesIO extend 3 
+BytesIO max 3 
+BytesIO dict 3 
+BytesIO Counter 3 
+BytesIO all 3 True
+BytesIO unp 3 
+BytesIO sum 3 2
+BytesIO all2 3 True
+BytesIO cnt 3 0
+combinations_with_replacement for 2 2
+combinations_with_replacement next 2 2
+combinations_with_replacement first 1 1
+combinations_with_replacement exh 3 2
+combinations_with_replacement in 3 False
+combinations_with_replacement list 3 2
+combinations_with_replacement zip 3 2
+combinations_with_replacement map 2 2
+combinations_with_replacement comp 3 2
+combinations_with_replacement unpack 2 1
+combinations_with_replacement any 3 False
+combinations_with_replacement gen 3 2
+combinations_with_replacement chain 3 2
+combinations_with_replacement from 3 2
+combinations_with_replacement enum 3 2
+combinations_with_replacement dunder 2 2
+combinations_with_replacement default 3 3
+combinations_with_replacement group 3 2
+combinations_with_replacement tee 3 2
+combinations_with_replacement tuple 3 
+combinations_with_replacement set 3 
+combinations_with_replacement sorted 3 
+combinations_with_replacement deque 3 
+combinations_with_replacement star 3 
+combinations_with_replacement call 3 
+combinations_with_replacement contains 3 False
+combinations_with_replacement extend 3 
+combinations_with_replacement max 3 
+combinations_with_replacement dict 3 
+combinations_with_replacement Counter 3 
+combinations_with_replacement all 3 True
+combinations_with_replacement unp 3 
+combinations_with_replacement sum 3 2
+combinations_with_replacement all2 3 True
+combinations_with_replacement cnt 3 0
+True True True 2 ['a', 'b'] 0
+[9] [('a', 'c', 1), ('b', 'd', 1)] ['a', 'b']
+end
+('a', 'b', 1)
+end
+no
+no
+no
+no
+no
+Implement iter(self). ($self, /) __iter__ wrapper_descriptor
+descriptor '__iter__' of 'map' object needs an argument
+descriptor '__iter__' requires a 'map' object but received a 'int'
+expected 0 arguments, got 1
+expected 0 arguments, got 1
+wrapper __iter__() takes no keyword arguments
+Implement iter(self). ($self, /) __iter__ wrapper_descriptor
+descriptor '__iter__' of 'zip' object needs an argument
+descriptor '__iter__' requires a 'zip' object but received a 'int'
+expected 0 arguments, got 1
+expected 0 arguments, got 1
+wrapper __iter__() takes no keyword arguments
+Implement iter(self). ($self, /) __iter__ wrapper_descriptor
+descriptor '__iter__' of 'enumerate' object needs an argument
+descriptor '__iter__' requires a 'enumerate' object but received a 'int'
+expected 0 arguments, got 1
+expected 0 arguments, got 1
+wrapper __iter__() takes no keyword arguments
+Implement iter(self). ($self, /) __iter__ wrapper_descriptor
+descriptor '__iter__' of 'itertools.chain' object needs an argument
+descriptor '__iter__' requires a 'itertools.chain' object but received a 'int'
+expected 0 arguments, got 1
+expected 0 arguments, got 1
+wrapper __iter__() takes no keyword arguments
+Implement iter(self). ($self, /) __iter__ wrapper_descriptor
+descriptor '__iter__' of 'itertools.count' object needs an argument
+descriptor '__iter__' requires a 'itertools.count' object but received a 'int'
+expected 0 arguments, got 1
+expected 0 arguments, got 1
+wrapper __iter__() takes no keyword arguments
+M ['x', 'y', 'z']

@@ -409,7 +409,11 @@ partial def remro (r : U) (old : Cell (Array (U × Array Value))) : M Unit := do
     | some l => pure l
     | none =>
       let mut ls := []
-      for b in cd.bases do if let .cls br := b then ls := ls ++ [(← rdCls br).mro.toList]
+      for h : i in [0:cd.bases.size] do
+        if let .cls br := cd.bases[i] then
+          let bd ← rdCls br
+          if (cd.bases.extract 0 i).any (isCls cd.bases[i] ·) then typeError s!"duplicate base class {bd.name}"
+          ls := ls ++ [bd.mro.toList]
       pure (#[c] ++ (← c3 (ls ++ [cd.bases.toList])).toArray)
   old.modify (·.push (r, cd.mro))
   modCls r ({ · with mro := l })
@@ -1240,7 +1244,11 @@ def initGens : BaseIO Unit := do
   let noHint := ["memory_iterator", "odict_iterator", "zip", "map", "filter", "enumerate", "callable_iterator", "coroutine_wrapper", "async_generator_asend",
     "async_generator_athrow", "anext_awaitable"]
   for (k, t) in iterTypes.toList do
-    regN t "__iter__" 0 0 fun a => return a[0]!
+    -- the object as it is: `regN` gives what a subclass is made of
+    regRaw t "__iter__" fun a kw => do
+      if a.isEmpty then typeError "unbound method __iter__() needs an argument"
+      if a.size > 1 || !kw.isEmpty then slotArgs (← clsName t) "__iter__" (a.size - 1) !kw.isEmpty
+      return a[0]!
     regN t "__next__" 0 0 fun a => do
       match a[0]! with
       | .iter "async_generator_asend" _ | .iter "async_generator_athrow" _ | .iter "anext_awaitable" _ | .iter "coroutine_wrapper" _ => send a[0]! .none
