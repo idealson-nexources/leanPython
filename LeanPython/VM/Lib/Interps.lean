@@ -75,7 +75,9 @@ initialize do
   perInterp Mon.wide 0
   perInterp Mon.asked 0
   perInterp Mon.wanted 0
+  perInterp Mon.marked false
   perInterp Mon.watching false
+  perInterp Mon.stamp 0
   perInterp frameEval 0
   perInterp Mon.restarts 0
   -- the state of modules that CPython writes in C

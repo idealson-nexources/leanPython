@@ -403,10 +403,11 @@ def mkMonitoring : BaseIO Value := do
       let t ← tool a[0]!
       let n ← evs a[1]! 17 "event"
       discard <| used a[0]!
-      let was ← everywhere
+      let before ← Mon.begun
       Mon.setWide t n
+      Mon.setWatching ((← frameEval.get) != 0)
+      if (← Mon.begun) != before then beginFrames (Mon.since before)
       startTracing
-      if !was && n != 0 then if ← tracing.get then syncLines
       return .none,
     ← f "get_local_events" "tool_id, code, /" fun a => do
       code a[1]!
@@ -422,7 +423,12 @@ def mkMonitoring : BaseIO Value := do
       if ← Mon.setOwn a[1]! t n then beginFrames (Mon.since before)
       startTracing
       return .none,
-    ← f "restart_events" "" fun _ => do Mon.restarts.modify (· + 1); return .none,
+    ← f "restart_events" "" fun _ => do
+      let before ← Mon.begun
+      Mon.restart
+      beginFrames (Mon.since before)
+      startTracing
+      return .none,
     ← f "_all_events" "" fun _ => do
       let g ← Mon.globals.get
       let mut d := Dict.empty

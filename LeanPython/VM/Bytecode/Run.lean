@@ -171,6 +171,38 @@ def prepare (r : Raw) (line : Nat) (heat : Cell Nat) : Prog := Id.run do
     if pos[h.target]?.getD 0 != 0 && (ops.get! h.target).toNat != Op.END_ASYNC_FOR then starts := starts.setIfInBounds h.target true
   return { ops, args, pos, starts, excs, consts := r.consts, names := r.names.map .of, sent := r.locals.size, first, heat }
 
+/-- Where this code gives the events that `Mon.quiet` counts, except `PY_START`: with the places that `go`, `newLine` and `stepEnter` tell. One too many
+only keeps the code watched; one that is missing would lose events. -/
+def places (p : Prog) : Array (Nat × Nat × Nat) := Id.run do
+  let n := p.args.size
+  let mut out := #[]
+  -- `go` tells of a line where one begins, if what ran before is on another line: from `j` to `to`
+  let mut lines := Array.replicate n false
+  let news (j to : Nat) : Bool := p.starts[to]?.getD false && p.pos[to]! != 0 && (posLine p.pos[j]! != posLine p.pos[to]! || (p.ops.get! j).toNat == Op.RESUME)
+  let mut i := 0
+  while i < n do
+    let op := (p.ops.get! i).toNat
+    let a := p.args[i]!
+    let next := i + 1 + (if op == Op.EXTENDED_ARG then 0 else caches op)
+    let branch := op == Op.POP_JUMP_IF_FALSE || op == Op.POP_JUMP_IF_TRUE || op == Op.POP_JUMP_IF_NONE || op == Op.POP_JUMP_IF_NOT_NONE
+    if op == Op.RETURN_VALUE || op == Op.RETURN_CONST then out := out.push (Mon.pyReturn, Mon.exact i, Mon.exact i)
+    if op == Op.YIELD_VALUE then out := out.push (Mon.pyYield, Mon.exact i, Mon.exact i)
+    if op == Op.RESUME && a &&& 3 != 0 then out := out.push (Mon.pyResume, Mon.exact i, Mon.exact i)
+    if branch || op == Op.FOR_ITER then out := out.push (Mon.branch, Mon.exact i, Mon.exact i)
+    if op == Op.JUMP_FORWARD || op == Op.JUMP_BACKWARD then out := out.push (Mon.jump, Mon.exact i, Mon.exact i)
+    let leaves := op == Op.RETURN_VALUE || op == Op.RETURN_CONST || op == Op.RAISE_VARARGS || op == Op.RERAISE || op == Op.JUMP_FORWARD || op == Op.JUMP_BACKWARD
+      || op == Op.JUMP_BACKWARD_NO_INTERRUPT
+    if !leaves && op != Op.END_FOR && news i next then lines := lines.setIfInBounds next true
+    -- a loop that is over goes on after `END_FOR`, which never runs
+    for to in (if branch || op == Op.JUMP_FORWARD then [next + a] else if op == Op.FOR_ITER then [next + a + 1] else if op == Op.SEND then [next + a]
+        else if op == Op.JUMP_BACKWARD || op == Op.JUMP_BACKWARD_NO_INTERRUPT then [next - a] else []) do
+      if news i to || op == Op.JUMP_BACKWARD && posLine (p.pos[to]?.getD 0) == posLine p.pos[i]! then lines := lines.setIfInBounds to true
+    i := next
+  for h in p.excs do
+    for j in [h.start:min h.stop n] do if news j h.target then lines := lines.setIfInBounds h.target true
+  for h : k in [0:lines.size] do if lines[k] then out := out.push (Mon.line, Mon.exact k, posLine p.pos[k]!)
+  return out
+
 /-- State of a frame that runs bytecode. In `stack`, `.unbound` stands for NULL and `.cell` for a closure cell. -/
 structure Machine where
   prog : U

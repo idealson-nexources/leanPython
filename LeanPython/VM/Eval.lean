@@ -172,14 +172,14 @@ def localsOf (fr : Frame) : M Value := do
       found := found.push n
   return .dict d
 
-/-- Does something want to know what all code does? -/
+/-- Is there something that wants to know what all code does, and cannot be told that it was enough? For tools see `Mon.watched`. -/
 def everywhere : BaseIO Bool := do
-  if (← Mon.wide.get) != 0 || (← profHook.get).isSome then return true
+  if (← profHook.get).isSome then return true
   return !((← traceFn.get) matches .none) || !((← profFn.get) matches .none)
-/-- Set `tracing` for the frame that runs from now on, unless a trace function or the like is running. -/
-def traceIfSeen (f : @& Option Frame) : BaseIO Unit := do
+/-- Set `tracing` for the frame that runs from now on, unless a trace function or the like is running. `begins`: it has not run yet. -/
+def traceIfSeen (f : @& Option Frame) (begins : Bool := false) : BaseIO Unit := do
   if (← tracedFrame.get).isSome || (← untraced.get) != 0 then return
-  let on ← if ← everywhere then pure true else if ← Mon.watching.get then (match f with | some f => Mon.watched f.code | none => pure false) else pure false
+  let on ← if ← everywhere then pure true else if ← Mon.watching.get then (match f with | some f => if begins then Mon.watched f.code else Mon.watchedOn f.code | none => pure false) else pure false
   tracing.set on
   if on then attention.set true
 /-- Follow the trace functions and events now set, unless one of the functions is running. -/
@@ -372,7 +372,8 @@ def traceLine (fr : Frame) (p : Nat) (again : Bool := false) (onlyTrace : Bool :
     traceLocal fr "line" .none
   if told && (← tracedFrame.get).isNone then
     setPos p
-    Mon.fire (monCall fr) fr.code.self Mon.line (posLine p) (pure #[l])
+    let place ← if fr.code.info.coded then monPos fr else pure (posLine p)
+    Mon.fire (monCall fr) fr.code.self Mon.line place (pure #[l]) (alt := posLine p)
 /-- A native function is called or left. -/
 def traceNative (fr : Frame) (event : String) (f : Value) : M Unit := do
   if ← tracing.get then
@@ -830,7 +831,7 @@ initialize codedHook : Cell (Code → BaseIO Code) ← mkCell fun c => pure c
 /-- Lines, jumps and instructions are those of the bytecode: that is what runs for trace functions and monitoring tools. -/
 @[noinline] def traced (c : Code) : BaseIO Code := do
   if c.info.coded || (← tracedFrame.get).isSome then return c
-  if !c.info.tracer then if (← traceFn.get) matches .none then if (← Mon.wide.get) == 0 then if !(← Mon.watched c) then return c
+  if !c.info.tracer then if (← traceFn.get) matches .none then if !(← Mon.watched c) then return c
   (← codedHook.get) c
 /-- What a new function runs: its bytecode if somebody looks at the instructions it is specialized to. -/
 @[noinline] def observed (c : Code) : BaseIO Code := do
@@ -3223,7 +3224,7 @@ partial def runSeen (fr : @& Frame) : M Value := do
 
 partial def runWatched (fr : @& Frame) : M Value := do
   if !(← isSeen fr.code) then return ← runBody fr
-  traceIfSeen (some fr)
+  traceIfSeen (some fr) true
   let v ← runBody fr
   goOn
   return v
@@ -3572,7 +3573,7 @@ partial def genRest (r : U) (inp : Except Value Value) (first : Option (Step × 
   let fr := { st.frame with back := caller, callPos := pos, gen := genMark st.frame.globals r }
   depth.set (d + 1)
   curFrame.set (some fr)
-  goOn
+  if ← Mon.watching.get then traceIfSeen (some fr) (status == .created && !started)
   genOuter.set outer
   if !(st.exc matches .none) then curExc.set st.exc
   match first with

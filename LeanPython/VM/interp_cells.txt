@@ -39,7 +39,7 @@ Capi.taken Capi.toldOf Capi.asking Capi.lookSoon Capi.lateRefs Capi.kept Capi.tr
 a constant that never changes once made, or a cache of such
 Dict.ofClass Dec.ln10 Syn.uniFns Syn.Gram.cache lastChars lastTable lastSubj fmtCache lastTree Capi.emptyCodes JsonMod.lastText stdHandlerFns builtinsNew excInit callHook lruClass lruHook
 DtMod.utcC DtMod.epochC capsules interpParts itimerErrorT defaultInt oddSeen natives nativeCond nativeExec pycHooks bufHooks
-Bytecode.lastModules Bytecode.knownCodes Bytecode.knownMax Bytecode.sources Bytecode.Spec.lastKeys Bytecode.Spec.keyTags lastFuncTag Mon.beginnings
+Bytecode.lastModules Bytecode.knownCodes Bytecode.knownMax Bytecode.sources Bytecode.Spec.lastKeys Bytecode.Spec.keyTags lastFuncTag Mon.beginnings Mon.allBegun Mon.stamps
 
 the files, the options and the libraries of the process
 Vfs.root Vfs.tree Tree.cacheDir Tree.writable embedded libPackages devLib packedSeen Compile.libDirs frozenOff libRoot startDirs replacements optLevel config firstPlaces foundPlaces running ownLibrary executable

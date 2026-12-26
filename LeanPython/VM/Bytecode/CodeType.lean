@@ -379,6 +379,12 @@ initialize codedHook.set fun c => do
   if c.info.caps.map (fun (_, s) => c.info.slotNames[s]!) != d.info.caps.map (fun (_, s) => d.info.slotNames[s]!) then return c
   return d
 
+initialize Mon.placesHook.set fun v => do
+  let .obj _ _ (.opq u) := v | return none
+  let k ← (u.ref VM.Code).get
+  let .mk #[.run r] _ _ := (← (← codedHook.get) (.mk k.info k.body_ v)).body | return none
+  return some (places (← (r.ref Prog).get))
+
 initialize treeHook.set fun c => do
   let pos ← curPos.get
   let warn ← warnAtHook.get
