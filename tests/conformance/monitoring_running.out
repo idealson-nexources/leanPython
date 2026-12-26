@@ -1,0 +1,1055 @@
+-- generators all ALL
+   gen PY_RESUME 38
+   gen LINE 4
+   gen BRANCH 50 54
+   gen LINE 6
+   gen JUMP 58 28
+   gen LINE 2
+   gen BRANCH 28 32
+   gen LINE 3
+   gen PY_YIELD 36 1
+   gen PY_RESUME 38
+   gen LINE 4
+   gen BRANCH 50 52
+   gen LINE 5
+   gen JUMP 52 28
+   gen LINE 2
+   gen BRANCH 28 32
+   gen LINE 3
+   gen PY_YIELD 36 2
+   gen PY_RESUME 38
+   gen LINE 4
+   gen BRANCH 50 54
+   gen LINE 6
+   gen JUMP 58 28
+   gen LINE 2
+   gen BRANCH 28 62
+   gen LINE 7
+   gen BRANCH 64 66
+   gen LINE 8
+   gen LINE 7
+   gen BRANCH 78 80
+   gen JUMP 80 66
+   gen LINE 8
+   gen LINE 7
+   gen BRANCH 78 80
+   gen JUMP 80 66
+   gen LINE 8
+   gen LINE 7
+   gen BRANCH 78 82
+   gen LINE 9
+   gen PY_RETURN 84 0
+   gen PY_RESUME 38
+   gen LINE 4
+   gen BRANCH 50 54
+   gen LINE 6
+   gen JUMP 58 28
+   gen LINE 2
+   gen BRANCH 28 32
+   gen LINE 3
+   gen PY_YIELD 36 1
+   gen PY_RESUME 38
+   gen LINE 4
+   gen BRANCH 50 52
+   gen LINE 5
+   gen JUMP 52 28
+   gen LINE 2
+   gen BRANCH 28 32
+   gen LINE 3
+   gen PY_YIELD 36 2
+   gen PY_RESUME 38
+   gen LINE 4
+   gen BRANCH 50 54
+   gen LINE 6
+   gen JUMP 58 28
+   gen LINE 2
+   gen BRANCH 28 62
+   gen LINE 7
+   gen BRANCH 64 66
+   gen LINE 8
+   gen LINE 7
+   gen BRANCH 78 80
+   gen JUMP 80 66
+   gen LINE 8
+   gen LINE 7
+   gen BRANCH 78 80
+   gen JUMP 80 66
+   gen LINE 8
+   gen LINE 7
+   gen BRANCH 78 82
+   gen LINE 9
+   gen PY_RETURN 84 0
+   gen PY_START 4
+   gen LINE 2
+   gen BRANCH 28 32
+   gen LINE 3
+   gen PY_YIELD 36 0
+   gen PY_RESUME 38
+   gen LINE 4
+   gen BRANCH 50 54
+   gen LINE 6
+   gen JUMP 58 28
+   gen LINE 2
+   gen BRANCH 28 32
+   gen LINE 3
+   gen PY_YIELD 36 1
+   gen PY_RESUME 38
+   gen LINE 4
+   gen BRANCH 50 52
+   gen LINE 5
+   gen JUMP 52 28
+   gen LINE 2
+   gen BRANCH 28 32
+   gen LINE 3
+   gen PY_YIELD 36 2
+   gen PY_RESUME 38
+   gen LINE 4
+   gen BRANCH 50 54
+   gen LINE 6
+   gen JUMP 58 28
+   gen LINE 2
+   gen BRANCH 28 62
+   gen LINE 7
+   gen BRANCH 64 66
+   gen LINE 8
+   gen LINE 7
+   gen BRANCH 78 80
+   gen JUMP 80 66
+   gen LINE 8
+   gen LINE 7
+   gen BRANCH 78 80
+   gen JUMP 80 66
+   gen LINE 8
+   gen LINE 7
+   gen BRANCH 78 82
+   gen LINE 9
+   gen PY_RETURN 84 0
+-- deep all ALL
+   deep LINE 4
+   deep PY_RETURN 26 0
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 100
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 2
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 100
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 4
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 100
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 6
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 28
+   deep LINE 5
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 28
+   deep LINE 5
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 12
+   deep LINE 3
+   deep LINE 4
+   deep PY_RETURN 26 0
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 100
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 2
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 100
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 4
+-- boom all ALL
+   boom LINE 4
+   boom LINE 7
+   boom BRANCH 102 104
+   boom LINE 8
+   boom BRANCH 114 118
+   boom LINE 10
+   boom LINE 12
+   boom LINE 13
+   boom PY_RETURN 86 3
+   boom LINE 12
+   boom LINE 13
+   boom PY_RETURN 86 3
+   boom LINE 12
+   boom LINE 13
+   boom PY_RETURN 86 3
+-- deep restart all ALL
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 28
+   deep LINE 5
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 28
+   deep LINE 5
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 12
+   deep LINE 3
+   deep LINE 4
+   deep PY_RETURN 26 0
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 100
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 2
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 100
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 4
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 28
+   deep LINE 5
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 28
+   deep LINE 5
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 28
+   deep LINE 5
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 12
+   deep LINE 3
+   deep LINE 4
+   deep PY_RETURN 26 0
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 100
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 2
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 100
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 4
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 100
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 6
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 28
+   deep LINE 5
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 28
+   deep LINE 5
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 12
+   deep LINE 3
+   deep LINE 4
+   deep PY_RETURN 26 0
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 100
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 2
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 100
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 4
+-- generators all LINE
+   gen LINE 4
+   gen LINE 6
+   gen LINE 2
+   gen LINE 3
+   gen LINE 4
+   gen LINE 5
+   gen LINE 2
+   gen LINE 3
+   gen LINE 4
+   gen LINE 6
+   gen LINE 2
+   gen LINE 7
+   gen LINE 8
+   gen LINE 7
+   gen LINE 8
+   gen LINE 7
+   gen LINE 8
+   gen LINE 7
+   gen LINE 9
+   gen LINE 4
+   gen LINE 6
+   gen LINE 2
+   gen LINE 3
+   gen LINE 4
+   gen LINE 5
+   gen LINE 2
+   gen LINE 3
+   gen LINE 4
+   gen LINE 6
+   gen LINE 2
+   gen LINE 7
+   gen LINE 8
+   gen LINE 7
+   gen LINE 8
+   gen LINE 7
+   gen LINE 8
+   gen LINE 7
+   gen LINE 9
+   gen LINE 2
+   gen LINE 3
+   gen LINE 4
+   gen LINE 6
+   gen LINE 2
+   gen LINE 3
+   gen LINE 4
+   gen LINE 5
+   gen LINE 2
+   gen LINE 3
+   gen LINE 4
+   gen LINE 6
+   gen LINE 2
+   gen LINE 7
+   gen LINE 8
+   gen LINE 7
+   gen LINE 8
+   gen LINE 7
+   gen LINE 8
+   gen LINE 7
+   gen LINE 9
+-- deep all LINE
+   deep LINE 4
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 8
+   deep LINE 10
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 8
+   deep LINE 10
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 8
+   deep LINE 10
+   deep LINE 2
+   deep LINE 5
+   deep LINE 2
+   deep LINE 5
+   deep LINE 2
+   deep LINE 3
+   deep LINE 4
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 8
+   deep LINE 10
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 8
+   deep LINE 10
+-- boom all LINE
+   boom LINE 4
+   boom LINE 7
+   boom LINE 8
+   boom LINE 10
+   boom LINE 12
+   boom LINE 13
+   boom LINE 12
+   boom LINE 13
+   boom LINE 12
+   boom LINE 13
+-- deep restart all LINE
+   deep LINE 2
+   deep LINE 5
+   deep LINE 2
+   deep LINE 5
+   deep LINE 2
+   deep LINE 3
+   deep LINE 4
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 8
+   deep LINE 10
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 8
+   deep LINE 10
+   deep LINE 2
+   deep LINE 5
+   deep LINE 2
+   deep LINE 5
+   deep LINE 2
+   deep LINE 5
+   deep LINE 2
+   deep LINE 3
+   deep LINE 4
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 8
+   deep LINE 10
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 8
+   deep LINE 10
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 8
+   deep LINE 10
+   deep LINE 2
+   deep LINE 5
+   deep LINE 2
+   deep LINE 5
+   deep LINE 2
+   deep LINE 3
+   deep LINE 4
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 8
+   deep LINE 10
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 8
+   deep LINE 10
+-- generators all PY_RETURN
+   gen PY_RETURN 84 0
+   gen PY_RETURN 84 0
+   gen PY_RETURN 84 0
+-- deep all PY_RETURN
+   deep PY_RETURN 26 0
+   deep PY_RETURN 122 2
+   deep PY_RETURN 122 4
+   deep PY_RETURN 122 6
+   deep PY_RETURN 26 0
+   deep PY_RETURN 122 2
+   deep PY_RETURN 122 4
+-- boom all PY_RETURN
+   boom PY_RETURN 86 3
+   boom PY_RETURN 86 3
+   boom PY_RETURN 86 3
+-- deep restart all PY_RETURN
+   deep PY_RETURN 26 0
+   deep PY_RETURN 122 2
+   deep PY_RETURN 122 4
+   deep PY_RETURN 26 0
+   deep PY_RETURN 122 2
+   deep PY_RETURN 122 4
+   deep PY_RETURN 122 6
+   deep PY_RETURN 26 0
+   deep PY_RETURN 122 2
+   deep PY_RETURN 122 4
+-- generators all BRANCH
+   gen BRANCH 50 54
+   gen JUMP 58 28
+   gen BRANCH 28 32
+   gen BRANCH 50 52
+   gen JUMP 52 28
+   gen BRANCH 28 32
+   gen BRANCH 50 54
+   gen JUMP 58 28
+   gen BRANCH 28 62
+   gen BRANCH 64 66
+   gen BRANCH 78 80
+   gen JUMP 80 66
+   gen BRANCH 78 80
+   gen JUMP 80 66
+   gen BRANCH 78 82
+   gen BRANCH 50 54
+   gen JUMP 58 28
+   gen BRANCH 28 32
+   gen BRANCH 50 52
+   gen JUMP 52 28
+   gen BRANCH 28 32
+   gen BRANCH 50 54
+   gen JUMP 58 28
+   gen BRANCH 28 62
+   gen BRANCH 64 66
+   gen BRANCH 78 80
+   gen JUMP 80 66
+   gen BRANCH 78 80
+   gen JUMP 80 66
+   gen BRANCH 78 82
+   gen BRANCH 28 32
+   gen BRANCH 50 54
+   gen JUMP 58 28
+   gen BRANCH 28 32
+   gen BRANCH 50 52
+   gen JUMP 52 28
+   gen BRANCH 28 32
+   gen BRANCH 50 54
+   gen JUMP 58 28
+   gen BRANCH 28 62
+   gen BRANCH 64 66
+   gen BRANCH 78 80
+   gen JUMP 80 66
+   gen BRANCH 78 80
+   gen JUMP 80 66
+   gen BRANCH 78 82
+-- deep all BRANCH
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 100
+   deep BRANCH 108 114
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 100
+   deep BRANCH 108 114
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 100
+   deep BRANCH 108 114
+   deep BRANCH 10 28
+   deep BRANCH 10 28
+   deep BRANCH 10 12
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 100
+   deep BRANCH 108 114
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 100
+   deep BRANCH 108 114
+-- boom all BRANCH
+   boom BRANCH 102 104
+   boom BRANCH 114 118
+-- deep restart all BRANCH
+   deep BRANCH 10 28
+   deep BRANCH 10 28
+   deep BRANCH 10 12
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 100
+   deep BRANCH 108 114
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 100
+   deep BRANCH 108 114
+   deep BRANCH 10 28
+   deep BRANCH 10 28
+   deep BRANCH 10 28
+   deep BRANCH 10 12
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 100
+   deep BRANCH 108 114
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 100
+   deep BRANCH 108 114
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 100
+   deep BRANCH 108 114
+   deep BRANCH 10 28
+   deep BRANCH 10 28
+   deep BRANCH 10 12
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 100
+   deep BRANCH 108 114
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 80 100
+   deep BRANCH 108 114
+-- generators disable ALL
+   gen PY_RESUME 38
+   gen LINE 4
+   gen BRANCH 50 54
+   gen LINE 6
+   gen JUMP 58 28
+   gen LINE 2
+   gen BRANCH 28 32
+   gen LINE 3
+   gen PY_YIELD 36 1
+   gen LINE 5
+   gen JUMP 52 28
+   gen LINE 7
+   gen BRANCH 64 66
+   gen LINE 8
+   gen LINE 7
+   gen BRANCH 78 80
+   gen JUMP 80 66
+   gen LINE 9
+   gen PY_RETURN 84 0
+   gen PY_START 4
+   gen LINE 2
+-- deep disable ALL
+   deep LINE 4
+   deep PY_RETURN 26 0
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 2
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 28
+   deep LINE 5
+   deep LINE 3
+-- boom disable ALL
+   boom LINE 4
+   boom LINE 7
+   boom BRANCH 102 104
+   boom LINE 8
+   boom BRANCH 114 118
+   boom LINE 10
+   boom LINE 12
+   boom LINE 13
+   boom PY_RETURN 86 3
+-- deep restart disable ALL
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 28
+   deep LINE 5
+   deep LINE 3
+   deep LINE 4
+   deep PY_RETURN 26 0
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 2
+   deep LINE 4
+   deep PY_RETURN 26 0
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 2
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 28
+   deep LINE 5
+   deep LINE 3
+-- generators disable LINE
+   gen LINE 4
+   gen LINE 6
+   gen LINE 2
+   gen LINE 3
+   gen LINE 5
+   gen LINE 7
+   gen LINE 8
+   gen LINE 7
+   gen LINE 9
+   gen LINE 2
+-- deep disable LINE
+   deep LINE 4
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 8
+   deep LINE 10
+   deep LINE 2
+   deep LINE 5
+   deep LINE 3
+-- boom disable LINE
+   boom LINE 4
+   boom LINE 7
+   boom LINE 8
+   boom LINE 10
+   boom LINE 12
+   boom LINE 13
+-- deep restart disable LINE
+   deep LINE 2
+   deep LINE 5
+   deep LINE 3
+   deep LINE 4
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 8
+   deep LINE 10
+   deep LINE 4
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 8
+   deep LINE 10
+   deep LINE 2
+   deep LINE 5
+   deep LINE 3
+-- generators disable PY_RETURN
+   gen PY_RETURN 84 0
+-- deep disable PY_RETURN
+   deep PY_RETURN 26 0
+   deep PY_RETURN 122 2
+-- boom disable PY_RETURN
+   boom PY_RETURN 86 3
+-- deep restart disable PY_RETURN
+   deep PY_RETURN 26 0
+   deep PY_RETURN 122 2
+   deep PY_RETURN 26 0
+   deep PY_RETURN 122 2
+-- generators disable BRANCH
+   gen BRANCH 50 54
+   gen JUMP 58 28
+   gen BRANCH 28 32
+   gen JUMP 52 28
+   gen BRANCH 64 66
+   gen BRANCH 78 80
+   gen JUMP 80 66
+-- deep disable BRANCH
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 108 114
+   deep BRANCH 10 28
+-- boom disable BRANCH
+   boom BRANCH 102 104
+   boom BRANCH 114 118
+-- deep restart disable BRANCH
+   deep BRANCH 10 28
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 108 114
+   deep BRANCH 80 84
+   deep JUMP 96 80
+   deep BRANCH 108 114
+   deep BRANCH 10 28
+-- thread begins all
+   deep LINE 4
+   deep PY_RETURN 26 0
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 100
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 2
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 100
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 4
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 100
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 6
+-- thread restart all
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 28
+   deep LINE 5
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 28
+   deep LINE 5
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 28
+   deep LINE 5
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 12
+   deep LINE 3
+   deep LINE 4
+   deep PY_RETURN 26 0
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 100
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 2
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 100
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 4
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep BRANCH 80 100
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 6
+-- thread ends all
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 28
+   deep LINE 5
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 28
+   deep LINE 5
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 28
+   deep LINE 5
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 12
+   deep LINE 3
+-- thread begins disable
+   deep LINE 4
+   deep PY_RETURN 26 0
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 2
+-- thread restart disable
+   deep LINE 4
+   deep PY_RETURN 26 0
+   deep LINE 6
+   deep BRANCH 80 84
+   deep LINE 7
+   deep JUMP 96 80
+   deep LINE 6
+   deep LINE 8
+   deep BRANCH 108 114
+   deep LINE 10
+   deep PY_RETURN 122 2
+-- thread ends disable
+   deep PY_START 0
+   deep LINE 2
+   deep BRANCH 10 28
+   deep LINE 5
+   deep LINE 3
+-- thread local
+   deep LINE 4
+   deep LINE 6
+   deep LINE 7
+   deep LINE 6
+   deep LINE 8
+   deep LINE 10
+[('loop', 'LINE', 3), ('loop', 'LINE', 4), ('loop', 'LINE', 5), ('loop', 'LINE', 6)]
+[('loop', 'LINE', 3), ('loop', 'LINE', 4), ('loop', 'LINE', 5), ('loop', 'LINE', 6)]
+[('loop', 'LINE', 3), ('loop', 'LINE', 4), ('loop', 'LINE', 5), ('loop', 'LINE', 6)]

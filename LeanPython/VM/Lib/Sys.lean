@@ -354,6 +354,9 @@ initialize framesHook : Cell (M (Array (Nat × Frame × Value))) ← mkCell do
   | some f => return #[(0, f, ← curExc.get)]
   | none => return #[]
 
+/-- The same, for the threads of this interpreter only. -/
+initialize framesHere : Cell (BaseIO (Array Frame)) ← mkCell do return (← curFrame.get).toArray
+
 /-- `sys.monitoring` (see `Monitor.lean`). -/
 def mkMonitoring : BaseIO Value := do
   let f (n sig : String) (g : Array Value → M Value) := fnS "sys.monitoring" n sig g
@@ -406,6 +409,13 @@ def mkMonitoring : BaseIO Value := do
       let before ← Mon.begun
       Mon.setWide t n
       Mon.setWatching ((← frameEval.get) != 0)
+      -- code that runs, in any thread, gets the change now; other code when it begins
+      for f in ← (← framesHere.get) do
+        let mut cur := some f
+        repeat
+          let some f := cur | break
+          if let some o ← Mon.own? f.code.self then Mon.sync f.code.self o
+          cur := f.back
       if (← Mon.begun) != before then beginFrames (Mon.since before)
       startTracing
       return .none,
