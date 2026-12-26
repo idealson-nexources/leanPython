@@ -423,10 +423,10 @@ print("frozen:", __import__("_imp").is_frozen("os"), type(__import__("json").__s
 
 ```text
 CPython: collect(0): 0 id() used again: True / sizes: 1704 88 288 432 / frozen: True SourceFileLoader
-here:    collect(0): 1 id() used again: False / sizes: 1704 80 64 432 / frozen: False EmbeddedLoader
+here:    collect(0): 1 id() used again: False / sizes: 1704 80 64 432 / frozen: True SourceFileLoader
 ```
 
-The collector has no generations: `gc.collect(0)` finds all the garbage. The memory of an object that ended is not given at once to the next one. The library is in the binary, with a loader of its own. All of this is in the README.
+The collector has no generations: `gc.collect(0)` finds all the garbage. The memory of an object that ended is not given at once to the next one. The library is in the binary, with a finder of its own. All of this is in the README.
 
 The sizes that remain follow no rule that could be written without the history of the object: a list has in advance what CPython's way of growing it gave (88 bytes for `[1, 2, 3]`, 80 for `[a, b, c]`), a `__dict__` the room that the other instances of the class made for the shared keys. They are not copied for the tests that ask them (`test_dict.test_splittable`, `test_sys.test_objecttypes`).
 
