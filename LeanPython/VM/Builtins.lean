@@ -357,7 +357,7 @@ def pyCompile (a : Array Value) (kw : Kw) : M Value := do
         return (← sharedCode s file level).self
       pure (← parseSrc s file m (fl &&& 0x4000 != 0) (fl &&& 0x200 != 0) o.barry (onlyAst && fl &&& 0x1000 != 0) version, s, false, #[])
   if onlyAst then return ← (← astHook.get) tree m
-  let org := originOf src m o
+  let org ← originOf src m o
   let pack ← packTree.get
   return (← compileAst tree src { o with given, origin := some (if isTree then { org with tree := some (pack tree m given) } else org) }).self
 

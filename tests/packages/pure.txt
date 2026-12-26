@@ -1,0 +1,47 @@
+# name | source archive of PyPI | installed beside it | folders or files of the tests (folder:pattern; `site:` in the installed package) | options
+# Options: $NAME=VALUE environment, @FOLDER where pytest runs, !PATTERN files left aside, all others are of pytest. Versions: those of PyPI on 2026-12-26.
+# The packages that have optional extensions in C run without them.
+# More packages are compared by tests/packages/pure/ (get.py, run.py, compare.py): attrs, click, flask, jinja2, pygments, requests, urllib3, werkzeug and others.
+anyio | anyio==4.16.0 | pytest trio trustme psutil hypothesis pytest-mock blockbuster exceptiongroup pytest-timeout truststore | tests
+trio | trio==0.35.0 | pytest trustme pyopenssl async_generator astor jedi | site:trio | -p trio._tests.pytest_plugin
+starlette | starlette==1.11.2 | pytest httpx httpx2 itsdangerous jinja2 python-multipart pyyaml anyio trio typing_extensions | tests | -o addopts=
+aiohttp | aiohttp==3.14.5 | pytest pytest-mock pytest-aiohttp pytest-asyncio re-assert trustme freezegun proxy.py blockbuster isal zlib-ng | tests | -o addopts= $AIOHTTP_NO_EXTENSIONS=1 $MULTIDICT_NO_EXTENSIONS=1 $YARL_NO_EXTENSIONS=1 $FROZENLIST_NO_EXTENSIONS=1 $PROPCACHE_NO_EXTENSIONS=1 -o asyncio_default_fixture_loop_scope=function
+sqlalchemy | sqlalchemy==2.1.10 | pytest greenlet aiosqlite | test | -o addopts= -p no:logging $DISABLE_SQLALCHEMY_CEXT_RUNTIME=1
+networkx | networkx==3.7 | pytest | site:networkx
+sphinx | sphinx==9.2.0 | pytest defusedxml html5lib setuptools typing_extensions pytest-xdist | tests
+black | black==26.12.0 | pytest aiohttp | tests | -o addopts=
+mypy | mypy==2.5.0 | pytest filelock attrs lxml psutil setuptools | mypy/test:test*.py | -o addopts=
+celery | celery==5.7.0 | pytest pytest-celery pytest-subtests pytest-timeout pytest-click pytest-order boto3 moto redis cryptography | t/unit
+sympy | sympy==1.14.0 | pytest hypothesis | site:sympy/core site:sympy/polys
+pytest | pytest==9.2.0 | attrs hypothesis xmlschema pygments requests mock | testing:test_*.py | !testing/example_scripts/*
+h11 | h11==0.16.0 | pytest | h11/tests
+idna | idna==3.22 | pytest hypothesis | tests
+tenacity | tenacity==9.2.1 | pytest tornado typeguard | tests
+blinker | blinker==1.9.0 | pytest pytest-asyncio | tests | -o asyncio_default_fixture_loop_scope=function
+wtforms | wtforms==3.3.2 | pytest babel email-validator sqlalchemy | tests
+babel | babel==2.19.0 | pytest freezegun pytz tzdata setuptools jinja2 | tests
+mako | mako==1.4.3 | pytest babel lingua dogpile.cache beaker | test
+markdown-it-py | markdown-it-py==4.4.0 | pytest pytest-regressions linkify-it-py mdit-py-plugins | tests
+html5lib | html5lib==1.1 | pytest mock genshi lxml | html5lib/tests
+tornado | tornado==6.6.2 | pytest pycares pycurl twisted | tornado/test:*_test.py
+pydash | pydash==8.1.0 | pytest mock invoke | tests | -o addopts= !tests/pytest_mypy_testing/*
+arrow | arrow==1.4.0 | pytest pytest-mock pytz simplejson dateparser | tests | -o addopts=
+pycparser | pycparser==3.12 | pytest | tests
+dnspython | dnspython==2.9.2 | pytest cryptography idna trio httpx h2 | tests
+paramiko | paramiko==5.1.0 | pytest pytest-relaxed mock invoke icecream | tests
+tqdm | tqdm==4.70.2 | pytest pytest-asyncio pytest-timeout rich | tests | -o asyncio_default_fixture_loop_scope=function
+typeguard | typeguard==4.7.0 | pytest mypy | tests
+asgiref | asgiref==3.14.0 | pytest pytest-asyncio | tests | -o asyncio_default_fixture_loop_scope=function
+httpcore | httpcore==1.0.9 | pytest pytest-httpbin pytest-trio trio h2 hpack trustme socksio anyio | tests
+h2 | h2==4.4.1 | pytest hypothesis | tests
+hpack | hpack==4.2.0 | pytest hypothesis | tests
+pexpect | pexpect==4.9.0 | pytest ptyprocess | tests
+prompt-toolkit | prompt-toolkit==3.0.53 | pytest | tests
+wcwidth | wcwidth==0.9.6 | pytest | tests | -o addopts=
+coverage | coverage==7.18.0 | pytest flaky hypothesis pytest-xdist | tests | -o addopts= $COVERAGE_CORE=pytrace
+astroid | astroid==4.4.2 | pytest | tests | -o addopts=
+pylint | pylint==4.2.1 | pytest pytest-benchmark gitpython typing_extensions six | tests | -o addopts= --benchmark-disable
+pycodestyle | pycodestyle==2.15.0 | pytest | tests
+pyflakes | pyflakes==4.1.0 | pytest | pyflakes/test
+isort | isort==9.0.2 | pytest hypothesis colorama natsort | tests/unit | -o addopts=
+dulwich | dulwich==1.2.22 | pytest urllib3 fastimport merge3 paramiko | tests

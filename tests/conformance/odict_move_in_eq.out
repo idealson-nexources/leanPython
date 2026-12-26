@@ -1,0 +1,14 @@
+b1
+  eq 1 B C
+b2
+  eq 1 B C
+  eq 2 B C
+b3
+  eq 1 B C
+  eq 2 B C
+['b', 'c']
+OrderedDict mutated during iteration
+['b', 'c', 'a']
+KeyError 'z'
+TypeError unhashable type: 'list'
+25

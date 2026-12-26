@@ -1,0 +1,864 @@
+15 noise 0 b'' 1 True 200 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 200 True False b''
+15 noise 0 b'' 2 True 100 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 100 True False b''
+15 noise 0 b'' 3 True 67 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 67 True False b''
+15 noise 0 b'' 7 True 29 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 29 True False b''
+15 noise 0 b'' 50 True 4 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 4 True False b''
+15 noise 0 b'' 199 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+15 noise 0 b'' 200 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 noise 0 b'' 201 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 noise 0 b'more' 1 True 200 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 200 True False b'more'
+15 noise 0 b'more' 2 True 100 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 100 True False b'more'
+15 noise 0 b'more' 3 True 67 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 67 True False b'more'
+15 noise 0 b'more' 7 True 29 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 29 True False b'more'
+15 noise 0 b'more' 50 True 4 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 4 True False b'more'
+15 noise 0 b'more' 199 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+15 noise 0 b'more' 200 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 noise 0 b'more' 201 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 noise 9 b'' 1 True 200 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 200 True False b''
+15 noise 9 b'' 2 True 100 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 100 True False b''
+15 noise 9 b'' 3 True 67 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 67 True False b''
+15 noise 9 b'' 7 True 29 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 29 True False b''
+15 noise 9 b'' 50 True 4 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 4 True False b''
+15 noise 9 b'' 199 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+15 noise 9 b'' 200 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 noise 9 b'' 201 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 noise 9 b'more' 1 True 200 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 200 True False b'more'
+15 noise 9 b'more' 2 True 100 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 100 True False b'more'
+15 noise 9 b'more' 3 True 67 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 67 True False b'more'
+15 noise 9 b'more' 7 True 29 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 29 True False b'more'
+15 noise 9 b'more' 50 True 4 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 4 True False b'more'
+15 noise 9 b'more' 199 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+15 noise 9 b'more' 200 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 noise 9 b'more' 201 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 two 0 b'' 65535 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+15 two 0 b'' 65534 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+15 two 0 b'' 30000 True 3 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 3 True False b''
+15 two 0 b'' 4000 True 18 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 18 True False b''
+15 two 0 b'more' 65535 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+15 two 0 b'more' 65534 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+15 two 0 b'more' 30000 True 3 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 3 True False b'more'
+15 two 0 b'more' 4000 True 18 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 18 True False b'more'
+15 two 9 b'' 65535 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+15 two 9 b'' 65534 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+15 two 9 b'' 30000 True 3 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 3 True False b''
+15 two 9 b'' 4000 True 18 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 18 True False b''
+15 two 9 b'more' 65535 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+15 two 9 b'more' 65534 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+15 two 9 b'more' 30000 True 3 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 3 True False b'more'
+15 two 9 b'more' 4000 True 18 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 18 True False b'more'
+15 text 0 b'' 1 True 390 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 390 True False b''
+15 text 0 b'' 2 True 195 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 195 True False b''
+15 text 0 b'' 3 True 130 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 130 True False b''
+15 text 0 b'' 7 True 56 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 56 True False b''
+15 text 0 b'' 50 True 8 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 8 True False b''
+15 text 0 b'' 199 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+15 text 0 b'' 200 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+15 text 0 b'' 201 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+15 text 0 b'more' 1 True 390 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 390 True False b'more'
+15 text 0 b'more' 2 True 195 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 195 True False b'more'
+15 text 0 b'more' 3 True 130 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 130 True False b'more'
+15 text 0 b'more' 7 True 56 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 56 True False b'more'
+15 text 0 b'more' 50 True 8 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 8 True False b'more'
+15 text 0 b'more' 199 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+15 text 0 b'more' 200 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+15 text 0 b'more' 201 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+15 text 9 b'' 1 True 390 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 390 True False b''
+15 text 9 b'' 2 True 195 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 195 True False b''
+15 text 9 b'' 3 True 130 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 130 True False b''
+15 text 9 b'' 7 True 56 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 56 True False b''
+15 text 9 b'' 50 True 8 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 8 True False b''
+15 text 9 b'' 199 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+15 text 9 b'' 200 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+15 text 9 b'' 201 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+15 text 9 b'more' 1 True 390 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 390 True False b'more'
+15 text 9 b'more' 2 True 195 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 195 True False b'more'
+15 text 9 b'more' 3 True 130 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 130 True False b'more'
+15 text 9 b'more' 7 True 56 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 56 True False b'more'
+15 text 9 b'more' 50 True 8 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 8 True False b'more'
+15 text 9 b'more' 199 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+15 text 9 b'more' 200 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+15 text 9 b'more' 201 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+15 empty 0 b'' 1 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 empty 0 b'' 2 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 empty 0 b'' 3 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 empty 0 b'' 7 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 empty 0 b'' 50 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 empty 0 b'' 199 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 empty 0 b'' 200 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 empty 0 b'' 201 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 empty 0 b'more' 1 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 empty 0 b'more' 2 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 empty 0 b'more' 3 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 empty 0 b'more' 7 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 empty 0 b'more' 50 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 empty 0 b'more' 199 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 empty 0 b'more' 200 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 empty 0 b'more' 201 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 empty 9 b'' 1 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 empty 9 b'' 2 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 empty 9 b'' 3 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 empty 9 b'' 7 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 empty 9 b'' 50 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 empty 9 b'' 199 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 empty 9 b'' 200 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 empty 9 b'' 201 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 empty 9 b'more' 1 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 empty 9 b'more' 2 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 empty 9 b'more' 3 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 empty 9 b'more' 7 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 empty 9 b'more' 50 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 empty 9 b'more' 199 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 empty 9 b'more' 200 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 empty 9 b'more' 201 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 one 0 b'' 1 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 one 0 b'' 2 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 one 0 b'' 3 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 one 0 b'' 7 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 one 0 b'' 50 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 one 0 b'' 199 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 one 0 b'' 200 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 one 0 b'' 201 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 one 0 b'more' 1 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 one 0 b'more' 2 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 one 0 b'more' 3 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 one 0 b'more' 7 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 one 0 b'more' 50 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 one 0 b'more' 199 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 one 0 b'more' 200 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 one 0 b'more' 201 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 one 9 b'' 1 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 one 9 b'' 2 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 one 9 b'' 3 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 one 9 b'' 7 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 one 9 b'' 50 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 one 9 b'' 199 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 one 9 b'' 200 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 one 9 b'' 201 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+15 one 9 b'more' 1 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 one 9 b'more' 2 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 one 9 b'more' 3 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 one 9 b'more' 7 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 one 9 b'more' 50 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 one 9 b'more' 199 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 one 9 b'more' 200 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+15 one 9 b'more' 201 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 noise 0 b'' 1 True 200 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 200 True False b''
+31 noise 0 b'' 2 True 100 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 100 True False b''
+31 noise 0 b'' 3 True 67 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 67 True False b''
+31 noise 0 b'' 7 True 29 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 29 True False b''
+31 noise 0 b'' 50 True 4 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 4 True False b''
+31 noise 0 b'' 199 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+31 noise 0 b'' 200 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 noise 0 b'' 201 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 noise 0 b'more' 1 True 200 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 200 True False b'more'
+31 noise 0 b'more' 2 True 100 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 100 True False b'more'
+31 noise 0 b'more' 3 True 67 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 67 True False b'more'
+31 noise 0 b'more' 7 True 29 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 29 True False b'more'
+31 noise 0 b'more' 50 True 4 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 4 True False b'more'
+31 noise 0 b'more' 199 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+31 noise 0 b'more' 200 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 noise 0 b'more' 201 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 noise 9 b'' 1 True 200 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 200 True False b''
+31 noise 9 b'' 2 True 100 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 100 True False b''
+31 noise 9 b'' 3 True 67 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 67 True False b''
+31 noise 9 b'' 7 True 29 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 29 True False b''
+31 noise 9 b'' 50 True 4 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 4 True False b''
+31 noise 9 b'' 199 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+31 noise 9 b'' 200 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 noise 9 b'' 201 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 noise 9 b'more' 1 True 200 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 200 True False b'more'
+31 noise 9 b'more' 2 True 100 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 100 True False b'more'
+31 noise 9 b'more' 3 True 67 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 67 True False b'more'
+31 noise 9 b'more' 7 True 29 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 29 True False b'more'
+31 noise 9 b'more' 50 True 4 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 4 True False b'more'
+31 noise 9 b'more' 199 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+31 noise 9 b'more' 200 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 noise 9 b'more' 201 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 two 0 b'' 65535 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+31 two 0 b'' 65534 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+31 two 0 b'' 30000 True 3 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 3 True False b''
+31 two 0 b'' 4000 True 18 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 18 True False b''
+31 two 0 b'more' 65535 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+31 two 0 b'more' 65534 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+31 two 0 b'more' 30000 True 3 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 3 True False b'more'
+31 two 0 b'more' 4000 True 18 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 18 True False b'more'
+31 two 9 b'' 65535 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+31 two 9 b'' 65534 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+31 two 9 b'' 30000 True 3 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 3 True False b''
+31 two 9 b'' 4000 True 18 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 18 True False b''
+31 two 9 b'more' 65535 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+31 two 9 b'more' 65534 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+31 two 9 b'more' 30000 True 3 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 3 True False b'more'
+31 two 9 b'more' 4000 True 18 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 18 True False b'more'
+31 text 0 b'' 1 True 390 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 390 True False b''
+31 text 0 b'' 2 True 195 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 195 True False b''
+31 text 0 b'' 3 True 130 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 130 True False b''
+31 text 0 b'' 7 True 56 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 56 True False b''
+31 text 0 b'' 50 True 8 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 8 True False b''
+31 text 0 b'' 199 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+31 text 0 b'' 200 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+31 text 0 b'' 201 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+31 text 0 b'more' 1 True 390 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 390 True False b'more'
+31 text 0 b'more' 2 True 195 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 195 True False b'more'
+31 text 0 b'more' 3 True 130 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 130 True False b'more'
+31 text 0 b'more' 7 True 56 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 56 True False b'more'
+31 text 0 b'more' 50 True 8 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 8 True False b'more'
+31 text 0 b'more' 199 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+31 text 0 b'more' 200 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+31 text 0 b'more' 201 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+31 text 9 b'' 1 True 390 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 390 True False b''
+31 text 9 b'' 2 True 195 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 195 True False b''
+31 text 9 b'' 3 True 130 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 130 True False b''
+31 text 9 b'' 7 True 56 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 56 True False b''
+31 text 9 b'' 50 True 8 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 8 True False b''
+31 text 9 b'' 199 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+31 text 9 b'' 200 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+31 text 9 b'' 201 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+31 text 9 b'more' 1 True 390 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 390 True False b'more'
+31 text 9 b'more' 2 True 195 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 195 True False b'more'
+31 text 9 b'more' 3 True 130 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 130 True False b'more'
+31 text 9 b'more' 7 True 56 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 56 True False b'more'
+31 text 9 b'more' 50 True 8 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 8 True False b'more'
+31 text 9 b'more' 199 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+31 text 9 b'more' 200 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+31 text 9 b'more' 201 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+31 empty 0 b'' 1 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 empty 0 b'' 2 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 empty 0 b'' 3 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 empty 0 b'' 7 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 empty 0 b'' 50 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 empty 0 b'' 199 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 empty 0 b'' 200 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 empty 0 b'' 201 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 empty 0 b'more' 1 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 empty 0 b'more' 2 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 empty 0 b'more' 3 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 empty 0 b'more' 7 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 empty 0 b'more' 50 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 empty 0 b'more' 199 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 empty 0 b'more' 200 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 empty 0 b'more' 201 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 empty 9 b'' 1 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 empty 9 b'' 2 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 empty 9 b'' 3 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 empty 9 b'' 7 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 empty 9 b'' 50 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 empty 9 b'' 199 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 empty 9 b'' 200 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 empty 9 b'' 201 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 empty 9 b'more' 1 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 empty 9 b'more' 2 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 empty 9 b'more' 3 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 empty 9 b'more' 7 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 empty 9 b'more' 50 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 empty 9 b'more' 199 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 empty 9 b'more' 200 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 empty 9 b'more' 201 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 one 0 b'' 1 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 one 0 b'' 2 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 one 0 b'' 3 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 one 0 b'' 7 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 one 0 b'' 50 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 one 0 b'' 199 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 one 0 b'' 200 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 one 0 b'' 201 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 one 0 b'more' 1 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 one 0 b'more' 2 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 one 0 b'more' 3 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 one 0 b'more' 7 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 one 0 b'more' 50 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 one 0 b'more' 199 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 one 0 b'more' 200 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 one 0 b'more' 201 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 one 9 b'' 1 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 one 9 b'' 2 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 one 9 b'' 3 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 one 9 b'' 7 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 one 9 b'' 50 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 one 9 b'' 199 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 one 9 b'' 200 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 one 9 b'' 201 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+31 one 9 b'more' 1 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 one 9 b'more' 2 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 one 9 b'more' 3 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 one 9 b'more' 7 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 one 9 b'more' 50 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 one 9 b'more' 199 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 one 9 b'more' 200 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+31 one 9 b'more' 201 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 noise 0 b'' 1 True 200 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 200 True False b''
+-15 noise 0 b'' 2 True 100 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 100 True False b''
+-15 noise 0 b'' 3 True 67 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 67 True False b''
+-15 noise 0 b'' 7 True 29 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 29 True False b''
+-15 noise 0 b'' 50 True 4 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 4 True False b''
+-15 noise 0 b'' 199 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+-15 noise 0 b'' 200 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 noise 0 b'' 201 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 noise 0 b'more' 1 True 200 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 200 True False b'more'
+-15 noise 0 b'more' 2 True 100 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 100 True False b'more'
+-15 noise 0 b'more' 3 True 67 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 67 True False b'more'
+-15 noise 0 b'more' 7 True 29 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 29 True False b'more'
+-15 noise 0 b'more' 50 True 4 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 4 True False b'more'
+-15 noise 0 b'more' 199 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+-15 noise 0 b'more' 200 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 noise 0 b'more' 201 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 noise 9 b'' 1 True 200 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 200 True False b''
+-15 noise 9 b'' 2 True 100 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 100 True False b''
+-15 noise 9 b'' 3 True 67 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 67 True False b''
+-15 noise 9 b'' 7 True 29 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 29 True False b''
+-15 noise 9 b'' 50 True 4 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 4 True False b''
+-15 noise 9 b'' 199 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+-15 noise 9 b'' 200 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 noise 9 b'' 201 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 noise 9 b'more' 1 True 200 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 200 True False b'more'
+-15 noise 9 b'more' 2 True 100 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 100 True False b'more'
+-15 noise 9 b'more' 3 True 67 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 67 True False b'more'
+-15 noise 9 b'more' 7 True 29 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 29 True False b'more'
+-15 noise 9 b'more' 50 True 4 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 4 True False b'more'
+-15 noise 9 b'more' 199 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+-15 noise 9 b'more' 200 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 noise 9 b'more' 201 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 two 0 b'' 65535 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+-15 two 0 b'' 65534 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+-15 two 0 b'' 30000 True 3 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 3 True False b''
+-15 two 0 b'' 4000 True 18 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 18 True False b''
+-15 two 0 b'more' 65535 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+-15 two 0 b'more' 65534 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+-15 two 0 b'more' 30000 True 3 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 3 True False b'more'
+-15 two 0 b'more' 4000 True 18 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 18 True False b'more'
+-15 two 9 b'' 65535 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+-15 two 9 b'' 65534 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+-15 two 9 b'' 30000 True 3 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 3 True False b''
+-15 two 9 b'' 4000 True 18 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 18 True False b''
+-15 two 9 b'more' 65535 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+-15 two 9 b'more' 65534 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+-15 two 9 b'more' 30000 True 3 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 3 True False b'more'
+-15 two 9 b'more' 4000 True 18 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 18 True False b'more'
+-15 text 0 b'' 1 True 390 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 390 True False b''
+-15 text 0 b'' 2 True 195 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 195 True False b''
+-15 text 0 b'' 3 True 130 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 130 True False b''
+-15 text 0 b'' 7 True 56 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 56 True False b''
+-15 text 0 b'' 50 True 8 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 8 True False b''
+-15 text 0 b'' 199 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+-15 text 0 b'' 200 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+-15 text 0 b'' 201 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+-15 text 0 b'more' 1 True 390 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 390 True False b'more'
+-15 text 0 b'more' 2 True 195 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 195 True False b'more'
+-15 text 0 b'more' 3 True 130 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 130 True False b'more'
+-15 text 0 b'more' 7 True 56 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 56 True False b'more'
+-15 text 0 b'more' 50 True 8 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 8 True False b'more'
+-15 text 0 b'more' 199 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+-15 text 0 b'more' 200 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+-15 text 0 b'more' 201 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+-15 text 9 b'' 1 True 390 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 390 True False b''
+-15 text 9 b'' 2 True 195 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 195 True False b''
+-15 text 9 b'' 3 True 130 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 130 True False b''
+-15 text 9 b'' 7 True 56 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 56 True False b''
+-15 text 9 b'' 50 True 8 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 8 True False b''
+-15 text 9 b'' 199 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+-15 text 9 b'' 200 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+-15 text 9 b'' 201 True 2 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b''
+-15 text 9 b'more' 1 True 390 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 390 True False b'more'
+-15 text 9 b'more' 2 True 195 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 195 True False b'more'
+-15 text 9 b'more' 3 True 130 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 130 True False b'more'
+-15 text 9 b'more' 7 True 56 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 56 True False b'more'
+-15 text 9 b'more' 50 True 8 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 8 True False b'more'
+-15 text 9 b'more' 199 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+-15 text 9 b'more' 200 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+-15 text 9 b'more' 201 True 2 True b'more' b'more' b'' b'moremore' b'more' b'' b'moremore' error: Error -2 while decompressing data: inconsistent stream state b'moremore' b'zz' ValueError: Inconsistent stream state
+   True 2 True False b'more'
+-15 empty 0 b'' 1 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 empty 0 b'' 2 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 empty 0 b'' 3 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 empty 0 b'' 7 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 empty 0 b'' 50 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 empty 0 b'' 199 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 empty 0 b'' 200 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 empty 0 b'' 201 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 empty 0 b'more' 1 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 empty 0 b'more' 2 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 empty 0 b'more' 3 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 empty 0 b'more' 7 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 empty 0 b'more' 50 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 empty 0 b'more' 199 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 empty 0 b'more' 200 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 empty 0 b'more' 201 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 empty 9 b'' 1 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 empty 9 b'' 2 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 empty 9 b'' 3 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 empty 9 b'' 7 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 empty 9 b'' 50 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 empty 9 b'' 199 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 empty 9 b'' 200 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 empty 9 b'' 201 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 empty 9 b'more' 1 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 empty 9 b'more' 2 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 empty 9 b'more' 3 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 empty 9 b'more' 7 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 empty 9 b'more' 50 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 empty 9 b'more' 199 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 empty 9 b'more' 200 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 empty 9 b'more' 201 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 one 0 b'' 1 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 one 0 b'' 2 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 one 0 b'' 3 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 one 0 b'' 7 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 one 0 b'' 50 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 one 0 b'' 199 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 one 0 b'' 200 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 one 0 b'' 201 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 one 0 b'more' 1 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 one 0 b'more' 2 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 one 0 b'more' 3 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 one 0 b'more' 7 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 one 0 b'more' 50 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 one 0 b'more' 199 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 one 0 b'more' 200 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 one 0 b'more' 201 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 one 9 b'' 1 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 one 9 b'' 2 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 one 9 b'' 3 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 one 9 b'' 7 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 one 9 b'' 50 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 one 9 b'' 199 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 one 9 b'' 200 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 one 9 b'' 201 True 1 True b'' b'' b'' b'' b'' b'' b'' error: Error -2 while decompressing data: inconsistent stream state b'' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b''
+-15 one 9 b'more' 1 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 one 9 b'more' 2 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 one 9 b'more' 3 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 one 9 b'more' 7 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 one 9 b'more' 50 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 one 9 b'more' 199 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 one 9 b'more' 200 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'
+-15 one 9 b'more' 201 True 1 True b'more' b'' b'' b'more' b'' b'' b'more' error: Error -2 while decompressing data: inconsistent stream state b'more' b'zz' ValueError: Inconsistent stream state
+   True 1 True False b'more'

@@ -236,10 +236,11 @@ partial def invalidTarget (n : Node) (mode : String) : R (Option Node) := do
     -- only a leading `in` can belong to the `for`
     let ks := parts n
     match ks[0]? with
-    | some l => match ((← read).toks[l.b]?.getD default).1 with
-      | .op "in" => invalidTarget l mode
-      | .op ")" => return some n
-      | _ => return none
+    | some l =>
+      let toks := (← read).toks
+      let mut i := l.b
+      while (toks[i]?.getD default).1 matches .op ")" do i := i + 1
+      if (toks[i]?.getD default).1 matches .op "in" then invalidTarget l mode else return none
     | none => return none
   | _ => return some n
 

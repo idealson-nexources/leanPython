@@ -254,7 +254,9 @@ partial def slices : P Expr := deeper do
   let one : P Expr := do
     let s ← pos
     if ← eat "*" then let e ← bitwiseOr; return .starred e (← sp s)
+    let named ← match ← tk with | .name _ => pure ((← tkAt 1) matches .op ":=") | _ => pure false
     let lo ← if ← isOp ":" then pure none else some <$> namedExpr
+    if named && (← isOp ":") then fail
     if !(← isOp ":") then match lo with | some e => return e | none => fail
     next
     let stops : P Bool := return (← isOp ":") || (← isOp "]") || (← isOp ",")

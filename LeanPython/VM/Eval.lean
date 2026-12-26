@@ -3737,7 +3737,8 @@ partial def delegateOf (fr : @& Frame) (v : Value) (aw : Bool) : M Value := do
   if aw then return ← awaitIter v
   match v with
   | .gen 1 _ =>
-    if fr.code.info.flags &&& 0x180 == 0 then typeError "cannot 'yield from' a coroutine object in a non-coroutine generator"
+    -- in an asynchronous generator (0x200), this is what `__anext__` gave to `async for`
+    if fr.code.info.flags &&& 0x380 == 0 then typeError "cannot 'yield from' a coroutine object in a non-coroutine generator"
     return v
   | _ => getIter v
 
@@ -3998,10 +3999,9 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
   let ini ← if plain || nw matches .bi _ 0 _ then lookupMro c "__init__" else pure none
   if kw.isEmpty && !plain then
     if let .bi _ 0 f := nw then
-      let (fn, fi) ← excFns.get
-      if samePtr (← rdFn f).fn fn then
+      if (← rdFn f).keeps then
         if let some (.bi _ _ g) := ini then
-          if samePtr (← rdFn g).fn fi then return ← newObj c (.exc (← mkU ({ args } : ExcData)))
+          if samePtr (← rdFn g).fn (← excInit.get) then return ← newObj c (.exc (← mkU ({ args } : ExcData)))
   -- the common case: `object.__new__` and an `__init__` written in Python
   if plain && !(← isAbstract c) then
     if ← attending then askBlocks c
@@ -4050,7 +4050,7 @@ where
     match ← lookupMro ac "__get__" with
       | some g => call g #[f, .none, c]
       | none => return f
-  isAbstract (c : Value) : BaseIO Bool := do match c with | .cls r => return (← rdCls r).abstract | _ => return false
+  isAbstract (c : Value) : BaseIO Bool := do match c with | .cls r => return let d := (← rdCls r); d.abstract || d.hadNew | _ => return false
   finish (r : Value) : M Unit := do
     if !(r matches .none) then typeError s!"__init__() should return None, not '{← typeName r}'"
 
@@ -4306,10 +4306,10 @@ def compileAst (body : List Syn.Stmt ⊕ Syn.Expr) (src : String) (o : Compile.O
       catch e => if ← isExc e "SyntaxWarning" then syntaxError ⟨m, p, 0⟩ src o.file (hasText := false) else throw e
     return c
 
-def originOf (src : String) (mode : SrcMode) (o : Compile.Options) : Origin :=
-  { src, mode := match mode with | .exec => 0 | .eval | .funcType => 1 | .single => 2, optimize := o.optimize, topAwait := o.topAwait, annotations := o.annotations, barry := o.barry }
+def originOf (src : String) (mode : SrcMode) (o : Compile.Options) : BaseIO Origin :=
+  return { source := ← Packed.of src, mode := match mode with | .exec => 0 | .eval | .funcType => 1 | .single => 2, optimize := o.optimize, topAwait := o.topAwait, annotations := o.annotations, barry := o.barry }
 def parseCode (src file : String) (mode : SrcMode := .exec) (opts : Compile.Options := { file := "", optimize := 0 }) : M Code := do
-  compileAst (← parseSrc src file mode (barry := opts.barry)) src { opts with file, interactive := mode == .single, origin := some (originOf src mode opts) }
+  compileAst (← parseSrc src file mode (barry := opts.barry)) src { opts with file, interactive := mode == .single, origin := some (← originOf src mode opts) }
 
 /-- May compiled code be written? -/
 def writesPyc : M Bool := do return !(← truthy ((← rdDict sysD).getStr? "dont_write_bytecode" |>.getD .none))
@@ -4347,7 +4347,7 @@ def sharedCode (src file : String) (optimize : Nat) : M Code := do
   if let some c ← Tree.shared src file optimize then return c
   setMine warned none
   let c ← parseCode src file .exec { file := "", optimize }
-  if (← mine warned).isNone then if ← cachesCode file then try Tree.share c src optimize catch _ => pure ()
+  if (← mine warned).isNone then if ← cachesCode file then return ← try Tree.share c src file optimize catch _ => pure c
   return c
 
 /-- The coroutine that a body with `await` outside of a function is. -/

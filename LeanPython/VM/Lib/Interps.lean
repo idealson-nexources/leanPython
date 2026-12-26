@@ -25,7 +25,6 @@ initialize do
   perInterp warmMod .none
   perInterp recLimit 1000
   perInterp maxDigits 4300
-  perInterp modReprHook .none
   perInterp auditHooks #[]
   perInterp patched #[]
   perInterp handedOut #[]
