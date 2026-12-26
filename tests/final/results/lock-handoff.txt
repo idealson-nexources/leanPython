@@ -1,0 +1,23 @@
+The hand-over of locks and the signals of `with` (9473063, on 4954732), compared with 39d4b93 ("before").
+
+starve.py            before: 0 of 100 in 20 s; after: 100 of 100 in 0.28 s, for each of the 8 cases; CPython: 0.2 to 2.2 s
+handoff.py           60 runs, 8 at once: all good
+conformance          244 of 244, with and without LEANPYTHON_GCCHECK=1; lock_handoff, with_interrupted, lock_wakeups: 40 runs each, 8 at once, the same output
+CPython's tests      25 files around threads: 6476 tests, 1 fails (test_sys_settrace test_09, known); under load, 10 times 7 files, 3539 tests: none fails
+celery 5.7.0         as CPython (before: 1 test too slow, for ever), 251 s instead of 2843 s
+greenlet 3.5.6       172 tests, 2 fail, both in tests/packages/own-tests.txt already
+gevent 26.9.0        2184 tests; 3 groups fail. Alone: test_sendall_timeout, before too (slower than its limit); test__getaddrinfo_import and
+                     test_run_with_shell_timeout_and_capture_output fail before, after and with CPython on this machine
+not run              test_socketserver (wants the network), `lake test`, macOS
+
+Seconds, 9 runs in turn, median and least; the profile that clang reads was made for neither of these two sources (after: with the functions changed left out)
+                          before after        before after
+acquire/release, alone    0.100  0.098  least 0.095  0.096
+with lock, alone          0.124  0.208        0.112  0.115   (the median: noise)
+with rlock, alone         0.197  0.201        0.127  0.133
+with lock, 8 threads      0.151  0.171        0.131  0.140
+queue, 4 and 4            0.304  0.323        0.290  0.286
+bounded queue             0.747  0.772        0.616  0.642
+pool                      0.301  0.304        0.286  0.276
+class with                0.132  0.097        0.101  0.094
+lock_wakeups              0.405  0.413        0.380  0.378
