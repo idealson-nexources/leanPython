@@ -3,7 +3,7 @@ import LeanPython.VM.Zlib
 set_option autoImplicit false
 
 namespace LeanPython.VM.Lzma
-open Zlib (inside byteU get32 set32 getU setU)
+open Zlib (inside sameU byteU get32 set32 getU setU)
 
 -- ============================================================
 -- Options and layout of the probabilities
@@ -558,14 +558,6 @@ structure Enc where
 
 def Opts.depthOf (o : Opts) : Nat := if o.depth != 0 then o.depth else if o.mf ≥ 0x10 then 16 + o.nice / 2 else 4 + o.nice / 4
 
-/-- How far the bytes at `i` and `j` are the same, from `n` to `max`; `i` and `j` come with `n` added. -/
-partial def sameU (b : @& ByteArray) (i j n max : USize) : USize :=
-  if n < max then
-    if hi : i < b.size.toUSize then
-      if hj : j < b.size.toUSize then if b.uget i (inside hi) == b.uget j (inside hj) then sameU b (i + 1) (j + 1) (n + 1) max else n
-      else n
-    else n
-  else n
 @[inline] def same (b : ByteArray) (i j n max : Nat) : Nat := (sameU b (i + n).toUSize (j + n).toUSize n.toUSize max.toUSize).toNat
 
 /-- Matches along the chain. -/
@@ -613,53 +605,70 @@ def crc32s : Array UInt32 := Zlib.crcTab
 /-- Was the place `m` there, within the dictionary, with the same first byte as `cur`? -/
 @[inline] def near (b : @& ByteArray) (base cur dict m : USize) : Bool := m > base && cur + base + 1 - m < dict && byteU b (m - 1 - base) == byteU b cur
 
+-- What `Enc.write` calls once it has taken the encoder apart. These are functions, not branches there: Lean then puts the encoder together again in the same
+-- memory; with a branch between the two it counts, copies and frees sixteen fields for each byte.
+@[noinline] def setAt (a : Array Nat) (i v : USize) (really : Bool) : Array Nat := if really then setU a i v else a
+def noMatch : Array Nat := #[]
+/-- The place `cur` enters its chain or its tree. -/
+@[noinline] def link (tree : Bool) (buf : @& ByteArray) (son : Array Nat) (base cur dict lim depth least c : USize) (r : Array Nat) : Array Nat × Array Nat :=
+  if tree then binTree buf ((son.push 0).push 0) base cur dict lim depth least c (2 * cur + 1) (2 * cur) 0 0 r
+  else
+    let son := son.push c.toNat
+    if least < lim then (son, chain buf son base.toNat cur.toNat dict.toNat lim.toNat depth.toNat least.toNat c.toNat r) else (son, r)
+/-- The length of the last match, the longest; one as long as is asked for may go on. -/
+@[noinline] def topOf (buf : @& ByteArray) (r : @& Array Nat) (cur nice avail : USize) : Nat :=
+  if h : 0 < r.size then
+    let m := r[r.size - 1]
+    let n := lenIn m
+    if n == nice.toNat then (sameU buf (cur - (distIn m).toUSize - 1 + nice) (cur + nice) nice (min avail 273)).toNat else n
+  else 0
+/-- The matches that the tables of 2 and of 3 bytes give, at `a` and `b`. -/
+@[noinline] def shorts (buf : @& ByteArray) (base cur dict lim a b : USize) : Array Nat :=
+  let na := near buf base cur dict a
+  let nb := a != b && near buf base cur dict b
+  let r := Array.mkEmpty 8
+  if na || nb then
+    let from_ := if nb then b else a
+    let best := sameU buf (from_ - base) (cur + 1) 1 lim
+    let r := if na then r.push (pair (if nb then 2 else best.toNat) (cur + base - a).toNat) else r
+    if nb then r.push (pair best.toNat (cur + base - b).toNat) else r
+  else r
+
+@[noinline] def Enc.pass (e : Enc) : Enc := { e with pos := e.pos + 1, ahead := e.ahead + 1, found := noMatch, best := 0 }
+/-- Writes the next position, `cur` in the data, at its places `i2`, `i3` and `j` in the tables of hashes, and in its chain or its tree. -/
+@[noinline] def Enc.write (e : Enc) (cur avail i2 i3 j c least : USize) (r : Array Nat) : Enc :=
+  let ⟨o, re, state, reps, buf, base, pos, ahead, h2, h3, pages, h4, son, _, _, nm⟩ := e
+  let p := (pos + 1).toUSize
+  let nice := o.nice.toUSize
+  let h2 := setAt h2 i2 p (o.mf &&& 15 != 2)
+  let h3 := setAt h3 i3 p (o.mf &&& 15 == 4)
+  let h4 := setAt h4 j p true
+  let (son, r) := link (o.mf ≥ 0x10) buf son base.toUSize cur (o.dict + 1).toUSize (min avail nice) o.depthOf.toUSize least c r
+  let top := topOf buf r cur nice avail
+  ⟨o, re, state, reps, buf, base, pos + 1, ahead + 1, h2, h3, pages, h4, son, r, top, nm⟩
+
 /-- Enters the next position in the tables of hashes, and in its chain or its tree. Matches are looked for if `look`. Too near the end nothing is entered, nor looked for. -/
-@[specialize] partial def Enc.enter (e : Enc) (look : Bool) : Enc :=
+partial def Enc.enter (e : Enc) (look : Bool) : Enc :=
   let cur := (e.pos - e.base).toUSize
   let avail := e.buf.size.toUSize - cur
   let kind := e.o.mf &&& 15
-  if avail < kind.toUSize then
-    let ⟨o, re, state, reps, buf, base, pos, ahead, h2, h3, pages, h4, son, _, _, nm⟩ := e
-    ⟨o, re, state, reps, buf, base, pos + 1, ahead + 1, h2, h3, pages, h4, son, #[], 0, nm⟩
-  else
+  if avail < kind.toUSize then e.pass else
   let t := hash2 e.buf cur
   let x := hash3 e.buf cur t
   let i := hashAll e.buf cur x kind (e.pages.size.toUSize * 64 - 1)
   let s := getU e.pages (i >>> 6)
   if s == 0 then (e.page i).enter look else
-  let ⟨o, re, state, reps, buf, base', pos, ahead, h2, h3, pages, h4, son, _, _, nm⟩ := e
-  let base := base'.toUSize
-  let p := (pos + 1).toUSize
+  let base := e.base.toUSize
   let i2 := (t &&& 1023).toUSize
   let i3 := (x &&& 0xFFFF).toUSize
-  let a := if kind == 2 then 0 else getU h2 i2
-  let h2 := if kind == 2 then h2 else setU h2 i2 p
-  let b := if kind == 4 then getU h3 i3 else 0
-  let h3 := if kind == 4 then setU h3 i3 p else h3
   let j := s - 1 + (i &&& 63)
-  let c := getU h4 j
-  let h4 := setU h4 j p
-  let nice := o.nice.toUSize
-  let lim := min avail nice
-  let dict := (o.dict + 1).toUSize
-  let na := look && near buf base cur dict a
-  let nb := look && a != b && near buf base cur dict b
-  let from_ := if nb then b else a
-  let best := if na || nb then sameU buf (from_ - 1 - base + 1) (cur + 1) 1 lim else 1
-  let r : Array Nat := if look then Array.mkEmpty 8 else #[]
-  let r := if na then r.push (pair (if nb then 2 else best.toNat) (cur + base - a).toNat) else r
-  let r := if nb then r.push (pair best.toNat (cur + base - b).toNat) else r
+  let c := getU e.h4 j
+  let lim := min avail e.o.nice.toUSize
+  let dict := (e.o.dict + 1).toUSize
+  let r := if look then shorts e.buf base cur dict lim (if kind == 2 then 0 else getU e.h2 i2) (if kind == 4 then getU e.h3 i3 else 0) else noMatch
   -- without a look, only a match of the whole length would be longer
-  let least := if look then max best (kind.toUSize - 1) else lim
-  let (son, r) := if o.mf ≥ 0x10 then
-      binTree buf ((son.push 0).push 0) base cur dict lim o.depthOf.toUSize least c (2 * cur + 1) (2 * cur) 0 0 r
-    else
-      let son := son.push c.toNat
-      if least < lim then (son, chain buf son base' cur.toNat (o.dict + 1) lim.toNat o.depthOf least.toNat c.toNat r) else (son, r)
-  let top := if !look then 0 else match r.back? with
-    | some m => let n := lenIn m; let d := distIn m; if n == o.nice then same buf (cur.toNat - d - 1) cur.toNat n (min avail 273).toNat else n
-    | none => 0
-  ⟨o, re, state, reps, buf, base', pos + 1, ahead + 1, h2, h3, pages, h4, son, r, top, nm⟩
+  let least := if look then max (if h : 0 < r.size then (lenIn r[r.size - 1]).toUSize else 1) (kind.toUSize - 1) else lim
+  e.write cur avail i2 i3 j c least r
 /-- Looks for matches at the next position. -/
 def Enc.find (e : Enc) : Enc := e.enter true
 

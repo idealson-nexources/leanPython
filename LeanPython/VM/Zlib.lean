@@ -22,6 +22,42 @@ theorem inside {n : Nat} {i : USize} (h : i < n.toUSize) : i.toNat < n := Nat.lt
 @[inline] def getU (a : @& Array Nat) (i : USize) : USize := if h : i < a.size.toUSize then (a.uget i (inside h)).toUSize else 0
 @[inline] def set32 (a : Array UInt32) (i : USize) (v : UInt32) : Array UInt32 := if h : i < a.size.toUSize then a.uset i v (inside h) else a
 @[inline] def setU (a : Array Nat) (i v : USize) : Array Nat := if h : i < a.size.toUSize then a.uset i v.toNat (inside h) else a
+/-- Eight bytes from `i` on are in the text if `i` is below this. -/
+@[inline] def wordsEnd (n : Nat) : { l : USize // ∀ i : USize, i < l → ∀ k : USize, k < 8 → (i + k).toNat < n } :=
+  if h : n.toUSize < 8 then ⟨0, fun i hi => absurd hi (by simp)⟩ else ⟨n.toUSize - 7, fun i hi k hk => by
+    have a : n.toUSize.toNat ≤ n := Nat.mod_le ..
+    have b := USize.toNat_lt n.toUSize
+    have e : (8 : USize).toNat = 8 := by simp
+    have f : (7 : USize).toNat = 7 := by simp
+    have c : 8 ≤ n.toUSize.toNat := by have := USize.le_iff_toNat_le.mp (USize.not_lt.mp h); omega
+    have d := USize.toNat_sub_of_le n.toUSize 7 (USize.le_iff_toNat_le.mpr (by omega))
+    have g := USize.lt_iff_toNat_lt.mp hi
+    have m := USize.lt_iff_toNat_lt.mp hk
+    rw [USize.toNat_add]
+    exact Nat.lt_of_le_of_lt (Nat.mod_le ..) (by omega)⟩
+private theorem small {k : USize} (h : k.toNat < (8 : USize).toNat) : k < 8 := USize.lt_iff_toNat_lt.mpr h
+/-- The eight bytes from `i` on, in one number: clang makes one read of it. -/
+@[inline] def word (b : @& ByteArray) (i : USize) (h : ∀ k : USize, k < 8 → (i + k).toNat < b.size) : UInt64 :=
+  let at_ (k : USize) (hk : k < 8) : UInt64 := (b.uget (i + k) (h k hk)).toUInt64
+  at_ 0 (small (by simp)) ||| (at_ 1 (small (by simp)) <<< 8) ||| (at_ 2 (small (by simp)) <<< 16) ||| (at_ 3 (small (by simp)) <<< 24) ||| (at_ 4 (small (by simp)) <<< 32) |||
+    (at_ 5 (small (by simp)) <<< 40) ||| (at_ 6 (small (by simp)) <<< 48) ||| (at_ 7 (small (by simp)) <<< 56)
+partial def sameBytes (b : @& ByteArray) (i j n max : USize) : USize :=
+  if n < max then
+    if hi : i < b.size.toUSize then
+      if hj : j < b.size.toUSize then if b.uget i (inside hi) == b.uget j (inside hj) then sameBytes b (i + 1) (j + 1) (n + 1) max else n
+      else n
+    else n
+  else n
+partial def sameWords (b : @& ByteArray) (i j n max : USize) : USize :=
+  let ⟨l, hl⟩ := wordsEnd b.size
+  if n + 8 ≤ max then
+    if hi : i < l then
+      if hj : j < l then if word b i (hl i hi) == word b j (hl j hj) then sameWords b (i + 8) (j + 8) (n + 8) max else sameBytes b i j n max
+      else sameBytes b i j n max
+    else sameBytes b i j n max
+  else sameBytes b i j n max
+/-- How far the bytes at `i` and `j` are the same, from `n` to `max`; `i` and `j` come with `n` added. -/
+@[inline] def sameU (b : @& ByteArray) (i j n max : USize) : USize := sameWords b i j n max
 
 def crcTab : Array UInt32 := (Array.range 256).map fun n =>
   (List.range 8).foldl (fun (c : UInt32) _ => if c &&& 1 == 1 then (0xEDB88320 : UInt32) ^^^ (c >>> 1) else c >>> 1) n.toUInt32
@@ -516,12 +552,9 @@ def putBlock (w : Bits) (syms : Array Nat) (size : Nat) (text : Option ByteArray
   let { out, acc, n } := w
   return (putSyms syms lc (codesOf dt.len) 0 out acc n).put (lc[256]! >>> 4) lt.len[256]!
 
-@[extern c inline "({ const uint8_t* p_ = lean_sarray_cptr(#1); size_t e_ = lean_sarray_size(#1) - #3, n_ = 0; if (e_ > 258) e_ = 258; \
-  for (; n_ + 8 <= e_; n_ += 8) { uint64_t a_, b_; __builtin_memcpy(&a_, p_ + #2 + n_, 8); __builtin_memcpy(&b_, p_ + #3 + n_, 8); if (a_ != b_) break; } \
-  while (n_ < e_ && p_[#2 + n_] == p_[#3 + n_]) n_++; n_; })"]
-private opaque matchLenPrim (s : @& ByteArray) (a b : USize) : USize
-/-- How many bytes from `a` and from `b` are the same, 258 at most; `a < b ≤ s.size`. -/
-@[noinline] def matchLen (s : @& ByteArray) (a b : Nat) : Nat := (matchLenPrim s a.toUSize b.toUSize).toNat
+/-- How many bytes from `a` and from `b` are the same, 258 at most. -/
+@[inline] def matchLenU (s : @& ByteArray) (a b : USize) : USize := sameU s a b 0 258
+@[noinline] def matchLen (s : @& ByteArray) (a b : Nat) : Nat := (matchLenU s a.toUSize b.toUSize).toNat
 
 /-- What does not change while a text is searched. -/
 structure Search where
@@ -542,7 +575,7 @@ structure Search where
 /-- `longest_match`, from the place `c`: `length * 65536 + place`. The window ends with the text, so nothing is matched after it. -/
 partial def longestU (win : @& ByteArray) (prev : @& Array Nat) (mask limit nice i c k best at_ : USize) : USize :=
   if i + best ≥ win.size.toUSize then best * 65536 + at_ else
-  let l := if byteU win (c + best) == byteU win (i + best) then matchLenPrim win c i else 0
+  let l := if byteU win (c + best) == byteU win (i + best) then matchLenU win c i else 0
   if l > best && l ≥ nice then l * 65536 + c else
   let at_ := if l > best then c else at_
   let best := if l > best then l else best

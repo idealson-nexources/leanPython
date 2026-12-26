@@ -144,6 +144,22 @@ Line 2 of [priorities.md](priorities.md): what runs is what is written, and it c
   written: a pair and a structure made for each byte); the bytes are the same ones in all 717 files that the cache got. `marshal.dumps` of 20 modules whose sources are packed: 1.05.
 - Not done: a proof that `unpackText (packText s) = s`. The functions are `partial`, which says nothing to the kernel; `LeanPythonTest/Packed.lean` tries it on texts.
 
+## lzma and zlib nearer to CPython (26 December)
+Lines 2 and 6. All in Lean, and one expression of C less (`matchLenPrim`). Same bytes as CPython: 700 compressions with lzma (presets, the five finders, both modes, small dictionaries, in pieces) and 1,500 with zlib (levels, strategies,
+windows, dictionaries, flushes), drawn at random. Instructions, the start of the interpreter (about 130 M) included:
+
+| | before | now | CPython |
+|---|---|---|---|
+| `lzma.compress`, 200 KB of Python, preset 6 | 2,550 M | 1,486 M | 349 M |
+| `lzma.compress`, 2 MB of zeros | 4,945 M (in the middle of the work) | 2,241 M | 370 M |
+| `zlib.compress`, 1 MB of Python, level 6 | 1,117 M | 836 M | 222 M |
+
+- **Places are machine words** (`byteU`, `get32`, `getU`, `setU` in `Zlib.lean`), tried against the size at each read, with the proof (`inside`): no branch for large integers.
+- **Eight bytes at a time** (`word`, `sameWords`): eight reads proved to be in the text, put together with shifts; clang makes one read of them. This took the place of the C in zlib, for 1.05 of the instructions.
+- **An encoder is changed where it is** (`Enc.write`): Lean uses the memory of a structure again only if nothing branches between where it is taken apart and where it is put together. Elsewhere sixteen fields were counted and copied for each byte.
+- A match that was found is one number (`pair`), not an object.
+- What is left: `Plan` (the choice among the ways, `allReps`, `step`, `three`) still counts in `Nat`; `slideU` goes through arrays of `Nat`, where zlib has 16 bits; decompression takes 2 to 3 times CPython's time.
+
 ## The order of finalizers (26 December), what it costs
 `VM/Order.lean`; the reasons are in [runtime.md](runtime.md). Nothing without at least two objects with a finalizer among the garbage. 200,000 instances with `__del__` in cycles: 0.4 s for 0.29. **A cycle with few finalizers and very many other objects**, such as an asyncio loop dropped with 100,000 calls waiting: 1.6 µs a call for 1.1. The search notes what everything leads to that the owners lead to. The remedy, not written: walk from each owner to the next ones and note only these, and take the way of today when that visits too much.
 
