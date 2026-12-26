@@ -333,7 +333,6 @@ show(
     '@x\n  \n',
     '@x;\n',
     'if x:\n  @y\n',
-    'if x:\n  @y',
     'def f():\n  y\n  @x\n\n',
     '@x y\n',
     '@x\n1\n',

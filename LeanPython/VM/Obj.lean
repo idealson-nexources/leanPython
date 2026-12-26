@@ -1930,9 +1930,28 @@ initialize followHook : Cell (Value → BaseIO Bool) ← mkCell fun _ => return 
   (← legacyKeep.get) (← saved f).1
 /-- What `gc.set_debug` asked for, and what is done with the garbage then; true: it is kept. -/
 initialize showGarbage : Cell (Option (Array Value → BaseIO Bool)) ← mkCell none
+/-- The objects among these values: without the contents of the instances of `dict`, `list`, `set`… and of their subclasses, which are objects only here, and with the
+dicts of such instances, which are objects in CPython: those of other instances are in the instance until something asks for them. -/
+@[noinline] def asObjects (vs : Array Value) : BaseIO (Array Value) := do
+  let homes ← vs.mapM Gc.homeOf
+  let mut inner : Std.HashSet USize := {}
+  let mut dicts := #[]
+  for v in vs do if let .obj c attrs p := v then
+    if p matches .dict _ | .list _ | .set _ | .fset _ | .tuple _ then inner := inner.insert (← Gc.homeOf p)
+    if let .cls r := c then if let .cls l := (← rdCls r).layout then
+      if !isCls (.cls l) objectT && !(← (attrs.ref Dict).get).items.isEmpty then dicts := dicts.push (Value.dict attrs)
+  let mut out := #[]
+  for v in vs, h in homes do if h == 0 || !inner.contains h then out := out.push v
+  -- those that the program got are among the values already
+  let mut known : Std.HashSet USize := {}
+  for v in vs, h in homes do if v matches .dict _ then known := known.insert h
+  for d in dicts do if !known.contains (← Gc.homeOf d) then out := out.push d
+  return out
+
 /-- Objects that CPython would count among the garbage, objects of C aside, and whether they are kept. -/
 @[noinline] def counted (f : Gc.Found) : BaseIO (Nat × Bool) := do
   let (vs, more) ← saved f
+  let vs ← asObjects vs
   let follow ← followHook.get
   let mut n := more
   for v in vs do if ← follow v then

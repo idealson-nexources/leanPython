@@ -4376,7 +4376,9 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
           let block := toks.any fun (t, _) => t matches .dedent
           let p := (toks.back?.getD default).2
           if incomplete && (noDedent || !block) then syntaxError ⟨"incomplete input", p, 0⟩ src file
-          if !block then syntaxError ⟨"invalid syntax", ⟨1, Syn.colZero, 1, Syn.colZero⟩, 0⟩ src file
+          if !block then
+            let l := (src.splitOn "\n").length
+            syntaxError ⟨"invalid syntax", ⟨l, Syn.colZero, l, Syn.colZero⟩, 0⟩ src file
         pure (.inl ss, n)
       | .error e => if e.msg == Syn.Parse.multiple then syntaxError e src file else fail "interactive"
   warnAll

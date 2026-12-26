@@ -257,8 +257,25 @@ It is the first instruction of the line that may run code, or the call itself wh
 `sys.exit(4)` in a `sitecustomize` that runs for a new interpreter (`_xxsubinterpreters.create()`) ends the whole program in CPython, with status 4. Here `create` raises
 `RuntimeError: interpreter creation failed`, as for the other errors of `site`, but without a word about the exit. `Capi.interpStart` in `Interpreter/Core.lean` is the place.
 
-- **Syntax errors, not checked yet** (26 December 2026). Done: place, quoted line and warnings of errors near f-strings, `else` of a `try` before its handlers, warnings before an error of the compiler, `import __debug__`; of 78,000 broken programs, 4 differed before the last two edits (`@x` at the end of a source, column of a wrong `\\` between brackets), which were never built whole or run.
-  Left: build, run `tests/conformance/syntax_errors_mixed.py` (new, never run here in its final form), then every check of a lot; four forms with a quote inside the braces of an f-string: `f"{a!r:")`, `f'{a:{b}`, `f'''{a:x⏎b'''`, `f'{x' str(y), str(z), main='p.m:fn')`.
+### Syntax errors
+
+Of 78,000 programs of the library broken at random, 3 have another error here than in CPython. The known forms:
+
+- a quote inside the braces of an f-string, where CPython goes on to read the rest of the line: `f"{a!r:")`, `f'{a:{b}`, `f'''{a:x⏎b'''`, `f'{x' str(y), main='p.m:fn')`;
+- a bracket that is not closed before a string, a few lines further: "Perhaps you forgot a comma?" here, "'(' was never closed" in CPython;
+- mode `single`, a decorator alone in a block at the end of a source without a newline: the column is one more here.
+
+A `finally` that a `return`, `break` or `continue` goes through is compiled once more by CPython for each: with the filter `always`, a `SyntaxWarning` in it is given that many times more.
+
+### What `gc.collect` counts
+
+`tests/final/counted.py` shows it for one cycle of each kind. Left: `gc.garbage` has neither the cell and the tuple of a function (they are counted) nor the dict, tuples and descriptors of a class (counted);
+a list iterator in its own list and a slot wrapper bound to an object are not counted; a suspended generator that holds itself is collected here, not in CPython.
+
+### `_testcapi.type_get_version`
+
+It reads `tp_version_tag` from memory: 0 here until something asks for a version (`type_assign_version`), where CPython gives one at the first read of an attribute. To do the same, each search in a class
+would have to look whether C code sees the class and give it its version: too much for the most frequent operation, for a number that only CPython's `test_type_cache` reads.
 
 ## 4. Limits of the design
 
