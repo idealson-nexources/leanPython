@@ -6,7 +6,7 @@ namespace LeanPython.Cli
 
 open LeanPython.VM LeanPython.Interpreter LeanPython.VM.Ffi
 
-def usageTexts : List String := (include_str "../VM/usage.txt").splitOn "\x01"
+def usageTexts (_ : Unit) : List String := pieces (include_str "../VM/usage.txt") 1
 def usageLine (exe : String) : String := s!"usage: {exe} [option] ... [-c cmd | -m mod | file | -] [arg] ...\n"
 
 /-- State of option parsing. -/
@@ -25,13 +25,13 @@ partial def parseOpts (exe : String) (o : Opts) : List String → IO (Opts ⊕ U
   | [] => return .inl { o with cf := { o.cf with argv := #[""] } }
   | a :: rest => do
     let help (parts : List Nat) : IO (Opts ⊕ UInt32) := do
-      IO.print (usageLine exe ++ "\n".intercalate (parts.map fun i => usageTexts[i]!))
+      IO.print (usageLine exe ++ "\n".intercalate (parts.map fun i => (usageTexts ())[i]!))
       return .inr 0
     match a with
     | "--help" => return ← help [0]
     | "--help-all" => return ← help [0, 2, 1]
-    | "--help-env" => IO.print usageTexts[2]!; return .inr 0
-    | "--help-xoptions" => IO.print usageTexts[1]!; return .inr 0
+    | "--help-env" => IO.print (usageTexts ())[2]!; return .inr 0
+    | "--help-xoptions" => IO.print (usageTexts ())[1]!; return .inr 0
     | "--version" => return ← parseOpts exe { o with versions := o.versions + 1 } rest
     | "--check-hash-based-pycs" =>
       match rest with

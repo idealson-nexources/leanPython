@@ -170,6 +170,13 @@ windows, dictionaries, flushes), drawn at random. Instructions, the start of the
 - A `bytes` given to C is copied once (`Capi`): 0.38 s for 500 MB. gevent's `test_sendall_timeout` fails for this.
 
 
+## What the start of the interpreter filled for nothing (26 December)
+`leanPython -c 0`: 67.9 M instructions, now 53.0 (CPython: 32.4). A `def` that is a value is computed at each start, whether the program uses it or not. Found with callgrind, by what `lean_obj_once_cold` and the initializers of modules call.
+- The constants of SHA-2, found again as roots of prime numbers each time (7 M): written out, and `#guard` checks them against the roots when the file is compiled.
+- Texts cut with `splitOn`, which goes character by character (5 M): `pieces` and `beforeLast` (`VM/Pieces.lean`) go byte by byte; `LeanPythonTest/Pieces.lean` compares them with `splitOn`.
+- Tables that few programs need (`cmath`, the codes of sqlite, the fixed blocks of zlib, `--help`): a `Thunk`, or a function. What is kept: the value of the expression; it is made at the first use and never ends.
+- What is left: importing `site`, 22 M; classes and functions put in place, about 15; the nodes of `ast` 1.5; `Dec.pows` 0.4.
+
 ## hypothesis, looked at (26 December)
 An example takes about 5 times CPython's time (lists of integers: 1.66 ms for 0.34; 6.179.0, with its native module). Nothing stands out: 14 M instructions an example, attributes 7.5 %, `evalB` 6 %, making and freeing objects about 15 %,
 and then functions of 2 % and less. It is the ordinary price of Python code here, not a fault of one thing. Two small ones: the order of finalizers (`Order.walk`, `survived`), and the state of `random`, copied as 625 numbers at each

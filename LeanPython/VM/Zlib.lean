@@ -124,8 +124,9 @@ def Huff.of (lens : Array Nat) : Huff := Id.run do
   return { bits, tab }
 
 def fixedLens : Array Nat := (Array.range 288).map fun i => if i < 144 then 8 else if i < 256 then 9 else if i < 280 then 7 else 8
-def fixedLit : Huff := .of fixedLens
-def fixedDist : Huff := .of (Array.replicate 32 5)
+-- made when they are first used
+def fixedLit : Thunk Huff := Thunk.mk fun _ => .of fixedLens
+def fixedDist : Thunk Huff := Thunk.mk fun _ => .of (Array.replicate 32 5)
 
 inductive Wrap where | raw | zlib | gzip | auto deriving Inhabited, BEq
 inductive Phase where
@@ -277,7 +278,7 @@ def step (limit : Nat) : D Unit := do
       let n ← need 16
       if (← need 16) != 0xFFFF - n then throw (.bad "invalid stored block lengths")
       modify ({ · with phase := .stored n, last })
-    | 1 => modify ({ · with phase := .codes fixedLit fixedDist, last })
+    | 1 => modify ({ · with phase := .codes fixedLit.get fixedDist.get, last })
     | 2 =>
       let nl := (← need 5) + 257
       let nd := (← need 5) + 1
@@ -525,7 +526,7 @@ partial def countSyms (syms lf df : Array Nat) (i : Nat) : Array Nat × Array Na
 
 def codesOf (lens : Array Nat) : Array Nat := (canon lens).zipWith (fun c l => c * 16 + l) lens
 def fixedDists : Array Nat := Array.replicate 30 5
-def fixedCodes : Array Nat × Array Nat := (codesOf fixedLens, codesOf fixedDists)
+def fixedCodes : Thunk (Array Nat × Array Nat) := Thunk.mk fun _ => (codesOf fixedLens, codesOf fixedDists)
 
 /-- `_tr_flush_block`: one block with the cheapest encoding. `text`: what it says, if the window still has it. -/
 def putBlock (w : Bits) (syms : Array Nat) (size : Nat) (text : Option ByteArray) (last fixedOnly : Bool) : Bits := Id.run do
@@ -543,7 +544,7 @@ def putBlock (w : Bits) (syms : Array Nat) (size : Nat) (text : Option ByteArray
   let fin := if last then 1 else 0
   if stat == best then
     let { out, acc, n } := w.put (2 + fin) 3
-    return (putSyms syms fixedCodes.1 fixedCodes.2 0 out acc n).put 0 7
+    return (putSyms syms fixedCodes.get.1 fixedCodes.get.2 0 out acc n).put 0 7
   let mut w := (((w.put (4 + fin) 3).put (lt.top - 257) 5).put (dt.top - 1) 5).put (nc - 4) 4
   for i in [0:nc] do w := w.put bt.len[codeOrder[i]!]! 3
   let cc := codesOf bt.len

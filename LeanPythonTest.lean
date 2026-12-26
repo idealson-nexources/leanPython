@@ -7,6 +7,7 @@ import LeanPythonTest.Crypto
 import LeanPythonTest.Dicts
 import LeanPythonTest.Order
 import LeanPythonTest.Packed
+import LeanPythonTest.Pieces
 import LeanPythonTest.Texts
 import LeanPythonTest.Logic
 -- LeanSpec e2e tests are too slow for #eval (they use the interpreter at

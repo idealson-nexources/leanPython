@@ -14,7 +14,7 @@ namespace LeanPython.VM.Vars
 /-- Types that are static in C: the dict has no `__module__`, and so their instances have none; the type says it all the same. -/
 def static : List String := ("collections.OrderedDict _contextvars.Context _contextvars.ContextVar _contextvars.Token _ctypes.Array _ctypes.CFuncPtr " ++
   "_ctypes.Structure _ctypes.Union _ctypes._CData _ctypes._Pointer _ctypes._SimpleCData _curses.window datetime.date datetime.datetime datetime.time " ++
-  "datetime.timedelta datetime.timezone datetime.tzinfo pickle.PickleBuffer weakref.CallableProxyType weakref.ProxyType weakref.ReferenceType").splitOn " "
+  "datetime.timedelta datetime.timezone datetime.tzinfo pickle.PickleBuffer weakref.CallableProxyType weakref.ProxyType weakref.ReferenceType") |> (pieces · 32)
 
 /-- Methods that a type has by itself, though they do what those of its base do: one slot of C stands for several names (`tp_richcompare`), or is filled with the
 function of `object`. -/
