@@ -302,6 +302,11 @@ private opaque ownerPrim (o : U) (place : USize) : BaseIO Guard
 -- writes: no cell is anchored through a guard
 @[extern c inline "({ lean_object* d_ = (lean_object*)((size_t)lean_to_external(#1)->m_data & 0xFFFFFFFFFFFF); lean_to_external(#1)->m_data = 0; if (d_) lean_dec(d_); lean_box(0); })"]
 private opaque disarmPrim (g : @& Guard) : BaseIO Unit
+/-- Give a disarmed owner something to own again: the references to its object that stay carry it. -/
+-- writes: no cell is anchored through a guard
+@[extern c inline "({ lean_to_external(#1)->m_data = (void*)((size_t)#2 | #3); lean_box(0); })"]
+private opaque armPrim (g : @& Guard) (o : U) (place : USize) : BaseIO Unit
+@[noinline] def arm (g : @& Guard) (o : U) : BaseIO Unit := do armPrim g o (← place.get)
 /-- The guard at an address known to be alive (see `revive`). -/
 @[extern c inline "({ lean_object* o_ = (lean_object*)#1; if (__builtin_expect(!lean_is_external(o_), 0)) lean_internal_panic(\"a guard was asked for after its end\"); lean_inc(o_); o_; })"]
 private opaque reviveGuardPrim (a : USize) : BaseIO Guard
@@ -1446,7 +1451,7 @@ structure ClassData where
   abstract : Bool := false
   /-- A type made by C code. -/
   native : Bool := false
-  /-- A metaclass of C with `Py_TPFLAGS_DISALLOW_INSTANTIATION`. -/
+  /-- `Py_TPFLAGS_DISALLOW_INSTANTIATION`, or no `tp_new`: a program cannot make an instance. -/
   noNew : Bool := false
   /-- Some class in the MRO has several bases: the first `__new__` may not be the one of `tp_new` (`newOf`). -/
   mixed : Bool := false
@@ -1474,6 +1479,13 @@ structure ClassData where
   /-- An empty dict that has the keys of the instances, texts all: what a new instance begins with. It is a guess, never an answer: whether an instance has an attribute
   is known from its own dict (see `Dict.shapes`). It is replaced when an instance has got more of them (`learn`), and ends with the class. -/
   keys : Dict := .empty
+  /-- `tp_new` where it is no attribute `__new__` of its own, so that a program finds the one of `object` or `dict`: the class, or one of its bases, makes its
+  instances in its own way, and tells nobody (`regMaker`). -/
+  tpNew : Value := .unbound
+  /-- What `tp_dealloc` does besides, in the class and then in its bases (`regEnd`). For each instance it runs once: when the last reference is gone, after the `__del__`
+  found in the class, and not while something has brought the instance back, whose next end it waits for. In a cycle all the `__del__` run first,
+  in the order of `Order.lean`, then this for those that none of them brought back, just before they are emptied (`endsLater`, `collect`). No program sees it: `gc.is_finalized` and `hasattr` do not tell of it. -/
+  ends : Array Value := #[]
 instance : Nonempty ClassData := ⟨{ name := "", bases := #[], mro := #[], ns := Classical.choice inferInstance, mcls := .none }⟩
 
 /-- The class `c` learns the keys of the dict `d` of an instance, if that has more of them than the class knows. Those of a dict of more than 30, or with one that is no text, or

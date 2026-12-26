@@ -251,7 +251,7 @@ private def initInterps : BaseIO Unit := do
   regNew t "id, *, force=False" fun c a => do
     start
     newInterpId (← interpNumber a[0]!) c (← optBool a[1]! false)
-  regS t "__del__" "" fun v _ => do unhold (← (← payload Nat v).get); return .none
+  regEnd t fun v => do unhold (← (← payload Nat v).get); return .none
   let num (v : Value) : M Int := return (← (← payload Nat v).get)
   regS t "__repr__" "" fun v _ => return .str s!"{← shortName v}({← num v})"
   regS t "__str__" "" fun v _ => return .str s!"{← num v}"
@@ -400,7 +400,8 @@ private def chanNumber (v : Value) : M Nat :=
 private def initChanId : BaseIO Unit := do
   let t := chanIdT
   let get (v : Value) : M ChanId := do (← payload ChanId v).get
-  regS t "__del__" "" fun v _ => do
+  regNoNew [t]
+  regEnd t fun v => do
     let id := (← get v).id
     if let some r := (← channels.get).find? (·.id == id) then
       if r.holders == 1 then channels.modify (·.filter (·.id != id))

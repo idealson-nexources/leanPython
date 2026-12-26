@@ -261,7 +261,7 @@ def initCodecs : BaseIO Unit := do
 initialize ucdT : Value ← mkCls "unicodedata" "UCD" (final := true)
 
 def initUnicodedata : BaseIO Unit := do
-  regStatic ucdT "__new__" fun _ _ => typeError "cannot create 'unicodedata.UCD' instances"
+  regNoNew [ucdT]
   let old (t : String) : Thunk Uni.Ranges := Uni.table t
   let oCat := old "category32"
   let oBidi := old "bidi32"

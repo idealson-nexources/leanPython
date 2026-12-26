@@ -20,6 +20,9 @@ def newAny (t : Value) (f : BaseIO Value) : BaseIO Unit := do
     if a.isEmpty then typeError s!"{cn}.__new__(): not enough arguments"
     if !(a[0]! matches .cls _) then typeError s!"{cn}.__new__(X): X is not a type object ({← typeName a[0]!})"
     if !(← isSubclassRaw a[0]! t) then typeError s!"{cn}.__new__({← clsName a[0]!}): {← clsName a[0]!} is not a subtype of {cn}"
+    if let .cls s := a[0]! then
+      let m := (← rdCls s).tpNew
+      if !(m matches .unbound) then return ← call m a
     wrapAs a[0]! t (← f)
 
 /-- `__init__` with one optional positional argument. -/

@@ -795,6 +795,7 @@ structure Inc where
 instance : Nonempty Inc := ⟨{ codec := Classical.choice inferInstance, s := 0, errors := "" }⟩
 
 initialize codecT : Value ← mkCls "_multibytecodec" "MultibyteCodec"
+initialize regNoNew [codecT]
 initialize encT : Value ← mkCls "_multibytecodec" "MultibyteIncrementalEncoder"
 initialize decT : Value ← mkCls "_multibytecodec" "MultibyteIncrementalDecoder"
 initialize readT : Value ← mkCls "_multibytecodec" "MultibyteStreamReader"

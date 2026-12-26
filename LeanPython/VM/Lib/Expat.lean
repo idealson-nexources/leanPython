@@ -1703,7 +1703,7 @@ initialize
     (← me v).modify ({ · with deferral := b })
     return .none
   regS parserT "GetReparseDeferralEnabled" "" fun v _ => return .bool (← (← me v).get).deferral
-  regStatic parserT "__new__" fun _ _ => typeError "cannot create 'pyexpat.xmlparser' instances"
+  regNoNew [parserT]
   let sub (n : String) (l : List (String × Value)) : BaseIO Value := do
     return .module (← mkU (Dict.ofStrs ([("__name__", .str n), ("__doc__", .str (if n.endsWith "errors" then "Constants used to describe error conditions." else "Constants used to interpret content model information.")),
       ("__package__", .none), ("__loader__", .none), ("__spec__", .none)] ++ l)))

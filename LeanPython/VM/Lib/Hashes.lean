@@ -66,7 +66,7 @@ def common (t : Value) (name : St → String) : BaseIO Unit := do
   regGet t "block_size" fun v => return .int (size (← sig v)).2
 
 def hidden (t : Value) (what : String) : BaseIO Unit := do
-  regStatic t "__new__" fun _ _ => typeError s!"cannot create '{what}' instances"
+  regNoNew [t]
 
 initialize do
   for (m, l) in [("_md5", [("md5", "md5", "MD5Type")]), ("_sha1", [("sha1", "sha1", "SHA1Type")]),

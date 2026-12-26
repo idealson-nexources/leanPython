@@ -222,6 +222,9 @@ partial def ready (t : USize) : M Unit := do
       final := fl &&& fBase == 0, abstract := fl &&& (0x100000 : USize) != 0
       -- every instance is made by `tp_alloc`: see `newObj`
       hasDel := true, hasDict := false, hasWeak := false }
+    if let .cls r := bases[0]?.getD .none then
+      let bd ← rdCls r
+      cd := { cd with tpNew := bd.tpNew, ends := bd.ends }
     let mut mros := []
     for b in bases do
       let .cls br := b | typeError "bases must be types"
@@ -259,6 +262,7 @@ partial def ready (t : USize) : M Unit := do
     if (← get ty.tp_new) == 0 && b == objT && !heap then addFlags t fNoNew
     if (← flagsOf t) &&& fNoNew != 0 then put ty.tp_new 0
     else if (← get ty.tp_new) != 0 then
+      modCls r ({ · with tpNew := .unbound })
       if ((← rdDict ns).getStr? "__new__").isNone then modDict ns (·.setStr "__new__" (← newWrapper c t))
     else put ty.tp_new (← peek (b + ty.tp_new))
     -- the dictionary

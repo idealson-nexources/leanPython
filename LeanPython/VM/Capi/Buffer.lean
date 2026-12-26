@@ -440,7 +440,7 @@ def viewOfC (v : USize) (obj : Value) : M MView := do
   return { owner := obj, store := .mem (rawMem (g.at_ + Ffi.usz low) (high - low).toNat), token := some (← mkU own), off := -low
            format := g.fmt, item := g.item, shape := g.dims, strides := g.steps, ro := g.ro }
 initialize
-  regS viewT "__del__" "" fun v _ => do
+  regEnd viewT fun v => do
     let c ← payload USize v
     let p ← c.get
     c.set 0

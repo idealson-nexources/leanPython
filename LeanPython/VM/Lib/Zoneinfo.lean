@@ -301,6 +301,7 @@ def zone (v : Value) : M (Cell Zone) := payload Zone v
 
 def initMod : M (List (String × Value)) := do
   let t ← mkCls "zoneinfo" "ZoneInfo" tzT (weak := true)
+  giveOwn t "__getattribute__"
   let findFile ← getattr (← importModule "zoneinfo._tzpath") "find_tzfile"
   let ioOpen ← getattr (← importModule "io") "open"
   let common ← importModule "zoneinfo._common"

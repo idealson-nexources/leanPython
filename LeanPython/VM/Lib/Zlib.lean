@@ -99,7 +99,7 @@ initialize do
   let dT ← mkCls "zlib" "Decompress" (final := true)
   let zT ← mkCls "zlib" "_ZlibDecompressor" (final := true)
   for (t, n) in [(cT, "Compress"), (dT, "Decompress")] do
-    regStatic t "__new__" fun _ _ => typeError s!"cannot create 'zlib.{n}' instances"
+    regNoNew [t]
   let cs (v : Value) : M (Cell CS) := payload CS v
   let ds (v : Value) : M (Cell DS) := payload DS v
   let take (c : Cell CS) (f : Def → Def) : BaseIO Value := do

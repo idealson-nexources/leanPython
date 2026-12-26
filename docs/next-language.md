@@ -146,19 +146,19 @@ here:    enable_load_extension: True
 
 CPython has it only when built with `--enable-loadable-sqlite-extensions`, as distributions do: keep it.
 
-### 3.2 Members that a class has here and not in CPython
+### 3.2 Members that a class has here and not in CPython, or the contrary
 
 ```python
-import ssl, types, ctypes
-print("__del__" in vars(_ssl._SSLContext), "__sizeof__" in vars(tuple), "__reduce__" in vars(types.ClassMethodDescriptorType), "__new__" in vars(type(__import__("_socket").CAPI)))
+import _thread, functools
+print("__dict__" in vars(_thread._local), "__vectorcalloffset__" in vars(functools.partial))
 ```
 
 ```text
-CPython: False False False False
-here:    True True True True
+CPython: False True
+here:    True False
 ```
 
-A class that nobody may call (`_thread.lock`, `_csv.reader`, `_ssl.SSLSession`…) has a `__new__` of its own here, which refuses: `inspect.signature(cls)` raises `ValueError` where CPython answers `()`. A dozen classes with a finalizer have `__del__`; about seven have a `__reduce__` that refuses. The text and the signature of what a class has here by itself are those of the base in CPython (`docIn`, `Objects.lean`). Seen by programs that read `vars(cls)` (`inspect.classify_class_attrs`, `pydoc`). What CPython has and the class does not need here is given to it in `Lib/Vars.lean` (methods filled by a slot, kinds of descriptors, no `__module__` for static types; `tests/conformance/class_dicts.py`).
+What is left of a comparison of `vars` of the 996 classes that both have: `_thread._local.__dict__`; `__vectorcalloffset__` of `functools.partial`, `operator.attrgetter` and `operator.itemgetter`, which reads a pointer of C in the instance and has no meaning here; `__release_buffer__` of `_buffer_wrapper`, which no program gets; the two methods of 3.1. How the rest is done: `Lib/Vars.lean` for what the slots of C put in a dict, or not (`tests/conformance/class_dicts.py`, `class_slots.py`); `regNoNew`, `regMaker` and `regEnd` (`Obj.lean`) for `tp_new` and `tp_dealloc`, which are no `__new__` and no `__del__` (`builtin_new.py`).
 
 ### 3.7 `gc.get_referents`: what is not known here
 

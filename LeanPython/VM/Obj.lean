@@ -149,7 +149,7 @@ def mkType0 (name : String) (bases : Array Value) (module : String := "builtins"
       let bd ← rdCls br
       -- linearisation of the few multiple-inheritance cases, whose tails are shared
       mro := (mro.filter fun c => !bd.mro.any fun d => match c, d with | .cls x, .cls y => x.addr == y.addr | _, _ => false) ++ bd.mro
-      inherit := { inherit with hasDict := inherit.hasDict || bd.hasDict, hasWeak := inherit.hasWeak || bd.hasWeak, hasDel := inherit.hasDel || bd.hasDel }
+      inherit := { inherit with hasDict := inherit.hasDict || bd.hasDict, hasWeak := inherit.hasWeak || bd.hasWeak, hasDel := inherit.hasDel || bd.hasDel, tpNew := bd.tpNew, ends := bd.ends }
       inherit := { inherit with hasSetattr := inherit.hasSetattr || bd.hasSetattr, hasGetattribute := inherit.hasGetattribute || bd.hasGetattribute }
   let r ← mkU inherit
   modCls r fun c => { c with mro := #[.cls r] ++ mro, layout := .cls r }
@@ -230,7 +230,7 @@ initialize iterTypes : Std.HashMap String Value ← do
   for n in ["accumulate", "batched", "chain", "combinations", "combinations_with_replacement", "compress", "count", "cycle", "dropwhile", "filterfalse",
       "groupby", "_grouper", "islice", "pairwise", "permutations", "product", "repeat", "starmap", "takewhile", "_tee", "zip_longest"] do
     m := m.insert n (← newT n "itertools")
-  for (n, md) in [("_deque_iterator", "collections"), ("_deque_reverse_iterator", "collections"), ("unpack_iterator", "_struct"), ("arrayiterator", "array"),
+  for (n, md) in [("_deque_iterator", "collections"), ("_deque_reverse_iterator", "collections"), ("arrayiterator", "array"),
       ("callable_iterator_", "builtins"), ("odict_iterator", "builtins"), ("_element_iterator", "_elementtree")] do m := m.insert n (← newT n md)
   return m
 def iterT (k : String) : Value := iterTypes[k]?.getD objectT
@@ -396,8 +396,8 @@ def tpName (c : Value) : BaseIO String := do
   match c with
   | .cls r =>
     let d ← rdCls r
-    -- `ast.AST` has a full name, its subclasses do not
-    return if (d.builtin || d.native) && (!d.openT || d.name == "AST") && d.module != "builtins" then d.module ++ "." ++ d.name else d.name
+    -- `ast.AST` and `typing.Generic` have a full name, their subclasses do not
+    return if (d.builtin || d.native) && (!d.openT || d.name == "AST" || d.name == "Generic") && d.module != "builtins" then d.module ++ "." ++ d.name else d.name
   | _ => return "?"
 def typeName (v : @& Value) : BaseIO String := do tpName (← typeOfM v)
 /-- Name of the class without its module, as in most reprs. -/
@@ -592,19 +592,39 @@ def regO (c : Value) (name : String) (n : Nat) (f : Array Value → M Value) : B
 /-- Computed attribute of a built-in class. -/
 def regGet (c : Value) (name : String) (get : Value → M Value) (set : Option (Value → Value → M Unit) := none) (member : Bool := false) : BaseIO Unit := do
   regV c name (.desc member (← mkU ({ name, owner := c, get, set } : DescData)))
+/-- Change a built-in class and those below. -/
+partial def changeAll (r : U) (f : ClassData → ClassData) : BaseIO Unit := do
+  modCls r f
+  for (a, k) in (← rdCls r).subs do if k == 0 then changeAll (← revive a) f
 /-- `__new__` that looks at its arguments itself. -/
 def regNewRaw (c : Value) (f : Fn) : BaseIO Unit := do
+  if let .cls r := c then changeAll r fun d => { d with tpNew := .unbound }
   -- it is found as a plain function
   regV c "__new__" (.bi "__new__" 0 (← mkU ({ fn := f, owner := c } : NFn)))
+/-- `tp_new_wrapper` of `c`, asked for an instance of `s`, whose `tp_new` is another one. -/
+def notSafe {α : Type} (c s : Value) : M α := do typeError s!"{← tpName c}.__new__({← tpName s}) is not safe, use {← tpName s}.__new__()"
 /-- Register a static method, or `__new__`, whose first argument is then a subclass of `c` (`tp_new_wrapper`). -/
 def regStatic (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
   if name != "__new__" then return ← regV c name (← mkObj staticT (.staticm (← mkU (Value.bi name 0 (← mkU ({ fn := f, owner := c } : NFn))))))
   regNewRaw c fun a kw => do
     if let some s := a[0]? then
-      if ← isSubclassRaw s c then return ← f a kw
+      if ← isSubclassRaw s c then
+        if let .cls r := s then if (← rdCls r).noNew then notSafe c s
+        return ← f a kw
       if !(s matches .cls _) then typeError s!"{← tpName c}.__new__(X): X is not a type object ({← typeName s})"
       typeError s!"{← tpName c}.__new__({← tpName s}): {← tpName s} is not a subtype of {← tpName c}"
     typeError s!"{← tpName c}.__new__(): not enough arguments"
+/-- What makes the instances of `c`, in CPython only a part of `tp_new` or `tp_alloc`: `__new__` is that of the base, which comes here for them. -/
+def regMaker (c : Value) (f : Value → Array Value → Kw → M Value) : BaseIO Unit := do
+  let v := Value.bi "__new__" 0 (← mkU ({ fn := fun a kw => f a[0]! (a.extract 1 a.size) kw, owner := c } : NFn))
+  if let .cls r := c then changeAll r fun d => { d with tpNew := v }
+/-- Nobody makes instances of these classes but the interpreter. -/
+def regNoNew (cs : List Value) : BaseIO Unit := do
+  for c in cs do if let .cls r := c then modCls r ({ · with noNew := true })
+/-- What frees the resource of an instance of `c`, as `tp_dealloc` does: a program does not see it, and it runs after its `__del__`. -/
+def regEnd (c : Value) (f : Value → M Value) : BaseIO Unit := do
+  let v := Value.bi "__del__" 0 (← mkU ({ fn := fun a _ => f a[0]!, owner := c } : NFn))
+  if let .cls r := c then changeAll r fun d => { d with hasDel := true, ends := #[v] ++ d.ends }
 /-- Register a class method that counts its arguments itself. -/
 def regClassRaw (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
   regV c name (.bi name 3 (← mkU ({ fn := f, owner := c } : NFn)))
@@ -1970,21 +1990,40 @@ private def withFrames {α : Type} (act : BaseIO α) : BaseIO α := do
 /-- How many references there are to an instance that has an owner, by itself, by its content or by its guard: only to be compared. -/
 @[extern c inline "({ lean_object* v_ = #1; lean_object* p_ = lean_ctor_get(v_, 2); (size_t)(v_->m_rc + p_->m_rc + lean_ctor_get(p_, 0)->m_rc); })"]
 private opaque ownedRefs (v : @& Value) : BaseIO USize
-/-- Run finalizers on the instance `v`. If one brings it back, `after` waits for its next end: CPython finalizes again what its collector does not
+/-- Run finalizers on the instance `v`. If one brings it back, this is false, and `after` waits for its next end: CPython finalizes again what its collector does not
 know, and calls `tp_del` each time. -/
-@[noinline] def finalizeAgain (v after : Value) (run : Value → BaseIO Unit) : BaseIO Unit := do
-  let .obj c d p := v | return
+@[noinline] def finalizeAgain (v after : Value) (run : Value → BaseIO Unit) : BaseIO Bool := do
+  let .obj c d p := v | return true
   let g ← mkOwner (← mkU after)
   let v := Value.obj c d (.owned g p)
   let was ← ownedRefs v
   run v
-  if (← ownedRefs v) == was then disarm g
+  if (← ownedRefs v) == was then disarm g; return true
+  return false
+
+/-- Is that all that is left to do for an object, what `tp_dealloc` does (`ClassData.ends`)? Its `__del__` ran already, or it has none. -/
+def onlyEnds (u : U) : BaseIO Bool := do match ← (u.ref Value).get with | .tuple #[_, _] => return true | _ => return false
+/-- An object of a cycle that is about to be finalized: `tp_dealloc` waits until it is known which ones the finalizers brought back. All its references have the guard
+`g`, that of `self` in `__del__` too. -/
+def endsLater (g : Guard) (u : U) : BaseIO U := do
+  let v : Value ← (u.ref Value).get
+  let .obj c@(.cls r) d p := v | return u
+  if (← rdCls r).ends.isEmpty || (← isLegacy v) then return u
+  arm g (← mkU (Value.tuple #[v, .none]))
+  mkU (Value.obj c d (.owned g p))
 
 /-- Give back the references to objects of C that wait: the end of one may be that of others. -/
 @[noinline] def freeRefs : BaseIO Unit := do
   repeat
     if (← deadRefs.get) == 0 then break
     (← releaseRefs.get)
+
+/-- What `tp_dealloc` does for `v`: `ClassData.ends`. -/
+def free (v : Value) (ends : Array Value) : BaseIO Unit := do
+  for f in ends do
+    match ← (call f #[v]).toBaseIO with
+    | .ok _ => pure ()
+    | .error e => (← unraisableHook.get) e "Exception ignored in: " f
 
 mutual
 /-- Deliver the consequences of objects released since the last call. -/
@@ -2031,7 +2070,7 @@ partial def runPending : BaseIO Unit := do
     if let .obj _ d _ := v then if let some g := (← rdDict d).guard then
       intact.modify (·.insert g.key)
       tell (← loosen g.key #[])
-    finalizeAgain v (.tuple #[v]) (← legacyEnd.get)
+    discard <| finalizeAgain v (.tuple #[v]) (← legacyEnd.get)
   let mut cbs := #[]
   for k in keys do cbs ← loosen k cbs
   -- an object that is gone may have held those that are to be finalized, not the contrary: its callbacks come first
@@ -2047,18 +2086,23 @@ partial def runPending : BaseIO Unit := do
     if !ls.isEmpty then objs := (← objs.filterM fun o => return !(← late o)) ++ ls
   for o in objs do
     match ← (o.ref.ref Value).get with
-    | v@(.obj c d _) => do
+    | v@(.obj c d p) => do
       if let some g := (← rdDict d).guard then
         for w in (← weakTab.get)[g.key]?.getD #[] do (w.ref WeakData).modify ({ · with own := 0 })
       let legacy ← isLegacy v
+      let ends ← match c with | .cls r => (·.ends) <$> rdCls r | _ => pure #[]
       if let some f := ← lookupMro c "__del__" then
         let run (v : Value) : BaseIO Unit := protect (do discard <| call (← bind f v c) #[]) "Exception ignored in: " f
-        if legacy then run v
-        else if ← unmarked c then finalizeAgain v v run
-        else run v
+        if legacy || p matches .owned .. then run v
+        else if ← unmarked c then discard <| finalizeAgain v v run
+        else if ends.isEmpty then run v
+        else if ← finalizeAgain v (.tuple #[v, .none]) run then free v ends
+      else if !(p matches .owned ..) then free v ends
       if legacy then legacyDel v
     -- brought back by its `tp_del`: `__del__` ran already
     | .tuple #[v] => legacyDel v
+    -- brought back by its `__del__`: what `tp_dealloc` does is left
+    | .tuple #[v@(.obj (.cls r) ..), _] => free v (← rdCls r).ends
     | v => protect ((← closeHook.get) v) "Exception ignored in: " v
   curPos.set savedPos
   tbDone.set savedDone
@@ -2172,13 +2216,15 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     | _ => return 0
   -- a program that makes more than CPython's threshold is collected there on the way
   let f ← f.inOrder file (if ← gcEnabled.get then made < 700 else true)
-  let owned ← f.owned
+  let owned ← f.owned onlyEnds endsLater
+  -- owners that are armed still: `tp_dealloc` is left for these
+  let later ← f.owners.anyM fun o => return !(← Gc.disarmed o)
   let natives := f.natives
   let eachC (ps : Array USize) (act : Gc.CWorld → USize → BaseIO Unit) : BaseIO Unit := do
     if let some w ← Gc.cWorld.get then for p in ps do act w p
   eachC natives (·.hold)
   -- finalizers run while the objects are intact, and may bring some back
-  let f ← if owned.isEmpty && natives.isEmpty then pure (some f) else do
+  let f ← if owned.isEmpty && natives.isEmpty && !later then pure (some f) else do
     -- the weak references go first, those of objects that come back included
     let keys ← if f.weak.isEmpty then pure #[] else do
       -- something else may stand by now where an object that ended was
@@ -2196,7 +2242,12 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     runPending
     eachC natives (·.finalize)
     -- what only the finalizers made unreachable has not been finalized: it is left to the next collection
-    withFrames (Gc.search own false weakTab (keep := true) (held := natives))
+    let again ← if !later then pure none else do
+      let some f ← withFrames (Gc.search own false weakTab (held := natives)) | pure none
+      if ← (← f.owns).allM onlyEnds then pure (some f) else f.release; pure none
+    match again with
+    | some f => pure (some f)
+    | none => withFrames (Gc.search own false weakTab (keep := true) (held := natives))
   let mut n := n
   if let some f := f then
     let gone ← stale f
@@ -2211,7 +2262,13 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     let (k, kept) ← if exact then counted f else pure (n, false)
     if exact then n := k + f.natives.size
     if !kept then
-      f.clear do eachC f.natives (·.clear)
+      let last ← if later then f.owned else pure #[]
+      f.clear do
+        for o in last do
+          match ← (o.ref.ref Value).get with
+          | .tuple #[v@(.obj (.cls r) ..), _] => free v (← rdCls r).ends
+          | _ => pure ()
+        eachC f.natives (·.clear)
     eachC f.mirrors (·.unlink)
     eachC f.mirrors (·.release)
     eachC natives (·.release)
@@ -2434,6 +2491,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     else typeError "multiple bases have instance lay-out conflict"
   let .cls bestR := best | typeError "bases must be types"
   let bd ← rdCls bestR
+  cd := { cd with tpNew := bd.tpNew, ends := bd.ends }
   let (baseDict, baseWeak) := (bd.hasDict, bd.hasWeak || isVar layout)
   -- `__dict__` and `__weakref__` among the slots; the other bases give them too
   let mut (ownDict, ownWeak) := (false, false)

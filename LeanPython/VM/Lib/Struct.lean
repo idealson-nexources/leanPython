@@ -235,7 +235,7 @@ def initStruct : BaseIO Unit := do
     let f ← self v
     let codes := f.items.filter fun i => i.c != 'x' && (i.n > 0 || i.c == 's' || i.c == 'p')
     return .int (56 + 32 * (codes.size + 1) : Nat)
-  regStatic unpackIterT "__new__" fun _ _ => typeError "cannot create '_struct.unpack_iterator' instances"
+  regNoNew [unpackIterT]
   regS unpackIterT "__iter__" "" fun v _ => return v
   regS unpackIterT "__next__" "" fun v _ => do
     let c ← payload SIter v
@@ -618,8 +618,8 @@ def initArray : BaseIO Unit := do
       x.fixed
       (x.data.ref ByteArray).set b
     return v
-  regStatic (iterT "_element_iterator") "__new__" fun _ _ => typeError "cannot create '_elementtree._element_iterator' instances"
-  regStatic (iterT "arrayiterator") "__new__" fun _ _ => typeError "cannot create 'array.arrayiterator' instances"
+  regNoNew [← pure (iterT "_element_iterator")]
+  regNoNew [← pure (iterT "arrayiterator")]
   regS arrayT "__iter__" "" fun v _ => mkIter "arrayiterator" (.getitem v 0)
   for (n, op) in cmpOps do
     regS arrayT n "other, /" fun v a => do

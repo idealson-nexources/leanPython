@@ -4080,10 +4080,18 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
   if isCls c typeT && args.size != 3 then
     if args.size == 1 && kw.isEmpty then return ← typeOfM args[0]!
     typeError "type() takes 1 or 3 arguments"
-  let some nw ← lookupMro c "__new__" | typeError s!"cannot create '{← qualName c}' instances"
-  let plain ← isObjectFn nw "__new__"
-  if plain then if let .cls r := c then if (← rdCls r).hasDel then
-    if ((← (← nativeAttr.get) "no tp_new" c)).isSome then typeError s!"cannot create '{(← rdCls r).fullName}' instances"
+  let some found ← lookupMro c "__new__" | typeError s!"cannot create '{← qualName c}' instances"
+  let mut nw := found
+  let mut plain ← isObjectFn nw "__new__"
+  if let .cls r := c then
+    let cd ← rdCls r
+    if cd.noNew then typeError s!"cannot create '{← tpName c}' instances"
+    if plain && cd.hasDel then
+      if ((← (← nativeAttr.get) "no tp_new" c)).isSome then typeError s!"cannot create '{cd.fullName}' instances"
+    -- the class makes its instances in its own way, under the `__new__` of `object` or `dict`
+    if !(cd.tpNew matches .unbound) then if nw matches .bi "__new__" 0 _ then
+      nw := cd.tpNew
+      plain := false
   -- another `__new__` may change the class: `__init__` is looked up after it
   let ini ← if plain || nw matches .bi _ 0 _ then lookupMro c "__init__" else pure none
   if kw.isEmpty && !plain then
@@ -4106,16 +4114,15 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
   let mut made := nw
   if !plain then if let .cls cr := c then
     let cd ← rdCls cr
-    if cd.noNew then typeError s!"cannot create '{← tpName c}' instances"
-    if cd.mixed then if let some f ← newOf c then made := f
-  let nw ← match made with
+    if cd.mixed && !(cd.tpNew matches .unbound) then pure () else if cd.mixed then if let some f ← newOf c then made := f
+  let make ← match made with
     | .bi _ 0 _ => pure made
     | .obj .. | .desc .. => bindC nw
     | f => pure f
   -- a type of C whose `__new__` has done everything; not those that may give an object of a subclass, whose `__init__` then runs
   if !plain && !isCls c strT && !isCls c bytesT then if let some i := ini then if let .cls r := c then if (← rdCls r).builtin then
-    if ← isObjectFn i "__init__" then return ← callKw nw (consArr c args) kw
-  let o ← callKw nw (consArr c args) kw
+    if ← isObjectFn i "__init__" then return ← callKw make (consArr c args) kw
+  let o ← callKw make (consArr c args) kw
   let t ← typeOfM o
   if !(← isSubclassRaw t c) then return o
   match ← lookupMro t "__init__" with

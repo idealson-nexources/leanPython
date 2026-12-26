@@ -522,7 +522,7 @@ def initThread : BaseIO Unit := do
     return out
   -- plain locks
   let t := lockT
-  regStatic t "__new__" fun _ _ => typeError "cannot create '_thread.lock' instances"
+  regNoNew [t]
   let acq (v : Value) (a : Array Value) : M Value := do
     let ns ← acquireArgs a
     let c ← payload Bool v
@@ -603,7 +603,7 @@ def initThread : BaseIO Unit := do
     let w ← ownWeak v
     locObjs.modify (·.insert id w)
     return v
-  regS t "__del__" "" fun v _ => do
+  regEnd t fun v => do
     locDrop (← (← payload Loc v).get).id
     return .none
   let base (n : String) : M Value := do return (← lookupMro objectT n).getD .none

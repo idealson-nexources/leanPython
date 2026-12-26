@@ -208,11 +208,11 @@ where
   whole (s : Value) (r : Run) : Value := if s matches .str _ | .bytes _ then s else r.slice 0 r.endpos
 
 def initSre : BaseIO Unit := do
-  regStatic templateT "__new__" fun _ _ => typeError "cannot create '_sre.SRE_Template' instances"
+  regNoNew [templateT]
   let t := patternT
-  regStatic t "__new__" fun _ _ => typeError "cannot create 're.Pattern' instances"
-  regStatic scannerT "__new__" fun _ _ => typeError "cannot create '_sre.SRE_Scanner' instances"
-  regStatic matchT "__new__" fun _ _ => typeError "cannot create 're.Match' instances"
+  regNoNew [t]
+  regNoNew [scannerT]
+  regNoNew [matchT]
   let one (n : String) (f : Run → Sre.Hit) : BaseIO Unit := regS t n "string, pos=, endpos=" fun v a => do
     let r ← startRun v a[0]! (← match a[1]! with | .unbound => pure 0 | x => ssize x) (← match a[2]! with | .unbound => pure 0x7FFFFFFFFFFFFFFF | x => ssize x)
     match f r with

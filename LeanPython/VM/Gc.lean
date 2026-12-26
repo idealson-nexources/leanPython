@@ -51,6 +51,7 @@ They write where nothing is anchored:
   the slots from the first on, writing 0 in their place, and frees the three; or stops after a slot whose end has consequences (`attention`), and gives
   the frame back.
 - `guardMethodPrim` (`Obj.lean`): takes a guard, written into the empty third field of a bound method, which may be shared. A guard leads to no cell.
+- `armPrim` (`Value.lean`): gives a disarmed guard a new block to own, that nothing else refers to; no cell is anchored through a guard.
 - `disarmPrim` (`Value.lean`): writes 0 into a guard, and releases what the guard owned without a word to `deadObjs`.
 - `wr` and `wr32` here: `Found.clear` empties the cells of the garbage; the search puts two bits into headers and takes references off counts, takes two
   fields out of each weak reference (`weakTable`), and gives back what it changed before anything else runs;
@@ -1533,16 +1534,25 @@ made that would have made CPython collect since the last search. -/
   if sorted.size != items.size then return f
   return { f with owners := sorted.map (at_[·.node]!), graph := {}, places := #[] }
 
-/-- Contents of the garbage owners; the owners are disarmed. -/
-@[noinline] def Found.owned (f : Found) : BaseIO (Array (Cell Unit)) := do
+/-- Has the owner at this address nothing to own? -/
+def disarmed (o : USize) : BaseIO Bool := return (← rd (o + 16)) &&& ~~~placeBits == 0
+/-- What the garbage owners own. -/
+@[noinline] def Found.owns (f : Found) : BaseIO (Array U) := do
+  f.owners.mapM fun o => do cellAt ((← rd (o + 16)) &&& ~~~placeBits)
+
+/-- Contents of the garbage owners, but of those where `skip` says so; the owners are disarmed, and `after` gets each with its content. What it answers is taken in place
+of this one. -/
+@[noinline] def Found.owned (f : Found) (skip : U → BaseIO Bool := fun _ => pure false) (after : Guard → U → BaseIO U := fun _ u => pure u) :
+    BaseIO (Array (Cell Unit)) := do
   let mut out := #[]
   for o in f.owners do
+    if ← skip (← cellAt ((← rd (o + 16)) &&& ~~~placeBits)) then continue
     -- the reference held by the owner is handed over
     let u := (← rd (o + 16)) &&& ~~~placeBits
     wr (o + 16) 0
     let c ← cellAt u
     decPrim u
-    out := out.push ⟨c, ⟨()⟩⟩
+    out := out.push ⟨← after (← reviveGuard o) c, ⟨()⟩⟩
   return out
 
 /-- Empty the garbage cells, which frees them; `before` runs while they are held and still full. What reads a cell later must find something of its kind
