@@ -25,3 +25,8 @@ for first in "faulthandler.enable()", "pass":
     with tempfile.NamedTemporaryFile("r") as f:
         print(run(f"import faulthandler, signal; {first}; faulthandler.enable(open({f.name!r}, 'w')); signal.raise_signal(signal.SIGABRT)"))
         print(f.read().splitlines()[0])
+
+# what `signal` says of them, before and after
+code = "import signal; print([signal.getsignal(getattr(signal, n)) for n in ('SIGSEGV', 'SIGBUS', 'SIGFPE', 'SIGILL', 'SIGABRT', 'SIGTERM')]); import faulthandler; faulthandler.enable(); print(signal.getsignal(11), signal.signal(11, signal.SIG_DFL), signal.getsignal(11))"
+print(run(code)[1])
+print(run(code, "-X", "faulthandler")[1])

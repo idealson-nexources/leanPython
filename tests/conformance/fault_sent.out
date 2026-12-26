@@ -34,3 +34,9 @@ SIGILL
 Fatal Python error: Aborted
 ('SIGABRT', '', [])
 Fatal Python error: Aborted
+[<Handlers.SIG_DFL: 0>, <Handlers.SIG_DFL: 0>, <Handlers.SIG_DFL: 0>, <Handlers.SIG_DFL: 0>, <Handlers.SIG_DFL: 0>, <Handlers.SIG_DFL: 0>]
+0 0 0
+
+[None, None, None, None, None, <Handlers.SIG_DFL: 0>]
+None None 0
+

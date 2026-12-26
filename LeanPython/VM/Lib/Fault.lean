@@ -185,7 +185,7 @@ false within another report; 3: the end of it, by the signal itself; 4: another 
     if (op_ == 2) { char b_[80]; const char* p_[3] = {\"Fatal Python error: \", s_ == LP_BUS ? \"Bus error\" : s_ == 4 ? \"Illegal instruction\" : s_ == 8 ? \"Floating-point exception\" : s_ == 6 ? \"Aborted\" : \"Segmentation fault\", \"\\n\\n\"}; \
       int k_ = 0; for (int i_ = 0; i_ < 3; i_++) for (const char* q_ = p_[i_]; *q_; q_++) b_[k_++] = *q_; long w_ = write(fd_, b_, k_); (void)w_; r_ = !__atomic_exchange_n(&busy_, 1, __ATOMIC_SEQ_CST); } } r_; })"]
 private opaque actPrim (op : UInt8) (s fd : UInt32) : BaseIO Bool
--- the handler of SIGSEGV that is in place (`segvPrim`) ends the process when it returns: the second `raise` is for one that a program has put there
+-- the handler of SIGSEGV that is in place (`segvPrim`, Lib/Time.lean) ends the process when it returns: the second `raise` is for one that a program has put there
 @[noinline] def act (op : UInt8) (s : UInt32) (fd : UInt32 := 0) : BaseIO Bool := actPrim op s fd
 def fatal : List Nat := [plat 7 10, 4, 8, 6, 11]
 /-- The alternate stack. -/
@@ -224,22 +224,6 @@ def enable (o : On) : M Unit := do
     if (← ci "sigaltstack" #[.b (leBytes (toI p) 8 ++ plat (leBytes 0 8 ++ leBytes 0x100000 8) (leBytes 0x100000 8 ++ leBytes 0 8)), .b old]) == 0 then altStack.set (some (p, old))
     else discard <| c "free" #[.p p]
   for n in fatal do if !(← act 0 n.toUInt32 o.fd) then osErr
-
-/-- SIGSEGV and SIGBUS. The handler of Lean's runtime tells an exhausted stack from the rest; for the rest it puts back the default action and returns, for the
-instruction at fault to fail again. A signal that was sent (`kill`, `raise`) has no such instruction, and the program went on. 0: put this handler before
-that one; 1: what it does: the former one, then the signal again, delivered when the handler returns. On macOS `si_code` does not say what was sent. -/
-@[extern c inline "({\n%:ifdef __APPLE__\n%:define LP_BUS2 10\n%:define LP_ACT2 0x41\n%:define LP_SENT(c_) 1\nstruct act2_ { void* f_; unsigned mask_; int flags_; };\n%:else\n%:define LP_BUS2 7\n%:define LP_ACT2 0x08000004\n%:define LP_SENT(c_) ((c_) <= 0)\nstruct act2_ { void* f_; char mask_[128]; int flags_; void* r_; };\n%:endif\n \
-  static struct act2_ was2_[2]; extern int sigaction(int, const void*, void*); extern int raise(int); extern uint32_t lp_segv_signal(uint32_t, size_t, size_t); uint8_t r2_ = 0; int s2_ = (int)#2; struct act2_* w2_ = &was2_[s2_ == LP_BUS2]; \
-  if (#1 == 0) { if (sigaction(s2_, 0, w2_) == 0 && (size_t)w2_->f_ > 1) { struct act2_ a_ = {(void*)lp_segv_signal}; a_.flags_ = LP_ACT2; r2_ = sigaction(s2_, &a_, 0) == 0; } } \
-  else { ((void (*)(int, void*, void*))w2_->f_)(s2_, (void*)#3, (void*)#4); if (LP_SENT(((int*)#3)[2])) raise(s2_); } r2_; })"]
-private opaque segvPrim (op : UInt8) (s : UInt32) (info ctx : USize) : BaseIO Bool
-@[noinline] def segv (op : UInt8) (s : UInt32) (info ctx : USize) : BaseIO Bool := segvPrim op s info ctx
-@[export lp_segv_signal] private def onSegv (s : UInt32) (info ctx : USize) : BaseIO UInt32 := do
-  discard <| segv 1 s info ctx
-  return 0
-initialize do
-  discard <| segv 0 11 0 0
-  discard <| segv 0 (plat 7 10) 0 0
 
 /-- `Py_FatalError`: `known` when a thread of Python is at fault. -/
 def fatalError (known : Bool) (msg : String) : BaseIO Unit := do
