@@ -419,23 +419,34 @@ def listed (o : USize) (n : Nm) : BaseIO USize := obj do
 @[export PyIter_Next] def iterNext (o : USize) : BaseIO USize := do
   let q ← listStep o
   if q != 0 then return q
+  let q ← directNext o
+  if q != noWay then
+    if q == 0 then if ← errSet then
+      -- a `StopIteration` is the end and goes
+      discard <| leaf 0 do
+        let some e ← getErr | return 0
+        if ← isExc e "StopIteration" then return 0 else throw e
+    return q
   api 0 do
     match ← next? (← fromC o) with
     | some x => toC x
     | none => return 0
 /-- 1 with what is yielded, 0 with the value returned, -1 for an exception. -/
-@[export PyIter_Send] def iterSend (o arg res : USize) : BaseIO USize := api (0 - 1) do
-  poke res 0
-  let v ← fromC o
-  let a ← fromC arg
-  try
-    let r ← if a matches .none then (do if ← has v "__next__" then callMeth v "__next__" #[] else callMeth v "send" #[a]) else callMeth v "send" #[a]
-    poke res (← toC r)
-    return 1
-  catch e =>
-    if !(← isExc e "StopIteration") then throw e
-    poke res (← toC (← getattr e "value"))
-    return 0
+@[export PyIter_Send] def iterSend (o arg res : USize) : BaseIO USize := do
+  let r ← directSend o arg res
+  if r != notHere then return r
+  api (0 - 1) do
+    poke res 0
+    let v ← fromC o
+    let a ← fromC arg
+    try
+      let r ← if a matches .none then (do if ← has v "__next__" then callMeth v "__next__" #[] else callMeth v "send" #[a]) else callMeth v "send" #[a]
+      poke res (← toC r)
+      return 1
+    catch e =>
+      if !(← isExc e "StopIteration") then throw e
+      poke res (← toC (← excField e "value"))
+      return 0
 
 -- ============================================================
 -- Calls

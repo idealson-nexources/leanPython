@@ -389,5 +389,42 @@ def directHas (o x : USize) : BaseIO USize := do
   if f == 0 || (← stubP f) then return notHere
   -- an `int`: the upper half of the register says nothing
   return (← callRaw f o x) &&& 0xffffffff
+/-- `tp_iternext` of an iterator of C, called from C: 0 at the end or for an exception, as that function leaves it; `noWay` when it is for the
+interpreter to say. -/
+def directNext (o : USize) : BaseIO USize := do
+  if o == 0 then return noWay
+  let t ← tyOf o
+  if (← flagsOf t) &&& (fMirror ||| fType) != 0 then return noWay
+  let f ← peek (t + ty.tp_iternext)
+  if f == 0 || (← stubP f) then return noWay
+  let (_, _, never) ← iterStubs.get
+  if f == never then return noWay
+  nested (callRaw f o)
+/-- The value of the `StopIteration` that is set, which goes, `None` if nothing is set, 0 for another exception, which stays. -/
+def stopValue : BaseIO USize := do
+  if !(← errSet) then return noneC
+  leaf 0 do
+    let some e ← getErr | return noneC
+    if ← isExc e "StopIteration" then toC (← excField e "value") else throw e
+/-- `PyIter_Send` of an object of C, by `am_send` or, for `None`, `tp_iternext`; `notHere` when it is for the interpreter to say. -/
+def directSend (o arg res : USize) : BaseIO USize := do
+  if o == 0 then return notHere
+  let t ← tyOf o
+  if (← flagsOf t) &&& (fMirror ||| fType) != 0 then return notHere
+  let g ← peek (t + ty.tp_as_async)
+  -- `am_send`, the last of the four
+  let f ← if g == 0 then pure 0 else peek (g + 24)
+  if f != 0 then
+    if ← stubP f then return notHere
+    return (← callRaw f o arg res) &&& 0xffffffff
+  if arg != noneC then return notHere
+  let r ← directNext o
+  if r == noWay then return notHere
+  if r != 0 then
+    poke res r
+    return 1
+  let v ← stopValue
+  poke res v
+  return if v == 0 then 0 - 1 else 0
 
 end LeanPython.VM.Capi
