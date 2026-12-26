@@ -779,8 +779,8 @@ def wrapped (attr c : Value) : BaseIO Value := do
   | .obj ac _ (.classm r) =>
     if !exactly ac classmT then return .unbound
     match ← (r.ref Value).get with
-    | .obj .. | .unbound => return .unbound
-    | f => return .meth c f
+    | .obj .. | .unbound | .bi _ 1 _ | .bi _ 2 _ | .bi _ 3 _ => return .unbound
+    | f => return methodOf c f
   | _ => return .unbound
 
 /-- Bind a class attribute found through instance `v` of class `c`. -/

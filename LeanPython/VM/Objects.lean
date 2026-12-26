@@ -1049,7 +1049,8 @@ def initFuncs : BaseIO Unit := do
       | .obj fc .. => match ← lookupMro fc "__get__" with
         | some g => call g #[f, c, c]
         | none => return .meth c f
-      | _ => return .meth c f
+      | .bi _ 1 _ | .bi _ 2 _ | .bi _ 3 _ => call (← getattr f "__get__") #[c, c]
+      | _ => return methodOf c f
     for n in ["__func__", "__wrapped__"] do regGet t n (fun v => do (← inner v).get) none true
     regGet t "__isabstractmethod__" fun v => return .bool (← isAbstractFn (← (← inner v).get))
     regGet t "__dict__" instDict (some setOwnDict)
