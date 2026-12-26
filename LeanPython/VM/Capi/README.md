@@ -111,6 +111,8 @@ Nothing is done before the first load of a .so (`start`).
 - `Internal.lean` has the private functions that `_testinternalcapi` asks for (`_Py_hashtable_*`, `_Py_normpath`, `_Py_EncodeLocaleEx`, `_PyEval_AddPendingCall`,
   `_PyCompile_*`…); `tests/capi/internal.c`. Of what CPython's test modules use, only `_Py_Get_Getpath_CodeObject` stays absent
   (`getpath` is no frozen code here).
+- Every function that a public header of CPython declares for Linux is there; `tests/capi/rest.c` calls those that few modules use. The `_Py*` that nobody asked for are
+  absent, about 130 in public headers: a module that needs one does not load, and the message names it.
 - `Frozen.lean`: the tables `_PyImport_FrozenBootstrap`, `…Stdlib`, `…Test`, from the list `frozen` of `Lib/Marshal.lean`. `code` is NULL and `size` 0, as CPython allows for
   what is only "deepfrozen": `get_code` makes the code from the text in the binary.
 - A module made by C code stays for ever: its block holds `md_def` and `md_state`.

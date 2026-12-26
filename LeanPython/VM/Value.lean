@@ -622,7 +622,7 @@ initialize hashKey1 : UInt64 ← pure hashKeys.2
     d_ += c_; a_ += e_; c_ = (c_ << 17 | c_ >> 47) ^ d_; e_ = (e_ << 21 | e_ >> 43) ^ a_; d_ = d_ << 32 | d_ >> 32; \
     a_ ^= m_; } \
   a_ ^= c_ ^ d_ ^ e_; a_ == ~(uint64_t)0 ? ~(uint64_t)1 : a_; })"]
-private opaque sip (p n : USize) (k0 k1 : UInt64) : UInt64
+opaque sip (p n : USize) (k0 k1 : UInt64) : UInt64
 @[extern c inline "((size_t)lean_string_cstr(#1))"] private opaque strData (s : @& String) : USize
 @[extern c inline "(lean_string_size(#1) - 1)"] private opaque strBytes (s : @& String) : USize
 @[extern c inline "((uint8_t)(lean_string_size(#1) - 1 == lean_string_len(#1)))"] private opaque strAscii (s : @& String) : Bool

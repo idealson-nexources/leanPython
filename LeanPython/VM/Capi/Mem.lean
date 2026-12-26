@@ -77,10 +77,19 @@ private def dup (d s : USize) : BaseIO USize := do
     cfree p
     dropStack i
   else unmapPrim p n
+@[extern c inline "({ static size_t a_[3]; (size_t)a_; })"] private opaque arenaPrim (u : UInt8) : BaseIO USize
+-- by their addresses: this may be called before the start, when no name can be looked up
+@[extern c inline "({ size_t* o_ = (size_t*)#1; o_[0] = 0; o_[1] = (size_t)PyLean_arena_alloc; o_[2] = (size_t)PyLean_arena_free; lean_box(0); })"]
+private opaque ownArenas (out : USize) : BaseIO Unit
+/-- What `PyObject_SetArenaAllocator` gave, empty before. Nothing is asked of it: objects do not live in arenas here (README). -/
+@[noinline] private def arenaTable : BaseIO USize := arenaPrim 0
+@[export PyObject_SetArenaAllocator] def setArenaAllocator (a : USize) : BaseIO Unit := do memcpy (← arenaTable) a 24
 @[export PyObject_GetArenaAllocator] def getArenaAllocator (out : USize) : BaseIO Unit := do
-  poke out 0
-  poke (out + 8) (← symAddr "PyLean_arena_alloc")
-  poke (out + 16) (← symAddr "PyLean_arena_free")
+  let t ← arenaTable
+  if (← peek (t + 8)) != 0 then
+    memcpy out t 24
+    return
+  ownArenas out
 
 /-- Does the memory of an object look freed? -/
 @[export PyLean_PyObject_IsFreed] def isFreed (p : USize) : BaseIO UInt32 := do

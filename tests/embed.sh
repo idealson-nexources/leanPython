@@ -26,7 +26,7 @@ run() { echo "== $*"; (cd /; "$tmp/embed" "$@") 2>&1; echo "= $?"; }
   for k in 1 2 3 4; do run seeded $k; done
   run seeded 1 thread
   run again
-  for k in 0 1 2 3 4 5 6; do run before $k; done
+  for k in 0 1 2 3 4 5 6 7 8; do run before $k; done
   run names
   run places "$("$CONFIG" --prefix)" | sed '1s/ [^ ]*$//'
   run config -O -c 'import sys; print(sys.argv, sys.executable, sys.flags.optimize, sys.warnoptions); sys.exit(4)' a b

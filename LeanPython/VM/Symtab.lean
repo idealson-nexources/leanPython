@@ -581,6 +581,8 @@ def futureNames : List String := ["nested_scopes", "generators", "division", "ab
 structure Future where
   annotations : Bool := false
   barry : Bool := false
+  /-- Flags given to `compile` for the features that are always on now: the code only shows them. -/
+  old : Nat := 0
   /-- Range of the last valid `from __future__` statement. -/
   last : Option Sp := none
 

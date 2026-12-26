@@ -302,10 +302,12 @@ def decodeSource (b : ByteArray) (file : String) (inMem : Bool) : M String := do
       throw e
 initialize decodeHook.set decodeSource
 
+/-- `CO_FUTURE_DIVISION`, `ABSOLUTE_IMPORT`, `WITH_STATEMENT`, `PRINT_FUNCTION`, `UNICODE_LITERALS`, `GENERATOR_STOP`. -/
+def oldFutures : Nat := 0xBE0000
 /-- Code flags the running code hands on to `compile`, `eval` and `exec`. -/
 def inherited : BaseIO Compile.Options := do
   let fl := match ← curFrame.get with | some f => f.code.info.flags | none => 0
-  return { file := "", annotations := fl &&& 0x1000000 != 0, barry := fl &&& 0x400000 != 0 }
+  return { file := "", annotations := fl &&& 0x1000000 != 0, barry := fl &&& 0x400000 != 0, old := fl &&& oldFutures }
 
 /-- Namespaces for `eval` and `exec`: globals, local dict, local mapping, globals as an object. -/
 def dynEnv (fn : String) (a : Array Value) (kw : Kw) : M (U × Option U × Value × Value) := do
@@ -375,7 +377,7 @@ def pyEval (fn : String) (a : Array Value) (kw : Kw) : M Value := do
   let r ← runModule c g l lo caps go
   return if fn == "exec" then .none else r
 
-def pyCompile (a : Array Value) (kw : Kw) : M Value := do
+def pyCompile (a : Array Value) (kw : Kw) (typed := false) : M Value := do
   let names := ["source", "filename", "mode", "flags", "dont_inherit", "optimize", "_feature_version"]
   onlyNamed kw "compile()" names
   let g (i : Nat) (d : Value) := argOr a kw i names[i]! d
@@ -405,7 +407,7 @@ def pyCompile (a : Array Value) (kw : Kw) : M Value := do
   let inh ← if ← truthy (g 4 (.bool false)) then pure { file } else inherited
   let level ← if optimize == -1 then optLevel.get else pure optimize.toNat
   let o : Compile.Options := { inh with file, optimize := level, interactive := m == .single, topAwait := fl &&& 0x2000 != 0
-                                        annotations := inh.annotations || fl &&& 0x1000000 != 0, barry := inh.barry || fl &&& 0x400000 != 0 }
+                                        annotations := inh.annotations || fl &&& 0x1000000 != 0, barry := inh.barry || fl &&& 0x400000 != 0, old := inh.old ||| fl &&& oldFutures }
   if ← audited.get then
     let src := g 0 .none
     audit "compile" #[match src.prim with | .str s => .bytes s.toUTF8 | .bytes _ => src | _ => .none, .str file]
@@ -419,7 +421,7 @@ def pyCompile (a : Array Value) (kw : Kw) : M Value := do
       -- as `importlib` and `py_compile` call it
       if m == .exec && fl == 0 && !o.annotations && !o.barry && file.startsWith "/" && file.endsWith ".py" then if (g 0 .none).prim matches .bytes _ then
         return (← sharedCode s file level).self
-      pure (← parseSrc s file m (fl &&& 0x4000 != 0) (fl &&& 0x200 != 0) o.barry (onlyAst && fl &&& 0x1000 != 0) version, s, false, #[])
+      pure (← parseSrc s file m (fl &&& 0x4000 != 0) (fl &&& 0x200 != 0) o.barry (onlyAst && fl &&& 0x1000 != 0) version typed, s, false, #[])
   if onlyAst then return ← (← astHook.get) tree m
   let org ← originOf src m o
   let pack ← packTree.get

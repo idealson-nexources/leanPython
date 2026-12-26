@@ -4278,8 +4278,9 @@ initialize lastTree : Cell (Option (String × Bool × List Syn.Stmt)) ← mkCell
 /-- Has a warning been told since the last compilation of `sharedCode` began? -/
 initialize warned : Cell (ByThread Unit) ← mkCell #[]
 
-/-- Parse source text; `incomplete` reports input that could be continued as such, with `noDedent` also when an indented block is not closed. -/
-def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry comments : Bool := false) (version : Int := 12) : M (List Syn.Stmt ⊕ Syn.Expr) := do
+/-- Parse source text; `incomplete` reports input that could be continued as such, with `noDedent` also when an indented block is not closed. `typed`: lines given at a prompt, of which
+`incomplete` says that more may come; see `explain`, and `typed` of the tokenizer. -/
+def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry comments : Bool := false) (version : Int := 12) (typed := false) : M (List Syn.Stmt ⊕ Syn.Expr) := do
   if ← otherAlloc.get then (← allocHook.get) false
   let src := if hasChar src '\r' then (src.replace "\r\n" "\n").replace "\r" "\n" else src
   let names := !((← rdDict sysModules).getStr? "unicodedata").any (· matches .none)
@@ -4295,11 +4296,11 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
     match (← call own #[.str "NFKC", .str s]).prim with
     | .str s => return s
     | r => typeError s!"unicodedata.normalize() must return a string, not {← typeName r}"
-  let (toks, warns, ignores) := Syn.tokenize src { fns with digits := ← maxDigits.get, names } (nl := mode == .exec) (comments := comments)
+  let (toks, warns, ignores) := Syn.tokenize src { fns with digits := ← maxDigits.get, names } (nl := mode == .exec) (comments := comments) (typed := typed)
   let toks ← if asIs || isAsciiS src then pure toks else renamed toks
   let toks := if version < 7 then Syn.oldAsync toks else toks
   let toks ← flufl toks src file barry
-  if (mode matches .eval | .single) && !incomplete then
+  if (mode matches .eval | .single) && !incomplete && !typed then
     let ls := src.splitOn "\n"
     let ls := if ls.length > 1 && ls.getLast! == "" then ls.dropLast else ls
     if ls.all fun l => let t := l.trimAscii.toString; t.isEmpty || t.startsWith "#" then
@@ -4319,7 +4320,7 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
       return .error e
     | r => return r
   let fail {α : Type} (start : String) : M α := do
-    let e := Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete (← stackRoom 1000)
+    let e := Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete (← stackRoom 1000) (typed := typed)
     if e.msg != "incomplete input" then warnAll
     syntaxError e src file (mode == .exec)
   let keep (types : Array ((Nat × Nat) × String)) : BaseIO Unit := do
@@ -4340,7 +4341,9 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
       | .error _ => fail "eval"
     | .single => match ← run Syn.Parse.interactive "interactive" with
       | .ok (ss, n) =>
-        if (ss.getLast?.any Syn.Parse.isCompound) && !src.endsWith "\n" then
+        if typed && incomplete then
+          if (ss.getLast?.any Syn.Parse.isCompound) && !src.endsWith "\n\n" then syntaxError ⟨"incomplete input", (toks.back?.getD default).2, 0⟩ src file
+        else if (ss.getLast?.any Syn.Parse.isCompound) && !src.endsWith "\n" then
           let block := toks.any fun (t, _) => t matches .dedent
           let p := (toks.back?.getD default).2
           if incomplete && (noDedent || !block) then syntaxError ⟨"incomplete input", p, 0⟩ src file
@@ -4409,7 +4412,7 @@ def compileAst (body : List Syn.Stmt ⊕ Syn.Expr) (src : String) (o : Compile.O
     return c
 
 def originOf (src : String) (mode : SrcMode) (o : Compile.Options) : BaseIO Origin :=
-  return { source := ← Packed.of src, mode := match mode with | .exec => 0 | .eval | .funcType => 1 | .single => 2, optimize := o.optimize, topAwait := o.topAwait, annotations := o.annotations, barry := o.barry }
+  return { source := ← Packed.of src, mode := match mode with | .exec => 0 | .eval | .funcType => 1 | .single => 2, optimize := o.optimize, topAwait := o.topAwait, annotations := o.annotations, barry := o.barry, old := o.old }
 def parseCode (src file : String) (mode : SrcMode := .exec) (opts : Compile.Options := { file := "", optimize := 0 }) : M Code := do
   compileAst (← parseSrc src file mode (barry := opts.barry)) src { opts with file, interactive := mode == .single, origin := some (← originOf src mode opts) }
 

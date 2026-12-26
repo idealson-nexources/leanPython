@@ -528,7 +528,7 @@ def finish (u : CUnit) (b : Block) (p : Sp) (i : CodeInfo) : CM Code := do
   let s ← steOf u.ste
   let flags := (if u.kind.isFn then 3 else 0) + (if i.hasVar then 4 else 0) + (if i.hasKw then 8 else 0)
     + (if s.nested && u.kind.isFn then 16 else 0) + (match i.kind with | .plain => 0 | .gen => 32 | .coro => 128 | .agen => 512)
-    + (if (← read).future.annotations then 0x1000000 else 0) + (if (← read).future.barry then 0x400000 else 0)
+    + (if (← read).future.annotations then 0x1000000 else 0) + (if (← read).future.barry then 0x400000 else 0) + (← read).future.old
   let seesNs := s.seesClass
   let inlines ← if u.mixed || u.kind == .params || s.needsClassdict || s.seesClass then pure true else s.kids.anyM fun k => return (← steOf k).inlined
   let no ← (← read).st.modifyGet fun s => (s.codeNo, { s with codeNo := s.codeNo + 1, adaptive := s.adaptive || u.nameSet.contains "_co_code_adaptive" })
@@ -1736,6 +1736,7 @@ structure Options where
   /-- Features inherited from the code calling `compile`. -/
   annotations : Bool := false
   barry : Bool := false
+  old : Nat := 0
   /-- Leave the symbol tables here as well. -/
   table : Option (Cell (Option Table)) := none
   origin : Option Origin := none
@@ -1749,7 +1750,7 @@ def program (body : List Stmt ⊕ Expr) (o : Options) : EIO Err (Code × Array (
   let fut ← match body with
     | .inl ss => match Symtab.future ss with | .ok f => pure f | .error e => throw e
     | .inr _ => pure {}
-  let fut := { fut with annotations := fut.annotations || o.annotations, barry := fut.barry || o.barry }
+  let fut := { fut with annotations := fut.annotations || o.annotations, barry := fut.barry || o.barry, old := o.old }
   let ss := match body with | .inl ss => ss | .inr e => [.expr e e.p]
   let table ← Symtab.build ss fut.annotations (← stackRoom 256)
   if let some r := o.table then r.set (some table)
