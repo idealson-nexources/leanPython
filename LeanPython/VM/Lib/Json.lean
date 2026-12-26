@@ -267,22 +267,22 @@ structure Encoder where
   fast : Option Bool
   deriving Inhabited
 
-partial def encode (e : Encoder) (out : Cell String) (v : Value) : M Unit := do
-  let w (s : String) : BaseIO Unit := out.modify (· ++ s)
+/-- `out` with the text of `v` after it. The text goes from one step to the next, which adds to it in place: nobody else has it. -/
+partial def encode (e : Encoder) (v : Value) (out : String) : M String := do
   match v.prim with
-  | .none => w "null"
-  | .bool b => w (if b then "true" else "false")
-  | .str s => str v s
-  | .int n => if n.natAbs < 1000000000000000000 then w (toString n) else w (← reprV (.int n))
-  | .float f => w (← flt f)
+  | .none => return out ++ "null"
+  | .bool b => return out ++ (if b then "true" else "false")
+  | .str s => str v s out
+  | .int n => if n.natAbs < 1000000000000000000 then return out ++ toString n else return out ++ (← reprV (.int n))
+  | .float f => return out ++ (← flt f)
   | .list l => recurse " while encoding a JSON object" do
     -- a subclass gives its items by its `__iter__`, once
-    if v matches .obj .. then do let xs ← fastArr v; seq (pure xs) else seq (rdList l)
+    if v matches .obj .. then do let xs ← fastArr v; seq (pure xs) out else seq (rdList l) out
   | .tuple l => recurse " while encoding a JSON object" do
     let xs ← if v matches .obj .. then fastArr v else pure l
-    seq (pure xs)
+    seq (pure xs) out
   | .dict d => recurse " while encoding a JSON object" do
-    if (← rdDict d).live == 0 then return ← w "{}"
+    if (← rdDict d).live == 0 then return out ++ "{}"
     marked v do
       let items ← if e.sort || v matches .obj .. then do
           let items ← toArr (← callMeth v "items" #[])
@@ -291,68 +291,68 @@ partial def encode (e : Encoder) (out : Cell String) (v : Value) : M Unit := do
             | .tuple #[a, b] => return (a, b)
             | _ => valueError "items must return 2-tuples"
         else pure none
-      if items.any (·.isEmpty) then w "{}" else
-      let mut first := true
-      w "{"
       match items with
-      | some items => for (k, x) in items do if ← entry k x first then first := false
-      | none =>
-        -- `default` may change the dict
-        let mut i := 0
-        repeat
-          if i ≥ (← rdDict d).size then break
-          let x := (← rdDict d).valAt i.toUSize
-          if !(x matches .unbound) then if ← entry ((← rdDict d).keyAt i.toUSize) x first then first := false
-          i := i + 1
-      w "}"
+      | some items => return (← pairs items 0 true (out.push '{')).push '}'
+      | none => return (← live d 0 true (out.push '{')).push '}'
   | _ => marked v do
     let r ← call e.dflt #[v]
-    recurse " while encoding a JSON object" (encode e out r)
+    recurse " while encoding a JSON object" (encode e r out)
 where
-  /-- One key with its value; false for a key that is left out. -/
-  entry (k x : Value) (first : Bool) : M Bool := do
-    let ks ← match k.prim with
-      | .str s => pure (some (k, s))
-      | .float f => do let s ← flt f; pure (some (.str s, s))
-      | .bool b => let s := if b then "true" else "false"; pure (some (.str s, s))
-      | .none => pure (some (.str "null", "null"))
-      | .int n => do let s ← reprV (.int n); pure (some (.str s, s))
-      | _ => if e.skip then pure none else typeError s!"keys must be str, int, float, bool or None, not {← typeName k}"
-    let some (kv, s) := ks | return false
-    if !first then out.modify (· ++ e.itemSep)
-    str kv s
-    out.modify (· ++ e.keySep)
-    encode e out x
-    return true
-  str (v : Value) (s : String) : M Unit := do
+  pairs (items : Array (Value × Value)) (i : Nat) (first : Bool) (out : String) : M String := do
+    if h : i < items.size then
+      match ← keyText items[i].1 with
+      | none => pairs items (i + 1) first out
+      | some (k, s) => pairs items (i + 1) false (← entry k s items[i].2 first out)
+    else return out
+  -- `default` may change the dict
+  live (d : U) (i : Nat) (first : Bool) (out : String) : M String := do
+    let x ← rdDict d
+    if i ≥ x.size then return out
+    let v := x.valAt i.toUSize
+    if v matches .unbound then live d (i + 1) first out else
+    match x.keyAt i.toUSize with
+    | k@(.str s) => live d (i + 1) false (← entry k s v first out)
+    | k => match ← keyText k with
+      | none => live d (i + 1) first out
+      | some (k, s) => live d (i + 1) false (← entry k s v first out)
+  /-- The text that stands for a key, `none` for a key that is left out. -/
+  keyText (k : Value) : M (Option (Value × String)) := do
+    match k.prim with
+    | .str s => return some (k, s)
+    | .float f => do let s ← flt f; return some (.str s, s)
+    | .bool b => let s := if b then "true" else "false"; return some (.str s, s)
+    | .none => return some (.str "null", "null")
+    | .int n => do let s ← reprV (.int n); return some (.str s, s)
+    | _ => if e.skip then return none else typeError s!"keys must be str, int, float, bool or None, not {← typeName k}"
+  /-- One key, whose text is `s`, with its value. -/
+  entry (k : Value) (s : String) (x : Value) (first : Bool) (out : String) : M String := do
+    let out ← str k s (if first then out else out ++ e.itemSep)
+    encode e x (out ++ e.keySep)
+  str (v : Value) (s : String) (out : String) : M String := do
     match e.fast with
-    | some a => out.modify (quote s a ·)
+    | some a => return quote s a out
     | none => match (← call e.encoder #[v]).prim with
-      | .str r => out.modify (· ++ r)
+      | .str r => return out ++ r
       | r => typeError s!"encoder() must return a string, not {← typeName r}"
   flt (f : Float) : M String := do
     if f.isFinite then return floatRepr f
     if !e.allowNan then valueError s!"Out of range float values are not JSON compliant: {floatRepr f}"
     return if f.isNaN then "NaN" else if f > 0 then "Infinity" else "-Infinity"
-  marked (v : Value) (act : M Unit) : M Unit := do
+  marked (v : Value) (act : M String) : M String := do
     if e.markers matches .none then act else
     let k := Value.int (← idOf v)
     if ← contains e.markers k then valueError "Circular reference detected"
     setitem e.markers k v
-    act
+    let out ← act
     delitem e.markers k
-  seq (items : BaseIO (Array Value)) : M Unit := do
-    if (← items).isEmpty then return ← out.modify (· ++ "[]")
-    marked v do
-      out.modify (· ++ "[")
-      -- `default` may change the list
-      let mut i := 0
-      repeat
-        let some x := (← items)[i]? | break
-        if i != 0 then out.modify (· ++ e.itemSep)
-        encode e out x
-        i := i + 1
-      out.modify (· ++ "]")
+    return out
+  seq (items : BaseIO (Array Value)) (out : String) : M String := do
+    if (← items).isEmpty then return out ++ "[]"
+    marked v do return (← elems items 0 (out.push '[')).push ']'
+  -- `default` may change the list
+  elems (items : BaseIO (Array Value)) (i : Nat) (out : String) : M String := do
+    let some x := (← items)[i]? | return out
+    elems items (i + 1) (← encode e x (if i == 0 then out else out ++ e.itemSep))
 
 initialize scannerT : Value ← mkCls "_json" "Scanner"
 initialize encoderT : Value ← mkCls "_json" "Encoder"
@@ -404,9 +404,7 @@ initialize do
   member encoderT "sort_keys" fun v => return .bool (← en v).sort
   member encoderT "skipkeys" fun v => return .bool (← en v).skip
   regS encoderT "__call__" "obj, _current_indent_level" (called := "_iterencode") fun self a => do
-    let out ← mkCell ""
-    encode (← en self) out a[0]!
-    return .tuple #[.str (← out.get)]
+    return .tuple #[.str (← encode (← en self) a[0]! "")]
   defMod "_json" do return [("make_scanner", scannerT), ("make_encoder", encoderT), ("encode_basestring", basic), ("encode_basestring_ascii", ascii),
     ← fnS "_json" "scanstring" "string, end, strict=True, /" fun a => do
       let i ← ssize a[1]!
