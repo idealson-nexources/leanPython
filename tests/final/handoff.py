@@ -41,8 +41,9 @@ for make in threading.Lock, threading.RLock:
     if not refused:
         try: lock.release()
         except RuntimeError: refused = not lock._is_owned()
-    check(f"{n}: taken for all others", "unlocked" not in text and not taken and refused and out == [])
-    if make is threading.RLock: check(f"{n}: owner", f"owner={ts[0].ident} count=1" in text)
+    # who asks is told that it is free, as in CPython until the new owner runs (`onWay`, VM/Lib/Thread.lean), but nobody else gets it, and it is not released twice
+    check(f"{n}: said free, given to nobody else", "unlocked" in text and not taken and refused and out == [])
+    if make is threading.RLock: check(f"{n}: no owner yet", "owner=0 count=0" in text)
     ts[0].join(5)
     check(f"{n}: had", out == [True] and reuse(lock))
 
@@ -70,15 +71,16 @@ for make in threading.Lock, threading.RLock:
     lock.release()
     check(f"{n}: made new, free", reuse(lock))
 
-# released by another thread before its new owner runs; then handed to the next one
+# released again before its new owner runs: refused, and that owner has it all the same; released once it ran, for the next one
 lock, ts, out = handed(threading.Lock)
-lock.release()
-check("Lock: released twice", lock.acquire(False))
+try: lock.release(); x = False
+except RuntimeError: x = True
 ts[0].join(5)
-check("Lock: released twice, state", out == [True] and lock.locked())
+check("Lock: released twice", x and out == [True] and lock.locked())
 lock.release()
 lock, ts, out = handed(threading.Lock, n=2)
-time.sleep(0); x = lock.locked(); lock.release()  # the first runs, or not yet
+while not out: time.sleep(0.001)
+x = lock.locked(); lock.release()
 for t in ts: t.join(5)
 check("Lock: two owners in a row", x and out == [True, True] and lock.locked())
 
