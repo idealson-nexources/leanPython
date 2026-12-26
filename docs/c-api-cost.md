@@ -67,6 +67,20 @@ What B and C would bring is an *estimate*, not a measure: the calls of the first
 | C. end of blocks | −11 % | −17 % | about 1.2 % |
 | all, not counted twice | about −30 %: 4 times CPython in place of 5.7 | about −45 %: 3 times | 4 % |
 
+## What was done, and what it brought
+
+On 26 December, A in its simple form, then C for three types (`eb3d4be`, `8cbc5f6` to `9f19ba5`). `black`, one file, millions of instructions:
+
+| | | against the step before |
+| --- | --- | --- |
+| before | 11,913 | |
+| A: small blocks by `malloc` and zeros | 11,500 | −3.5 % |
+| C: texts, frames that leave the pool, tuples, lists | 10,968 | −4.6 % |
+
+**The estimate for C (−11 %) was more than twice too high.** For texts alone it held (156 M of the 191 foreseen: about 700 instructions, now 425), but the cost of `_Py_Dealloc` includes what is not ours to shorten: the values of Lean that end with the blocks,
+the `tp_dealloc` of the extensions, and ends that wait and come 2,048 at a time. Dicts, sets and objects of C keep the long way. `lxml` gains 4 % in all, `psycopg2` 2 %; the 64 programs of `tests/speed` do not change. In time the 23 tests of `black` gain a few per cent at
+most, less than one run differs from the next. B was not begun; its estimate, made in the same way, should be taken with the same doubt.
+
 ## Odoo's server gains little
 
 9.8 % of its time is spent in our C API, of which 1.7 % in `malloc` and `free`; the extensions themselves take 1.7 %, and PostgreSQL's answers 1.5 %. No function of the API reaches 1 %, but the end of blocks (1.2 %).

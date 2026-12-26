@@ -166,6 +166,8 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **`import pandas` or `numpy.array(True)` ended the interpreter now and then** (signal 11: 26 times of 40 with one directory of packages, never with another), in versions since 82c36f9 at least and probably long before.
   Whether a block sleeps stands in a word before it (`asleep`), and types that C code made have no words of ours there: what was read was the end of the neighbour in memory. With the bit 61 in it, the type of numpy's
   `BoolDType` was taken for asleep and got a second, empty block. A type never sleeps; `asleep` asks now. Found by the session of the packages. `tests/capi/before`.
+- **A shorter end for the blocks of C** (texts, tuples, lists; `shortEnd` says when a block may end this way) and small blocks from `malloc`: 7.9 % fewer instructions for `black` compiled by mypyc, less than half of what the study
+  had foreseen for the first (`docs/c-api-cost.md`). Checked with `tests/freed.py`, the own tests of lxml, psycopg2, uvloop and gevent three times each, greenlet once. `test_trashcan_python_class2` is at the limit of its delay, before as after.
 
 ## Decisions that still hold
 
