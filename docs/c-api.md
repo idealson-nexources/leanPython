@@ -43,7 +43,7 @@ Most calls of the API by an extension begin and end in C. These are done without
 3. **Speed of calls to C**: an empty call takes 0.59 µs, 0.05 in CPython (measured before the last lots). Start at `callC`, `calmIn`, `calmOut`.
 4. **Cost of a collection** for each object that it looks at: about 1,100 instructions before the last lot, not measured since.
 5. Embedding: in `libpython` Lean starts with the interpreter, not when the library is loaded, for the seed of `PyConfig` must be known before the first hash. What C may call before is of three kinds (`unstarted`, `later`, `startsLean` in `Capi/Core.lean`); a new one goes into `tests/early.py`, which checks that it touches no value of Lean, and into `before` of `tests/embed/embed.c`. The third kind settles the seed: a function that hosts call before `PyConfig` should not be of it. Where a program finds its library is in `Interpreter/Places.lean`, after `getpath.py`.
-6. C API: `mm_class` in the blocks of `PyCMethod`; `_ctypes.PyObj_FromPtr(id(text))`.
+6. C API: `mm_class` in the blocks of `PyCMethod`.
 7. PEP 523 is done, with limits that raise (README, Known limitations; `Capi/Frame.lean`, `evalHook` in `Eval.lean`; `tests/capi/evaluate.c`). Not tried: `torch.compile`.
 8. **The node of a list** could go the way of those of dicts: its address in the block, found by that of the cell, would save two entries of three.
 

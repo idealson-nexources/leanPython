@@ -1,0 +1,16 @@
+text True True True
+wide True True True
+long True True True
+bytes True True True
+long bytes True True True
+list True True True
+dict True True True
+class True True True
+function True True True
+None True True True
+True True True True
+1
+0
+kept 12345
+True
+True 519

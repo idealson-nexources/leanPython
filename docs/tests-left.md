@@ -9,7 +9,8 @@ Of CPython's 42,871 tests, 25 failed here only on b25a4ef (`tests/final/results/
 | where the suite stands in the measure; they pass, with nothing changed, when real files are in `PREFIX/lib/python3.12` with the suite beside them, and `LEANPYTHON_LIB` names them | `test_stdlib_validates`, four of `test_finder`, `test_mixed_case_module_names`, `test_user_similar` |
 | decided: compiled code is kept in a cache, not beside the library | `test_synopsis_sourceless` |
 | mended: Lean starts with the interpreter, not with the library (`docs/c-api.md`, "Not done", 5) | `test_init_compat_env`, `test_init_from_config`, `test_init_python_env` |
-| below | 12 |
+| mended in `PyObj_FromPtr` alone: the heap of Lean is asked whether a block begins at the address, and its header whether it is a text or bytes (`textAt`, `VM/Lib/Ctypes.lean`) | `test_PyObj_FromPtr` |
+| below | 11 |
 
 ## 1. Surrogates in texts (3 tests)
 
@@ -45,13 +46,6 @@ Of CPython's 42,871 tests, 25 failed here only on b25a4ef (`tests/final/results/
 - **Solution**: a chain of the containers that C makes, as CPython has one of all containers.
 - **Price**: two writes for each container that C makes, and two when it ends; all extension modules pay.
 - **Advice**: no: a function for debugging, called unstable by CPython.
-
-## 5. `PyObj_FromPtr(id(text))` (1 test)
-
-- **Why**: `id()` of a text is the address of a block of Lean; C needs the address of a block of its own form.
-- **Solution**: recognise an address of Lean when C gives one, and make the block of C for it then.
-- **Price**: nothing knows that the address is still alive, no more than in CPython; but here a wrong one must first be told from an address of C, at each entry from C that takes an object. Doing it in `PyObj_FromPtr` alone is cheap, and serves only programs that do this.
-- **Advice**: possible in that one function, of little use.
 
 ## 6. `sys.getsizeof` (2 tests)
 
