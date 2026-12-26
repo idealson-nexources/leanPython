@@ -193,6 +193,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **macOS builds again** (pull request 7, `4954732` did not): the check of syntax for macOS had seen it, and its script said that all was well; it fails now.
 - **After `gc.collect()` the next collection comes within 8,000 objects** on both systems, but for a big heap; **under a limit of memory**, the collector asks for its room again only once the process has grown
   (688 searches instead of 135 in `memory_collect.py` with the first form, 137 now).
+- **Odoo's last check, on `b25a4ef`**: Community 4,992 of 4,994 tests with CPython's result, Enterprise 2,928 of 2,930 in 12 groups, no crash; the server takes 3.2 times CPython's time and 510 MB (`docs/odoo.md`). One new difference, `test_shop_floor`, fails by chance with CPython too.
 
 ## Decisions that still hold
 

@@ -1,0 +1,26 @@
+group | tests compared | alike | CPython s | LeanPython s
+---|---|---|---|---
+enterprise_web | 22 | 22 | 152 | 224
+account_accountant | 326 | 326 | 383 | 1115
+account_reports | 468 | 468 | 633 | 1642
+sign | 138 | 138 | 333 | 734
+planning | 271 | 271 | 424 | 1052
+sale_subscription | 255 | 255 | 600 | 1658
+hr_payroll | 385 | 385 | 371 | 945
+mrp_workorder | 113 | 112 | 340 | 745
+stock_barcode | 263 | 263 | 1406 | 2270
+web_studio | 285 | 285 | 806 | 1143
+knowledge | 160 | 159 | 266 | 538
+account_asset | 244 | 244 | 289 | 956
+all | 2930 | 2928 | 6003 | 13022
+
+36 tests fail on both sides, the same. The others that differ:
+mrp_workorder: mrp_workorder.tests.test_shopfloor:TestShopFloor.test_shop_floor: CPython ok, LeanPython FAIL
+knowledge: knowledge.tests.test_knowledge_editor_commands:TestKnowledgeEditorCommands.test_knowledge_article_commands_tour: CPython ok, LeanPython FAIL
+
+The same tests alone, in turn (each line: result, seconds):
+test_shop_floor: CPython: FAIL 144, ok 108, ok 135
+test_shop_floor: b25a4ef: ok 281, ok 243, FAIL 263
+test_shop_floor: c9c3b39: ok 328, ok 291
+test_knowledge_article_commands_tour: CPython: ok 108, ok 109
+test_knowledge_article_commands_tour: b25a4ef: FAIL 199, FAIL 201

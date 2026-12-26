@@ -1,0 +1,9 @@
+ready in 12.8 s
+login admin
+sockets open: resident 373 MB
+messages: 15000 to 20 sockets in 8.5 s; 20 sockets have all of them once and in order; received 15000 to 15000; closed []
+after the messages: resident 384 MB
+connections: 15000 in 282.2 s; 0 failed []
+after the connections: resident 397 MB
+evented process: the same True, resident 364 MB at the start, 397 MB at the end; sockets still open 20
+errors in the log: 0

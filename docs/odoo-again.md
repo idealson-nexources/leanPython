@@ -34,7 +34,7 @@ The versions that pip chose are in `tests/odoo/results/packages.txt`: some are l
 For another version of the interpreter on a machine that has all this: copy the program to a place of its own, since a build replaces it (`~/NAME/bin/leanPython`), then `setup.sh ~/NAME/bin/leanPython NAME` and `LP=NAME campaign.sh`.
 Two groups that have shown faults are worth being first: `website` (memory and delays) and `base`.
 
-What to expect: `test_17…` of `base` differs; `test_cloc_user_space` of `web` fails by chance on both sides; everything else as with CPython.
+What to expect: `test_17…` of `base` differs; `test_cloc_user_space` of `web` and `test_shop_floor` of `mrp_workorder` (Enterprise) fail by chance on both sides; `test_knowledge_article_commands_tour` of `knowledge` (Enterprise) differs; everything else as with CPython.
 A test that fails is run again alone, three times on each side, before it is called a difference.
 
 ## Enterprise
