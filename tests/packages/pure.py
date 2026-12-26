@@ -21,7 +21,7 @@ a = a.parse_args()
 H, OUT = os.path.dirname(os.path.abspath(__file__)), os.path.abspath(a.out)
 WHO = {"cpython": os.path.abspath(a.cpython), "ours": os.path.abspath(a.leanpython)}
 BASE = {k: v for k, v in os.environ.items() if not k.startswith(("PYTHON", "LEANPYTHON_LIB", "LEANPYTHON_REPL", "VIRTUAL_ENV"))}
-BASE |= {"PIP_DISABLE_PIP_VERSION_CHECK": "1", "PIP_NO_INPUT": "1", "PYTHONDONTWRITEBYTECODE": "1", "LEAN_ABORT_ON_PANIC": "1", "LEANPYTHON_CACHE": OUT + "/cache"}
+BASE |= {"PIP_DISABLE_PIP_VERSION_CHECK": "1", "PIP_NO_INPUT": "1", "LEAN_ABORT_ON_PANIC": "1", "LEANPYTHON_CACHE": OUT + "/cache"}
 
 
 def lines(path): return [l.rstrip("\n") for l in open(path, errors="backslashreplace")] if os.path.exists(path) else []
@@ -40,7 +40,7 @@ def source(req, to):
 
 def plain(n):
     """The name of a test without what says which run it is of: folders, addresses of objects."""
-    return re.sub(r"0x[0-9a-f]{6,}", "0x", re.sub(r"\b(src|env|tmp|log)-(ours|cpython)(-2)?", r"\1", n))
+    return re.sub(r"0x[0-9a-f]{6,}|/tmp/pure/\w+", "0x", re.sub(r"\b(src|env|tmp|log)-(ours|cpython)(-2)?", r"\1", n))
 
 
 def run(p, who, f, tag=""):
@@ -48,8 +48,8 @@ def run(p, who, f, tag=""):
     d, base = p["dir"], f"{p['dir']}/log-{who}{tag}/{f.replace('/', '_')}"; os.makedirs(os.path.dirname(base), exist_ok=True)
     journal, log = base + ".j", base + ".txt"; before = -1
     for x in (journal, log): open(x, "w").close()
-    tmp = f"{d}/tmp-{who}{tag}/{f.replace('/', '_')}"; shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp)
-    env = BASE | p["env"] | {"PYTHONPATH": os.path.join(H, "suites"), "JOURNAL": journal, "TMPDIR": tmp, "HOME": tmp, "PATH": f"{d}/env-{who}/bin:" + BASE["PATH"]}
+    tmp = f"/tmp/pure/{hashlib.md5(base.encode()).hexdigest()[:8]}"; shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp)  # short: the path of a socket has 107 bytes at most
+    env = BASE | p["env"] | {"PYTHONPATH": os.path.join(H, "suites"), "JOURNAL": journal, "PYTHONPYCACHEPREFIX": f"{d}/pyc-{who}", "TMPDIR": tmp, "HOME": tmp, "PATH": f"{d}/env-{who}/bin:" + BASE["PATH"]}
     cmd = [f"{d}/env-{who}/bin/python", "-m", "pytest", "-q", "-p", "journal", "-p", "no:cacheprovider", "--tb=short", "-rfE", *p["options"], f]
     for _ in range(40):
         with open(log, "ab") as h:
@@ -123,7 +123,6 @@ def package(line):
     c = {w: collections.Counter(got[w].values()) for w in WHO}; say = lambda c: ", ".join(f"{v} {k}" for k, v in sorted(c.items()))
     with open(OUT + "/table", "a") as h: h.write(f"{req} | {len(files)} | {say(c['cpython'])} | {say(c['ours'])} | {len(differ)} | {len(unsteady)} | {time.time() - start:.0f} s\n")
     print(lines(OUT + "/table")[-1], flush=True); open(d + "/done", "w").close()
-    for x in ("tmp-ours", "tmp-cpython", "tmp-ours-2", "tmp-cpython-2"): shutil.rmtree(f"{d}/{x}", ignore_errors=True)
 
 
 for s in (signal.SIGINT, signal.SIGQUIT, signal.SIGHUP): signal.signal(s, lambda *_: sys.exit(1))  # a shell ignores them for what it starts with `&`, and the tests would inherit that
