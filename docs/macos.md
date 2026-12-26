@@ -187,9 +187,25 @@ Then, on this Mac: conformance 254 of 254, also with `LEANPYTHON_GCCHECK=1`; `te
 (2,792 pass, 29 want the native prover). CPython's suite: 41,922 tests, 26 fail, each with its reason; it was run before these corrections, and `test_capi`, `test_ctypes`, `test_sys`, `test_zlib`, `test_gzip`, `test_threading` and `test_descr`
 once more after them. Not run: `tests/packages`, `test_peg_generator`, 70 of the 71 tests of `test_embed`.
 
-Speed against `b25a4ef` (`tests/speed/mac`, two runs): 0.98 of the cycles for the mean of the 64 programs, 2.13 to 2.19 times CPython's. Better: `json.loads` 0.78, `encode` 0.75, `pickle.loads` 0.8, `ast.parse` 0.84.
-Worse in both runs: `str+=` 1.24 (instructions 1.18), `json.dumps` 1.06. Memory at the end, in MB, for CPython, `b25a4ef` and `5ead612`: 200,000 instances of five attributes 43.7, 102.0, 64.4; many modules imported 27.2, 51.9, 44.7;
-`asyncio` imported 15.6, 28.9, 24.0; two million cycles 6.6, 75.8, 69.9.
+Speed against `b25a4ef` (`tests/speed/mac`, two runs): 0.98 of the cycles for the mean of the 64 programs, 2.13 to 2.19 times CPython's. Fewer instructions: `json.loads` and `pickle.loads` 0.83, `ast.parse` 0.87;
+more: `json.dumps` 1.05. Memory at the end, in MB, for CPython, `b25a4ef` and `5ead612`: 200,000 instances of five attributes 43.7, 102.0, 64.4.
+Pull request 8 also said that `str+=` had become 1.24 times slower and that imports took less memory. **Both were wrong**: the two binaries did not stand in the same place (next section).
+
+## `main` of 26 December, in the evening: `a169d97`
+
+Built and run on a Mac. No fault of the interpreter was found; three tests were for Linux only:
+
+- `path_objects_in_errors.darwin.out`: `O_CLOEXEC` has another number. `builtin_members` named the encoding of the environment. `tests/embed.sh` takes `darwin` for `linux`.
+- `tests/final/handoff.py` says WRONG for a lock that is on its way to a thread, and stops: it wants what was true before `98e2737` (such a lock was taken for all others). It was not changed here.
+
+Conformance 266 of 266, also with `LEANPYTHON_GCCHECK=1`; `tests/capi` 60 of 60, `lake test`, the checks of the source, `tests/early.py`, `tests/embed.sh`, leanSpec's scripts and its own tests (2,792 pass, 29 want the native
+prover). CPython's suite: 41,922 tests, 24 fail, each with its reason. `test_embed` with CPython's `_testembed`: none of 71 fails, 5 are skipped. Locks: `lock_given`, `lock_handoff` and `with_interrupted` 12 times each,
+six at once; 300 programs whose threads wait for the end of the main one, 16 at once: all well. Not run: `tests/packages`, `test_peg_generator`.
+
+Speed: 2.24 times CPython's cycles (one run), the same as before.
+
+**Compare two binaries from the same kind of place.** The very same binary, in `.lake/build/bin` and elsewhere: many modules imported 44.5 and 53.0 MB, `asyncio` 24.2 and 28.8 MB, `str+=` 1.18 times the instructions in `.lake/build/bin`.
+For the memory it is the cache of compiled code: without it both take 54.4 MB. Why was not looked for. CPython takes 27.6 MB for these imports, 15.7 for `asyncio`.
 
 ## Differences left
 

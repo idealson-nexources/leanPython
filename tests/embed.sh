@@ -35,6 +35,6 @@ run() { echo "== $*"; (cd /; "$tmp/embed" "$@") 2>&1; echo "= $?"; }
   run config -c 'import warnings; warnings.warn("w")'
   run -c 'import sys, sqlite3; print(sys.argv[1:], sqlite3.connect(":memory:").execute("select 1 + 1").fetchall())' a
   run -c 'raise SystemExit("message")'
-} | sed '/^Could not find platform/d; s/^Python 3.12.*/Python 3.12/' > "$tmp/out"
+} | sed '/^Could not find platform/d; s/^Python 3.12.*/Python 3.12/; s/^darwin 1$/linux 1/' > "$tmp/out"
 [ -n "$RECORD" ] && cp "$tmp/out" embed.out && exit
 ls -la "$tmp/embed" | awk '{print $5 " bytes"}'; diff embed.out "$tmp/out" && echo "ok: embedding ${2:-shared}"

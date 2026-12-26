@@ -74,6 +74,6 @@ Speed, and the remaining differences from CPython. They go on after the closing,
 ## Expected failures
 
 - **CPython's suite**: [`tests/cpython/known.txt`](tests/cpython/known.txt), one reason for each. Three are faults still to be corrected (`todo`: two tests of `test_ast`, one of `test_frame`); the others are limits described in the README, or come from the way the suite is run.
-- **`test_embed`**: none on Linux since the seed of `PyConfig` is taken; not run again on macOS.
+- **`test_embed`**: none on Linux since the seed of `PyConfig` is taken; none on macOS either (`a169d97`).
 - **leanSpec**: 29 tests that need the native prover `lean_multisig_py`; they fail with CPython too. They pass once it is installed (README, Testing; tried on macOS only).
 - **Suites of packages**: README, [Packages with native code](README.md#packages-with-native-code).
