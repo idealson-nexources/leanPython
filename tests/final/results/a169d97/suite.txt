@@ -1,0 +1,20 @@
+a169d97cc7736cf9cb58a13bb11dd68417a13c3a 2026-12-26 17:48:50 +0000 The profile that clang reads, made again on 98e2737
+1a6e1b2529552c072f14f3288e63926b6fca1a69f39f7beaf48f4e775339e606
+Python 3.12.16 (tags/v3.12.16:2c2462a, Dec 24 2026, 20:00:14) [GCC 13.3.0]
+Ubuntu 24.04.5 LTS, 6.18.44-fc-v5705, 4 processors, 15Gi, Intel(R) Xeon(R) Processor @ 2.10GHz
+
+Compared with measure-b25a4ef (tests/final/two.py):
+test_ctypes.test_python_api 0 s, 0 s
+   1 [6, 0, 1, 0] -> 0 [6, 0, 0, 0]
+   only in the first  test.test_ctypes.test_python_api.PythonAPITestCase.test_PyObj_FromPtr: ValueError: no known Python object at address 0x512d4574f80
+test_embed 4 s, 4 s
+   1 [71, 3, 0, 4] -> 0 [71, 0, 0, 4]
+   only in the first  test.test_embed.InitConfigTests.test_init_compat_env: AssertionError: 1 != 0 : bad returncode 1, stderr is 'Fatal Python error: Py_InitializeFromConfig: config_init_hash_seed: hash_seed is not supported: set PYTHONHASHSEED before the library is loaded\nP
+   only in the first  test.test_embed.InitConfigTests.test_init_from_config: AssertionError: 1 != 0 : bad returncode 1, stderr is 'Fatal Python error: Py_InitializeFromConfig: config_init_hash_seed: hash_seed is not supported: set PYTHONHASHSEED before the library is loaded\nP
+   only in the first  test.test_embed.InitConfigTests.test_init_python_env: AssertionError: 1 != 0 : bad returncode 1, stderr is 'Fatal Python error: Py_InitializeFromConfig: config_init_hash_seed: hash_seed is not supported: set PYTHONHASHSEED before the library is loaded\nP
+test_sys_settrace 3 s, 3 s
+   1 [443, 1, 0, 0] -> 0 [443, 0, 0, 0]
+   only in the first  test.test_sys_settrace.TraceOpcodesTestCase.test_09_settrace_and_raise: AssertionError: 4 not less than 4 : No 'opcode' events received by the tracer
+test_xxtestfuzz 0 s, 0 s
+   skipped [0, 0, 0, 1] -> 0 [1, 0, 0, 0]
+669 parts in both, 665 the same; seconds: 1715 and 1715
