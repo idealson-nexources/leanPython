@@ -46,3 +46,5 @@ pyflakes | pyflakes==4.1.0 | pytest | pyflakes/test
 isort | isort==9.0.2 | pytest hypothesis colorama natsort | tests/unit | -o addopts=
 dulwich | dulwich==1.2.22 | pytest urllib3 fastimport merge3 paramiko | tests
 django | django==6.1.4 | asgiref sqlparse jinja2 pillow pyyaml docutils tblib numpy aiosmtpd geoip2 argon2-cffi bcrypt selenium pywatchman redis pymemcache | tests | +tests/runtests.py,--parallel=1,--verbosity=1,--noinput,--settings=test_sqlite !gis_tests
+jinja2 | jinja2==3.1.6 | pytest trio markupsafe babel | tests
+pygments | pygments==2.21.1 | pytest wcag-contrast-ratio pillow | tests
