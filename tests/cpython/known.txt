@@ -36,6 +36,7 @@ test_subprocess\.\S*test_pass_fds_redirected | limit | the runtime opens descrip
 test_sys_settrace\.TraceOpcodesTestCase\.test_09 | limit | no `opcode` events in a function that ran already when tracing began
 test_int\.\S*test_pylong_misbehavior | limit | conversions of integers do not go through `_pylong`
 test_ast\.\S*test_stdlib_validates | cpython | our library is not in the directory of the tests
+test_sysconfig\.\S*test_user_similar | limit | the library is not below `sys.prefix`
 # CPython fails there too, on the same 20 subtests, when the suite is not beside its library: they compare with the directory above `test`. They pass with `LEANPYTHON_LIB`.
 test_importlib\.frozen\.test_finder\.\S*test_(module|package) | cpython | our library is not in the directory of the tests
 test_pydoc\.\S*(test_mixed_case_module_names|test_synopsis_sourceless) | cpython | the library of the run is not an installed one, and compiled code is kept elsewhere

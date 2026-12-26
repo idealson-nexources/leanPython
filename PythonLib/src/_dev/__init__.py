@@ -128,11 +128,29 @@ def prefix():
 
 class _Place(str):
     """A directory in an installation scheme: `place`, unless another base is asked for (`venv` does)."""
+    place = None
+    # the variables of the scheme that must be those of this interpreter
+    own = {"installed_base": "base_prefix", "installed_platbase": "base_exec_prefix"}
 
     def format(self, **names):
-        if names["installed_base"] == sys.base_prefix and names["installed_platbase"] == sys.base_exec_prefix:
+        if all(names[name] == os.path.normpath(getattr(sys, prefix)) for name, prefix in self.own.items()):
             return self.place
         return super().format(**names)
+
+
+def _put(scheme, name, place, own=_Place.own):
+    scheme[name] = _Place(scheme[name])
+    scheme[name].place, scheme[name].own = place, own
+
+
+def _place_library(schemes):
+    """`stdlib` and `platstdlib` are the directory of `os`, which is in the binary or in LEANPYTHON_LIB. The second one is below
+    the virtual environment, if there is one, as in CPython."""
+    library = os.path.dirname(os.__file__)
+    for scheme in schemes.values():
+        for name, base, prefix in ("stdlib", "installed_base", "base_prefix"), ("platstdlib", "platbase", "base_exec_prefix"):
+            if scheme[name] == f"{{{base}}}/{{platlibdir}}/python{{py_version_short}}":
+                _put(scheme, name, library, {base: prefix, "platlibdir": "platlibdir"})
 
 
 def build_time_vars():
@@ -150,13 +168,15 @@ def build_time_vars():
                 value = value.replace(f"{base}/include", f"{dev}/include").replace(f"{base}/{_CONFIG}", f"{dev}/{_CONFIG}")
             value = value.replace("cpython-312-x86_64-linux-gnu", _suffix()[1:-3]).replace("cpython-312-darwin", _suffix()[1:-3])
         out[name] = value
-    if dev != base and (sysconfig := sys.modules.get("sysconfig")):
+    sysconfig = sys.modules.get("sysconfig")
+    if sysconfig:
+        _place_library(sysconfig._INSTALL_SCHEMES)
+    if dev != base and sysconfig:
         # the headers and the Makefile are not where the installation schemes say
         for scheme in sysconfig._INSTALL_SCHEMES.values():
             for name in ("include", "platinclude"):
                 if scheme.get(name, "").startswith(("{installed_base}/include", "{installed_platbase}/include")):
-                    scheme[name] = _Place(scheme[name])
-                    scheme[name].place = f"{dev}/include/python{_VERSION}"
+                    _put(scheme, name, f"{dev}/include/python{_VERSION}")
         # `sysconfig` has it from its import, except when `importlib` read it from a library on disk (LEANPYTHON_LIB)
         sysconfig.get_makefile_filename = get_makefile_filename
     return out
