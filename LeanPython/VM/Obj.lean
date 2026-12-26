@@ -2603,7 +2603,7 @@ def referents (v : Value) : BaseIO (Array Value) := do
     return #[c] ++ (← plain v.prim) ++ x.slots ++ (← dict (x.fwd.getD d))
   | v => plain v
 
-/-- What the `tp_traverse` of an object of C code shows, given its block. -/
+/-- What the `tp_traverse` of an object of C code shows, given its block, in its order; its class too if it shows that. -/
 initialize blockRefs : Cell (USize → BaseIO (Array Value)) ← mkCell fun _ => pure #[]
 /-- Is this object of C followed by the collector? None: it is not one that C code gives to the collector or takes back. -/
 initialize nativeTracked : Cell (Value → BaseIO (Option Bool)) ← mkCell fun _ => pure none
@@ -2640,7 +2640,10 @@ partial def allReferents (v : Value) : BaseIO (Array Value) := do
   | .obj _ _ (.prop u) =>
     let p ← (u.ref PropData).get
     return r ++ #[p.get, p.set, p.del, p.doc].filter fun x => !(x matches .none)
-  | .obj _ _ (.owned g _) => if g.block == 0 then return r else return r ++ (← (← blockRefs.get) g.block)
+  | .obj c _ (.owned g _) =>
+    if g.block == 0 then return r
+    -- `r` has the class already
+    return r ++ (← (← blockRefs.get) g.block).filter fun x => match x, c with | .cls a, .cls b => a.addr != b.addr | _, _ => true
   | _ => return r
 
 /-- Identity of a container, 0 for what refers to nothing, `none` for one rebuilt at each use. -/

@@ -5,6 +5,7 @@ import LeanPythonTest.Module
 import LeanPythonTest.Stdlib
 import LeanPythonTest.Crypto
 import LeanPythonTest.Dicts
+import LeanPythonTest.Places
 import LeanPythonTest.Order
 import LeanPythonTest.Packed
 import LeanPythonTest.Texts

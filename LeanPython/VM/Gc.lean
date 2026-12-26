@@ -609,10 +609,12 @@ initialize grew : Cell (USize × USize) ← mkCell (0, 0)
 private def forgetGrew : BaseIO Unit := do
   freePrim (← grew.get).1
   grew.set (0, 0)
-/-- Where to look for `x` first. Addresses follow each other at a regular distance: the highest bits of the product scatter them best. -/
-@[inline] private def scatter (x : USize) : USize :=
+/-- Where to look for `x` first. Addresses follow each other at a regular distance: the highest bits of the product scatter them best. They come first, and the others above
+them: a table may have more than 2^32 places. Never may the lowest bits of the product be part of a place: they are the same for all addresses, and a search would go from
+place to place through the table (`(h >>> 40) ||| (h <<< 24)` did that beyond 2^24 places: a collection with 17 million objects had no end). -/
+@[inline] def scatter (x : USize) : USize :=
   let h := x * 0x9E3779B97F4A7C15
-  (h >>> 40) ||| (h <<< 24)
+  h ^^^ (h >>> 32)
 /-- Place of an address in a table of pairs [address, word], whose number of places is a power of 2: where it is, or the free place where it belongs. -/
 @[inline] private partial def slotOf (tab mask c : USize) : BaseIO USize := do
   let rec go (i : USize) : BaseIO USize := do

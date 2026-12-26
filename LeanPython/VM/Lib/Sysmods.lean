@@ -760,6 +760,7 @@ where
         let o ← attrs v ["func", "args", "keywords"] #[c]
         if let some d ← dictOf? v then if (← rdDict d).live != 0 then return o.push (.dict d)
         return o
+      if let .obj _ _ (.owned g .unbound) := v then if g.block != 0 then return ← (← blockRefs.get) g.block
       if bare v then return #[]
       let r ← allReferents v
       return if (← flagsOf c) &&& 0x200 == 0 then r.extract 1 else r

@@ -405,8 +405,7 @@ private def traversed (p : USize) : BaseIO (Array Value) := do
   let mut r := #[]
   for i in [0:(← peek out).toNat] do
     let q ← peek (at_ + i.toUSize * 8)
-    -- the type is known already
-    if q != ty then if let .ok v ← (fromC q).toBaseIO then r := r.push v
+    if let .ok v ← (fromC q).toBaseIO then r := r.push v
   dropWords out
   cfree out
   return r

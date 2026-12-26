@@ -300,3 +300,13 @@ print(sum(r() is not None for r in python + through))
 for what, n, megabytes in (many, 0, 40), (many, 40000, 20), (many, 40000, 60), (one, 0, 10), (one, 40000, 10), (one, 200000, 40):
     r = subprocess.run([sys.executable, "-c", what, str(n), str(megabytes)], capture_output=True, text=True) if sys.platform == "linux" else None
     print(n, megabytes, "left: 0 True 0\n" * (what is one) if not r else (r.stdout or "") + r.stderr[-200:], r.returncode if r else 0)
+
+# what an object of C, or of a class made from its type, says that it refers to
+def shown(x): return [r.__name__ if isinstance(r, type) else type(r).__name__ if isinstance(r, dict) else r for r in gc.get_referents(x)]
+for base in cycle.Open, cycle.Spec, cycle.Shut:
+    print(shown(base("held")), base("held") in gc.get_referrers("held"))
+    if base is cycle.Shut: continue
+    class Plain(base): pass
+    class Slotted(base): __slots__ = "a", "b"
+    x = Slotted("held"); x.b = "two"; print(shown(x)); x.a = "one"; print(shown(x))
+    x = Plain("held"); print(shown(x)); x.u = "u"; print(shown(x)); x.__dict__; print(shown(x))
