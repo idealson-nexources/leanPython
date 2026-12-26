@@ -35,3 +35,6 @@ def f():
         f()
 m = int(os.pread(fd, 99, 0).split()[1])*4; t = time.time()
 f()
+
+The mended `setContext` was checked on 941a9f69: tests/capi 61, conformance 275, the checks of the source, `lake test`,
+embedding shared and static, 21 files of CPython's suite (nothing new). Not run: the whole suite, LEANPYTHON_GCCHECK=1, tests/speed, macOS.
