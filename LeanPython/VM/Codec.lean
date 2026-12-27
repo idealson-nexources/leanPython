@@ -405,7 +405,7 @@ def decUtf32 (b : ByteArray) (errors : String) (order : Int) (final : Bool) : M 
     if i + 3 ≥ b.size then .short (b.size - i) "truncated data" else
     let g (k : Nat) := (b.get! (i + k)).toNat
     let n := if be then ((g 0 * 256 + g 1) * 256 + g 2) * 256 + g 3 else ((g 3 * 256 + g 2) * 256 + g 1) * 256 + g 0
-    if 0xD800 ≤ n && n < 0xE000 then .bad 4 "code point in surrogate code point range"
+    if 0xD800 ≤ n && n < 0xE000 then .bad 4 "code point in surrogate code point range(0xd800, 0xe000)"
     else if n > 0x10FFFF then .bad 4 "code point not in range(0x110000)" else .ok 4 (strN n)
   return (s, n, order)
 
