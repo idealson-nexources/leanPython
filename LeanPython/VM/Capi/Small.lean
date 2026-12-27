@@ -68,7 +68,6 @@ def sliceBound (v at_ : USize) : BaseIO USize := api 0 do
   return 1
 @[export PyLean_PyEval_SliceIndex] def evalSliceIndex (v at_ : USize) : BaseIO USize := do if v == noneC then return 1 else sliceBound v at_
 @[export PyLean_PyEval_SliceIndexNotNone] def evalSliceIndexNotNone (v at_ : USize) : BaseIO USize := sliceBound v at_
-@[export PyLean_PyLong_Copy] def longCopy (o : USize) : BaseIO USize := obj do return .int (← longOnly o)
 /-- `_PyLong_New`: an `int` whose digits (30 bits each) the caller fills. -/
 @[export PyLean_PyLong_New] def longNew (n : USize) : BaseIO USize := leaf 0 do
   if n > 0x0FFFFFFFFFFFFFFF then raise "OverflowError" "too many digits in integer"
@@ -76,6 +75,15 @@ def sliceBound (v at_ : USize) : BaseIO USize := api 0 do
   if p == 0 then return 0
   poke (p + Off.long.lv_tag) (if n == 0 then 1 else n * 8)
   return p
+/-- `_PyLong_Copy`: a block of its own, with no value yet, which the caller may change before it shows it; a small int is the one that all share. -/
+@[export PyLean_PyLong_Copy] def longCopy (o : USize) : BaseIO USize := do
+  match ← (longOnly o).toBaseIO with
+  | .error e => leaf 0 (throw e)
+  | .ok n =>
+    if oneInt n then return ← newInt n
+    let p ← longNew (digitsOf n.natAbs).size.toUSize
+    if p != 0 then fillInt p n
+    return p
 @[export PyLean_PyUnicode_ToFoldedFull] def uFoldedFull (c : UInt32) (res : USize) : BaseIO USize := do
   match ← (callMeth (.str (String.singleton (chr1 c))) "casefold" #[]).toBaseIO with
   | .ok (.str s) => full s res
