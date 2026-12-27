@@ -39,7 +39,7 @@ partial def constKey (v : Value) (lvl : Nat := 0) : M String := do
   | .int n => return s!"i{n}"
   | .float f => return s!"f{rawBits f}"
   | .complex a b => return s!"c{rawBits a},{rawBits b}"
-  | .str s => return s!"s{s.length}:{s}"
+  | .str s | .wide s => return s!"s{s.length}:{s}"
   | .bytes b => return s!"b{b.size}:" ++ rawKey b
   | .tuple xs =>
     let mut s := "("
@@ -53,7 +53,7 @@ partial def constKey (v : Value) (lvl : Nat := 0) : M String := do
 /-- Objects that always exist, so that they never have only one reference. -/
 def lasting : Value → Bool
   | .int n => -5 ≤ n && n ≤ 256
-  | .str s => s.length ≤ 1 && s.toList.all fun c => c.toNat < 256
+  | .str s | .wide s => s.length ≤ 1 && s.toList.all fun c => c.toNat < 256
   | .bytes b => b.size ≤ 1
   | .tuple xs => xs.isEmpty
   | _ => false
@@ -82,16 +82,16 @@ def remade (idents : Std.HashSet String) (v : Value) : M Bool := do
     for t in [objectT, strT, bytesT, listT, dictT, setT, intT, floatT, typeT, funcT, codeT, genT] do
       if let .cls r := t then if ((← rdDict (← rdCls r).ns).getStr? s).isSome then return true
     return false
-  (← toArr v).anyM fun | .str s => (do return s.length > 1 && nameLike s && (← known s)) | _ => pure false
+  (← toArr v).anyM fun | .str s | .wide s => (do return s.length > 1 && nameLike s && (← known s)) | _ => pure false
 
 /-- In the body of a class, `__qualname__` is set from the qualified name itself, unless an equal constant came before. -/
 def ownsQual (c : Code) (r : Raw) (before : Bool) : Bool :=
-  !before && c.info.flags &&& 1 == 0 && r.names.contains "__qualname__" && r.consts.any fun | .str s => s == c.info.qual | _ => false
+  !before && c.info.flags &&& 1 == 0 && r.names.contains "__qualname__" && r.consts.any fun | .str s | .wide s => s == c.info.qual | _ => false
 
 /-- The parts of a code object that are objects, in the order `marshal` writes them; the line number comes before the last two. -/
 def codeParts (c : Code) (r : Raw) : Array Value :=
-  #[.bytes r.code, .tuple r.consts, .tuple (r.names.map .str), .tuple (r.locals.map (.str ·.1)), .bytes ⟨r.locals.map (·.2.toUInt8)⟩
-    , .str c.info.file, .str c.info.name, .str c.info.qual, .bytes r.lines, .bytes r.excs]
+  #[.bytes r.code, .tuple r.consts, .tuple (r.names.map mkText), .tuple (r.locals.map (mkText ·.1)), .bytes ⟨r.locals.map (·.2.toUInt8)⟩
+    , mkText c.info.file, mkText c.info.name, mkText c.info.qual, .bytes r.lines, .bytes r.excs]
 
 /-- Count the references to each object below a code object. The compiler merges equal constants, names, tables of
 locations and of exceptions of a module. -/
@@ -100,7 +100,7 @@ partial def codeRefs (idents : Std.HashSet String) (v : Value) (m : Std.HashMap 
   let r ← Bytecode.rawOf v
   let c ← codeOf v
   let parts := codeParts c r
-  let ownQual := ownsQual c r (m.getD (← constKey (.str c.info.qual)) 0 > 0)
+  let ownQual := ownsQual c r (m.getD (← constKey (mkText c.info.qual)) 0 > 0)
   let mut m := m
   for h : i in [0:parts.size] do
     -- those have no other owner, or are always written as names
@@ -150,11 +150,11 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
   | .ellipsis => return w.byte '.'
   | _ =>
   if isCls v (excT "StopIteration") then return w.byte 'S'
-  if let .str s := v then if ← (if w.counts.isSome then pure (nameLike s) else pure (oneText s) <||> isInterned s) then return ← wname w s
+  if let some s := v.text? then if ← (if w.counts.isSome then pure (nameLike s) else pure (oneText s) <||> isInterned s) then return ← wname w s
   -- objects met before are written as references
   -- in code, by what the compiler of CPython merges; elsewhere by the object
   let key ← if w.counts.isNone then (return s!"o{← idOf v}") else match v with
-    | .int _ | .float _ | .complex .. | .str _ | .bytes _ | .tuple _ | .fset _ => constKey v
+    | .int _ | .float _ | .complex .. | .str _ | .wide _ | .bytes _ | .tuple _ | .fset _ => constKey v
     | v => pure s!"o{← idOf v}"
   let mut w := w
   let mut fl : UInt8 := 0
@@ -195,7 +195,7 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
       let s := (← reprV (.float f)).toUTF8
       o := (o.raw ⟨#[s.size.toUInt8]⟩).raw s
     return o
-  | .str s =>
+  | .str s | .wide s =>
     if w.version ≥ 4 && s.utf8ByteSize == s.length then
       if s.length < 256 then return ((tag w 'z').raw ⟨#[s.length.toUInt8]⟩).raw s.toUTF8
       return ((tag w 'a').long s.length).raw s.toUTF8
@@ -228,7 +228,7 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
       if outer.isNone then
         let idents ← identsOf v {}
         w := { w with counts := some (← codeRefs idents v {}), idents }
-      let ownQual := ownsQual c r w.refs[← constKey (.str c.info.qual)]?.isSome
+      let ownQual := ownsQual c r w.refs[← constKey (mkText c.info.qual)]?.isSome
       let i := c.info
       w := tag w 'c'
       for n in [i.npos, i.nposonly, i.nkw, r.stack, i.flags] do w := w.long (n : Int)
@@ -239,9 +239,9 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
       -- a string that is not merged with others, known as `key` if more than one object refers to it
       let lone (w : MW) (s key : String) : M MW := do
         if let some (i : Nat) := w.refs[key]? then return (w.byte 'r').long (i : Int)
-        let k ← constKey (.str s)
+        let k ← constKey (mkText s)
         let shared := key != "" && w.version ≥ 3
-        let o ← mdump { version := w.version, counts := some (({} : Std.HashMap String Nat).insert k (if shared then 2 else 1)) } (.str s) (lvl + 1)
+        let o ← mdump { version := w.version, counts := some (({} : Std.HashMap String Nat).insert k (if shared then 2 else 1)) } (mkText s) (lvl + 1)
         let w := w.raw o.out
         return if shared then { w with refs := w.refs.insert key w.refs.size } else w
       let generic := i.name.startsWith "<generic parameters of "
@@ -260,14 +260,14 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
               if w.version ≥ 3 && shared then o := { o with refs := o.refs.insert key o.refs.size }
               let high : UInt8 := if w.version ≥ 3 && shared then 0x80 else 0
               o := if w.version ≥ 4 && xs.size < 256 then (o.raw ⟨#[41 ||| high, xs.size.toUInt8]⟩) else (o.raw ⟨#[40 ||| high]⟩).long xs.size
-              for x in xs do if let .str s := x then o ← wname o s
+              for x in xs do if let some s := x.text? then o ← wname o s
               pure o
           | 4, v => if r.locals.isEmpty then mdump w v (lvl + 1) else do
             let counts := w.counts
             pure { ← mdump { w with counts := some alone, version := min w.version 2 } v (lvl + 1) with counts, version := w.version }
-          | 5, v@(.str s) => if nameLike s then mdump w v (lvl + 1) else lone w s s!"file {s}"
-          | 6, .str s => if generic then lone w s nameKey else wname w s
-          | 7, v@(.str s) =>
+          | 5, v@(.str s) | 5, v@(.wide s) => if nameLike s then mdump w v (lvl + 1) else lone w s s!"file {s}"
+          | 6, .str s | 6, .wide s => if generic then lone w s nameKey else wname w s
+          | 7, v@(.str s) | 7, v@(.wide s) =>
             if s == i.name then (if generic then lone w s nameKey else wname w s)
             else if ownQual then mdump w v (lvl + 1)
             else lone w s ""
@@ -342,7 +342,7 @@ partial def mload (r : MR) (lvl : Nat := 0) : M Value := do
   let flt : M Float := do return ofRawBits (Ffi.u64 (← need 8) 0).toUInt64
   let fstr : M Float := do
     let b ← need (← byte)
-    match ← call floatT #[.str (String.fromUTF8? b |>.getD "")] with | .float f => return f | _ => return 0
+    match ← call floatT #[mkText (String.fromUTF8? b |>.getD "")] with | .float f => return f | _ => return 0
   match ty with
   | '0' => return .dummy
   | 'N' => return .none
@@ -370,9 +370,9 @@ partial def mload (r : MR) (lvl : Nat := 0) : M Value := do
   | 'y' => do let a ← flt; keep (.complex a (← flt))
   | 'x' => do let a ← fstr; keep (.complex a (← fstr))
   | 's' => do let n ← size "bytes object"; keep (.bytes (← need n))
-  | 'a' | 'A' => do let n ← size "string"; let s := latin1' (← need n); keep (.str (if ty == 'A' then interned s else s))
-  | 'z' | 'Z' => do let n ← byte; let s := latin1' (← need n); keep (.str (if ty == 'Z' then interned s else s))
-  | 'u' | 't' => do let n ← size "string"; let s ← decodeB (← need n) "utf-8" "surrogatepass"; keep (.str (if ty == 't' then interned s else s))
+  | 'a' | 'A' => do let n ← size "string"; let s := latin1' (← need n); keep (mkText (if ty == 'A' then interned s else s))
+  | 'z' | 'Z' => do let n ← byte; let s := latin1' (← need n); keep (mkText (if ty == 'Z' then interned s else s))
+  | 'u' | 't' => do let n ← size "string"; let s ← decodeB (← need n) "utf-8" "surrogatepass"; keep (mkText (if ty == 't' then interned s else s))
   | ')' | '(' =>
     let n ← if ty == ')' then byte else size "tuple"
     let i ← reserve
@@ -421,9 +421,9 @@ partial def mload (r : MR) (lvl : Nat := 0) : M Value := do
     let stack ← nat
     let flags ← nat
     let bs : M ByteArray := do match ← item "code object" with | .bytes b => return b | _ => bad "code"
-    let str : M String := do match ← item "code object" with | .str s => return s | _ => bad "code"
+    let str : M String := do match ← item "code object" with | .str s | .wide s => return s | _ => bad "code"
     let tup : M (Array Value) := do match ← item "code object" with | .tuple xs => return xs | _ => bad "code"
-    let strs : M (Array String) := do (← tup).mapM fun | .str s => return s | _ => bad "code"
+    let strs : M (Array String) := do (← tup).mapM fun | .str s | .wide s => return s | _ => bad "code"
     let code ← bs
     let consts ← tup
     let names ← strs
@@ -520,7 +520,7 @@ def dumpAll (v : Value) : M ByteArray := do
   let some o := i.origin | whole
   if i.name != "<module>" || i.raw.isSome || o.mode != 0 || o.topAwait || o.annotations || o.barry || o.old != 0 || o.tree.isSome
     || !i.file.startsWith "/" || !i.file.endsWith ".py" then return ← whole
-  let file := (← mdump { counts := some (({} : Std.HashMap String Nat).insert (← constKey (.str i.file)) 2) } (.str i.file)).out
+  let file := (← mdump { counts := some (({} : Std.HashMap String Nat).insert (← constKey (mkText i.file)) 2) } (mkText i.file)).out
   if let some b ← Tree.getShared o.src o.optimize "marshal" dumpVersion then
     let p := natAt b 0 8 false
     return b.extract 8 (8 + p) ++ file ++ b.extract (8 + p) b.size
@@ -558,9 +558,9 @@ def initMarshal : BaseIO Unit := do
   -- the library embedded in the executable
   defMod "_embed" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_embed" n sig g
-    let str (v : Value) : String := match v with | .str s => s | _ => ""
+    let str (v : Value) : String := match v with | .str s | .wide s => s | _ => ""
     return [← f "is_replacement" "name, /" fun a => do
-        let .str n := a[0]! | return .bool false
+        let some n := a[0]!.text? | return .bool false
         return .bool ((← replacements.get).contains n),
       -- `compile` for `_repl`, whose lines come one after the other
       ← f "compile_typed" "source, filename, mode, flags, dont_inherit, /" fun a => pyCompile a #[] (typed := true),
@@ -568,7 +568,7 @@ def initMarshal : BaseIO Unit := do
         let n := str a[0]!
         if !(← embedded.get).contains n then return .none
         return .bool ((← libPackages.get).contains n),
-      ← f "source" "name, /" fun a => do match (← embedded.get)[str a[0]!]? with | some s => return .str s | none => return .none,
+      ← f "source" "name, /" fun a => do match (← embedded.get)[str a[0]!]? with | some s => return mkText s | none => return .none,
       ← f "code" "name, path, optimize, /" fun a => do
         let some s := (← embedded.get)[str a[0]!]? | return .none
         return (← libCode (completed (str a[0]!) s) (str a[1]!) (← index a[2]!).toNat).self,
@@ -603,14 +603,14 @@ def initMarshal : BaseIO Unit := do
       -- the modules written in Lean over a library that this system has: in CPython they are files of the library's directory
       ← f "optional" "" fun _ => do
         let names := (← nativeCond.get).toArray.qsort (·.1 < ·.1)
-        mkList ((← names.filterM (·.2)).map (.str ·.1)),
+        mkList ((← names.filterM (·.2)).map (mkText ·.1)),
       ← f "is_optional" "name, /" fun a => do return .bool ((← nativeCond.get).contains (str a[0]!)),
       ← f "names" "" fun _ => do
         let lib ← embedded.get
-        mkList (lib.toArray.map fun x => .str x.1)]
+        mkList (lib.toArray.map fun x => mkText x.1)]
   defMod "_imp" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_imp" n sig g
-    let name (v : Value) : M String := do match v.prim with | .str s => return s | _ => typeError s!"argument must be str, not {← typeName v}"
+    let name (v : Value) : M String := do match v.prim with | .str s | .wide s => return s | _ => typeError s!"argument must be str, not {← typeName v}"
     let find (n : String) : M (Option (String × String × String)) := do
       -- what the start needs stays when frozen modules are off
       if !(← useFrozen) && n != "_frozen_importlib" && n != "_frozen_importlib_external" && n != "zipimport" then return none
@@ -618,7 +618,7 @@ def initMarshal : BaseIO Unit := do
       | some x => if x.2.1.isEmpty then return some x else return if (← frozenSource x.2.1).isSome then some x else none
       | none => return none
     let err (n m : String) : M Value := do
-      throw (← mkExcF (excT "ImportError") #[.str m] (Dict.ofStrs [("msg", .str m), ("name", .str n)]))
+      throw (← mkExcF (excT "ImportError") #[mkText m] (Dict.ofStrs [("msg", mkText m), ("name", mkText n)]))
     let builtinMod (n : String) : M Value := do
       match n with
       | "sys" => return .module sysD
@@ -626,10 +626,10 @@ def initMarshal : BaseIO Unit := do
       | _ =>
         let some init := ← native? n | return .none
         let d ← newModule n none false
-        for (k, v) in (← init).items do if let .str k := k then modDict d (·.setStr k v)
+        for (k, v) in (← init).items do if let some k := k.text? then modDict d (·.setStr k v)
         return .module d
     return [("check_hash_based_pycs", .str "default"),
-      ← f "extension_suffixes" "" fun _ => mkList (extSuffixes.toArray.map .str),
+      ← f "extension_suffixes" "" fun _ => mkList (extSuffixes.toArray.map mkText),
       ← f "lock_held" "" fun _ => return .bool ((← Ffi.importLock.get).2 > 0),
       ← f "acquire_lock" "" fun _ => do Ffi.acquireImport; return .none,
       ← f "release_lock" "" fun _ => do
@@ -649,7 +649,7 @@ def initMarshal : BaseIO Unit := do
         let n ← name a[0]!
         let some x ← find n | return .none
         let data ← if ← optBool a[1]! false then pure (Value.bytes (← mdump {} (← frozenCodeOf x)).out) else pure .none
-        return .tuple #[data, .bool (frozenPkg n), if x.2.2.isEmpty then .none else .str x.2.2],
+        return .tuple #[data, .bool (frozenPkg n), if x.2.2.isEmpty then .none else mkText x.2.2],
       ← f "get_frozen_object" "name, data=, /" fun a => do
         let n ← name a[0]!
         match a[1]! with
@@ -674,9 +674,9 @@ def initMarshal : BaseIO Unit := do
             pure d
         if frozenPkg n then let path ← mkList #[]; modDict d (·.setStr "__path__" path)
         discard <| runModule (← codeOf (← frozenCodeOf x)) d
-        modDict d (·.setStr "__origname__" (if x.2.2.isEmpty then .none else .str x.2.2))
+        modDict d (·.setStr "__origname__" (if x.2.2.isEmpty then .none else mkText x.2.2))
         return .module d,
-      ← f "_frozen_module_names" "" fun _ => do mkList (((if ← useFrozen then frozen else frozen.take 3).map fun x => .str x.1).toArray),
+      ← f "_frozen_module_names" "" fun _ => do mkList (((if ← useFrozen then frozen else frozen.take 3).map fun x => mkText x.1).toArray),
       ← f "_override_frozen_modules_for_tests" "override, /" fun a => do frozenOverride.set (← index a[0]!); return .none,
       ← f "_override_multi_interp_extensions_check" "override, /" fun a => do
         let i ← curInterp.get
@@ -688,7 +688,7 @@ def initMarshal : BaseIO Unit := do
         if (← native? n).isSome then if let some m := (← rdDict sysModules).getStr? n then return m
         builtinMod n,
       ← f "exec_builtin" "mod, /" fun a => do
-        if let some (.str n) := ← tryAttr a[0]! "__name__" then if let some f := (← nativeExec.get)[n]? then f
+        if let some (.str n) := ← tryAttr a[0]! "__name__" then if let some f := (← nativeExec.get)[n]? then f  -- one form: names of modules
         return .int 0,
       ← f "create_dynamic" "spec, file=, /" fun a => do
         let n ← name (← getattr a[0]! "name")

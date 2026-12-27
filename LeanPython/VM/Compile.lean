@@ -125,7 +125,7 @@ def useName (n : String) : CM Unit := modUnit fun u =>
   if u.nameSet.contains n then u else { u with names := u.names.push n, nameSet := u.nameSet.insert n }
 /-- Hash of a constant that tells types and the bits of floats apart. -/
 partial def shapeHash : Value → UInt64
-  | .str s => mixHash 1 (hashStr s)
+  | .str s | .wide s => mixHash 1 (hashStr s)
   | .int n => mixHash 2 (hashInt n)
   | .bytes b => mixHash 3 (hashBytes b)
   | .float f => mixHash 4 f.toBits
@@ -137,7 +137,7 @@ partial def shapeHash : Value → UInt64
   | _ => 11
 /-- Same type and same value; false for what is not a plain constant. -/
 partial def sameShape : Value → Value → Bool
-  | .str a, .str b => a == b
+  | .str a, .str b | .wide a, .wide b => a == b
   | .int a, .int b => a == b
   | .bytes a, .bytes b => a == b
   | .float a, .float b => !a.isNaN && a.toBits == b.toBits
@@ -151,7 +151,7 @@ partial def shared (v : Value) : CM Value := do
   let v ← match v with
     | .tuple xs => if xs.isEmpty then return v else pure (Value.tuple (← xs.mapM shared))
     | .bytes b => if b.size ≤ 1 then return v else pure v
-    | .str s => if nameChars s then return .str (interned s) else pure v
+    | .str s | .wide s => if nameChars s then return mkText (interned s) else pure v
     | .int n => if oneInt n then return v else pure v
     | .float _ | .complex .. => pure v
     | _ => return v
@@ -329,13 +329,13 @@ partial def constV : Constant → Value
   | .complex a b => .complex a b
   | .tuple cs => .tuple (cs.map constV).toArray
   | .frozenset _ => .none
-  | .string s _ => .str s
+  | .string s _ => mkText s
   | .bytes b => .bytes b
 
 /-- Size of a constant, to keep folded ones small as CPython does. -/
 partial def constSize : Value → Nat
   | .tuple xs => xs.foldl (fun n x => n + constSize x) xs.size
-  | .str s => s.length / 16 | .bytes b => b.size / 16
+  | .str s | .wide s => s.length / 16 | .bytes b => b.size / 16
   | _ => 1
 
 /-- Value of an expression made of constants, worked out at compile time where CPython does so. -/
@@ -363,9 +363,9 @@ partial def fold (e : Expr) (fuel : Nat := 100) : BaseIO (Option Value) := do
     let some x ← fold a (fuel - 1) | return none
     let bits (n : Int) : Nat := if n == 0 then 0 else n.natAbs.log2 + 1
     let len : Value → Option Nat
-      | .str s => some s.length | .bytes b => some b.size | .tuple t => some t.size | _ => none
+      | .str s | .wide s => some (lenP s) | .bytes b => some b.size | .tuple t => some t.size | _ => none
     let ok := match op, x, y with
-      | .mod, .str _, _ | .mod, .bytes _, _ => false
+      | .mod, .str _, _ | .mod, .wide _, _ | .mod, .bytes _, _ => false
       | .mult, .int m, .int n => bits m + bits n ≤ 128
       | .mult, .int n, o | .mult, o, .int n => match len o with
         | some l => l == 0 || (n ≥ 0 && l * n.toNat ≤ (if o matches .tuple _ then 256 else 4096))
@@ -378,7 +378,7 @@ partial def fold (e : Expr) (fuel : Nat := 100) : BaseIO (Option Value) := do
   | .subscript o i _ => do
     let some y ← fold i (fuel - 1) | return none
     let some x ← fold o (fuel - 1) | return none
-    if !(x matches .str _ | .bytes _ | .tuple _) then return none
+    if !(x matches .str _ | .wide _ | .bytes _ | .tuple _) then return none
     run (getitem x y)
   | _ => return none
 
@@ -867,7 +867,7 @@ partial def funcE (ste : Nat) (name : String) (ps : Arguments) (body : List Stmt
   let (b, u) ← withUnit ste name qual params isAsync (body matches .inr _) do
     match body with
     | .inl ss =>
-      discard <| constE (match doc with | some d => .str d | none => .none)
+      discard <| constE (match doc with | some d => mkText d | none => .none)
       match ss with
       | .expr (.constant (.string ..) _) _ :: rest =>
         -- nothing is executed for the text itself
@@ -898,7 +898,7 @@ partial def annsOf (ps : Arguments) (returns : Option Expr) : List Expr :=
 
 /-- `p`: the place of the function, where CPython puts an error in unpacking `*args: *b`. -/
 partial def annE (x : Expr) (p : Sp) : CM E := do
-  if (← read).future.annotations then return ← constE (.str (Unparse.expr x))
+  if (← read).future.annotations then return ← constE (mkText (Unparse.expr x))
   match x with
   | .starred y _ => return .star (pk p) (← expr y)
   | x => expr x
@@ -908,7 +908,7 @@ partial def annE (x : Expr) (p : Sp) : CM E := do
 -- ------------------------------------------------------------
 
 partial def typeParamE (t : TypeParam) : CM E := do
-  let n := Value.str t.name
+  let n := mkText t.name
   let p := pk t.p
   match t.kind with
   | 1 => return .intr p .typeVarTuple #[.const n]
@@ -1293,7 +1293,7 @@ partial def annotate (n : String) (a : Expr) (p : Sp) : CM Unit := do
     | .starred .. => annE a p
     | a => if (← read).future.annotations then annE a p else hexpr a
   let ns ← loadName "__annotations__" p
-  emit (.assign #[.sub (pk p) ns (.const (.str (← mangle n)))] e)
+  emit (.assign #[.sub (pk p) ns (.const (mkText (← mangle n)))] e)
 
 partial def inAsync (what : String) (p : Sp) : CM Unit := do
   let u ← unit
@@ -1417,7 +1417,7 @@ partial def stmt (s : Stmt) : CM Unit := do
         | none => false
       if !ok then err "from __future__ imports must occur at the beginning of the file" p
     discard <| constE (.int lvl)
-    discard <| constE (.tuple (as_.map fun a => Value.str a.name).toArray)
+    discard <| constE (.tuple (as_.map fun a => mkText a.name).toArray)
     useName (m.getD "")
     match as_ with
     | [⟨"*", _, _⟩] => emit (.importStar (m.getD "") lvl)
@@ -1478,7 +1478,7 @@ partial def stmt (s : Stmt) : CM Unit := do
     let name := match n with | .name n _ => n | _ => ""
     let mk (ts : E) : CM E := do
       let s ← kid .alias 0 p
-      return .intr (pk p) .typeAlias #[.const (.str name), ts, ← lazyE s name v p]
+      return .intr (pk p) .typeAlias #[.const (mkText name), ts, ← lazyE s name v p]
     let e ← if tps.isEmpty then mk (.const .none) else withParams name tps #[] #[] p p.l none false mk
     emit (.assign #[← target n] e)
 
@@ -1568,14 +1568,14 @@ partial def classDef (c : ClassDef) : CM Unit := do
       at_ { p with l := line, el := line, c := 0, ec := 0 }
       emit (.assign #[.name "__module__"] (.name "__name__" none 0))
       for n in ["__name__", "__module__", "__qualname__"] do useName n
-      emit (.assign #[.name "__qualname__"] (← constE (.str qual)))
+      emit (.assign #[.name "__qualname__"] (← constE (mkText qual)))
       if ts.isSome then emit (.assign #[.name "__type_params__"] (← loadName ".type_params" p))
       if findAnn c.body then emit .setupAnn
       if let .expr (.constant (.string d _) _) q :: _ := c.body then
-        if optimize < 2 then at_ q; useName "__doc__"; emit (.assign #[.name "__doc__"] (← constE (.str d)))
+        if optimize < 2 then at_ q; useName "__doc__"; emit (.assign #[.name "__doc__"] (← constE (mkText d)))
       stmts c.body
     let code ← finish u b p { name := "", qual := "", file := "", line }
-    discard <| constE (.str c.name)
+    discard <| constE (mkText c.name)
     let bs := match ts with
       | some t => bs.push (.intr (pk p) .genericBase #[t])
       | none => bs
@@ -1772,7 +1772,7 @@ def program (body : List Stmt ⊕ Expr) (o : Options) : EIO Err (Code × Array (
         if !o.interactive then
           if let .expr (.constant (.string d _) _) p :: _ := ss then
             at_ p
-            if o.optimize < 2 then emit (.assign #[.name "__doc__"] (← constE (.str d)))
+            if o.optimize < 2 then emit (.assign #[.name "__doc__"] (← constE (mkText d)))
         -- an empty module has one line, numbered 0
         if ss.isEmpty then at_ { el := 1 }; emit .pass
         stmts ss

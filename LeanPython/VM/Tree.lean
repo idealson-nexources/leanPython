@@ -10,7 +10,7 @@ namespace LeanPython.VM.Tree
 open LeanPython.AST (BinOp CmpOp UnaryOp)
 
 /-- Hash of the files that decide what the bytes mean: other versions do not read them. -/
-def version : UInt64 := UInt64.ofNat (files_hash% "Code.lean" "Compile.lean" "Fast.lean" "Parse.lean" "Symtab.lean" "Syntax.lean" "Tokens.lean" "Tree.lean" "Unparse.lean")
+def version : UInt64 := UInt64.ofNat (files_hash% "Code.lean" "Compile.lean" "Fast.lean" "Parse.lean" "Points.lean" "Symtab.lean" "Syntax.lean" "Tokens.lean" "Tree.lean" "Unparse.lean")
 
 -- ============================================================
 -- Writing
@@ -76,7 +76,7 @@ where
     | .int n => w.byte (if n < 0 then 3 else 2); putNat w n.natAbs
     | .float f => w.byte 4; putNat w (rawBits f).toNat
     | .complex a b => w.byte 5; putNat w (rawBits a).toNat; putNat w (rawBits b).toNat
-    | .str s => w.byte 6; putStr w s
+    | .str s | .wide s => w.byte 6; putStr w s
     | .bytes b => w.byte 7; putNat w b.size; w.out.modify (· ++ b)
     | .ellipsis => w.byte 8
     | .tuple xs => w.byte 9; putArray putVal w xs
@@ -424,7 +424,7 @@ def constant (r : R) : M Value := do
   | 3 => return .int (-(← getNat r : Int))
   | 4 => return .float (ofRawBits (← getNat r).toUInt64)
   | 5 => return .complex (ofRawBits (← getNat r).toUInt64) (ofRawBits (← getNat r).toUInt64)
-  | 6 => return .str (← getStr r)
+  | 6 => return mkText (← getStr r)
   | 7 =>
     let n ← getNat r
     let p ← r.pos.get

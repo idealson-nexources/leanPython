@@ -39,7 +39,7 @@ def tellAll (fs : Cell (Array USize)) (bits : USize) (text : M String) (act : US
       let f := (← fs.get)[i]!
       if f != 0 then
         if let .error e ← (do discard <| status (← act f) : M Unit).toBaseIO then
-          let what ← match ← text.toBaseIO with | .ok s => pure (Value.str s) | .error _ => pure .none
+          let what ← match ← text.toBaseIO with | .ok s => pure (mkText s) | .error _ => pure .none
           (← unraisableHook.get) e "Exception ignored in: " what
   if let some e := old then setErr e
 /-- Give values to C for the time of `act`; `unbound` is NULL. -/

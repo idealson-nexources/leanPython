@@ -81,7 +81,7 @@ def chars (b : ByteArray) (i j : Nat) : Nat := Id.run do
   return n
 
 def raiseAt {α : Type} (cls msg : String) (args : Array Value) : T α := do
-  throw (← call (excT cls) #[.str msg, .tuple args])
+  throw (← call (excT cls) #[mkText msg, .tuple args])
 
 /-- `syntaxerror`: columns are 1-based characters, by default the current one. -/
 def err {α : Type} (msg : String) (range : Option (Nat × Nat) := none) : T α := do
@@ -90,13 +90,13 @@ def err {α : Type} (msg : String) (range : Option (Nat × Nat) := none) : T α 
   let (a, b) := range.getD (c, c)
   let mut e := s.lineStart
   while e < s.buf.size && s.buf[e]! != 10 do e := e + 1
-  raiseAt "SyntaxError" msg #[.str "<string>", .int s.line, .int a, .str (utf (s.buf.extract s.lineStart e)), .int s.line, .int b]
+  raiseAt "SyntaxError" msg #[.str "<string>", .int s.line, .int a, mkText (ofRaw (utf (s.buf.extract s.lineStart e))), .int s.line, .int b]
 
 /-- Errors found by `_tokenizer_error`. -/
 def tokErr {α : Type} (cls msg : String) : T α := do
   let s ← st
   let n := if s.buf.size > 0 && s.buf[s.buf.size - 1]! == 10 then s.buf.size - 1 else s.buf.size
-  raiseAt cls msg #[.str "<string>", .int s.line, .int (chars s.buf 0 s.buf.size), .str (utf (s.buf.extract 0 n)), .none, .none]
+  raiseAt cls msg #[.str "<string>", .int s.line, .int (chars s.buf 0 s.buf.size), mkText (ofRaw (utf (s.buf.extract 0 n))), .none, .none]
 
 def eofErr {α : Type} : T α := do
   let s ← st
@@ -119,9 +119,9 @@ def underflow : T Bool := do
     | .ok v => pure v
     | .error e => if ← isExc e "StopIteration" then pure (.str "") else throw e
   let text ← match s.enc, raw.prim with
-    | none, .str t => pure t.toUTF8
+    | none, .str t | none, .wide t => encUtf8 t "strict"
     | none, _ => typeError "readline() returned a non-string object"
-    | some enc, .bytes _ => match (← callMeth raw "decode" #[.str enc, .str "replace"]).prim with | .str t => pure t.toUTF8 | _ => pure ByteArray.empty
+    | some enc, .bytes _ => match (← callMeth raw "decode" #[mkText enc, .str "replace"]).prim with | .str t | .wide t => encUtf8 t "strict" | _ => pure ByteArray.empty
     | some _, .str "" => pure ByteArray.empty
     | some _, _ => typeError "readline() returned a non-bytes object"
   if text.isEmpty then
@@ -177,7 +177,7 @@ def verifyEnd (c : Nat) (kind : String) : T Unit := do
   if s.extra then return
   let rest := utf (s.buf.extract (s.cur - 1) (min s.buf.size (s.cur + 3)))
   if c < 128 && ["and", "else", "for", "if", "in", "is", "or", "not"].any (fun (w : String) => rest.startsWith w) then
-    discard <| call (← getattr (← importModule "warnings") "warn_explicit") #[.str s!"invalid {kind} literal", excT "SyntaxWarning", .str "<string>", .int s.line]
+    discard <| call (← getattr (← importModule "warnings") "warn_explicit") #[mkText s!"invalid {kind} literal", excT "SyntaxWarning", .str "<string>", .int s.line]
   else if c < 128 && idChar c then
     back c
     err s!"invalid {kind} literal"
@@ -583,13 +583,13 @@ def token : T Value := do
   let mi := (← st).modes.size - 1
   let (ty, r) ← if (← st).modes[mi]!.fstr then fstring mi else normal mi
   let s ← st
-  let str := match r with | some (a, b) => utf (s.buf.extract a b) | none => ""
+  let str := match r with | some (a, b) => ofRaw (utf (s.buf.extract a b)) | none => ""
   let trailing := ty == ENDMARKER || (ty == DEDENT && s.eof)
   let isStr := ty == STRING || ty == FMIDDLE
   let ls := if isStr then s.multiStart else s.lineStart
   -- the line is read once, however many tokens it has
   let fresh := s.line != s.lastLine
-  let line := if s.extra && trailing then .str "" else if fresh then .str (utf (s.buf.extract ls (if s.implicitNl then s.buf.size - 1 else s.buf.size))) else s.lastText
+  let line := if s.extra && trailing then .str "" else if fresh then mkText (ofRaw (utf (s.buf.extract ls (if s.implicitNl then s.buf.size - 1 else s.buf.size)))) else s.lastText
   let mut diff := if fresh then 0 else s.diff
   let mut l := if isStr then s.firstLine else s.line
   let mut el := s.line
@@ -625,13 +625,13 @@ def token : T Value := do
       ec := ec + 1
     else if ty == NL && s.implicitNl then str := ""
   if ty == ENDMARKER then upd ({ · with done := true })
-  return .tuple #[.int ty, .str str, .tuple #[.int l, .int c], .tuple #[.int el, .int ec], line]
+  return .tuple #[.int ty, mkText str, .tuple #[.int l, .int c], .tuple #[.int el, .int ec], line]
 
 initialize do
   let t ← mkCls "_tokenize" "TokenizerIter" (final := true)
   regNew t "readline, /, *, encoding=None, extra_tokens=False" fun c a => do
     let enc ← match a[1]!.prim with
-      | .str s => pure (some s)
+      | .str s | .wide s => pure (some s)
       | _ => pure none
     mkInst c ({ readline := a[0]!, enc, extra := ← if a[2]! matches .unbound then pure false else truthy a[2]! } : TS)
   reg t "__iter__" fun a _ => return a[0]!

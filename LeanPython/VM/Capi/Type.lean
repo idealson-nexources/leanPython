@@ -164,7 +164,7 @@ def newWrapper (c : Value) (t : USize) : M Value := do
 
 /-- Access to attributes by `tp_getattr` and `tp_setattr`, which take a `char*`: CPython has no method for them, here the interpreter finds them this way. -/
 def oldAccess (c : Value) (t : USize) (ns : U) : M Unit := do
-  let name (v : Value) : M USize := do match v.prim with | .str s => cdup s | _ => typeError s!"attribute name must be string, not '{← typeName v}'"
+  let name (v : Value) : M USize := do match v.prim with | .str s | .wide s => cdup s | _ => typeError s!"attribute name must be string, not '{← typeName v}'"
   let put (n : String) (fn : Fn) : M Unit := do modDict ns (·.setStr n (.bi n 2 (← mkU ({ fn, owner := c } : NFn))))
   let g ← peek (t + ty.tp_getattr)
   if g != 0 && (← peek (t + ty.tp_getattro)) == 0 then
@@ -277,7 +277,7 @@ partial def ready (t : USize) : M Unit := do
         if ((← rdDict ns).getStr? n).isNone then modDict ns (·.setStr n (← make c d))
     if ((← rdDict ns).getStr? "__doc__").isNone then
       let doc ← get ty.tp_doc
-      modDict ns (·.setStr "__doc__" (← if doc == 0 then pure Value.none else pure (.str (docBody name (← cstr doc)))))
+      modDict ns (·.setStr "__doc__" (← if doc == 0 then pure Value.none else pure (mkText (docBody name (← cstr doc)))))
     -- slots of the bases
     inheritSpecial t b
     for m in mro.extract 1 mro.size do
@@ -427,9 +427,9 @@ def fill (c : Value) (t : USize) : M Unit := do
     let heap ← tyHas t fHeap
     let room ← if heap then pure t else calloc htSize
     if heap then
-      poke (t + ht.ht_name) (← toC (.str d.name))
-      poke (t + ht.ht_qualname) (← toC (.str (if d.qual.isEmpty then d.name else d.qual)))
-      if (ns.getStr? "__slots__").isSome then poke (t + ht.ht_slots) (← toC (.tuple (d.members.map Value.str)))
+      poke (t + ht.ht_name) (← toC (mkText d.name))
+      poke (t + ht.ht_qualname) (← toC (mkText (if d.qual.isEmpty then d.name else d.qual)))
+      if (ns.getStr? "__slots__").isSome then poke (t + ht.ht_slots) (← toC (.tuple (d.members.map mkText)))
       if let some i := (typeInfos.get)[full]? then
         -- `PyType_FromSpec` keeps the name that it was given
         if i.tpName.contains '.' then poke (t + ht._ht_tpname) (← peek (t + ty.tp_name))
@@ -481,10 +481,10 @@ def fill (c : Value) (t : USize) : M Unit := do
     waiting.modify (·.filter (·.2 != t))
   else
     slotRoom t true
-    let nm ← toC (.str d.name)
+    let nm ← toC (mkText d.name)
     poke (t + ht.ht_name) nm
-    poke (t + ht.ht_qualname) (← toC (.str (if d.qual.isEmpty then d.name else d.qual)))
-    if ((← rdDict d.ns).getStr? "__slots__").isSome then poke (t + ht.ht_slots) (← toC (.tuple (d.members.map Value.str)))
+    poke (t + ht.ht_qualname) (← toC (mkText (if d.qual.isEmpty then d.name else d.qual)))
+    if ((← rdDict d.ns).getStr? "__slots__").isSome then poke (t + ht.ht_slots) (← toC (.tuple (d.members.map mkText)))
     if native then
       -- the instances are blocks of the C base, with their dictionary where the base has its own, or in the prefix
       poke (t + ty.tp_flags) ((← flagsOf t) &&& ~~~(fMirror ||| fPayload ||| fAttrs ||| fManagedDict))
@@ -565,7 +565,7 @@ def fillNative (p item : USize) (v : Value) : M Unit := do
   | .tuple a => if item != 0 then
     let mut q := p + Off.tuple.ob_item
     for x in a do poke q (← toC x); q := q + 8
-  | .str s =>
+  | .str s | .wide s =>
     -- the characters stand in a block of their own, as in `unicode_subtype_new`
     let (kind, n, ascii) := strShape s
     let d ← callRaw (← symAddr "PyObject_Calloc") 1 ((n + 1).toUSize * kind)
@@ -666,7 +666,7 @@ initialize nativeSet.set fun v name x => do
   if p == 0 then return false
   let f ← peek ((← tyOf p) + ty.tp_setattro)
   if f == 0 || f == (← genericStubs.get).getD "tp_setattro" 0 || f == (← symAddr "PyObject_GenericSetAttr") then return false
-  discard <| statusRes (← callV f #[v, .str name, x])
+  discard <| statusRes (← callV f #[v, mkText name, x])
   return true
 initialize nativeItem.set fun v i => do
   let p ← nativeOf v

@@ -25,10 +25,10 @@ def native? (name : String) : BaseIO (Option (M Dict)) := do
   if let some there := (← nativeCond.get)[name]? then
     if !(← there) then return none
     if let some (.tuple a) := (← rdDict sysD).getStr? "builtin_module_names" then
-      if !a.any (fun | .str s => s == name | _ => false) then modDict sysD (·.setStr "builtin_module_names" (.tuple ((a.push (.str name)).qsort less)))
+      if !a.any (fun | .str s | .wide s => s == name | _ => false) then modDict sysD (·.setStr "builtin_module_names" (.tuple ((a.push (mkText name)).qsort less)))
   return some init
 where
-  less (a b : Value) : Bool := match a, b with | .str a, .str b => a < b | _, _ => false
+  less (a b : Value) : Bool := match a, b with | .str a, .str b => a < b | _, _ => false  -- one form: names of modules
 /-- What to run once a native module is in place. -/
 initialize nativeExec : Cell (Std.HashMap String (M Unit)) ← mkCell {}
 /-- Operations on type parameters. -/
@@ -47,7 +47,7 @@ initialize profHook : Cell (Option (Nat → Value → BaseIO Unit)) ← mkCell n
 -- ============================================================
 
 def nameError {α : Type} (n : String) (what : String := "") : M α := do
-  throw (← mkExcF (excT "NameError") #[.str (if what.isEmpty then s!"name '{n}' is not defined" else what)] (Dict.ofStrs [("name", .str n)]))
+  throw (← mkExcF (excT "NameError") #[mkText (if what.isEmpty then s!"name '{n}' is not defined" else what)] (Dict.ofStrs [("name", mkText n)]))
 
 /-- `Dict` of the frame object, which also identifies the frame. -/
 def frameDict (fr : Frame) : BaseIO U := do
@@ -185,7 +185,7 @@ def localsOf (fr : Frame) : M Value := do
     if out.live == 0 then return ns
     let .dict d := ns.prim | return ns
     let mut all := (← rdDict d).copy
-    for (k, v) in out.items do if let .str n := k then all := all.setStr n v
+    for (k, v) in out.items do if let some n := k.text? then all := all.setStr n v
     return .dict (← mkU all)
   let u ← frameDict fr
   let d ← match (← rdDict u).getStr? "f_locals" with
@@ -263,7 +263,7 @@ def traceCall (fr : Frame) (f : Value) (event : String) (arg : Value) (kind : St
   try
     let o ← frameObj fr
     if ((← rdDict (← frameDict fr)).getStr? "f_locals").isSome then discard <| localsOf fr
-    let r ← call f #[o, .str event, arg]
+    let r ← call f #[o, mkText event, arg]
     storeLocals fr
     traceEvent.set old
     tracedFrame.set oldFr
@@ -649,7 +649,7 @@ def oddGet (d : U) (n : String) : M Value := do
   let o ← oddOf d
   if o matches .unbound then return .unbound
   if let .dict r := o then return ← askStr r n
-  try getitem o (.str n) catch e => if ← isExc e "KeyError" then return .unbound else throw e
+  try getitem o (mkText n) catch e => if ← isExc e "KeyError" then return .unbound else throw e
 private def oddMark (own : Bool) (v : Value) (more : Array Value := #[]) : BaseIO U := do
   oddSeen.set true
   mkU { Dict.empty with slots := (#[.dummy, .bool own, v] : Array Value) ++ more }
@@ -817,7 +817,7 @@ def setNm : Nm := "__set__"
 @[noinline] def fetchLast (last : Value) (cr : U) (o : @& Value) (n : Nm) (e : Value) : M Value := do
   if !(← isExc e "AttributeError") then throw e
   if last matches .unbound then tellAttr o n.s e; throw e
-  (do call (← bind last o (.cls cr)) #[.str n.s] : M Value).cases (err := fun e => do tellAttr o n.s e; throw e) pure
+  (do call (← bind last o (.cls cr)) #[mkText n.s] : M Value).cases (err := fun e => do tellAttr o n.s e; throw e) pure
 /-- What `C.n` gives for a class `r`: what a descriptor of the metaclass such as `__name__` says, or else a function, a static method, a class method or a plain value of the
 class; `unbound` for all others (`clsAttr` says). -/
 @[noinline] def fetchCls (r : @& U) (n : @& Nm) : M Value := do
@@ -830,7 +830,7 @@ class; `unbound` for all others (`clsAttr` says). -/
   | .desc _ d => if isCls (.cls m) typeT then return ← (← (d.ref DescData).get).get (.cls r) else return .unbound
   | _ => return .unbound
   match ← mroStr r n.h n.s with
-  | v@(.func _) | v@(.bi _ 0 _) | v@(.int _) | v@(.str _) | v@(.bool _) | v@(.tuple _) | v@(.dict _) | v@(.list _) => return v
+  | v@(.func _) | v@(.bi _ 0 _) | v@(.int _) | v@(.str _) | v@(.wide _) | v@(.bool _) | v@(.tuple _) | v@(.dict _) | v@(.list _) => return v
   | a@(.obj _ _ (.staticm _)) | a@(.obj _ _ (.classm _)) => wrapped a (.cls r)
   | _ => return .unbound
 /-- What `super(c, r).n(…)` calls for a class `r`, and whether `r` is its first argument, where no method need be bound: a static method of a class after `c` in the MRO
@@ -936,7 +936,7 @@ def store (o : @& Value) (n : Nm) (v : Value) : M Unit := do
       if let some s := (← (r.ref DescData).get).set then return ← s o v
     if k &&& 2 == 0 then return ← setattr o n v
     match a with
-    | .unbound | .func _ | .none | .int _ | .str _ | .bool _ | .tuple _ | .dict _ | .list _ | .bi .. =>
+    | .unbound | .func _ | .none | .int _ | .str _ | .wide _ | .bool _ | .tuple _ | .dict _ | .list _ | .bi .. =>
       if (← rdDict d).fwd.isSome then setattr o n v
       else putAttr cr d n v
     | a@(.obj (.cls ar) _ _) => match ← mroStr ar setNm.h setNm.s with
@@ -1020,7 +1020,7 @@ def unexpectedKw {α : Type} (fd : FuncData) (kw : Kw) (k : String) : M α := do
   let mut po := []
   for p in i.params.extract 0 i.nposonly do
     for (k, _) in kw do
-      if ← (match ← argKey k with | .str s => return s == p | key => eqv (.str p) key : M Bool) then po := po ++ [k]
+      if ← (match ← argKey k with | .str s | .wide s => return s == p | key => eqv (mkText p) key : M Bool) then po := po ++ [k]
   if !po.isEmpty then
     typeError s!"{fd.qual}() got some positional-only arguments passed as keyword arguments: '{", ".intercalate po}'"
   typeError s!"{fd.qual}() got an unexpected keyword argument '{← strV (← argKey k)}'"
@@ -1031,9 +1031,9 @@ partial def paramIdx (ps : @& Array String) (k : @& String) (j : Nat) : Nat :=
 /-- `paramIdx` for the text `k` that may stand for a key of a class derived from `str`: this one is compared with the parameters from `j` to `n`. -/
 @[noinline] def paramAsk (ps : Array String) (k : String) (j n : Nat) : M Nat := do
   match ← argKey k with
-  | .str _ => return paramIdx ps k 0
+  | .str _ | .wide _ => return paramIdx ps k 0
   | key =>
-    for h : q in [j:n] do if ← eqv key (.str (ps[q]?.getD "")) then return q
+    for h : q in [j:n] do if ← eqv key (mkText (ps[q]?.getD "")) then return q
     return n
 
 /-- Put keyword arguments, from the `j`th, in the slots `a` of their parameters, the others in `extra`. With `own` some may have been keys that
@@ -1062,7 +1062,7 @@ partial def pushDefaults (d : @& Array Value) (first n j : Nat) (a : Array Value
 /-- The default value of the parameter `s` where it usually is: its place among the keyword-only parameters is `c`. `unbound`: to be looked for. -/
 @[inline] def kwDefaultAt (d : @& Dict) (s : @& String) (c : Nat) : Value :=
   match d.ks[c]? with
-  | some (.str t) => if t == s then (d.vals[c]?.getD .unbound) else .unbound
+  | some (.str t) | some (.wide t) => if t == s then (d.vals[c]?.getD .unbound) else .unbound
   | _ => .unbound
 /-- A parameter remains `unbound` without a default value, and is `dummy` when a key of `__kwdefaults__` must be asked. -/
 partial def fillKwDefaults (d : @& Dict) (ps : @& Array String) (first n j : Nat) (a : Array Value) : Array Value :=
@@ -1301,7 +1301,7 @@ partial def closeGen (kind : Nat) (r : U) : M Unit := do
     match r with
     | .ok none => return
     | .ok (some _) =>
-      let e ← mkExc (excT "RuntimeError") #[.str s!"{if kind == 0 then "generator" else if kind == 1 then "coroutine" else "async generator"} ignored GeneratorExit"]
+      let e ← mkExc (excT "RuntimeError") #[mkText s!"{if kind == 0 then "generator" else if kind == 1 then "coroutine" else "async generator"} ignored GeneratorExit"]
       setContext e (← curExc.get)
       throw e
     | .error x =>
@@ -1561,8 +1561,8 @@ partial def stackTo (b : Block) (line : Nat) (ks : List K) : Option (List K) := 
 /-- `module.name()` of a callable, for messages. -/
 def funcStr (f : Value) : M String := do
   match ← tryAttr f "__qualname__" with
-  | some (.str q) => match ← tryAttr f "__module__" with
-    | some (.str m) => return if m == "builtins" then q ++ "()" else m ++ "." ++ q ++ "()"
+  | some (.str q) | some (.wide q) => match ← tryAttr f "__module__" with
+    | some (.str m) | some (.wide m) => return if m == "builtins" then q ++ "()" else m ++ "." ++ q ++ "()"
     | _ => return q ++ "()"
   | _ => strV f
 
@@ -1867,18 +1867,18 @@ def absName (globals : U) (m : String) (level : Nat) : M String := do
         | some .none | none => pure none
         | some s => tryAttr s "parent"
       match specParent with
-      | some (.str s) => pure s
+      | some (.str s) | some (.wide s) => pure s
       | some _ => typeError "__spec__.parent must be a string"
       | none =>
         issue "ImportWarning" "can't resolve package from __spec__ or __package__, falling back on __name__ and __path__"
         match g.getStr? "__name__" with
-        | some (.str n) => pure (if (g.getStr? "__path__").isSome then n else ".".intercalate (n.splitOn ".").dropLast)
+        | some (.str n) | some (.wide n) => pure (if (g.getStr? "__path__").isSome then n else ".".intercalate (n.splitOn ".").dropLast)
         | some _ => typeError "__name__ must be a string"
         | none => throw (← mkExc (excT "KeyError") #[.str "'__name__' not in globals"])
-    | some (.str s) => do
+    | some (.str s) | some (.wide s) => do
       if let some sp := g.getStr? "__spec__" then
         if !(sp matches .none) then
-          if let some (.str q) := ← tryAttr sp "parent" then
+          if let some q := ((← tryAttr sp "parent").getD .none).text? then
             if q != s then issue "DeprecationWarning" "__package__ != __spec__.parent"
       pure s
     | some _ => typeError "package must be a string"
@@ -1893,7 +1893,7 @@ partial def submodules (m : Value) (full : String) (names : Array Value) (inAll 
   let find (n : String) : M (Option Value) := do match m with | .module d => (← rdDict d).ask n | _ => tryAttr m n
   if !inAll && (← find "__path__").isNone then return
   for x in names do
-    let .str x := x.prim
+    let some x := x.prim.text?
       | typeError s!"Item in {if inAll then full ++ ".__all__" else "``from list''"} must be str, not {← typeName x}"
     if x == "*" then
       if !inAll then if let some a := ← find "__all__" then submodules m full (← toArr a) true
@@ -1902,17 +1902,17 @@ partial def submodules (m : Value) (full : String) (names : Array Value) (inAll 
       try discard <| (← importHook.get) sub
       catch e =>
         let blocked := (← rdDict sysModules).getStr? sub matches some .none
-        if blocked || !((← isExc e "ModuleNotFoundError") && (match ← excField e "name" with | .str s => s == sub | _ => false)) then throw e
+        if blocked || !((← isExc e "ModuleNotFoundError") && (match ← excField e "name" with | .str s | .wide s => s == sub | _ => false)) then throw e
 
 /-- `from md import n` -/
 def importAttr (md : Value) (n : String) : M Value := do
   if let some v ← tryAttr md n then return v
-  let name ← match ← tryAttr md "__name__" with | some (.str s) => pure (some s) | _ => pure none
+  let name ← match ← tryAttr md "__name__" with | some (.str s) | some (.wide s) => pure (some s) | _ => pure none
   if let some m := name then
     if let some v := (← rdDict sysModules).getStr? (m ++ "." ++ n) then return v
   let mn := name.getD "<unknown module name>"
   let file ← tryAttr md "__file__"
-  let (path, ft) := match file with | some (.str s) => (Value.str s, s) | _ => (.none, "unknown location")
+  let (path, ft) := match file with | some (.str s) | some (.wide s) => (mkText s, s) | _ => (.none, "unknown location")
   let starting ← match md with
     | .module d => isInitializing d
     | _ => match ← tryAttr md "__spec__" with
@@ -1921,18 +1921,18 @@ def importAttr (md : Value) (n : String) : M Value := do
   let msg := if starting then
       s!"cannot import name {strRepr n} from partially initialized module {strRepr mn} (most likely due to a circular import) ({ft})"
     else s!"cannot import name {strRepr n} from {strRepr mn} ({ft})"
-  throw (← mkExcF (excT "ImportError") #[.str msg] (Dict.ofStrs [("msg", .str msg), ("name", .str mn), ("path", path), ("name_from", .str n)]))
+  throw (← mkExcF (excT "ImportError") #[mkText msg] (Dict.ofStrs [("msg", mkText msg), ("name", mkText mn), ("path", path), ("name_from", mkText n)]))
 
 /-- `from … import *` -/
 def starNames (md : Value) (bindTo : String → Value → M Unit) : M Unit := do
   let bad {α : Type} (what : String) (v : Value) : M α := do
-    let n ← match ← tryAttr md "__name__" with | some (.str s) => pure s | _ => typeError "module __name__ must be a string"
+    let n ← match ← tryAttr md "__name__" with | some (.str s) | some (.wide s) => pure s | _ => typeError "module __name__ must be a string"
     typeError s!"{if what == "a" then s!"Item in {n}.__all__" else s!"Key in {n}.__dict__"} must be str, not {← typeName v}"
   let names ← match ← tryAttr md "__all__" with
-    | some a => (← match a with | .tuple _ | .list _ => toArr a | _ => byIndex a).mapM fun | .str s => pure s | v => bad "a" v
+    | some a => (← match a with | .tuple _ | .list _ => toArr a | _ => byIndex a).mapM fun | .str s | .wide s => pure s | v => bad "a" v
     | none => do
       let some d ← tryAttr md "__dict__" | raise "ImportError" "from-import-* object has no __dict__ and no __all__"
-      let ks ← (← toArr (← callMeth d "keys" #[])).mapM fun | .str s => pure s | v => bad "k" v
+      let ks ← (← toArr (← callMeth d "keys" #[])).mapM fun | .str s | .wide s => pure s | v => bad "k" v
       pure (ks.filter fun s => !s.startsWith "_")
   for n in names do bindTo n (← getattr md n)
 where
@@ -1952,7 +1952,7 @@ def mapValues (v : Value) (keys : Array Value) : M (Option (Array Value)) := do
   let get ← if v matches .dict _ || keys.isEmpty then pure Value.none else getattr v "get"
   let miss ← mkObj objectT .unbound
   -- no code of the program runs to compare texts and integers: they need no set
-  let plain := keys.all (· matches .str _ | .int _)
+  let plain := keys.all (· matches .str _ | .wide _ | .int _)
   let seen ← mkCell PSet.empty
   for h : i in [0:keys.size] do
     let k := keys[i]
@@ -1986,7 +1986,7 @@ def classAttrs (v c : Value) (npos : Nat) (names : Array String) : M (Option (Ar
     if selfOk then attrs := attrs.push v
     else
       for x in (ma.getD #[]).extract 0 npos do
-        let .str n := x | typeError s!"__match_args__ elements must be strings (got {← typeName x})"
+        let some n := x.text? | typeError s!"__match_args__ elements must be strings (got {← typeName x})"
         if seen.contains n then typeError s!"{← clsName c}() got multiple sub-patterns for attribute {strRepr n}"
         seen := seen.push n
         match ← tryAttr v n with
@@ -2287,14 +2287,14 @@ the others are empty. -/
 partial def joinParts (fr : @& Frame) (ps : @& Array E) (i : Nat) (s : String) (one : Bool) : M Value := do
   if h : i < ps.size then
     match ← eval fr ps[i] with
-    | .str t =>
+    | .str t | .wide t =>
       -- a long `s` is copied, however short `t` is
       if s.utf8ByteSize + t.utf8ByteSize > 0x40000 then textRoom s t.utf8ByteSize
       if s.isEmpty then joinParts fr ps (i + 1) t true
       else if t.isEmpty then joinParts fr ps (i + 1) s one
       else joinParts fr ps (i + 1) (s ++ t) false
     | _ => joinParts fr ps (i + 1) s one
-  else return .str (← if one then newText s else pure s)
+  else return mkText (← if one then newText s else pure s)
 
 partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
   match e with
@@ -2305,7 +2305,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
   | .name n slot p => do
     if !(fr.nsObj matches .unbound) then
       setPos p
-      if let some v ← (try some <$> getitem fr.nsObj (.str n) catch e => if ← isExc e "KeyError" then pure none else throw e) then return v
+      if let some v ← (try some <$> getitem fr.nsObj (mkText n) catch e => if ← isExc e "KeyError" then pure none else throw e) then return v
     else if let some ns := fr.ns then
       match ← dictStr ns n.h n.s with
       | .unbound => pure ()
@@ -2352,7 +2352,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       return ← newSet (← setOf a)
     evalSet fr p es
   | .dict p ps => do
-    if let some (some (E.const (.str _)), _) := ps[0]? then
+    if let some (some (E.const (.str _)), _) := ps[0]? then  -- one form: only decides what to keep
       -- the keys of this place in the program
       let h := (p.toUInt64 * (0x9E3779B97F4A7C15 : UInt64)) >>> 40
       let n := ps.size
@@ -2413,23 +2413,24 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
   | .star _ e => eval fr e
   | .fstr ps => do
     if h : ps.size = 0 then return .str "" else
-    let .str s ← eval fr ps[0] | return .str ""
-    if ps.size == 1 then return .str s
+    let some s := (← eval fr ps[0]).text? | return .str ""
+    if ps.size == 1 then return mkText s
     joinParts fr ps 1 s true
   | .fmt p e conv spec => do
     let v ← eval fr e
     setPos p
     let v ← match conv with
-      | some 'r' => pure (.str (← reprV v))
-      | some 's' => pure (Value.str (← strV v))
-      | some 'a' => pure (Value.str (escAscii (← reprV v)))
+      | some 'r' => pure (mkText (← reprV v))
+      | some 's' => pure (mkText (← strV v))
+      | some 'a' => pure (mkText (escAscii (← reprV v)))
       | _ => pure v
     match spec with
     | none => match v with
-      | .str _ => return v
-      | _ => return .str (← formatV v "")
+      | .str _ | .wide _ => return v
+      | .int _ | .float _ => return .str (← strV v)  -- one form: ASCII
+      | _ => return mkText (← formatV v "")
     | some s => match ← eval fr s with
-      | .str sp => setPos p; return .str (← formatV v sp)
+      | .str sp | .wide sp => setPos p; return mkText (← formatV v sp)
       | _ => return v
   | .walrus t e => do
     let v ← eval fr e
@@ -2532,7 +2533,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
 where
   itPos : E → Nat | .comp p .. => p | _ => 0
   escAscii (s : String) : String :=
-    s.foldl (fun acc c => let n := ordC c; if n < 127 then acc.push c else
+    (points s).foldl (fun acc n => if n < 127 then acc.push (Char.ofNat n) else
       acc ++ (if n < 256 then "\\x" ++ hexPad n 2 else if n < 65536 then "\\u" ++ hexPad n 4 else "\\U" ++ hexPad n 8)) ""
 
 partial def intrinsic (op : Intr) (a : Array Value) : M Value := do
@@ -2552,7 +2553,7 @@ partial def intrinsic (op : Intr) (a : Array Value) : M Value := do
     held x
     try awaitIter r
     catch cause =>
-      let e ← mkExc (excT "TypeError") #[.str s!"'async for' received an invalid object from __anext__: {← typeName r}"]
+      let e ← mkExc (excT "TypeError") #[mkText s!"'async for' received an invalid object from __anext__: {← typeName r}"]
       if let .exc u := e.prim then modExc u ({ · with cause, context := cause, suppress := true })
       throw e
   | .aenter =>
@@ -2658,31 +2659,31 @@ partial def evalKw (fr : @& Frame) (p : Nat) (f : Option Value) (kw : Array (Opt
     | some n =>
       if out.any fun (m, _) => m == n then
         setPos p
-        if let some d := keys then if (← dictGet? d (.str n)).isNone then
-          keys := some (← dictSet d (.str n) .none)
+        if let some d := keys then if (← dictGet? d (mkText n)).isNone then
+          keys := some (← dictSet d (mkText n) .none)
           out := out.push (n, v)
           continue
         twice n
-      if let some d := keys then keys := some (← dictSet d (.str n) .none)
+      if let some d := keys then keys := some (← dictSet d (mkText n) .none)
       out := out.push (n, v)
     | none =>
       setPos p
       let some items ← mapItems? v | typeError s!"{← who} argument after ** must be a mapping, not {← typeName v}"
-      if keys.isNone && items.any fun (k, _) => !(k matches .str _) then keys := some (out.foldl (fun d (n, _) => d.setStr n .none) .empty)
+      if keys.isNone && items.any fun (k, _) => !(k matches .str _ | .wide _) then keys := some (out.foldl (fun d (n, _) => d.setStr n .none) .empty)
       if keys.isSome then
         for (k, x) in items do
           let d := keys.getD .empty
           let h ← hashV k
           if (← d.find h k eqv).isSome then twice (← strV k)
           keys := some (d.push h k .none)
-          if k.prim matches .str _ then out := out.push (← argName k, x) else texts := false
+          if k.prim matches .str _ | .wide _ then out := out.push (← argName k, x) else texts := false
         continue
       -- the names of a dict are not repeated: they are compared with those before it only
       let before := if v matches .dict _ then out.size else out.size + items.size
       let set : Std.HashSet String := if before * items.size > 1000 then out.foldl (fun h x => h.insert x.1) {} else {}
       let useSet := !set.isEmpty && v matches .dict _
       for (k, x) in items do
-        if let .str s := k then
+        if let some s := k.text? then
           if if useSet then set.contains s else before != 0 && out.any (·.1 == s) (stop := min before out.size) then twice s
           out := out.push (s, x)
   if !texts then typeError "keywords must be strings"
@@ -2734,7 +2735,7 @@ partial def classWith (fr : @& Frame) (code : Code) (p : Nat) (orig : Array Valu
     if f matches .bi "__build_class__" .. then if (← funcWatch.get).isNone then return ← buildClass code caps fr.globals fr.builtins code.info.name orig kwv p
     -- replaced by the program, or the function that is made for the body of the class is watched
     let g ← newFunc { code := ← observed code, defaults := #[], caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := code.info.name, qual := code.info.qual, builtins := fr.builtins }
-    callKw f (#[g, .str code.info.name] ++ orig) kwv
+    callKw f (#[g, mkText code.info.name] ++ orig) kwv
 
 partial def buildClass (code : Code) (caps : Array Value) (globals builtins : U) (name : String) (orig : Array Value) (kwv : Kw) (p : Nat) : M Value := do
   let i := code.info
@@ -2762,7 +2763,7 @@ partial def buildClass (code : Code) (caps : Array Value) (globals builtins : U)
       else if ← isSubclassRaw m mt then mt := m
       else typeError "metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases"
   let nsv ← match ← (if isCls mt typeT then pure none else tryAttr mt "__prepare__") with
-    | some p => callKw p #[.str name, .tuple bs] kwv
+    | some p => callKw p #[mkText name, .tuple bs] kwv
     | none => pure (.dict (← mkU Dict.empty))
   let (ns, nsObj) ← match nsv with
     | .dict ns => pure (ns, Value.unbound)
@@ -2780,12 +2781,12 @@ partial def buildClass (code : Code) (caps : Array Value) (globals builtins : U)
   let hasClass := i.hasClass || r matches .cell _
   let first := (← fr'.locals.get)[0]?.getD .none
   let cell := if r matches .cell _ then r else first
-  let put (n : String) (v : Value) : M Unit := if nsObj matches .unbound then putStr ns n v else setitem nsObj (.str n) v
+  let put (n : String) (v : Value) : M Unit := if nsObj matches .unbound then putStr ns n v else setitem nsObj (mkText n) v
   if let some u := dcell then put "__classdictcell__" (cellV (.cell u))
   if i.hasClass then put "__classcell__" (cellV cell)
   if changed then put "__orig_bases__" (.tuple orig)
   let c ← if isCls mt typeT then newClass mt name bs ns kwv
-    else callKw mt #[.str name, .tuple bs, nsv] kwv
+    else callKw mt #[mkText name, .tuple bs, nsv] kwv
   if hasClass then
     if let .cell u := cell then
       if c matches .cls _ then
@@ -2800,7 +2801,7 @@ partial def assign (fr : @& Frame) (t : @& T) (v : Value) : M Unit := do
   | .glob n => putStr fr.globals n v
   | .name n => match fr.nsObj with
     | .unbound => putStr (fr.ns.getD fr.globals) n v
-    | o => setitem o (.str n) v
+    | o => setitem o (mkText n) v
   | .attr p o n => do
     let o ← quick evalB fr o
     setPos p
@@ -2847,7 +2848,7 @@ partial def delTarget (fr : @& Frame) (t : @& T) : M Unit := do
   | .name n => match fr.nsObj with
     -- whatever happened, as in CPython
     | .unbound => try delName (fr.ns.getD fr.globals) n catch _ => nameError n
-    | o => try delitem o (.str n) catch _ => nameError n
+    | o => try delitem o (mkText n) catch _ => nameError n
   | .attr p o n => do
     let o ← eval fr o
     setPos p
@@ -2875,7 +2876,7 @@ partial def unbind (fr : @& Frame) (t : Option T) : M Unit := do
   | some (.loc i) => setLoc fr i .unbound
   | some (.name n) => match fr.nsObj with
     | .unbound => discard <| dropStr (fr.ns.getD fr.globals) n
-    | o => try delitem o (.str n) catch _ => pure ()
+    | o => try delitem o (mkText n) catch _ => pure ()
   | some (.glob n) => discard <| dropStr fr.globals n
   | _ => pure ()
 
@@ -3081,16 +3082,16 @@ partial def execB (fr : @& Frame) (s : @& S) : M Flow := do
     | .add, .int a, .int b => setInt fr i (a + b)
     | .sub, .int a, .int b => setInt fr i (a - b)
     | .add, .float a, .float b => setLoc fr i (.float (a + b))
-    | .add, .str a, .str b =>
+    | .add, .str a, .str b =>  -- one form: the other goes the general way
       -- one of the two itself if the other is empty
       if b.isEmpty then setLoc fr i x else if a.isEmpty then setLoc fr i y else
         -- drop the slot's reference first, so appending can happen in place
         setLoc fr i .none
         if a.utf8ByteSize + b.utf8ByteSize > 0x40000 then
           if let .error e := ← (textRoom a b.utf8ByteSize).toBaseIO then
-            setLoc fr i (.str a)
+            setLoc fr i (.str a)  -- one form: made of two without a mark
             throw e
-        setLoc fr i (.str (a ++ b))
+        setLoc fr i (.str (a ++ b))  -- one form: made of two without a mark
       if ← attending then seenLoc fr i
     | _, _, _ =>
       setPos p
@@ -3238,7 +3239,7 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
     assign fr t m
     return .next
   | .importFrom m level names => do
-    let md ← doImport fr m (.tuple (names.map fun (n, _) => .str n)) level
+    let md ← doImport fr m (.tuple (names.map fun (n, _) => mkText n)) level
     for (n, t) in names do assign fr t (← importAttr md n)
     return .next
   | .importStar m level => do
@@ -3275,7 +3276,7 @@ partial def doImport (fr : @& Frame) (n : String) (fromlist : Value) (level : Na
     | _ => return .none
   | f =>
     let l ← match fr.nsObj with | .unbound => pure (match fr.ns with | some n => .dict n | none => if fr.code.info.flags &&& 2 == 0 then .dict fr.globals else .none) | o => pure o
-    call f #[.str n, ← globalsOf fr.globals fr.builtins, l, fromlist, .int level]
+    call f #[mkText n, ← globalsOf fr.globals fr.builtins, l, fromlist, .int level]
 
 partial def execTry (fr : @& Frame) (body : @& Block) (hs : Array H) (orelse : Block) (star : Bool) : M Flow := do
   (execBlock fr body).cases (fun | .next => execBlock fr orelse | f => return f) fun e => do
@@ -3537,7 +3538,7 @@ partial def originOfCall : BaseIO Value := do
   if n == 0 then return .none
   let rec go (n : Nat) (f : Option Frame) (pos : Nat) (acc : Array Value) : Array Value :=
     match n, f with
-    | n + 1, some f => go n f.back f.callPos (acc.push (.tuple #[.str f.code.info.file, .int (posLine pos), .str f.code.info.name]))
+    | n + 1, some f => go n f.back f.callPos (acc.push (.tuple #[mkText f.code.info.file, .int (posLine pos), mkText f.code.info.name]))
     | _, _ => acc
   return .tuple (go n (← curFrame.get) (← curPos.get) #[])
 
@@ -3894,7 +3895,7 @@ partial def genRest (r : U) (inp : Except Value Value) (first : Option (Step × 
         else if ← isExc e "StopIteration" then pure (some "StopIteration")
         else if kind == .agen && (← isExc e "StopAsyncIteration") then pure (some "StopAsyncIteration") else pure none
       if let some n := conv then
-        let x ← mkExc (excT "RuntimeError") #[.str s!"{what} raised {n}"]
+        let x ← mkExc (excT "RuntimeError") #[mkText s!"{what} raised {n}"]
         if let .exc xr := x.prim then modExc xr ({ · with cause := e, context := e, suppress := true })
         throw x
       throw e
@@ -4235,12 +4236,12 @@ end
   match x with
   | .int n =>
     if isCls c intT then some x
-    else if isCls c strT then (if n.natAbs < 0x10000000000000000 then some (.str (intStr n)) else none)
+    else if isCls c strT then (if n.natAbs < 0x10000000000000000 then some (mkText (intStr n)) else none)
     else if isCls c floatT then (if n.natAbs < 0x20000000000000 then some (.float (Float.ofInt n)) else none) else none
   | .float f =>
     if isCls c floatT then some x
     else if isCls c intT then (if f.abs < 9e15 then some (.int f.toInt64.toInt) else none) else none
-  | .str s =>
+  | .str s | .wide s =>
     if isCls c strT then some x
     else if isCls c intT then (if s.utf8ByteSize ≤ 18 then (plainNat? s).map fun n => .int n else none)
     else if isCls c floatT then (let f := plainFloat s; if f.isNaN then none else some (.float f)) else none
@@ -4377,7 +4378,7 @@ where
     | some g => recurse " while calling a Python object" (callKw g (consArr f args) kw)
     | none =>
       -- a module that holds what has its name
-      if let .module d := f then if let some (.str n) := (← rdDict d).getStr? "__name__" then
+      if let .module d := f then if let some n := ((← rdDict d).getStr? "__name__" |>.getD .none).text? then
         if let some g := (← rdDict d).getStr? n then if ← (if g matches .func _ | .bi .. | .cls _ | .meth .. then pure true else (·.isSome) <$> special g "__call__") then
           typeError s!"'module' object is not callable. Did you mean: '{n}.{n}(...)'?"
       typeError s!"'{← typeName f}' object is not callable"
@@ -4446,10 +4447,10 @@ def Syn.raiseAt {α : Type} (msg : String) (pos : Nat × Int × Nat × Int) (tex
   let (l, c, el, ec) := pos
   -- the end is looked for in the text of the first line, even when it is on another one
   let ec := match text with
-    | .str t => if el > l && ec > 0 then min ec (((t.toList.takeWhile (· != '\n')).length : Int) + 1) else ec
+    | .str t | .wide t => if el > l && ec > 0 then min ec (((t.toList.takeWhile (· != '\n')).length : Int) + 1) else ec
     | _ => ec
-  let args := if (l == 0 && !zero) || bare then #[.str msg] else #[.str msg, .tuple #[.str file, .int l, .int c, text, .int el, .int ec]]
-  throw (← mkExcF (excT cls) args (Dict.ofStrs [("msg", .str msg), ("filename", .str file), ("lineno", .int l), ("offset", .int c), ("text", text)
+  let args := if (l == 0 && !zero) || bare then #[mkText msg] else #[mkText msg, .tuple #[mkText file, .int l, .int c, text, .int el, .int ec]]
+  throw (← mkExcF (excT cls) args (Dict.ofStrs [("msg", mkText msg), ("filename", mkText file), ("lineno", .int l), ("offset", .int c), ("text", text)
                                                 , ("end_lineno", .int el), ("end_offset", .int ec)]))
 
 def syntaxError {α : Type} (e : Syn.Err) (src file : String) (exec : Bool := false) (hasText : Bool := true) (raw : Bool := !hasText) : M α := do
@@ -4463,7 +4464,7 @@ def syntaxError {α : Type} (e : Syn.Err) (src file : String) (exec : Bool := fa
     | some t =>
       let t := if l == 1 && t.startsWith "\uFEFF" then String.ofList (t.toList.drop 1) else t
       let last := (src.splitOn "\n").length ≤ l
-      if l == 0 || !hasText then .none else .str (t ++ (if (e.at_ ≤ l || e.at_ == Syn.fromSymtab) && (!last || exec && !t.isEmpty) then "\n" else ""))
+      if l == 0 || !hasText then .none else mkText (ofRaw t ++ (if (e.at_ ≤ l || e.at_ == Syn.fromSymtab) && (!last || exec && !t.isEmpty) then "\n" else ""))
     | none => .none
   Syn.raiseAt msg (l, c, el, ec) text file cls (e.at_ == Syn.fromSymtab)
 
@@ -4501,8 +4502,8 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
   let fns := if asIs then fns else { fns with nfkc := id }
   let renamed := Syn.renameM (m := M) fun s => do
     if isAsciiS s then return s
-    match (← call own #[.str "NFKC", .str s]).prim with
-    | .str s => return s
+    match (← call own #[.str "NFKC", mkText s]).prim with
+    | .str s | .wide s => return s
     | r => typeError s!"unicodedata.normalize() must return a string, not {← typeName r}"
   let (toks, warns, ignores) := Syn.tokenize src { fns with digits := ← maxDigits.get, names } (nl := mode == .exec) (comments := comments) (typed := typed)
   let toks ← if asIs || isAsciiS src then pure toks else renamed toks
@@ -4515,9 +4516,9 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
       -- no token at all: the place is the start of the last line
       let l := ls.getLast!
       if l.trimAscii.toString.isEmpty && !l.isEmpty && !src.endsWith "\n" then
-        Syn.raiseAt "unexpected indent" (ls.length, (l.length : Int), ls.length, -1) (.str l) file "IndentationError"
+        Syn.raiseAt "unexpected indent" (ls.length, (l.length : Int), ls.length, -1) (mkText (ofRaw l)) file "IndentationError"
       let n := if src.isEmpty then 0 else ls.length
-      Syn.raiseAt "invalid syntax" (n, 0, n, 0) (.str (if src.endsWith "\n" then l ++ "\n" else l)) file (zero := true)
+      Syn.raiseAt "invalid syntax" (n, 0, n, 0) (mkText (ofRaw (if src.endsWith "\n" then l ++ "\n" else l))) file (zero := true)
   let warnAll : M Unit := do for w in warns do warnSyn w.msg w.p src file
   let room ← stackRoom 1000
   let run {α : Type} (x : Syn.P α) (start : String) : M (Except Syn.Err (α × Array ((Nat × Nat) × String))) := do
@@ -4696,8 +4697,8 @@ def runModule (code : Code) (globals : U) (ns : Option U := none) (nsObj : Value
 
 def newModule (name : String) (file : Option String) (pkg : Bool) : BaseIO U := do
   let parent := ".".intercalate ((name.splitOn ".").dropLast)
-  mkU (Dict.ofStrs ([("__name__", .str name), ("__doc__", .none), ("__package__", .str (if pkg then name else parent)), ("__loader__", .none),
-    ("__spec__", .none)] ++ (file.map fun f => ("__file__", Value.str f)).toList))
+  mkU (Dict.ofStrs ([("__name__", mkText name), ("__doc__", .none), ("__package__", mkText (if pkg then name else parent)), ("__loader__", .none),
+    ("__spec__", .none)] ++ (file.map fun f => ("__file__", mkText f)).toList))
 
 def isFile (p : System.FilePath) : BaseIO Bool := do
   match ← p.metadata.toBaseIO with
@@ -4757,7 +4758,7 @@ def fileIn (dir name : String) (namespaces : Bool) : BaseIO (Option (String × B
 
 def notFoundErr {α : Type} (name : String) (extra : String := "") : M α := do
   let msg := s!"No module named {strRepr name}{extra}"
-  throw (← mkExcF (excT "ModuleNotFoundError") #[.str msg] (Dict.ofStrs [("msg", .str msg), ("name", .str name)]))
+  throw (← mkExcF (excT "ModuleNotFoundError") #[mkText msg] (Dict.ofStrs [("msg", mkText msg), ("name", mkText name)]))
 
 /-- Hide the frames of `importlib` from the traceback of an exception raised by an import. -/
 partial def trimImport (e : Value) : M Unit := do
@@ -4793,17 +4794,17 @@ partial def trimImport (e : Value) : M Unit := do
 def auditImport (name : String) : M Unit := do
   if ← audited.get then
     let d ← rdDict sysD
-    audit "import" (#[.str name, .none] ++ #["path", "meta_path", "path_hooks"].map fun (n : String) => (d.getStr? n).getD .none)
+    audit "import" (#[mkText name, .none] ++ #["path", "meta_path", "path_hooks"].map fun (n : String) => (d.getStr? n).getD .none)
 
 /-- Module of that name through `importlib`. -/
 def importWarm (boot : Value) (name : String) : M Value := do
   if let some m := (← rdDict sysModules).getStr? name then
     if !(m matches .none) then
       if let .module d := m then
-        if ← isInitializing d then discard <| callMeth boot "_lock_unlock_module" #[.str name]
+        if ← isInitializing d then discard <| callMeth boot "_lock_unlock_module" #[mkText name]
       return m
   auditImport name
-  try callMeth boot "_find_and_load" #[.str name, (← rdDict builtinsD).getStr? "__import__" |>.getD .none]
+  try callMeth boot "_find_and_load" #[mkText name, (← rdDict builtinsD).getStr? "__import__" |>.getD .none]
   catch e => trimImport e; throw e
 
 /-- `marshal.loads` and `marshal.dumps`. -/
@@ -4823,12 +4824,12 @@ def cachePlace (path : String) : M (Option (String × ByteArray)) := do
   let .ok m ← (System.FilePath.metadata path).toBaseIO | return none
   let d ← rdDict sysD
   let tag ← match d.getStr? "implementation" with
-    | some i => do if let some (.str t) := ← tryAttr i "cache_tag" then pure t else return none
+    | some i => do if let some t := ((← tryAttr i "cache_tag").getD .none).text? then pure t else return none
     | none => return none
   let parts := path.splitOn "/"
   let dir := "/".intercalate parts.dropLast
   let dir := match d.getStr? "pycache_prefix" with
-    | some (.str p) => p ++ dir
+    | some (.str p) | some (.wide p) => p ++ dir
     | _ => dir ++ "/__pycache__"
   let n ← optLevel.get
   let opt := if n > 0 then s!".opt-{n}" else ""
@@ -4921,7 +4922,7 @@ partial def importModule (name : String) : M Value := do
   if let some m := (← rdDict sysModules).getStr? name then
     if m matches .none then
       let msg := s!"import of {name} halted; None in sys.modules"
-      throw (← mkExcF (excT "ModuleNotFoundError") #[.str msg] (Dict.ofStrs [("msg", .str msg), ("name", .str name)]))
+      throw (← mkExcF (excT "ModuleNotFoundError") #[mkText msg] (Dict.ofStrs [("msg", mkText msg), ("name", mkText name)]))
     return m
   if boot matches .none then
     -- names that are not text need the encoding of file names
@@ -4933,14 +4934,14 @@ partial def importModule (name : String) : M Value := do
   let parent := ".".intercalate parts.dropLast
   if let some n := ← native? name then
     let d ← newModule name none false
-    for (k, v) in (← n).items do if let .str k := k then modDict d (·.setStr k v)
+    for (k, v) in (← n).items do if let some k := k.text? then modDict d (·.setStr k v)
     let m ← mkModule d
     modDict sysModules (·.setStr name m)
     if let some f := (← nativeExec.get)[name]? then f
     return ← specified d m
   if frozenLib.contains name then if ← useFrozen then
     if let some src ← frozenSource name then
-      let file := match (← rdDict sysD).getStr? "_stdlib_dir" with | some (.str d) => some (d ++ "/" ++ name.replace "." "/" ++ ".py") | _ => none
+      let file := match (← rdDict sysD).getStr? "_stdlib_dir" with | some (.str d) | some (.wide d) => some (d ++ "/" ++ name.replace "." "/" ++ ".py") | _ => none
       let d ← newModule name file false
       return ← finish (← specified d (← run d (do libCode src s!"<frozen {name}>" (← optLevel.get))))
   let mut dirs := #[]
@@ -4951,7 +4952,7 @@ partial def importModule (name : String) : M Value := do
     | none => raise "RuntimeError" "sys.path must be a list of directory names"
     if (← replacements.get).contains name then
       let root ← libRoot.get
-      let isRoot (d : Value) : Bool := match d with | .str s => s == root | _ => false
+      let isRoot (d : Value) : Bool := match d with | .str s | .wide s => s == root | _ => false
       dirs := dirs.filter (!isRoot ·) ++ dirs.filter isRoot
   else
     let p ← importModule parent
@@ -4965,7 +4966,7 @@ partial def importModule (name : String) : M Value := do
   let mut found := none
   let mut spaces := #[]
   for dir in dirs do
-    let .str dir := dir | continue
+    let some dir := dir.text? | continue
     match ← fileIn dir name true with
     | some ("", _) => spaces := spaces.push ((if dir.isEmpty then cwd else dir) ++ "/" ++ parts.getLast!)
     | some ("?", _) =>
@@ -4982,14 +4983,14 @@ partial def importModule (name : String) : M Value := do
     | some (dir, path, pkg) =>
       let path := if dir.isEmpty then cwd ++ (path.drop 1).toString else if path.startsWith "/" then path else cwd ++ "/" ++ path
       let d ← newModule name (some path) pkg
-      if pkg then modDict d (·.setStr "__path__" (← mkList #[.str (path.dropEnd 12).toString]))
+      if pkg then modDict d (·.setStr "__path__" (← mkList #[mkText (path.dropEnd 12).toString]))
       let load (code : M Code) : M Value := do specified d (← run d code)
       let ours ← embeddedIn dir parts.getLast!
       if ours.isNone then
         if let some (place, head) ← cachePlace path then
-          modDict d (·.setStr "__cached__" (.str place))
+          modDict d (·.setStr "__cached__" (mkText place))
           if let some (_, ours) := ← devLib.get then if ours.any (fun d => path.startsWith d) then
-            audit "open" #[.str path, .str "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
+            audit "open" #[mkText path, .str "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
             let src ← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path true
             return ← finish (← load (do libCode (completed name src) path (← optLevel.get)))
           match ← readPyc path place head with
@@ -4998,7 +4999,7 @@ partial def importModule (name : String) : M Value := do
             (← warmHook.get)
             return ← importModule name
           | .none =>
-            audit "open" #[.str path, .str "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
+            audit "open" #[mkText path, .str "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
             let src ← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path true
             return ← finish (← load do
               let c ← compiled src path
@@ -5007,7 +5008,7 @@ partial def importModule (name : String) : M Value := do
       let src ← match ours with
         | some n => pure ((← embedded.get)[n]?.getD "")
         | none => do
-          audit "open" #[.str path, .str "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
+          audit "open" #[mkText path, .str "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
           (← decodeHook.get) (← io (IO.FS.readBinFile path)) path true
       load (if ours.isSome then (do libCode (completed name src) path (← optLevel.get)) else compiled src path)
     | none =>
@@ -5025,10 +5026,10 @@ where
   /-- What `importlib` would have set, if it runs by now: it may have started meanwhile. -/
   specified (d : U) (m : Value) : M Value := do
     if (← rdDict d).getStr? "__spec__" matches some .none then if (← warmMod.get) matches .module _ then
-      if let some e := (← rdDict sysModules).getStr? "_embedded" then discard <| callMeth e "_fix" #[.str name, m]
+      if let some e := (← rdDict sysModules).getStr? "_embedded" then discard <| callMeth e "_fix" #[mkText name, m]
     return m
   compiled (src file : String) : M Code := do
-    if ← audited.get then audit "compile" #[.bytes src.toUTF8, .str file]
+    if ← audited.get then audit "compile" #[.bytes src.toUTF8, mkText file]
     if file.endsWith ".py" then sharedCode src file (← optLevel.get) else parseCode src file .exec { file := "", optimize := ← optLevel.get }
   run (d : U) (get : M Code) : M Value := do
     let m ← mkModule d
@@ -5055,7 +5056,7 @@ where
 def loadBoot (name src : String) : M Value := do
   let some s := (← embedded.get)[src]? | raise "ImportError" s!"{src} is missing"
   let d ← newModule name none false
-  modDict d (·.setStr "__origname__" (.str src))
+  modDict d (·.setStr "__origname__" (mkText src))
   modDict d (·.setStr "__builtins__" (.module builtinsD))
   modDict sysModules (·.setStr name (.module d))
   discard <| runModule (← libCode s s!"<frozen {src}>") d
@@ -5066,11 +5067,11 @@ def warmUp : M Unit := do
   if !((← warmMod.get) matches .none) then return
   warmMod.set (.bool true)
   try
-    let old := ((← rdDict sysModules).items.map (·.1)).filterMap fun (k : Value) => match k with | .str s => some s | _ => none
+    let old := ((← rdDict sysModules).items.map (·.1)).filterMap fun (k : Value) => match k with | .str s | .wide s => some s | _ => none
     let boot ← loadBoot "_frozen_importlib" "importlib._bootstrap"
     let ext ← loadBoot "_frozen_importlib_external" "importlib._bootstrap_external"
     let emb ← importModule "_embedded"
-    discard <| callMeth emb "setup" #[boot, ext, ← mkList (old.map .str), .str (← libRoot.get)]
+    discard <| callMeth emb "setup" #[boot, ext, ← mkList (old.map mkText), mkText (← libRoot.get)]
     warmMod.set boot
   catch e => warmMod.set .none; throw e
 

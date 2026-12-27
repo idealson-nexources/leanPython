@@ -376,7 +376,7 @@ def intrinsic1 (fr : Frame) (k : Nat) (x : Value) : M Value := do
     let conv ← if ← isExc x "StopIteration" then pure (some "StopIteration")
       else if kind == .agen && (← isExc x "StopAsyncIteration") then pure (some "StopAsyncIteration") else pure none
     let some n := conv | return x
-    let y ← mkExc (excT "RuntimeError") #[.str s!"{what} raised {n}"]
+    let y ← mkExc (excT "RuntimeError") #[mkText s!"{what} raised {n}"]
     if let .exc r := y.prim then modExc r ({ · with cause := x, context := x, suppress := true })
     return y
   | 4 => return x
@@ -444,7 +444,7 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
   | 152 => do -- MATCH_CLASS
     let a ← m.popN 3
     let .tuple ns := a[2]! | typeError "bad names"
-    let ns ← ns.mapM fun v => do match v.prim with | .str s => pure s | _ => typeError "bad names"
+    let ns ← ns.mapM fun v => do match v.prim with | .str s | .wide s => pure s | _ => typeError "bad names"
     m.push (match ← classAttrs a[0]! a[1]! arg ns with | some a => .tuple a | none => .none)
   | 35 => do -- PUSH_EXC_INFO
     let e ← m.pop
@@ -521,9 +521,9 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
     m.push (← eval fr (.name n.s none p.pos[i]!))
   | 175 => do -- LOAD_FROM_DICT_OR_GLOBALS
     let n ← name
-    m.push (← itemOr (← m.pop) (.str n.s) (lookupAsked fr n p.pos[i]!))
+    m.push (← itemOr (← m.pop) (mkText n.s) (lookupAsked fr n p.pos[i]!))
   | 176 => do -- LOAD_FROM_DICT_OR_DEREF
-    m.push (← itemOr (← m.pop) (.str (fr.code.info.slotNames[arg]?.getD "")) (getLoc fr arg "" 0))
+    m.push (← itemOr (← m.pop) (mkText (fr.code.info.slotNames[arg]?.getD "")) (getLoc fr arg "" 0))
   | 104 => do m.push (← newSet (← setOf (← m.popN arg)))
   | 105 => do -- BUILD_MAP
     let a ← m.popN (2 * arg)
@@ -619,21 +619,21 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
     let spec ← if arg &&& 4 != 0 then some <$> m.pop else pure none
     let v ← m.pop
     let v ← match arg &&& 3 with
-      | 1 => pure (Value.str (← strV v))
-      | 2 => pure (.str (← reprV v))
-      | 3 => pure (.str (asciiText (← reprV v)))
+      | 1 => pure (mkText (← strV v))
+      | 2 => pure (mkText (← reprV v))
+      | 3 => pure (mkText (asciiText (← reprV v)))
       | _ => pure v
     match spec with
     | none => match v with
-      | .str _ => m.push v
-      | _ => m.push (.str (← formatV v ""))
+      | .str _ | .wide _ => m.push v
+      | _ => m.push (mkText (← formatV v ""))
     | some s => match s.prim with
-      | .str sp => m.push (.str (← formatV v sp))
+      | .str sp | .wide sp => m.push (mkText (← formatV v sp))
       | _ => typeError "bad format specification"
   | 157 => do -- BUILD_STRING
     let mut s := ""
-    for v in ← m.popN arg do if let .str t := v.prim then s := s ++ t
-    m.push (.str s)
+    for v in ← m.popN arg do if let some t := v.prim.text? then s := s ++ t
+    m.push (mkText s)
   | 173 => do m.push (← intrinsic1 fr arg (← m.pop))
   | 174 => do let a ← m.popN 2; m.push (← intrinsic2 arg a[0]! a[1]!)
   | 172 => do -- KW_NAMES

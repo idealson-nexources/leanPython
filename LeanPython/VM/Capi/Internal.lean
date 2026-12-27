@@ -160,14 +160,14 @@ private def wides (p n : USize) : BaseIO (Array UInt32) := do
   let slash : UInt32 := 47
   let skip := if cs[0]! == 46 && cs[1]? == some slash then 2 + ((cs.extract 2 cs.size).toList.takeWhile (· == slash)).length else 0
   let rest := cs.extract skip cs.size
-  let s := String.ofList (rest.toList.map fun c => chrN c.toNat)
+  let s := spell (rest.toList.map (·.toNat))
   let r := normpath s
   -- the `.` that `os.path` says for nothing
   let r := if r == "." && !(skip == 0 && s == ".") then "" else r
   let p := path + 4 * skip.toUSize
   let mut q := p
-  for c in r.toList do
-    poke32 q (ordC c).toUInt32
+  for c in points r do
+    poke32 q c.toUInt32
     q := q + 4
   poke32 q 0
   return p
@@ -211,7 +211,7 @@ private def reasonAt (place : USize) (decode : Bool) : BaseIO Unit := do
   return 0
 @[export PyLean_Py_DecodeLocaleEx] def decodeLocaleEx (arg out len reason : USize) (current errors : UInt32) : BaseIO UInt32 := do
   if !(← knownErrors current errors) then return 0 - 3
-  let mut cs := ((Ffi.fsDecode (← getBytes arg (← strlen arg))).toList.map ordC)
+  let mut cs := (points (Ffi.fsDecode (← getBytes arg (← strlen arg)))).toList
   let mut done : Array Nat := #[]
   let mut at_ := 0
   -- a byte that is not UTF-8 is a surrogate there, and nothing else is
@@ -340,7 +340,7 @@ initialize interpEnd.modify (·.push fun _ => do discard <| ownCalls 3 (← peek
   if n < 0 then valueError s!"interpreter ID must be a non-negative int, got {← reprV v}"
   return (← findInterp n.toNat).ptr
 @[export PyLean_PyImport_ClearExtension] def importClear (name file : USize) : BaseIO USize := int0 do
-  let (.str n, .str f) := ((← fromC name).prim, (← fromC file).prim) | badCall
+  let (some n, some f) := ((← fromC name).text?, (← fromC file).text?) | badCall
   clearExtension n f
 
 -- ============================================================

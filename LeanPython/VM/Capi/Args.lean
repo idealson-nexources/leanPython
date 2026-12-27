@@ -147,12 +147,12 @@ def withVa {α : Type} (va : USize) (f : USize → M α) : M α := do
 def utf8At (p : USize) (n : Int := -1) : M Value := do
   let b ← getBytes p (← if n < 0 then strlen p else pure n.toNat.toUSize)
   match String.fromUTF8? b with
-  | some s => return .str s
+  | some s => return mkText (ofRaw s)
   -- raises the right UnicodeDecodeError
   | none => callMeth (.bytes b) "decode" #[.str "utf-8"]
 def textAt (p : USize) : M String := do
   if p == 0 then badCall
-  let .str s ← utf8At p | badCall
+  let some s := (← utf8At p).text? | badCall
   return s
 
 /-- `PyUnicode_AsUTF8AndSize`: address and size of the text in UTF-8, kept by the object. -/
@@ -224,8 +224,8 @@ partial def fromFormat (fmt : USize) (va : USize) : M String := do
     let c := at_ i
     let bad : M Unit := do raise "SystemError" s!"invalid format string: {Ffi.fsDecode (f.extract start f.size)}"
     let str (s : String) : String :=
-      let s := if prec ≥ 0 then String.ofList (s.toList.take prec.toNat) else s
-      let fill := String.ofList (List.replicate (width.toNat - s.length) ' ')
+      let s := if prec ≥ 0 then cutP s prec.toNat else s
+      let fill := String.ofList (List.replicate (width.toNat - lenP s) ' ')
       if left then s ++ fill else fill ++ s
     -- cut before it is decoded, so that a character is not split
     let cstring (p : USize) : M String := do
@@ -233,19 +233,19 @@ partial def fromFormat (fmt : USize) (va : USize) : M String := do
         let mut n : USize := 0
         while ← andAlso (prec < 0 || (n.toNat : Int) < prec) (return (← peek8 (p + n)) != 0) do n := n + 1
         pure n
-      let .str s ← callMeth (.bytes (← getBytes p n)) "decode" #[.str "utf-8", .str "replace"] | return ""
+      let some s := (← callMeth (.bytes (← getBytes p n)) "decode" #[.str "utf-8", .str "replace"]).text? | return ""
       return str s
     let wide (p : USize) : M String := do
       let mut s := ""
       let mut q := p
-      while ← andAlso (prec < 0 || (s.length : Int) < prec) (return (← peek32 q) != 0) do s := s.push (chrN (← peek32 q).toNat); q := q + 4
+      while ← andAlso (prec < 0 || (lenP s : Int) < prec) (return (← peek32 q) != 0) do s := pushN s (← peek32 q).toNat; q := q + 4
       return str s
     match c with
     | 'c' =>
       if sized || width ≥ 0 || prec ≥ 0 then bad
       let n ← vaInt va
       if n < 0 || n > 0x10FFFF then raise "OverflowError" "character argument not in range(0x110000)"
-      out := out.push (chrN n.toNat)
+      out := pushN out n.toNat
     | 'd' | 'i' | 'o' | 'u' | 'x' | 'X' =>
       let x ← vaNext va
       let signed := c == 'd' || c == 'i'
@@ -270,17 +270,17 @@ partial def fromFormat (fmt : USize) (va : USize) : M String := do
       if sized then bad
       let v ← fromC (← vaNext va)
       let s ← match c with
-        | 'U' => match v.prim with | .str s => pure s | _ => raise "SystemError" "bad argument to internal function"
+        | 'U' => match v.prim with | .str s | .wide s => pure s | _ => raise "SystemError" "bad argument to internal function"
         | 'S' => strV v
         | 'R' => reprV v
-        | _ => match ← call ((← rdDict builtinsD).getStr? "ascii" |>.getD .none) #[v] with | .str s => pure s | _ => pure ""
+        | _ => match ← call ((← rdDict builtinsD).getStr? "ascii" |>.getD .none) #[v] with | .str s | .wide s => pure s | _ => pure ""
       out := out ++ str s
     | 'V' =>
       if sized && !long then bad
       let p ← vaNext va
       let q ← vaNext va
       if p != 0 then
-        let .str s := (← fromC p).prim | raise "SystemError" "bad argument to internal function"
+        let some s := ((← fromC p).prim).text? | raise "SystemError" "bad argument to internal function"
         out := out ++ str s
       else out := out ++ (← if sized then wide q else cstring q)
     | _ => bad
@@ -288,11 +288,11 @@ partial def fromFormat (fmt : USize) (va : USize) : M String := do
   return out ++ Ffi.fsDecode lit
 
 @[export PyUnicode_FromFormatV] def unicodeFromFormatV (fmt va : USize) : BaseIO USize := obj do
-  return .str (← withVa va (fromFormat fmt ·))
+  return mkText (← withVa va (fromFormat fmt ·))
 @[export PyErr_FormatV] def errFormatV (exc fmt va : USize) : BaseIO USize := api 0 do
   discard <| getErr
   let s ← withVa va (fromFormat fmt ·)
-  throw (← newExc (← fromC exc) (.str s))
+  throw (← newExc (← fromC exc) (mkText s))
 
 -- ============================================================
 -- PyArg_Parse...
@@ -325,7 +325,7 @@ def maskOf (n : Int) : USize := (n % 0x10000000000000000).toNat.toUSize
 def nameOf (p : USize) : BaseIO String := do
   if p == noneC then return "None"
   cstr (← peek ((← tyOf p) + Off.ty.tp_name))
-def cut (s : String) (n : Nat) : String := String.ofList (s.toList.take n)
+def cut (s : String) (n : Nat) : String := cutP s n
 
 /-- Functions of the buffer protocol, found by name. -/
 def bufferCall (f : String) (a b c : USize := 0) : M USize := do
@@ -509,7 +509,7 @@ partial def convSimple (s : Parse) (p : USize) : M (Option String) := do
     err "a byte string of length 1"
   | 'C' => do
     let q ← next
-    if let .str x := (← fromC p).prim then if x.length == 1 then poke32 q (ordC x.front).toUInt32; return none
+    if let some x := ((← fromC p).prim).text? then if lenP x == 1 then poke32 q (points x)[0]!.toUInt32; return none
     err "a unicode character"
   | 'p' => do
     let q ← next
@@ -558,7 +558,7 @@ partial def convSimple (s : Parse) (p : USize) : M (Option String) := do
     let b ← match recode, v with
       | false, .bytes b => pure b
       | false, .bytearray r => (r.ref ByteArray).get
-      | _, .str _ => match ← (callMeth v "encode" #[.str enc]).toBaseIO with
+      | _, .str _ | _, .wide _ => match ← (callMeth v "encode" #[mkText enc]).toBaseIO with
         | .ok (.bytes b) => pure b
         | .ok _ => return ← err "(encoding failed)"
         | .error e => setErr e; return ← err "(encoding failed)"
@@ -775,7 +775,7 @@ def dictKw (kwargs : USize) : M KwArgs := do
   return { count := d.live, get := fun s => do match ← d.ask s with | some v => lend kwargs (hashStr s) v | none => return 0, names := return d.keys }
 def unexpectedKw (kw : KwArgs) (keys : Array String) (fn : String) : M Unit := do
   for k in ← kw.names do
-    let .str n := k.prim | typeError "keywords must be strings"
+    let some n := k.prim.text? | typeError "keywords must be strings"
     if !keys.contains n then typeError s!"'{n}' is an invalid keyword argument for {fn}"
   typeError s!"invalid keyword argument for {fn}"
 
@@ -868,7 +868,7 @@ def parseTupleKw (args kwargs fmt names va : USize) (sized : Bool) : BaseIO USiz
 
 @[export PyArg_ValidateKeywordArguments] def argValidateKw (kwargs : USize) : BaseIO USize := api 0 do
   let .dict r := (← fromC kwargs).prim | raise "SystemError" "bad argument to internal function"
-  if (← rdDict r).keys.any fun k => !(k.prim matches .str _) then typeError "keywords must be strings"
+  if (← rdDict r).keys.any fun k => !(k.prim matches .str _ | .wide _) then typeError "keywords must be strings"
   return 1
 
 -- ============================================================
@@ -934,15 +934,15 @@ partial def buildItem (s : Parse) : M Value := do
   | 'C' =>
     let n ← vaInt s.va
     if n < 0 || n > 0x10FFFF then valueError "chr() arg not in range(0x110000)"
-    return .str (String.singleton (chrN n.toNat))
+    return mkText (strN n.toNat)
   | 'u' =>
     let p ← next
     let n ← size
     if p == 0 then return .none
     let mut t := ""
     let mut q := p
-    while (← if n < 0 then pure ((← peek32 q) != 0) else pure (decide ((t.length : Int) < n))) do t := t.push (chrN (← peek32 q).toNat); q := q + 4
-    return .str t
+    while (← if n < 0 then pure ((← peek32 q) != 0) else pure (decide ((lenP t : Int) < n))) do t := pushN t (← peek32 q).toNat; q := q + 4
+    return mkText t
   | 's' | 'z' | 'U' =>
     let p ← next
     let n ← size
@@ -1027,7 +1027,7 @@ def stackKw (args n names : USize) : M KwArgs := do
   let k ← tupleLen names
   let ns ← (Array.range k).mapM fun i => do fromC (← tupleItem names i)
   let vs ← readStack (args + n * 8) k.toUSize
-  return { count := k, get := fun s => return match ns.findIdx? (fun v => match v.prim with | .str x => x == s | _ => false) with | some i => vs[i]! | none => 0, names := pure ns }
+  return { count := k, get := fun s => return match ns.findIdx? (fun v => match v.prim with | .str x | .wide x => x == s | _ => false) with | some i => vs[i]! | none => 0, names := pure ns }
 @[export PyLean_VaParseStack] def argParseStack (args n fmt va : USize) : BaseIO USize := api 0 do
   withParse fmt va true fun s => do parseArgs s none (← readStack args n)
 /-- With a `_PyArg_Parser`, whose names are in an array and whose format may be missing. -/
@@ -1089,10 +1089,10 @@ def parserName (parser : USize) : M (Option String) := do
 
 @[export PyLean_VaWarnExplicitFormat] def errWarnExplicitFormat (cat file : USize) (line : UInt32) (module reg fmt va : USize) : BaseIO USize := do
   let some f ← Ffi.sym? "PyErr_WarnExplicitObject" | return 0 - 1
-  let m ← obj do return .str (← withVa va (fromFormat fmt ·))
+  let m ← obj do return mkText (← withVa va (fromFormat fmt ·))
   if m == 0 then return 0 - 1
-  let a ← toC (.str (← cstr file))
-  let b ← if module == 0 then pure 0 else toC (.str (← cstr module))
+  let a ← toC (mkText (← cstr file))
+  let b ← if module == 0 then pure 0 else toC (mkText (← cstr module))
   let r ← callRaw f cat m a line.toUSize b reg
   for p in [m, a, b] do decRef? p
   return r

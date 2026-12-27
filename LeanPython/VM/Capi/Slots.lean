@@ -367,7 +367,7 @@ def slotFn (slot : String) (find : Find) (own : Option Value) : Option Clo :=
   | "sq_inplace_repeat" => some fun a n _ _ _ => obj do must (← fromC a) "__imul__" #[.int (toI n)]
   | "tp_hash" => some fun a _ _ _ _ => size do
     let self ← fromC a
-    if self matches .str _ then
+    if self matches .str _ | .wide _ then
       -- it stays in the block, where extensions read it afterwards
       let h ← hashV self
       poke (a + Off.ascii.hash) h.toUSize
@@ -408,10 +408,10 @@ def slotFn (slot : String) (find : Find) (own : Option Value) : Option Clo :=
     if let some e := old then setErr e
     return 0
   | "tp_getattro" => some fun a n _ _ _ => obj do
-    let (self, .str s) := (← fromC a, (← fromC n).prim) | typeError "attribute name must be string"
+    let (self, some s) := (← fromC a, (← fromC n).prim.text?) | typeError "attribute name must be string"
     match own with
     | some _ => match ← find self "__getattribute__" with
-      | some f => callFound f self #[.str s]
+      | some f => callFound f self #[mkText s]
       | none => getattr self s
     | none => getattr self s
   | "tp_setattro" => some fun a n v _ _ => int0 do

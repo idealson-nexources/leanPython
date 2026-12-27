@@ -20,7 +20,7 @@ def lookupCodec (enc : String) : M Value := do
     discard <| importModule "encodings"
   let mut found := Value.none
   for f in ← codecSearch.get do
-    let r ← call f #[.str key]
+    let r ← call f #[mkText key]
     if r matches .none then continue
     match r.prim with
     | .tuple t => if t.size != 4 then typeError "codec search functions must return 4-tuples"
@@ -44,11 +44,11 @@ def runCodec (enc : Bool) (obj : Value) (name errors : String) (textOnly : Bool)
       if !(← truthy t) then
         raise "LookupError" s!"'{name}' is not a text encoding; use codecs.{if enc then "encode" else "decode"}() to handle arbitrary codecs"
   let f := codecPart c (if enc then 0 else 1)
-  let r ← try call f (if errors == "strict" then #[obj] else #[obj, .str errors])
+  let r ← try call f (if errors == "strict" then #[obj] else #[obj, mkText errors])
     catch e =>
       -- tell which codec failed
       if ← isExc e "Exception" then
-        discard <| callMeth e "add_note" #[.str s!"{if enc then "encoding" else "decoding"} with '{name}' codec failed"]
+        discard <| callMeth e "add_note" #[mkText s!"{if enc then "encoding" else "decoding"} with '{name}' codec failed"]
       throw e
   match r.prim with
   | .tuple #[x, _] => return x
@@ -72,7 +72,7 @@ instance : Inhabited EncMap := ⟨{}, 0⟩
 
 /-- `PyUnicode_BuildEncodingMap`: a dict if the first character is not a null one, or if one is out of the first plane. -/
 def charmapBuild (s : String) : M Value := do
-  let cs := (s.toList.take 256).map fun c => ordC c
+  let cs := (points s).toList.take 256
   if cs.isEmpty then typeError "bad argument type for built-in operation"
   if cs.head! != 0 || cs.tail.any fun c => c == 0 || c > 0xFFFF then
     let r ← mkU Dict.empty
@@ -87,20 +87,20 @@ def charmapEnc (s errors : String) (map : Value) : M Value := do
   let fast ← match map with
     | .obj c _ (.opq u) => if (isCls c encMapT) then pure (some (← (u.ref EncMap).get).bytes) else pure none
     | _ => pure none
-  let one (c : Char) : M (Option ByteArray) := do
-    if let some t := fast then return t[ordC c]?.map fun n => ⟨#[n.toUInt8]⟩
-    let r ← try getitem map (.int (ordC c))
+  let one (c : Nat) : M (Option ByteArray) := do
+    if let some t := fast then return t[c]?.map fun n => ⟨#[n.toUInt8]⟩
+    let r ← try getitem map (.int c)
       catch e => if ← isExc e "LookupError" then return none else throw e
     match r.prim with
     | .none => return none
     | .int n => if n < 0 || n > 255 then typeError "character mapping must be in range(256)" else return some ⟨#[n.toNat.toUInt8]⟩
     | .bytes b => return some b
     | _ => typeError s!"character mapping must return integer, bytes or None, not {← typeName r}"
-  let cs := (String.chars! s)
-  let mut memo : Std.HashMap Char (Option ByteArray) := {}
+  let cs := points s
+  let mut memo : Std.HashMap Nat (Option ByteArray) := {}
   for c in cs do if !memo.contains c then memo := memo.insert c (← one c)
   let tab := memo
-  let known (c : Char) : Option ByteArray := (tab[c]?).join
+  let known (c : Nat) : Option ByteArray := (tab[c]?).join
   return .tuple #[.bytes (← encodeWith s "charmap" errors "character maps to <undefined>" known (repl := some one) (own := ["strict", "replace", "ignore", "xmlcharrefreplace"])), .int cs.size]
 
 /-- The last decoding table given as a string, taken apart. -/
@@ -110,11 +110,11 @@ partial def charmapDec (b : ByteArray) (errors : String) (map : Value) : M Value
   let finish (t : Array (Option String)) : M Value := do
     let (s, _) ← decodeWith b "charmap" errors true fun b i =>
       match t[(b.get! i).toNat]?.join with | some s => .ok 1 s | none => .bad 1 "character maps to <undefined>"
-    return .tuple #[.str s, .int b.size]
-  if let .str m := map then
+    return .tuple #[mkText s, .int b.size]
+  if let some m := map.text? then
     let (m', t) ← lastTable.get
     if m == m' then return ← finish t
-    let t := (m.toList.take 256).toArray.map fun c => if c == '\uFFFE' then none else some (String.singleton c)
+    let t := ((points m).extract 0 256).map fun c => if c == 0xFFFE then none else some (strN c)
     lastTable.set (m, t)
     return ← finish t
   let mut tab : Array (Option String) := Array.replicate 256 none
@@ -127,8 +127,8 @@ partial def charmapDec (b : ByteArray) (errors : String) (map : Value) : M Value
       | none => pure none
       | some r => match r.prim with
         | .none => pure none
-        | .int n => if n < 0 || n > 0x10FFFF then typeError "character mapping must be in range(0x110000)" else pure (some (String.singleton (chrN n.toNat)))
-        | .str s => pure (some s)
+        | .int n => if n < 0 || n > 0x10FFFF then typeError "character mapping must be in range(0x110000)" else pure (some (strN n.toNat))
+        | .str s | .wide s => pure (some s)
         | _ => typeError s!"character mapping must return integer, None or str"
     tab := tab.set! i (if r == some "\uFFFE" then none else r)
   finish tab
@@ -144,24 +144,24 @@ def initCodecs : BaseIO Unit := do
     -- the bytes of a text, or of a buffer, in use for as long as `x` runs
     let bytes (v : Value) (x : ByteArray → M Value) : M Value := do
       match v.prim with
-      | .str s => x s.toUTF8
+      | .str s | .wide s => x (← encUtf8 s "strict")
       | _ => withBytes v x
-    let str (v : Value) (n : String) : M String := do match v.prim with | .str s => return s | _ => typeError s!"{n}() argument 1 must be str, not {← typeName v}"
+    let str (v : Value) (n : String) : M String := do match v.prim with | .str s | .wide s => return s | _ => typeError s!"{n}() argument 1 must be str, not {← typeName v}"
     let enc (n : String) (g : String → String → M ByteArray) := f n "str, errors=, /" fun a => do
       let s ← str a[0]! n
-      return .tuple #[.bytes (← g s (← errs a[1]!)), .int s.length]
+      return .tuple #[.bytes (← g s (← errs a[1]!)), .int (lenP s)]
     let encO (n : String) (g : String → String → Int → M ByteArray) := f n "str, errors=, byteorder=, /" fun a => do
       let s ← str a[0]! n
       return .tuple #[.bytes (← g s (← errs a[1]!) (← optInt a[2]! 0)), .int s.length]
     let dec (n : String) (g : ByteArray → String → Bool → M (String × Nat)) := f n "data, errors=, final=, /" fun a => do
       withBytes a[0]! fun b => do
         let (s, k) ← g b (← errs a[1]!) (← optBool a[2]! false)
-        return .tuple #[.str s, .int k]
+        return .tuple #[mkText s, .int k]
     let decOrd (n : String) (g : ByteArray → String → Bool → M (String × Nat × Int)) := dec n fun b e fin => do let (s, k, _) ← g b e fin; return (s, k)
     let ex (n : String) (g : ByteArray → String → Int → Bool → M (String × Nat × Int)) := f n "data, errors=, byteorder=, final=, /" fun a => do
       withBytes a[0]! fun b => do
         let (s, k, o) ← g b (← errs a[1]!) (← optInt a[2]! 0) (← optBool a[3]! false)
-        return .tuple #[.str s, .int k, .int o]
+        return .tuple #[mkText s, .int k, .int o]
     let warnEsc (inv : Option BadEscape) : M Unit := do if let some e := inv then issue "DeprecationWarning" e.message
     for h in stdHandlers do
       let v := (← fnV (h ++ "_errors") fun a _ => do
@@ -176,7 +176,7 @@ def initCodecs : BaseIO Unit := do
         let (cs, b) ← match k, o.prim with
           | .dec, .bytes b => pure (#[], b)
           | .dec, _ => typeError "object attribute must be bytes"
-          | _, .str s => pure ((String.chars! s), ByteArray.empty)
+          | _, .str s | _, .wide s => pure (points s, ByteArray.empty)
           | _, _ => typeError "object attribute must be unicode"
         let n := if k == .dec then b.size else cs.size
         let s0 ← index (← excField x "start")
@@ -201,17 +201,17 @@ def initCodecs : BaseIO Unit := do
         | none => pure ()
         return .none,
       ← f "lookup" "encoding, /" fun a => do
-        match a[0]!.prim with | .str s => discard <| encUtf8 s "strict"; lookupCodec s | _ => typeError s!"lookup() argument must be str, not {← typeName a[0]!}",
+        match a[0]!.prim with | .str s | .wide s => discard <| encUtf8 s "strict"; lookupCodec s | _ => typeError s!"lookup() argument must be str, not {← typeName a[0]!}",
       ← f "encode" "obj, encoding=, errors=" fun a => do
         runCodec true a[0]! (← strArg (dUnb a[1]! (.str "utf-8")) "encode() argument 'encoding'") (← strArg (dUnb a[2]! (.str "strict")) "encode() argument 'errors'") false,
       ← f "decode" "obj, encoding=, errors=" fun a => do
         runCodec false a[0]! (← strArg (dUnb a[1]! (.str "utf-8")) "decode() argument 'encoding'") (← strArg (dUnb a[2]! (.str "strict")) "decode() argument 'errors'") false,
       ← f "register_error" "errors, handler, /" fun a => do
-        let n ← match a[0]!.prim with | .str s => pure s | _ => typeError s!"register_error() argument 1 must be str, not {← typeName a[0]!}"
+        let n ← match a[0]!.prim with | .str s | .wide s => pure s | _ => typeError s!"register_error() argument 1 must be str, not {← typeName a[0]!}"
         if !(← isCallable a[1]!) then typeError "handler must be callable"
         errHandlers.modify (·.insert n a[1]!); return .none,
       ← f "lookup_error" "name, /" fun a => do
-        match a[0]!.prim with | .str s => discard <| encUtf8 s "strict"; lookupHandler s | _ => typeError s!"lookup_error() argument must be str, not {← typeName a[0]!}",
+        match a[0]!.prim with | .str s | .wide s => discard <| encUtf8 s "strict"; lookupHandler s | _ => typeError s!"lookup_error() argument must be str, not {← typeName a[0]!}",
       ← enc "utf_8_encode" encUtf8, ← enc "utf_7_encode" fun s _ => return encUtf7 s,
       ← enc "ascii_encode" fun s e => encNarrow s e true, ← enc "latin_1_encode" fun s e => encNarrow s e false,
       ← encO "utf_16_encode" fun s e o => encUtf16 s e o (if o == 0 then "utf-16" else if o < 0 then "utf-16-le" else "utf-16-be"),
@@ -220,8 +220,8 @@ def initCodecs : BaseIO Unit := do
       ← enc "utf_32_le_encode" fun s e => encUtf32 s e (-1) "utf-32-le", ← enc "utf_32_be_encode" fun s e => encUtf32 s e 1 "utf-32-be",
       ← enc "unicode_escape_encode" fun s _ => return encEscape s false, ← enc "raw_unicode_escape_encode" fun s _ => return encEscape s true,
       ← dec "utf_8_decode" (fun b e fin => decUtf8 b e fin), ← dec "utf_7_decode" decUtf7,
-      ← f "ascii_decode" "data, errors=, /" fun a => withBytes a[0]! fun b => do return .tuple #[.str (← decAscii b (← errs a[1]!)), .int b.size],
-      ← f "latin_1_decode" "data, errors=, /" fun a => withBytes a[0]! fun b => return .tuple #[.str (latin1' b), .int b.size],
+      ← f "ascii_decode" "data, errors=, /" fun a => withBytes a[0]! fun b => do return .tuple #[mkText (← decAscii b (← errs a[1]!)), .int b.size],
+      ← f "latin_1_decode" "data, errors=, /" fun a => withBytes a[0]! fun b => return .tuple #[mkText (latin1' b), .int b.size],
       ← decOrd "utf_16_decode" fun b e fin => decUtf16 b e 0 fin, ← decOrd "utf_16_le_decode" fun b e fin => decUtf16 b e (-1) fin,
       ← decOrd "utf_16_be_decode" fun b e fin => decUtf16 b e 1 fin, ← ex "utf_16_ex_decode" fun b e o fin => decUtf16 b e o fin,
       ← decOrd "utf_32_decode" fun b e fin => decUtf32 b e 0 fin, ← decOrd "utf_32_le_decode" fun b e fin => decUtf32 b e (-1) fin,
@@ -229,10 +229,10 @@ def initCodecs : BaseIO Unit := do
       ← f "unicode_escape_decode" "data, errors=, final=, /" fun a => bytes a[0]! fun b => do
         let (s, n, inv) ← decEscape b (← errs a[1]!) (← optBool a[2]! true) false
         warnEsc inv
-        return .tuple #[.str s, .int n],
+        return .tuple #[mkText s, .int n],
       ← f "raw_unicode_escape_decode" "data, errors=, final=, /" fun a => bytes a[0]! fun b => do
         let (s, n, _) ← decEscape b (← errs a[1]!) (← optBool a[2]! true) true
-        return .tuple #[.str s, .int n],
+        return .tuple #[mkText s, .int n],
       ← f "escape_decode" "data, errors=, /" fun a => bytes a[0]! fun b => do
         let (r, inv) ← bytesUnescape b (← errs a[1]!)
         warnEsc inv
@@ -248,7 +248,7 @@ def initCodecs : BaseIO Unit := do
         if a[2]! matches .unbound | .none then return .tuple #[.bytes (← encNarrow s (← errs a[1]!) false), .int s.length]
         charmapEnc s (← errs a[1]!) a[2]!,
       ← f "charmap_decode" "data, errors=, mapping=, /" fun a => withBytes a[0]! fun b => do
-        if a[2]! matches .unbound | .none then return .tuple #[.str (latin1' b), .int b.size]
+        if a[2]! matches .unbound | .none then return .tuple #[mkText (latin1' b), .int b.size]
         charmapDec b (← errs a[1]!) a[2]!,
       ← f "charmap_build" "map, /" fun a => do
         charmapBuild (← strArg a[0]! "charmap_build() argument"),
@@ -273,9 +273,9 @@ def initUnicodedata : BaseIO Unit := do
   let chr (fn : String) (v : Value) (first : Bool) : M Nat := do
     let what := if first then "argument 1" else "argument"
     match v.prim with
-    | .str s => match s.toList with
-      | [c] => return ordC c
-      | l => typeError s!"{fn}() {what} must be a unicode character, not str" |> fun x => (let _ := l; x)
+    | .str s | .wide s => match (points s).toList with
+      | [c] => return c
+      | l => typeError s!"{fn}() {what} must be a unicode character, not {← typeName v}" |> fun x => (let _ := l; x)
     | _ => typeError s!"{fn}() {what} must be a unicode character, not {← typeName v}"
   let pick (is32 : Bool) (o : Thunk Uni.Ranges) (n : Nat) (d : String) : String :=
     if !is32 then d else match o.get.get? n with | some "-" => "" | some s => s | none => d
@@ -289,14 +289,14 @@ def initUnicodedata : BaseIO Unit := do
     | "NFC" => return (false, true) | "NFKC" => return (true, true) | "NFD" => return (false, false) | "NFKD" => return (true, false)
     | _ => valueError "invalid normalization form"
   let fns (is32 : Bool) : List (String × String × (Array Value → M Value)) := [
-    ("category", "chr, /", fun a => do let n ← chr "category" a[0]! false; return .str (pick is32 oCat n (Uni.category n))),
-    ("bidirectional", "chr, /", fun a => do let n ← chr "bidirectional" a[0]! false; return .str (pick is32 oBidi n ((Uni.tBidi.get.get? n).getD ""))),
+    ("category", "chr, /", fun a => do let n ← chr "category" a[0]! false; return mkText (pick is32 oCat n (Uni.category n))),
+    ("bidirectional", "chr, /", fun a => do let n ← chr "bidirectional" a[0]! false; return mkText (pick is32 oBidi n ((Uni.tBidi.get.get? n).getD ""))),
     ("combining", "chr, /", fun a => do let n ← chr "combining" a[0]! false; return .int (if is32 && !isOld n then 0 else Uni.combining n)),
     ("mirrored", "chr, /", fun a => do let n ← chr "mirrored" a[0]! false; return .int (if pick is32 oMirr n (if Uni.tMirrored.get.has n then "1" else "0") == "1" then 1 else 0)),
-    ("east_asian_width", "chr, /", fun a => do let n ← chr "east_asian_width" a[0]! false; return .str (pick is32 oWidth n ((Uni.tWidth.get.get? n).getD "N"))),
+    ("east_asian_width", "chr, /", fun a => do let n ← chr "east_asian_width" a[0]! false; return mkText (pick is32 oWidth n ((Uni.tWidth.get.get? n).getD "N"))),
     ("decomposition", "chr, /", fun a => do
       let n ← chr "decomposition" a[0]! false
-      return .str ((pick is32 oDecomp n ((Uni.tDecomp.get.get? n).getD "")).replace "," " ")),
+      return mkText ((pick is32 oDecomp n ((Uni.tDecomp.get.get? n).getD "")).replace "," " ")),
     ("decimal", "chr, default=, /", fun a => do
       let n ← chr "decimal" a[0]! true
       match (pick is32 oDec n ((Uni.tDecimal.get.get? n).getD "-1")).toInt? with
@@ -316,24 +316,25 @@ def initUnicodedata : BaseIO Unit := do
     ("name", "chr, default=, /", fun a => do
       let n ← chr "name" a[0]! true
       match if is32 && !isOld n then none else Uni.charName n with
-      | some s => return .str s
+      | some s => return mkText s
       | none => if a[1]! matches .unbound then valueError "no such name" else return a[1]!),
     ("lookup", "name, /", fun a => do
-      let s ← match a[0]!.prim with | .str s => pure s | _ => typeError s!"lookup() argument must be str, not {← typeName a[0]!}"
+      let s ← match a[0]!.prim with | .str s | .wide s => pure s | _ => typeError s!"lookup() argument must be str, not {← typeName a[0]!}"
+      discard <| encUtf8 s "strict"
       if s.length > 256 then keyError (.str "name too long")
       match (Uni.lookup s (!is32) (!is32)).filter fun r => !is32 || isOld (r.toList.headD ' ').toNat with
-      | some r => return .str r
-      | none => keyError (.str s!"undefined character name '{s}'")),
+      | some r => return mkText r
+      | none => keyError (mkText s!"undefined character name '{(s.takeWhile (· != '\x00')).toString}'")),
     ("normalize", "form, unistr, /", fun a => do
       let (k, c) ← normName (← strArg a[0]! "normalize() argument 1")
       let s ← strArg a[1]! "normalize() argument 2"
-      if isAsciiS s then return .str s
-      return .str (String.ofList ((Uni.normalize k c ((String.chars! s).map (·.toNat))).toList.map Char.ofNat))),
+      if isAsciiS s then return mkText s
+      return mkText (spell (Uni.normalize k c (points s)).toList)),
     ("is_normalized", "form, unistr, /", fun a => do
       let (k, c) ← normName (← strArg a[0]! "is_normalized() argument 1")
       let s ← strArg a[1]! "is_normalized() argument 2"
       if isAsciiS s then return .bool true
-      let cs := (String.chars! s).map (·.toNat)
+      let cs := points s
       return .bool (Uni.normalize k c cs == cs))]
   for (n, sig, f) in fns true do regS ucdT n sig fun _ a => f a
   regGet ucdT "unidata_version" (fun _ => return .str "3.2.0") none true

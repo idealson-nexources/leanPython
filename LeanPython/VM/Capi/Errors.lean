@@ -9,7 +9,7 @@ open Ffi (peek poke8)
 
 /-- An exception of class `cls` whose cause is another one (`_PyErr_FormatFromCause`). -/
 def raiseFrom {α : Type} (cls msg : String) (e : Value) : M α := do
-  let n ← mkExc (excT cls) #[.str msg]
+  let n ← mkExc (excT cls) #[mkText msg]
   if let .exc x := n.prim then modExc x ({ · with cause := e, context := e, suppress := true })
   throw n
 def badArgument {α : Type} : M α := typeError "bad argument type for built-in operation"
@@ -107,7 +107,7 @@ private def fromErrno (exc : USize) (files : Array Value) : BaseIO USize := do
     discard <| getErr
     if n == 4 then runSignals
     let msg ← if n == 0 then pure "Error" else strerror n
-    let args := #[Value.int n, .str msg] ++ (match files with | #[a, b] => #[a, .int 0, b] | f => f)
+    let args := #[Value.int n, mkText msg] ++ (match files with | #[a, b] => #[a, .int 0, b] | f => f)
     throw (← call (← fromC exc) args)
 @[export PyErr_SetFromErrno] def errFromErrno (exc : USize) : BaseIO USize := fromErrno exc #[]
 @[export PyErr_SetFromErrnoWithFilenameObject] def errFromErrnoFile (exc file : USize) : BaseIO USize := do
@@ -123,7 +123,7 @@ where
   let n ← errFromErrnoFile.errnoNow
   let s ← cstr file
   errFromErrnoFile.errnoSet n
-  fromErrno exc (if file == 0 then #[] else #[.str s])
+  fromErrno exc (if file == 0 then #[] else #[mkText s])
 @[export PyErr_SetFromErrnoWithFilenameObjects] def errFromErrnoFiles (exc a b : USize) : BaseIO USize := do
   if b == 0 then return ← errFromErrnoFile exc a
   let n ← errFromErrnoFile.errnoNow
@@ -145,9 +145,9 @@ where
   if parts.length < 2 then raise "SystemError" "PyErr_NewException: name must be module.class"
   let d ← if dict == 0 then mkDict .empty else fromC dict
   if let .dict r := d.prim then
-    if ((← rdDict r).getStr? "__module__").isNone then modDict r (·.setStr "__module__" (.str (".".intercalate parts.dropLast)))
+    if ((← rdDict r).getStr? "__module__").isNone then modDict r (·.setStr "__module__" (mkText (".".intercalate parts.dropLast)))
   let b ← if base == 0 then pure (excT "Exception") else fromC base
-  call typeT #[.str parts.getLast!, if b.prim matches .tuple _ then b else .tuple #[b], d]
+  call typeT #[mkText parts.getLast!, if b.prim matches .tuple _ then b else .tuple #[b], d]
 @[export PyErr_NewExceptionWithDoc] def errNewExceptionDoc (name doc base dict : USize) : BaseIO USize := do
   let d ← if dict == 0 then toC (← mkDict .empty) else do incRef dict; pure dict
   let r ← api 0 do
@@ -162,10 +162,10 @@ def warnC (cat : USize) (msg : Value) (level : Int) (source : Value := .none) : 
   discard <| callKw (← getattr (← importModule "_warnings") "warn") #[msg, c, .int (max level 1)] (if source matches .none then #[] else #[("source", source)])
 @[export PyErr_WarnEx] def errWarnEx (cat msg level : USize) : BaseIO USize := int0 do warnC cat (← utf8At msg) (Ffi.toI level)
 @[export PyLean_VaWarnFormat] def errWarnFormat (cat level fmt va : USize) : BaseIO USize := int0 do
-  warnC cat (.str (← withVa va (fromFormat fmt ·))) (Ffi.toI level)
+  warnC cat (mkText (← withVa va (fromFormat fmt ·))) (Ffi.toI level)
 @[export PyLean_VaResourceWarning] def errResourceWarning (source level fmt va : USize) : BaseIO USize := int0 do
   let s ← withVa va (fromFormat fmt ·)
-  warnC (← peek (← symAddr "PyExc_ResourceWarning")) (.str s) (Ffi.toI level) (← if source == 0 then pure .none else fromC source)
+  warnC (← peek (← symAddr "PyExc_ResourceWarning")) (mkText s) (Ffi.toI level) (← if source == 0 then pure .none else fromC source)
 @[export PyErr_WarnExplicitObject] def errWarnExplicitObject (cat msg file : USize) (line : UInt32) (module reg : USize) : BaseIO USize := int0 do
   let m ← if module == 0 then pure .none else fromC module
   let r ← if reg == 0 then pure .none else fromC reg
@@ -174,8 +174,8 @@ def warnC (cat : USize) (msg : Value) (level : Int) (source : Value := .none) : 
 @[export PyErr_WarnExplicit] def errWarnExplicit (cat msg file : USize) (line : UInt32) (module reg : USize) : BaseIO USize := do
   let a ← obj (utf8At msg)
   if a == 0 then return 0 - 1
-  let b ← toC (.str (← cstr file))
-  let c ← if module == 0 then pure 0 else toC (.str (← cstr module))
+  let b ← toC (mkText (← cstr file))
+  let c ← if module == 0 then pure 0 else toC (mkText (← cstr module))
   let r ← errWarnExplicitObject cat a b line c reg
   for p in [a, b, c] do decRef? p
   return r
@@ -276,12 +276,12 @@ def excSet (e : USize) (f : ExcData → ExcData) : M Unit := do
 def programText (file : Value) (line : Int) : M USize := do
   if line ≤ 0 then return 0
   match ← (callMeth (← importModule "linecache") "getline" #[file, .int line]).toBaseIO with
-  | .ok (.str s) => if s.isEmpty then return 0 else toC (.str s)
+  | .ok (.str s) | .ok (.wide s) => if s.isEmpty then return 0 else toC (mkText s)
   | _ => return 0
 @[export PyErr_ProgramTextObject] def errProgramText (file : USize) (line : UInt32) : BaseIO USize := api 0 do
   if file == 0 then return 0 else programText (← fromC file) line.toInt32.toInt
 @[export PyErr_ProgramText] def errProgramTextName (file : USize) (line : UInt32) : BaseIO USize := api 0 do
-  if file == 0 then return 0 else programText (.str (← cstr file)) line.toInt32.toInt
+  if file == 0 then return 0 else programText (mkText (← cstr file)) line.toInt32.toInt
 def syntaxLocation (file : Option Value) (line col : Int) (endLine endCol : Int := -1) : BaseIO Unit := do
   let p ← errTake
   if p == 0 then return
@@ -298,7 +298,7 @@ def syntaxLocation (file : Option Value) (line col : Int) (endLine endCol : Int 
       let t ← programText f line
       if t != 0 then put "text" (← takeC t)
     if !(isCls (← typeOfM e) (excT "SyntaxError")) then
-      if (← tryAttr e "msg").isNone then put "msg" (.str (← strV e))
+      if (← tryAttr e "msg").isNone then put "msg" (mkText (← strV e))
       if (← tryAttr e "print_file_and_line").isNone then put "print_file_and_line" .none
   errPut p
 @[export PyErr_SyntaxLocationObject] def errSyntaxObject (file : USize) (line col : UInt32) : BaseIO Unit := do
@@ -306,7 +306,7 @@ def syntaxLocation (file : Option Value) (line col : Int) (endLine endCol : Int 
 @[export PyErr_RangedSyntaxLocationObject] def errSyntaxRange (file : USize) (line col eline ecol : UInt32) : BaseIO Unit := do
   syntaxLocation (← if file == 0 then pure none else pure (← (fromC file).toBaseIO).toOption) line.toInt32.toInt col.toInt32.toInt eline.toInt32.toInt ecol.toInt32.toInt
 @[export PyErr_SyntaxLocationEx] def errSyntaxEx (file : USize) (line col : UInt32) : BaseIO Unit := do
-  syntaxLocation (← if file == 0 then pure none else pure (some (.str (← cstr file)))) line.toInt32.toInt col.toInt32.toInt
+  syntaxLocation (← if file == 0 then pure none else pure (some (mkText (← cstr file)))) line.toInt32.toInt col.toInt32.toInt
 @[export PyErr_SyntaxLocation] def errSyntax (file : USize) (line : UInt32) : BaseIO Unit := errSyntaxEx file line 0xFFFFFFFF
 
 underscored errorsNames "_PyErr_BadInternalCall"

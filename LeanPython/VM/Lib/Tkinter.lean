@@ -92,7 +92,7 @@ def typeOfObj (o : USize) : BaseIO USize := peek (o + 24)
 
 /-- A supplementary character is encoded by Tcl as two surrogates of three bytes, and a null character as `C0 80`. -/
 def fromTcl (b : ByteArray) : String := Id.run do
-  if let some s := String.fromUTF8? b then return s
+  if let some s := String.fromUTF8? b then return ofRaw s
   let at' (i : Nat) : Nat := (b[i]?.getD 0).toNat
   let mut r := ByteArray.empty
   let mut i := 0
@@ -113,7 +113,7 @@ def fromTcl (b : ByteArray) : String := Id.run do
 def text (o : USize) : M Value := do
   let n ← room 4
   let p ← c "Tcl_GetStringFromObj" #[.p o, .b n]
-  return .str (fromTcl (← memRead (usz p) (i32 n 0).toNat))
+  return mkText (fromTcl (← memRead (usz p) (i32 n 0).toNat))
 def result (a : App) : M Value := do text (usz (← c "Tcl_GetObjResult" #[.p a.interp]))
 def fail {α : Type} (a : App) : M α := do throw (← call errT #[← result a])
 def check (a : App) (r : Int) : M Unit := do if int32 r == 1 then fail a
@@ -137,7 +137,7 @@ partial def asObj (v : Value) : M USize := do
   | .float x =>
     let some f ← sym? "Tcl_NewDoubleObj" | raise "NotImplementedError" "Tcl_NewDoubleObj() is not available on this platform"
     callD f x
-  | .str s =>
+  | .str s | .wide s =>
     let b ← fsEncode s
     if !b.data.contains 0 then return ← strObj b
     strObj (b.foldl (init := .empty) fun r x => if x == 0 then (r.push 0xC0).push 0x80 else r.push x)
@@ -145,7 +145,7 @@ partial def asObj (v : Value) : M USize := do
   | .list r => list (← rdList r)
   | _ =>
     if isCls (typeOf v) objT then return (← (← payload TclObj v).get).value
-    asObj (.str (← strV v))
+    asObj (mkText (← strV v))
 where
   list (a : Array Value) : M USize := do
     let l := usz (← c "Tcl_NewListObj" #[.i 0, .null])
@@ -295,10 +295,10 @@ def trace (a : App) (args : Array Value) : M Unit := do
 
 /-- Text argument; `what` is the start of the error message. -/
 def textArg (what : String) (v : Value) (kinds : String := "str") : M ByteArray := do
-  let .str s := v.prim | typeError s!"{what} must be {kinds}, not {← typeName v}"
+  let some s := v.prim.text? | typeError s!"{what} must be {kinds}, not {← typeName v}"
   let b ← encodeS s "utf-8" "strict"
   noNul b
-def strs (l : List String) : Value := .tuple (l.toArray.map .str)
+def strs (l : List String) : Value := .tuple (l.toArray.map mkText)
 def utf8Of (b : ByteArray) : String := fsDecode b
 
 def callArgs (args : Value) : M (Array USize) := do
@@ -339,9 +339,9 @@ def varName (v : Value) : M ByteArray := do
   if isCls (typeOf v) objT then return ← cstrAt (usz (← c "Tcl_GetString" #[.p (← (← payload TclObj v).get).value]))
   match v.prim with
   | .bytes b => noNul b "embedded null byte"
-  | .str s => noNul (← encodeS s "utf-8" "strict")
+  | .str s | .wide s => noNul (← encodeS s "utf-8" "strict")
   | _ => typeError s!"must be str, bytes or Tcl_Obj, not {(← typeName v).take 50}"
-def element (n1 n2 : ByteArray) : Value := .str s!"{utf8Of n1}({utf8Of n2})"
+def element (n1 n2 : ByteArray) : Value := mkText s!"{utf8Of n1}({utf8Of n2})"
 def argCount (fn : String) (a : Array Value) (lo hi : Nat) : M Unit := do
   if a.size < lo then typeError s!"{fn}() takes at least {lo} argument{if lo == 1 then "" else "s"} ({a.size} given)"
   if a.size > hi then typeError s!"{fn}() takes at most {hi} argument{if hi == 1 then "" else "s"} ({a.size} given)"
@@ -354,7 +354,7 @@ def setVar (glob : Bool) (r : Cell App) (args : Array Value) : M Value := onThre
     | _ => typeError "setvar requires 2 to 3 arguments"
   let v := args.back!
   let o ← asObj v
-  let name := match n2 with | some m => element n1 m | none => .str (utf8Of n1)
+  let name := match n2 with | some m => element n1 m | none => mkText (utf8Of n1)
   trace a ((if glob then #[.str "uplevel", .str "#0"] else #[]) ++ #[.str "set", name, v])
   let ok ← tcl "Tcl_SetVar2Ex" #[.p a.interp, z n1, (match n2 with | some m => z m | none => .null), .p o, .i (if glob then 0x201 else 0x200)]
   if ok == 0 then fail a
@@ -372,7 +372,7 @@ def unsetVar (glob : Bool) (r : Cell App) (args : Array Value) : M Value := onTh
   argCount "unsetvar" args 1 2
   let n1 ← textArg "unsetvar() argument 1" args[0]!
   let n2 ← args[1]?.mapM (textArg "unsetvar() argument 2")
-  let name := match n2 with | some m => element n1 m | none => .str (utf8Of n1)
+  let name := match n2 with | some m => element n1 m | none => mkText (utf8Of n1)
   trace a ((if glob then #[.str "uplevel", .str "#0"] else #[]) ++ #[.str "unset", name])
   check a (← tcl "Tcl_UnsetVar2" #[.p a.interp, z n1, (match n2 with | some m => z m | none => .null), .i (if glob then 0x201 else 0x200)])
   return .none
@@ -469,7 +469,7 @@ def splitList (a : App) (v : Value) : M Value := do
   let b ← match v.prim with
     | .tuple _ => return v
     | .list r => return .tuple (← rdList r)
-    | .str s => encodeS s "utf-8" "strict"
+    | .str s | .wide s => encodeS s "utf-8" "strict"
     | _ => match ← (if v.prim matches .bytes _ | .bytearray _ then bytesOf? v else pure none) with
       | some b => pure b
       | none => typeError s!"splitlist() argument must be str, bytes or bytearray, not {← typeName v}"
@@ -479,7 +479,7 @@ def splitList (a : App) (v : Value) : M Value := do
   check a (← c "Tcl_SplitList" #[.p a.interp, z b, .b n, .b p])
   let argv := (u64 p 0).toUSize
   let mut r := #[]
-  for i in [0:(i32 n 0).toNat] do r := r.push (.str (fromTcl (← cstrAt (← peek (argv + 8 * i.toUSize)))))
+  for i in [0:(i32 n 0).toNat] do r := r.push (mkText (fromTcl (← cstrAt (← peek (argv + 8 * i.toUSize)))))
   discard <| c "Tcl_Free" #[.p argv]
   return .tuple r
 
@@ -489,7 +489,7 @@ def evaluated (r : Cell App) (fn what : String) (v : Value) (traced : ByteArray 
   let b ← textArg s!"{what}() argument" v
   let a ← r.get
   sameThread a
-  if !(traced b).isEmpty then trace a ((traced b).toArray.map .str)
+  if !(traced b).isEmpty then trace a ((traced b).toArray.map mkText)
   check a (← tcl fn (#[.p a.interp, z b] ++ extra))
   get a
 
@@ -546,7 +546,7 @@ initialize
     let p ← r.get
     let out ← room 8
     if let some o ← tclObjOf v then check p (← c "Tcl_GetDoubleFromObj" #[.p p.interp, .p o, .b out])
-    else if v.prim matches .str _ then check p (← c "Tcl_GetDouble" #[.p p.interp, z (← textArg "getdouble() argument" v), .b out])
+    else if v.prim matches .str _ | .wide _ then check p (← c "Tcl_GetDouble" #[.p p.interp, z (← textArg "getdouble() argument" v), .b out])
     else
       if !(v.prim matches .int _ | .bool _ | .float _) && (← tryAttr v "__float__").isNone && (← tryAttr v "__index__").isNone then  -- read anyway: only looked up
         typeError s!"getdouble() argument must be str, not {← typeName v}"
@@ -579,7 +579,7 @@ initialize
     let r ← payload App v
     let b ← textArg "createcommand() argument 1" args[0]!
     if !(← isCallable args[1]!) then typeError "command not callable"
-    trace (← r.get) #[.str "proc", .str (utf8Of b), .tuple #[], args[1]!]
+    trace (← r.get) #[.str "proc", mkText (utf8Of b), .tuple #[], args[1]!]
     onThread r do
       let id ← fresh
       commands.modify (·.insert id (v, args[1]!))
@@ -589,7 +589,7 @@ initialize
       return .none
   m "deletecommand" "name, /" fun r args => do
     let b ← textArg "deletecommand() argument" args[0]!
-    trace (← r.get) #[.str "rename", .str (utf8Of b), .str ""]
+    trace (← r.get) #[.str "rename", mkText (utf8Of b), .str ""]
     onThread r do
       if int32 (← tcl "Tcl_DeleteCommand" #[.p (← r.get).interp, z b]) == -1 then throw (← call errT #[.str "can't delete Tcl command"])
       return .none
@@ -646,7 +646,7 @@ initialize
     timers.modify (·.erase t.id)
     return .none
   regS timerT "__repr__" "" fun v _ => do
-    return .str s!"<tktimertoken at {← addrText v}{if (← (← payload Timer v).get).func.isNone then ", handler deleted" else ""}>"
+    return mkText s!"<tktimertoken at {← addrText v}{if (← (← payload Timer v).get).func.isNone then ", handler deleted" else ""}>"
 
   let str (v : Value) : M Value := do
     let r ← payload TclObj v
@@ -661,13 +661,13 @@ initialize
       r.modify ({ · with value := 0 })
       decr o
     return .none
-  regGet objT "typename" fun v => return .str (← kind v)
+  regGet objT "typename" fun v => return mkText (← kind v)
   regGet objT "string" fun v => do
     let s ← str v
     (← payload TclObj v).modify ({ · with string := some s })
     return s
   regS objT "__str__" "" fun v _ => str v
-  regS objT "__repr__" "" fun v _ => do return .str s!"<{← kind v} object: {← reprV (← str v)}>"
+  regS objT "__repr__" "" fun v _ => do return mkText s!"<{← kind v} object: {← reprV (← str v)}>"
   regV objT "__hash__" .none
   let cmp (n : String) (f : Int → Bool) := regS objT n "other, /" fun v a => do
     let (some x, some y) := (← tclObjOf v, ← tclObjOf a[0]!) | return .notImpl
@@ -686,7 +686,7 @@ initialize
   defMod "_tkinter" do
     discard <| load
     let exe ← getattr (← importModule "sys") "executable"
-    if let .str s := exe then discard <| c "Tcl_FindExecutable" #[z (← fsEncode s)]
+    if let some s := exe.text? then discard <| c "Tcl_FindExecutable" #[z (← fsEncode s)]
     return [("TclError", errT), ("TkappType", appT), ("TkttType", timerT), ("Tcl_Obj", objT),
       ("READABLE", .int 2), ("WRITABLE", .int 4), ("EXCEPTION", .int 8), ("WINDOW_EVENTS", .int 4), ("FILE_EVENTS", .int 8),
       ("TIMER_EVENTS", .int 16), ("IDLE_EVENTS", .int 32), ("ALL_EVENTS", .int (-3)), ("DONT_WAIT", .int 2),

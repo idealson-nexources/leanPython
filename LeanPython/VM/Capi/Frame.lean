@@ -53,13 +53,13 @@ def emptyCode (file name : String) (line : Int) : M Value := do
   if let some (info, body) := (← emptyCodes.get)[(file, name, line)]? then return (← Compile.mkCode info body).self
   let e := Value.tuple #[]
   let zero := Value.int 0
-  let v ← call codeT #[zero, zero, zero, zero, .int 1, zero, .bytes ⟨#[151, 0, 74, 0, 130, 1]⟩, e, e, e, .str file, .str name, .str name, .int line, .bytes ⟨#[0xEA, 0]⟩, .bytes .empty, e, e]
+  let v ← call codeT #[zero, zero, zero, zero, .int 1, zero, .bytes ⟨#[151, 0, 74, 0, 130, 1]⟩, e, e, e, mkText file, mkText name, mkText name, .int line, .bytes ⟨#[0xEA, 0]⟩, .bytes .empty, e, e]
   let c ← codeOf v
   emptyCodes.modify fun m => (if m.size < 1024 then m else {}).insert (file, name, line) (c.info, c.body)
   return v
 @[export PyCode_NewEmpty] def codeNewEmpty (file name : USize) (line : UInt32) : BaseIO USize := obj do
-  let .str f ← utf8At file | badCall
-  let .str n ← utf8At name | badCall
+  let some f := (← utf8At file).text? | badCall
+  let some n := (← utf8At name).text? | badCall
   emptyCode f n line.toInt32.toInt
 
 def codeAttr (name : String) (p : USize) : BaseIO USize := obj do getattr (← fromC p) name
@@ -137,12 +137,12 @@ def fillCode (v : Value) (p : USize) : M Unit := do
   n32 code.co_firstlineno i.line
   -- a block that slept still has them (`codeRest`)
   if (← peek (p + code.co_filename)) == 0 then
-    ob code.co_filename (.str i.file)
-    ob code.co_name (.str i.name)
-    ob code.co_qualname (.str i.qual)
+    ob code.co_filename (mkText i.file)
+    ob code.co_name (mkText i.name)
+    ob code.co_qualname (mkText i.qual)
   if (← peek (p + code.co_names)) != 0 then return
   if ← crowd.get then return
-  let strs (a : Array String) : Value := .tuple (a.map Value.str)
+  let strs (a : Array String) : Value := .tuple (a.map mkText)
   -- CPython's bytecode is made from the source of the whole module, which takes 5 to 30 ms: not because a function goes to C, where these fields are
   -- hardly read. How many variables there are is known without it, and the names but for their order (`rawKnown`)
   let raw ← if i.raw.isSome then some <$> Bytecode.rawOf v else Bytecode.cached v
@@ -184,7 +184,7 @@ initialize Bytecode.rawKnown.set fun v r => do
     if !(← ownsSleeper (key &&& ~~~7)) then return
   let old ← peek (p + code.co_names)
   if old == 0 then return
-  poke (p + code.co_names) (← toC (.tuple (r.names.map Value.str)))
+  poke (p + code.co_names) (← toC (.tuple (r.names.map mkText)))
   if sleeps then return ← decRef? old
   -- C code may be looking at them
   lend.retire (← extraOf p) old
@@ -229,13 +229,13 @@ def frameC (p : USize) : M Frame := do frameOf (← fromC p)
   match ← frameGen (← frameC p) with | .none => return 0 | g => toC g
 @[export PyFrame_GetLasti] def frameGetLasti (p : USize) : BaseIO USize := api (0 - 1) do return usz (← index (← getattr (← fromC p) "f_lasti"))
 def frameVar (p : USize) (name : Value) : M Value := do
-  let .str n := name.prim | typeError s!"name must be str, not {← typeName name}"
+  let some n := name.prim.text? | typeError s!"name must be str, not {← typeName name}"
   let f ← frameC p
   let l ← localsOf f
   let names := f.code.info.slotNames
   if !(names.contains n) && !(match l with | .dict _ => false | _ => true) then
     if f.ns.isNone then raise "NameError" s!"variable '{n}' does not exist"
-  try getitem l (.str n) catch e => if ← isExc e "KeyError" then raise "NameError" s!"variable '{n}' does not exist" else throw e
+  try getitem l (mkText n) catch e => if ← isExc e "KeyError" then raise "NameError" s!"variable '{n}' does not exist" else throw e
 @[export PyFrame_GetVar] def frameGetVar (p name : USize) : BaseIO USize := obj do frameVar p (← fromC name)
 @[export PyFrame_GetVarString] def frameGetVarString (p name : USize) : BaseIO USize := obj do frameVar p (← utf8At name)
 @[export PyFrame_FastToLocalsWithError] def frameFastToLocals (p : USize) : BaseIO USize := int0 do discard <| localsOf (← frameC p)
@@ -348,7 +348,7 @@ def nsOf (p : USize) : M (Option U × Value) := do
   let mut kw := #[]
   for k in [0:kwc.toNat] do
     let q := kws + (k * 16).toUSize
-    let .str n := (← fromC (← peek q)).prim | typeError s!"{i.qual}() keywords must be strings"
+    let some n := ((← fromC (← peek q)).prim).text? | typeError s!"{i.qual}() keywords must be strings"
     kw := kw.push (n, ← fromC (← peek (q + 8)))
   let kwDefaults ← if kwdefs == 0 then pure Value.none else fromC kwdefs
   if !(kwDefaults.prim matches .none | .dict _) then
@@ -567,7 +567,7 @@ def tracer (f arg : USize) : M Value := do
   let me ← mkCell Value.none
   let a ← if arg == 0 then pure Value.unbound else fromC arg
   let t ← native0 "trace" fun xs => do
-    let what := ["call", "exception", "line", "return", "c_call", "c_exception", "c_return", "opcode"].findIdx (· == match xs[1]! with | .str s => s | _ => "")
+    let what := ["call", "exception", "line", "return", "c_call", "c_exception", "c_return", "opcode"].findIdx (· == match xs[1]! with | .str s | .wide s => s | _ => "")
     let fr ← toC xs[0]!
     let x ← toC xs[2]!
     let s ← if arg == 0 then pure 0 else toC a
@@ -698,7 +698,7 @@ initialize
     if !(← isCallable a[0]!) then typeError "first argument must be callable"
     mkInst c a[0]!
   reg t "__getattribute__" fun a _ => do
-    let .str n := a[1]!.prim | typeError s!"attribute name must be string, not '{← typeName a[1]!}'"
+    let some n := a[1]!.prim.text? | typeError s!"attribute name must be string, not '{← typeName a[1]!}'"
     if (← lookupMro t n).isNone then return ← getattr (← instanceFunc a[0]!) n
     match ← objAttr a[0]! n with | some v => return v | none => noAttr a[0]! n
   reg t "__eq__" fun a _ => do
@@ -708,8 +708,8 @@ initialize
   regGet t "__doc__" (fun v => do getattr (← instanceFunc v) "__doc__") none true
   reg t "__repr__" fun a _ => do
     let f ← instanceFunc a[0]!
-    let n ← match ← getattr? f "__name__" with | some (.str s) => pure s | _ => pure "?"
-    return .str s!"<instancemethod {n} at {← addrText f}>"
+    let n ← match ← getattr? f "__name__" with | some (.str s) | some (.wide s) => pure s | _ => pure "?"
+    return mkText s!"<instancemethod {n} at {← addrText f}>"
 @[export PyInstanceMethod_New] def instanceMethodNew (f : USize) : BaseIO USize := obj do mkInst instanceMethodT (← fromC f)
 @[export PyInstanceMethod_Function] def instanceMethodFunction (p : USize) : BaseIO USize := leaf 0 do lend p 1 (← instanceFunc (← fromC p))
 
@@ -781,7 +781,7 @@ def seqClass (d : USize) : M Value := do
   let c ← mkStructSeq module parts.getLast! (s.fields.map (·.1)).toList s.visible (s.fields.filter (·.1.startsWith "$")).size
   if let .cls r := c then modDict (← rdCls r).ns (·.setStr "__doc__" s.doc)
   for (n, doc) in s.fields do if !n.startsWith "$" then
-    if let .str _ := doc then if let some (.desc _ u) ← lookupMro c n then (u.ref DescData).modify ({ · with doc })
+    if let some _ := doc.text? then if let some (.desc _ u) ← lookupMro c n then (u.ref DescData).modify ({ · with doc })
   return c
 @[export PyStructSequence_NewType] def structSeqNewType (d : USize) : BaseIO USize := obj (seqClass d)
 /-- The type stands in memory of the caller: it gets a copy of ours, which nobody has seen. -/
@@ -838,9 +838,9 @@ def fillRuntime (v : Value) (p : USize) : M Unit := do
   let text (o : USize) (s : String) : M Unit := do
     let old ← peek (p + o)
     if old != 0 then
-      if let .str t := ← getV (← peek (wordAt old)) then if t == s then return
+      if let some t := (← getV (← peek (wordAt old))).text? then if t == s then return
       decRef? old
-    poke (p + o) (← toC (.str s))
+    poke (p + o) (← toC (mkText s))
   match v with
   | .func r =>
     let d ← rdFunc r
@@ -853,7 +853,7 @@ def fillRuntime (v : Value) (p : USize) : M Unit := do
     ob func.func_kwdefaults d.kwDefaults
     if !d.caps.isEmpty then ob func.func_closure (.tuple (d.caps.map cellV))
     match ← (if d.module matches .unbound then do pure (((← rdDict d.globals).getStr? "__name__").getD .none) else pure d.module) with
-    | .str s => text func.func_module s
+    | .str s | .wide s => text func.func_module s
     | m =>
       let old ← peek (p + func.func_module)
       poke (p + func.func_module) 0
@@ -893,7 +893,7 @@ initialize
     | .func _ =>
       -- its module stays when it is a text, which holds nothing
       let m ← peek (p + func.func_module)
-      let keep ← if m == 0 then pure true else pure ((← getV (← peek (wordAt m))) matches .str _)
+      let keep ← if m == 0 then pure true else pure ((← getV (← peek (wordAt m))) matches .str _ | .wide _)
       for o in [func.func_globals, func.func_builtins, func.func_code, func.func_defaults, func.func_kwdefaults, func.func_closure, func.func_annotations] ++
           (if keep then [] else [func.func_module]) do
         let q ← peek (p + o)

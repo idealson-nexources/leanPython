@@ -9,7 +9,7 @@ namespace LeanPython.VM.LzmaMod
 open Lzma
 
 initialize errorT : Value ← mkExcClass "LZMAError" "_lzma" (excT "Exception")
-def lzErr {α : Type} (msg : String) : M α := do throw (← call errorT #[.str msg])
+def lzErr {α : Type} (msg : String) : M α := do throw (← call errorT #[mkText msg])
 
 inductive Err where | format | options | data | memory | internal deriving BEq, Inhabited
 def Err.msg : Err → String
@@ -105,13 +105,13 @@ def parseSpec (spec : Value) : M (Nat × Spec) := do
   if !(spec matches .dict ..) then
     let some _ ← special spec "__getitem__" | bad
   let item (k : String) : M (Option Value) := do
-    try return some (← getitem spec (.str k)) catch e => if ← isExc e "KeyError" then return none else throw e
+    try return some (← getitem spec (mkText k)) catch e => if ← isExc e "KeyError" then return none else throw e
   let some id ← item "id" | valueError "Filter specifier must have an \"id\" entry"
   let id ← u64 id
   let only (names : List String) (what : String) : M Unit := do
     for k in ← toArr (← callMeth spec "keys" #[]) do
       match k with
-      | .str s => if !names.contains s then wrong what
+      | .str s | .wide s => if !names.contains s then wrong what
       | _ => wrong what
   if id == lzma1 || id == 0x21 then
     let p ← match ← item "preset" with | some v => u32 v | none => pure 6

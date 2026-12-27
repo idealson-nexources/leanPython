@@ -15,7 +15,7 @@ instance : Inhabited Subj := ⟨.narrow .empty⟩
 private opaque asciiPrim (b : @& ByteArray) (i n : USize) : String
 def Subj.str (s : Subj) (i j : Nat) : String := match s with
   | .narrow b => if i < j && j ≤ b.size then asciiPrim b i.toUSize (j - i).toUSize else ""
-  | .wide a => (a.extract i j).foldl (fun s n => s.push (chrN n)) ""
+  | .wide a => (a.extract i j).foldl pushN ""
 def Subj.bytes (s : Subj) (i j : Nat) : ByteArray := match s with | .narrow b => b.extract i j | .wide _ => .empty
 
 namespace Sre

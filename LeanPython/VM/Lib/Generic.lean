@@ -187,7 +187,7 @@ def initGeneric : BaseIO Unit := do
       match x with
       | .list r => return "[" ++ ", ".intercalate (← (← rdList r).toList.mapM aliasItem) ++ "]"
       | x => aliasItem x
-    return .str s!"{if a.starred then "*" else ""}{← aliasItem a.origin}[{if xs.isEmpty then "()" else ", ".intercalate xs}]"
+    return mkText s!"{if a.starred then "*" else ""}{← aliasItem a.origin}[{if xs.isEmpty then "()" else ", ".intercalate xs}]"
   regS aliasT "__hash__" "" fun v _ => do
     let a ← ga v
     return .int ((← hashV a.origin) ^^^ (← hashV (.tuple a.args))).toInt64.toInt
@@ -217,7 +217,7 @@ def initGeneric : BaseIO Unit := do
   regS aliasT "__dir__" "" fun v _ => do
     let d ← toArr (← call (← getattr (.module builtinsD) "dir") #[(← ga v).origin])
     let mut out := d
-    for n in own do if !(d.any fun | .str s => s == n | _ => false) then out := out.push (.str n)
+    for n in own do if !(d.any fun | .str s | .wide s => s == n | _ => false) then out := out.push (mkText n)
     mkList out
   for t in [aliasT, unionT] do
     regS t "__or__" "other, /" fun v a => do if ← unionable a[0]! then unionOf v a[0]! else return .notImpl
@@ -248,7 +248,7 @@ def initGeneric : BaseIO Unit := do
     call ((← lookupMro objectT "__getattribute__").getD .none) #[v, a[0]!]
   regS unionT "__repr__" "" fun v _ => do
     let xs ← (← ga v).args.toList.mapM fun x => do if isCls x noneT then return "None" else aliasItem x
-    return .str (" | ".intercalate xs)
+    return mkText (" | ".intercalate xs)
   regS unionT "__hash__" "" fun v _ => do return .int (← hashV (← call fsetT #[.tuple (← ga v).args])).toInt64.toInt
   regS unionT "__eq__" "other, /" fun v b => do
     if !isUnion b[0]! then return .notImpl
@@ -260,7 +260,7 @@ def initGeneric : BaseIO Unit := do
 
   -- type variables
   let tv (v : Value) : M (Cell TVar) := payload TVar v
-  let typeCheck (v : Value) (m : String) : M Value := do if v matches .none then return noneT else callTyping "_type_check" #[v, .str m]
+  let typeCheck (v : Value) (m : String) : M Value := do if v matches .none then return noneT else callTyping "_type_check" #[v, mkText m]
   let withMod (v : Value) : M Value := do
     let m ← callerMod
     setattr v "__module__" m
@@ -272,7 +272,7 @@ def initGeneric : BaseIO Unit := do
     if co && contra then valueError "Bivariant types are not supported."
     if infer && (co || contra) then valueError "Variance cannot be specified with infer_variance."
     return (co, contra, infer)
-  let nameArg (fn : String) (v : Value) : M Unit := do if !(v.prim matches .str _) then typeError s!"{fn}() argument 'name' must be str, not {← typeName v}"
+  let nameArg (fn : String) (v : Value) : M Unit := do if !(v.prim matches .str _ | .wide _) then typeError s!"{fn}() argument 'name' must be str, not {← typeName v}"
   let vsig := parseSig "name, bound=, covariant=, contravariant=, infer_variance="
   regStatic typeVarT "__new__" fun a kw => do
     let b ← bindSig "typevar" "typevar" vsig ((a.extract 1 a.size).extract 0 1) kw
@@ -316,7 +316,7 @@ def initGeneric : BaseIO Unit := do
     regS t "__mro_entries__" "bases, /" fun _ _ => typeError s!"Cannot subclass an instance of {n}"
     regS t "__repr__" "" fun v _ => do
       let x ← (← tv v).get
-      return .str ((if x.infer || n == "TypeVarTuple" then "" else if x.co then "+" else if x.contra then "-" else "~") ++ (← strV x.name))
+      return mkText ((if x.infer || n == "TypeVarTuple" then "" else if x.co then "+" else if x.contra then "-" else "~") ++ (← strV x.name))
     if n != "TypeVarTuple" then
       regGet t "__covariant__" (fun v => return .bool (← (← tv v).get).co) none true
       regGet t "__contravariant__" (fun v => return .bool (← (← tv v).get).contra) none true
@@ -333,8 +333,8 @@ def initGeneric : BaseIO Unit := do
     regV t "__hash__" .none
     regS t "__repr__" "" fun v _ => do
       let o ← (← payload Value v).get
-      if isCls (typeOf o) paramSpecT then return .str s!"{← strV (← (← tv o).get).name}.{k}"
-      return .str s!"{← reprV o}.{k}"
+      if isCls (typeOf o) paramSpecT then return mkText s!"{← strV (← (← tv o).get).name}.{k}"
+      return mkText s!"{← reprV o}.{k}"
   -- Generic
   if let .cls r := genericT then modCls r ({ · with layout := objectT })
   regClassRaw genericT "__class_getitem__" fun a kw => do callKw (← getattr (← importModule "typing") "_generic_class_getitem") a kw
@@ -342,7 +342,7 @@ def initGeneric : BaseIO Unit := do
   -- type aliases
   let ta (v : Value) : M (Cell TAlias) := payload TAlias v
   regNew typeAliasT "name, value, *, type_params=" fun _ a => do
-    if !(a[0]!.prim matches .str _) then typeError s!"typealias() argument 'name' must be str, not {← typeName a[0]!}"
+    if !(a[0]!.prim matches .str _ | .wide _) then typeError s!"typealias() argument 'name' must be str, not {← typeName a[0]!}"
     let ps ← match a[2]! with
       | .unbound => pure Value.none
       | .tuple #[] => pure .none
@@ -409,8 +409,8 @@ def initGeneric : BaseIO Unit := do
   regS mproxyT "__iter__" "" fun v _ => getIter (pv v)
   regS mproxyT "__reversed__" "" fun v _ => callMeth (pv v) "__reversed__" #[]
   regS mproxyT "__hash__" "" fun v _ => return .int (← hashV (pv v)).toInt64.toInt
-  regS mproxyT "__str__" "" fun v _ => return .str (← strV (pv v))
-  regS mproxyT "__repr__" "" fun v _ => return .str (← reprV v)
+  regS mproxyT "__str__" "" fun v _ => return mkText (← strV (pv v))
+  regS mproxyT "__repr__" "" fun v _ => return mkText (← reprV v)
   regS mproxyT "__or__" "other, /" fun v a => binop .bitOr (pv v) (pv a[0]!)
   regS mproxyT "__ror__" "other, /" fun v a => binop .bitOr (pv a[0]!) (pv v)
   regS mproxyT "__ior__" "other, /" fun v a => do typeError s!"'|=' is not supported by {← typeName v}; use '|' instead" |> fun x => (let _ := a; x)
@@ -434,9 +434,9 @@ def initGeneric : BaseIO Unit := do
     let s ← withReprGuard v (n ++ "(...)") do
       let mut out := []
       for (k, x) in (← rdDict (← nd v)).items do
-        if let .str k := k.prim then if !k.isEmpty then out := s!"{k}={← reprV x}" :: out
+        if let some k := k.prim.text? then if !k.isEmpty then out := s!"{k}={← reprV x}" :: out
       return s!"{n}({", ".intercalate out.reverse})"
-    return .str s
+    return mkText s
   for (n, op) in cmpOps do
     regS simpleNsT n "other, /" fun v a => do
       if !(← isSubclassRaw (typeOf a[0]!) simpleNsT) then return .notImpl

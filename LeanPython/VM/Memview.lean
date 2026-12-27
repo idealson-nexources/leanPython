@@ -179,7 +179,7 @@ where
   if (nativeSize (viewChar m.format)).isSome then return some (← viewItems m)
   let st ← importModule "struct"
   try
-    let s ← call (← getattr st "Struct") #[.str m.format]
+    let s ← call (← getattr st "Struct") #[mkText m.format]
     let .int n ← getattr s "size" | return none
     let b ← m.bytes
     if n == 0 || b.isEmpty then return some #[]
@@ -290,7 +290,7 @@ def initMemview : BaseIO Unit := do
     | .unbound | .none | .str "C" => anew v (.bytes (← m.bytes))
     | .str "A" => if !m.cContig && m.fContig then fortran m else anew v (.bytes (← m.bytes))
     | .str "F" => fortran m
-    | .str _ => valueError "order must be 'C', 'F' or 'A'"
+    | .str _ | .wide _ => valueError "order must be 'C', 'F' or 'A'"
     | o => typeError s!"tobytes() argument 'order' must be str or None, not {← typeName o}"
   regS mviewT "tolist" "" fun v _ => do viewList (← self v)
   regS mviewT "release" "" fun v _ => do
@@ -309,7 +309,7 @@ def initMemview : BaseIO Unit := do
   reg mviewT "__exit__" fun a _ => callMeth a[0]! "release" #[]
   regS mviewT "cast" "format, shape=" fun v a => do
     let m ← open_ v
-    let f ← match a[0]!.prim with | .str f => pure f | _ => typeError s!"cast() argument 'format' must be str, not {← typeName a[0]!}"
+    let f ← match a[0]!.prim with | .str f | .wide f => pure f | _ => typeError s!"cast() argument 'format' must be str, not {← typeName a[0]!}"
     if !m.cContig then typeError "memoryview: casts are restricted to C-contiguous views"
     let zero := m.shape.contains 0
     if zero && !(a[1]! matches .unbound | .none) || zero && m.shape.size != 1 then typeError "memoryview: cannot cast view with zeros in shape or strides"
@@ -337,7 +337,7 @@ def initMemview : BaseIO Unit := do
   let g (n : String) (f : MView → Value) : BaseIO Unit := regGet mviewT n fun v => return f (← self v)
   g "nbytes" fun m => .int m.nbytes
   g "itemsize" fun m => .int m.item
-  g "format" fun m => .str m.format
+  g "format" fun m => mkText m.format
   g "ndim" fun m => .int m.shape.size
   g "shape" fun m => ints m.shape
   g "strides" fun m => .tuple (m.strides.map .int)

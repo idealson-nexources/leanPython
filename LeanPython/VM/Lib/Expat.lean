@@ -316,7 +316,7 @@ def byteIndex (c : C) : BaseIO Int := do
 
 def throwErr {α : Type} (c : C) (n : Nat) (msg : Option String := none) : M α := do
   let p ← sync c
-  let e ← call errorT #[.str (msg.getD s!"{errors[n]!.2}: line {p.line + 1}, column {p.col}")]
+  let e ← call errorT #[mkText (msg.getD s!"{errors[n]!.2}: line {p.line + 1}, column {p.col}")]
   setattr e "code" (.int n)
   setattr e "lineno" (.int (p.line + 1))
   setattr e "offset" (.int p.col)
@@ -332,14 +332,14 @@ def encOf : String → Enc
 /-- Encoding known to Python. -/
 def pyEnc (name : String) : X Enc := do
   let s ← decodeB (ByteArray.mk ((Array.range 256).map (·.toUInt8))) name "replace"
-  let a := (String.chars! s)
+  let a := points s
   if a.size != 256 then valueError "multi-byte encodings are not supported"
   -- ASCII characters must stay where they are
   for i in [0:128] do
     let ch := a[i]!
-    if ch.toNat != i && (i ≥ 32 || i == 9 || i == 10 || i == 13) && !["$", "@", "\\", "^", "`", "{", "}", "~"].contains (String.singleton (Char.ofNat i)) then
+    if ch != i && (i ≥ 32 || i == 9 || i == 10 || i == 13) && !["$", "@", "\\", "^", "`", "{", "}", "~"].contains (String.singleton (Char.ofNat i)) then
       fail (code "UNKNOWN_ENCODING")
-  return .table (a.map fun ch => if ch.toNat == 0xFFFD || (ch.toNat ≥ surrBase && isSurr ch) then none else some ch)
+  return .table (a.map fun n => if n == 0xFFFD || isSurrN n then none else some (Char.ofNat n))
 
 /-- Encoding found from the first bytes; `none` if there are not enough. The flag tells that a byte order mark was found. -/
 def detect (content : Bool) (enc : Option String) (b : ByteArray) (d : Enc) : Option (Enc × Bool) :=
@@ -393,18 +393,18 @@ def callH (c : C) (i : Nat) (args : Array Value) : M Value := do
 def flush (c : C) : M Unit := do
   let p ← c.get
   if !p.textBuf || p.acc.isEmpty then return
-  try if !unset p.hs[hText]! then discard <| callH c hText #[.str (str p.acc 0 p.acc.size)]
+  try if !unset p.hs[hText]! then discard <| callH c hText #[mkText (str p.acc 0 p.acc.size)]
   finally c.modify ({ · with acc := .empty })
 
 def interned (c : C) (s : String) : M Value := do
-  let v := Value.str s
+  let v := mkText s
   match (← c.get).intern.prim with
   | .dict r => match ← dictGet? (← rdDict r) v with
     | some x => return x
     | none => dictSetR r v v; return v
   | _ => return v
 def internedO (c : C) (s : Option String) : M Value := do match s with | some s => interned c s | none => return .none
-def optS (s : Option String) : Value := match s with | some s => .str s | none => .none
+def optS (s : Option String) : Value := match s with | some s => mkText s | none => .none
 
 def has (c : C) (i : Nat) : BaseIO Bool := return !unset (← c.get).hs[i]!
 def fire (c : C) (i : Nat) (args : M (Array Value)) : M Value := do
@@ -440,7 +440,7 @@ where go (s : Nat) : M Unit := do
 
 def dfltText (c : C) (b : ByteArray) (s e : Nat) : M Unit := do
   if (← c.get).dflt.isSome then pieces c b s e fun s e => do
-    if let some i := (← c.get).dflt then discard <| fire c i do return #[.str (str b s e)]
+    if let some i := (← c.get).dflt then discard <| fire c i do return #[mkText (str b s e)]
 
 /-- Character data; tells whether somebody takes it. -/
 partial def textH (c : C) (b : ByteArray) (s e : Nat) (whole : Bool := false) : M Bool := do
@@ -449,13 +449,13 @@ partial def textH (c : C) (b : ByteArray) (s e : Nat) (whole : Bool := false) : 
   if unset p.hs[hText]! then return false
   if p.pending.isSome then return true
   if !whole && e - s > 1024 then pieces c b s e fun s e => discard <| textH c b s e true; return true
-  if !p.textBuf then discard <| callH c hText #[.str (str b s e)]
+  if !p.textBuf then discard <| callH c hText #[mkText (str b s e)]
   else
     let n := e - s
     if p.acc.size + n > p.bufSize then flush c
     -- the handler may have changed everything
     if ← has c hText then
-      if n > (← c.get).bufSize then discard <| callH c hText #[.str (str b s e)]
+      if n > (← c.get).bufSize then discard <| callH c hText #[mkText (str b s e)]
       else c.modify fun p => { p with acc := b.copySlice s p.acc p.acc.size n (exact := false) }
   return true
 def textOr (c : C) (d : ByteArray) (b : ByteArray) (s e : Nat) : M Unit := do
@@ -469,9 +469,9 @@ def reportPi (c : C) (b : ByteArray) (s e : Nat) (ns : Bool) : M Unit := do
   let t := nameEnd ns b (s + 2)
   let mut d := t
   while d < e - 2 && isWs b[d]! do d := d + 1
-  discard <| fire c hPi do return #[← interned c (str b (s + 2) t), .str (lines (str b d (e - 2)))]
+  discard <| fire c hPi do return #[← interned c (str b (s + 2) t), mkText (lines (str b d (e - 2)))]
 def reportComment (c : C) (b : ByteArray) (s e : Nat) : M Unit := do
-  if ← has c hComment then discard <| fire c hComment do return #[.str (lines (str b (s + 4) (e - 3)))]
+  if ← has c hComment then discard <| fire c hComment do return #[mkText (lines (str b (s + 4) (e - 3)))]
   else dfltText c b s e
 
 /-- Counts input: 0 not, 1 from the document, 2 from an entity. -/
@@ -517,7 +517,7 @@ partial def attValue (c : C) (b : ByteArray) (main : Bool) (s e : Nat) (cdata pr
     | .invalid => setEv c main n; fail eInvalid
     | .charRef => match charRefNum x.b p n with
       | none => setEv c main p; fail (code "BAD_CHAR_REF")
-      | some k => if !cdata && k == 32 && lastSp then go out x n main ent rest else go (out ++ (String.singleton (chrN k)).toUTF8) x n main ent rest
+      | some k => if !cdata && k == 32 && lastSp then go out x n main ent rest else go (out ++ (String.singleton (Char.ofNat k)).toUTF8) x n main ent rest
     | .dataChars => go (x.b.copySlice p out out.size (n - p) (exact := false)) x n main ent rest
     | .trailingCr | .valueS | .dataNewline => if !cdata && lastSp then go out x n main ent rest else go (out.push 32) x n main ent rest
     | .entityRef =>
@@ -567,7 +567,7 @@ partial def entValue (c : C) (b : ByteArray) (main : Bool) (s e : Nat) (kind : N
     | .trailingCr | .dataNewline => add (·.push 10); go x n main ent rest
     | .charRef => match charRefNum x.b p n with
       | none => setEv c main p; fail (code "BAD_CHAR_REF")
-      | some k => add (· ++ (String.singleton (chrN k)).toUTF8); go x n main ent rest
+      | some k => add (· ++ (String.singleton (Char.ofNat k)).toUTF8); go x n main ent rest
     | .paramEntityRef =>
       let q ← c.get
       if main && !q.isPE then
@@ -704,10 +704,10 @@ def startElement (c : C) (name : String) (atts : Array (String × String)) : M U
     let atts := if p.specified then atts.extract 0 p.specCount else atts
     if p.ordered then
       let mut l := #[]
-      for (n, v) in atts do l := (l.push (← interned c n)).push (.str v)
+      for (n, v) in atts do l := (l.push (← interned c n)).push (mkText v)
       return #[← interned c name, ← mkList l]
     let mut d := Dict.empty
-    for (n, v) in atts do d ← dictSet d (← interned c n) (.str v)
+    for (n, v) in atts do d ← dictSet d (← interned c n) (mkText v)
     return #[← interned c name, ← mkDict d]
 
 -- ============================================================
@@ -815,7 +815,7 @@ partial def doContent (c : C) (level : Nat) (x : Cx) (main : Bool) (s : Nat) (mo
         r.modify ({ · with open_ := true })
         let ctx ← context c
         r.modify ({ · with open_ := false })
-        if !(← ask c hExternal do return #[.str ctx, ← internedO c f.base, ← internedO c f.sysid, ← internedO c f.pubid]) then
+        if !(← ask c hExternal do return #[mkText ctx, ← internedO c f.base, ← internedO c f.sysid, ← internedO c f.pubid]) then
           fail (code "EXTERNAL_ENTITY_HANDLING")
       else dfltText c x.b s n
       next ()
@@ -856,7 +856,7 @@ partial def doContent (c : C) (level : Nat) (x : Cx) (main : Bool) (s : Nat) (mo
     closed ()
   | .charRef =>
     let some k := charRefNum x.b s n | fail (code "BAD_CHAR_REF")
-    textOr c (String.singleton (chrN k)).toUTF8 x.b s n
+    textOr c (String.singleton (Char.ofNat k)).toUTF8 x.b s n
     next ()
   | .xmlDecl => fail (code "MISPLACED_XML_PI")
   | .dataNewline => textOr c newline x.b s n; next ()
@@ -1045,7 +1045,7 @@ def defineAttr (c : C) (value : Option String) (isId : Bool) : BaseIO Unit := do
 def fireAttlist (c : C) (value : Option String) (req : Bool) : M Unit := do
   let p ← c.get
   let ty := if p.declType.startsWith "(" || p.declType.startsWith "NO" then p.declType ++ ")" else p.declType
-  discard <| fire c hAttlist do return #[← interned c p.declEl, ← interned c p.declAtt, .str ty, optS value, .int (if req then 1 else 0)]
+  discard <| fire c hAttlist do return #[← interned c p.declEl, ← interned c p.declAtt, mkText ty, optS value, .int (if req then 1 else 0)]
 
 /-- Rest of an `IGNORE` section: position after it if it is finished, else where to go on. -/
 def doIgnore (c : C) (x : Cx) (main : Bool) (s : Nat) (more : Bool) : X (Bool × Nat) := do
@@ -1171,7 +1171,7 @@ partial def doProlog (c : C) (x : Cx) (main : Bool) (s : Nat) (r : R) (more clos
         e.modify ({ · with text := some v })
         if hEnt then
           let f ← e.get
-          discard <| fire c hEntity do return #[← interned c f.name, .int (if f.isParam then 1 else 0), .str (str v 0 v.size), ← internedO c p.base, .none, .none, .none]
+          discard <| fire c hEntity do return #[← interned c f.name, .int (if f.isParam then 1 else 0), mkText (str v 0 v.size), ← internedO c p.base, .none, .none, .none]
           quiet := true
       if let .error e := res then fail e
   | .doctypeSystemId | .entitySystemId =>
@@ -1300,7 +1300,7 @@ partial def doProlog (c : C) (x : Cx) (main : Bool) (s : Nat) (r : R) (more clos
       quiet := hEl
   | .contentElement q => if (← dtd.get).inElem then
       let name := str b s (if q == 0 then n else n - 1)
-      let v := Value.tuple #[.int 4, .int q, .str name, .tuple #[]]
+      let v := Value.tuple #[.int 4, .int q, mkText name, .tuple #[]]
       dtd.modify fun d => { d with model := match d.model.back? with | some (ty, l) => d.model.pop.push (ty, l.push v) | none => d.model }
       quiet := hEl
   | .groupClose q => if (← dtd.get).inElem then
@@ -1570,7 +1570,7 @@ def subParser (c : C) (ctx : Option String) (enc : Option String) : M C := do
 def strOpt (what : String) (v : Value) : M (Option String) := do
   match v.prim with
   | .unbound | .none => return none
-  | .str s =>
+  | .str s | .wide s =>
     if s.contains '\x00' then valueError "embedded null character"
     return some s
   | _ => typeError s!"{what} must be str or None, not {← typeName v}"
@@ -1626,7 +1626,7 @@ initialize
         b := b.extract 1048576 b.size
       feed c b final
     match a[0]!.prim with
-    | .str s =>
+    | .str s | .wide s =>
       let b ← encodeS s "utf-8" "strict"
       if !(← c.get).started then c.modify ({ · with encName := some "utf-8" })
       all b
@@ -1650,7 +1650,7 @@ initialize
     return .int 1
   regS parserT "SetBase" "base, /" fun v a => do
     match a[0]!.prim with
-    | .str s =>
+    | .str s | .wide s =>
       if s.contains '\x00' then valueError "embedded null character"
       (← me v).modify ({ · with base := some s })
     | _ => typeError s!"SetBase() argument must be str, not {← typeName a[0]!}"
@@ -1705,7 +1705,7 @@ initialize
   regS parserT "GetReparseDeferralEnabled" "" fun v _ => return .bool (← (← me v).get).deferral
   regNoNew [parserT]
   let sub (n : String) (l : List (String × Value)) : BaseIO Value := do
-    return .module (← mkU (Dict.ofStrs ([("__name__", .str n), ("__doc__", .str (if n.endsWith "errors" then "Constants used to describe error conditions." else "Constants used to interpret content model information.")),
+    return .module (← mkU (Dict.ofStrs ([("__name__", mkText n), ("__doc__", mkText (if n.endsWith "errors" then "Constants used to describe error conditions." else "Constants used to interpret content model information.")),
       ("__package__", .none), ("__loader__", .none), ("__spec__", .none)] ++ l)))
   defMod "pyexpat" do
     let mut codes := Dict.empty
@@ -1714,8 +1714,8 @@ initialize
     for ((n, m), i) in errors.toList.zipIdx do
       if i > 0 then
         codes := codes.setStr m (.int i)
-        messages := messages.push (hashInt i) (.int i) (.str m)
-        l := (n, .str m) :: l
+        messages := messages.push (hashInt i) (.int i) (mkText m)
+        l := (n, mkText m) :: l
     let errs ← sub "pyexpat.errors" (l.reverse ++ [("codes", ← mkDict codes), ("messages", ← mkDict messages)])
     let model ← sub "pyexpat.model" [("XML_CTYPE_EMPTY", .int 1), ("XML_CTYPE_ANY", .int 2), ("XML_CTYPE_MIXED", .int 3), ("XML_CTYPE_NAME", .int 4),
       ("XML_CTYPE_CHOICE", .int 5), ("XML_CTYPE_SEQ", .int 6), ("XML_CQUANT_NONE", .int 0), ("XML_CQUANT_OPT", .int 1), ("XML_CQUANT_REP", .int 2),
@@ -1724,12 +1724,12 @@ initialize
       ("XML_BLAP_ACT_THRES", 8388608), ("XML_GE", 0), ("XML_AT_MAX_AMP", 100), ("XML_AT_ACT_THRES", 67108864)]
     return [("errors", errs), ("model", model), ("error", errorT), ("ExpatError", errorT), ("XMLParserType", parserT), ("EXPAT_VERSION", .str "expat_2.9.0"),
       ("version_info", .tuple #[.int 2, .int 9, .int 0]), ("native_encoding", .str "UTF-8"),
-      ("features", ← mkList (feats.toArray.map fun (n, k) => .tuple #[.str n, .int k])),
+      ("features", ← mkList (feats.toArray.map fun (n, k) => .tuple #[mkText n, .int k])),
       ("XML_PARAM_ENTITY_PARSING_NEVER", .int 0), ("XML_PARAM_ENTITY_PARSING_UNLESS_STANDALONE", .int 1), ("XML_PARAM_ENTITY_PARSING_ALWAYS", .int 2),
       ← fnS "pyexpat" "ParserCreate" "encoding=None, namespace_separator=None, intern=" fun a => do
         let enc ← strOpt "ParserCreate() argument 'encoding'" a[0]!
         let sep ← match a[1]!.prim with
-          | .str s =>
+          | .str s | .wide s =>
             if s.contains '\x00' then valueError "embedded null character"
             pure (some s)
           | .unbound | .none => pure none
@@ -1743,6 +1743,6 @@ initialize
         mkInst parserT p,
       ← fnS "pyexpat" "ErrorString" "code, /" fun a => do
         let n ← index a[0]!
-        return if n > 0 && n < errors.size then .str errors[n.toNat]!.2 else .none]
+        return if n > 0 && n < errors.size then mkText errors[n.toNat]!.2 else .none]
 
 end LeanPython.VM.Expat

@@ -42,13 +42,13 @@ initialize subT : Value ← mkStructSeq "_lsprof" "profiler_subentry" ["code", "
 def describe (f : Value) : M Value := do
   match f with
   | .meth self (.bi name ..) _ =>
-    if let some d ← lookupMro (typeOf self) name then return .str (← reprV d)
-    return .str s!"<built-in method {name}>"
+    if let some d ← lookupMro (typeOf self) name then return mkText (← reprV d)
+    return mkText s!"<built-in method {name}>"
   | .bi name kind _ =>
-    if kind != 0 then return .str (← reprV f)
+    if kind != 0 then return mkText (← reprV f)
     match ← tryAttr f "__module__" with
-    | some (.str m) => return .str s!"<built-in method {m}.{name}>"
-    | _ => return .str s!"<built-in method {name}>"
+    | some (.str m) | some (.wide m) => return mkText s!"<built-in method {m}.{name}>"
+    | _ => return mkText s!"<built-in method {name}>"
   | _ => return f
 def keyOf (f : Value) : USize :=
   match f with

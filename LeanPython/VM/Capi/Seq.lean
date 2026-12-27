@@ -36,7 +36,7 @@ def unread (p : USize) : BaseIO Unit := do
   if o == 0 then badCall
   let v ← fromC o
   if v matches .bytes _ then return v
-  if v.prim matches .str _ then typeError s!"cannot convert '{← typeName v}' object to bytes"
+  if v.prim matches .str _ | .wide _ then typeError s!"cannot convert '{← typeName v}' object to bytes"
   if let some b ← bytesOf? v then return ← anew v (.bytes b)
   if (← has v "__iter__") || (← has v "__getitem__") then call bytesT #[v] else typeError s!"cannot convert '{← typeName v}' object to bytes"
 @[export PyBytes_Size] def bytesSizeC (o : USize) : BaseIO USize := do
@@ -57,9 +57,9 @@ def unread (p : USize) : BaseIO Unit := do
   match (← fromC o).prim with
   | .bytes b =>
     let r ← reprV (.bytes b)
-    if smart != 0 || !r.startsWith "b\"" then return .str r
+    if smart != 0 || !r.startsWith "b\"" then return mkText r
     -- always between single quotes
-    return .str ("b'" ++ ((r.drop 2).dropEnd 1).toString.replace "'" "\\'" ++ "'")
+    return mkText ("b'" ++ ((r.drop 2).dropEnd 1).toString.replace "'" "\\'" ++ "'")
   | _ => badCall
 def bytesAppend (at_ x : USize) : BaseIO Unit := do
   let l ← peek at_
@@ -102,7 +102,7 @@ def bytesAppend (at_ x : USize) : BaseIO Unit := do
 @[export PyLean_PyBytes_Join] def bytesJoin (sep x : USize) : BaseIO USize := obj do callMeth (← fromC sep) "join" #[← fromC x]
 @[export PyBytes_DecodeEscape] def bytesDecodeEscape (s n errors _unicode _recode : USize) : BaseIO USize := obj do
   if n > 0x400000000000 then raise "OverflowError" "byte string is too large"
-  let .tuple a ← codecCall "escape_decode" #[.bytes (← getBytes s n), .str (← errorsOf errors)] | badCall
+  let .tuple a ← codecCall "escape_decode" #[.bytes (← getBytes s n), mkText (← errorsOf errors)] | badCall
   return a[0]!
 /-- `PyBytes_FromFormatV`: the conversions of `PyUnicode_FromFormat` that it knows, `%s` with raw bytes. -/
 partial def bytesFormat (f : ByteArray) (va : USize) : M ByteArray := do

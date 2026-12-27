@@ -21,14 +21,6 @@ def recurse {α : Type} (what : String) (x : M α) (units : Nat := 1) : M α := 
     cDepth.set d
     throw e
 
-/-- Lone surrogates have no Lean `Char`; they are held at private code points. -/
-def surrBase : Nat := 0xF1800
-def ordC (c : Char) : Nat := let n := c.toNat; if surrBase ≤ n && n < surrBase + 0x800 then n - surrBase + 0xD800 else n
-def chrN (n : Nat) : Char := if 0xD800 ≤ n && n < 0xE000 then Char.ofNat (n - 0xD800 + surrBase) else Char.ofNat n
-def isSurr (c : Char) : Bool := surrBase ≤ c.toNat && c.toNat < surrBase + 0x800
-/-- Does the text hold a lone surrogate? Their UTF-8 begins with F3. -/
-def hasSurr (s : String) : Bool := mayHaveSurr s && s.any isSurr
-
 -- ============================================================
 -- Truth, integers
 -- ============================================================
@@ -36,6 +28,7 @@ def hasSurr (s : String) : Bool := mayHaveSurr s && s.any isSurr
 partial def lenOpt (v : @& Value) : M (Option Nat) := do
   match v with
   | .str s => return some s.length
+  | .wide s => return some (points s).size
   | .bytes b => return some b.size
   | .tuple a => return some a.size
   | .list r => return some (← rdList r).size
@@ -77,7 +70,7 @@ def truthy (v : @& Value) : M Bool := do
   | .int n => return n != 0
   | .float f => return f != 0
   | .complex a b => return a != 0 || b != 0
-  | .str s => return !s.isEmpty
+  | .str s => return !s.isEmpty  -- one form: the other is not empty
   | .cls _ => match ← special v "__bool__" with
     | some f => truthy' (← call f #[v])
     | none => return true
@@ -320,15 +313,21 @@ def primOp (op : BinOp) (a b : Value) : M (Option Value) := do
     | .mod => if y.natAbs > 0x3FFFFFFF && modGives x y then return some a else intOp .mod x y
     | op => intOp op x y
   | .float x, .float y => floatOp op x y
-  | .str x, .str y =>
+  | .str x, .str y =>  -- one form: the other goes the general way
     if op == .add then
       -- the other one if one is empty, as CPython gives it
       if y.isEmpty then return some a
       if x.isEmpty then return some b
-      textRoom x y.utf8ByteSize; return some (.str (x ++ y))
+      textRoom x y.utf8ByteSize; return some (.str (x ++ y))  -- one form: made of two without a mark
     else return none
   | .tuple x, .tuple y => if op == .add then sizeOk (x.size + y.size) 8; return some (.tuple (if x.isEmpty then y else x ++ y)) else return none
   | .list x, .list y => if op == .add then let (x, y) := (← rdList x, ← rdList y); sizeOk (x.size + y.size) 8; return some (← mkList (x ++ y)) else return none
+  | .wide x, .str y | .str x, .wide y | .wide x, .wide y =>
+    if op == .add then
+      if y.isEmpty then return some a
+      if x.isEmpty then return some b
+      textRoom x y.utf8ByteSize; return some (.wide (x ++ y))
+    else return none
   | _, _ => other
 where
   other : M (Option Value) := do
@@ -345,7 +344,7 @@ where
       if let .int n := (match a with | .int _ => a | _ => b) then
         -- number of items, bytes used by each, error when there are too many
         let (k, w, long) ← match a, b with
-          | .str s, _ | _, .str s => pure (s.length, 1, "repeated string is too long")
+          | .str s, _ | _, .str s | .wide s, _ | _, .wide s => pure (s.length, 1, "repeated string is too long")
           | .tuple s, _ | _, .tuple s => pure (s.size, 8, "")
           | .list s, _ | _, .list s => pure ((← rdList s).size, 8, "")
           | .bytes s, _ | _, .bytes s => pure (s.size, 1, "repeated bytes are too long")
@@ -356,8 +355,9 @@ where
         if k * n.toNat > 0x7FFFFFFFFFFFFFFF && !long.isEmpty then raise "OverflowError" long
         sizeOk (k * n.toNat) w
     match op, a, b with
-    | .mult, .int n, .str s | .mult, .str s, .int n =>
+    | .mult, .int n, .str s | .mult, .str s, .int n =>  -- one form: the other is below
       return some (.str (if n == 1 then s else if s.length == 1 then rep (s.toList.head!) n.toNat else if s.isEmpty then s else Nat.fold n.toNat (fun _ _ acc => acc ++ s) ""))
+    | .mult, .int n, .wide s | .mult, .wide s, .int n => return some (if n == 1 then .wide s else if n ≤ 0 then .str "" else .wide (Nat.fold n.toNat (fun _ _ acc => acc ++ s) ""))
     | .mult, .int n, .tuple s | .mult, .tuple s, .int n => return some (if n == 1 then (if a matches .tuple _ then a else b) else .tuple (repArr s n))
     | .mult, .int n, .list s | .mult, .list s, .int n =>
       let s ← rdList s
@@ -430,7 +430,7 @@ def builtinOp (op : BinOp) (a b : Value) : M (Option Value) := do
   | none => (← binHook.get) op a b
 
 def isSeqV (v : Value) : Bool :=
-  match v.prim with | .str _ | .bytes _ | .bytearray _ | .tuple _ | .list _ => true | _ => false
+  match v.prim with | .str _ | .wide _ | .bytes _ | .bytearray _ | .tuple _ | .list _ => true | _ => false
 
 /-- Is it a method of a built-in sequence, whose `+` and `*` are not operations of numbers? -/
 def seqMethod (f : Value) : M Bool := do
@@ -449,9 +449,9 @@ def inUse {α : Type} (v : Value) (x : M α) : M α := do
 /-- Failure of a binary operator. -/
 def badOp {α : Type} (op : BinOp) (a b : Value) (inplace : Bool) : M α := do
   let (_, _, _, sym) := opNames op
-  let isStr (v : Value) := match v.prim with | .str _ => true | _ => false
+  let isStr (v : Value) := match v.prim with | .str _ | .wide _ => true | _ => false
   match op, a.prim with
-  | .add, .str _ => typeError s!"can only concatenate str (not \"{← typeName b}\") to str"
+  | .add, .str _ | .add, .wide _ => typeError s!"can only concatenate str (not \"{← typeName b}\") to str"
   | .add, .list _ => typeError s!"can only concatenate list (not \"{← typeName b}\") to list"
   | .add, .tuple _ => typeError s!"can only concatenate tuple (not \"{← typeName b}\") to tuple"
   | .add, .bytes _ | .add, .bytearray _ => typeError s!"can't concat {← typeName b} to {← typeName a}"
@@ -538,7 +538,7 @@ def binop (op : BinOp) (a b : @& Value) (inplace : Bool := false) : M Value := d
     if isSeqV b && !(a matches .int _) && !(inplace && a matches .obj ..) then if let some n ← index? a then return ← done (← builtinOp op (.int n) b.prim) a b
   if op == .add then
     if a.prim matches .bytes _ | .bytearray _ then
-      if !(b matches .str _ | .int _) then if let some x ← inUse a.prim (bytesPlain? b) then return ← done (← addBuffer a b x) a b
+      if !(b matches .str _ | .wide _ | .int _) then if let some x ← inUse a.prim (bytesPlain? b) then return ← done (← addBuffer a b x) a b
   badOp op a b inplace
 where
   done (r : Option Value) (a b : Value) : M Value := do
@@ -609,7 +609,7 @@ def odState (d : Dict) : Nat :=
   d.size + moves * 2 ^ 32
 /-- Is it a key whose hash is always the same? An `OrderedDict` looks for the others again when it gives its keys. -/
 def fixedHash : Value → Bool
-  | .unbound | .str _ | .int _ | .bool _ | .bytes _ | .float _ | .none => true
+  | .unbound | .str _ | .wide _ | .int _ | .bool _ | .bytes _ | .float _ | .none => true
   | _ => false
 /-- A method of `dict` has removed `k`. -/
 def odLost (r : U) (k : Value) : BaseIO Unit := do
@@ -624,6 +624,7 @@ partial def iterOpt (v : @& Value) : M (Option Value) := do
   | .list r => return some (← mkIter "list_iterator" (.list r 0))
   | .tuple a => return some (← mkIter "tuple_iterator" (.arr a 0))
   | .str s => return some (← mkIter (if s.length == s.utf8ByteSize then "str_ascii_iterator" else "str_iterator") (.str s 0))
+  | .wide s => return some (← mkIter "str_iterator" (.str s 0))
   | .range a b s => return some (← mkIter (rangeIterName (let n := rangeLen a b s; #[a, b, s, n] ++ if n == 0 then #[] else #[if s > 0 then b + s - 1 else b + s + 1])) (.range a s (rangeLen a b s)))
   | .dict r => do
     let d ← rdDict r
@@ -795,10 +796,15 @@ partial def iterMore (it : @& Value) (r : @& U) : M (Option Value) := do
     | .revList l i =>
       let a ← rdList l
       if i > 0 && i ≤ a.size then c.set (.revList l (i - 1)); return a[i - 1]? else c.set .done; return none
-    | .str s p =>
+    | .str s p =>  -- one form: an iterator
       if p.byteIdx < s.utf8ByteSize then
+        let ch := p.get s
+        if ch == escC then
+          let q := p.next s
+          c.set (.str s (q.next s))
+          return some (.wide ((String.singleton escC).push (q.get s)))
         c.set (.str s (p.next s))
-        return some (.str (p.get s).toString)
+        return some (.str ch.toString)  -- one form: no mark
       else c.set .done; return none
     | .range x st n =>
       match n with
@@ -1098,6 +1104,7 @@ def idOf (v : Value) : BaseIO Nat := do
     | .notImpl => return 0x7F0000000050
     | .int n => if oneInt n then return 0x600000000000 + 32 * (n + 5).toNat else return (← v.raw).toNat
     | .str s => if oneText s then return 0x500000000000 + ((16 * hashStr s) &&& 0xFFFFFFFFFFF).toNat else return (← strAddr s).toNat
+    | .wide s => return (← strAddr s).toNat
     | .bytes b => if b.size ≤ 1 then return 0x300000000000 + ((16 * hashBytes b) &&& 0xFFFFFFFFFFF).toNat else return (← bytesAddr b).toNat
     | .tuple a => if a.isEmpty then return 0x7F0000001000 else return (← arrAddr a).toNat
     | .float _ | .complex .. | .slice .. | .range .. | .meth .. | .mproxy _ | .dview .. | .super .. => return (← v.raw).toNat
@@ -1166,9 +1173,9 @@ is read as it is by then. `strict`: a key that comes meanwhile is an error, as i
 @[noinline] def warnMixed (op : CmpOp) (x y : Value) : M Unit := do
   if !(op matches .eq | .notEq) then return
   match x.prim, y.prim with
-  | .bytes _, .str _ => warnBytes "Comparison between bytes and string"
+  | .bytes _, .str _ | .bytes _, .wide _ => warnBytes "Comparison between bytes and string"
   | .bytes _, .int _ | .bytes _, .bool _ => warnBytes "Comparison between bytes and int"
-  | .bytearray _, .str _ => warnBytes "Comparison between bytearray and string"
+  | .bytearray _, .str _ | .bytearray _, .wide _ => warnBytes "Comparison between bytearray and string"
   | _, _ => pure ()
 
 mutual
@@ -1178,7 +1185,8 @@ partial def primCmp (op : CmpOp) (a b : Value) : M (Option Bool) := do
   let isEq := op == .eq || op == .notEq
   match a, b with
   | .int x, .int y => return some (ordBool op (x < y) (x == y))
-  | .str x, .str y => return some (ordBool op (x < y) (x == y))
+  | .str x, .str y => return some (ordBool op (ltP x y) (x == y))
+  | .str x, .wide y | .wide x, .str y | .wide x, .wide y => return some (ordBool op (ltP x y) (x == y))
   | .float x, .float y => return some (flt x y)
   | .none, .none => if isEq then return some (op == .eq) else return none
   | .tuple x, .tuple y => some <$> recurse " in comparison" (seqCmp op x y)
@@ -1293,7 +1301,7 @@ partial def seqCmp (op : CmpOp) (a b : Array Value) : M Bool := do
   for i in [0:min a.size b.size] do
     match a[i]!, b[i]! with
     | .int x, .int y => if x == y then continue else return ordBool op (x < y) false
-    | .str x, .str y => if x == y then continue else return ordBool op (x < y) false
+    | .str x, .str y => if x == y then continue else return ordBool op (ltP x y) false  -- one form: the other goes the general way
     -- not a number: left to what follows
     | .float x, .float y => if x == y then continue else if x < y then return ordBool op true false else if y < x then return ordBool op false false
     | _, _ => pure ()
@@ -1380,7 +1388,7 @@ partial def eqv (a b : @& Value) : M Bool := do
 partial def hashItems (a : @& Array Value) (i : Nat) (acc : UInt64) : M UInt64 := do
   if h : i < a.size then
     match a[i] with
-    | .str s => hashItems a (i + 1) (tupleStep acc (hashStr s))
+    | .str s => hashItems a (i + 1) (tupleStep acc (hashStr s))  -- one form: the other goes the general way
     | .int n => hashItems a (i + 1) (tupleStep acc (hashInt n))
     | v => hashItems a (i + 1) (tupleStep acc (← hashV v))
   else return tupleEnd acc a.size
@@ -1394,7 +1402,7 @@ partial def hashWeak (w : U) : M UInt64 := do
   return h
 partial def hashV (v : @& Value) : M UInt64 := do
   match v with
-  | .str s => return hashStr s
+  | .str s | .wide s => return hashStr s
   | .int n => return hashInt n
   | .bool b => return if b then 1 else 0
   | .none => return 0xFCA86420
@@ -1570,7 +1578,7 @@ def setJoin (s : PSet) (v : @& Value) : M PSet := do
 def toSet (v : @& Value) : M PSet := setJoin PSet.empty v
 /-- Neither the hash of `v` nor its comparison with another such value runs code of the program (`bytes` may warn: option `-b`), or can fail. -/
 def mute (v : Value) : Bool :=
-  let one : Value → Bool | .int _ | .str _ | .none | .bool _ | .float _ => true | _ => false
+  let one : Value → Bool | .int _ | .str _ | .wide _ | .none | .bool _ | .float _ => true | _ => false
   match v with
   | .tuple xs => xs.all one
   | v => one v
@@ -1707,12 +1715,12 @@ def constItems (s : PSet) : Array Value := Id.run do
 
 def dictGet? (d : Dict) (k : @& Value) : M (Option Value) := do
   match k with
-  | .str s => d.ask s
+  | .str s => d.ask s  -- one form: the other goes the general way
   | _ => d.get? (← hashV k) k eqv
 /-- `dictGet?` in the dict of a cell: what an `__eq__` changes there meanwhile is taken into account. -/
 def dictGetR (r : U) (k : @& Value) : M (Option Value) := do
   match k with
-  | .str s =>
+  | .str s =>  -- one form: the other goes the general way
     let h := hashStr s
     let d ← rdDict r
     let i := d.findStrU h s
@@ -1734,7 +1742,7 @@ def hashKey (k : @& Value) : M UInt64 := do
   return h
 def dictSet (d : Dict) (k v : Value) : M Dict := do
     let h ← hashKey k
-    if let .str s := k then if ← d.nextIs h s then return d.fill v
+    if let .str s := k then if ← d.nextIs h s then return d.fill v  -- one form: the other goes the general way
     match ← d.find h k eqv with
     | some i => return d.setAt i v
     | none => return d.push h k v
@@ -1764,7 +1772,7 @@ def dictSetR (r : U) (k v : Value) : M Unit := do
 partial def dictFill (r : U) (xs : @& Array Value) (i : USize := 0) : M Unit := do
   let x ← rdDict r
   if h : i.toNat < xs.size then
-    if x.size == 0 && x.slots.isEmpty && x.guard.isNone && x.fwd.isNone then if let .str s := xs[i] then
+    if x.size == 0 && x.slots.isEmpty && x.guard.isNone && x.fwd.isNone then if let .str s := xs[i] then  -- one form: the other goes the general way
       let h := hashStr s
       let n := (xs.size - i.toNat) / 2
       let (d, i) ← names i (← Dict.begin h n)
@@ -1776,11 +1784,11 @@ partial def dictFill (r : U) (xs : @& Array Value) (i : USize := 0) : M Unit := 
 where
   -- as long as the keys are texts, nobody sees the dict
   names (i : USize) (d : Dict) : M (Dict × USize) := do
-    if i + 1 < xs.usize then if let .str s := xs[i.toNat]! then
+    if i + 1 < xs.usize then if let .str s := xs[i.toNat]! then  -- one form: the other goes the general way
       let v := xs[i.toNat + 1]!
       let h := hashStr s
       if ← d.nextIs h s then return ← names (i + 2) (d.fill v)
-      return ← names (i + 2) (← dictSet d (.str s) v)
+      return ← names (i + 2) (← dictSet d (.str s) v)  -- one form: the same text
     return (d, i)
   rest (i : USize) : M Unit := do
     if i + 1 < xs.usize then dictSetR r xs[i.toNat]! xs[i.toNat + 1]!; rest (i + 2)
@@ -1839,6 +1847,7 @@ def listed (o : String) (es : Array String) (c : String) : M String := do
 mutual
 partial def reprV (v : @& Value) : M String := do
   match v with
+  | .wide s => return strRepr s
   | .str s => if s.utf8ByteSize > 0x100000 then sizeOk (3 * escapedSize s.toUTF8); return strRepr s else return strRepr s
   | .int n => intText n
   | .none => return "None"
@@ -1963,11 +1972,11 @@ partial def reprV (v : @& Value) : M String := do
   | _ => return s!"<{← typeName v} object at {← addrText v}>"
 where
   methodText (s f : Value) : M String := do
-    let q ← match ← getattr? f "__qualname__" with | some (.str q) => pure q | _ => match ← getattr? f "__name__" with | some (.str q) => pure q | _ => pure "?"
+    let q ← match ← getattr? f "__qualname__" with | some (.str q) | some (.wide q) => pure q | _ => match ← getattr? f "__name__" with | some (.str q) | some (.wide q) => pure q | _ => pure "?"
     return s!"<bound method {q} of {← recurse " while getting the repr of an object" (reprV s)}>"
   strOf (r : Value) : M String := do
     match r.prim with
-    | .str s => return s
+    | .str s | .wide s => return s
     | _ => typeError s!"__repr__ returned non-string (type {← typeName r})"
 /-- Decimal text of an integer, refused beyond the configured number of digits. -/
 partial def intText (n : Int) : M String := do
@@ -1980,7 +1989,7 @@ partial def intText (n : Int) : M String := do
     if lim > 0 && lim / 90 ≤ (size - 11) / 10 then exceeds
     if size > 1000 then
       let some f ← ownPylong "int_to_decimal_string" | return intStr n
-      let .str s := (← call f #[.int n]).prim | typeError "_pylong.int_to_decimal_string did not return a str"
+      let .str s := (← call f #[.int n]).prim | typeError "_pylong.int_to_decimal_string did not return a str"  -- one form: ASCII
       return s
     let t := intStr n
     if lim > 0 && (if n < 0 then t.length - 1 else t.length) > lim then exceeds
@@ -1990,11 +1999,11 @@ end
 
 partial def strV (v : @& Value) : M String := do
   match v with
-  | .str s => return s
+  | .str s | .wide s => return s
   | .int n => intText n
   | .obj .. | .cls _ => match ← special v "__str__" with
     | some f => match (← if f matches .func _ then call f #[v] else recurse " while getting the str of an object" (call f #[v])).prim with
-      | .str s => return s
+      | .str s | .wide s => return s
       | r => typeError s!"__str__ returned non-string (type {← typeName r})"
     | none => reprV v
   | .mproxy v => recurse " while getting the str of an object" (strV v)
@@ -2006,36 +2015,85 @@ partial def strV (v : @& Value) : M String := do
 def reprObj (v : @& Value) : M Value := do
   if v matches .obj .. then if let some f@(.func _) ← special v "__repr__" then
     let r : Value ← recurse " while getting the repr of an object" (call f #[v])
-    if r.prim matches .str _ then return r
+    if r.prim.isText then return r
     typeError s!"__repr__ returned non-string (type {← typeName r})"
-  return .str (← reprV v)
+  return mkText (← reprV v)
 
 /-- `str(v)`, which may be an instance of a subclass of `str`. -/
 def strObj (v : @& Value) : M Value := do
   if v matches .obj .. then if let some f ← special v "__str__" then
     let r ← if f matches .func _ then call f #[v] else recurse " while getting the str of an object" (call f #[v])
-    if r.prim matches .str _ then return r
+    if r.prim.isText then return r
     typeError s!"__str__ returned non-string (type {← typeName r})"
-  return .str (← strV v)
+  return mkText (← strV v)
 
 def liftE {α : Type} (x : Except String α) : M α :=
   match x with
   | .ok a => return a
   | .error m => valueError m
 
+/-- A block of characters that these texts do not use. -/
+def blockFor (l : Array String) : M Nat := do
+  let some b := freeBlock l | raise "NotImplementedError" "a text that uses all private characters"
+  return b
+/-- `f a` for a function that goes through texts character by character and knows only those that stand for themselves (`Points.lean`): the others are
+replaced on the way in, and put back in what comes out. -/
+partial def swapped (a : Array Value) (f : Array Value → M Value) : M Value := do
+  let b ← blockFor (← a.foldlM texts #[])
+  let r ← told b (do f (← a.mapM (out b)))
+  back b r
+where
+  /-- An error may name a text. -/
+  told {α : Type} (b : Nat) (x : M α) : M α := do
+    try x catch e =>
+      if let .exc r := e.prim then
+        let d ← rdExc r
+        let args ← d.args.mapM (back b)
+        modExc r ({ · with args })
+      throw e
+  texts (l : Array String) (v : Value) : M (Array String) := do
+    match v.prim with
+    | .str s | .wide s => return l.push s
+    | .tuple t => t.foldlM texts l
+    | _ => return l
+  out (b : Nat) (v : Value) : M Value := do
+    match v.prim with
+    | .wide s => return .str (swapOut b s)
+    | .tuple t => if t.any (fun (v : Value) => v.prim matches .wide _) then return .tuple (← t.mapM (out b)) else return v
+    | _ => return v
+  back (b : Nat) (v : Value) : M Value := do
+    match v with
+    | .str s => return mkText (swapIn b s)  -- one form: without a mark by `swapOut`
+    | .tuple t => return .tuple (← t.mapM (back b))
+    | .list r => (r.ref (Array Value)).set (← (← rdList r).mapM (back b)); return v
+    | v => return v
+/-- Is one of these texts, or of those in a tuple, a `.wide`? -/
+def anyWide (a : @& Array Value) : Bool := a.any one
+where
+  one : Value → Bool
+    | .wide _ | .obj _ _ (.wide _) | .obj _ _ (.owned _ (.wide _)) => true
+    | .tuple t => t.any fun (v : Value) => (v.prim matches .wide _)
+    | _ => false
+/-- Methods of `str` that do not count characters, or count them rightly. -/
+def pointwise : List String := ["encode", "translate", "maketrans", "join", "format", "format_map", "__mod__", "__rmod__", "__getitem__", "__contains__", "__iter__", "__len__", "__hash__",
+  "__repr__", "__str__", "__format__", "__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__", "__add__", "__mul__", "__rmul__", "__new__", "__getnewargs__", "__sizeof__"]
 /-- The numbers of the locale: read by `_locale`, which `setlocale` stands in. -/
 initialize numLocale : Cell (M NumLocale) ← mkCell (pure {})
 
-def formatV (v : @& Value) (spec : String) (name : Option String := none) : M String := do
+partial def formatV (v : @& Value) (spec : String) (name : Option String := none) : M String := do
   if v matches .obj .. | .cls _ then
     if let some f ← special v "__format__" then
       let v' ← oneMore v
-      let r ← call f #[v, .str spec]
+      let r ← call f #[v, mkText spec]
       held v'
       match r.prim with
-      | .str s => return s
+      | .str s | .wide s => return s
       | r => typeError s!"__format__ must return a str, not {← typeName r}"
   if spec.isEmpty then return ← strV v
+  if (match v with | .wide _ => true | .obj .. => (v.prim matches .wide _) | _ => false) || hasEsc spec then
+    let s := v.prim.text?.getD ""
+    let b ← blockFor #[s, spec]
+    return swapIn b (← swapped.told b <| formatV (if v.prim.isText then .str (swapOut b s) else v) (swapOut b spec) (← match name with | some n => pure (some n) | none => some <$> typeName v))  -- one form: without a mark by `swapOut`
   let tn ← match name with | some n => pure n | none => typeName v
   let get (d : Char) : M Spec := do
     let sp ← liftE (parseSpec spec tn d)
@@ -2046,7 +2104,7 @@ def formatV (v : @& Value) (spec : String) (name : Option String := none) : M St
     | .ok t => return t
   let loc (sp : Spec) : M NumLocale := do if sp.ty == some 'n' then ← numLocale.get else return {}
   match v with
-  | .str s => liftE (fmtStr (← get '<') s tn)
+  | .str s => liftE (fmtStr (← get '<') s tn)  -- one form: without a mark by `swapOut`
   | .int n => do
     let sp ← get '>'
     if sp.ty matches none | some 'd' | some 'n' then discard <| intText n
@@ -2064,10 +2122,10 @@ def formatObj (v : @& Value) (spec : Value) : M Value := do
       let v' ← oneMore v
       let r ← call f #[v, spec]
       held v'
-      if r.prim matches .str _ then return r
+      if r.prim.isText then return r
       typeError s!"__format__ must return a str, not {← typeName r}"
-  let .str s := spec.prim | typeError s!"format() argument 2 must be str, not {← if spec matches .none then pure "None" else typeName spec}"
-  return .str (← formatV v s)
+  let some s := spec.prim.text? | typeError s!"format() argument 2 must be str, not {← if spec matches .none then pure "None" else typeName spec}"
+  return mkText (← formatV v s)
 
 -- ============================================================
 -- Subscripts
@@ -2210,6 +2268,8 @@ def offsetPast (s : String) (i : Nat) (a : Offset s i) (n : Nat) : BaseIO (Offse
     rwa [e] at b⟩
   else placeOf s (i + n)
 
+/-- Where the code point `i` begins. -/
+def offsetP (s : String) (i : Nat) : BaseIO USize := do if hasEsc s then return (forthP s 0 i).toUSize else return (← offsetOf s i).1
 def strAt (s : String) (i : Nat) : BaseIO Char := return String.Pos.Raw.get s ⟨(← offsetOf s i).1.toNat⟩
 
 /-- The characters from `lo` to `hi`, both at most the length. -/
@@ -2285,9 +2345,16 @@ partial def getitem (o i : @& Value) : M Value := do
   | .dict r => match ← dictGetR r i with
     | some v => return v
     | none => keyError i
-  | .str s => match i with
-    | .slice x y z => return .str (← strSlice s (← copySpan x y z s.length 1))
-    | _ => return .str (← strAt s (← normIdx (← needIdx i "string") s.length "string")).toString
+  | .wide s =>
+    let u := units s
+    match i with
+    | .slice x y z =>
+      let (st, step, n) ← copySpan x y z u.size 1
+      return mkText ((List.range n).foldl (fun o (k : Nat) => o ++ u[(st + step * (k : Nat)).toNat]!) "")
+    | _ => return mkText u[← normIdx (← needIdx i "string") u.size "string"]!
+  | .str s => match i with  -- one form: the other is above
+    | .slice x y z => return .str (← strSlice s (← copySpan x y z s.length 1))  -- one form: part of a text without a mark
+    | _ => return .str (← strAt s (← normIdx (← needIdx i "string") s.length "string")).toString  -- one form: part of a text without a mark
   | .bytes b => match i with
     | .slice x y z => return .bytes (bytesPart b (← copySpan x y z b.size 1))
     | _ => return .int (b.get! (← normIdx (← needIdx i "byte") b.size "")).toNat
@@ -2396,7 +2463,7 @@ def setitem (o : @& Value) (i v : Value) : M Unit := do
       let (x, y, z) ← sliceNums x y z
       -- numbers are refused, arrays of numpy too (`PyNumber_Check`)
       let number ← match v.prim with
-        | .int _ | .bool _ | .float _ | .complex .. | .str _ => pure true
+        | .int _ | .bool _ | .float _ | .complex .. | .str _ | .wide _ => pure true
         | .bytes _ | .bytearray _ | .mview _ | .list _ | .tuple _ => pure false
         | _ => pure ((← special v "__index__").isSome || (← special v "__int__").isSome || (← special v "__float__").isSome)
       if number then typeError "can assign only bytes, buffers, or iterables of ints in range(0, 256)"
@@ -2479,12 +2546,15 @@ def findBytes (s p : ByteArray) (i : Nat) : Option Nat :=
   let r := memmem s p i.toUSize
   if r == (0 : USize) - 1 then none else some r.toNat
 
+/-- Place of `p` in `s`, from `i` on. -/
+def findPoints (s p : Array Nat) (i : Nat) : Option Nat :=
+  (List.range (s.size + 1 - p.size - i)).findSome? fun k => if (List.range p.size).all fun j => s[i + k + j]? == p[j]? then some (i + k) else none
 /-- What `==` says of two values of the simplest types, `none` when it is not seen at once. -/
 @[inline] def seenEq (a b : @& Value) : Option Bool :=
   match keyEqFast a b with
   | some r => some r
   | none => match a, b with
-    | .none, .int _ | .none, .str _ | .int _, .none | .str _, .none => some false
+    | .none, .int _ | .none, .str _ | .none, .wide _ | .int _, .none | .str _, .none | .wide _, .none => some false
     | _, _ => none
 /-- Twice the place of the first item from `i` on that is equal to `x`, plus 1 when its class must be asked; else `nowhere`. -/
 partial def scanEq (a : @& Array Value) (x : @& Value) (i : USize) : USize :=
@@ -2525,13 +2595,17 @@ partial def contains (o x : @& Value) : M Bool := do
     | _ => return false
   | .set r | .fset r =>
     -- text and numbers at once: no `__hash__`, seldom an `__eq__`
-    if x matches .str _ | .int _ then
-      let n := (← rdSet r).quick (match x with | .str s => hashStr s | .int n => hashInt n | _ => 0) x
+    if x matches .str _ | .int _ then  -- one form: the other goes the general way
+      let n := (← rdSet r).quick (match x with | .str s => hashStr s | .int n => hashInt n | _ => 0) x  -- one form: the other goes the general way
       if n != 0 then return n &&& 1 == 0
     return (← setFindIn (r.ref PSet) x).1
   | .dview _ _ | .mview _ => iterHas
-  | .str s => match x.prim with
+  | .str s => match x.prim with  -- one form: the other is below
     | .str p => return (findBytes s.toUTF8 p.toUTF8 0).isSome
+    | .wide _ => return false
+    | _ => typeError s!"'in <string>' requires string as left operand, not {← typeName x}"
+  | .wide s => match x.prim with
+    | .str p | .wide p => return (findPoints (points s) (points p) 0).isSome
     | _ => typeError s!"'in <string>' requires string as left operand, not {← typeName x}"
   | .range a b s => match x.prim with
     | .int n =>
@@ -2690,7 +2764,7 @@ structure StrItem where
   v : Value
 instance : SortItem StrItem := { default := ⟨"", .none⟩, lt := fun a b => a.k < b.k }
 
-@[extern c inline "({ extern void* malloc(size_t); extern void free(void*); struct e_ { int64_t k; size_t i; }; size_t n_ = lean_array_size(#1); lean_object** p_ = lean_array_cptr(#1); lean_object** v_ = lean_array_cptr(#2); lean_object* r_ = lean_box(0); struct e_* a_ = (struct e_*)malloc((2 * n_ + 1) * sizeof(struct e_)); struct e_* b_ = a_ + n_; int t_ = n_ ? lean_obj_tag(p_[0]) : 0, s_ = t_ == 7, ok_ = a_ && (t_ == 4 || t_ == 5 || t_ == 7); for (size_t i_ = 0; ok_ && i_ < n_; i_++) { lean_object* o_ = p_[i_]; int64_t k_ = 0; if (lean_obj_tag(o_) != t_) { ok_ = 0; break; } if (t_ == 4) { lean_object* z_ = lean_ctor_get(o_, 0); if (lean_is_scalar(z_)) k_ = lean_scalar_to_int64(z_); else { int l_ = ((int*)((char*)z_ + 8))[1]; uint64_t h_ = **(uint64_t**)((char*)z_ + 16); if ((l_ != 1 && l_ != -1) || h_ >> 63) { ok_ = 0; break; } k_ = l_ > 0 ? (int64_t)h_ : -(int64_t)h_; } } else if (t_ == 5) { double f_ = lean_ctor_get_float(o_, 0); if (f_ != f_) { ok_ = 0; break; } if (f_ == 0) f_ = 0; __builtin_memcpy(&k_, &f_, 8); if (k_ < 0) k_ = -(k_ & 0x7fffffffffffffffLL); } else { lean_object* z_ = lean_ctor_get(o_, 0); size_t l_ = lean_string_size(z_) - 1; const uint8_t* q_ = (const uint8_t*)lean_string_cstr(z_); uint64_t h_ = 0; if (l_ >= 8) { __builtin_memcpy(&h_, q_, 8); h_ = __builtin_bswap64(h_); } else for (size_t j_ = 0; j_ < 8; j_++) h_ = h_ << 8 | (j_ < l_ ? q_[j_] : 0); k_ = (int64_t)(h_ ^ 0x8000000000000000ULL); } a_[i_].k = k_; a_[i_].i = i_; } if (ok_) { for (size_t l_ = 0; l_ < n_; l_ += 8) { size_t h_ = l_ + 8 < n_ ? l_ + 8 : n_; for (size_t i_ = l_ + 1; i_ < h_; i_++) { struct e_ x_ = a_[i_]; size_t j_ = i_; while (j_ > l_ && (x_.k < a_[j_ - 1].k || (s_ && x_.k == a_[j_ - 1].k && ({ lean_object* u_ = lean_ctor_get(p_[x_.i], 0); lean_object* w_ = lean_ctor_get(p_[a_[j_ - 1].i], 0); size_t c_ = lean_string_size(u_), d_ = lean_string_size(w_); int m_ = c_ <= 8 && d_ <= 8 ? 0 : __builtin_memcmp(lean_string_cstr(u_), lean_string_cstr(w_), c_ < d_ ? c_ : d_); m_ < 0 || (m_ == 0 && c_ < d_); })))) { a_[j_] = a_[j_ - 1]; j_--; } a_[j_] = x_; } } for (size_t g_ = 8; g_ < n_; g_ *= 2) { for (size_t l_ = 0; l_ < n_; l_ += 2 * g_) { size_t i_ = l_, m_ = l_ + g_ < n_ ? l_ + g_ : n_, j_ = m_, h_ = l_ + 2 * g_ < n_ ? l_ + 2 * g_ : n_, k_ = l_; if (m_ == h_ || !(a_[m_].k < a_[m_ - 1].k || (s_ && a_[m_].k == a_[m_ - 1].k && ({ lean_object* u_ = lean_ctor_get(p_[a_[m_].i], 0); lean_object* w_ = lean_ctor_get(p_[a_[m_ - 1].i], 0); size_t c_ = lean_string_size(u_), d_ = lean_string_size(w_); int m_ = c_ <= 8 && d_ <= 8 ? 0 : __builtin_memcmp(lean_string_cstr(u_), lean_string_cstr(w_), c_ < d_ ? c_ : d_); m_ < 0 || (m_ == 0 && c_ < d_); })))) { __builtin_memcpy(b_ + l_, a_ + l_, (h_ - l_) * sizeof(struct e_)); continue; } while (i_ < m_ && j_ < h_) if ((a_[j_].k < a_[i_].k || (s_ && a_[j_].k == a_[i_].k && ({ lean_object* u_ = lean_ctor_get(p_[a_[j_].i], 0); lean_object* w_ = lean_ctor_get(p_[a_[i_].i], 0); size_t c_ = lean_string_size(u_), d_ = lean_string_size(w_); int m_ = c_ <= 8 && d_ <= 8 ? 0 : __builtin_memcmp(lean_string_cstr(u_), lean_string_cstr(w_), c_ < d_ ? c_ : d_); m_ < 0 || (m_ == 0 && c_ < d_); })))) b_[k_++] = a_[j_++]; else b_[k_++] = a_[i_++]; while (i_ < m_) b_[k_++] = a_[i_++]; while (j_ < h_) b_[k_++] = a_[j_++]; } struct e_* y_ = a_; a_ = b_; b_ = y_; } lean_object* o_ = lean_alloc_array(n_, n_); for (size_t i_ = 0; i_ < n_; i_++) { lean_object* x_ = v_[a_[i_].i]; lean_inc(x_); lean_array_cptr(o_)[i_] = x_; } r_ = lean_alloc_ctor(1, 1, 0); lean_ctor_set(r_, 0, o_); } free(a_ < b_ ? a_ : b_); r_; })"]
+@[extern c inline "({ extern void* malloc(size_t); extern void free(void*); struct e_ { int64_t k; size_t i; }; size_t n_ = lean_array_size(#1); lean_object** p_ = lean_array_cptr(#1); lean_object** v_ = lean_array_cptr(#2); lean_object* r_ = lean_box(0); struct e_* a_ = (struct e_*)malloc((2 * n_ + 1) * sizeof(struct e_)); struct e_* b_ = a_ + n_; int t_ = n_ ? lean_obj_tag(p_[0]) : 0, s_ = t_ == 7, ok_ = a_ && (t_ == 4 || t_ == 5 || t_ == 7); for (size_t i_ = 0; ok_ && i_ < n_; i_++) { lean_object* o_ = p_[i_]; int64_t k_ = 0; if (lean_obj_tag(o_) != t_) { ok_ = 0; break; } if (t_ == 4) { lean_object* z_ = lean_ctor_get(o_, 0); if (lean_is_scalar(z_)) k_ = lean_scalar_to_int64(z_); else { int l_ = ((int*)((char*)z_ + 8))[1]; uint64_t h_ = **(uint64_t**)((char*)z_ + 16); if ((l_ != 1 && l_ != -1) || h_ >> 63) { ok_ = 0; break; } k_ = l_ > 0 ? (int64_t)h_ : -(int64_t)h_; } } else if (t_ == 5) { double f_ = lean_ctor_get_float(o_, 0); if (f_ != f_) { ok_ = 0; break; } if (f_ == 0) f_ = 0; __builtin_memcpy(&k_, &f_, 8); if (k_ < 0) k_ = -(k_ & 0x7fffffffffffffffLL); } else { lean_object* z_ = lean_ctor_get(o_, 0); size_t l_ = lean_string_size(z_) - 1; const uint8_t* q_ = (const uint8_t*)lean_string_cstr(z_); uint64_t h_ = 0; if (lean_string_len(z_) != l_ && __builtin_memchr(q_, 0xF4, l_)) { ok_ = 0; break; } if (l_ >= 8) { __builtin_memcpy(&h_, q_, 8); h_ = __builtin_bswap64(h_); } else for (size_t j_ = 0; j_ < 8; j_++) h_ = h_ << 8 | (j_ < l_ ? q_[j_] : 0); k_ = (int64_t)(h_ ^ 0x8000000000000000ULL); } a_[i_].k = k_; a_[i_].i = i_; } if (ok_) { for (size_t l_ = 0; l_ < n_; l_ += 8) { size_t h_ = l_ + 8 < n_ ? l_ + 8 : n_; for (size_t i_ = l_ + 1; i_ < h_; i_++) { struct e_ x_ = a_[i_]; size_t j_ = i_; while (j_ > l_ && (x_.k < a_[j_ - 1].k || (s_ && x_.k == a_[j_ - 1].k && ({ lean_object* u_ = lean_ctor_get(p_[x_.i], 0); lean_object* w_ = lean_ctor_get(p_[a_[j_ - 1].i], 0); size_t c_ = lean_string_size(u_), d_ = lean_string_size(w_); int m_ = c_ <= 8 && d_ <= 8 ? 0 : __builtin_memcmp(lean_string_cstr(u_), lean_string_cstr(w_), c_ < d_ ? c_ : d_); m_ < 0 || (m_ == 0 && c_ < d_); })))) { a_[j_] = a_[j_ - 1]; j_--; } a_[j_] = x_; } } for (size_t g_ = 8; g_ < n_; g_ *= 2) { for (size_t l_ = 0; l_ < n_; l_ += 2 * g_) { size_t i_ = l_, m_ = l_ + g_ < n_ ? l_ + g_ : n_, j_ = m_, h_ = l_ + 2 * g_ < n_ ? l_ + 2 * g_ : n_, k_ = l_; if (m_ == h_ || !(a_[m_].k < a_[m_ - 1].k || (s_ && a_[m_].k == a_[m_ - 1].k && ({ lean_object* u_ = lean_ctor_get(p_[a_[m_].i], 0); lean_object* w_ = lean_ctor_get(p_[a_[m_ - 1].i], 0); size_t c_ = lean_string_size(u_), d_ = lean_string_size(w_); int m_ = c_ <= 8 && d_ <= 8 ? 0 : __builtin_memcmp(lean_string_cstr(u_), lean_string_cstr(w_), c_ < d_ ? c_ : d_); m_ < 0 || (m_ == 0 && c_ < d_); })))) { __builtin_memcpy(b_ + l_, a_ + l_, (h_ - l_) * sizeof(struct e_)); continue; } while (i_ < m_ && j_ < h_) if ((a_[j_].k < a_[i_].k || (s_ && a_[j_].k == a_[i_].k && ({ lean_object* u_ = lean_ctor_get(p_[a_[j_].i], 0); lean_object* w_ = lean_ctor_get(p_[a_[i_].i], 0); size_t c_ = lean_string_size(u_), d_ = lean_string_size(w_); int m_ = c_ <= 8 && d_ <= 8 ? 0 : __builtin_memcmp(lean_string_cstr(u_), lean_string_cstr(w_), c_ < d_ ? c_ : d_); m_ < 0 || (m_ == 0 && c_ < d_); })))) b_[k_++] = a_[j_++]; else b_[k_++] = a_[i_++]; while (i_ < m_) b_[k_++] = a_[i_++]; while (j_ < h_) b_[k_++] = a_[j_++]; } struct e_* y_ = a_; a_ = b_; b_ = y_; } lean_object* o_ = lean_alloc_array(n_, n_); for (size_t i_ = 0; i_ < n_; i_++) { lean_object* x_ = v_[a_[i_].i]; lean_inc(x_); lean_array_cptr(o_)[i_] = x_; } r_ = lean_alloc_ctor(1, 1, 0); lean_ctor_set(r_, 0, o_); } free(a_ < b_ ? a_ : b_); r_; })"]
 private opaque sortPrim (keys vals : @& Array Value) : Option (Array Value)
 /-- `vals` in the order of `keys`, if these are all integers of 64 bits, all floats (without NaN) or all strings. -/
 @[noinline] def sortQuick (keys vals : @& Array Value) : Option (Array Value) := if keys.size == 0 || keys.size != vals.size then none else sortPrim keys vals
@@ -2702,8 +2776,8 @@ def sortPairs (ks vs : Array Value) : M (Array Value × Option Value) := do
   sizeOk ks.size 96
   if ks.all (· matches .int _) then
     return ((PureSort.sort (ks.zipWith (fun k v => ({ k := match k with | .int n => n | _ => 0, v } : IntItem)) vs)).map (·.v), none)
-  if ks.all (· matches .str _) then
-    return ((PureSort.sort (ks.zipWith (fun k v => ({ k := match k with | .str s => s | _ => "", v } : StrItem)) vs)).map (·.v), none)
+  if ks.all fun | .str s => !hasSurr s | _ => false then  -- one form: the other goes the general way
+    return ((PureSort.sort (ks.zipWith (fun k v => ({ k := match k with | .str s => s | _ => "", v } : StrItem)) vs)).map (·.v), none)  -- one form: the other goes the general way
   -- `unsafe_object_compare`: objects of one class are asked once more after a first `NotImplemented`
   let oneClass := match ks[0]? with
     | some (.obj c ..) => ks.all fun | .obj c' .. => isCls c c' | _ => false

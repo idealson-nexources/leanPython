@@ -50,10 +50,10 @@ def localeEx (decode : Bool) (a : Array Value) : M Value := do
   let what := if decode then "decode" else "encode"
   let errors ← match dUnb a[2]! .none with
     | .none => pure "strict"
-    | v => match v.prim with | .str s => pure s | _ => typeError s!"{what}_locale_ex() argument 3 must be str, not {← typeName v}"
+    | v => match v.prim with | .str s | .wide s => pure s | _ => typeError s!"{what}_locale_ex() argument 3 must be str, not {← typeName v}"
   if !["strict", "surrogateescape", "surrogatepass"].contains errors then valueError "unsupported error handler"
   let enc ← call (← getattr (.module sysD) "getfilesystemencoding") #[]
-  try callMeth a[0]! what #[enc, .str errors]
+  try callMeth a[0]! what #[enc, mkText errors]
   catch e =>
     if !(← isExc e "UnicodeError") then throw e
     raise "RuntimeError" s!"{what} error: pos={← strV (← getattr e "start")}, reason={if decode then "decoding" else "encoding"} error"
@@ -109,7 +109,7 @@ def codegen (ast optimize mode_ : Value) : M Value := do
       n := n + 1
     let is_ := u.ins.map fun x => showInstr x.op (if hasTarget x.op then u.labels[x.arg]!.toNat else x.arg) x.loc
     -- a module has no qualified name there
-    let md := Dict.ofStrs [("name", .str u.name), ("consts", .dict (← mkU consts)), ("names", ← numbered u.names.arr),
+    let md := Dict.ofStrs [("name", mkText u.name), ("consts", .dict (← mkU consts)), ("names", ← numbered u.names.arr),
       ("varnames", ← numbered u.vars.arr), ("cellvars", ← numbered u.cells.arr), ("freevars", ← numbered u.frees.arr),
       ("argcount", .int u.argc), ("posonlyargcount", .int u.posonly), ("kwonlyargcount", .int u.kwonly)]
     return .tuple #[← mkList is_, .dict (← mkU md)]
@@ -139,8 +139,8 @@ def optimizeCfg (instrs consts nlocals : Value) : M Value := do
 /-- `_PyCompile_Assemble`, from a dict with what `_PyCompile_CodeUnitMetadata` has. -/
 def assembleCode (file instrs metadata : Value) : M Value := do
   let (is_, labels) ← readInstrs instrs
-  let get (n : String) : M Value := getitem metadata (.str n)
-  let str (v : Value) : M String := do match v.prim with | .str s => return s | _ => typeError "expected a string"
+  let get (n : String) : M Value := getitem metadata (mkText n)
+  let str (v : Value) : M String := do match v.prim with | .str s | .wide s => return s | _ => typeError "expected a string"
   -- the keys, in the order of the numbers that they have there
   let keys (n : String) : M (Array Value) := do
     let .dict r := (← get n).prim | typeError "expected a dict"
@@ -181,7 +181,7 @@ initialize
           f := g.back
         return .int n,
     ← fnS "_testinternalcapi" "write_perf_map_entry" "code_addr, code_size, entry_name, /" fun a => do
-        let .str n := a[2]!.prim | typeError "entry_name must be str"
+        let some n := a[2]!.prim.text? | typeError "entry_name must be str"
         let r ← Ffi.c "PyUnstable_WritePerfMapEntry" #[.i (← index a[0]!), .i (← index a[1]!), .b (n.toUTF8.push 0)]
         return .int (Ffi.int32 r),
     ← fnS "_testinternalcapi" "perf_map_state_teardown" "" fun _ => do

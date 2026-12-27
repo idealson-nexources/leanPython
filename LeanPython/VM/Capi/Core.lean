@@ -182,7 +182,7 @@ def cstr (p : USize) : BaseIO String := do
 /-- Address that tells a value from others while it lives, as `Value.is` does; 0 for constants and for the integers of which there is one each. -/
 @[noinline] def keyOf (v : @& Value) : BaseIO USize := do
   match v with
-  | .str _ | .bytes _ | .tuple _ => return field0 v
+  | .str _ | .wide _ | .bytes _ | .tuple _ => return field0 v
   -- an object and its `__dict__`, a module and its own, have the same cell
   | .module r => return r.raw + 2
   | .obj _ r _ => return r.raw + 4
@@ -806,35 +806,36 @@ def readInt (p : USize) : BaseIO Int := do
   return if tag &&& 3 == 2 then -(r : Int) else r
 
 -- Texts that are not ASCII, between the UTF-8 of Lean and the characters of 1, 2 or 4 bytes of CPython. In C: one character at a time in Lean takes some
--- hundreds of instructions. A lone surrogate is held at a private code point (`surrBase`).
+-- hundreds of instructions. How a lone surrogate is held, and what stands for itself: `Points.lean`.
 /-- Bytes for each character of such a text. -/
 @[extern c inline "({ const uint8_t* b_ = (const uint8_t*)lean_string_cstr(#1); const uint8_t* e_ = b_ + lean_string_size(#1) - 1; size_t k_ = 1; \
   while (b_ < e_) { uint8_t c_ = *b_; if (c_ < 0xC4) b_++; else if (c_ < 0xF0) { k_ = 2; b_ += 2; } else { \
-    uint32_t x_ = (c_ & 7) << 18 | (b_[1] & 63) << 12 | (b_[2] & 63) << 6 | (b_[3] & 63); if (x_ - 0xF1800 < 0x800) { k_ = 2; b_ += 4; } else { k_ = 4; break; } } } k_; })"]
+    uint32_t x_ = (c_ & 7) << 18 | (b_[1] & 63) << 12 | (b_[2] & 63) << 6 | (b_[3] & 63); if (x_ - 0x10F000 < 0x800) { k_ = 2; b_ += 4; } else { k_ = 4; break; } } } k_; })"]
 private opaque widePrim (s : @& String) : USize
 @[noinline] def wideOf (s : String) : USize := widePrim s
 /-- Write them at `q`, with `k` bytes each. -/
 @[extern c inline "({ const uint8_t* b_ = (const uint8_t*)lean_string_cstr(#2); const uint8_t* e_ = b_ + lean_string_size(#2) - 1; size_t q_ = #1, k_ = #3; \
   while (b_ < e_) { uint32_t x_ = *b_; if (x_ < 0x80) b_++; else if (x_ < 0xE0) { x_ = (x_ & 31) << 6 | (b_[1] & 63); b_ += 2; } \
     else if (x_ < 0xF0) { x_ = (x_ & 15) << 12 | (b_[1] & 63) << 6 | (b_[2] & 63); b_ += 3; } \
-    else { x_ = (x_ & 7) << 18 | (b_[1] & 63) << 12 | (b_[2] & 63) << 6 | (b_[3] & 63); b_ += 4; if (x_ - 0xF1800 < 0x800) x_ = x_ - 0xF1800 + 0xD800; } \
+    else { x_ = (x_ & 7) << 18 | (b_[1] & 63) << 12 | (b_[2] & 63) << 6 | (b_[3] & 63); b_ += 4; if (x_ == 0x10F800) { x_ = 0x100000 | (b_[1] & 63) << 12 | (b_[2] & 63) << 6 | (b_[3] & 63); b_ += 4; } else if (x_ - 0x10F000 < 0x800) x_ = x_ - 0x10F000 + 0xD800; } \
     if (k_ == 1) *(uint8_t*)q_ = x_; else if (k_ == 2) *(uint16_t*)q_ = x_; else *(uint32_t*)q_ = x_; q_ += k_; } lean_box(0); })"]
 private opaque putWidePrim (q : USize) (s : @& String) (k : USize) : BaseIO Unit
 @[noinline] def putWide (q : USize) (s : String) (k : USize) : BaseIO Unit := putWidePrim q s k
 /-- The text of `n` characters of `k` bytes at `q`. What is no code point becomes 0, as with `Char.ofNat`. -/
-@[extern c inline "({ size_t q_ = #1, k_ = #2, n_ = #3, z_ = 0; lean_object* r_ = 0; uint8_t* o_ = 0; \
+@[extern c inline "({ size_t q_ = #1, k_ = #2, n_ = #3, z_ = 0; lean_object* r_ = 0; uint8_t* o_ = 0; size_t e_ = 0; \
   for (int t_ = 0; t_ < 2; t_++) { for (size_t i_ = 0; i_ < n_; i_++) { uint32_t x_ = k_ == 1 ? ((uint8_t*)q_)[i_] : k_ == 2 ? ((uint16_t*)q_)[i_] : ((uint32_t*)q_)[i_]; \
-      if (x_ - 0xD800 < 0x800) x_ += 0xF1800 - 0xD800; else if (x_ > 0x10FFFF) x_ = 0; \
+      if (x_ - 0xD800 < 0x800) x_ += 0x10F000 - 0xD800; else if (x_ > 0x10FFFF) x_ = 0; \
+      else if (x_ - 0x10F000 <= 0x800) { if (!o_) { z_ += 4; e_++; } else { *o_++ = 0xF4; *o_++ = 0x8F; *o_++ = 0xA0; *o_++ = 0x80; } } \
       if (!o_) z_ += x_ < 0x80 ? 1 : x_ < 0x800 ? 2 : x_ < 0x10000 ? 3 : 4; \
       else if (x_ < 0x80) *o_++ = x_; else if (x_ < 0x800) { *o_++ = 0xC0 | x_ >> 6; *o_++ = 0x80 | (x_ & 63); } \
       else if (x_ < 0x10000) { *o_++ = 0xE0 | x_ >> 12; *o_++ = 0x80 | (x_ >> 6 & 63); *o_++ = 0x80 | (x_ & 63); } \
       else { *o_++ = 0xF0 | x_ >> 18; *o_++ = 0x80 | (x_ >> 12 & 63); *o_++ = 0x80 | (x_ >> 6 & 63); *o_++ = 0x80 | (x_ & 63); } } \
-    if (!o_) { r_ = lean_alloc_string(z_ + 1, z_ + 1, n_); o_ = (uint8_t*)lean_string_cstr(r_); o_[z_] = 0; } } r_; })"]
+    if (!o_) { r_ = lean_alloc_string(z_ + 1, z_ + 1, n_ + e_); o_ = (uint8_t*)lean_string_cstr(r_); o_[z_] = 0; } } r_; })"]
 private opaque wideStrPrim (q k n : USize) : BaseIO String
 @[noinline] def wideStr (q k n : USize) : BaseIO String := wideStrPrim q k n
 /-- Bytes per character and length of a text, whether it is ASCII. -/
 @[inline] def strShape (s : String) : USize × Nat × Bool :=
-  if s.utf8ByteSize == s.length then (1, s.length, true) else (wideOf s, s.length, false)
+  if s.utf8ByteSize == s.length then (1, s.length, true) else (wideOf s, lenP s, false)
 def strState (kind : USize) (ascii : Bool) : UInt32 := (kind.toUInt32 <<< 2) ||| 32 ||| ((if ascii then 64 else 0) : UInt32)
 def strBlockSize (kind : USize) (n : Nat) (ascii : Bool) : USize := (if ascii then asciiSize else compactSize) + (n + 1).toUSize * kind
 def fillStr (p : USize) (s : String) (kind : USize) (n : Nat) (ascii : Bool) : BaseIO Unit := do
@@ -1101,7 +1102,7 @@ def sleepKind : Value → USize
   | .prop _ => 10 | .staticm _ => 11 | .classm _ => 12 | .desc g _ => if g then 13 else 14 | .bi _ k _ => 16 + k.toUSize | _ => 0
 /-- Has this value a cell of its own that stands for it? Types stay by themselves as long as their class. -/
 def hasCell : Value → Bool
-  | .str _ | .bytes _ | .tuple _ | .cls _ | .unbound | .dummy | .none | .bool _ | .int _ | .float _ | .complex .. | .ellipsis | .notImpl | .slice .. | .range ..
+  | .str _ | .wide _ | .bytes _ | .tuple _ | .cls _ | .unbound | .dummy | .none | .bool _ | .int _ | .float _ | .complex .. | .ellipsis | .notImpl | .slice .. | .range ..
   | .meth .. | .owned .. | .mproxy _ | .dview .. | .super .. => false
   | _ => true
 
@@ -1135,7 +1136,7 @@ those of one character below 256 (mypyc gives back the empty tuple more often th
 def lasting (v : Value) : Option Nat := match v with
   | .tuple a => if a.isEmpty then some 0 else none
   | .bytes b => if b.size == 0 then some 1 else if b.size == 1 then some (2 + b[0]!.toNat) else none
-  | .str s =>
+  | .str s | .wide s =>
     if h : s.utf8ByteSize = 0 then some 258
     else if s.utf8ByteSize == 1 then some (259 + (s.getUTF8Byte 0 (by simp [String.Pos.Raw.lt_iff]; omega)).toNat)
     else if s.utf8ByteSize ≤ 2 && s.length == 1 && s.front.toNat < 256 then some (259 + s.front.toNat) else none
@@ -1238,7 +1239,7 @@ partial def toC (v : Value) : BaseIO USize := do
     if p != 0 then
       incRef p
       return p
-  | .str s => if s.utf8ByteSize ≤ 2 then
+  | .str s | .wide s => if s.utf8ByteSize ≤ 2 then
     if let some i := lasting v then return ← lastingOf v i
   | .bytes b => if b.size ≤ 1 then return ← lastingOf v ((lasting v).getD 0)
   | .tuple a => if a.isEmpty then return ← lastingOf v 0
@@ -1289,9 +1290,9 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
   let ty ← typeC (← typeOfM v)
   let basic ← peek (ty + Off.ty.tp_basicsize)
   let pay := v.prim
-  let str := match pay with | .str s => strShape s | _ => (1, 0, true)
+  let str := match pay with | .str s | .wide s => strShape s | _ => (1, 0, true)
   let size := match pay with
-    | .str _ => strBlockSize str.1 str.2.1 str.2.2
+    | .str _ | .wide _ => strBlockSize str.1 str.2.1 str.2.2
     | .bytes b => bytesSize + b.usize
     | .int n => Off.long.ob_digit + (max 1 (digitsOf n.natAbs).size).toUSize * 4
     | .tuple a => Off.tuple.ob_item + a.usize * 8
@@ -1305,7 +1306,7 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
     poke (keyAt p) key
     mirrorSet key p
   match pay with
-  | .str s => fillStr p s str.1 str.2.1 str.2.2
+  | .str s | .wide s => fillStr p s str.1 str.2.1 str.2.2
   | .bytes b =>
     poke (p + Off.var.ob_size) b.usize
     poke (p + Off.bytes.ob_shash) (0 - 1)
@@ -1608,7 +1609,7 @@ partial def refilled (p w : USize) : BaseIO Bool := do
   let a ← match (← getV w).prim with
     | .tuple a => pure a
     | .bytes b => return b.usize != (← peek (p + Off.var.ob_size)) || (← otherBytes b (p + Off.bytes.ob_sval))
-    | .str s =>
+    | .str s | .wide s =>
       if (← peek32 (p + Off.ascii.state)) &&& 0x60 == 0x60 then
         return s.utf8ByteSize.toUSize != (← peek (p + Off.ascii.length)) || (← otherText s (p + asciiSize))
       return (← readStr p) != s
@@ -1654,7 +1655,7 @@ def unbindC (p : USize) : BaseIO Unit := do
 
 /-- Value of one of these objects, read each time. -/
 @[noinline] private def runtimeValue (p ty : USize) : BaseIO Value := do
-  if ty == (← strTy) then return .str (← readStr p)
+  if ty == (← strTy) then return mkText (← readStr p)
   if ty == (← intTy) then return .int (← readInt p)
   if ty == (← bytesTy) then return .bytes (← getBytes (p + Off.bytes.ob_sval) (← peek (p + Off.var.ob_size)))
   return .tuple #[]
@@ -1727,7 +1728,7 @@ where
     | .complex a b => return a.toBits != (← peekF (p + Off.complex.cval)).toBits || b.toBits != (← peekF (p + Off.complex.cval + 8)).toBits
     | _ => return true
   guestValue (p ty _fl : USize) : M Value := do
-    if ty == (← strTy) then return .str (← readStr p)
+    if ty == (← strTy) then return mkText (← readStr p)
     if ty == (← intTy) then return .int (← readInt p)
     if ty == (← floatTy) then return .float (← peekF (p + Off.float.ob_fval))
     if ty == (← bytesTy) then return .bytes (← getBytes (p + Off.bytes.ob_sval) (← peek (p + Off.var.ob_size)))
@@ -1752,7 +1753,7 @@ partial def rouse (p ty : USize) : M Value := do
     | 12 => pure (.classm r) | 13 => pure (.desc true r) | 14 => pure (.desc false r)
     | 16 => pure (.bi (← cstr (← peek (← peek (p + 16)))) 0 r)
     | k => do
-      let .str n := (← fromC (← peek (p + 24))).prim | badCall
+      let some n := ((← fromC (← peek (p + 24))).prim).text? | badCall
       pure (.bi n (k - 16) r)
   -- the reference that kept the block goes when the call of C returns
   let q ← mirror v key
@@ -1762,7 +1763,7 @@ partial def rouse (p ty : USize) : M Value := do
 /-- First look at an object that C made and filled. -/
 partial def read (p ty fl : USize) : M Value := .of do
   if ← asleep p then return ← (rouse p ty).run
-  if ty == (← strTy) then return ← bind_ p (.str (← readStr p))
+  if ty == (← strTy) then return ← bind_ p (mkText (← readStr p))
   if ty == (← tupleTy) then
     let r ← (items (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size))).run
     if h : r.isErr then return r.fail h else return ← bind_ p (.tuple (r.get h))
@@ -1814,7 +1815,7 @@ partial def readOther (p ty fl : USize) : M Value := do
       listIn n
     return v
   let pay ← if fl &&& fTuple != 0 then pure (Value.tuple (← items (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size))))
-    else if fl &&& fStr != 0 then pure (Value.str (← readStr p))
+    else if fl &&& fStr != 0 then pure (mkText (← readStr p))
     else if fl &&& fBytes != 0 then pure (Value.bytes (← getBytes (p + Off.bytes.ob_sval) (← peek (p + Off.var.ob_size))))
     else if fl &&& fInt != 0 then pure (Value.int (← readInt p))
     else if ← isSubclassRaw c floatT then pure (Value.float (← peekF (p + Off.float.ob_fval)))
@@ -1900,7 +1901,7 @@ partial def nativeValue (p : USize) (c : Value) (fl : USize) : M Value := do
     if ← isSubclassRaw c floatT then return .float (← peekF (p + Off.float.ob_fval))
     if ← isSubclassRaw c complexT then return .complex (← peekF (p + Off.complex.cval)) (← peekF (p + Off.complex.cval + 8))
     return .unbound
-  let v ← if fl &&& fStr != 0 then pure (Value.str (← readStr p))
+  let v ← if fl &&& fStr != 0 then pure (mkText (← readStr p))
     else if fl &&& fBytes != 0 then pure (Value.bytes (← getBytes (p + Off.bytes.ob_sval) (← peek (p + Off.var.ob_size))))
     else if fl &&& fInt != 0 then pure (Value.int (← readInt p))
     else pure (Value.tuple (← items (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size))))
@@ -2002,7 +2003,7 @@ partial def takeC (p : USize) : M Value := .of do
       if (← peek32 (p + Off.ascii.state)) &&& 0x60 == 0x60 then
         let s ← readStr p
         cfree (p - prefixSize)
-        return .ok (.str s)
+        return .ok (mkText s)
     else if ty == (← bytesTy) then
       let b ← getBytes (p + Off.bytes.ob_sval) (← peek (p + Off.var.ob_size))
       cfree (p - prefixSize)
@@ -2355,7 +2356,7 @@ def forgetCell (p : USize) : BaseIO Unit := do
   for p in cs do
     if (← peek (cellSeen p + 8)) == r then
       match ← getV (← peek (cellSeen p)) with
-      | .int _ | .float _ | .str _ | .bool _ | .none | .unbound => return
+      | .int _ | .float _ | .str _ | .wide _ | .bool _ | .none | .unbound => return
       | _ =>
         -- a reference that costs nothing to release: what matters is that C runs then (`between`)
         let d ← calloc 16
@@ -2579,7 +2580,7 @@ def claimFrame (p : USize) : BaseIO Unit := do
 /-- Blocks of modules of `sys.modules` from which C borrowed something, kept with it, and the interpreter that they belong to (`place`). -/
 initialize keptMods : Cell (Array (USize × USize)) ← mkCell #[]
 def inModules (r : U) : BaseIO Bool := do
-  let some (.str n) := ((← rdDict r).getStr? "__name__").map Value.prim | return false
+  let some n := ((← rdDict r).getStr? "__name__").bind Value.text? | return false
   let some (.module q) := (← rdDict sysModules).getStr? n | return false
   return q.addr == r.addr
 /-- No reference to the type of a class written in Python is left: that of the class went with it. -/
@@ -2856,7 +2857,7 @@ def newExc (c v : Value) : M Value := do
     return e
   catch e => do
     let args ← try reprV v catch _ => pure "<unknown>"
-    try discard <| call (← getattr e "add_note") #[.str s!"Normalization failed: type={← tpName c} args={args}"] catch _ => pure ()
+    try discard <| call (← getattr e "add_note") #[mkText s!"Normalization failed: type={← tpName c} args={args}"] catch _ => pure ()
     throw e
 
 /-- The exception on its way goes to C, with the result `bad`. -/
@@ -3033,7 +3034,7 @@ initialize releaseRefs.set <| between do
     | none => raise "SystemError" s!"{← what} returned NULL without setting an exception"
   let v ← takeC r
   if let some e := err then
-    let n ← mkExc (excT "SystemError") #[.str s!"{← what} returned a result with an exception set"]
+    let n ← mkExc (excT "SystemError") #[mkText s!"{← what} returned a result with an exception set"]
     if let .obj _ _ (.exc x) := n then modExc x ({ · with cause := e, context := e, suppress := true })
     throw n
   return v
@@ -3069,9 +3070,9 @@ def splitDoc (name doc : String) : Value × Value :=
   if doc.isEmpty then (.none, .none) else
   if doc.startsWith (name ++ "(") then
     match doc.splitOn ")\n--\n\n" with
-    | sig :: rest@(_ :: _) => (if rest == [""] then .none else .str (")\n--\n\n".intercalate rest), .str ((sig.drop name.length).toString ++ ")"))
-    | _ => (.str doc, .none)
-  else (.str doc, .none)
+    | sig :: rest@(_ :: _) => (if rest == [""] then .none else mkText (")\n--\n\n".intercalate rest), mkText ((sig.drop name.length).toString ++ ")"))
+    | _ => (mkText doc, .none)
+  else (mkText doc, .none)
 
 /-- Every built-in class, by module and name. -/
 partial def allClasses : BaseIO (Std.HashMap String Value) := do go objectT {}

@@ -51,9 +51,9 @@ def deeper {α : Type} (act : M α) (units : Nat := 1) : M α := do
   obj do if o == 0 then return .str "<NULL>" else deeper (strObj (← fromC o)) 0
 @[export PyObject_ASCII] def objectAscii (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else
   let r ← reprObj (← fromC o)
-  let .str s := r.prim | return r
+  let some s := r.prim.text? | return r
   let plain : Bool := s.all fun (c : Char) => c.toNat < 128
-  if plain then return r else return .str (asciiText s)
+  if plain then return r else return mkText (asciiText s)
 @[export PyObject_Bytes] def objectBytes (o : USize) : BaseIO USize := obj do
   if o == 0 then return .bytes "<NULL>".toUTF8
   let v ← fromC o
@@ -65,7 +65,7 @@ def deeper {α : Type} (act : M α) (units : Nat := 1) : M α := do
   bytesFrom v
 where
   bytesFrom (v : Value) : M Value := do
-    if v.prim matches .str _ then typeError s!"cannot convert '{← typeName v}' object to bytes"
+    if v.prim matches .str _ | .wide _ then typeError s!"cannot convert '{← typeName v}' object to bytes"
     if (← index? v).isNone then return ← call bytesT #[v]
     -- `bytes(v)` would make that many zeros
     if let some b ← bytesOf? v then return .bytes b
@@ -78,7 +78,7 @@ where
   if (← peek (t + Off.ty.tp_dict)) == 0 then if (← readyC t).toUInt32 != 0 then return 0 - 1
   api (0 - 1) do
     let v ← fromC o
-    if !(v matches .str _) then return (← hashV v).toUSize
+    if !(v matches .str _ | .wide _) then return (← hashV v).toUSize
     -- it stays in the block, where Cython compares it
     let h ← peek (o + Off.ascii.hash)
     if h != 0 - 1 then return h
@@ -180,12 +180,12 @@ def sizeC (o : USize) : BaseIO USize := do
   if let .dict r := d then if (← rdDict r).begun then modDict r (·.own)
   setitem d (← fromC k) (← fromC v)
 @[export PyObject_DelItem] def delItemC (o k : USize) : BaseIO USize := int0 do delitem (← fromC o) (← fromC k)
-@[export PyObject_DelItemString] def delItemS (o k : USize) : BaseIO USize := int0 do delitem (← fromC o) (.str (← textAt k))
+@[export PyObject_DelItemString] def delItemS (o k : USize) : BaseIO USize := int0 do delitem (← fromC o) (mkText (← textAt k))
 @[export PyObject_GetIter] def getIterC (o : USize) : BaseIO USize := obj do getIter (← fromC o)
 @[export PyObject_GetAIter] def getAIterC (o : USize) : BaseIO USize := obj do bltn "aiter" #[← fromC o]
 @[export PyObject_Format] def objectFormat (o spec : USize) : BaseIO USize := obj do
   let s ← if spec == 0 then pure (Value.str "") else fromC spec
-  if !(s.prim matches .str _) then raise "SystemError" s!"Format specifier must be a string, not {← typeName s}"
+  if !(s.prim matches .str _ | .wide _) then raise "SystemError" s!"Format specifier must be a string, not {← typeName s}"
   formatObj (← fromC o) s
 @[extern c inline "({ extern char PyType_Type[]; (size_t)PyType_Type; })"] private opaque typeTyP (u : Unit) : USize
 @[export PyObject_IsInstance] def isInstanceC (o c : USize) : BaseIO USize := do
@@ -282,7 +282,7 @@ def sizeC (o : USize) : BaseIO USize := do
   let n ← index v
   if -0x8000000000000000 ≤ n && n < 0x8000000000000000 then return Ffi.usz n
   if err == 0 then return if n < 0 then 0x8000000000000000 else 0x7FFFFFFFFFFFFFFF
-  throw (← call (← fromC err) #[.str s!"cannot fit '{← typeName v}' into an index-sized integer"])
+  throw (← call (← fromC err) #[mkText s!"cannot fit '{← typeName v}' into an index-sized integer"])
 
 -- ============================================================
 -- Sequences
@@ -291,7 +291,7 @@ def sizeC (o : USize) : BaseIO USize := do
 /-- Has the type an item function of sequences? Mappings in C and dict do not. -/
 def isSeqish (v : Value) : M Bool := do
   match v.prim with
-  | .str _ | .bytes _ | .bytearray _ | .tuple _ | .list _ | .range .. | .mview _ => return true
+  | .str _ | .wide _ | .bytes _ | .bytearray _ | .tuple _ | .list _ | .range .. | .mview _ => return true
   | .dict _ | .mproxy _ => return false
   | .set _ | .fset _ => has v "__getitem__"
   | _ =>
@@ -401,10 +401,10 @@ def mapSize (o : USize) : BaseIO USize := size0 do
   return (← pyLen v : Nat)
 @[export PyMapping_Size] def mSize (o : USize) : BaseIO USize := mapSize o
 @[export PyMapping_Length] def mLength (o : USize) : BaseIO USize := mapSize o
-@[export PyMapping_GetItemString] def mGetS (o k : USize) : BaseIO USize := obj do getitem (← fromC o) (.str (← textAt k))
-@[export PyMapping_SetItemString] def mSetS (o k v : USize) : BaseIO USize := int0 do setitem (← fromC o) (.str (← textAt k)) (← fromC v)
+@[export PyMapping_GetItemString] def mGetS (o k : USize) : BaseIO USize := obj do getitem (← fromC o) (mkText (← textAt k))
+@[export PyMapping_SetItemString] def mSetS (o k v : USize) : BaseIO USize := int0 do setitem (← fromC o) (mkText (← textAt k)) (← fromC v)
 @[export PyMapping_HasKey] def mHas (o k : USize) : BaseIO USize := test do discard <| getitem (← fromC o) (← fromC k); return true
-@[export PyMapping_HasKeyString] def mHasS (o k : USize) : BaseIO USize := test do discard <| getitem (← fromC o) (.str (← textAt k)); return true
+@[export PyMapping_HasKeyString] def mHasS (o k : USize) : BaseIO USize := test do discard <| getitem (← fromC o) (mkText (← textAt k)); return true
 def listed (o : USize) (n : Nm) : BaseIO USize := obj do
   let v ← fromC o
   let r ← callMeth v n #[]

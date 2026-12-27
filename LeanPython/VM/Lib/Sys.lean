@@ -141,7 +141,7 @@ def envWarn (s : String) : Array String := ((s.splitOn ",").filter (!·.isEmpty)
 /-- `name` or `name=value`. -/
 def xOption (s : String) : String × Option String :=
   match s.splitOn "=" with | k :: vs@(_ :: _) => (k, some ("=".intercalate vs)) | _ => (s, none)
-def xOptions (xs : Array (String × Option String)) : Dict := xs.foldl (fun d (k, v) => d.setStr k (match v with | some v => .str v | none => .bool true)) Dict.empty
+def xOptions (xs : Array (String × Option String)) : Dict := xs.foldl (fun d (k, v) => d.setStr k (match v with | some v => mkText v | none => .bool true)) Dict.empty
 /-- The encoding of file names. -/
 def fsEnc : BaseIO String := return if (← textEnc) == "ANSI_X3.4-1968" then "ascii" else "utf-8"
 /-- The interpreter is ready: `Py_IsInitialized`. -/
@@ -200,10 +200,10 @@ def tellHooks (event : String) (args : Array Value) : M Unit := do
       let back : BaseIO Unit := do untraced.modify (· - 1); startTracing
       untraced.modify (· + 1)
       tracing.set false
-      try discard <| call h #[.str event, .tuple args]
+      try discard <| call h #[mkText event, .tuple args]
       catch e => back; throw e
       back
-    else discard <| call h #[.str event, .tuple args]
+    else discard <| call h #[mkText event, .tuple args]
 initialize tellHook.set tellHooks
 initialize switchInterval : Cell Float ← mkCell 0.005
 /-- Told when it changes. -/
@@ -258,7 +258,7 @@ def qualExc (t : Value) : M String := do
   let m ← tryAttr t "__module__"
   let q ← strV (← getattr t "__qualname__")
   match m with
-  | some (.str m) => return if m == "builtins" || m == "__main__" then q else m ++ "." ++ q
+  | some (.str m) | some (.wide m) => return if m == "builtins" || m == "__main__" then q else m ++ "." ++ q
   | _ => return "<unknown>" ++ "." ++ q
 
 /-- `sys.unraisablehook` as it is by default. -/
@@ -340,7 +340,7 @@ def sizeOf (v : Value) : M Value := do
   if n < 0 then valueError "__sizeof__() should return >= 0"
   -- header of the objects known to the cyclic collector
   let gc ← match v with
-    | .int _ | .float _ | .str _ | .bytes _ | .bytearray _ | .none | .bool _ | .complex .. | .range .. | .ellipsis | .notImpl => pure 0
+    | .int _ | .float _ | .str _ | .wide _ | .bytes _ | .bytearray _ | .none | .bool _ | .complex .. | .range .. | .ellipsis | .notImpl => pure 0
     | _ => match ← tryAttr (typeOf v) "__flags__" with
       | some (.int f) => pure (if f.toNat &&& 0x4000 != 0 then 16 else 0)
       | _ => pure 16
@@ -394,7 +394,7 @@ def mkMonitoring : BaseIO Value := do
     ("DEBUGGER_ID", .int 0), ("COVERAGE_ID", .int 1), ("PROFILER_ID", .int 2), ("OPTIMIZER_ID", .int 5),
     ← f "use_tool_id" "tool_id, name, /" fun a => do
       let t ← tool a[0]!
-      if !(a[1]!.prim matches .str _) then valueError "tool name must be a str"
+      if !(a[1]!.prim matches .str _ | .wide _) then valueError "tool name must be a str"
       if !((← Mon.tools.get)[t]! matches .none) then valueError s!"tool {t} is already in use"
       Mon.tools.modify (·.set! t a[1]!)
       return .none,
@@ -500,12 +500,12 @@ def initSys (path : Array String) : M Unit := do
   bytesWarn.set (cf.bytesWarning != 0)
   let flags ← structSeq flagsT 18 #[.int cf.debug, b cf.inspect, b cf.interactive, .int cf.optimize, b cf.dontWrite, b cf.noUserSite, b cf.noSite, b cf.ignoreEnv, .int cf.verbose,
     .int cf.bytesWarning, b cf.quiet, b cf.hashRandom, b cf.isolated, .bool cf.devMode, b (← utf8Mode.get), b cf.warnEncoding, .bool cf.safePath, .int cf.intMax]
-  let lst (xs : Array String) : BaseIO Value := mkList (xs.map .str)
+  let lst (xs : Array String) : BaseIO Value := mkList (xs.map mkText)
   let needLib ← nativeCond.get
   let f (n sig : String) (g : Array Value → M Value) := fnS "sys" n sig g
   let none1 (x : M Unit) : M Value := do x; return .none
   -- `name`: extension modules built for CPython 3.12 load here, and installers choose them by this name; `_leanpython` tells us apart
-  let impl := Value.obj simpleNsT (← mkU (Dict.ofStrs [("name", .str "cpython"), ("_leanpython", .str Lean.versionString), ("cache_tag", .str "leanpython-312-3"), ("version", vi), ("hexversion", hexv), ("_multiarch", .str (plat "x86_64-linux-gnu" "darwin"))])) .unbound
+  let impl := Value.obj simpleNsT (← mkU (Dict.ofStrs [("name", .str "cpython"), ("_leanpython", mkText Lean.versionString), ("cache_tag", .str "leanpython-312-3"), ("version", vi), ("hexversion", hexv), ("_multiarch", mkText (plat "x86_64-linux-gnu" "darwin"))])) .unbound
   let excepthook ← f "excepthook" "exctype, value, traceback, /" fun a => do
     if !(a[1]!.prim matches .exc _) then
       toStderr s!"TypeError: print_exception(): Exception expected for value, {← typeName a[1]!} found\n"
@@ -532,7 +532,7 @@ def initSys (path : Array String) : M Unit := do
   let own ← libRoot.get
   let dirs := ((← IO.getEnv "LEANPYTHON_LIB").getD "").splitOn ":"
   let stdlib := (← dirs.filterM fun (d : String) => (System.FilePath.mk d / "os.py").pathExists).head?.getD (← libRoot.get)
-  startDirs.set (if dirs != [""] then ((dirs.filter (!·.isEmpty)).map .str).toArray else #[.str own])
+  startDirs.set (if dirs != [""] then ((dirs.filter (!·.isEmpty)).map mkText).toArray else #[mkText own])
   let here : Places := found.getD <|
     let or_ (a b : String) : String := if a.isEmpty then b else a
     let prefix_ := or_ cf.gave.prefix_ prefix_
@@ -548,27 +548,27 @@ def initSys (path : Array String) : M Unit := do
     Compile.libDirs.set dirs
   if cf.xopts.any (·.1 == "adaptive") || (!cf.ignoreEnv && !((← IO.getEnv "LEANPYTHON_ADAPTIVE").getD "").isEmpty) then Compile.observing.set 3
   let d := Dict.ofStrs [
-    ("__name__", .str (← newText "sys")), ("__doc__", docOf "sys"),
+    ("__name__", mkText (← newText "sys")), ("__doc__", docOf "sys"),
     ("__package__", .str ""), ("__loader__", .none), ("__spec__", .none),
     ("modules", .dict sysModules), ("path", ← lst path), ("argv", ← lst cf.argv), ("orig_argv", ← lst cf.origArgv),
-    ("version", .str versionText), ("version_info", vi), ("hexversion", hexv), ("api_version", .int 1013),
-    ("implementation", impl), ("flags", flags), ("maxsize", .int 0x7FFFFFFFFFFFFFFF), ("maxunicode", .int 0x10FFFF), ("byteorder", .str "little"), ("platform", .str platformText),
-    ("executable", .str exe), ("_base_executable", .str here.baseExe), ("prefix", .str here.prefix_), ("base_prefix", .str here.basePrefix), ("exec_prefix", .str here.execPrefix),
-    ("base_exec_prefix", .str here.baseExecPrefix),
-    ("platlibdir", .str cf.platlib), ("_stdlib_dir", if cf.bare then .none else .str here.stdlib), ("_home", match venv with | some (h, _) => .str h | none => .none), ("_framework", .str ""), ("abiflags", .str ""), ("float_repr_style", .str "short"),
-    ("copyright", .str copyrightText),
+    ("version", mkText versionText), ("version_info", vi), ("hexversion", hexv), ("api_version", .int 1013),
+    ("implementation", impl), ("flags", flags), ("maxsize", .int 0x7FFFFFFFFFFFFFFF), ("maxunicode", .int 0x10FFFF), ("byteorder", .str "little"), ("platform", mkText platformText),
+    ("executable", mkText exe), ("_base_executable", mkText here.baseExe), ("prefix", mkText here.prefix_), ("base_prefix", mkText here.basePrefix), ("exec_prefix", mkText here.execPrefix),
+    ("base_exec_prefix", mkText here.baseExecPrefix),
+    ("platlibdir", mkText cf.platlib), ("_stdlib_dir", if cf.bare then .none else mkText here.stdlib), ("_home", match venv with | some (h, _) => mkText h | none => .none), ("_framework", .str ""), ("abiflags", .str ""), ("float_repr_style", .str "short"),
+    ("copyright", mkText copyrightText),
     ("_git", .tuple #[.str "LeanPython", .str "", .str ""]),
     -- no `.pyc` files while one works on the library
-    ("dont_write_bytecode", .bool (cf.dontWrite || dirs != [""])), ("pycache_prefix", match cf.pycachePrefix with | some p => .str p | none => .none),
+    ("dont_write_bytecode", .bool (cf.dontWrite || dirs != [""])), ("pycache_prefix", match cf.pycachePrefix with | some p => mkText p | none => .none),
     ("warnoptions", ← lst cf.warnopts), ("_xoptions", ← mkDict (xOptions cf.xopts)),
-    ("stdlib_module_names", .fset (← mkU (← stdlibNames.foldlM (fun s n => setAdd s (.str n)) PSet.empty))),
+    ("stdlib_module_names", .fset (← mkU (← stdlibNames.foldlM (fun s n => setAdd s (mkText n)) PSet.empty))),
     -- `native?` adds those that need a library of the system
-    ("builtin_module_names", .tuple ((((← natives.get).toArray.map (·.1)).filter (!needLib.contains ·) ++ #["builtins", "sys"]).qsort (· < ·) |>.map .str)),
+    ("builtin_module_names", .tuple ((((← natives.get).toArray.map (·.1)).filter (!needLib.contains ·) ++ #["builtins", "sys"]).qsort (· < ·) |>.map mkText)),
     -- 1.7976931348623157e308, 2.2250738585072014e-308 and 2.220446049250313e-16: Lean makes a number from such a text at each start, in 700,000 instructions
     ("float_info", ← structSeq floatInfoT 11 #[.float (Float.ofBits 0x7FEFFFFFFFFFFFFF), .int 1024, .int 308, .float (Float.ofBits 0x0010000000000000), .int (-1021), .int (-307), .int 15, .int 53, .float (Float.ofBits 0x3CB0000000000000), .int 2, .int 1]),
     ("int_info", ← structSeq intInfoT 4 #[.int 30, .int 4, .int 4300, .int 640]),
     ("hash_info", ← structSeq hashInfoT 9 #[.int 64, .int 2305843009213693951, .int 314159, .int 0, .int 1000003, .str "siphash13", .int 64, .int 128, .int 0]),
-    ("thread_info", ← structSeq threadInfoT 3 #[.str "pthread", .str (Ffi.plat "semaphore" "mutex+cond"), match threadsPrim () with | "" => .none | s => .str s]),
+    ("thread_info", ← structSeq threadInfoT 3 #[.str "pthread", mkText (Ffi.plat "semaphore" "mutex+cond"), match threadsPrim () with | "" => .none | s => mkText s]),
     excepthook, ("__excepthook__", excepthook.2), display, ("__displayhook__", display.2), unr, ("__unraisablehook__", unr.2), brk, ("__breakpointhook__", brk.2),
     ("monitoring", ← mkMonitoring),
     ← f "exit" "status=, /" fun a => do throw (← mkExc (excT "SystemExit") (match a[0]! with | .unbound => #[] | v => match v.prim with | .tuple t => t | _ => #[v])),
@@ -581,9 +581,9 @@ def initSys (path : Array String) : M Unit := do
       recLimit.set n.toNat
       return .none,
     ← f "intern" "string, /" fun a => do
-      if !(a[0]!.prim matches .str _) then typeError s!"intern() argument must be str, not {← typeName a[0]!}"
-      let .str s := a[0]! | typeError s!"can't intern {← typeName a[0]!}"
-      return .str (interned s),
+      if !(a[0]!.prim matches .str _ | .wide _) then typeError s!"intern() argument must be str, not {← typeName a[0]!}"
+      let some s := a[0]!.text? | typeError s!"can't intern {← typeName a[0]!}"
+      return mkText (interned s),
     ← f "getsizeof" "object, default=" fun a => do
       try sizeOf a[0]! catch e => if !(a[1]! matches .unbound) && (← isExc e "TypeError") then return a[1]! else throw e,
     ← f "getrefcount" "object, /" fun a => do
@@ -601,9 +601,9 @@ def initSys (path : Array String) : M Unit := do
         return .int ((valueRefs a 0).toNat + (n - 2 - own) + (← (← cRefs.get) a[0]!))
       | none =>
         let k := valueRefs a 0
-        let single := match a[0]! with | .str s => oneText s | .bytes b => b.size ≤ 1 | .tuple t => t.isEmpty | _ => false
+        let single := match a[0]! with | .str s | .wide s => oneText s | .bytes b => b.size ≤ 1 | .tuple t => t.isEmpty | _ => false
         if single then return .int 0xFFFFFFFF
-        if a[0]! matches .bytes _ | .tuple _ | .str _ then
+        if a[0]! matches .bytes _ | .tuple _ | .str _ | .wide _ then
           -- one object of Python may be several values here, which share its contents
           let n := contentRefs a 0
           if n != 0 && k != 0 && k < 0x7FFFFFFF then return .int (k.toNat + n.toNat - 1 + (← (← cRefs.get) a[0]!))
@@ -649,7 +649,7 @@ def initSys (path : Array String) : M Unit := do
       for (i, _, e) in ← (← framesHook.get) do d ← dictSet d (.int i) e
       return ← mkDict d,
     ← f "getdefaultencoding" "" fun _ => return .str "utf-8",
-    ← f "getfilesystemencoding" "" fun _ => return .str (← fsEnc),
+    ← f "getfilesystemencoding" "" fun _ => return mkText (← fsEnc),
     ← f "getfilesystemencodeerrors" "" fun _ => return .str "surrogateescape",
     ← f "get_int_max_str_digits" "" fun _ => return .int (← maxDigits.get),
     ← f "set_int_max_str_digits" "maxdigits" fun a => do
@@ -675,7 +675,7 @@ def initSys (path : Array String) : M Unit := do
     ("audit", ← fnV "audit" (owner := .str "sys") fun a kw => do
       if !kw.isEmpty then typeError "sys.audit() takes no keyword arguments"
       if a.isEmpty then typeError "audit expected at least 1 argument, got 0"
-      let .str e := a[0]!.prim | typeError s!"expected str for argument 'event', not {← typeName a[0]!}"
+      let some e := a[0]!.prim.text? | typeError s!"expected str for argument 'event', not {← typeName a[0]!}"
       audit e (a.extract 1 a.size)
       return .none),
     ← f "get_asyncgen_hooks" "" fun _ => do let (x, y) ← agenHooks.get; structSeq agenHooksT 2 #[x, y],

@@ -56,7 +56,7 @@ tree has nothing to do with the limit of Python functions. -/
 partial def deepEl (v memo : Value) (m : U) : M Value := do
   askRoom
   let deep (x : Value) : M Value := do
-    if x matches .none | .str _ then return x
+    if x matches .none | .str _ | .wide _ then return x
     if isCls (typeOf x) elemT then return ← match ← dictGet? (← rdDict m) (.int (← idOf x)) with | some y => pure y | none => deepEl x memo m
     callMeth (← (← importHook.get) "copy") "deepcopy" #[x, memo]
   let e ← (← el v).get
@@ -116,7 +116,7 @@ def isPath (v : Value) : Bool :=
       else if check && (c == '/' || c == '*' || c == '[' || c == '@' || c == '.') then return true
     return false
   match v.prim with
-  | .str s => go s.toList
+  | .str s | .wide s => go s.toList
   | .bytes b => go (b.toList.map fun x => Char.ofNat x.toNat)
   | _ => true
 
@@ -200,8 +200,8 @@ def flushData (t : Cell Tb) : M Unit := do
   let b ← t.get
   if b.data.isEmpty then return
   let text ← if b.data.size == 1 then pure b.data[0]! else
-    if b.data.all (· matches .str _) then
-      pure (.str (b.data.foldl (fun s v => match v with | .str x => s ++ x | _ => s) ""))
+    if b.data.all (· matches .str _ | .wide _) then
+      pure (mkText (b.data.foldl (fun s v => match v with | .str x | .wide x => s ++ x | _ => s) ""))
     else callMeth (.str "") "join" #[← mkList b.data]
   let (e, after) := match b.forTail with | some e => (e, true) | none => (b.last, false)
   if isCls (typeOf e) elemT then
@@ -317,7 +317,7 @@ def setPi (c : Expat.C) (target : Value) (h : Option Value) : M Unit := do
     | none => if let some h := h then discard <| call h a)
 
 def raiseParse {α : Type} (code line col : Int) (msg : String) : M α := do
-  let e ← call parseErrorT #[.str s!"{msg}: line {line}, column {col}"]
+  let e ← call parseErrorT #[mkText s!"{msg}: line {line}, column {col}"]
   setattr e "code" (.int code)
   setattr e "position" (.tuple #[.int line, .int col])
   throw e
@@ -331,9 +331,9 @@ def newParser (target : Value) (encoding : Option String) : M Pars := do
   let self ← mkCell Value.none
   let names : Cell (Std.HashMap String Value) ← mkCell {}
   let universal (v : Value) : M Value := do
-    let .str s := v | return v
+    let some s := v.text? | return v
     if let some x := (← names.get)[s]? then return x
-    let x := if s.contains '}' then .str ("{" ++ s) else v
+    let x := if s.contains '}' then mkText ("{" ++ s) else v
     names.modify (·.insert s x)
     return x
   let hStart ← tryAttr target "start"
@@ -365,10 +365,10 @@ def newParser (target : Value) (encoding : Option String) : M Pars := do
   setH c Expat.hText (← handler "data" fun a => data a[0]!)
   -- what the parser does not know itself: only the entities matter
   setH c 12 (← handler "default" fun a => do
-    let .str s := a[0]! | return
+    let some s := a[0]!.text? | return
     if s.utf8ByteSize < 2 || !s.startsWith "&" then return
     let .dict ents := entity | return
-    match ← dictGet? (← rdDict ents) (.str ((s.drop 1).dropEnd 1).toString) with
+    match ← dictGet? (← rdDict ents) (mkText ((s.drop 1).dropEnd 1).toString) with
     | some v => data v
     | none =>
       let p ← Expat.sync c
@@ -509,7 +509,7 @@ initialize do
     let e ← (← el v).get
     let s ← withReprGuard v "" (reprV e.tag)
     if s.isEmpty then raise "RuntimeError" s!"reentrant call inside {← qualName (typeOf v)}.__repr__"
-    return .str s!"<Element {s} at {← addrText v}>"
+    return mkText s!"<Element {s} at {← addrText v}>"
   regS t "__copy__" "" fun v _ => do
     let e ← (← el v).get
     let n ← mkEl e.tag e.attrib
@@ -530,7 +530,7 @@ initialize do
     let d ← rdDict d
     for k in d.keys do
       match k with
-      | .str s => if !["tag", "attrib", "text", "tail", "_children"].contains s then typeError s!"'{s}' is an invalid keyword argument for this function"
+      | .str s | .wide s => if !["tag", "attrib", "text", "tail", "_children"].contains s then typeError s!"'{s}' is an invalid keyword argument for this function"
       | _ => typeError "keywords must be strings"
     let r ← el v
     let some tag := d.getStr? "tag" | typeError "tag may not be NULL"
@@ -621,7 +621,7 @@ initialize do
     let enc ← match dUnb b[1]! .none with
       | .none => pure none
       | v => match v.prim with
-        | .str s =>
+        | .str s | .wide s =>
           if s.contains '\x00' then valueError "embedded null character"
           pure (some s)
         | _ => typeError s!"XMLParser() argument 'encoding' must be str or None, not {← typeName v}"
@@ -634,9 +634,9 @@ initialize do
   regS t "feed" "data, /" fun v a => do
     let p ← pars v
     let b ← match a[0]!.prim with
-      | .str s =>
+      | .str s | .wide s =>
         if !(← p.c.get).started then p.c.modify ({ · with encName := some "utf-8" })
-        match ← callMeth a[0]! "encode" #[.str "utf-8"] with | .bytes b => pure b | _ => pure s.toUTF8
+        match ← callMeth a[0]! "encode" #[.str "utf-8"] with | .bytes b => pure b | _ => encUtf8 s "strict"
       | _ => do pure (← (← needBuf a[0]!).bytes)
     if b.size > 0x7FFFFFFF then raise "OverflowError" "size does not fit in an int"
     parse v p b false
@@ -658,7 +658,7 @@ initialize do
     repeat
       let b ← match ← call rd #[.int 65536] with
         | .bytes b => pure b
-        | .str s => match ← callMeth (.str s) "encode" #[.str "utf-8", .str "surrogatepass"] with | .bytes b => pure b | _ => pure s.toUTF8
+        | .str s | .wide s => match ← callMeth (mkText s) "encode" #[.str "utf-8", .str "surrogatepass"] with | .bytes b => pure b | _ => encUtf8 s "surrogatepass"
         | _ => pure .empty
       if b.isEmpty then break
       parse v p b false
@@ -676,7 +676,7 @@ initialize do
     let it ← try getIter report catch e => if ← isExc e "TypeError" then typeError "events must be a sequence" else throw e
     for x in ← toArr it do
       let name ← match x.prim with
-        | .str s => pure s
+        | .str s | .wide s => pure s
         | .bytes b => pure (String.ofList (b.toList.map fun c => Char.ofNat c.toNat))
         | _ => valueError "invalid events sequence"
       match name with

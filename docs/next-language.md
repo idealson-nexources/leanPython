@@ -248,16 +248,7 @@ Correct one only if a program needs it.
 
 ### 4.1 Private characters in place of surrogates
 
-```python
-print(chr(0xF1800) == "\ud800", sorted(["\ud800", "\uffff", "\U00010000"])[0] == "\ud800")
-```
-
-```text
-CPython: False True
-here:    True False
-```
-
-Lean's characters exclude surrogates: they stand at U+F1800 to U+F1FFF (`surrBase`, `Ops.lean`). The order at least can be corrected: `<` and `sort` compare the private characters, while `hashWide` in `Value.lean` already puts the true ones back. `"é\ud800\U0001f600".encode("punycode")` ends with an `IndexError` for that reason: `encodings/punycode.py` compares characters.
+Done: [texts.md](texts.md). A text that uses all 29 blocks of private characters that a method of `str` could borrow raises `NotImplementedError`, if it also has a character of U+10F000 to U+10F800.
 
 ### 4.2 Collector, sizes, loader
 

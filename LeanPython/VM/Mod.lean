@@ -105,7 +105,7 @@ def bindSigS (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array
 def fnS (module name sig : String) (f : Array Value → M Value) : BaseIO (String × Value) := do
   let g := Thunk.mk fun _ => parseSig sig
   let q := if module == "builtins" then name else module ++ "." ++ name
-  return (name, .bi name 0 (← mkU ({ fn := fun a kw => do f (← bindSig name q g.get a kw), owner := .str module } : NFn)))
+  return (name, .bi name 0 (← mkU ({ fn := fun a kw => do f (← bindSig name q g.get a kw), owner := .str module } : NFn)))  -- one form: names of our modules
 
 /-- Method; the arguments follow `self`. -/
 def regS (c : Value) (name sig : String) (f : Value → Array Value → M Value) (called : String := "") : BaseIO Unit := do
@@ -224,7 +224,7 @@ structure Cap where
   deriving Inhabited
 initialize capsuleT : Value ← mkCls "builtins" "PyCapsule" (final := true)
 def capsule (name : String) (bytes : ByteArray := .empty) : BaseIO Value := mkInst0 capsuleT ({ name, bytes } : Cap)
-def capsuleRepr (v : Value) : M Value := do return .str s!"<capsule object \"{(← (← payload Cap v).get).name}\" at {← addrText v}>"
+def capsuleRepr (v : Value) : M Value := do return mkText s!"<capsule object \"{(← (← payload Cap v).get).name}\" at {← addrText v}>"
 initialize regNoNew [capsuleT]
 initialize regS capsuleT "__repr__" "" fun v _ => capsuleRepr v
 /-- Capsules that modules hold for C code, by module; `Capi.offer` puts those that C can use in their place when the C API starts. -/
@@ -238,7 +238,7 @@ def defMod (name : String) (init : M (List (String × Value))) : BaseIO Unit := 
     for (_, v) in items do
       if let .bi _ 0 u := v then
         let r := u.ref NFn
-        if (← r.get).owner matches .none | .unbound then r.modify ({ · with owner := .str name })
+        if (← r.get).owner matches .none | .unbound then r.modify ({ · with owner := .str name })  -- one form: names of our modules
     let items := if items.any (·.1 == "__doc__") then items else ("__doc__", docOf name) :: items
     return Dict.ofStrs (items ++ (← capsules.get).filterMap fun (m, n, v) => if m == name then some (n, v) else none))
 
@@ -256,7 +256,7 @@ def mkStructSeq (module name : String) (fields : List String) (visible : Nat) (u
   regV t "n_sequence_fields" (.int visible)
   regV t "n_unnamed_fields" (.int unnamed)
   let named := fields.filter (!·.startsWith "$")
-  regV t "__match_args__" (.tuple (((fields.take visible).filter (!·.startsWith "$")).toArray.map .str))
+  regV t "__match_args__" (.tuple (((fields.take visible).filter (!·.startsWith "$")).toArray.map .str))  -- one form: names of our fields
   let get (v : Value) (i : Nat) : M Value := do
     match v with
     | .obj _ d (.tuple a) => if i < visible then return a[i]?.getD .none else return (← rdDict d).slots[i - visible]?.getD .none
@@ -291,7 +291,7 @@ def mkStructSeq (module name : String) (fields : List String) (visible : Nat) (u
     for (f, i) in (fields.take visible).zipIdx do
       -- CPython takes the names one after the other, those without a name left aside: `st_atime` for the seventh item of `os.stat_result`
       out := out.push s!"{if f.startsWith "$" then (named[i]?.getD "?") else f}={← reprV (← get a[0]! i)}"
-    return .str s!"{if module == "builtins" then "" else module ++ "."}{name}({", ".intercalate out.toList})"
+    return mkText s!"{if module == "builtins" then "" else module ++ "."}{name}({", ".intercalate out.toList})"
   reg t "__reduce__" fun a _ => do
     let mut d := Dict.empty
     for (f, i) in fields.zipIdx do if i ≥ visible then d := d.setStr f (← get a[0]! i)

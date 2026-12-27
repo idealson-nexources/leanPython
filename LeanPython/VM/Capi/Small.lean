@@ -51,7 +51,7 @@ initialize inRepr : Cell (Array (Nat × USize)) ← mkCell #[]
   let s ← if o == 0 then pure "<nil>" else do
     let v ← fromC o
     if flags &&& 1 != 0 then
-      let .str s := (← strObj v).prim | badCall
+      let some s := ((← strObj v).prim).text? | badCall
       pure s
     else reprV v
   let b ← encodeS s "utf-8" "backslashreplace"
@@ -77,9 +77,9 @@ def sliceBound (v at_ : USize) : BaseIO USize := api 0 do
   poke (p + Off.long.lv_tag) (if n == 0 then 1 else n * 8)
   return p
 @[export PyLean_PyUnicode_ToFoldedFull] def uFoldedFull (c : UInt32) (res : USize) : BaseIO USize := do
-  match ← (callMeth (.str (String.singleton (chr1 c))) "casefold" #[]).toBaseIO with
-  | .ok (.str s) => full s res
-  | _ => full (String.singleton (chr1 c)) res
+  match ← (callMeth (mkText (strN c.toNat)) "casefold" #[]).toBaseIO with
+  | .ok (.str s) | .ok (.wide s) => putPoints s res
+  | _ => putPoints (strN c.toNat) res
 
 -- ============================================================
 -- Codecs
@@ -87,14 +87,14 @@ def sliceBound (v at_ : USize) : BaseIO USize := api 0 do
 
 @[export PyCodec_Register] def codecRegister (f : USize) : BaseIO USize := int0 do discard <| codecCall "register" #[← fromC f]
 @[export PyCodec_Unregister] def codecUnregister (f : USize) : BaseIO USize := int0 do discard <| codecCall "unregister" #[← fromC f]
-def codecInfo (enc : USize) : M Value := do codecCall "lookup" #[.str (← encodingOf enc)]
+def codecInfo (enc : USize) : M Value := do codecCall "lookup" #[mkText (← encodingOf enc)]
 @[export PyLean_PyCodec_Lookup] def codecLookup (enc : USize) : BaseIO USize := obj do codecInfo enc
 @[export PyCodec_KnownEncoding] def codecKnown (enc : USize) : BaseIO USize := test do discard <| codecInfo enc; return true
 @[export PyCodec_Encoder] def codecEncoder (enc : USize) : BaseIO USize := obj do getitem (← codecInfo enc) (.int 0)
 @[export PyCodec_Decoder] def codecDecoder (enc : USize) : BaseIO USize := obj do getitem (← codecInfo enc) (.int 1)
-def errorsArg (e : USize) : BaseIO (Array Value) := if e == 0 then pure #[] else return #[.str (← cstr e)]
+def errorsArg (e : USize) : BaseIO (Array Value) := if e == 0 then pure #[] else return #[mkText (← cstr e)]
 def codecRun (f : String) (o enc errors : USize) : BaseIO USize := obj do
-  codecCall f (#[← fromC o, .str (← encodingOf enc)] ++ (← errorsArg errors))
+  codecCall f (#[← fromC o, mkText (← encodingOf enc)] ++ (← errorsArg errors))
 @[export PyCodec_Encode] def codecEncode (o enc errors : USize) : BaseIO USize := codecRun "encode" o enc errors
 @[export PyCodec_Decode] def codecDecode (o enc errors : USize) : BaseIO USize := codecRun "decode" o enc errors
 def codecMake (f : Nm) (enc : USize) (rest : M (Array Value)) : BaseIO USize := obj do
@@ -105,9 +105,9 @@ def codecMake (f : Nm) (enc : USize) (rest : M (Array Value)) : BaseIO USize := 
   return #[← fromC stream] ++ (← errorsArg e)
 @[export PyCodec_StreamWriter] def codecWriter (enc stream e : USize) : BaseIO USize := codecMake "streamwriter" enc do
   return #[← fromC stream] ++ (← errorsArg e)
-@[export PyCodec_RegisterError] def codecRegisterError (n f : USize) : BaseIO USize := int0 do discard <| codecCall "register_error" #[.str (← cstr n), ← fromC f]
-@[export PyCodec_LookupError] def codecLookupError (n : USize) : BaseIO USize := obj do codecCall "lookup_error" #[.str (← errorsOf n)]
-def handler (n : String) (e : USize) : BaseIO USize := obj do call (← codecCall "lookup_error" #[.str n]) #[← fromC e]
+@[export PyCodec_RegisterError] def codecRegisterError (n f : USize) : BaseIO USize := int0 do discard <| codecCall "register_error" #[mkText (← cstr n), ← fromC f]
+@[export PyCodec_LookupError] def codecLookupError (n : USize) : BaseIO USize := obj do codecCall "lookup_error" #[mkText (← errorsOf n)]
+def handler (n : String) (e : USize) : BaseIO USize := obj do call (← codecCall "lookup_error" #[mkText n]) #[← fromC e]
 @[export PyCodec_StrictErrors] def codecStrict (e : USize) : BaseIO USize := handler "strict" e
 @[export PyCodec_IgnoreErrors] def codecIgnore (e : USize) : BaseIO USize := handler "ignore" e
 @[export PyCodec_ReplaceErrors] def codecReplace (e : USize) : BaseIO USize := handler "replace" e

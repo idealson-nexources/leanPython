@@ -101,7 +101,7 @@ def cbytes (b : ByteArray) : BaseIO (ByteArray × USize) := do
   if (← copies.get).size > (← copies.get).limit then sweepCopies
   return (e, p)
 
-def wide (s : String) : ByteArray := s.foldl (fun b c => b ++ leBytes (ordC c) 4) ByteArray.empty
+def wide (s : String) : ByteArray := (points s).foldl (fun b (c : Nat) => b ++ leBytes c 4) ByteArray.empty
 /-- `n` wide characters at `p`; as many as there are before the null one if `n` is negative. -/
 def wideAt (p : USize) (n : Int) (step : Int := 1) : M String := do
   let mut out := ""
@@ -111,7 +111,7 @@ def wideAt (p : USize) (n : Int) (step : Int := 1) : M String := do
     let x ← peek32 q
     if n < 0 && x == 0 then break
     if x > 0x10FFFF then valueError s!"character U+{hexOf x.toNat} is not in range [U+0000; U+10ffff]"
-    out := out.push (chrN x.toNat)
+    out := pushN out x.toNat
     q := q + usz (4 * step)
     i := i + 1
   return out
@@ -413,10 +413,10 @@ unlike there it is never followed when nothing of the kind stands there. -/
     for i in [0:262] do
       if (← idOf (.int ((i : Int) - 5))) == p.toNat then return some (.int ((i : Int) - 5))
       if i < 256 then
-        for v in [Value.str (String.singleton (Char.ofNat i)), .bytes ⟨#[i.toUInt8]⟩] do if (← idOf v) == p.toNat then return some v
+        for v in [mkText (String.singleton (Char.ofNat i)), .bytes ⟨#[i.toUInt8]⟩] do if (← idOf v) == p.toNat then return some v
     for v in [Value.str "", .bytes .empty] do if (← idOf v) == p.toNat then return some v
   match ← textAtPrim p with
-  | some (.inl s) => return some (.str s)
+  | some (.inl s) => return some (mkText s)
   | some (.inr b) => return some (.bytes b)
   | none => return none
 
@@ -457,16 +457,16 @@ def getV (a : Acc) (p : USize) (size : Nat := 0) (own : Bool := false) : M Value
   | 'd' => if a.sw then return .float (ofRawBits (← readN p 8 true).toUInt64) else return .float (← peekD p)
   | 'f' => if a.sw then return .float (ofRawBits32 (← readN p 4 true).toUInt32).toFloat else return .float (← peekF p)
   | 'g' => return .float (← peekG p)
-  | 'u' => return .str (← wideAt p 1)
+  | 'u' => return mkText (← wideAt p 1)
   | 'P' => let q ← peek p; return if q == 0 then .none else .int q.toNat
   | 'z' => let q ← peek p; if q == 0 then return .none else return .bytes (← cstrAt q)
-  | 'Z' => let q ← peek p; if q == 0 then return .none else return .str (← wideAt q (-1))
+  | 'Z' => let q ← peek p; if q == 0 then return .none else return mkText (← wideAt q (-1))
   | 'O' => objAt (← peek p) own
   | 's' => return .bytes (upToNul (← memRead p size))
   | 'U' =>
     let mut n : Int := 0
     while n < size / 4 && (← peek32 (p + usz (4 * n))) != 0 do n := n + 1
-    return .str (← wideAt p n)
+    return mkText (← wideAt p n)
   | c => raise "SystemError" s!"unknown type code '{c}'"
 
 /-- Store `v`; the result has to be kept as long as the memory is in use. -/
@@ -507,9 +507,9 @@ def setV (a : Acc) (p : USize) (v : Value) (size : Nat := 0) : M Value := do
     return .none
   | 'g' => pokeG p (← toFloat v); return .none
   | 'u' =>
-    let .str s := v.prim | typeError s!"unicode string expected instead of {← typeName v} instance"
-    match s.toList with
-    | [ch] => poke32 p (ordC ch).toUInt32; return .none
+    let some s := v.prim.text? | typeError s!"unicode string expected instead of {← typeName v} instance"
+    match (points s).toList with
+    | [ch] => poke32 p ch.toUInt32; return .none
     | _ => typeError "one character unicode string expected"
   | 'P' =>
     match v.prim with
@@ -533,7 +533,7 @@ def setV (a : Acc) (p : USize) (v : Value) (size : Nat := 0) : M Value := do
     | .none => poke64 p 0; return v
     | .int n => poke64 p (usz n); return .none
     | .bool b => poke64 p (if b then 1 else 0); return .none
-    | .str s => do
+    | .str s | .wide s => do
       let b ← fresh (wide s ++ leBytes 0 4)
       poke64 p (← dataPtr b)
       capsule "_ctypes/cfield.c pymem" b
@@ -546,10 +546,10 @@ def setV (a : Acc) (p : USize) (v : Value) (size : Nat := 0) : M Value := do
     memWrite p (if b.size < size then b.push 0 else b)
     return .none
   | 'U' =>
-    let .str s := v.prim | typeError s!"unicode string expected instead of {← typeName v} instance"
+    let some s := v.prim.text? | typeError s!"unicode string expected instead of {← typeName v} instance"
     let room := size / 4
-    if s.length > room then valueError s!"string too long ({s.length}, maximum length {room})"
-    memWrite p (if s.length < room then wide s ++ leBytes 0 4 else wide s)
+    if lenP s > room then valueError s!"string too long ({lenP s}, maximum length {room})"
+    memWrite p (if lenP s < room then wide s ++ leBytes 0 4 else wide s)
     return v
   | c => raise "SystemError" s!"unknown type code '{c}'"
 
@@ -578,7 +578,7 @@ def keepRef (v : Value) (index : Int) (keep : Value) : M Unit := do
   if keep matches .none then return
   let c ← container v
   match (← c.get).objects with
-  | .dict r => dictSetR r (.str (← uniqueKey v index)) keep
+  | .dict r => dictSetR r (mkText (← uniqueKey v index)) keep
   | _ => c.modify ({ · with objects := keep })
 
 -- ============================================================
@@ -621,7 +621,7 @@ def getItem (t : Value) (get : Option Acc) (src : Value) (index : Int) (size : N
 /-- "Type: message", in front of which `pre` goes. -/
 def extendError {α : Type} (cls : Value) (pre : String) (e : Value) : M α := do
   let s ← try strV e catch _ => pure "???"
-  throw (← call cls #[.str s!"{pre}{← typeName e}: {s}"])
+  throw (← call cls #[mkText s!"{pre}{← typeName e}: {s}"])
 
 partial def store (t : Value) (set : Option Acc) (v : Value) (size : Nat) (p : USize) : M Value := do
   if let some a := set then return ← setV a p v size
@@ -687,7 +687,7 @@ def paramOf (v : Value) (s : Stg) : M CArg := do
     poke64 q p
     return { tag := 'V', ffi := s.ffi, val := b, obj := v }
   | .simple =>
-    let .str t := s.proto | typeError "no type code"
+    let some t := s.proto.text? | typeError "no type code"
     let ch := t.toList.headD '\x00'
     memWrite q (← memRead p (min 16 d.size))
     return { tag := ch, ffi := ← ffiType (ffiName ch), val := b, obj := v }
@@ -711,7 +711,7 @@ partial def convParam (v : Value) (index : Nat) : M CArg := do
     let (o, p) ← cbytes x
     poke64 q p
     return { tag := 'z', ffi := ← ptrType, val := b, obj := .bytes o }
-  | .str s =>
+  | .str s | .wide s =>
     let w ← fresh (wide s ++ leBytes 0 4)
     poke64 q (← dataPtr w)
     return { tag := 'Z', ffi := ← ptrType, val := b, copy := w }
@@ -805,7 +805,7 @@ def ffiOf (t : Value) : M USize := do
   match ← stg? t with | some s => return (← s.get).ffi | none => ffiType "sint32"
 
 def callProc (target : USize) (args : Array Value) (flags : Nat) (convs : Option (Array Value)) (restype checker : Value) : M Value := do
-  if args.size > 1024 then throw (← call argErr #[.str s!"too many arguments ({args.size}), maximum is 1024"])
+  if args.size > 1024 then throw (← call argErr #[mkText s!"too many arguments ({args.size}), maximum is 1024"])
   let convs := convs.getD #[]
   let mut as := #[]
   for h : i in [0:args.size] do
@@ -950,7 +950,7 @@ def ownFfi (size align : Nat) (elems : USize) : BaseIO (ByteArray × USize) := d
 def shapeText (s : Array Nat) : String := if s.isEmpty then "" else "(" ++ ",".intercalate (s.toList.map toString) ++ ")"
 
 def isArrayType (t : Value) : BaseIO Bool := ofMeta t arrayMeta
-def codeOfProto (s : Stg) : Option Char := match s.proto with | .str p => p.toList.head? | _ => none
+def codeOfProto (s : Stg) : Option Char := match s.proto with | .str p | .wide p => p.toList.head? | _ => none
 
 /-- Descriptor of the next field; `st` is the open bit field (size, position), then size, offset and alignment so far. -/
 def newField (desc : Value) (index bits : Nat) (st : Nat × Nat) (size offset : Nat) (pack : Nat) (big : Bool) : M (CField × (Nat × Nat) × Nat × Nat × Nat) := do
@@ -1003,7 +1003,7 @@ partial def makeFields (t : Value) (d : CField) (index offset : Nat) : M Unit :=
   for pair in fields do
     let p ← match pair.prim with | .tuple p => pure p | _ => typeError s!"argument must be a sequence, not {← typeName pair}"
     if p.size < 2 || p.size > 3 then typeError s!"function takes at least 2 arguments ({p.size} given)"
-    let .str name := p[0]!.prim | typeError s!"attribute name must be string, not '{← typeName p[0]!}'"
+    let some name := p[0]!.prim.text? | typeError s!"attribute name must be string, not '{← typeName p[0]!}'"
     let some fc := fieldOf? (← getattr d.proto name) | typeError "unexpected type"
     let f ← fc.get
     if f.anonymous then makeFields t f (index + f.index) (offset + f.offset)
@@ -1017,7 +1017,7 @@ def makeAnonymous (t : Value) : M Unit := do
   let some names ← tryAttr t "_anonymous_" | return
   if (← special names "__iter__").isNone && (← special names "__getitem__").isNone then typeError "_anonymous_ must be a sequence"
   for n in ← toArr names do
-    let .str name := n.prim | typeError s!"attribute name must be string, not '{← typeName n}'"
+    let some name := n.prim.text? | typeError s!"attribute name must be string, not '{← typeName n}'"
     let some fc := fieldOf? (← getattr t name) | raise "AttributeError" s!"'{name}' is specified in _anonymous_ but not in _fields_"
     fc.modify ({ · with anonymous := true })
     let f ← fc.get
@@ -1060,7 +1060,7 @@ def updateStg (t fields : Value) (isStruct : Bool) : M Unit := do
     let pair ← try getitem fields (.int i) catch _ => bad
     let .tuple p := pair.prim | bad
     if p.size < 2 || p.size > 3 then bad
-    let .str name := p[0]!.prim | bad
+    let some name := p[0]!.prim.text? | bad
     let desc := p[1]!
     let bits : Int ← if p.size == 3 then (try cInt p[2]! catch _ => bad) else pure 0
     if ← isArrayType desc then arrays := true
@@ -1186,10 +1186,10 @@ def arrayNew (a : Array Value) (kw : Kw) : M Value := do
   if i.get == some { code := 'u' } then
     regGet t "value" (fun v => do let d ← (← cdata v).get; getV { code := 'U' } (← d.loc.at) d.size) (some fun v x => do
       noDel x
-      let .str s := x.prim | typeError s!"unicode string expected instead of {← typeName x} instance"
+      let some s := x.prim.text? | typeError s!"unicode string expected instead of {← typeName x} instance"
       let d ← (← cdata v).get
-      if s.length > d.size / 4 then valueError "string too long"
-      memWrite (← d.loc.at) (if s.length < d.size / 4 then wide s ++ leBytes 0 4 else wide s))
+      if lenP s > d.size / 4 then valueError "string too long"
+      memWrite (← d.loc.at) (if lenP s < d.size / 4 then wide s ++ leBytes 0 4 else wide s))
   return t
 
 def simpleChars : String := "cbBhHiIlLdfuzZqQPXOv?g"
@@ -1198,7 +1198,7 @@ def formatOf (ch : Char) (big : Bool) : String :=
 def simpleNew (a : Array Value) (kw : Kw) : M Value := do
   let t ← typeNew a kw
   let some p ← tryAttr t "_type_" | raise "AttributeError" "class must define a '_type_' attribute"
-  let .str proto := p.prim | typeError "class must define a '_type_' string attribute"
+  let some proto := p.prim.text? | typeError "class must define a '_type_' string attribute"
   let [ch] := proto.toList | valueError "class must define a '_type_' attribute which must be a string of length 1"
   if !simpleChars.contains ch then
     raise "AttributeError" s!"class must define a '_type_' attribute which must be\na single character string containing one of '{simpleChars}'."
@@ -1206,13 +1206,13 @@ def simpleNew (a : Array Value) (kw : Kw) : M Value := do
   let ffi ← ffiType (ffiName ch)
   let acc : Acc := { code := ch }
   let s : Stg := { kind := .simple, size := (← peek ffi).toNat, align := (← peek16 (ffi + 8)).toNat, ffi, get := some acc, set := some acc
-                   format := formatOf ch false, proto := .str proto
+                   format := formatOf ch false, proto := mkText proto
                    flags := if isCls (← tpBase t) simpleT && "zZPsXO".contains ch then isPointer else 0 }
   setStg t s
   if isCls (a[0]?.getD Value.none) simpleMeta && "dfhHiIlLqQ".contains ch then
-    let .str name := a[1]!.prim | return t
+    let some name := a[1]!.prim.text? | return t
     let .dict ns := a[3]!.prim | return t
-    let sw ← typeNew (#[a[0]!, .str (name ++ "_be"), a[2]!, .dict (← mkU { (← rdDict ns) with guard := none, fwd := none })] ++ a.extract 4 a.size) kw
+    let sw ← typeNew (#[a[0]!, mkText (name ++ "_be"), a[2]!, .dict (← mkU { (← rdDict ns) with guard := none, fwd := none })] ++ a.extract 4 a.size) kw
     setStg sw { s with get := some { acc with sw := true }, set := some { acc with sw := true }, format := formatOf ch true, flags := 0 }
     setattr t "__ctype_be__" sw
     setattr t "__ctype_le__" t
@@ -1222,7 +1222,7 @@ def simpleNew (a : Array Value) (kw : Kw) : M Value := do
 
 def convertersOf (v : Value) : M (Array Value) := do
   let ts ← try toArr v catch _ => typeError "_argtypes_ must be a sequence of types"
-  if ts.size > 1024 then throw (← call argErr #[.str s!"_argtypes_ has too many arguments ({ts.size}), maximum is 1024"])
+  if ts.size > 1024 then throw (← call argErr #[mkText s!"_argtypes_ has too many arguments ({ts.size}), maximum is 1024"])
   let mut out := #[]
   for h : i in [0:ts.size] do
     let some f ← tryAttr ts[i] "from_param" | typeError s!"item {i + 1} in _argtypes_ has no from_param method"
@@ -1261,7 +1261,7 @@ def arrayOf (t : Value) (n : Int) : M Value := do
     let mut m := {}
     for (k, w) in (← arrayCache.get).toArray do if (← refTo w).isSome then m := m.insert k w
     arrayCache.set m
-  let r ← call arrayMeta #[.str s!"{← clsName t}_Array_{n}", .tuple #[arrayT], .dict (← mkU (Dict.ofStrs [("_length_", .int n), ("_type_", t)]))]
+  let r ← call arrayMeta #[mkText s!"{← clsName t}_Array_{n}", .tuple #[arrayT], .dict (← mkU (Dict.ofStrs [("_length_", .int n), ("_type_", t)]))]
   arrayCache.modify (·.insert key (.none))
   let w ← mkWeak weakT r .none
   arrayCache.modify (·.insert key w)
@@ -1331,7 +1331,7 @@ def lookup (h : USize) (name : ByteArray) : M (USize × String) := do
   if e == 0 then return (0, "")
   return (0, fsDecode (← cstrAt (usz e)))
 def inDll (t : Value) (a : Array Value) : M Value := do
-  let .str name := a[1]!.prim | typeError s!"in_dll() argument 2 must be str, not {← typeName a[1]!}"
+  let some name := a[1]!.prim.text? | typeError s!"in_dll() argument 2 must be str, not {← typeName a[1]!}"
   if name.contains '\x00' then valueError "embedded null character"
   audit "ctypes.dlsym" #[a[0]!, a[1]!]
   let (p, msg) ← lookup (← handle a[0]!) name.toUTF8
@@ -1381,7 +1381,7 @@ partial def simpleFromParam (t v : Value) : M Value := do
   let ch ← match ← stg? k with | some s => (do return codeOfProto (← s.get)) | none => pure none
   match ch with
   | some 'z' => text 'z' (v.prim matches .bytes _) t v
-  | some 'Z' => text 'Z' (v.prim matches .str _) t v
+  | some 'Z' => text 'Z' (v.prim matches .str _ | .wide _) t v
   | some 'P' => voidP t v
   | _ => plain t v
 where
@@ -1400,7 +1400,7 @@ where
     | .none => if v matches .none then return v
     | .int _ | .bool _ => return ← valueArg 'P' v
     | .bytes _ => return ← valueArg 'z' v
-    | .str _ => return ← valueArg 'Z' v
+    | .str _ | .wide _ => return ← valueArg 'Z' v
     | _ => pure ()
     if ← isInstance v t then return v
     if (← isA v arrayT) || (← isA v pointerT) then return v
@@ -1458,7 +1458,7 @@ def forC (x : M Value) : BaseIO USize := withTurn fun _ => do
   let n := n.toInt32.toInt
   audit "ctypes.wstring_at" #[.int (toI p), .int n]
   if n < -1 then raise "SystemError" "Objects/unicodeobject.c: bad argument to internal function"
-  return .str (← wideAt p n)
+  return mkText (← wideAt p n)
 @[extern c inline "({ extern size_t lp_ct_cast(size_t,size_t,size_t); (size_t)lp_ct_cast; })"] private opaque castAddr (u : Unit) : BaseIO USize
 @[extern c inline "({ extern size_t lp_ct_string_at(size_t,uint32_t); (size_t)lp_ct_string_at; })"] private opaque stringAtAddr (u : Unit) : BaseIO USize
 @[extern c inline "({ extern size_t lp_ct_wstring_at(size_t,uint32_t); (size_t)lp_ct_wstring_at; })"] private opaque wstringAtAddr (u : Unit) : BaseIO USize
@@ -1476,7 +1476,7 @@ partial def initPos (v t : Value) (args : Array Value) (kw : Kw) (index : Nat) :
   for i in [index:min s.length args.size] do
     let pair ← getitem fields (.int (i - index : Nat))
     let name ← getitem pair (.int 0)
-    let .str n := name.prim | typeError s!"attribute name must be string, not '{← typeName name}'"
+    let some n := name.prim.text? | typeError s!"attribute name must be string, not '{← typeName name}'"
     if kw.any (·.1 == n) then typeError s!"duplicate values for field {← reprV name}"
     setattr v n args[i]!
   return s.length
@@ -1492,7 +1492,7 @@ def slice (elem : Value) (at' : Int → M USize) (item : Int → M Value) (start
     return .bytes b
   if g == some { code := 'u' } then
     if n == 0 then return .str ""
-    return .str (← wideAt (← at' start) n step)
+    return mkText (← wideAt (← at' start) n step)
   let mut out := Array.mkEmpty n
   for i in [0:n] do out := out.push (← item (start + i * step))
   return .list (← mkU out)
@@ -1594,7 +1594,7 @@ def checkFlags (t flags : Value) : M Unit := do
     let .tuple f := fs[i].prim | bad
     if f.size < 1 || f.size > 3 then bad
     let fl ← try cInt f[0]! catch _ => bad
-    if h : 1 < f.size then if !(f[1] matches .none) && !(f[1].prim matches .str _) then bad
+    if h : 1 < f.size then if !(f[1] matches .none) && !(f[1].prim matches .str _ | .wide _) then bad
     match (fl % 8).toNat with
     | 0 | 1 | 5 | 3 => pure ()
     | 2 =>
@@ -1611,11 +1611,11 @@ def fromDll (t : Value) (a : Array Value) : M Value := do
   if spec.size != 2 then typeError "illegal func_spec argument"
   let name ← match spec[0]!.prim with
     | .bytes b => pure b
-    | .str s => encodeS s "utf-8" "strict"
+    | .str s | .wide s => encodeS s "utf-8" "strict"
     | _ => typeError "function name must be string, bytes object or integer"
   discard <| noNul name "embedded null character"
   let dll := spec[1]!
-  audit "ctypes.dlsym" #[dll, .str (fsDecode name)]
+  audit "ctypes.dlsym" #[dll, mkText (fsDecode name)]
   let (p, msg) ← lookup (← handle dll) name
   if p == 0 then raise "AttributeError" (if msg.isEmpty then s!"function '{fsDecode name}' not found" else msg)
   checkFlags t flags
@@ -1671,7 +1671,7 @@ def buildArgs (argtypes flags : Value) (args : Array Value) (kw : Kw) : M (Array
         out := out.push x
         used := used + 1
         continue
-      if let .str n := name.prim then if let some (_, x) := kw.find? (·.1 == n) then
+      if let some n := name.prim.text? then if let some (_, x) := kw.find? (·.1 == n) then
         out := out.push x
         used := used + 1
         continue
@@ -1684,7 +1684,7 @@ def buildArgs (argtypes flags : Value) (args : Array Value) (kw : Kw) : M (Array
       let t := types[i]
       let some s ← stg? t | raise "RuntimeError" "NULL stgdict unexpected"
       let s ← s.get
-      if s.proto matches .str _ then typeError s!"{← clsName t} 'out' parameter must be passed as default value"
+      if s.proto matches .str _ | .wide _ then typeError s!"{← clsName t} 'out' parameter must be passed as default value"
       out := out.push (← call (if ← isArrayType t then t else s.proto) #[])
     | _ => valueError s!"paramflag {flag} not yet implemented"
   if args.size + kw.size != used then typeError s!"call takes exactly {used} arguments ({args.size + kw.size} given)"
@@ -1724,12 +1724,12 @@ initialize pointerCache : U ← mkU Dict.empty
 def pointerType (t : Value) : M Value := do
   if let some r := ← dictGet? (← rdDict pointerCache) t then return r
   match t with
-  | .str n =>
-    let r ← call pointerMeta #[.str s!"LP_{n}", .tuple #[pointerT], .dict (← mkU Dict.empty)]
+  | .str n | .wide n =>
+    let r ← call pointerMeta #[mkText s!"LP_{n}", .tuple #[pointerT], .dict (← mkU Dict.empty)]
     dictSetR pointerCache (.int (← pyId r)) r
     return r
   | .cls _ =>
-    let r ← call pointerMeta #[.str s!"LP_{← clsName t}", .tuple #[pointerT], .dict (← mkU (Dict.ofStrs [("_type_", t)]))]
+    let r ← call pointerMeta #[mkText s!"LP_{← clsName t}", .tuple #[pointerT], .dict (← mkU (Dict.ofStrs [("_type_", t)]))]
     dictSetR pointerCache t r
     return r
   | _ => typeError "must be a ctypes type"
@@ -1763,9 +1763,9 @@ def argRepr (v : Value) : M Value := do
     | 'z' | 'Z' | 'P' => do pure s!"0x{hex (← peek p).toNat}"
     | ch => do
       touch1 a.val
-      return .str s!"<cparam {if lit ch.toNat then s!"'{ch}'" else "0x" ++ hx ch.toNat} at {← addrText v}>"
+      return mkText s!"<cparam {if lit ch.toNat then s!"'{ch}'" else "0x" ++ hx ch.toNat} at {← addrText v}>"
   touch1 a.val
-  return .str s!"<cparam '{a.tag}' ({r})>"
+  return mkText s!"<cparam '{a.tag}' ({r})>"
 
 def functions : BaseIO (Array (String × Value)) := do
   let f (n sig : String) (g : Array Value → M Value) := fnS "_ctypes" n sig g
@@ -1788,7 +1788,7 @@ def functions : BaseIO (Array (String × Value)) := do
       let s ← match ← stg? a[0]! with | some s => pure (some s) | none => stgOf? a[0]!
       let some s := s | typeError "not a ctypes type or object"
       let s ← s.get
-      return .tuple #[.str s.format, .int s.shape.size, .tuple (s.shape.map fun (n : Nat) => Value.int n)],
+      return .tuple #[mkText s.format, .int s.shape.size, .tuple (s.shape.map fun (n : Nat) => Value.int n)],
     ← f "resize" "obj, size, /" fun a => do
       let some s ← stgOf? a[0]! | typeError "expected ctypes instance"
       let n ← ssize a[1]!
@@ -1808,7 +1808,7 @@ def functions : BaseIO (Array (String × Value)) := do
       let mode ← if a[1]! matches .unbound then pure 0 else cInt a[1]!
       let name ← if a[0]! matches .none then pure none else do
         let v ← fspathV a[0]!
-        let b ← match v.prim with | .str s => fsEncode s | .bytes b => pure b | _ => typeError "expected str, bytes or os.PathLike object"
+        let b ← match v.prim with | .str s | .wide s => fsEncode s | .bytes b => pure b | _ => typeError "expected str, bytes or os.PathLike object"
         discard <| noNul b "embedded null byte"
         pure (some b)
       audit "ctypes.dlopen" #[a[0]!]
@@ -1822,7 +1822,7 @@ def functions : BaseIO (Array (String × Value)) := do
       return .none,
     ← f "dlsym" "handle, name, /" fun a => do
       let h ← voidArg a[0]!
-      let .str n := a[1]!.prim | typeError s!"dlsym() argument 2 must be str, not {← typeName a[1]!}"
+      let some n := a[1]!.prim.text? | typeError s!"dlsym() argument 2 must be str, not {← typeName a[1]!}"
       audit "ctypes.dlsym/handle" a
       let (p, msg) ← lookup h (← encodeS n "utf-8" "strict")
       if p == 0 then raise "OSError" (if msg.isEmpty then s!"symbol '{n}' not found" else msg)
@@ -1886,7 +1886,7 @@ def initTypes : BaseIO Unit := do
   for (m, st) in #[(structMeta, true), (unionMeta, false)] do
     if let .cls r := m then modCls r ({ · with hasSetattr := true })
     reg m "__setattr__" fun a _ => do
-      let .str n := a[1]!.prim | typeError s!"attribute name must be string, not '{← typeName a[1]!}'"
+      let some n := a[1]!.prim.text? | typeError s!"attribute name must be string, not '{← typeName a[1]!}'"
       let .cls r := a[0]! | typeError "expected a type"
       clsSetattr r n a[2]!
       if n == "_fields_" then updateStg a[0]! a[2]! st
@@ -1974,8 +1974,8 @@ def initTypes : BaseIO Unit := do
     return .bool ((← memRead (← d.loc.at) (min 16 d.size)).data.any (· != 0))
   reg simpleT "__repr__" fun a _ => do
     let v := a[0]!
-    if !isCls (← tpBase (typeOf v)) simpleT then return .str s!"<{← typeName v} object at {← addrText v}>"
-    return .str s!"{← typeName v}({← reprV (← value v)})"
+    if !isCls (← tpBase (typeOf v)) simpleT then return mkText s!"<{← typeName v} object at {← addrText v}>"
+    return mkText s!"{← typeName v}({← reprV (← value v)})"
   -- pointers
   regStatic pointerT "__new__" fun a _ => do
     let ok ← match ← stg? (a[0]?.getD Value.none) with | some s => (do return !((← s.get).proto matches .unbound)) | none => pure false
@@ -1998,7 +1998,7 @@ def initTypes : BaseIO Unit := do
   reg funcT "__init__" fun _ _ => return .none
   reg funcT "__call__" fun a kw => funcCall a[0]! (a.extract 1 a.size) kw
   reg funcT "__bool__" fun a _ => do return .bool ((← peek (← adr a[0]!)) != 0)
-  reg funcT "__repr__" fun a _ => do return .str s!"<{← typeName a[0]!} object at {← addrText a[0]!}>"
+  reg funcT "__repr__" fun a _ => do return mkText s!"<{← typeName a[0]!} object at {← addrText a[0]!}>"
   let fn (v : Value) : M FnState := do return (← (← cdata v).get).fn
   let modFn (v : Value) (g : FnState → FnState) : M Unit := do (← cdata v).modify fun d => { d with fn := g d.fn }
   regGet funcT "errcheck" (fun v => do return opt (← fn v).errcheck) (some fun v x => do
@@ -2035,7 +2035,7 @@ def initTypes : BaseIO Unit := do
     let f ← field a[0]!
     let n ← clsName f.proto
     let bits := f.size >>> 16
-    return .str (if bits != 0 then s!"<Field type={n}, ofs={f.offset}:{f.size &&& 0xFFFF}, bits={bits}>" else s!"<Field type={n}, ofs={f.offset}, size={f.size}>")
+    return mkText (if bits != 0 then s!"<Field type={n}, ofs={f.offset}:{f.size &&& 0xFFFF}, bits={bits}>" else s!"<Field type={n}, ofs={f.offset}, size={f.size}>")
   -- arguments
   regGet cargT "_obj" (fun v => do return opt (← (← payload CArg v).get).obj) none true
   reg cargT "__repr__" fun a _ => argRepr a[0]!

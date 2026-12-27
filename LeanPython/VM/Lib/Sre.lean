@@ -62,14 +62,14 @@ initialize lastShort : Cell (String × Subj) ← mkCell ("", .narrow .empty)
 /-- Characters of a string or buffer; whether it is bytes; what keeps the buffer in use. -/
 def subject (v : Value) : M (Subj × Bool × Option U) := do
   match v.prim with
-  | .str s =>
+  | .str s | .wide s =>
     let short := s.utf8ByteSize < 128
     if short then
       if s.utf8ByteSize < 16 then if s.utf8ByteSize == s.length then return (.narrow s.toUTF8, false, none)
       let (t, x) ← lastShort.get
       if t == s then return (x, false, none)
     else if let some (_, x) := (← lastSubj.get).find? fun (t, _) => t == s then return (x, false, none)
-    let x := if s.utf8ByteSize == s.length then Subj.narrow s.toUTF8 else .wide (s.foldl (fun a c => a.push (ordC c)) (Array.mkEmpty s.length))
+    let x := if s.utf8ByteSize == s.length then Subj.narrow s.toUTF8 else .wide (points s)
     if short then lastShort.set (s, x) else lastSubj.modify (recentPut · s x)
     return (x, false, none)
   | .bytes b => return (.narrow b, true, none)
@@ -99,9 +99,9 @@ def startRun (pv s : Value) (pos : Int := 0) (endpos : Int := 0x7FFFFFFFFFFFFFFF
   let n := subj.size
   let e := (min (max endpos 0) n).toNat
   let i := (min (max pos 0) n).toNat
-  return { p, subj, isBytes, pos := i, endpos := e, whole := if s matches .str _ | .bytes _ then s else .unbound, token }
+  return { p, subj, isBytes, pos := i, endpos := e, whole := if s matches .str _ | .wide _ | .bytes _ then s else .unbound, token }
 def Run.slice (r : Run) (i j : Nat) : Value :=
-  if i == 0 && j == r.subj.size && !(r.whole matches .unbound) then r.whole else if r.isBytes then .bytes (r.subj.bytes i j) else .str (r.subj.str i j)
+  if i == 0 && j == r.subj.size && !(r.whole matches .unbound) then r.whole else if r.isBytes then .bytes (r.subj.bytes i j) else mkText (r.subj.str i j)
 def Run.group (r : Run) (a : Array Nat) (g : Nat) (d : Value) : Value :=
   match Sre.Marks.span { a } g with | some (i, j) => r.slice i j | none => d
 def Run.ctx (r : Run) (all : Bool := false) (advance : USize := Sre.NOWHERE) : Sre.Ctx := { prog := r.p.later.get, s := r.subj, stop := r.endpos.toUSize, all, advance }
@@ -115,7 +115,7 @@ def Mat.span (m : Mat) (g : Nat) : Int × Int :=
   | none => (-1, -1)
 def Mat.text (m : Mat) (g : Nat) (d : Value := .none) : Value :=
   let (i, j) := m.span g
-  if i < 0 then d else if i == 0 && j == m.subj.size && m.string matches .str _ | .bytes _ then m.string else if m.isBytes then .bytes (m.subj.bytes i.toNat j.toNat) else .str (m.subj.str i.toNat j.toNat)
+  if i < 0 then d else if i == 0 && j == m.subj.size && m.string matches .str _ | .wide _ | .bytes _ then m.string else if m.isBytes then .bytes (m.subj.bytes i.toNat j.toNat) else mkText (m.subj.str i.toNat j.toNat)
 def Mat.group (m : Mat) (v : Value) : M Nat := do
   let p ← rdPat m.pat
   let bad {α : Type} : M α := indexError "no such group"
@@ -132,7 +132,7 @@ def Mat.group (m : Mat) (v : Value) : M Nat := do
 /-- Replacement string or template object. -/
 def getTemplate (pv t : Value) : M (Value ⊕ Tmpl) := do
   let lit ← match t.prim with
-    | .str s => pure !(s.any (fun (c : Char) => c == '\\'))
+    | .str s | .wide s => pure !(s.any (fun (c : Char) => c == '\\'))
     | .bytes b => pure !(b.data.contains 92)
     | _ => match ← bytesOf? t with | some b => pure !(b.data.contains 92) | none => pure false
   if lit then return .inl t
@@ -153,9 +153,9 @@ def joinPieces (isBytes : Bool) (xs : Array Value) : M Value := do
   let mut out := ""
   for x in xs, i in [0:xs.size] do
     match x.prim with
-    | .str s => out := out ++ s
+    | .str s | .wide s => out := out ++ s
     | _ => typeError s!"sequence item {i}: expected str instance, {← typeName x} found"
-  return .str out
+  return mkText out
 def expandT (t : Tmpl) (m : Mat) : M Value := do
   let mut xs := #[t.literal]
   for (g, lit) in t.items do
@@ -173,9 +173,9 @@ def subx (pv repl s : Value) (count : Int) : M (Value × Nat) := do
   let most := count.toNat.toUSize
   -- a text or bytes in place of each match
   match r.subj, t with
-  | .narrow b, .inl (.str x) => if !r.isBytes && isAsciiS x then
+  | .narrow b, .inl (.str x) => if !r.isBytes && isAsciiS x then  -- one form: the other goes the general way
       let (out, n) := Sre.replaceA r.ctx b x most
-      return (if n == 0 then whole s r else .str out, n)
+      return (if n == 0 then whole s r else mkText out, n)
   | .narrow b, .inl (.bytes x) => if r.isBytes then
       let (out, n) := Sre.replace r.ctx b x 0 most 0 (.emptyWithCapacity b.size)
       return (if n == 0 then whole s r else .bytes out, n)
@@ -197,7 +197,7 @@ def subx (pv repl s : Value) (count : Int) : M (Value × Nat) := do
   if n == 0 then
     -- the subject itself, as a plain string
     match s with
-    | .str _ | .bytes _ => return (s, 0)
+    | .str _ | .wide _ | .bytes _ => return (s, 0)
     | _ => pure ()
   if i.toNat < r.endpos then out := out.push (r.slice i.toNat r.endpos)
   let all ← joinPieces r.isBytes out
@@ -205,7 +205,7 @@ def subx (pv repl s : Value) (count : Int) : M (Value × Nat) := do
   Gc.hold r.token
   return (all, n)
 where
-  whole (s : Value) (r : Run) : Value := if s matches .str _ | .bytes _ then s else r.slice 0 r.endpos
+  whole (s : Value) (r : Run) : Value := if s matches .str _ | .wide _ | .bytes _ then s else r.slice 0 r.endpos
 
 def initSre : BaseIO Unit := do
   regNoNew [templateT]
@@ -288,13 +288,13 @@ def initSre : BaseIO Unit := do
     if fl != 0 then out := out.push s!"0x{String.ofList (Nat.toDigits 16 fl)}"
     let s ← reprV p.pattern
     let s := (s.take 200).toString
-    return .str (if out.isEmpty then s!"re.compile({s})" else s!"re.compile({s}, {"|".intercalate out.toList})")
+    return mkText (if out.isEmpty then s!"re.compile({s})" else s!"re.compile({s}, {"|".intercalate out.toList})")
   -- match objects
   let mt := matchT
   let md (v : Value) : M Mat := do
     let m ← (← payload Mat v).get
     -- the text of a mutable subject is the present one
-    if m.string matches .str _ | .bytes _ then return m
+    if m.string matches .str _ | .wide _ | .bytes _ then return m
     return { m with subj := (← subject m.string).1 }
   reg mt "group" fun a _ => do
     let m ← md a[0]!
@@ -338,7 +338,7 @@ def initSre : BaseIO Unit := do
     return .tuple ((Array.range ((← groupsOf m) + 1)).map fun g => let (i, j) := m.span g; .tuple #[.int i, .int j])
   regS mt "__repr__" "" fun v _ => do
     let m ← md v
-    return .str s!"<re.Match object; span=({m.start}, {m.stop}), match={← reprV (m.text 0)}>"
+    return mkText s!"<re.Match object; span=({m.start}, {m.stop}), match={← reprV (m.text 0)}>"
   defMod "_sre" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_sre" n sig g
     let ch (v : Value) : M Nat := do return (← index v).toNat
@@ -360,7 +360,7 @@ def initSre : BaseIO Unit := do
         if code.isEmpty then raise "RuntimeError" "invalid SRE code"
         let b ← match a[0]!.prim with
           | .none => pure none
-          | .str _ => pure (some false)
+          | .str _ | .wide _ => pure (some false)
           | _ => pure (some true)
         let groups := (← index a[3]!).toNat
         -- a narrow subject of a pattern on texts is in ASCII

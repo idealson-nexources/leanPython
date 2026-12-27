@@ -12,12 +12,12 @@ open Off
 -- ============================================================
 
 /-- Documentation at an address, or `None`. -/
-def docAt (p : USize) : BaseIO Value := do if p == 0 then return .none else return .str (← cstr p)
+def docAt (p : USize) : BaseIO Value := do if p == 0 then return .none else return mkText (← cstr p)
 initialize cdefDoc.set fun name at_ => do
   let p ← peek at_
   if p == 0 then return (.none, .none)
   let s ← cstr p
-  return if name.isEmpty then (.str s, .none) else splitDoc name s
+  return if name.isEmpty then (mkText s, .none) else splitDoc name s
 /-- A definition with its address. -/
 structure MethDef extends MethodDef where
   text : Value
@@ -124,9 +124,9 @@ def memberGet (p : USize) (type : Nat) (name : String) (obj : M Value) : M Value
   | 5 =>
     let q ← peek p
     if q == 0 then return .none
-    return .str (← utf8 (← getBytes q (← strlen q)))
-  | 13 => return .str (← utf8 (← getBytes p (← strlen p)))
-  | 7 => return .str (← utf8 (← getBytes p 1))
+    return mkText (← utf8 (← getBytes q (← strlen q)))
+  | 13 => return mkText (← utf8 (← getBytes p (← strlen p)))
+  | 7 => return mkText (← utf8 (← getBytes p 1))
   | 6 =>
     let q ← peek p
     if q == 0 then return .none else fromC q
@@ -138,8 +138,8 @@ def memberGet (p : USize) (type : Nat) (name : String) (obj : M Value) : M Value
 where
   utf8 (b : ByteArray) : M String := do
     match String.fromUTF8? b with
-    | some s => return s
-    | none => match ← callMeth (.bytes b) "decode" #[.str "utf-8"] with | .str s => return s | _ => return ""
+    | some s => return ofRaw s
+    | none => match ← callMeth (.bytes b) "decode" #[.str "utf-8"] with | .str s | .wide s => return s | _ => return ""
 
 /-- `PyMember_SetOne`; `unbound` deletes. -/
 def memberSet (p : USize) (type flags : Nat) (name : String) (v : Value) : M Unit := do
@@ -170,7 +170,7 @@ def memberSet (p : USize) (type flags : Nat) (name : String) (v : Value) : M Uni
     return n
   let real : M Float := do
     match ← call floatT #[v] with
-    | .float x => if v.prim matches .str _ | .bytes _ | .bytearray _ then typeError s!"must be real number, not {← typeName v}" else return x
+    | .float x => if v.prim matches .str _ | .wide _ | .bytes _ | .bytearray _ then typeError s!"must be real number, not {← typeName v}" else return x
     | _ => typeError s!"must be real number, not {← typeName v}"
   match type with
   | 14 =>
@@ -197,7 +197,7 @@ def memberSet (p : USize) (type flags : Nat) (name : String) (v : Value) : M Uni
     poke p (← if v matches .unbound then pure 0 else toC v)
     decRef? old
   | 7 =>
-    let .str s := v.prim | typeError "bad argument type for built-in operation"
+    let some s := v.prim.text? | typeError "bad argument type for built-in operation"
     if s.utf8ByteSize != 1 then typeError "bad argument type for built-in operation"
     poke8 p (s.toUTF8[0]!)
   | 5 | 13 => typeError "readonly attribute"
@@ -251,7 +251,7 @@ def getsetOf (c : Value) (d : USize) : M Value := do
       let r ← callC f p (← peek (d + 32))
       if r != 0 then return ← result r
       if let some e ← getErr then throw e
-      let e ← mkExc (excT "SystemError") #[.str s!"the getter of {name} returned NULL without setting an exception"]
+      let e ← mkExc (excT "SystemError") #[mkText s!"the getter of {name} returned NULL without setting an exception"]
       nothingGot.set e
       throw e
   let set (v x : Value) : M Unit := do

@@ -352,24 +352,23 @@ def cstrAt (p : USize) : BaseIO ByteArray := do
 -- ============================================================
 
 partial def fsDecode (b : ByteArray) : String := Id.run do
-  if let some s := utf8? b then return s
+  if let some s := utf8? b then return ofRaw s
   let mut out := ""
   let mut i := 0
   while i < b.size do
     let x := b[i]!.toNat
     let n := if x < 0x80 then 1 else if x < 0xC2 then 0 else if x < 0xE0 then 2 else if x < 0xF0 then 3 else if x < 0xF5 then 4 else 0
     match if n == 0 || i + n > b.size then none else String.fromUTF8? (b.extract i (i + n)) with
-    | some s => out := out ++ s; i := i + n
-    | none => out := out.push (chrN (0xDC00 + x)); i := i + 1
+    | some s => out := out ++ spellRaw s; i := i + n
+    | none => out := pushN out (0xDC00 + x); i := i + 1
   return out
 def fsEncode (s : String) : M ByteArray := do
   if !(hasSurr s) then return s.toUTF8
   let mut b := ByteArray.empty
-  for (c, i) in s.toList.zipIdx do
-    let n := ordC c
-    if n ≥ 0xDC80 && n ≤ 0xDCFF && isSurr c then b := b.push (n - 0xDC00).toUInt8
-    else if isSurr c then throw (← mkExc (excT "UnicodeEncodeError") #[.str "utf-8", .str s, .int i, .int (i + 1), .str "surrogates not allowed"])
-    else b := b ++ (String.singleton c).toUTF8
+  for (n, i) in (points s).toList.zipIdx do
+    if n ≥ 0xDC80 && n ≤ 0xDCFF then b := b.push (n - 0xDC00).toUInt8
+    else if isSurrN n then throw (← mkExc (excT "UnicodeEncodeError") #[.str "utf-8", mkText s, .int i, .int (i + (((points s).toList.drop i).takeWhile isSurrN).length), .str "surrogates not allowed"])
+    else b := b ++ (Char.ofNat n).toString.toUTF8
   return b
 
 def strerror (n : Int) : BaseIO String := do
@@ -379,7 +378,7 @@ def strerror (n : Int) : BaseIO String := do
 
 /-- `OSError` for an error number. -/
 def osErrN {α : Type} (n : Int) (file file2 : Value := .none) : M α := do
-  let msg := Value.str (← strerror n)
+  let msg := Value.str (← strerror n)  -- one form: ASCII
   let args := if file matches .none then #[.int n, msg] else if file2 matches .none then #[.int n, msg, file] else #[.int n, msg, file, .none, file2]
   throw (← call (excT "OSError") args)
 def errno : BaseIO Nat := return (← errnoOp 0 0).toNat

@@ -143,7 +143,7 @@ def intConfigs (_ : Unit) : List Nat := (otherCodes.get.filter (·.1.startsWith 
 -- Errors
 -- ============================================================
 
-def fail {α : Type} (cls : Value) (msg : String) : M α := do throw (← call cls #[.str msg])
+def fail {α : Type} (cls : Value) (msg : String) : M α := do throw (← call cls #[mkText msg])
 
 def textAt (p : Int) : BaseIO String := do if p == 0 then return "" else return fsDecode (← cstrAt (usz p))
 
@@ -162,9 +162,9 @@ def dbError? (db : USize) : M (Option Value) := do
     | _ => databaseT
   if code == 7 then return some (← call cls #[])
   let ext ← ci "sqlite3_extended_errcode" #[.p db]
-  let e ← call cls #[.str (← textAt (← c "sqlite3_errmsg" #[.p db]))]
+  let e ← call cls #[mkText (← textAt (← c "sqlite3_errmsg" #[.p db]))]
   setattr e "sqlite_errorcode" (.int ext)
-  setattr e "sqlite_errorname" (.str (((errorCodes.get.find? fun (_, n) => (n : Int) == ext).map (·.1)).getD "unknown"))
+  setattr e "sqlite_errorname" (mkText (((errorCodes.get.find? fun (_, n) => (n : Int) == ext).map (·.1)).getD "unknown"))
   return some e
 def dbError {α : Type} (db : USize) : M α := do
   match ← dbError? db with
@@ -172,7 +172,7 @@ def dbError {α : Type} (db : USize) : M α := do
   | none => raise "SystemError" "error return without exception set"
 
 def argS (fn what : String) (v : Value) : M ByteArray := do
-  let .str s := v.prim | typeError s!"{fn}() {what} must be str, not {← typeName v}"
+  let some s := v.prim.text? | typeError s!"{fn}() {what} must be str, not {← typeName v}"
   let b ← encodeS s "utf-8" "strict"
   if b.data.contains 0 then valueError "embedded null character"
   return b
@@ -182,7 +182,7 @@ def toInt64 (v : Value) : M Int := do
   if n > 0x7FFFFFFFFFFFFFFF || n < -0x8000000000000000 then raise "OverflowError" "Python int too large to convert to SQLite INTEGER"
   return n
 def isInt (v : Value) : Bool := v.prim matches .int _ | .bool _
-def isStr (v : Value) : Bool := v.prim matches .str _
+def isStr (v : Value) : Bool := v.prim matches .str _ | .wide _
 
 def checkThread (s : Con) : M Unit := do
   if s.checkThread then
@@ -238,7 +238,7 @@ def setResult (ctx : USize) (v : Value) : M Unit := do
   | .none => discard <| c "sqlite3_result_null" #[.p ctx]
   | .int _ | .bool _ => discard <| c "sqlite3_result_int64" #[.p ctx, .i (← toInt64 v)]
   | .float x => if let some f ← sym? "sqlite3_result_double" then discard <| callPD f ctx x
-  | .str s =>
+  | .str s | .wide s =>
     let b ← encodeS s "utf-8" "strict"
     if b.size > 0x7FFFFFFF then raise "OverflowError" "string is longer than INT_MAX bytes"
     discard <| c "sqlite3_result_text" #[.p ctx, z b, .i b.size, .i (-1)]
@@ -256,7 +256,7 @@ def params (n : UInt32) (argv : USize) : M (Array Value) := do
       | 2 => pure (.float (← dbl "sqlite3_value_double" v))
       | 3 => do
         let p := usz (← c "sqlite3_value_text" #[.p v])
-        pure (.str (← decodeB (← memAt p (← ci "sqlite3_value_bytes" #[.p v]).toNat) "utf-8" "strict"))
+        pure (mkText (← decodeB (← memAt p (← ci "sqlite3_value_bytes" #[.p v]).toNat) "utf-8" "strict"))
       | 4 => do
         let p := usz (← c "sqlite3_value_blob" #[.p v])
         let n := (← ci "sqlite3_value_bytes" #[.p v]).toNat
@@ -335,7 +335,7 @@ def slot (ctx : USize) (make : Bool) : M USize := return usz (← c "sqlite3_agg
 @[export lp_sq_auth] def authCb (ctx : USize) (action : UInt32) (a b d s : USize) : BaseIO UInt32 := withTurn fun _ => do
   guarded 1 do
     let f ← callable ctx
-    let str (p : USize) : M Value := do if p == 0 then return .none else return .str (← decodeB (← cstrAt p) "utf-8" "strict")
+    let str (p : USize) : M Value := do if p == 0 then return .none else return mkText (← decodeB (← cstrAt p) "utf-8" "strict")
     try
       let r ← call f #[.int action.toNat, ← str a, ← str b, ← str d, ← str s]
       if isInt r then return (← cInt r).toInt32.toUInt32
@@ -361,12 +361,12 @@ def slot (ctx : USize) (make : Bool) : M USize := return usz (← c "sqlite3_agg
         let b ← cstrAt (usz p)
         discard <| c "sqlite3_free" #[.i p]
         pure b
-    try discard <| call f #[.str (← decodeB text "utf-8" "strict")] catch e => report e f
+    try discard <| call f #[mkText (← decodeB text "utf-8" "strict")] catch e => report e f
     return 0
 
 @[export lp_sq_collate] def collateCb (ctx : USize) (n : UInt32) (a : USize) (m : UInt32) (b : USize) : BaseIO UInt32 := withTurn fun _ => do
   if (← mine pending).isSome then return 0
-  let str (p : USize) (n : UInt32) : M Value := do return .str (← decodeB (← if n == 0 then pure .empty else memAt p n.toNat) "utf-8" "strict")
+  let str (p : USize) (n : UInt32) : M Value := do return mkText (← decodeB (← if n == 0 then pure .empty else memAt p n.toNat) "utf-8" "strict")
   let act : M UInt32 := do
     let r ← call (← callable ctx) #[← str a n, ← str b m]
     let some k ← index? r | return 0
@@ -402,7 +402,7 @@ def prepare (db : USize) (sql : ByteArray) : M (Int × USize × Nat) := do
 
 /-- Run a statement that returns no row. -/
 def exec (db : USize) (sql : String) : M Unit := do
-  let (rc, st, _) ← prepare db sql.toUTF8
+  let (rc, st, _) ← prepare db (rawOf sql).toUTF8
   if rc != 0 then dbError db
   discard <| blocking "sqlite3_step" #[.p st]
   if (← blockingInt "sqlite3_finalize" #[.p st]) != 0 then dbError db
@@ -436,7 +436,7 @@ where
     | _ => block (i + 1)
 
 def newStmt (s : Con) (sql : Value) : M Value := do
-  let .str t := sql.prim | typeError s!"argument 1 must be str, not {← typeName sql}"
+  let some t := sql.prim.text? | typeError s!"argument 1 must be str, not {← typeName sql}"
   let b ← encodeS t "utf-8" "strict"
   -- SQLITE_LIMIT_SQL_LENGTH
   if b.size > (← ci "sqlite3_limit" #[.p s.db, .i 1, .i (-1)]) then fail dataT "query string is too large"
@@ -487,7 +487,7 @@ def bindOne (st : USize) (i : Nat) (v : Value) : M Int := do
   | .float x =>
     let some f ← sym? "sqlite3_bind_double" | return 1
     return (← callPID f st i.toUInt32 x).toInt32.toInt
-  | .str s =>
+  | .str s | .wide s =>
     let b ← encodeS s "utf-8" "strict"
     if b.size > 0x7FFFFFFF then raise "OverflowError" "string longer than INT_MAX bytes"
     ci "sqlite3_bind_text" #[.p st, .i i, z b, .i b.size, .i (-1)]
@@ -500,7 +500,7 @@ def bindParams (db st : USize) (ps : Value) : M Unit := do
   let needed := (← ci "sqlite3_bind_parameter_count" #[.p st]).toNat
   let put (i : Nat) (v : Value) : M Unit := do
     let v ← match v with
-      | .int _ | .float _ | .str _ | .bytearray _ => if ← baseAdapted.get then adapt v protoT (some v) else pure v
+      | .int _ | .float _ | .str _ | .wide _ | .bytearray _ => if ← baseAdapted.get then adapt v protoT (some v) else pure v
       | _ => adapt v protoT (some v)
     let rc ← try bindOne st i v catch e =>
       match ← dbError? db with
@@ -540,8 +540,8 @@ def bindParams (db st : USize) (ps : Value) : M Unit := do
       let s := String.ofList ((← textAt name).toList.drop 1)
       let missing {α : Type} : M α := fail programmingT s!"You did not supply a value for binding parameter :{s}."
       let v ← match ps with
-        | .dict r => do match ← dictGet? (← rdDict r) (.str s) with | some v => pure v | none => missing
-        | _ => try (← getitemHook.get) ps (.str s) catch e => if ← isExc e "LookupError" then missing else throw e
+        | .dict r => do match ← dictGet? (← rdDict r) (mkText s) with | some v => pure v | none => missing
+        | _ => try (← getitemHook.get) ps (mkText s) catch e => if ← isExc e "LookupError" then missing else throw e
       put i v
   else fail programmingT "parameters are of unsupported type"
 
@@ -568,7 +568,7 @@ def newCursor (v : Value) (factory : Option Value) : M Value := do
 
 def converter (name : ByteArray) : M (Option Value) := do
   let .dict r := converters | return none
-  dictGet? (← rdDict r) (← callMeth (.str (← decodeB name "utf-8" "strict")) "upper" #[])
+  dictGet? (← rdDict r) (← callMeth (mkText (← decodeB name "utf-8" "strict")) "upper" #[])
 
 /-- Converters of the columns, for `detect_types`. -/
 def castMap (k : Con) (st : USize) : M (Array Value) := do
@@ -596,7 +596,7 @@ def columnName (k : Con) (b : ByteArray) : M Value := do
   let mut n := b.size
   if k.detect &&& 2 != 0 then
     if let some i := b.toList.findIdx? (· == 91) then n := if i > 0 && b[i - 1]! == 32 then i - 1 else i
-  return .str (← decodeB (b.extract 0 n) "utf-8" "strict")
+  return mkText (← decodeB (b.extract 0 n) "utf-8" "strict")
 
 /-- Execute a statement once, or for each group of parameters. -/
 def query (v : Value) (many : Bool) (sql : Value) (arg : Option Value) : M Value := do
@@ -686,7 +686,7 @@ def column (k : Con) (st : USize) (i : Nat) (conv : Value) : M Value := do
     let b ← raw "sqlite3_column_text"
     let f := k.textFactory
     if isCls f strT then
-      try return .str (← decodeB b "utf-8" "strict")
+      try return mkText (← decodeB b "utf-8" "strict")
       catch e =>
         if !(← isExc e "UnicodeDecodeError") then throw e
         let name ← cstrAt (usz (← c "sqlite3_column_name" #[.p st, .i i]))
@@ -979,11 +979,11 @@ initialize do
       if j < 0 || j ≥ d.size then indexError "tuple index out of range"
       return d[j.toNat]!
     if let .slice .. := x then return ← (← getitemHook.get) r.data x
-    let .str s := x.prim | indexError "Index must be int or string"
+    let some s := x.prim.text? | indexError "Index must be int or string"
     if r.desc matches .none then indexError s!"No item with key {← reprV x}"
     let low (s : String) : String := s.map Char.toLower
     for (n, i) in (names r).zipIdx do
-      if let .str t := n then
+      if let some t := n.text? then
         if t == s || (isAsciiS s && isAsciiS t && low s == low t) then
           match d[i]? with | some v => return v | none => indexError "tuple index out of range"
     indexError "No item with that key"
@@ -1016,7 +1016,7 @@ def closeDb (r : Cell Con) : M Unit := do
 def isoLevel (v : Value) : M (Option String) := do
   match v.prim with
   | .none => return none
-  | .str s =>
+  | .str s | .wide s =>
     if s.contains '\x00' then valueError "embedded null character"
     let u := s.map Char.toUpper
     if ["", "DEFERRED", "IMMEDIATE", "EXCLUSIVE"].contains u then return some u
@@ -1245,7 +1245,7 @@ initialize do
     if copied then discard <| c "sqlite3_free" #[.i p]
     return .bytes b
   regS conT "deserialize" "data, /, *, name=" fun v a => do
-    let d ← match a[0]!.prim with | .str s => encodeS s "utf-8" "strict" | _ => bytesArg a[0]!
+    let d ← match a[0]!.prim with | .str s | .wide s => encodeS s "utf-8" "strict" | _ => bytesArg a[0]!
     let name ← argS "deserialize" "argument 'name'" (dUnb a[1]! (.str "main"))
     let s ← con v
     let p ← c "sqlite3_malloc64" #[.i d.size]
@@ -1281,7 +1281,7 @@ initialize do
     return .none
   regS conT "getconfig" "op, /" fun v a => do return .bool ((← config v (← cInt a[0]!) (-1)) != 0)
   let open' (v : Value) : M Con := do let s ← conOf v; checkCon s; return s
-  regGet conT "isolation_level" (fun v => do return match (← open' v).iso with | some s => .str s | none => .none) (some fun v x => do
+  regGet conT "isolation_level" (fun v => do return match (← open' v).iso with | some s => mkText s | none => .none) (some fun v x => do
     if x matches .unbound then raise "AttributeError" "cannot delete attribute"
     if x matches .none then
       (← payload Con v).modify ({ · with iso := none })
@@ -1338,7 +1338,7 @@ initialize do
       ("PARSE_DECLTYPES", .int 1), ("PARSE_COLNAMES", .int 2), ("LEGACY_TRANSACTION_CONTROL", .int (-1)),
       ("Connection", conT), ("Cursor", curT), ("Blob", blobT), ("Row", rowT), ("PrepareProtocol", protoT),
       ("adapters", adapters), ("converters", converters), ("_deprecated_version", .str "2.6.0"),
-      ("sqlite_version", .str version), ("threadsafety", .int safe),
+      ("sqlite_version", mkText version), ("threadsafety", .int safe),
       ("connect", ← fnV "connect" fun a kw => do
         let f := match a[5]? with | some f => f | none => ((kw.find? (·.1 == "factory")).map (·.2)).getD conT
         callKw f a kw),

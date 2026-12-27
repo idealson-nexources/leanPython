@@ -10,16 +10,12 @@ Of CPython's 42,871 tests, 25 failed here only on b25a4ef (`tests/final/results/
 | decided: compiled code is kept in a cache, not beside the library | `test_synopsis_sourceless` |
 | mended: Lean starts with the interpreter, not with the library (`docs/c-api.md`, "Not done", 5) | `test_init_compat_env`, `test_init_from_config`, `test_init_python_env` |
 | mended in `PyObj_FromPtr` alone: the heap of Lean is asked whether a block begins at the address, and its header whether it is a text or bytes (`textAt`, `VM/Lib/Ctypes.lean`) | `test_PyObj_FromPtr` |
-| below | 11 |
+| mended since: surrogates (1, below) | 3 |
+| below | 8 |
 
-## 1. Surrogates in texts (3 tests)
+## 1. Surrogates in texts (3 tests): done
 
-`test_codecs`, `test_function_checksum`, `test_method_checksum`. The only case where a program that is no test gets a wrong answer: `chr(0xF1800) == "\ud800"` is true.
-
-- **Why**: a text is a `String` of Lean, whose characters exclude surrogates; they stand at U+F1800 to U+F1FFF.
-- **Solution**: one more constructor of `Value`, for texts that hold a surrogate and for these only: an array of code points. All other texts stay as they are.
-- **Price**: `.str` stands in about 2,080 places of 111 files. Each must take the other form or refuse it; one that is forgotten says "not a text", which is worse than today. Names, keys of dicts, files, `re` and the C API come first. Speed and memory of ordinary texts: nothing expected, as their form does not change; one more case in the slow ways. Proofs: those on texts stay true, for they speak of `String`; the new form needs its own.
-- **Advice**: worth it, as a work of its own and not beside others. Before it, the order of texts alone can be corrected (`next-language.md`, 4.1).
+`test_codecs`, `test_function_checksum`, `test_method_checksum` pass, and `chr(0xF1800) == "\ud800"` is false. How: [texts.md](texts.md).
 
 ## 2. C code that writes into a tuple (1 test)
 

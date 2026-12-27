@@ -36,17 +36,17 @@ initialize kwdMark : Value ← do mkObj objectT .unbound
 def mergeKw (d : U) (kw : Kw) : M Kw := do
   let old ← rdDict d
   if old.live == 0 then return kw
-  if old.keys.any (!· matches .str _) || (← anyOwn.get) then
+  if old.keys.any (!· matches .str _ | .wide _) || (← anyOwn.get) then
     let mut all := old.copy
     for (n, v) in kw do all ← dictSet all (← argKey n) v
     return ← all.items.mapM fun (k, v) => return (← argName k, v)
-  let all := old.items.filterMap fun (k, v) => match k with | .str s => some (s, (kw.find s).getD v) | _ => none
+  let all := old.items.filterMap fun (k, v) => match k with | .str s | .wide s => some (s, (kw.find s).getD v) | _ => none
   return all ++ kw.filter fun (k, _) => !all.any (·.1 == k)
 
 def lruKey (c : LruCache) (args : Array Value) (kw : Kw) : BaseIO Value := do
   if kw.isEmpty && !c.typed && args.size == 1 then
     match args[0]! with
-    | .int _ | .str _ => return args[0]!
+    | .int _ | .str _ | .wide _ => return args[0]!
     | _ => pure ()
   let mut k := args
   if !kw.isEmpty then
@@ -127,7 +127,7 @@ def initFunctools : BaseIO Unit := do
       for x in p.args do out := out ++ ", " ++ (← reprV x)
       for (k, x) in (← rdDict p.kw).items do out := out ++ s!", {← strV k}={← reprV x}"
       return out ++ ")"
-    return .str s
+    return mkText s
   regS partialT "__reduce__" "" fun v _ => do
     let p ← pd v
     let d ← match ← dictOf? v with | some d => if (← rdDict d).live > 0 then instDict v else pure .none | none => pure .none
@@ -224,7 +224,7 @@ def seqIndex (a b : Value) (count : Bool) : M Value := do
 /-- Constant-time comparison (the time does not matter here, the checks do). -/
 def compareDigest (a b : Value) : M Value := do
   match a.prim, b.prim with
-  | .str x, .str y =>
+  | .str x, .str y | .wide x, .str y | .str x, .wide y | .wide x, .wide y =>
     if !isAsciiS x || !isAsciiS y then typeError "comparing strings with non-ASCII characters is not supported"
     return .bool (x == y)
   | x, y => match ← bytesOf? x, ← bytesOf? y with
@@ -255,12 +255,12 @@ def initOperator : BaseIO Unit := do
     | #[i] => getitem a i
     | is => return .tuple (← is.mapM (getitem a ·))
   regS itemgetterT "__repr__" "" fun v _ => do
-    return .str s!"{← qualName (typeOf v)}({", ".intercalate (← (← items v).toList.mapM reprV)})"
+    return mkText s!"{← qualName (typeOf v)}({", ".intercalate (← (← items v).toList.mapM reprV)})"
   regS itemgetterT "__reduce__" "" fun v _ => do return .tuple #[typeOf v, .tuple (← items v)]
   regStatic attrgetterT "__new__" fun a kw => do
     if !kw.isEmpty then typeError "attrgetter() takes no keyword arguments"
     if a.size < 2 then typeError "attrgetter expected 1 argument, got 0"
-    for x in a.extract 1 a.size do if !(x.prim matches .str _) then typeError "attribute name must be a string"
+    for x in a.extract 1 a.size do if !(x.prim matches .str _ | .wide _) then typeError "attribute name must be a string"
     mkInst a[0]! (a.extract 1 a.size)
   getterCall attrgetterT "attrgetter" fun v a => do
     let one (n : Value) : M Value := do
@@ -270,12 +270,12 @@ def initOperator : BaseIO Unit := do
     | #[n] => one n
     | ns => return .tuple (← ns.mapM one)
   regS attrgetterT "__repr__" "" fun v _ => do
-    return .str s!"{← qualName (typeOf v)}({", ".intercalate (← (← items v).toList.mapM reprV)})"
+    return mkText s!"{← qualName (typeOf v)}({", ".intercalate (← (← items v).toList.mapM reprV)})"
   regS attrgetterT "__reduce__" "" fun v _ => do return .tuple #[typeOf v, .tuple (← items v)]
   -- name, positional arguments, keywords
   regStatic methodcallerT "__new__" fun a kw => do
     if a.size < 2 then typeError "methodcaller needs at least one argument, the method name"
-    if !(a[1]!.prim matches .str _) then typeError "method name must be a string"
+    if !(a[1]!.prim matches .str _ | .wide _) then typeError "method name must be a string"
     mkInst a[0]! #[a[1]!, .tuple (a.extract 2 a.size), .dict (← mkU (← dictOfKw kw))]
   let kws (v : Value) : M Kw := do match v with | .dict d => mergeKw d #[] | _ => return #[]
   let args (v : Value) : Array Value := match v with | .tuple a => a | _ => #[]
@@ -286,7 +286,7 @@ def initOperator : BaseIO Unit := do
     let i ← items v
     let mut out := [← reprV i[0]!] ++ (← (args i[1]!).toList.mapM reprV)
     for (k, x) in ← kws i[2]! do out := out ++ [s!"{k}={← reprV x}"]
-    return .str s!"{← qualName (typeOf v)}({", ".intercalate out})"
+    return mkText s!"{← qualName (typeOf v)}({", ".intercalate out})"
   regS methodcallerT "__reduce__" "" fun v _ => do
     let i ← items v
     let k ← kws i[2]!
@@ -332,7 +332,7 @@ def initBisect : BaseIO Unit := do
     let mut lo := lo.toNat
     let mut hi ← match a[3]! with | .unbound | .none => pyLen a[0]! | v => do pure (← ssize v).toNat
     match a[0]! with
-    | .list _ | .tuple _ | .str _ => pure ()
+    | .list _ | .tuple _ | .str _ | .wide _ => pure ()
     | s =>
       let map ← match s with | .dict _ => pure true | .obj c _ (.dict _) => sameAsDict c "__getitem__" | _ => pure false
       if map then typeError s!"{← typeName s} is not a sequence"
@@ -393,7 +393,7 @@ def initHeapq : BaseIO Unit := do
   let lt (a b : Value) : M Bool := do match a, b with
     | .int x, .int y => return x < y
     | .float x, .float y => return x < y
-    | .str x, .str y => return x < y
+    | .str x, .str y => return ltP x y  -- one form: the other goes the general way
     | .tuple x, .tuple y => seqCmp .lt x y
     | _, _ => truthy (← compareOp .lt a b)
   let gt (a b : Value) : M Bool := lt b a

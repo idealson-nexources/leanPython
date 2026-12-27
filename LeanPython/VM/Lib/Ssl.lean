@@ -112,7 +112,7 @@ def errLib (e : Nat) : Nat := if e &&& 0x80000000 != 0 then 2 else (e >>> 23) &&
 def errReason (e : Nat) : Nat := if e &&& 0x80000000 != 0 then e &&& 0x7FFFFFFF else e &&& 0x7FFFFF
 def lastErr : M Nat := return (← c "ERR_peek_last_error").toNat
 def clearErr : M Unit := discard <| c "ERR_clear_error"
-def cstrV (p : Int) : BaseIO Value := do if p == 0 then return .none else return .str (fsDecode (← cstrAt (usz p)))
+def cstrV (p : Int) : BaseIO Value := do if p == 0 then return .none else return mkText (fsDecode (← cstrAt (usz p)))
 
 /-- Raise an error of class `cls` for the error `code` of OpenSSL (0: none) or with the text `msg`. -/
 def sslErr {α : Type} (cls : Value) (st : Option Ssl) (no : Nat) (msg : Option String) (line code : Nat) : M α := do
@@ -121,24 +121,24 @@ def sslErr {α : Type} (cls : Value) (st : Option Ssl) (no : Nat) (msg : Option 
   let mut what := msg
   if code != 0 then
     let (l, r) := errNames (errLib code) (errReason code)
-    if let some s := r then reason := .str s
-    if let some s := l then lib := .str s
-    if what.isNone then if let .str s := ← cstrV (← c "ERR_reason_error_string" #[.i code]) then what := some s
+    if let some s := r then reason := mkText s
+    if let some s := l then lib := mkText s
+    if what.isNone then if let some s := (← cstrV (← c "ERR_reason_error_string" #[.i code])).text? then what := some s
   let text := what.getD "unknown error"
   let mut verify : Option (Int × Value) := none
   if let some s := st then
     if isCls cls verifyT then
       let n ← c "SSL_get_verify_result" #[.p s.ssl]
-      let why ← if n == 62 then pure (Value.str s!"Hostname mismatch, certificate is not valid for '{← strV s.hostname}'.")
-        else if n == 64 then pure (Value.str s!"IP address mismatch, certificate is not valid for '{← strV s.hostname}'.")
+      let why ← if n == 62 then pure (mkText s!"Hostname mismatch, certificate is not valid for '{← strV s.hostname}'.")
+        else if n == 64 then pure (mkText s!"IP address mismatch, certificate is not valid for '{← strV s.hostname}'.")
         else cstrV (← c "X509_verify_cert_error_string" #[.i n])
       verify := some (n, why)
   let m ← match verify, reason, lib with
-    | some (_, w), .str r, .str l => pure s!"[{l}: {r}] {text}: {← strV w} (_ssl.c:{line})"
-    | _, .str r, .str l => pure s!"[{l}: {r}] {text} (_ssl.c:{line})"
-    | _, _, .str l => pure s!"[{l}] {text} (_ssl.c:{line})"
+    | some (_, w), .str r, .str l => pure s!"[{l}: {r}] {text}: {← strV w} (_ssl.c:{line})"  -- one form: ASCII
+    | _, .str r, .str l => pure s!"[{l}: {r}] {text} (_ssl.c:{line})"  -- one form: ASCII
+    | _, _, .str l => pure s!"[{l}] {text} (_ssl.c:{line})"  -- one form: ASCII
     | _, _, _ => pure s!"{text} (_ssl.c:{line})"
-  let e ← call cls #[.int (errReason no), .str m]
+  let e ← call cls #[.int (errReason no), mkText m]
   setattr e "reason" reason
   setattr e "library" lib
   if let some (n, w) := verify then
@@ -220,7 +220,7 @@ def written (act : USize → M Unit) : M ByteArray := do
 def firstLine (b : ByteArray) (max : Nat) : ByteArray :=
   let n := ((List.range b.size).find? (b[·]! == 10)).map (· + 1) |>.getD b.size
   b.extract 0 (min n max)
-def utf8 (b : ByteArray) : M Value := return .str (← decUtf8 b "strict").1
+def utf8 (b : ByteArray) : M Value := return mkText (← decUtf8 b "strict").1
 
 def asn1Data (s : Int) : M ByteArray := do memRead (usz (← c "ASN1_STRING_get0_data" #[.i s])) (← ci "ASN1_STRING_length" #[.i s]).toNat
 
@@ -290,7 +290,7 @@ def altNames (cert : Int) : M Value := do
           pure (.str "Registered ID", ← if n ≥ 2048 then pure (.str "<INVALID>") else utf8 (b.extract 0 n.toNat))
         | 7 => do
           let b ← asn1Data d
-          pure (.str "IP Address", .str (if b.size == 4 then ".".intercalate (b.toList.map toString)
+          pure (.str "IP Address", mkText (if b.size == 4 then ".".intercalate (b.toList.map toString)
             else if b.size == 16 then ":".intercalate ((List.range 8).map fun i => hexU (b[2 * i]!.toNat * 256 + b[2 * i + 1]!.toNat)) else "<invalid>"))
         | _ => do
           if kind < 0 || kind > 8 then issue "RuntimeWarning" s!"Unknown general name type {kind}"
@@ -419,7 +419,7 @@ def conn? (ssl : USize) : M (Option (Cell Ssl × Option Value)) := do
     let name ← c "SSL_get_servername" #[.p ssl, .i 0]
     let nv ← if name == 0 then pure Value.none else do
       let b ← cstrAt (usz name)
-      try pure (Value.str (← decodeB b "ascii" "strict"))
+      try pure (mkText (← decodeB b "ascii" "strict"))
       catch e => (← unraisableHook.get) e "Exception ignored in: " (.bytes b); return ← fatal 80
     let res ← try call cb #[who, nv, ctx] catch e =>
       (← unraisableHook.get) e "Exception ignored in: " cb
@@ -445,7 +445,7 @@ def conn? (ssl : USize) : M (Option (Cell Ssl × Option Value)) := do
       | 22 | 257 => (version.toInt32.toInt, at' 0)
       | 256 => (at' 1 * 256 + at' 2, at' 0)
       | _ => (version.toInt32.toInt, -1)
-    try discard <| call cb #[who.getD .none, .str (if wr != 0 then "write" else "read"), .int version, .int kind.toInt32.toInt, .int msg, .bytes b]
+    try discard <| call cb #[who.getD .none, mkText (if wr != 0 then "write" else "read"), .int version, .int kind.toInt32.toInt, .int msg, .bytes b]
     catch e => r.modify ({ · with exc := some e })
     return 0
 
@@ -469,7 +469,7 @@ structure Pw where
 initialize pws : Cell (Std.TreeMap USize (Cell Pw) × USize) ← mkCell ({}, 1)
 def pwBytes (v : Value) (bad : String) : M ByteArray := do
   match v.prim with
-  | .str s => encodeS s "utf-8" "strict"
+  | .str s | .wide s => encodeS s "utf-8" "strict"
   | .bytes _ | .bytearray _ => bytesArg v
   | _ => typeError bad
 @[export lp_ssl_password] def pwCb (buf : USize) (size _rw : UInt32) (arg : USize) : BaseIO UInt32 := withTurn fun _ => do
@@ -509,7 +509,7 @@ def cipherDict (x : Int) : M Value := do
     if n == 0 then return .none
     cstrV (← c "OBJ_nid2ln" #[.i n])
   mkDict (Dict.ofStrs [("id", .int ((← c "SSL_CIPHER_get_id" #[.i x]) % 0x100000000)), ("name", ← cstrV (← c "SSL_CIPHER_get_name" #[.i x])),
-    ("protocol", ← cstrV (← c "SSL_CIPHER_get_version" #[.i x])), ("description", .str (if desc.endsWith "\n" then (desc.dropEnd 1).toString else desc)),
+    ("protocol", ← cstrV (← c "SSL_CIPHER_get_version" #[.i x])), ("description", mkText (if desc.endsWith "\n" then (desc.dropEnd 1).toString else desc)),
     ("strength_bits", .int strength), ("alg_bits", .int (i32 bits 0)), ("aead", .bool ((← ci "SSL_CIPHER_is_aead" #[.i x]) != 0)),
     ("symmetric", ← name "SSL_CIPHER_get_cipher_nid"), ("digest", ← name "SSL_CIPHER_get_digest_nid"), ("kea", ← name "SSL_CIPHER_get_kx_nid"),
     ("auth", ← name "SSL_CIPHER_get_auth_nid")])
@@ -550,7 +550,7 @@ def step (v : Value) (r : Cell Ssl) (failed : Int → Bool) (fn : String) (args 
   return (n, e)
 
 def raiseT {α : Type} (r : Cell Ssl) (cls : Value) (msg : String) : M α := do
-  chain r (some (← call cls #[.str msg]))
+  chain r (some (← call cls #[mkText msg]))
   throw .none
 
 /-- Repeat an operation until it is complete, waiting for the socket in between; the result of the last try. -/
@@ -592,7 +592,7 @@ def configureHost (r : Cell Ssl) (ctx : Ctx) (host : ByteArray) : M Unit := do
   let ip ← c "a2i_IPADDRESS" #[z host]
   if ip == 0 then clearErr
   try
-    r.modify ({ · with hostname := .str (fsDecode host) })
+    r.modify ({ · with hostname := mkText (fsDecode host) })
     if ip == 0 then
       if (← c "SSL_ctrl" #[.p ssl, .i 55, .i 0, z host]) == 0 then lastError 767
     if ctx.checkHostname then
@@ -607,7 +607,7 @@ def configureHost (r : Cell Ssl) (ctx : Ctx) (host : ByteArray) : M Unit := do
 def newSsl (ctxV : Value) (sock : Option Value) (server : Bool) (host owner session : Value) (bios : Option (USize × USize)) : M Value := do
   let hostname ← match host.prim with
     | .none | .unbound => pure none
-    | .str s => do
+    | .str s | .wide s => do
       let b ← encodeS s "ascii" "strict"
       if b.data.contains 0 then typeError "argument must be encoded string without null bytes, not str"
       pure (some b)
@@ -760,7 +760,7 @@ initialize do
       if s.alpn != 0 then discard <| c "free" #[.p s.alpn]
     return .none
   regS ctxT "set_ciphers" "cipherlist, /" fun v a => do
-    let .str s := a[0]!.prim | typeError s!"set_ciphers() argument must be str, not {← typeName a[0]!}"
+    let some s := a[0]!.prim.text? | typeError s!"set_ciphers() argument must be str, not {← typeName a[0]!}"
     if (← ci "SSL_CTX_set_cipher_list" #[.p (← get v).ctx, z (← noNul (← encodeS s "utf-8" "strict"))]) == 0 then
       clearErr
       throw (← call errT #[.str "No cipher can be selected."])
@@ -937,7 +937,7 @@ initialize do
     let bad {α : Type} : M α := typeError "cadata should be an ASCII string or a bytes-like object"
     match a[2]!.prim with
     | .none | .unbound => pure ()
-    | .str s =>
+    | .str s | .wide s =>
       if s.any (fun (x : Char) => x.toNat ≥ 128) then bad
       addCa ctx s.toUTF8 true
     | x => match ← bytesOf? x with
@@ -1175,7 +1175,7 @@ initialize do
   regS sslT "get_channel_binding" "cb_type='tls-unique'" fun v a => do
     let kind ← match a[0]!.prim with
       | .unbound => pure "tls-unique"
-      | .str s => pure s
+      | .str s | .wide s => pure s
       | _ => typeError s!"get_channel_binding() argument 'cb_type' must be str, not {← typeName a[0]!}"
     if kind != "tls-unique" then valueError s!"'{kind}' channel binding type not implemented"
     let s ← get v
@@ -1304,8 +1304,8 @@ initialize do
       -- XN_FLAG_RFC2253
       if (← ci "X509_NAME_print_ex" #[.p b, .i (← c "X509_get_subject_name" #[.p x]), .i 0, .i 0x1110317]) ≤ 0 then lastError 137
     keep v
-    let .str s ← utf8 b | return .none
-    return .str s!"<_ssl.Certificate '{s}'>"
+    let some s := (← utf8 b).text? | return .none
+    return mkText s!"<_ssl.Certificate '{s}'>"
   regS certT "__hash__" "" fun v _ => do
     let h ← c "X509_subject_name_hash" #[.p (← cert v)]
     return .int (h % 0x100000000)
@@ -1317,8 +1317,8 @@ initialize do
     if !isCls (typeOf a[0]!) certT then return .notImpl
     return .bool (!(← same v a[0]!))
   regS errT "__str__" "" fun v _ => do
-    if let .str s := ← excField v "strerror" then return .str s
-    return .str (← strV (← getattr v "args"))
+    if let some s := (← excField v "strerror").text? then return mkText s
+    return mkText (← strV (← getattr v "args"))
 
 -- ============================================================
 -- The module
@@ -1364,14 +1364,14 @@ initialize do
     ("_SSLContext", ctxT), ("_SSLSocket", sslT), ("MemoryBIO", bioT), ("SSLSession", sessT), ("Certificate", certT),
     ("SSLError", errT), ("SSLCertVerificationError", verifyT), ("SSLZeroReturnError", zeroT), ("SSLWantWriteError", writeT), ("SSLWantReadError", readT),
     ("SSLSyscallError", syscallT), ("SSLEOFError", eofT),
-    ("_DEFAULT_CIPHERS", .str ciphers),
+    ("_DEFAULT_CIPHERS", mkText ciphers),
     ("HAS_SNI", .bool true), ("HAS_TLS_UNIQUE", .bool true), ("HAS_ECDH", .bool true), ("HAS_NPN", .bool false), ("HAS_ALPN", .bool true),
     ("HAS_SSLv2", .bool false), ("HAS_SSLv3", ← has "SSLv3_method"), ("HAS_TLSv1", ← has "TLSv1_method"), ("HAS_TLSv1_1", ← has "TLSv1_1_method"),
     ("HAS_TLSv1_2", ← has "TLSv1_2_method"), ("HAS_TLSv1_3", .bool true),
     ("OPENSSL_VERSION_NUMBER", .int num), ("OPENSSL_VERSION_INFO", versionInfo num), ("_OPENSSL_API_VERSION", versionInfo num),
     ("OPENSSL_VERSION", ← cstrV ((← c? "OpenSSL_version" #[.i 0]).getD 0)),
     ← fnS "_ssl" "RAND_add" "string, entropy, /" fun a => do
-      let b ← match a[0]!.prim with | .str s => encodeS s "utf-8" "strict" | _ => bytesArg a[0]!
+      let b ← match a[0]!.prim with | .str s | .wide s => encodeS s "utf-8" "strict" | _ => bytesArg a[0]!
       discard <| toFloat a[1]!
       discard <| c "RAND_seed" #[.b b, .i b.size]
       return .none,
@@ -1388,7 +1388,7 @@ initialize do
       return .tuple (← #["X509_get_default_cert_file_env", "X509_get_default_cert_file", "X509_get_default_cert_dir_env", "X509_get_default_cert_dir"].mapM
         fun f => do cstrV (← c f)),
     ← fnS "_ssl" "txt2obj" "txt, name=False" fun a => do
-      let .str s := a[0]!.prim | typeError s!"txt2obj() argument 'txt' must be str, not {← typeName a[0]!}"
+      let some s := a[0]!.prim.text? | typeError s!"txt2obj() argument 'txt' must be str, not {← typeName a[0]!}"
       let name ← optBool a[1]! false
       let o ← c "OBJ_txt2obj" #[z (← noNul (← encodeS s "utf-8" "strict")), .i (if name then 0 else 1)]
       if o == 0 then clearErr; valueError s!"unknown object '{s.take 100}'"

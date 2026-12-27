@@ -12,7 +12,7 @@ open LeanPython.AST (BinOp CmpOp)
 -- ============================================================
 
 initialize structErrT : Value ← mkExcClass "error" "struct" (excT "Exception")
-def structErr {α : Type} (m : String) : M α := do throw (← call structErrT #[.str m])
+def structErr {α : Type} (m : String) : M α := do throw (← call structErrT #[mkText m])
 
 /-- One group of a format: character, size of an item, offset and repetition. -/
 structure SItem where
@@ -71,9 +71,9 @@ def parseFmt (s : String) : M SFmt := do
 /-- Compiled formats, most of them used again and again. -/
 initialize fmtCache : Cell (Std.HashMap String SFmt) ← mkCell {}
 def getFmt (v : Value) (what : String := "Struct() argument 1 must be a str or bytes object") : M SFmt := do
-  if let .str s := v then if let some f := (← fmtCache.get)[s]? then return f
+  if let some s := v.text? then if let some f := (← fmtCache.get)[s]? then return f
   let s ← match v.prim with
-    | .str s =>
+    | .str s | .wide s =>
       if s.any (fun (c : Char) => c.toNat > 127) then discard <| encodeS s "ascii" "strict"
       pure s
     | .bytes b => pure (latin1' b)
@@ -223,7 +223,7 @@ def initStruct : BaseIO Unit := do
     return f
   regStatic structT "__new__" fun a _ => mkInst a[0]! ({ fmt := "\x00" } : SFmt)
   regS structT "__init__" "format" fun v a => do (← payload SFmt v).set (← getFmt a[0]!); return .none
-  regGet structT "format" fun v => return .str (← self v).fmt
+  regGet structT "format" fun v => return mkText (← self v).fmt
   regGet structT "size" fun v => return .int (← self v).size
   let noKw (n : String) (kw : Kw) : M Unit := do if !kw.isEmpty then typeError s!"{n}() takes no keyword arguments"
   reg structT "pack" fun a kw => do noKw "Struct.pack" kw; return .bytes (← sPack (← self a[0]!) a "pack" 1)
@@ -279,17 +279,17 @@ def arr (v : Value) : M Arr := do
 def Arr.bytes (a : Arr) : BaseIO ByteArray := (a.data.ref ByteArray).get
 def Arr.len (a : Arr) : BaseIO Nat := return (← a.bytes).size / arrSize a.tc
 def arrItem (c : Char) (b : ByteArray) (i : Nat) : Value :=
-  if c == 'u' then .str (String.singleton (chrN (readNat b (4 * i) 4))) else let n := arrSize c; (unpackItem c b (i * n) n).getD .none
+  if c == 'u' then mkText (strN (readNat b (4 * i) 4)) else let n := arrSize c; (unpackItem c b (i * n) n).getD .none
 def Arr.items (a : Arr) : BaseIO (Array Value) := do let b ← a.bytes; return (Array.range (b.size / arrSize a.tc)).map (arrItem a.tc b)
 def arrPack (c : Char) (v : Value) : M ByteArray := do
   let n := arrSize c
   match c with
   | 'u' => match v.prim with
-    | .str s => if s.length == 1 then return writeNat (ordC s.front) 4 else typeError "array item must be unicode character"
+    | .str s | .wide s => let p := points s; if p.size == 1 then return writeNat p[0]! 4 else typeError "array item must be unicode character"
     | _ => typeError "array item must be unicode character"
   | 'f' | 'd' =>
     let x ← match v.prim with
-      | .str _ => typeError "must be real number, not str"
+      | .str _ | .wide _ => typeError "must be real number, not str"
       | _ => toFloat v
     return writeNat (← packFloat x n true) n
   | _ =>
@@ -371,12 +371,12 @@ def initArray : BaseIO Unit := do
     if n == 0 then typeError "array() takes at least 1 argument (0 given)"
     if n > 2 then typeError s!"array() takes at most 2 arguments ({n} given)"
     let c ← match a[1]!.prim with
-      | .str s => if s.length == 1 then pure s.front else typeError "array() argument 1 must be a unicode character, not str"
+      | .str s | .wide s => if lenP s == 1 then pure s.front else typeError "array() argument 1 must be a unicode character, not str"
       | _ => typeError s!"array() argument 1 must be a unicode character, not {← typeName a[1]!}"
     let ini := a[2]?.getD .none
-    audit "array.__new__" #[.str c.toString, ini]
+    audit "array.__new__" #[mkText c.toString, ini]
     if c != 'u' then
-      if let .str _ := ini.prim then typeError s!"cannot use a str to initialize an array with typecode '{c}'"
+      if let some _ := ini.prim.text? then typeError s!"cannot use a str to initialize an array with typecode '{c}'"
       if ← isInstance ini arrayT then if (← arr ini).tc == 'u' then typeError s!"cannot use a unicode array to initialize an array with typecode '{c}'"
     if !("bBuhHiIlLqQfd".any (fun (x : Char) => x == c)) then valueError "bad typecode (must be b, B, u, h, H, i, I, l, L, q, Q, f or d)"
     let r ← mkArr a[0]! c .empty
@@ -384,7 +384,7 @@ def initArray : BaseIO Unit := do
     if a.size > 2 then
       match ini.prim with
       | .bytes _ | .bytearray _ => arrFrombytes o ini
-      | .str s => o.grow (s.foldl (fun b ch => b ++ writeNat (ordC ch) 4) .empty)
+      | .str s | .wide s => o.grow ((points s).foldl (fun b ch => b ++ writeNat ch 4) .empty)
       | _ =>
         if ← isInstance ini arrayT then for x in ← (← arr ini).items do o.grow (← arrPack c x)
         else if ini matches .list _ | .tuple _ then arrExtend o ini (made := true)
@@ -395,7 +395,7 @@ def initArray : BaseIO Unit := do
         else arrExtend o (← getIter ini)
     return r
   reg arrayT "__init__" fun _ _ => return .none
-  regGet arrayT "typecode" fun v => return .str (String.singleton (← arr v).tc)
+  regGet arrayT "typecode" fun v => return mkText (String.singleton (← arr v).tc)
   regGet arrayT "itemsize" fun v => return .int (arrSize (← arr v).tc)
   regS arrayT "__len__" "" fun v _ => do return .int (← (← arr v).len)
   let cut (a : Arr) (i j : Nat) : BaseIO Unit := do
@@ -581,15 +581,15 @@ def initArray : BaseIO Unit := do
     let x ← arr v
     if x.tc != 'u' then valueError "tounicode() may only be called on unicode type arrays"
     let b ← x.bytes
-    return .str (String.ofList (← (List.range (b.size / 4)).mapM fun i => do
+    return mkText (spell (← (List.range (b.size / 4)).mapM fun i => do
       let n := readNat b (4 * i) 4
       if n > 0x10FFFF then valueError s!"character U+{natBase n 16} is not in range [U+0000; U+10ffff]"
-      return chrN n))
+      return n))
   regS arrayT "fromunicode" "ustr, /" fun v a => do
     let x ← arr v
-    let .str s := a[0]!.prim | typeError s!"fromunicode() argument must be str, not {← typeName a[0]!}"
+    let some s := a[0]!.prim.text? | typeError s!"fromunicode() argument must be str, not {← typeName a[0]!}"
     if x.tc != 'u' then valueError "fromunicode() may only be called on unicode type arrays"
-    x.grow (s.foldl (fun b ch => b ++ writeNat (ordC ch) 4) .empty)
+    x.grow ((points s).foldl (fun b ch => b ++ writeNat ch 4) .empty)
     return .none
   let copy (v : Value) : M Value := do let x ← arr v; mkArr arrayT x.tc (← cellBytes x.data)
   regS arrayT "__copy__" "" fun v _ => copy v
@@ -629,13 +629,13 @@ def initArray : BaseIO Unit := do
   regS arrayT "__repr__" "" fun v _ => do
     let x ← arr v
     let n ← shortName v
-    if (← x.len) == 0 then return .str s!"{n}('{x.tc}')"
+    if (← x.len) == 0 then return mkText s!"{n}('{x.tc}')"
     let body ← if x.tc == 'u' then callMeth v "tounicode" #[] else mkList (← x.items)
-    return .str s!"{n}('{x.tc}', {← reprV body})"
+    return mkText s!"{n}('{x.tc}', {← reprV body})"
   regS arrayT "__reduce_ex__" "value, /" fun v a => do
     let x ← arr v
     let d := (← tryAttr v "__dict__").getD .none
-    let tc := Value.str (String.singleton x.tc)
+    let tc := mkText (String.singleton x.tc)
     if (← index a[0]!) < 3 then
       return .tuple #[typeOf v, .tuple #[tc, ← mkList (← x.items)], d]
     let some m ← tryAttr (← importModule "array") "_array_reconstructor" | return .none
@@ -648,7 +648,7 @@ def initArray : BaseIO Unit := do
       ← fnS "array" "_array_reconstructor" "arraytype, typecode, mformat_code, items, /" fun a => do
         if !(a[0]! matches .cls _) then typeError s!"first argument must be a type object, not {← typeName a[0]!}"
         if !(← isSubclassRaw a[0]! arrayT) then typeError s!"{← clsName a[0]!} is not a subtype of array.array"
-        let c ← match a[1]!.prim with | .str s => if s.length == 1 then pure s.front else typeError "_array_reconstructor() argument 2 must be a unicode character, not str" | _ => typeError s!"_array_reconstructor() argument 2 must be a unicode character, not {← typeName a[1]!}"
+        let c ← match a[1]!.prim with | .str s | .wide s => if lenP s == 1 then pure s.front else typeError "_array_reconstructor() argument 2 must be a unicode character, not str" | _ => typeError s!"_array_reconstructor() argument 2 must be a unicode character, not {← typeName a[1]!}"
         if !("bBuhHiIlLqQfd".any (fun (x : Char) => x == c)) then valueError "second argument must be a valid type code"
         let k ← index a[2]!
         if k < 0 || k > 21 then valueError "third argument must be a valid machine format code."
@@ -665,7 +665,7 @@ def initArray : BaseIO Unit := do
         if b.size % n != 0 then valueError "bytes length not a multiple of item size"
         let xs ← if k ≥ 18 then do
             let (s, _, _) ← if k < 20 then decUtf16 b "strict" (if big then 1 else -1) true else decUtf32 b "strict" (if big then 1 else -1) true
-            pure ((String.chars! s).map fun ch => Value.str (String.singleton ch))
+            pure ((units s).map mkText)
           else pure <| (Array.range (b.size / n)).map fun (i : Nat) =>
             if k ≥ 14 then (unpackItem (if n == 4 then 'f' else 'd') b (i * n) n big).getD .none
             else if sg then .int (readInt b (i * n) n big) else .int (readNat b (i * n) n big)

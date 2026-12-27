@@ -27,17 +27,17 @@ def optText (p : USize) : M Value := do if p == 0 then return .none else utf8At 
       if b.size == 0 then raise "EOFError" "EOF when reading a line"
       if b[b.size - 1]! == 10 then return .bytes (b.extract 0 (b.size - 1))
     return r
-  | .str s =>
+  | .str s | .wide s =>
     if n < 0 then
       if s.isEmpty then raise "EOFError" "EOF when reading a line"
-      if s.endsWith "\n" then return .str (s.dropEnd 1).toString
+      if s.endsWith "\n" then return mkText (s.dropEnd 1).toString
     return r
   | _ => typeError "object.readline() returned non-string"
 @[export PyFile_WriteObject] def fileWriteObject (v f : USize) (flags : UInt32) : BaseIO USize := int0 do
   if f == 0 then typeError "writeobject with NULL file"
   let w ← getattr (← fromC f) "write"
   let s ← if v == 0 then pure "<NULL>" else do let x ← fromC v; if flags &&& 1 != 0 then strV x else reprV x
-  discard <| call w #[.str s]
+  discard <| call w #[mkText s]
 @[export PyFile_WriteString] def fileWriteString (s f : USize) : BaseIO USize := do
   if ← errSet then return 0 - 1
   int0 do
@@ -118,7 +118,7 @@ private opaque strtodPrim (s endAt : USize) : BaseIO Float
     let c := (← peek8 (stop - 1)) ||| 32
     -- the text of an infinity is not an overflow
     if c != 'f'.toNat.toUInt8 && c != 'y'.toNat.toUInt8 then
-      discard <| leaf 0 do throw (← mkExc (← fromC overflow) #[.str (← msg "value too large to convert to float")])
+      discard <| leaf 0 do throw (← mkExc (← fromC overflow) #[mkText (← msg "value too large to convert to float")])
       return -1.0
   return x
 @[export PyOS_double_to_string] def doubleToString (x : Float) (code : UInt8) (prec flags : UInt32) (kind : USize) : BaseIO USize := leaf 0 do
@@ -166,15 +166,15 @@ def wideAt (p : USize) : BaseIO String := do
   let mut s := ""
   let mut q := p
   while (← peek32 q) != 0 do
-    s := s.push (chrN (← peek32 q).toNat)
+    s := pushN s (← peek32 q).toNat
     q := q + 4
   return s
 /-- Fresh copy in wide characters, to be freed. -/
 def wideDup (s : String) : BaseIO USize := do
-  let p ← rawMalloc ((s.length + 1) * 4).toUSize
+  let p ← rawMalloc ((lenP s + 1) * 4).toUSize
   let mut q := p
-  for c in s.toList do
-    poke32 q (ordC c).toUInt32
+  for c in points s do
+    poke32 q c.toUInt32
     q := q + 4
   poke32 q 0
   return p

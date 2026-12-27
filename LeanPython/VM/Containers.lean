@@ -171,7 +171,7 @@ def initSeqs : BaseIO Unit := do
       match ← primOp .add v.prim a[0]!.prim with
       | some r => anew v (← anew a[0]! r)
       | none =>
-        if v.prim matches .bytes _ | .bytearray _ then if !(a[0]! matches .str _ | .int _) then if let some x ← bytesPlain? a[0]! then
+        if v.prim matches .bytes _ | .bytearray _ then if !(a[0]! matches .str _ | .wide _ | .int _) then if let some x ← bytesPlain? a[0]! then
           if let some r ← addBuffer v a[0]! x then return r
         badOp .add v a[0]! false
     for n in ["__mul__", "__rmul__"] do
@@ -563,7 +563,7 @@ def initIters : BaseIO Unit := do
     if ← isNoneSlot v "__reversed__" then no
     if (v.prim matches .dict _) || (← special v "__getitem__").isNone || (v matches .cls _) then no
     let n ← pyLen v
-    let items ← match v with | .tuple _ | .str _ | .bytes _ => some <$> toArr v | _ => pure none
+    let items ← match v with | .tuple _ | .str _ | .wide _ | .bytes _ => some <$> toArr v | _ => pure none
     wrapAs cls reversedT (← mkIter "reversed" (.revSeq v items ((n : Int) - 1)))
 
 def initText : BaseIO Unit := do
@@ -604,26 +604,26 @@ def initText : BaseIO Unit := do
     if v matches .unbound then return ← wrapAs cls strT (.str "")
     if a[1]! matches .unbound && a[2]! matches .unbound then
       if isCls cls strT then
-        if v matches .str _ then return v
+        if v matches .str _ | .wide _ then return v
         if let .obj .. := v then if let some f ← special v "__str__" then
           let r ← call f #[v]
-          if r.prim matches .str _ then return r
+          if r.prim matches .str _ | .wide _ then return r
           typeError s!"__str__ returned non-string (type {← typeName r})"
-      return ← wrapAs cls strT (.str (← strV v))
+      return ← wrapAs cls strT (mkText (← strV v))
     let enc ← strArg (dUnb a[1]! (.str "utf-8")) "str() argument 'encoding'"
     let errs ← strArg (dUnb a[2]! (.str "strict")) "str() argument 'errors'"
-    if v.prim matches .str _ then typeError "decoding str is not supported"
+    if v.prim matches .str _ | .wide _ then typeError "decoding str is not supported"
     match ← bufPlain? v with
     | some m =>
       let s ← decodeB (← m.bytes) enc errs
       Gc.hold m
-      wrapAs cls strT (.str s)
+      wrapAs cls strT (mkText s)
     | none => typeError s!"decoding to str: need a bytes-like object, {← typeName v} found"
   regS strT "__mod__" "value, /" fun v a => do
     let s ← selfS #[v.prim]
     let r ← percent s a[0]! false
     return asGiven v s r true
-  regS strT "__rmod__" "value, /" fun v a => do match a[0]!.prim with | .str s => return .str (← percent s v false) | _ => return .notImpl
+  regS strT "__rmod__" "value, /" fun v a => do match a[0]!.prim with | .str s | .wide s => return mkText (← percent s v false) | _ => return .notImpl
   regS bytearrayT "__mod__" "value, /" fun v a => return .bytearray (← mkU (unLatin1 (← percent (latin1 (← selfB #[v.prim])) a[0]! true)))
   regS bytearrayT "__rmod__" "value, /" fun v a => do match a[0]!.prim with
     | .bytearray _ => return .bytearray (← mkU (unLatin1 (← percent (latin1 (← selfB #[a[0]!.prim])) v true)))
@@ -637,18 +637,20 @@ def initText : BaseIO Unit := do
     let b ← selfB #[v.prim]
     if proto < 3 then
       if b.size == 0 then return .tuple #[typeOf v, .tuple #[], st]
-      return .tuple #[typeOf v, .tuple #[.str (latin1 b), .str "latin-1"], st]
+      return .tuple #[typeOf v, .tuple #[mkText (latin1 b), .str "latin-1"], st]
     return .tuple #[typeOf v, .tuple (if b.size == 0 then #[] else #[.bytes b]), st]
   regS bytearrayT "__reduce__" "" fun v _ => baReduce v 2
   regS bytearrayT "__reduce_ex__" "proto=0, /" fun v a => do baReduce v (← optInt a[0]! 0)
   regS bytesT "__bytes__" "" fun v _ => do anew v (.bytes (← selfB #[v.prim]))
   for t in [bytesT, tupleT] do regS t "__getitem__" "key, /" fun v a => do anew v (← getitem v.prim a[0]!)
-  regS strT "__getnewargs__" "" fun v _ => do match v.prim with | .str s => return .tuple #[.str (← newText s)] | x => return .tuple #[x]
+  regS strT "__getnewargs__" "" fun v _ => do match v.prim with | .str s | .wide s => return .tuple #[mkText (← newText s)] | x => return .tuple #[x]
   regS bytesT "__getnewargs__" "" fun v _ => do let b ← selfB #[v.prim]; return .tuple #[.bytes (b.extract 0 b.size)]
   regS strT "__sizeof__" "" fun v _ => do
-    let .str s := v.prim | return .none
-    let m := s.foldl (fun m c => max m c.toNat) 0
-    return .int (if m < 128 then 41 + s.length else if m < 256 then 57 + s.length else if m < 65536 then 58 + 2 * s.length else 60 + 4 * s.length : Nat)
+    let some s := v.prim.text? | return .none
+    if isAsciiS s then return .int (41 + s.length : Nat)
+    let p := points s
+    let m := p.foldl max 0
+    return .int (if m < 256 then 57 + p.size else if m < 65536 then 58 + 2 * p.size else 60 + 4 * p.size : Nat)
   regS bytesT "__sizeof__" "" fun v _ => do return .int (33 + (← selfB #[v.prim]).size : Nat)
   regS bytearrayT "__sizeof__" "" fun v _ => do return .int ((← sizesOf (typeOf v)).1 + (← Strings.allocOf v) : Nat)
 

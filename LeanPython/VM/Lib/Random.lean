@@ -139,11 +139,11 @@ initialize do
 
 initialize errorT : Value ← mkExcClass "Error" "binascii" (excT "ValueError")
 initialize incompleteT : Value ← mkExcClass "Incomplete" "binascii" (excT "Exception")
-def err {α : Type} (m : String) : M α := do throw (← call errorT #[.str m])
+def err {α : Type} (m : String) : M α := do throw (← call errorT #[mkText m])
 
 def ascii (v : Value) : M ByteArray := do
   match v.prim with
-  | .str s =>
+  | .str s | .wide s =>
     if s.any fun (c : Char) => c.toNat > 127 then valueError "string argument should contain only ASCII characters"
     return s.toUTF8
   | _ => match ← bytesPlain? v with

@@ -105,7 +105,7 @@ private def crossByC (f : USize) (v : Value) (d : USize) : M Unit := do
 
 def canShare (v : Value) : BaseIO Bool := do
   match v with
-  | .none | .int _ | .bytes _ | .str _ => return true
+  | .none | .int _ | .bytes _ | .str _ | .wide _ => return true
   | _ =>
     let c ← typeOfM v
     return (← shareable.get).any (isCls c ·.1) || (← getterOf v) != 0
@@ -113,7 +113,7 @@ def canShare (v : Value) : BaseIO Bool := do
 def share (v : Value) : M Xid := do
   let interp := (← curInterp.get).id
   match v with
-  | .none | .str _ => return { interp, make := pure v }
+  | .none | .str _ | .wide _ => return { interp, make := pure v }
   | .bytes b => return { interp, make := do return .bytes (copyOf b) }
   | .int n =>
     if n < -0x8000000000000000 || n > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "try sending as bytes"
@@ -253,8 +253,8 @@ private def initInterps : BaseIO Unit := do
     newInterpId (← interpNumber a[0]!) c (← optBool a[1]! false)
   regEnd t fun v => do unhold (← (← payload Nat v).get); return .none
   let num (v : Value) : M Int := return (← (← payload Nat v).get)
-  regS t "__repr__" "" fun v _ => return .str s!"{← shortName v}({← num v})"
-  regS t "__str__" "" fun v _ => return .str s!"{← num v}"
+  regS t "__repr__" "" fun v _ => return mkText s!"{← shortName v}({← num v})"
+  regS t "__str__" "" fun v _ => return mkText s!"{← num v}"
   regS t "__int__" "" fun v _ => return .int (← num v)
   regS t "__index__" "" fun v _ => return .int (← num v)
   regS t "__hash__" "" fun v _ => return .int (hashNum (← num v))
@@ -278,7 +278,7 @@ initialize defMod "_xxsubinterpreters" do
       let r ← createInterp (if isolated then 0x500 else 0x18C20) isolated
       match r with
       | .error msg =>
-        let e ← mkExc (excT "ValueError") #[.str s!"Py_NewInterpreterFromConfig: {msg}"]
+        let e ← mkExc (excT "ValueError") #[mkText s!"Py_NewInterpreterFromConfig: {msg}"]
         let x ← mkExc (excT "RuntimeError") #[.str "interpreter creation failed"]
         setContext x e
         throw x
@@ -305,22 +305,22 @@ initialize defMod "_xxsubinterpreters" do
     ← fnS m "is_running" "id" fun a => do start; return .bool (busy (← findInterp (← interpNumber a[0]!))),
     ← fnS m "run_string" "id, script, shared=None" fun a => do
       start
-      let .str code := a[1]!.prim | typeError s!"run_string() argument 2 must be str, not {← shortName a[1]!}"
+      let some code := a[1]!.prim.text? | typeError s!"run_string() argument 2 must be str, not {← shortName a[1]!}"
       let i ← findInterp (← interpNumber a[0]!)
       if code.contains '\x00' then valueError "source code string cannot contain null bytes"
-      let .bytes code ← callMeth (.str code) "encode" #[] | return .none
+      let .bytes code ← callMeth (mkText code) "encode" #[] | return .none
       let mut ns := #[]
       match a[2]!.prim with
       | .none | .unbound => pure ()
       | .dict d =>
         for (k, v) in (← rdDict d).items do
-          let .str k := k.prim | typeError "bad argument type for built-in operation"
+          let some k := k.prim.text? | typeError "bad argument type for built-in operation"
           ns := ns.push (k, ← share v)
       | _ => raise "SystemError" "bad argument to internal function"
       match ← runIn i code ns with
       | none => return .none
       | some none => outOfMemory
-      | some (some (name, msg)) => throw (← call runFailed #[.str s!"{name}: {msg}"]),
+      | some (some (name, msg)) => throw (← call runFailed #[mkText s!"{name}: {msg}"]),
     ← fnS m "is_shareable" "obj" fun a => return .bool (← canShare a[0]!)]
 
 -- ============================================================
@@ -353,7 +353,7 @@ initialize chanNotFound : Value ← mkExcClass "ChannelNotFoundError" "_xxinterp
 initialize chanClosed : Value ← mkExcClass "ChannelClosedError" "_xxinterpchannels" chanError
 initialize chanEmpty : Value ← mkExcClass "ChannelEmptyError" "_xxinterpchannels" chanError
 initialize chanNotEmpty : Value ← mkExcClass "ChannelNotEmptyError" "_xxinterpchannels" chanError
-private def failC {α : Type} (c : Value) (msg : String) : M α := do throw (← call c #[.str msg])
+private def failC {α : Type} (c : Value) (msg : String) : M α := do throw (← call c #[mkText msg])
 private def notFound {α : Type} (id : Nat) : M α := failC chanNotFound s!"channel {id} not found"
 private def isClosed {α : Type} (id : Nat) : M α := failC chanClosed s!"channel {id} is closed"
 
@@ -409,8 +409,8 @@ private def initChanId : BaseIO Unit := do
     return .none
   regS t "__repr__" "" fun v _ => do
     let x ← get v
-    return .str s!"{← shortName v}({x.id}{if x.side == 1 then ", send=True" else if x.side == -1 then ", recv=True" else ""})"
-  regS t "__str__" "" fun v _ => return .str s!"{(← get v).id}"
+    return mkText s!"{← shortName v}({x.id}{if x.side == 1 then ", send=True" else if x.side == -1 then ", recv=True" else ""})"
+  regS t "__str__" "" fun v _ => return mkText s!"{(← get v).id}"
   regS t "__int__" "" fun v _ => return .int (← get v).id
   regS t "__index__" "" fun v _ => return .int (← get v).id
   regS t "__hash__" "" fun v _ => return .int (hashNum (← get v).id)
@@ -423,7 +423,7 @@ private def initChanId : BaseIO Unit := do
       if ← isNumber a[0]! then compareOp op (.int x.id) a[0]! else return .notImpl
   regGet t "end" fun v => do
     let x ← get v
-    return .str (if x.side == 1 then "send" else if x.side == -1 then "recv" else "both")
+    return mkText (if x.side == 1 then "send" else if x.side == -1 then "recv" else "both")
   for (name, side) in [("send", (1 : Int)), ("recv", -1)] do
     regGet t name fun v => do newChanId { ← get v with side } true
   if let .cls r := t then modCls r ({ · with hasDel := true })
@@ -556,7 +556,7 @@ initialize perInterp evalRecords .none
 /-- `record_eval`, called as any evaluator written in C is. -/
 @[export PyLean_test_record_eval] def recordEval (ts f : USize) (exc : UInt32) : BaseIO USize := do
   let bad ← int0 do
-    if let .func r ← fromC (← peek (f + Off.iframe.f_funcobj)) then discard <| callMeth (← evalRecords.get) "append" #[.str (← rdFunc r).name]
+    if let .func r ← fromC (← peek (f + Off.iframe.f_funcobj)) then discard <| callMeth (← evalRecords.get) "append" #[mkText (← rdFunc r).name]
   if bad != 0 then return 0
   evalFrameDefault ts f exc
 @[extern c inline "({ extern size_t PyLean_test_record_eval(size_t, size_t, uint32_t); (size_t)PyLean_test_record_eval; })"] private opaque recordEvalAt (u : Unit) : USize
@@ -584,7 +584,7 @@ initialize Bytecode.moreTests.modify fun old => do return (← old) ++ [
     evalWith (recordEvalAt ()),
   ← fnS "_testinternalcapi" "set_eval_frame_default" "" fun _ => evalWith 0,
   ← fnS "_testinternalcapi" "clear_extension" "name, filename, /" fun a => do
-    let (.str n, .str f) := (a[0]!.prim, a[1]!.prim) | typeError "clear_extension() takes a name and a file"
+    let (some n, some f) := (a[0]!.prim.text?, a[1]!.prim.text?) | typeError "clear_extension() takes a name and a file"
     clearExtension n f
     return .none]
 

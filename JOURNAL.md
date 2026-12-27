@@ -263,6 +263,9 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **Generators and classes drawn at random, again**: 6 programs of 6,000 with generators differ, 90 before; 2 of 3,000 with classes, 24 before (a part of these came from addresses in the texts, which are not compared any more).
   What the last ones need is in `docs/next-language.md`. A generator that ignores `GeneratorExit` keeps its stack until the next collection; what only an exception, a traceback or a frame holds is finalized at the exit.
 - **An old profile costs 1 %**: the same code took 1.010 of the instructions with the profile of the version before, 1.0005 with its own. A measure of speed means nothing before the profile is made again.
+- **Surrogates no longer share the place of characters** ([docs/texts.md](docs/texts.md)): `chr(0xF1800) == "\ud800"` is false, and `test_codecs`, `test_function_checksum` and `test_method_checksum` pass.
+  The plan was an array of code points for the texts that hold a surrogate. Instead these stay a `String`, and the few texts that really have one of 2,049 characters of the last private plane get a form of their own, `Value.wide`:
+  a place that forgets it goes wrong for these alone, not for file names or `json`. That the spelling is unique is proved.
 
 ## Decisions that still hold
 

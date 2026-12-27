@@ -11,7 +11,7 @@ initialize capture : Cell (Option (Array String)) ← mkCell none
 /-- `write` of an unmodified text stream; false if the object is something else. -/
 initialize stdWrite : Cell (Value → String → M Bool) ← mkCell fun _ _ => pure false
 def writeTo (f : Value) (s : String) : M Unit := do
-  if !(← (← stdWrite.get) f s) then discard <| callMeth f "write" #[.str s]
+  if !(← (← stdWrite.get) f s) then discard <| callMeth f "write" #[mkText s]
 /-- A standard stream as it is now; `None` when missing. -/
 def stdNow (n : String) : BaseIO Value := return ((← rdDict sysD).getStr? n).getD .none
 /-- Direct output to a descriptor, for when there is no `sys.stderr`. -/
@@ -30,7 +30,7 @@ def pyPrint (a : Array Value) (kw : Kw) : M Value := do
     match v with
     | .none => return d
     | v => match v.prim with
-      | .str s => return s
+      | .str s | .wide s => return s
       | _ => typeError s!"{n} must be None or a string, not {← typeName v}"
   onlyNamed kw "print()" ["sep", "end", "file", "flush"]
   if let some v := kw.find "sep" then sep ← txt "sep" v " "; sepV := v
@@ -54,9 +54,9 @@ def pyPrint (a : Array Value) (kw : Kw) : M Value := do
     discard <| (← stdWrite.get) file (s ++ (← again finV fin))
   else
     for h : i in [0:a.size] do
-      if i > 0 then discard <| callMeth file "write" #[.str (← again sepV sep)]
-      discard <| callMeth file "write" #[.str (← strV a[i])]
-    discard <| callMeth file "write" #[.str (← again finV fin)]
+      if i > 0 then discard <| callMeth file "write" #[mkText (← again sepV sep)]
+      discard <| callMeth file "write" #[mkText (← strV a[i])]
+    discard <| callMeth file "write" #[mkText (← again finV fin)]
   if flush then discard <| callMeth file "flush" #[]
   return .none
 
@@ -86,7 +86,7 @@ partial def sumRest (it acc : Value) : M Value := do
 /-- `sum`, with the compensated float summation of Python 3.12. -/
 partial def pySum (v start : Value) : M Value := do
   let it ← getIter v
-  if start.prim matches .str _ then typeError "sum() can't sum strings [use ''.join(seq) instead]"
+  if start.prim matches .str _ | .wide _ then typeError "sum() can't sum strings [use ''.join(seq) instead]"
   if start.prim matches .bytes _ then typeError "sum() can't sum bytes [use b''.join(seq) instead]"
   if start.prim matches .bytearray _ then typeError "sum() can't sum bytearray [use b''.join(seq) instead]"
   go it start
@@ -146,11 +146,11 @@ def noNulls {α : Type} : M α := do
 /-- Text of source code given as `str` or bytes. -/
 def srcText (v : Value) (fn : String) (file : String := "<string>") : M String := do
   let s ← match v.prim with
-    | .str s => pure s
-    | _ => decode v
-  if hasChar s '\x00' then noNulls
+    | .str s | .wide s => pure s
+    | _ => return ← decode v
   if hasSurr s then discard <| encodeS s "utf-8" "strict"
-  return if s.startsWith "\uFEFF" then (s.drop 1).toString else s
+  if hasChar s '\x00' then noNulls
+  return if s.startsWith "\uFEFF" then (rawOf s |>.drop 1).toString else rawOf s
 where
   none? : M String := typeError s!"{fn}() arg 1 must be a string, bytes or {if fn == "compile" then "AST" else "code"} object"
   decode (v : Value) : M String := do match ← bytesPlain? v with
@@ -242,14 +242,14 @@ def decodeSource (b : ByteArray) (file : String) (inMem : Bool) : M String := do
   let b := if bom then b.extract 3 b.size else b
   let ck := cookie? b
   let fail {α : Type} (m : String) : M α := do
-    let pos := if inMem then #[Value.str file, .int 0, .int (-1), .none] else #[.none, .none, .none, .none]
-    throw (← mkExcF (excT "SyntaxError") (if inMem then #[.str m, .tuple pos] else #[.str m]) (Dict.ofStrs
-      [("msg", .str m), ("filename", pos[0]!), ("lineno", pos[1]!), ("offset", pos[2]!), ("text", .none), ("end_lineno", .none), ("end_offset", .none)]))
+    let pos := if inMem then #[mkText file, .int 0, .int (-1), .none] else #[.none, .none, .none, .none]
+    throw (← mkExcF (excT "SyntaxError") (if inMem then #[mkText m, .tuple pos] else #[mkText m]) (Dict.ofStrs
+      [("msg", mkText m), ("filename", pos[0]!), ("lineno", pos[1]!), ("offset", pos[2]!), ("text", .none), ("end_lineno", .none), ("end_offset", .none)]))
   if !inMem then if let some i := findBytes b ⟨#[0]⟩ 0 then
     let start := i - ((b.extract 0 i).data.toList.reverse.takeWhile (· != 10)).length
     let line := (b.extract 0 i).data.foldl (fun n x => if x == 10 then n + 1 else n) 1
     let text ← decodeB (b.extract start i) "utf-8" "replace"
-    Syn.raiseAt "source code cannot contain null bytes" (line, 0, line, 0) (.str text) file
+    Syn.raiseAt "source code cannot contain null bytes" (line, 0, line, 0) (mkText text) file
   match ck.getD "utf-8" with
   | "utf-8" =>
     if let some s := utf8? b then return s
@@ -277,7 +277,7 @@ def decodeSource (b : ByteArray) (file : String) (inMem : Bool) : M String := do
     -- the prefix of a string, or the name that the byte is part of
     let mut first := from_.getD i
     while first > start && ofName b[first - 1]! do first := first - 1
-    let col := (← decodeB (b.extract start (if from_.isNone then i else first)) "utf-8" "strict").length
+    let col := (← decodeB (b.extract start (if from_.isNone then i else first)) "utf-8" "strict") |> lenP
     -- where that string or that name ends
     let close := Id.run do
       let mut k := (from_.map (· + 1)).getD first
@@ -292,10 +292,10 @@ def decodeSource (b : ByteArray) (file : String) (inMem : Bool) : M String := do
       | some _ =>
         let whole := text.toUTF8.extract 0 (close + 1 - start)
         whole.data.foldl (fun n x => if x &&& 0xC0 == 0x80 then n else n + 1) 0 + (if cut whole then 0 else 1)
-    Syn.raiseAt s!"(unicode error) {why}" (line, (col : Int) + 1, line, last) (.str (text ++ "\n")) file
+    Syn.raiseAt s!"(unicode error) {why}" (line, (col : Int) + 1, line, last) (mkText (text ++ "\n")) file
   | enc =>
     if bom then fail s!"encoding problem: {enc} with BOM"
-    try decodeB b enc "strict" catch e =>
+    try rawOf <$> decodeB b enc "strict" catch e =>
       if (← isExc e "LookupError") || (← isExc e "UnicodeError") then
         let m ← strV e
         fail (if !inMem then s!"encoding problem: {enc}" else if m.startsWith "unknown encoding" then s!"unknown encoding: {enc}" else m)
@@ -331,7 +331,7 @@ def dynEnv (fn : String) (a : Array Value) (kw : Kw) : M (U × Option U × Value
   if (← askStr g "__builtins__") matches .unbound then
     putStr g "__builtins__" (← match fr? with | some fr => builtinsOf fr.builtins | none => pure (.dict builtinsD))
   if let some b ← (← rdDict g).ask "__builtins__" then
-    if b matches .int _ | .none | .str _ | .float _ | .tuple _ | .list _ then typeError s!"'{← typeName b}' object is not subscriptable"
+    if b matches .int _ | .none | .str _ | .wide _ | .float _ | .tuple _ | .list _ then typeError s!"'{← typeName b}' object is not subscriptable"
   -- a subclass of dict sees the names stored and read by module code
   if gv.prim matches .dict _ then if !(gv matches .dict _) then if let .dict d := l then if d.addr == g.addr then return (g, none, gv, gv)
   let obj ← match gv, fr? with | .none, some fr => globalsOf fr.globals fr.builtins | _, _ => pure gv
@@ -359,7 +359,7 @@ def dynCode (fn : String) (v : Value) (caps : Value) : M (Code × Array Value) :
     | _ => typeError s!"code object requires a closure of exactly length {n}"
   if !(caps matches .none) then typeError "closure can only be used when source is a code object"
   let s ← srcText v fn
-  audit "compile" #[if v.prim matches .str s then .bytes s.toUTF8 else v, .str "<string>"]
+  audit "compile" #[match v.prim with | .str s | .wide s => .bytes (rawOf s).toUTF8 | _ => v, .str "<string>"]
   let s := if fn == "eval" then (s.dropWhile fun c => c == ' ' || c == '\t').toString else s
   return (← parseCode s "<string>" (if fn == "eval" then .eval else .exec) (← inherited), #[])
 
@@ -383,13 +383,14 @@ def pyCompile (a : Array Value) (kw : Kw) (typed := false) : M Value := do
   let g (i : Nat) (d : Value) := argOr a kw i names[i]! d
   for i in [0:3] do if g i .unbound matches .unbound then typeError s!"compile() missing required argument '{names[i]!}' (pos {i + 1})"
   let file ← match (g 1 .none).prim with
-    | .str s => pure s
+    | .str s | .wide s => pure s
     | .bytes b => decodeB b "utf-8" "surrogateescape"
     | _ => match ← special (g 1 .none) "__fspath__" with
       | some f => match ← call f #[g 1 .none] with
         | .bytes b => decodeB b "utf-8" "surrogateescape"
         | v => strV v
       | none => typeError s!"expected str, bytes or os.PathLike object, not {← typeName (g 1 .none)}"
+  if hasChar file '\x00' then valueError "embedded null character"
   let mode ← strArg (g 2 .none) "compile() argument 'mode'"
   let fl := (← index (g 3 (.int 0))).toNat
   let optimize ← index (g 5 (.int (-1)))
@@ -410,7 +411,7 @@ def pyCompile (a : Array Value) (kw : Kw) (typed := false) : M Value := do
                                         annotations := inh.annotations || fl &&& 0x1000000 != 0, barry := inh.barry || fl &&& 0x400000 != 0, old := inh.old ||| fl &&& oldFutures }
   if ← audited.get then
     let src := g 0 .none
-    audit "compile" #[match src.prim with | .str s => .bytes s.toUTF8 | .bytes _ => src | _ => .none, .str file]
+    audit "compile" #[match src.prim with | .str s | .wide s => .bytes (rawOf s).toUTF8 | .bytes _ => src | _ => .none, mkText file]
   if onlyAst then
     if let .obj .. := g 0 .none then if ← isInstance (g 0 .none) (← getattr (← importModule "_ast") "AST") then return g 0 .none
   let (tree, src, isTree, given) ← match ← (← unAstHook.get) (g 0 .none) m with
@@ -445,7 +446,7 @@ def pyImport (a : Array Value) (kw : Kw) : M Value := do
   onlyNamed kw "__import__()" ["name", "globals", "locals", "fromlist", "level"]
   let nv := argOr a kw 0 "name" .unbound
   if nv matches .unbound then typeError "__import__() missing required argument 'name' (pos 1)"
-  let .str n := nv.prim | typeError s!"module name must be a string"
+  let some n := nv.prim.text? | typeError s!"module name must be a string"
   let level ← index (argOr a kw 4 "level" (.int 0))
   if level < 0 then valueError "level must be >= 0"
   let from_ := argOr a kw 3 "fromlist" .none
@@ -488,9 +489,9 @@ partial def formatExc (e : Value) : M String := do
     tb := d.next
   unless fs.isEmpty do s := s ++ "Traceback (most recent call last):\n" ++ (← frameText fs)
   if ← isExc e "SyntaxError" then
-    if let (.str f, .int l) := (← attr "filename", ← attr "lineno") then
+    if let (some f, .int l) := ((← attr "filename").text?, ← attr "lineno") then
       s := s ++ s!"  File \"{f}\", line {l}\n"
-      if let .str t ← attr "text" then
+      if let some t := (← attr "text").text? then
         let body := stripBy isSpace t
         let lead := (t.toList.takeWhile (· == ' ')).length
         if !body.isEmpty then
@@ -522,7 +523,7 @@ where
   headline (e : Value) : M String := do
     let c := typeOf e
     let n ← match ← getattr? c "__module__", ← getattr c "__qualname__" with
-      | some (.str m), .str q => pure (if m == "builtins" || m == "__main__" then q else m ++ "." ++ q)
+      | some (.str m), .str q | some (.wide m), .str q | some (.str m), .wide q | some (.wide m), .wide q => pure (if m == "builtins" || m == "__main__" then q else m ++ "." ++ q)
       | _, _ => clsName c
     let m ← try strV e catch _ => pure "<exception str() failed>"
     let mut s := if m.isEmpty then n else n ++ ": " ++ m
@@ -549,7 +550,7 @@ def initBuiltins : BaseIO Unit := do
       arity n a lo hi
     f a
   let attrN (v : Value) : M String := do
-    match v.prim with | .str s => return s | _ => typeError s!"attribute name must be string, not '{← typeName v}'"
+    match v.prim with | .str s | .wide s => return s | _ => typeError s!"attribute name must be string, not '{← typeName v}'"
   builtin "print" pyPrint
   b "len" 1 1 fun a => do
     let n ← pyLen a[0]!
@@ -558,8 +559,8 @@ def initBuiltins : BaseIO Unit := do
   b "repr" 1 1 fun a => reprObj a[0]!
   b "ascii" 1 1 fun a => do
     let r ← reprObj a[0]!
-    let .str s := r.prim | return r
-    if s.utf8ByteSize == s.length then return r else return .str (asciiText s)
+    let some s := r.prim.text? | return r
+    if s.utf8ByteSize == s.length then return r else return mkText (asciiText s)
   b "abs" 1 1 fun a => do
     match a[0]! with
     | v@(.int n) => return if n ≥ 0 then v else .int n.natAbs
@@ -679,6 +680,7 @@ def initBuiltins : BaseIO Unit := do
     | .dict r => return .int (← rdDict r).live
     | .tuple a => return .int a.size
     | .str s => return .int s.length
+    | .wide s => return .int (lenP s)
     | .set r | .fset r => return .int (← rdSet r).used
     | _ => d.fn #[x] #[] }
   quick "isinstance" fun d => { d with two := some fun x c => do
@@ -720,7 +722,7 @@ def initBuiltins : BaseIO Unit := do
   b "locals" 0 0 fun _ => do match ← curFrame.get with | some f => localsOf f | none => return .none
   b "ord" 1 1 fun a => do
     let n ← match a[0]!.prim with
-      | .str s => if s.length == 1 then return .int (ordC s.toList.head!) else pure s.length
+      | .str s | .wide s => let p := points s; if p.size == 1 then return .int p[0]! else pure p.size
       | v => match ← bytesOf? v with
         | some b => if b.size == 1 then return .int (b.get! 0).toNat else pure b.size
         | none => typeError s!"ord() expected string of length 1, but {← typeName v} found"
@@ -729,12 +731,12 @@ def initBuiltins : BaseIO Unit := do
     let n ← index a[0]!
     if n < -0x80000000 || n > 0x7FFFFFFF then raise "OverflowError" "Python int too large to convert to C int"
     if n < 0 || n > 0x10FFFF then valueError "chr() arg not in range(0x110000)"
-    return .str (chrN n.toNat).toString
-  b "bin" 1 1 fun a => return .str (intPrefix (← index a[0]!) 2 "0b")
-  b "oct" 1 1 fun a => return .str (intPrefix (← index a[0]!) 8 "0o")
-  b "hex" 1 1 fun a => return .str (intPrefix (← index a[0]!) 16 "0x")
+    return mkText (strN n.toNat)
+  b "bin" 1 1 fun a => return mkText (intPrefix (← index a[0]!) 2 "0b")
+  b "oct" 1 1 fun a => return mkText (intPrefix (← index a[0]!) 8 "0o")
+  b "hex" 1 1 fun a => return mkText (intPrefix (← index a[0]!) 16 "0x")
   b "format" 1 2 fun a => do
-    if let some s := a[1]? then if !(s.prim matches .str _) then typeError s!"format() argument 2 must be str, not {← if s matches .none then pure "None" else typeName s}"
+    if let some s := a[1]? then if !(s.prim matches .str _ | .wide _) then typeError s!"format() argument 2 must be str, not {← if s matches .none then pure "None" else typeName s}"
     formatObj a[0]! (a[1]?.getD (.str ""))
   b "input" 0 1 fun a => do
     let mut fs := #[]
@@ -750,9 +752,9 @@ def initBuiltins : BaseIO Unit := do
     if let some p := a[0]? then writeTo fs[1]! (← strV p)
     if let some f ← tryAttr fs[1]! "flush" then discard <| call f #[]
     let l ← callMeth fs[0]! "readline" #[]
-    let .str l := l.prim | typeError "object.readline() returned non-string"
+    let some l := l.prim.text? | typeError "object.readline() returned non-string"
     if l.isEmpty then raise "EOFError" "EOF when reading a line"
-    let l := Value.str (if l.endsWith "\n" then (l.dropEnd 1).toString else l)
+    let l := mkText (if l.endsWith "\n" then (l.dropEnd 1).toString else l)
     audit "builtins.input/result" #[l]
     return l
   builtin "breakpoint" fun a kw => do
@@ -768,7 +770,7 @@ def initBuiltins : BaseIO Unit := do
   builtin "__build_class__" fun a kw => do
     if a.size < 2 then typeError "__build_class__: not enough arguments"
     let .func f := a[0]! | typeError "__build_class__: func must be a function"
-    if !(a[1]!.prim matches .str _) then typeError "__build_class__: name is not a string"
+    if !(a[1]!.prim matches .str _ | .wide _) then typeError "__build_class__: name is not a string"
     let fd ← (f.ref FuncData).get
     buildClass fd.code fd.caps fd.globals fd.builtins (← strArg a[1]! "name") (a.extract 2 a.size) kw (← curPos.get)
 initialize

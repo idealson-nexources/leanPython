@@ -41,7 +41,7 @@ def monoNs : M Int := clockNs monoClock
 def tmRes (b : ByteArray) : M Value := do
   let i (k : Nat) : Int := i32 b (4 * k)
   let zone ← cstrAt (u64 b 48).toUSize
-  structSeq structTimeT 9 #[.int (i 5 + 1900), .int (i 4 + 1), .int (i 3), .int (i 2), .int (i 1), .int (i 0), .int ((i 6 + 6) % 7), .int (i 7 + 1), .int (i 8), .str (fsDecode zone), .int (i64 b 40)]
+  structSeq structTimeT 9 #[.int (i 5 + 1900), .int (i 4 + 1), .int (i 3), .int (i 2), .int (i 1), .int (i 0), .int ((i 6 + 6) % 7), .int (i 7 + 1), .int (i 8), mkText (fsDecode zone), .int (i64 b 40)]
 def timeArg (v : Value) : M Int := do
   match v with
   | .unbound | .none => return (← clockNs 0).fdiv 1000000000
@@ -72,7 +72,7 @@ def tmOf (v : Value) (fn : String) : M (ByteArray × Array Int) := do
     | .obj c _ _ => if isCls c structTimeT then pure ((← getattr v "tm_gmtoff"), ← getattr v "tm_zone") else pure (.none, .none)
     | _ => pure (.none, .none)
   let zp ← match zone with
-    | .str s => do
+    | .str s | .wide s => do
       -- names live as long as the process
       let k := s.toUTF8.push 0
       let p ← c "strdup" #[.b k]
@@ -112,10 +112,10 @@ def initTime : BaseIO Unit := do
       let (jz, jn) ← one t0
       let (sz, sn) ← one (t0 + y / 2)
       let (std, alt, names) := if jz < sz then (jz, sz, (jn, sn)) else (sz, jz, (sn, jn))
-      return [("timezone", .int (-std)), ("altzone", .int (-alt)), ("daylight", .int (if jz != sz then 1 else 0)), ("tzname", .tuple #[.str names.1, .str names.2])]
+      return [("timezone", .int (-std)), ("altzone", .int (-alt)), ("daylight", .int (if jz != sz then 1 else 0)), ("tzname", .tuple #[mkText names.1, mkText names.2])]
     let zs ← match ← zones.toBaseIO with | .ok z => pure z | .error _ => pure []
     let strftime (a : Array Value) : M Value := do
-      let fmt ← match a[0]!.prim with | .str s => pure s | _ => typeError s!"strftime() argument 1 must be str, not {← typeName a[0]!}"
+      let fmt ← match a[0]!.prim with | .str s | .wide s => pure s | _ => typeError s!"strftime() argument 1 must be str, not {← typeName a[0]!}"
       let (b, fs) ← match a[1]! with
         | .unbound => do let b ← brokenDown "localtime_r" (← timeArg .none); pure (b, tmFields b)
         | v => tmOf v "strftime"
@@ -127,7 +127,7 @@ def initTime : BaseIO Unit := do
         repeat
           let r ← room (4 * n)
           let k ← c "wcsftime" #[.b r, .i n, .b w, .b b]
-          if k > 0 || n > 256 * p.length + 4096 then return String.ofList ((List.range k.toNat).map fun i => chrN (u32 r (4 * i)))
+          if k > 0 || n > 256 * p.length + 4096 then return spell ((List.range k.toNat).map fun i => u32 r (4 * i))
           n := n * 4
         return ""
       -- only ASCII text goes through the C function; the rest is copied up to the next directive
@@ -139,7 +139,7 @@ def initTime : BaseIO Unit := do
         let (raw, rest) := rest.span (· != '%')
         out := out ++ String.ofList raw
         cs := rest
-      return .str out
+      return mkText out
     return without "pthread_getcpuclockid" <| zs ++ (if isMac then (Consts.parse "time").filterMap fun (k, n) => if k.startsWith "CLOCK_" then some (k, Value.int n) else none else [("CLOCK_REALTIME", .int 0), ("CLOCK_MONOTONIC", .int 1), ("CLOCK_PROCESS_CPUTIME_ID", .int 2), ("CLOCK_THREAD_CPUTIME_ID", .int 3), ("CLOCK_MONOTONIC_RAW", .int 4),
       ("CLOCK_BOOTTIME", .int 7), ("CLOCK_TAI", .int 11)]) ++ [
       ("struct_time", structTimeT), ("_STRUCT_TM_ITEMS", .int 11)] ++
@@ -188,14 +188,14 @@ def initTime : BaseIO Unit := do
         let fs ← match a[0]! with
           | .unbound => do pure (tmFields (← brokenDown "localtime_r" (← timeArg .none)))
           | v => do let (b, fs) ← tmOf v "asctime"; pure (tmFields (← checkTm b fs))
-        return .str (asctime fs),
-      ← f "ctime" "seconds=, /" fun a => do return .str (asctime (tmFields (← brokenDown "localtime_r" (← timeArg a[0]!)))),
+        return mkText (asctime fs),
+      ← f "ctime" "seconds=, /" fun a => do return mkText (asctime (tmFields (← brokenDown "localtime_r" (← timeArg a[0]!)))),
       ← f "strftime" "format, tuple=, /" strftime,
       ← f "strptime" "string, format=, /" fun a => do
         callMeth (← importModule "_strptime") "_strptime_time" (if a[1]! matches .unbound then #[a[0]!] else a),
       ← f "tzset" "" fun _ => do
         discard <| c "tzset"
-        if let some (.module m) := (← rdDict sysModules).getStr? "time" then for (k, v) in ← zones do dictSetR m (.str k) v
+        if let some (.module m) := (← rdDict sysModules).getStr? "time" then for (k, v) in ← zones do dictSetR m (mkText k) v
         return .none,
       ← f "get_clock_info" "name, /" fun a => do
         let n ← strArg a[0]! "name"
@@ -207,7 +207,7 @@ def initTime : BaseIO Unit := do
           | _ => valueError "unknown clock"
         let b ← room 16
         discard <| sys "clock_getres" #[.i id, .b b]
-        callKw (typeOf (← rdNs)) #[] #[("implementation", .str impl), ("monotonic", .bool mono), ("adjustable", .bool adj), ("resolution", .float (secs (i64 b 0) (u64 b 8)))]]
+        callKw (typeOf (← rdNs)) #[] #[("implementation", mkText impl), ("monotonic", .bool mono), ("adjustable", .bool adj), ("resolution", .float (secs (i64 b 0) (u64 b 8)))]]
 where
   rdNs : M Value := do call (← getattr (← importModule "types") "SimpleNamespace") #[]
   encodeSurr (s : String) : M ByteArray := fsEncode s
@@ -247,7 +247,7 @@ def runSignals : M Unit := do
   for i in [1:65] do if (← sigState 3 i.toUSize) != 0 then todo := i :: todo
   todo := todo.reverse
   if bad != 0 && (bad != plat 11 35 || (← wakeWarn.get)) then
-    let e ← mkExc (excT "OSError") #[.int bad, .str (← strerror bad)]
+    let e ← mkExc (excT "OSError") #[.int bad, mkText (← strerror bad)]
     (← unraisableHook.get) e "Exception ignored when trying to write to the signal wakeup fd" .none
   repeat
     let i :: rest := todo | break
@@ -266,7 +266,7 @@ def runSignals : M Unit := do
         throw e
     else
       -- the handler went away since the signal came
-      (← unraisableHook.get) (← mkExc (excT "OSError") #[.str s!"Signal {i} ignored due to race condition"]) "Exception ignored in: " .none
+      (← unraisableHook.get) (← mkExc (excT "OSError") #[mkText s!"Signal {i} ignored due to race condition"]) "Exception ignored in: " .none
 
 def signum (v : Value) : M Int := do
   let n ← cInt v
@@ -404,7 +404,7 @@ def initSignals : BaseIO Unit := do
       ← f "strsignal" "signalnum, /" fun a => do
         let n ← signum a[0]!
         let s := fsDecode (← cstrAt (usz (← c "strsignal" #[.i n])))
-        return if s.startsWith "Unknown signal" then .none else .str s,
+        return if s.startsWith "Unknown signal" then .none else mkText s,
       ← f "siginterrupt" "signalnum, flag, /" fun a => do sys0 "siginterrupt" #[.i (← signum a[0]!), .i (if ← truthy a[1]! then 1 else 0)],
       ← f "set_wakeup_fd" "fd, /, *, warn_on_full_buffer=" fun a => do
         let fd ← cInt a[0]!
@@ -470,7 +470,7 @@ def initSignals : BaseIO Unit := do
           | _ => osErr
         return .none]
 where
-  itErr {α : Type} : M α := do throw (← call (← itimerErrorT.get) #[.int (← errno), .str (← Ffi.strerror (← errno))])
+  itErr {α : Type} : M α := do throw (← call (← itimerErrorT.get) #[.int (← errno), mkText (← Ffi.strerror (← errno))])
 
 -- ============================================================
 -- select
@@ -546,7 +546,7 @@ def initKqueue : BaseIO Unit := do
   regS keventT "__repr__" "" fun v _ => do
     let f := (← (← ev v).get).f
     let hex (n : Int) : String := String.ofList (Nat.toDigits 16 (n % 2 ^ 64).toNat)
-    return .str s!"<select.kevent ident={f[0]!} filter={f[1]!} flags=0x{hex f[2]!} fflags=0x{hex f[3]!} data=0x{hex f[4]!} udata=0x{hex f[5]!}>"
+    return mkText s!"<select.kevent ident={f[0]!} filter={f[1]!} flags=0x{hex f[2]!} fflags=0x{hex f[3]!} data=0x{hex f[4]!} udata=0x{hex f[5]!}>"
   let ops : List (String × (Ordering → Bool)) := [("__eq__", (· == .eq)), ("__ne__", (· != .eq)), ("__lt__", (· == .lt)), ("__le__", (· != .gt)), ("__gt__", (· == .gt)), ("__ge__", (· != .lt))]
   for (n, ok) in ops do
     regS keventT n "other, /" fun v a => do
@@ -761,7 +761,7 @@ def grAt (p : Int) : M Value := do
   repeat
     let s ← peek q
     if s == 0 then break
-    l := l.push (Value.str (fsDecode (← cstrAt s)))
+    l := l.push (mkText (fsDecode (← cstrAt s)))
     q := q + 8
   structSeq groupT 4 #[← passwdStr b 0, ← passwdStr b 8, .int (u32 b 16), ← mkList l]
 
@@ -888,7 +888,7 @@ def initSystem : BaseIO Unit := do
           let r := zeroPad b 1032
           discard <| sys n #[.i fd, .i req, .b r]
           return .bytes (r.extract 0 b.size)
-        | .str s =>
+        | .str s | .wide s =>
           let b := s.toUTF8
           let r := zeroPad b 1032
           discard <| sys n #[.i fd, .i req, .b r]
@@ -991,14 +991,14 @@ def initSystem : BaseIO Unit := do
     mkList l
   let byId (fn : String) (v : Value) (m : String) (g : Int → M Value) : M Value := do
     let n ← match ← index? v with | some n => pure n | none => typeError s!"{m.dropEnd 2} should be integer, not {← typeName v}"
-    if n < 0 || n > 0xFFFFFFFF then keyError (.str s!"{fn}(): uid not found: {n}")
+    if n < 0 || n > 0xFFFFFFFF then keyError (mkText s!"{fn}(): uid not found: {n}")
     let p ← c fn #[.i n]
-    if p == 0 then keyError (.str s!"{fn}(): {if fn == "getpwuid" then "uid" else "gid"} not found: {n}")
+    if p == 0 then keyError (mkText s!"{fn}(): {if fn == "getpwuid" then "uid" else "gid"} not found: {n}")
     g p
   let byName (fn : String) (v : Value) (g : Int → M Value) : M Value := do
     let s ← strArg v "name"
     let p ← c fn #[z (← noNul (← fsEncode s) "embedded null byte")]
-    if p == 0 then keyError (.str s!"{fn}(): name not found: {← reprV (.str s)}")
+    if p == 0 then keyError (mkText s!"{fn}(): name not found: {← reprV (mkText s)}")
     g p
   defMod "pwd" do
     return [("struct_passwd", passwdT), ← fnS "pwd" "getpwall" "" fun _ => listAll "setpwent" "getpwent" "endpwent" pwAt,
@@ -1015,7 +1015,7 @@ def initSystem : BaseIO Unit := do
   let te ← mkExcClass "error" "termios" (excT "Exception")
   defMod "termios" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "termios" n sig g
-    let chk (r : Int) : M Value := do if r == -1 then throw (← call te #[.int (← errno), .str (← Ffi.strerror (← errno))]) else return .none
+    let chk (r : Int) : M Value := do if r == -1 then throw (← call te #[.int (← errno), mkText (← Ffi.strerror (← errno))]) else return .none
     let ints (n sig : String) := f n sig fun a => do chk (← ci n (#[.i (← fdPos a[0]!)] ++ (← (a.extract 1 a.size).mapM fun v => return Arg.i (← cInt v))))
     return k "termios" ++ [("error", te),
       ← f "tcgetattr" "fd, /" fun a => do
@@ -1072,10 +1072,10 @@ def initSystem : BaseIO Unit := do
         let some l := (← rdDict sysD).getStr? "argv" | pure Value.none
         let .list r := l | pure Value.none
         match (← rdList r)[0]?.getD .none with
-        | Value.str s => pure (if s.isEmpty then Value.none else .str (s.splitOn "/").getLast!)
+        | Value.str s | .wide s => pure (if s.isEmpty then Value.none else mkText (s.splitOn "/").getLast!)
         | _ => pure Value.none
       let raw ← match id with
-        | .str s => do
+        | .str s | .wide s => do
           let b ← encodeS s "utf-8" "strict"
           if b.data.contains 0 then valueError "embedded null character"
           pure (some (b.push 0))
@@ -1096,7 +1096,7 @@ def initSystem : BaseIO Unit := do
         let text ← strArg m "syslog() argument"
         let b ← encodeS text "utf-8" "strict"
         if b.data.contains 0 then valueError "embedded null character"
-        audit "syslog.syslog" #[.int p, .str text]
+        audit "syslog.syslog" #[.int p, mkText text]
         if !(← isOpen.get) then
           if (← curInterp.get).id != 0 then raise "RuntimeError" "subinterpreter can't use syslog.syslog() until the syslog is opened by the main interpreter"
           openlog .unbound 0 8

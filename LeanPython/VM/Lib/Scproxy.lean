@@ -31,7 +31,7 @@ def text (v : Int) : M Value := do
   let n ← c "CFStringGetMaximumSizeForEncoding" #[.i (← c "CFStringGetLength" #[.i v]), .i utf8]
   let b ← roomM (n + 1).toNat
   if (← c "CFStringGetCString" #[.i v, .b b, .i (n + 1), .i utf8]) % 256 == 0 then return .none
-  return .str (fsDecode (upToNul b))
+  return mkText (fsDecode (upToNul b))
 
 def withProxies (f : Int → M Value) : M Value := do
   discard <| load
@@ -60,10 +60,10 @@ initialize if isMac then defMod "_scproxy" do
         let on ← look d (key ++ "Enable")
         if on != 0 then if (← number on) != 0 then
           let host ← look d (key ++ "Proxy")
-          if host != 0 then if let .str h := ← text host then
+          if host != 0 then if let some h := (← text host).text? then
             let port ← look d (key ++ "Port")
             let port ← if port == 0 then pure "" else do pure s!":{← number port}"
-            out := out ++ [(name, Value.str s!"http://{h}{port}")]
+            out := out ++ [(name, mkText s!"http://{h}{port}")]
       mkDict (Dict.ofStrs out)]
 
 end LeanPython.VM.ScproxyMod

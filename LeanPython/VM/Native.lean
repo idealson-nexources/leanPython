@@ -15,7 +15,7 @@ namespace LeanPython.VM
 
 def toolsMod : BaseIO Dict := do
   return Dict.ofStrs [
-    ← nat "format_exception" 1 1 fun a => return .str (← formatExc a[0]!),
+    ← nat "format_exception" 1 1 fun a => return mkText (← formatExc a[0]!),
     ← nat "blake2" 4 4 fun a => return .bytes (Hash.blake2 (← truthy a[0]!) (← bytesArg a[1]!) (← bytesArg a[2]!) (← truthy a[3]!)),
     ← nat "romix" 3 3 fun a => return .bytes (Hash.roMix (← bytesArg a[0]!) (← index a[1]!).toNat (← index a[2]!).toNat),
     ← nat "np_scalar_op" 5 5 NdArray.scalarOp,

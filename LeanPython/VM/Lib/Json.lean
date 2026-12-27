@@ -41,7 +41,7 @@ decreasing_by exact nearer h
 @[noinline] private def cut (s : @& String) (lo hi : USize) : String := String.Pos.Raw.extract s ⟨lo.toNat⟩ ⟨hi.toNat⟩
 
 /-- Character at the offset `j`, which a value that began at the character `i`, of offset `b`, ends before. -/
-def charAfter (s : String) (i : Nat) (b j : USize) : Nat := if isAsciiS s then j.toNat else i + (charsIn s b j).toNat
+def charAfter (s : String) (i : Nat) (b j : USize) : Nat := if isAsciiS s then j.toNat else i + (if hasEsc s then lenP (cut s b j) else (charsIn s b j).toNat)
 
 /-- A text that is read, as Python knows it too. -/
 structure Doc where
@@ -62,9 +62,9 @@ structure Doc where
 @[inline] def Doc.at (d : @& Doc) (i : USize) : UInt8 := if h : i < len d.s then byte d.s i h else 0
 @[inline] def Doc.done (d : @& Doc) (i : USize) : BaseIO Unit := d.pos.set i.toNat
 @[inline] def Doc.next (d : @& Doc) : BaseIO USize := return (← d.pos.get).toUSize
-def Doc.char (d : Doc) (i : USize) : Nat := (charsIn d.s 0 i).toNat
+def Doc.char (d : Doc) (i : USize) : Nat := charAfter d.s 0 0 i
 @[noinline] def bad {α : Type} (m : String) (d : Doc) (i : USize) (less : Nat := 0) : M α := do
-  throw (← call (← getattr (← importModule "json.decoder") "JSONDecodeError") #[.str m, d.val, .int ((d.char i : Int) - less)])
+  throw (← call (← getattr (← importModule "json.decoder") "JSONDecodeError") #[mkText m, d.val, .int ((d.char i : Int) - less)])
 @[noinline] def stop {α : Type} (d : Doc) (i : USize) : M α := do throw (← mkExc (excT "StopIteration") #[.int (d.char i)])
 
 def hexVal (c : UInt8) : Nat :=
@@ -107,8 +107,8 @@ where
     let i := i + 6
     if 0xD800 ≤ n && n < 0xDC00 && i + 6 < d.size && d.at i == 92 && d.at (i + 1) == 117 then
       let m ← hex (i + 2)
-      if 0xDC00 ≤ m && m < 0xE000 then return ← more (i + 6) (out.push (Char.ofNat (0x10000 + (n - 0xD800) * 1024 + (m - 0xDC00))))
-    more i (out.push (chrN n))
+      if 0xDC00 ≤ m && m < 0xE000 then return ← more (i + 6) (pushN out (0x10000 + (n - 0xD800) * 1024 + (m - 0xDC00)))
+    more i (pushN out n)
   more (i : USize) (out : String) : M String := do
     let j := runEnd d.s i
     go j (if i < j then out ++ cut d.s i j else out)
@@ -131,7 +131,7 @@ def isWord (d : @& Doc) (i : USize) : List UInt8 → Bool
 partial def scan (h : Scanner) (d : Doc) (i : USize) : M Value := do
   if i ≥ d.size then stop d i
   let c := d.at i
-  if c == 34 then return .str (← scanStr d (i + 1) h.strict)
+  if c == 34 then return mkText (← scanStr d (i + 1) h.strict)
   if c == 123 then return ← recurse " while decoding a JSON object from a unicode string" (object (spaceEnd d.s (i + 1)))
   if c == 91 then return ← recurse " while decoding a JSON array from a unicode string" (array (spaceEnd d.s (i + 1)))
   if c == 110 then if isWord d i [117, 108, 108] then d.done (i + 4); return .none
@@ -160,10 +160,10 @@ where
           let n := (value d.s a e 0).toNat
           return .int (if a != start then -(n : Int) else n)
         if e - a < 600 then if let some n := plainNat? (cut d.s a e) then return .int (if a != start then -(n : Int) else n)
-      return ← call h.int #[.str (cut d.s start e)]
+      return ← call h.int #[mkText (cut d.s start e)]
     let t := cut d.s start e
     if isCls h.flt floatT then return .float ((parseFloat? t).getD 0)
-    call h.flt #[.str t]
+    call h.flt #[mkText t]
   array (i : USize) : M Value := do
     if i < d.size && d.at i == 93 then
       d.done (i + 1)
@@ -237,21 +237,20 @@ where
   pairs (i : USize) (ps : Array Value) : M (Array Value) := do
     let k ← key i
     let v ← scan h d (← d.next)
-    let ps := ps.push (.tuple #[.str k.s, v])
+    let ps := ps.push (.tuple #[mkText k.s, v])
     let i ← comma
     if i == 0 then return ps else pairs i ps
 
 def quote (s : String) (ascii : Bool) (out : String := "") : String :=
   if plainText s (if ascii then 126 else 255) then (out.push '"' ++ s).push '"' else
   let u (a : String) (n : Nat) : String := a ++ "\\u" ++ hexPad n 4
-  (s.foldl (fun a c => match c with
+  ((points s).foldl (fun a n => match Char.ofNat n with
     | '"' => a ++ "\\\"" | '\\' => a ++ "\\\\" | '\n' => a ++ "\\n" | '\r' => a ++ "\\r" | '\t' => a ++ "\\t"
-    | c =>
-      let n := ordC c
+    | _ =>
       if n == 8 then a ++ "\\b" else if n == 12 then a ++ "\\f"
       else if n < 32 || (ascii && n > 126 && n < 0x10000) then u a n
       else if ascii && n ≥ 0x10000 then u (u a (0xD800 + (n - 0x10000) / 1024)) (0xDC00 + (n - 0x10000) % 1024)
-      else a.push c) (out.push '"')).push '"'
+      else pushN a n) (out.push '"')).push '"'
 
 structure Encoder where
   markers : Value
@@ -272,7 +271,7 @@ partial def encode (e : Encoder) (v : Value) (out : String) : M String := do
   match v.prim with
   | .none => return out ++ "null"
   | .bool b => return out ++ (if b then "true" else "false")
-  | .str s => str v s out
+  | .str s | .wide s => str v s out
   | .int n => if n.natAbs < 1000000000000000000 then return out ++ toString n else return out ++ (← reprV (.int n))
   | .float f => return out ++ (← flt f)
   | .list l => recurse " while encoding a JSON object" do
@@ -311,18 +310,18 @@ where
     let v := x.valAt i.toUSize
     if v matches .unbound then live d (i + 1) first out else
     match x.keyAt i.toUSize with
-    | k@(.str s) => live d (i + 1) false (← entry k s v first out)
+    | k@(.str s) | k@(.wide s) => live d (i + 1) false (← entry k s v first out)
     | k => match ← keyText k with
       | none => live d (i + 1) first out
       | some (k, s) => live d (i + 1) false (← entry k s v first out)
   /-- The text that stands for a key, `none` for a key that is left out. -/
   keyText (k : Value) : M (Option (Value × String)) := do
     match k.prim with
-    | .str s => return some (k, s)
-    | .float f => do let s ← flt f; return some (.str s, s)
-    | .bool b => let s := if b then "true" else "false"; return some (.str s, s)
+    | .str s | .wide s => return some (k, s)
+    | .float f => do let s ← flt f; return some (mkText s, s)
+    | .bool b => let s := if b then "true" else "false"; return some (mkText s, s)
     | .none => return some (.str "null", "null")
-    | .int n => do let s ← reprV (.int n); return some (.str s, s)
+    | .int n => do let s ← reprV (.int n); return some (mkText s, s)
     | _ => if e.skip then return none else typeError s!"keys must be str, int, float, bool or None, not {← typeName k}"
   /-- One key, whose text is `s`, with its value. -/
   entry (k : Value) (s : String) (x : Value) (first : Bool) (out : String) : M String := do
@@ -332,7 +331,7 @@ where
     match e.fast with
     | some a => return quote s a out
     | none => match (← call e.encoder #[v]).prim with
-      | .str r => return out ++ r
+      | .str r | .wide r => return out ++ r
       | r => typeError s!"encoder() must return a string, not {← typeName r}"
   flt (f : Float) : M String := do
     if f.isFinite then return floatRepr f
@@ -359,8 +358,8 @@ initialize encoderT : Value ← mkCls "_json" "Encoder"
 
 initialize do
   let enc (n : String) (ascii : Bool) := fnS "_json" n "s, /" fun a => do
-    let .str s := a[0]!.prim | typeError s!"first argument must be a string, not {← typeName a[0]!}"
-    return .str (quote s ascii)
+    let some s := a[0]!.prim.text? | typeError s!"first argument must be a string, not {← typeName a[0]!}"
+    return mkText (quote s ascii)
   let (_, basic) ← enc "encode_basestring" false
   let (_, ascii) ← enc "encode_basestring_ascii" true
   regNew scannerT "context" fun c a => do
@@ -377,18 +376,18 @@ initialize do
   member scannerT "parse_int" fun v => return (← sc v).int
   member scannerT "parse_constant" fun v => return (← sc v).const
   regS scannerT "__call__" "string, idx" (called := "scan_once") fun self a => do
-    let .str s := a[0]!.prim | typeError s!"first argument must be a string, not {← typeName a[0]!}"
+    let some s := a[0]!.prim.text? | typeError s!"first argument must be a string, not {← typeName a[0]!}"
     let i ← ssize a[1]!
     if i < 0 then valueError "idx cannot be negative"
     -- not in the text: `StopIteration` has the number that was asked for
-    if i.toNat ≥ s.length then throw (← mkExc (excT "StopIteration") #[.int i])
+    if i.toNat ≥ lenP s then throw (← mkExc (excT "StopIteration") #[.int i])
     let d : Doc := ⟨a[0]!, s, ← mkCell 0, ← mkCell {}, ← mkCell #[], ← mkCell 0⟩
-    let b ← offsetOf s i.toNat
+    let b ← offsetP s i.toNat
     let v ← scan (← sc self) d b
     return .tuple #[v, .int (charAfter s i.toNat b (← d.next))]
   regNew encoderT "markers, default, encoder, indent, key_separator, item_separator, sort_keys, skipkeys, allow_nan" fun c a => do
     let str (i : Nat) : M String := do
-      let .str s := a[i]!.prim | typeError s!"make_encoder() argument {i + 1} must be str, not {← typeName a[i]!}"
+      let some s := a[i]!.prim.text? | typeError s!"make_encoder() argument {i + 1} must be str, not {← typeName a[i]!}"
       return s
     if !(a[0]!.prim matches .none | .dict _) then typeError s!"make_encoder() argument 1 must be dict or None, not {← typeName a[0]!}"
     let ks ← str 4
@@ -399,21 +398,21 @@ initialize do
   member encoderT "default" fun v => return (← en v).dflt
   member encoderT "encoder" fun v => return (← en v).encoder
   member encoderT "indent" fun v => return (← en v).indent
-  member encoderT "key_separator" fun v => return .str (← en v).keySep
-  member encoderT "item_separator" fun v => return .str (← en v).itemSep
+  member encoderT "key_separator" fun v => return mkText (← en v).keySep
+  member encoderT "item_separator" fun v => return mkText (← en v).itemSep
   member encoderT "sort_keys" fun v => return .bool (← en v).sort
   member encoderT "skipkeys" fun v => return .bool (← en v).skip
   regS encoderT "__call__" "obj, _current_indent_level" (called := "_iterencode") fun self a => do
-    return .tuple #[.str (← encode (← en self) a[0]! "")]
+    return .tuple #[mkText (← encode (← en self) a[0]! "")]
   defMod "_json" do return [("make_scanner", scannerT), ("make_encoder", encoderT), ("encode_basestring", basic), ("encode_basestring_ascii", ascii),
     ← fnS "_json" "scanstring" "string, end, strict=True, /" fun a => do
       let i ← ssize a[1]!
-      let .str s := a[0]!.prim | typeError s!"first argument must be a string, not {← typeName a[0]!}"
-      if i < 0 || i > s.length then valueError "end is out of bounds"
+      let some s := a[0]!.prim.text? | typeError s!"first argument must be a string, not {← typeName a[0]!}"
+      if i < 0 || i > lenP s then valueError "end is out of bounds"
       let strict ← if a[2]! matches .unbound then pure true else truthy a[2]!
       let d : Doc := ⟨a[0]!, s, ← mkCell 0, ← mkCell {}, ← mkCell #[], ← mkCell 0⟩
-      let b ← offsetOf s i.toNat
+      let b ← offsetP s i.toNat
       let r ← scanStr d b strict
-      return .tuple #[.str r, .int (charAfter s i.toNat b (← d.next))]]
+      return .tuple #[mkText r, .int (charAfter s i.toNat b (← d.next))]]
 
 end LeanPython.VM.JsonMod

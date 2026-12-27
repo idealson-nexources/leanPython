@@ -42,7 +42,7 @@ private opaque vaCountPrim (va : USize) : BaseIO USize
     if r == 0 then raise "SystemError" s!"{← who} returned NULL without setting an exception"
     let old ← getErr
     decRef r
-    let n ← mkExc (excT "SystemError") #[.str s!"{← who} returned a result with an exception set"]
+    let n ← mkExc (excT "SystemError") #[mkText s!"{← who} returned a result with an exception set"]
     if let some e := old then if let .obj _ _ (.exc x) := n then modExc x ({ · with cause := e, context := e, suppress := true })
     throw n
 
@@ -180,7 +180,7 @@ def nameAt (p : USize) : M Nm := do
 /-- Name of an attribute given as an object, whose block may know its hash. -/
 def attrName (n : USize) : M Nm := do
   match (← fromC n).prim with
-  | .str s => return .of s
+  | .str s | .wide s => return .of s
   | _ => typeError s!"attribute name must be string, not '{← nameOf n}'"
 
 /-- What the class of an object has under a name, when the object can have nothing else there: an instance of a type made by C, with the ordinary access
@@ -257,7 +257,7 @@ private opaque asciiPrim (p n : USize) : BaseIO USize
   if c ≥ 128 then return 0
   let made := (← lastings.get)[259 + c.toNat]?.getD 0
   if made != 0 then return made
-  toC (.str (String.singleton (Char.ofNat c.toNat)))
+  toC (mkText (String.singleton (Char.ofNat c.toNat)))
 /-- Block of `n` bytes that C will fill, or 0, as `newBlockC`. -/
 def freshBytes (n : USize) : BaseIO USize := do
   let p ← newBlockC (← bytesTy) (bytesSize + n)

@@ -41,7 +41,7 @@ def liveObjects : M (Array Value) := do
   roots := (← (← blocksOfC.get)) ++ roots
   let kind ← gcClass.get
   (← reachable roots).filterM fun v => do match v with
-    | .int _ | .float _ | .str _ | .bytes _ | .none | .bool _ | .complex .. | .ellipsis | .notImpl | .unbound | .tuple #[] => return false
+    | .int _ | .float _ | .str _ | .wide _ | .bytes _ | .none | .bool _ | .complex .. | .ellipsis | .notImpl | .unbound | .tuple #[] => return false
     -- types of C say whether the collector knows their objects
     | .obj (.cls r) .. => return (← kind r) != some false
     | _ => return true
@@ -95,7 +95,7 @@ def liveRefs (s : PSet) : M (Array Value) := do
 def isAbstract (v : Value) : M Bool := do
   askRoom
   match v with
-  | .func _ | .bi .. | .int _ | .str _ | .none => if let .func _ := v then pure () else return false
+  | .func _ | .bi .. | .int _ | .str _ | .wide _ | .none => if let .func _ := v then pure () else return false
   | _ => pure ()
   match ← tryAttr v "__isabstractmethod__" with | some b => truthy b | none => return false
 
@@ -209,7 +209,7 @@ def warnAttr (n : String) (load : Bool := false) : M (Option Value) := do
 def warnMatch (f arg : Value) : M Bool := do
   match f with
   | .none => return true
-  | .str _ => eqv f arg
+  | .str _ | .wide _ => eqv f arg
   | _ => truthy (← callMeth f "match" #[arg])
 
 def warnFilter (cat text : Value) (line : Int) (mod : Value) : M (Value × Value) := do
@@ -219,7 +219,7 @@ def warnFilter (cat text : Value) (line : Int) (mod : Value) : M (Value × Value
   while Nat.blt i (← rdList r).size do
     let it := (← rdList r)[i]!
     let .tuple #[action, msg, c, m, ln] := it.prim | valueError s!"_warnings.filters item {i} isn't a 5-tuple"
-    if !(action matches .str _) then typeError s!"action must be a string, not '{← typeName action}'"
+    if !(action matches .str _ | .wide _) then typeError s!"action must be a string, not '{← typeName action}'"
     let okM ← warnMatch msg text
     let okMod ← warnMatch m mod
     let sub ← isSubclass cat c
@@ -227,7 +227,7 @@ def warnFilter (cat text : Value) (line : Int) (mod : Value) : M (Value × Value
     if okM && sub && okMod && (l == 0 || l == line) then return (action, it)
     i := i + 1
   if let some d ← warnAttr "defaultaction" then
-    if !(d.prim matches .str _) then typeError s!"_warnings.defaultaction must be a string, not '{← typeName d}'"
+    if !(d.prim matches .str _ | .wide _) then typeError s!"_warnings.defaultaction must be a string, not '{← typeName d}'"
     warnDefault.set d
   return (← warnDefault.get, .none)
 
@@ -262,21 +262,21 @@ def showWarn (cat text msg file : Value) (line : Int) (srcLine source : Value) :
       if err matches .none then return
       let mut s := s!"{← strV file}:{line}: {← strV (← getattr cat "__name__")}: {← strV text}\n"
       let l ← match srcLine with
-        | .str l => pure l
-        | _ => match file with | .str f => readSrcLine f line | _ => pure ""
+        | .str l | .wide l => pure l
+        | _ => match file with | .str f | .wide f => readSrcLine f line | _ => pure ""
       if !l.trimAscii.toString.isEmpty then s := s ++ "  " ++ l.trimAscii.toString ++ "\n"
-      discard <| callMeth err "write" #[.str s]
+      discard <| callMeth err "write" #[mkText s]
     catch _ => pure ()
 
 def warnExplicit (cat msg file : Value) (line : Int) (mod reg srcLine source : Value) : M Value := do
   if mod matches .none then return .none
   if !(reg matches .none | .unbound) && !(reg.prim matches .dict _) then typeError "'registry' must be a dict or None"
   let mod := match mod, file with
-    | .unbound, .str f => if f.isEmpty then Value.str "<unknown>" else .str (if f.endsWith ".py" then (f.dropEnd 3).toString else f)
+    | .unbound, .str f | .unbound, .wide f => if f.isEmpty then Value.str "<unknown>" else mkText (if f.endsWith ".py" then (f.dropEnd 3).toString else f)
     | .unbound, _ => file
     | m, _ => m
   let isW ← isInstance msg (excT "Warning")
-  let (text, cat, msg) ← if isW then pure (Value.str (← strV msg), typeOf msg, msg) else do pure (msg, cat, ← call cat #[msg])
+  let (text, cat, msg) ← if isW then pure (mkText (← strV msg), typeOf msg, msg) else do pure (msg, cat, ← call cat #[msg])
   let key := Value.tuple #[text, cat, .int line]
   let hasReg := reg.prim matches .dict _
   if hasReg then if ← alreadyWarned reg key false then return .none
@@ -329,27 +329,27 @@ def doWarn (msg cat : Value) (level : Int) (source : Value) (skip : Array String
       let r := Value.dict (← mkU Dict.empty)
       dictSetR globals (.str "__warningregistry__") r
       pure r
-  let mod := match (← rdDict globals).getStr? "__name__" with | some .none => Value.none | some (.str s) => .str s | _ => .str "<string>"
-  warnExplicit cat msg (.str file) line mod reg .unbound source
+  let mod := match (← rdDict globals).getStr? "__name__" with | some .none => Value.none | some (.str s) | some (.wide s) => mkText s | _ => .str "<string>"
+  warnExplicit cat msg (mkText file) line mod reg .unbound source
 where
   frameLine (f : Frame) : M Int := do
     match ← tryAttr (← frameObj f) "f_lineno" with | some (.int n) => return n | _ => return 1
 
 /-- The filters that an interpreter begins with. -/
 def firstFilters : BaseIO Value :=
-  let flt (cat act : String) (mod : Value := .none) : Value := .tuple #[.str act, .none, excT cat, mod, .int 0]
+  let flt (cat act : String) (mod : Value := .none) : Value := .tuple #[mkText act, .none, excT cat, mod, .int 0]
   mkList #[flt "DeprecationWarning" "default" (.str "__main__"), flt "DeprecationWarning" "ignore", flt "PendingDeprecationWarning" "ignore",
     flt "ImportWarning" "ignore", flt "ResourceWarning" "ignore"]
 
 def initWarnings : BaseIO Unit := do
   warnFilters.set (← firstFilters)
   warnOnce.set (← mkDict Dict.empty)
-  warnHook.set fun cat m level => do discard <| doWarn (.str m) (excT cat) level .none
+  warnHook.set fun cat m level => do discard <| doWarn (mkText m) (excT cat) level .none
   warnAtHook.set fun cat m file line => do
     let (cat, m) := match ["SyntaxWarning", "DeprecationWarning"].find? fun c => m.startsWith (c ++ ": ") with
       | some c => (c, (m.drop (c.length + 2)).toString)
       | none => (cat, m)
-    discard <| warnExplicit (excT cat) (.str m) (.str file) line .unbound .none .unbound .none
+    discard <| warnExplicit (excT cat) (mkText m) (mkText file) line .unbound .none .unbound .none
   unraisableHook.set fun e msg what => do
     let act : M Unit := do
       let some sys := (← rdDict sysModules).getStr? "sys" | return
@@ -359,7 +359,7 @@ def initWarnings : BaseIO Unit := do
           if let some fr ← curFrame.get then
             tb ← mkObj tracebackT (.opq (← mkU ({ frame := ← keptFrame fr, pos := ← curPos.get, next := .none } : TbData)))
             try setattr e "__traceback__" tb catch _ => pure ()
-        structSeq unraisT 5 #[typeOf e, e, tb, (if msg == "Exception ignored in: " then .none else .str msg), what]
+        structSeq unraisT 5 #[typeOf e, e, tb, (if msg == "Exception ignored in: " then .none else mkText msg), what]
       let usual (args : Value) : M Unit := do
         if let some h := (← rdDict sysD).getStr? "__unraisablehook__" then discard <| call h #[args]
       let args ← mk e msg what
@@ -389,13 +389,13 @@ def initWarnings : BaseIO Unit := do
           | .unbound => pure #[]
           | v => match v.prim with
             | .tuple t => t.mapM fun
-              | .str s => return s
+              | .str s | .wide s => return s
               | x => do typeError s!"Found non-str '{← typeName x}' in skip_file_prefixes."
             | _ => typeError s!"warn() argument 'skip_file_prefixes' must be tuple, not {← typeName v}"
         if !skip.isEmpty then lvl := max lvl 2
         doWarn a[0]! cat lvl (dUnb a[3]! .none) skip,
       ← f "warn_explicit" "message, category, filename, lineno, module=, registry=, module_globals=, source=" fun a => do
-        let file ← match a[2]!.prim with | .str s => pure s | _ => typeError s!"warn_explicit() argument 'filename' must be str, not {← typeName a[2]!}"
+        let file ← match a[2]!.prim with | .str s | .wide s => pure s | _ => typeError s!"warn_explicit() argument 'filename' must be str, not {← typeName a[2]!}"
         let srcL ← match a[6]! with
           | .unbound | .none => pure Value.unbound
           | g => do
@@ -404,11 +404,11 @@ def initWarnings : BaseIO Unit := do
             match (← rdDict gd).getStr? "__name__" with
             | some n => match ← tryAttr l "get_source" with
               | some gs => match ← call gs #[n] with
-                | .str s => pure ((s.splitOn "\n")[(← index a[3]!).toNat - 1]? |>.map Value.str |>.getD .unbound)
+                | .str s | .wide s => pure ((s.splitOn "\n")[(← index a[3]!).toNat - 1]? |>.map mkText |>.getD .unbound)
                 | _ => pure .unbound
               | none => pure .unbound
             | none => pure .unbound
-        warnExplicit a[1]! a[0]! (.str file) (← cInt a[3]!) a[4]! (dUnb a[5]! .none) srcL (dUnb a[7]! .none)]
+        warnExplicit a[1]! a[0]! (mkText file) (← cInt a[3]!) a[4]! (dUnb a[5]! .none) srcL (dUnb a[7]! .none)]
 
 -- ============================================================
 -- Weak references
@@ -447,12 +447,12 @@ def initWeakref : BaseIO Unit := do
     regS t "__getattribute__" "name, /" fun v a => do getattr (← proxied v) (← strArg a[0]! "attribute name")
     regS t "__setattr__" "name, value, /" fun v a => do setattr (← proxied v) (← strArg a[0]! "attribute name") a[1]!; return .none
     regS t "__delattr__" "name, /" fun v a => do discard <| call (← getattr (.module builtinsD) "delattr") #[← proxied v, a[0]!]; return .none
-    regS t "__str__" "" fun v _ => do return .str (← strV (← proxied v))
+    regS t "__str__" "" fun v _ => do return mkText (← strV (← proxied v))
     regS t "__repr__" "" fun v _ => do
       try
         let x ← proxied v
-        return .str s!"<weakproxy at {← addrText v} to {← typeName x} at {← idText x}>"
-      catch _ => return .str s!"<weakproxy at {← addrText v} to NoneType at 0x0>"
+        return mkText s!"<weakproxy at {← addrText v} to {← typeName x} at {← idText x}>"
+      catch _ => return mkText s!"<weakproxy at {← addrText v} to NoneType at 0x0>"
     regS t "__bool__" "" fun v _ => do return .bool (← truthy (← proxied v))
     regS t "__len__" "" fun v _ => do return .int (← pyLen (← proxied v))
     regS t "__iter__" "" fun v _ => do getIter (← proxied v)
@@ -581,7 +581,7 @@ def initContext : BaseIO Unit := do
   regStatic contextVarT "__new__" fun a kw => do
     if a.size != 2 then typeError s!"ContextVar() takes exactly 1 positional argument ({a.size - 1} given)"
     let b ← bindSig "ContextVar" "ContextVar" (parseSig "name, *, default=") (a.extract 1 a.size) kw
-    if !(b[0]!.prim matches .str _) then typeError "context variable name must be a str"
+    if !(b[0]!.prim matches .str _ | .wide _) then typeError "context variable name must be a str"
     discard <| hashV b[0]!
     mkInst contextVarT ({ name := b[0]!, default := b[1]! } : CVar)
   regGet contextVarT "name" (fun v => return (← vd v).name) none true
@@ -610,15 +610,15 @@ def initContext : BaseIO Unit := do
     return .none
   regS contextVarT "__repr__" "" fun v _ => do
     let d ← vd v
-    let df ← if d.default matches .unbound then pure "" else return .str s!"<ContextVar name={← reprV d.name} default={← reprV d.default} at {← addrText v}>"
-    return .str s!"<ContextVar name={← reprV d.name}{df} at {← addrText v}>"
+    let df ← if d.default matches .unbound then pure "" else return mkText s!"<ContextVar name={← reprV d.name} default={← reprV d.default} at {← addrText v}>"
+    return mkText s!"<ContextVar name={← reprV d.name}{df} at {← addrText v}>"
   regStatic ctxTokenT "__new__" fun _ _ => raise "RuntimeError" "Tokens can only be created by ContextVars"
   regV ctxTokenT "MISSING" ctxMissing
   regGet ctxTokenT "var" (fun v => return (← (← payload CTok v).get).var)
   regGet ctxTokenT "old_value" (fun v => return dUnb (← (← payload CTok v).get).old ctxMissing)
   regS ctxTokenT "__repr__" "" fun v _ => do
     let t ← (← payload CTok v).get
-    return .str s!"<Token{if t.used then " used" else ""} var={← reprV t.var} at {← addrText v}>"
+    return mkText s!"<Token{if t.used then " used" else ""} var={← reprV t.var} at {← addrText v}>"
   regV ctxTokenT "__hash__" .none
   defMod "_contextvars" do
     return [("Context", contextT), ("ContextVar", contextVarT), ("Token", ctxTokenT), ← fnS "_contextvars" "copy_context" "" fun _ => do copy (← curCtx.get)]
@@ -648,7 +648,7 @@ partial def tracked (v : Value) : M Bool := do
     if let some b ← (← gcClass.get) r then return b
     if (← rdCls r).builtin then if let some (.int f) ← tryAttr (.cls r) "__flags__" then return f.toNat &&& 0x4000 != 0
     return !(p matches .unbound) || !(isCls (Value.cls r) objectT)
-  | .int _ | .float _ | .str _ | .bytes _ | .none | .bool _ | .complex .. | .ellipsis | .notImpl | .bytearray _ | .range .. => return false
+  | .int _ | .float _ | .str _ | .wide _ | .bytes _ | .none | .bool _ | .complex .. | .ellipsis | .notImpl | .bytearray _ | .range .. => return false
   | _ => return true
 where
   -- a dict may change later
@@ -711,7 +711,7 @@ def visits (v : Value) : M (Array Value) := do
     | .filter f it => return #[it, f]
     | .zip its _ last => return #[.tuple its, .tuple (← filled (← last.get) its.size)]
     | .enum it _ last => return #[it, .tuple (← filled (← last.get) 2)]
-    | .str s .. => return #[.str s]
+    | .str s .. => return #[mkText s]  -- one form: a field, not a value
     | .fn _ s | .via _ s =>
       let c := typeOf v
       let .cls r := c | allReferents v
@@ -768,7 +768,7 @@ where
   /-- A table whose keys are all texts shows its values only. -/
   table (r : U) : BaseIO (Array Value) := do
     let its := (← rdDict r).items
-    return if its.all fun (k, _) => k matches .str _ then its.map (·.2) else its.foldl (fun a (k, x) => (a.push x).push k) #[]
+    return if its.all fun (k, _) => k matches .str _ | .wide _ then its.map (·.2) else its.foldl (fun a (k, x) => (a.push x).push k) #[]
   /-- What the built-in part of an object shows; `c` is its class. -/
   inside (v c : Value) : M (Array Value) := do
     let named (m n : String) : M Bool := do if c matches .none then pure false else isSubclassRaw c (← getattr (← importModule m) n)
@@ -848,10 +848,10 @@ def initSmall : BaseIO Unit := do
   defMod "_string" do
     return [
       ← fnS "_string" "formatter_parser" "format, /" fun a => do
-        let .str s := a[0]!.prim | typeError s!"expected str, got {← typeName a[0]!}"
+        let some s := a[0]!.prim.text? | typeError s!"expected str, got {← typeName a[0]!}"
         getIter (← mkList (← fmtParse s)),
       ← fnS "_string" "formatter_field_name_split" "field_name, /" fun a => do
-        let .str s := a[0]!.prim | typeError s!"expected str, got {← typeName a[0]!}"
+        let some s := a[0]!.prim.text? | typeError s!"expected str, got {← typeName a[0]!}"
         let (first, rest, bad) ← fmtSplit s
         if let some e := bad then throw e
         return .tuple #[first, ← getIter (← mkList (rest.map fun (a, v) => .tuple #[.bool a, v]))]]
@@ -884,7 +884,7 @@ def initSmall : BaseIO Unit := do
       let listed := flags &&& 4 != 0
       let msg := s!"gc: {n} uncollectable objects at shutdown" ++ if listed then "" else "; use gc.set_debug(gc.DEBUG_UNCOLLECTABLE) to list them"
       try
-        discard <| warnExplicit (excT "ResourceWarning") (.str msg) (.str "gc") 0 (.str "gc") .none .unbound .none
+        discard <| warnExplicit (excT "ResourceWarning") (mkText msg) (.str "gc") 0 (.str "gc") .none .unbound .none
         if listed then
           let t ← reprV garbageV
           discard <| (do (← IO.getStderr).putStr s!"      {t}\n" : IO Unit).toBaseIO
@@ -898,7 +898,7 @@ def initSmall : BaseIO Unit := do
       if fs.isEmpty then return
       let info ← mkU (Dict.ofStrs [("generation", .int g), ("collected", .int n), ("uncollectable", .int left)])
       for f in fs do
-        if let .error e ← (call f #[.str (if start then "start" else "stop"), .dict info] : M _).toBaseIO then (← unraisableHook.get) e "Exception ignored in: " f
+        if let .error e ← (call f #[mkText (if start then "start" else "stop"), .dict info] : M _).toBaseIO then (← unraisableHook.get) e "Exception ignored in: " f
     let f (n sig : String) (g : Array Value → M Value) := fnS "gc" n sig g
     return [("DEBUG_STATS", .int 1), ("DEBUG_COLLECTABLE", .int 2), ("DEBUG_UNCOLLECTABLE", .int 4), ("DEBUG_SAVEALL", .int 32), ("DEBUG_LEAK", .int 38),
       ("garbage", garbageV), ("callbacks", cbs),
@@ -1011,7 +1011,7 @@ def initSmall : BaseIO Unit := do
       ← never "S_ISDOOR", ← never "S_ISPORT", ← never "S_ISWHT",
       ← fnS "_stat" "S_IMODE" "mode, /" fun a => return .int ((← modeArg a[0]!).toNat &&& 0o7777 : Nat),
       ← fnS "_stat" "S_IFMT" "mode, /" fun a => return .int ((← modeArg a[0]!).toNat &&& 0o170000 : Nat),
-      ← fnS "_stat" "filemode" "mode, /" fun a => return .str (mode (← modeArg a[0]!).toNat)]
+      ← fnS "_stat" "filemode" "mode, /" fun a => return mkText (mode (← modeArg a[0]!).toNat)]
 where
   /-- `(literal, field, spec, conversion)` items of a format string. -/
   fmtParse (s : String) : M (Array Value) := do
@@ -1022,8 +1022,8 @@ where
       let (it, j) ← fmtNext cs i
       i := j
       out := out.push <| .tuple <| match it.field with
-        | none => #[.str it.lit, .none, .none, .none]
-        | some (n, c, sp) => #[.str it.lit, .str n, .str sp, match c with | some c => .str c.toString | none => .none]
+        | none => #[mkText it.lit, .none, .none, .none]
+        | some (n, c, sp) => #[mkText it.lit, mkText n, mkText sp, match c with | some c => mkText c.toString | none => .none]
     return out
 
 initialize initAbc

@@ -241,8 +241,8 @@ partial def fromSpec (mc module spec basesIn : USize) (allowNew : Bool) : M USiz
   poke (t + ty.tp_bases) (← toC (.tuple bases))
   if docP != 0 then poke (t + ty.tp_doc) (← cdup (← cstr docP))
   let short := ((name.splitOn ".").getLast?).getD name
-  poke (t + ht.ht_name) (← toC (.str short))
-  poke (t + ht.ht_qualname) (← toC (.str short))
+  poke (t + ht.ht_name) (← toC (mkText short))
+  poke (t + ht.ht_qualname) (← toC (mkText short))
   let tn ← cdup name
   poke (t + ty.tp_name) tn
   poke (t + ht.ht_qualname + 24) tn
@@ -274,11 +274,11 @@ partial def fromSpec (mc module spec basesIn : USize) (allowNew : Bool) : M USiz
       if toI o > 0 && o + 8 > after then typeError s!"{n} {o} is out of bounds for type '{name}' (tp_basicsize = {after})"
     let .cls r ← clsOf t | badCall
     let ns := (← rdCls r).ns
-    if docP != 0 then modDict ns (·.setStr "__doc__" (.str (docBody name (← cstr docP))))
+    if docP != 0 then modDict ns (·.setStr "__doc__" (mkText (docBody name (← cstr docP))))
     if weakOff != 0 then modDict ns (·.eraseStr "__weaklistoffset__")
     if dictOff != 0 then modDict ns (·.eraseStr "__dictoffset__")
     if ((← rdDict ns).getStr? "__module__").isNone then
-      if name.contains '.' then modDict ns (·.setStr "__module__" (.str (".".intercalate (name.splitOn ".").dropLast)))
+      if name.contains '.' then modDict ns (·.setStr "__module__" (mkText (".".intercalate (name.splitOn ".").dropLast)))
       else issue "DeprecationWarning" s!"builtin type {name} has no __module__ attribute"
   catch e =>
     -- one that Python code has seen stays
@@ -307,7 +307,7 @@ where
 @[export PyLean_PyType_Lookup] def typeLookup (t name : USize) : BaseIO USize := do
   let act : M USize := do
     let c ← clsC t
-    let .str n := (← fromC name).prim | return 0
+    let some n := ((← fromC name).prim).text? | return 0
     match ← lookupMro c n with
     | some v => do
       -- the block of a type has no place for it, that of its dictionary has
@@ -484,7 +484,7 @@ def kwOf (p : USize) : M Kw := do
   catch e => if quiet.toUInt32 != 0 && (← isExc e "AttributeError") then return 0 else throw e
 where
  inDict (o n : Value) : M USize := do
-  let .str s := n.prim | typeError s!"attribute name must be string, not '{← typeName n}'"
+  let some s := n.prim.text? | typeError s!"attribute name must be string, not '{← typeName n}'"
   let c ← typeOfM o
   let f? ← lookupMro c s
   if let some f := f? then if ← isDataDescr f then
@@ -498,7 +498,7 @@ where
   if dict == 0 then return ← genericSetAttr p name v
   int0 do
     let (o, n) := (← fromC p, ← fromC name)
-    let .str s := n.prim | typeError s!"attribute name must be string, not '{← typeName n}'"
+    let some s := n.prim.text? | typeError s!"attribute name must be string, not '{← typeName n}'"
     if let some f ← lookupMro (← typeOfM o) s then if ← isDataDescr f then
       if v == 0 then discard <| objectMethod "__delattr__" #[o, n] else discard <| objectMethod "__setattr__" #[o, n, ← fromC v]
       return
@@ -686,7 +686,7 @@ def newCFunc (d self module cls : USize) : M Value := do
   let modName ← if module == 0 then pure Value.none else match ← fromC module with
     | .module r => pure (((← rdDict r).getStr? "__name__").getD .none)
     | v => pure v
-  let modStr := match modName with | .str s => s | _ => ""
+  let modStr := match modName with | .str s | .wide s => s | _ => ""
   let me ← if self == 0 then pure Value.unbound else fromC self
   let what : BaseIO String := do
     let q ← match me with
@@ -759,12 +759,12 @@ def defFor (name : String) (kind : Nat) (f : U) : M USize := do
   let stub ← fastStub own.fn (kind != 0) flags
   poke (d + ml.ml_meth) stub
   poke32 (d + ml.ml_flags) flags.toUInt32
-  if let .str s := own.doc then poke (d + ml.ml_doc) (← cdup s)
+  if let some s := own.doc.text? then poke (d + ml.ml_doc) (← cdup s)
   -- from now on C code can put another function there, which is then the one to call (`time-machine` does)
   let other (g : USize) (a : Array Value) (kw : Kw) : M Value := do
     let full : BaseIO String := do match own.owner with
       | .cls r => return s!"{(← rdCls r).qualname}.{name}"
-      | .str m => return if m == "builtins" then name else s!"{m}.{name}"
+      | .str m | .wide m => return if m == "builtins" then name else s!"{m}.{name}"
       | _ => return name
     if kind == 0 then
       if own.self matches .unbound then callDef g flags.toNat full 0 0 a kw else withC own.self fun s => callDef g flags.toNat full s 0 a kw
@@ -802,13 +802,13 @@ def fillFunction (v : Value) (p : USize) : M Unit := do
   let fn (n : String) (k : Nat) (f : U) (self : Value) : M Unit := do
     poke (p + 16) (← defFor n k f)
     if !(self matches .unbound) then poke (p + 24) (← toC self)
-    if let .str m := (← rdFn f).owner then poke (p + 32) (← toC (.str m))
+    if let some m := ((← rdFn f).owner).text? then poke (p + 32) (← toC (mkText m))
   match v with
   | .bi n 0 f => fn n 0 f (← rdFn f).self
   | .meth s (.bi n k f) _ => if k != 2 && k < 8 then fn n k f s
   | .bi n k f =>
     if let .cls _ := (← rdFn f).owner then poke (p + 16) (← typeC (← rdFn f).owner)
-    poke (p + 24) (← toC (.str n))
+    poke (p + 24) (← toC (mkText n))
     if k == 1 || k == 3 then poke (p + 40) (← defFor n k f)
     else if k == 2 then
       -- `struct wrapperbase`, which Cython copies to give another text to the method; `wrapper` is not for others to call
@@ -819,15 +819,15 @@ def fillFunction (v : Value) (p : USize) : M Unit := do
           discard <| ownU f
           poke b (← cdup n)
           if let some (_, g) := (← wrapped.get)[f.addr]? then poke (b + 16) g
-          let sig := match (← rdFn f).sig with | .str t => n ++ t ++ "\n--\n\n" | _ => ""
-          if let .str s := (← rdFn f).doc then poke (b + 32) (← cdup (sig ++ s))
+          let sig := match (← rdFn f).sig with | .str t | .wide t => n ++ t ++ "\n--\n\n" | _ => ""
+          if let some s := ((← rdFn f).doc).text? then poke (b + 32) (← cdup (sig ++ s))
           madeDefs.modify (·.insert f.addr b)
           pure b
       poke (p + 40) b
   | .desc _ u =>
     let d ← (u.ref DescData).get
     if d.owner matches .cls _ then poke (p + 16) (← typeC d.owner)
-    poke (p + 24) (← toC (.str d.name))
+    poke (p + 24) (← toC (mkText d.name))
     poke (p + 40) d.cdef
   | _ => pure ()
 def freeFunction (v : Value) (p : USize) : BaseIO Unit := do

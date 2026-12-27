@@ -10,7 +10,7 @@ open Zlib
 
 initialize errorT : Value ← mkExcClass "error" "zlib" (excT "Exception")
 def zerr {α : Type} (code : Int) (what msg : String) : M α := do
-  throw (← call errorT #[.str (s!"Error {code} {what}" ++ (if msg.isEmpty then "" else ": " ++ msg))])
+  throw (← call errorT #[mkText (s!"Error {code} {what}" ++ (if msg.isEmpty then "" else ": " ++ msg))])
 
 def defaultMsg (code : Int) : String := if code == -2 then "inconsistent stream state" else if code == -5 then "incomplete or truncated stream" else if code == -3 then "invalid input data" else ""
 

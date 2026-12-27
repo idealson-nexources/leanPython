@@ -92,7 +92,7 @@ partial def toObj (n : Nd) (depth : Nat := 0) : M Value := match n with
 -- ============================================================
 
 def pos (p : Sp) : Pos := ⟨p.l, p.c, p.el, p.ec⟩
-def s (x : String) : Nd := .val (.str x)
+def s (x : String) : Nd := .val (mkText x)
 partial def konst (c : Constant) : Nd :=
   let rec sets : Constant → Bool | .frozenset _ => true | .tuple cs => cs.any sets | _ => false
   match c with
@@ -245,11 +245,11 @@ partial def ofObj (ty : String) (v : Value) : M Nd := do
   | "constant" => return .val v
   | "int" => return .val (.int (← intOf v))
   | "identifier" => match v with
-    | .str _ => return .val v
+    | .str _ | .wide _ => return .val v
     | .none => return .none
     | _ => typeError "AST identifier must be of type str"
   | "string" => match v with
-    | .str _ | .bytes _ => return .val v
+    | .str _ | .wide _ | .bytes _ => return .val v
     | _ => typeError "AST string must be of type str"
   | _ =>
     let some (k, _) := kinds[ty]? | raise "SystemError" s!"unknown node type {ty}"
@@ -325,7 +325,7 @@ def capture (n : String) : M String := do
   okName n
 
 def items : Nd → List Nd | .list xs => xs.toList | _ => []
-def str1 : Nd → String | .val (.str x) => x | _ => ""
+def str1 : Nd → String | .val (.str x) | .val (.wide x) => x | _ => ""
 def int1 : Nd → Int | .val (.int n) => n | _ => 0
 def kindOf : Nd → String | .node k .. => k | _ => ""
 def isNone_ : Nd → Bool | .none => true | _ => false
@@ -339,7 +339,7 @@ partial def constant (v : Value) : M Constant := do
   | .int n => return .int n
   | .float f => return .float_ f
   | .complex a b => return .complex a b
-  | .str x => return .string x
+  | .str x | .wide x => return .string x
   | .bytes b => return .bytes b
   | .tuple xs => return .tuple (← xs.toList.mapM constant)
   | .fset .. => return .frozenset (← (← toArr v).toList.mapM constant)
@@ -597,7 +597,7 @@ end
 /-- The tuples and frozen sets among the constants. -/
 partial def given (out : Array (Constant × Value)) : Nd → M (Array (Constant × Value))
   | .node "Constant" fs _ => match fs.getD 0 .none with
-    | .val v => do if v matches .tuple _ | .fset _ | .int _ | .float _ | .complex .. | .str _ | .bytes _ then return out.push (← constant v, v) else return out
+    | .val v => do if v matches .tuple _ | .fset _ | .int _ | .float _ | .complex .. | .str _ | .wide _ | .bytes _ then return out.push (← constant v, v) else return out
     | _ => return out
   | .node _ xs _ | .list xs => xs.foldlM given out
   | _ => return out
@@ -624,7 +624,7 @@ partial def annotate (tab : Std.HashMap (Nat × Nat) String) : Nd → Nd
     match kinds[k]? with
     | some (kd, _) => match kd.fields.findIdx? (·.2 == "type_comment") with
       | some i => match tab[(p.l.toNat, p.c.toNat)]? with
-        | some t => .node k (fs.set! i (.val (.str t))) p
+        | some t => .node k (fs.set! i (.val (mkText t))) p
         | none => .node k fs p
       | none => .node k fs p
     | none => .node k fs p
@@ -672,7 +672,7 @@ def toAst (t : List Stmt ⊕ Expr) (m : SrcMode) : M Value := do
   if !notes.types.isEmpty then n := annotate (notes.types.foldl (fun m (k, v) => m.insert k v) {}) n
   if let .node "Module" #[b, _] p := n then
     if !notes.ignores.isEmpty then
-      n := .node "Module" #[b, .list (notes.ignores.map fun (l, t) => .node "TypeIgnore" #[.val (.int l), .val (.str t)] {})] p
+      n := .node "Module" #[b, .list (notes.ignores.map fun (l, t) => .node "TypeIgnore" #[.val (.int l), .val (mkText t)] {})] p
   toObj n Start.d
 
 /-- Put the very objects of a program back among the constants. -/
@@ -699,13 +699,13 @@ partial def pack : Nd → Value
   | .val v => .tuple #[v]
   | .list xs => .tuple #[.tuple (xs.map pack), .none]
   | .coll set xs => .tuple #[.tuple (xs.map pack), .bool set]
-  | .node k fs p => .tuple #[.str k, .tuple (fs.map pack), .int p.l, .int p.c, .int p.el, .int p.ec]
+  | .node k fs p => .tuple #[mkText k, .tuple (fs.map pack), .int p.l, .int p.c, .int p.el, .int p.ec]
 partial def unpack : Value → M Nd
   | .none => return .none
   | .tuple #[v] => return .val v
   | .tuple #[.tuple xs, .none] => return .list (← xs.mapM unpack)
   | .tuple #[.tuple xs, .bool set] => do return .val (← toObj (.coll set (← xs.mapM unpack)))
-  | .tuple #[.str k, .tuple fs, .int l, .int c, .int el, .int ec] => return .node k (← fs.mapM unpack) ⟨l, c, el, ec⟩
+  | .tuple #[.str k, .tuple fs, .int l, .int c, .int el, .int ec] => return .node k (← fs.mapM unpack) ⟨l, c, el, ec⟩  -- one form: names of nodes
   | _ => valueError "bad marshal data (syntax tree)"
 
 def initAst : BaseIO Unit := do
@@ -717,7 +717,7 @@ def initAst : BaseIO Unit := do
     let .node _ f _ := n | return none
     let t ← if m == .eval then pure (.inr (← toExpr f[0]!)) else pure (.inl (← stmts f[0]!))
     return some (t, ← given #[] n)
-  let strs (l : Array String) : Value := .tuple (l.map .str)
+  let strs (l : Array String) : Value := .tuple (l.map mkText)
   regV astT "_fields" (.tuple #[])
   regV astT "_attributes" (.tuple #[])
   regV astT "__match_args__" (.tuple #[])

@@ -235,7 +235,7 @@ def bufSlot (p o : USize) : BaseIO USize := do
       let t ← typeOfM v
       if ← (← bufHooks.get).anyM fun (k, _) => isSubclassRaw t k then return true
       return (← lookupMro t "__buffer__").isSome
-    | .int _ | .str _ | .float _ | .none | .tuple _ | .list _ | .dict _ => return false
+    | .int _ | .str _ | .wide _ | .float _ | .none | .tuple _ | .list _ | .dict _ => return false
     | _ => return (← lookupMro (← typeOfM v) "__buffer__").isSome : M Bool).toBaseIO with
   | .ok true => return 1
   | _ => return 0
@@ -409,7 +409,7 @@ private def isF (c : UInt8) : Bool := c == 'F'.toNat.toUInt8
     cfree a
     cfree b
 @[export PyBuffer_SizeFromFormat] def bufferSizeFromFormat (f : USize) : BaseIO USize := api (0 - 1) do
-  let .int n ← call (← getattr (← importModule "struct") "calcsize") #[.str (← cstr f)] | return 0 - 1
+  let .int n ← call (← getattr (← importModule "struct") "calcsize") #[mkText (← cstr f)] | return 0 - 1
   return Ffi.usz n
 
 -- ============================================================

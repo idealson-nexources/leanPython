@@ -1,0 +1,17 @@
+False False 1 1 1 2 1110016 55296 1112064 False
+6 ['0x78', '0x10f000', '0xe9', '0xd800', '0x10f800', '0x10ffff'] 'x\U0010f000\xe9\ud800\U0010f800\U0010ffff' '\U0010ffff\U0010f800\ud800\xe9\U0010f000x' '\U0010f000\xe9\ud800' '\xe9' 3 4 -1
+1 2
+'X\U0010f000\xc9\ud800\U0010f800\U0010ffff' ['x\U0010f000', '\ud800\U0010f800\U0010ffff'] ('x', '\U0010f000', '\xe9\ud800\U0010f800\U0010ffff') 'xQQ\xe9\ud800\U0010f800\U0010ffff' 7 '\U0010f000\U0010f000\U0010f000x\U0010f000\xe9\ud800\U0010f800\U0010ffff\U0010f000\U0010f000\U0010f000' '0000x\U0010f000\xe9\ud800\U0010f800\U0010ffff'
+"\U0010f000|    \U0010f000|\ud800    |x\U0010f000|'\\ud800'|\U0010f001" "    \U0010f000|'\\ud800'|'\\U0010f000'" "**\U0010f000**'\\ud800'"
+b'\xf4\x8f\x80\x80' b'\xed\xa0\x80' b'x\x00\xfc\xdb\x00\xdc\xe9\x00' '\U0010f000\udcff'
+'x\udfff\xe9\U0010f800\U0010ffff' {1110016: 55296} 'a\U0010f000b' True
+'utf-8' codec can't encode character '\ud800' in position 0: surrogates not allowed
+'latin-1' codec can't encode character '\U0010f000' in position 0: ordinal not in range(256)
+2 '\U0010f000' False False "'\\U0010f000'" True x
+["'\\U0010f000'", "'\\U0010f800'"] (3, 4) True 'x\U0010f000\xe9\ud800\U0010f800\U0010ffff'
+"x\udbfc\udc00\u00e9\ud800\udbfe\udc00\udbff\udfff" True True
+{'\U0010f000': 1, '\ud800': 2} 1 2
+"'K' object has no attribute '\U0010f800'"
+[7, 1] 2 '\xe9\ud800\U0010f800'
+'x\U0010f000\xe9' '\ud800\U0010f800\U0010ffff'
+4 (('x\U0010f000\xe9\ud800\U0010f800\U0010ffff',), 2)

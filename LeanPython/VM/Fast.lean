@@ -1,6 +1,7 @@
 -- Searches in text that are done byte by byte in C, for the paths that go through whole files
 import LeanPython.VM.Ref
 import LeanPython.VM.Pieces
+import LeanPython.VM.Points
 set_option autoImplicit false
 
 namespace LeanPython.VM
@@ -11,8 +12,28 @@ private opaque hasBytePrim (s : @& String) (c : UInt8) : Bool
 /-- Is the character `c` in `s`? -/
 def hasChar (s : String) (c : Char) : Bool := if c.val < 128 then hasByte s c.val.toUInt8 else s.contains c
 
-/-- False when no character of `s` is between U+C0000 and U+FFFFF. -/
-def mayHaveSurr (s : String) : Bool := hasByte s 0xF3
+/-- False when no character of `s` is above U+FFFFF. -/
+@[inline] def mayHaveSurr (s : String) : Bool := s.utf8ByteSize != s.length && hasByte s 0xF4
+@[noinline] def anyReserved (s : String) : Bool := s.any isReserved
+@[noinline] def anyEsc (s : String) : Bool := s.any (· == escC)
+/-- Does the text hold a lone surrogate, or a character that is written as two (`Points.lean`)? The UTF-8 of both begins with F4. -/
+@[inline] def hasSurr (s : String) : Bool := mayHaveSurr s && anyReserved s
+/-- Is a character of the text written as two? -/
+@[inline] def hasEsc (s : String) : Bool := mayHaveSurr s && anyEsc s
+/-- How many code points it has. -/
+def lenP (s : String) : Nat := if hasEsc s then (points s).size else s.length
+/-- A text whose characters stand for themselves, as a `String` made from bytes is, in our spelling. -/
+def ofRaw (s : String) : String := if hasSurr s then spellRaw s else s
+/-- The way back, for a text without surrogates: source code is read as it stands. -/
+def rawOf (s : String) : String := if hasEsc s then (points s).foldl (fun o n => o.push (Char.ofNat n)) "" else s
+/-- The byte where the code point `k` after byte `i` begins, or the end. -/
+partial def forthP (s : String) (i k : Nat) : Nat :=
+  if k == 0 || i ≥ s.utf8ByteSize then min i s.utf8ByteSize else
+  let c := String.Pos.Raw.get s ⟨i⟩
+  let j := (String.Pos.Raw.next s ⟨i⟩).byteIdx
+  forthP s (if c.toNat == escN then (String.Pos.Raw.next s ⟨j⟩).byteIdx else j) (k - 1)
+/-- `a < b` as Python compares texts, by code points. -/
+def ltP (a b : String) : Bool := if hasSurr a || hasSurr b then (points a).toList < (points b).toList else a < b
 
 -- a new text if all is ASCII, else an empty one
 @[extern c inline "({ const char* p_ = (const char*)lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#1), i_ = 0; uint64_t w_ = 0; \

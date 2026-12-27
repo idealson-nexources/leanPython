@@ -195,7 +195,7 @@ def tzName (tz arg : Value) : M Value := do
   if tz matches .none then return .none
   let r ← callMeth tz "tzname" #[arg]
   if r matches .none then return r
-  if !(r.prim matches .str _) then typeError s!"tzinfo.tzname() must return None or a string, not '{← nameOf r}'"
+  if !(r.prim matches .str _ | .wide _) then typeError s!"tzinfo.tzname() must return None or a string, not '{← nameOf r}'"
   return r
 def utcoffset (v : Value) : M Value := do tzCall (← dt v).tz "utcoffset" v
 
@@ -369,7 +369,7 @@ def zoneFor (o : Option (Int × Int)) : M Value := do
   | some (s, us) => newZone (← mkDelta 0 s us) none
 def badIso {α : Type} (v : Value) : M α := do valueError s!"Invalid isoformat string: {← reprV v}"
 def isoArg (v : Value) : M String := do
-  match v.prim with | .str s => return s | _ => typeError "fromisoformat: argument must be str"
+  match v.prim with | .str s | .wide s => return s | _ => typeError "fromisoformat: argument must be str"
 
 /-- Where the date ends. -/
 def sepAt (b : Txt) : Nat := Id.run do
@@ -392,13 +392,13 @@ def sepAt (b : Txt) : Nat := Id.run do
 
 def dtFromIso (cls v : Value) : M Value := do
   let s ← isoArg v
-  if s.length < 7 then badIso v
+  if lenP s < 7 then badIso v
   let mut s := s
   if hasSurr s then
-    let cs := (String.chars! s)
+    let cs := points s
     for p in [7, 8, 10] do
-      if let some ch := cs[p]? then if isSurr ch then s := String.ofList (cs.set! p 'T').toList; break
-    if hasSurr s then badIso v
+      if let some n := cs[p]? then if isSurrN n || reserved n then s := spell (cs.set! p 84).toList; break
+    if hasSurr s then if (points s).any isSurrN then badIso v
   let b := s.toUTF8
   let p := sepAt b
   if p > b.size then badIso v
@@ -425,7 +425,7 @@ def ctime (x : DT) : String :=
 def dateText (x : DT) : String := s!"{pad 4 x.y}-{pad 2 x.mo}-{pad 2 x.d}"
 def clockText (x : DT) (spec : Value) (nth : Nat) : M String := do
   let sp ← match spec.prim with
-    | .str s => pure s
+    | .str s | .wide s => pure s
     | _ => if spec matches .unbound then pure "auto" else typeError s!"isoformat() argument {nth} must be str, not {← nameOf spec}"
   let base := s!"{pad 2 x.h}:{pad 2 x.mi}:{pad 2 x.s}"
   match if sp == "auto" then (if x.us == 0 then "seconds" else "microseconds") else sp with
@@ -437,7 +437,7 @@ def clockText (x : DT) (spec : Value) (nth : Nat) : M String := do
   | _ => valueError "Unknown timespec value"
 
 def strArg' (v : Value) (fn : String) : M String := do
-  match v.prim with | .str s => return s | _ => typeError s!"{fn}() argument 1 must be str, not {← nameOf v}"
+  match v.prim with | .str s | .wide s => return s | _ => typeError s!"{fn}() argument 1 must be str, not {← nameOf v}"
 
 /-- `strftime`, after replacing the directives that only this module knows. -/
 def strftime (v : Value) (x : DT) (fmt : String) (tuple arg : Value) : M Value := do
@@ -453,13 +453,13 @@ def strftime (v : Value) (x : DT) (fmt : String) (tuple arg : Value) : M Value :
       match ← tzName x.tz arg with
       | .none => pure ()
       | n =>
-        let .str n := (← callMeth n "replace" #[.str "%", .str "%%"]).prim | typeError "tzname.replace() did not return a string"
+        let some n := ((← callMeth n "replace" #[.str "%", .str "%%"]).prim).text? | typeError "tzname.replace() did not return a string"
         out := out ++ n
       cs := r
     | '%' :: 'f' :: r => out := out ++ pad 6 x.us; cs := r
     | '%' :: ch :: r => out := (out.push '%').push ch; cs := r
     | ch :: r => out := out.push ch; cs := r
-  call (← getattr (← importModule "time") "strftime") #[.str out, tuple]
+  call (← getattr (← importModule "time") "strftime") #[mkText out, tuple]
 
 def timeTuple (x : DT) (dst : Int) : M Value := do
   call (← getattr (← importModule "time") "struct_time") #[.tuple (#[x.y, x.mo, x.d, x.h, x.mi, x.s, weekday x.y x.mo x.d, beforeMonth x.y x.mo + x.d, dst].map Value.int)]
@@ -679,11 +679,11 @@ def initDelta : BaseIO Unit := do
   reg t "__repr__" fun a _ => do
     let x ← td a[0]!
     let parts := [("days", x.d), ("seconds", x.s), ("microseconds", x.us)].filterMap fun (n, k) => if k != 0 then some s!"{n}={k}" else none
-    return .str s!"{← nameOf a[0]!}({if parts.isEmpty then "0" else ", ".intercalate parts})"
+    return mkText s!"{← nameOf a[0]!}({if parts.isEmpty then "0" else ", ".intercalate parts})"
   reg t "__str__" fun a _ => do
     let x ← td a[0]!
     let days := if x.d == 0 then "" else s!"{x.d} day{if x.d.natAbs == 1 then "" else "s"}, "
-    return .str s!"{days}{x.s / 3600}:{pad 2 (x.s / 60 % 60)}:{pad 2 (x.s % 60)}{if x.us != 0 then "." ++ pad 6 x.us else ""}"
+    return mkText s!"{days}{x.s / 3600}:{pad 2 (x.s / 60 % 60)}:{pad 2 (x.s % 60)}{if x.us != 0 then "." ++ pad 6 x.us else ""}"
   regS t "total_seconds" "" fun v _ => do binop .div (.int (← td v).total) (.int 1000000)
   regS t "__reduce__" "" fun v _ => do
     let x ← td v
@@ -697,9 +697,9 @@ def initDelta : BaseIO Unit := do
 def pickled? (v : Value) (size : Nat) (sane : ByteArray → Bool) (what : String) : M (Option ByteArray) := do
   match v.prim with
   | .bytes b => return if b.size == size && sane b then some b else none
-  | .str s =>
-    if s.length != size then return none
-    let cs := s.toList.map ordC
+  | .str s | .wide s =>
+    if lenP s != size then return none
+    let cs := (points s).toList
     if !sane ⟨(cs.map fun n => if n > 255 then (if what == "a time" then 24 else 0) else n.toUInt8).toArray⟩ then return none
     if cs.any (· > 255) then
       valueError s!"Failed to encode latin1 string when unpickling {what} object. pickle.load(data, encoding='latin1') is assumed."
@@ -746,7 +746,7 @@ def initDate : BaseIO Unit := do
     return .notImpl
   reg t "__sub__" fun a _ => sub a[0]! a[1]!
   reg t "__rsub__" fun a _ => sub a[1]! a[0]!
-  reg t "__repr__" fun a _ => do let x ← dt a[0]!; return .str s!"{← nameOf a[0]!}({x.y}, {x.mo}, {x.d})"
+  reg t "__repr__" fun a _ => do let x ← dt a[0]!; return mkText s!"{← nameOf a[0]!}({x.y}, {x.mo}, {x.d})"
   reg t "__str__" fun a _ => callMeth a[0]! "isoformat" #[]
   regSClass t "fromtimestamp" "timestamp, /" fun cls a => do
     let n ← match a[0]!.prim with
@@ -778,13 +778,13 @@ def initDate : BaseIO Unit := do
     | .error .year => valueError s!"Year is out of range: {y}"
     | .error .week => valueError s!"Invalid week: {w}"
     | .error .day => valueError s!"Invalid day: {d} (range is [1, 7])"
-  regS t "ctime" "" fun v _ => do return .str (ctime (← dt v))
+  regS t "ctime" "" fun v _ => do return mkText (ctime (← dt v))
   regS t "strftime" "format" fun v a => do
     let f ← strArg' a[0]! "strftime"
     strftime v (← dt v) f (← callMeth v "timetuple" #[]) v
   regS t "__format__" "format, /" fun v a => do
     let f ← strArg' a[0]! "__format__"
-    if f.isEmpty then return .str (← strV v)
+    if f.isEmpty then return mkText (← strV v)
     callMeth v "strftime" #[a[0]!]
   regS t "timetuple" "" fun v _ => do timeTuple (← dt v) (-1)
   regS t "isocalendar" "" fun v _ => do
@@ -800,7 +800,7 @@ def initDate : BaseIO Unit := do
       y := y + 1
       w := 0
     newObj isoT (.tuple #[.int y, .int (w + 1), .int ((today - monday) % 7 + 1)])
-  regS t "isoformat" "" fun v _ => do return .str (dateText (← dt v))
+  regS t "isoformat" "" fun v _ => do return mkText (dateText (← dt v))
   regS t "isoweekday" "" fun v _ => do let x ← dt v; return .int (weekday x.y x.mo x.d + 1)
   regS t "weekday" "" fun v _ => do let x ← dt v; return .int (weekday x.y x.mo x.d)
   regS t "toordinal" "" fun v _ => do let x ← dt v; return .int (toOrd x.y x.mo x.d)
@@ -815,7 +815,7 @@ def initDate : BaseIO Unit := do
   for (n, i) in [("year", 0), ("week", 1), ("weekday", 2)] do regGet isoT n fun v => do getitem v (.int (i : Nat))
   reg isoT "__repr__" fun a _ => do
     let x ← (← toArr a[0]!).mapM strV
-    return .str s!"{← nameOf a[0]!}(year={x[0]!}, week={x[1]!}, weekday={x[2]!})"
+    return mkText s!"{← nameOf a[0]!}(year={x[0]!}, week={x[1]!}, weekday={x[2]!})"
 
 -- ============================================================
 -- tzinfo and timezone
@@ -851,7 +851,7 @@ def initZones : BaseIO Unit := do
   regNew t "offset, name=" fun _ a => do
     if !(← isA a[0]! deltaT) then typeError s!"timezone() argument 1 must be datetime.timedelta, not {← nameOf a[0]!}"
     let n ← match a[1]!.prim with
-      | .str s => pure (some s)
+      | .str s | .wide s => pure (some s)
       | _ => if a[1]! matches .unbound then pure none else typeError s!"timezone() argument 2 must be str, not {← nameOf a[1]!}"
     newZone a[0]! n
   for (n, op) in ops do
@@ -861,16 +861,16 @@ def initZones : BaseIO Unit := do
   reg t "__hash__" fun a _ => do return hashInt' (← deltaHash (← td (← zone a[0]!).offset))
   reg t "__repr__" fun a _ => do
     let n ← nameOf a[0]!
-    if (← a[0]!.is (← utcC.get)) then return .str (n ++ ".utc")
+    if (← a[0]!.is (← utcC.get)) then return mkText (n ++ ".utc")
     let z ← zone a[0]!
     match z.name with
-    | none => return .str s!"{n}({← reprV z.offset})"
-    | some s => return .str s!"{n}({← reprV z.offset}, {← reprV (.str s)})"
+    | none => return mkText s!"{n}({← reprV z.offset})"
+    | some s => return mkText s!"{n}({← reprV z.offset}, {← reprV (mkText s)})"
   let text (v : Value) : M Value := do
     let z ← zone v
-    if let some s := z.name then return .str s
+    if let some s := z.name then return mkText s
     let x ← td z.offset
-    return .str (if x == {} then "UTC" else "UTC" ++ signedText x ":")
+    return mkText (if x == {} then "UTC" else "UTC" ++ signedText x ":")
   reg t "__str__" fun a _ => text a[0]!
   regS t "tzname" "dt, /" fun v a => do checkArg a[0]! "tzname"; text v
   regS t "utcoffset" "dt, /" fun v a => do checkArg a[0]! "utcoffset"; return (← zone v).offset
@@ -881,7 +881,7 @@ def initZones : BaseIO Unit := do
     dtAdd a[0]! (← td (← zone v).offset) 1
   regS t "__getinitargs__" "" fun v _ => do
     let z ← zone v
-    return .tuple (match z.name with | none => #[z.offset] | some s => #[z.offset, .str s])
+    return .tuple (match z.name with | none => #[z.offset] | some s => #[z.offset, mkText s])
 
 -- ============================================================
 -- time and datetime
@@ -942,18 +942,18 @@ def initTime : BaseIO Unit := do
     let x ← dt a[0]!
     let base := if x.us != 0 then #[x.h, x.mi, x.s, x.us] else if x.s != 0 then #[x.h, x.mi, x.s] else #[x.h, x.mi]
     let tail := (← reprTail x).reverse
-    return .str s!"{← nameOf a[0]!}({", ".intercalate (base.map toString ++ tail).toList})"
+    return mkText s!"{← nameOf a[0]!}({", ".intercalate (base.map toString ++ tail).toList})"
   reg t "__str__" fun a _ => callMeth a[0]! "isoformat" #[]
   regS t "isoformat" "timespec=" fun v a => do
     let x ← dt v
-    return .str ((← clockText x a[0]! 1) ++ (← offsetText x.tz .none ":"))
+    return mkText ((← clockText x a[0]! 1) ++ (← offsetText x.tz .none ":"))
   regS t "strftime" "format" fun v a => do
     let f ← strArg' a[0]! "strftime"
     let x ← dt v
     strftime v x f (.tuple (#[1900, 1, 1, x.h, x.mi, x.s, 0, 1, -1].map Value.int)) .none
   regS t "__format__" "format, /" fun v a => do
     let f ← strArg' a[0]! "__format__"
-    if f.isEmpty then return .str (← strV v)
+    if f.isEmpty then return mkText (← strV v)
     callMeth v "strftime" #[a[0]!]
   regS t "replace" "hour:i=, minute:i=, second:i=, microsecond:i=, tzinfo=, *, fold:i=" fun v a => do
     let x ← dt v
@@ -995,14 +995,14 @@ def initDatetime : BaseIO Unit := do
   reg t "__repr__" fun a _ => do
     let x ← dt a[0]!
     let base := #[x.y, x.mo, x.d, x.h, x.mi] ++ (if x.us != 0 then #[x.s, x.us] else if x.s != 0 then #[x.s] else #[])
-    return .str s!"{← nameOf a[0]!}({", ".intercalate (base.map toString ++ (← reprTail x)).toList})"
+    return mkText s!"{← nameOf a[0]!}({", ".intercalate (base.map toString ++ (← reprTail x)).toList})"
   reg t "__str__" fun a _ => callMeth a[0]! "isoformat" #[.str " "]
   regS t "isoformat" "sep=, timespec=" fun v a => do
     let sep ← match a[0]!.prim with
-      | .str s => match s.toList with | [ch] => pure ch | _ => typeError "isoformat() argument 1 must be a unicode character, not str"
-      | _ => if a[0]! matches .unbound then pure 'T' else typeError s!"isoformat() argument 1 must be a unicode character, not {← nameOf a[0]!}"
+      | .str s | .wide s => match (points s).toList with | [ch] => pure ch | _ => typeError s!"isoformat() argument 1 must be a unicode character, not {← nameOf a[0]!}"
+      | _ => if a[0]! matches .unbound then pure 84 else typeError s!"isoformat() argument 1 must be a unicode character, not {← nameOf a[0]!}"
     let x ← dt v
-    return .str ((dateText x).push sep ++ (← clockText x a[1]! 2) ++ (← offsetText x.tz v ":"))
+    return mkText (pushN (dateText x) sep ++ (← clockText x a[1]! 2) ++ (← offsetText x.tz v ":"))
   regSClass t "now" "tz=" fun cls a => do
     let tz := dUnb a[0]! .none
     checkTz tz
@@ -1021,7 +1021,7 @@ def initDatetime : BaseIO Unit := do
     fromStamp cls false a[0]! .none
   regSClass t "strptime" "date_string, format, /" fun cls a => do
     for h : i in [0:a.size] do
-      if !(a[i].prim matches .str _) then typeError s!"strptime() argument {i + 1} must be str, not {← nameOf a[i]}"
+      if !(a[i].prim matches .str _ | .wide _) then typeError s!"strptime() argument {i + 1} must be str, not {← nameOf a[i]}"
     callMeth (← importModule "_strptime") "_strptime_datetime" #[cls, a[0]!, a[1]!]
   regSClass t "combine" "date=, time=, tzinfo=" fun cls a => do
     -- one after the other, as `PyArg_ParseTupleAndKeywords` does
@@ -1033,7 +1033,7 @@ def initDatetime : BaseIO Unit := do
     let x ← dt a[1]!
     dtOf cls { x with y := d.y, mo := d.mo, d := d.d, tz := dUnb a[2]! x.tz }
   regSClass t "fromisoformat" "string, /" fun cls a => dtFromIso cls a[0]!
-  regS t "ctime" "" fun v _ => do return .str (ctime (← dt v))
+  regS t "ctime" "" fun v _ => do return mkText (ctime (← dt v))
   regS t "date" "" fun v _ => do let x ← dt v; newDate x.y x.mo x.d
   regS t "time" "" fun v _ => do newTime { ← dt v with tz := .none }
   regS t "timetz" "" fun v _ => do newTime (← dt v)
