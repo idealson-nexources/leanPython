@@ -245,7 +245,7 @@
 39 '<classmethod(<\U0010f000\ud800>)> <classmethod(<\U0010f000\ud800>)>'
 '<function g\U0010f000 at 0x>' 2
 '<bound method g\U0010f000 of 1>' 2
-'Traceback (most recent call last):\n  File "/tmp/claude-0/s/322824613974/scratchpad/ref/tests/conformance/private_names.py", line 21, in <module>\n    try: raise type("E\\U0010f000",(Exception,),{})("\\U0010f800 \\ud800")\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE\U0010f000: \U0010f800 \ud800\n\U0010f000\n'
+'Traceback (most recent call last):\n  File "FILE", line 21, in <module>\n    try: raise type("E\\U0010f000",(Exception,),{})("\\U0010f800 \\ud800")\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE\U0010f000: \U0010f800 \ud800\n\U0010f000\n'
 getattr(1,N) AttributeError "'int' object has no attribute 'N\U0010f800'"["'int' object has no attribute 'N\U0010f800'"]
 [].index(r) ValueError '<\U0010f000\ud800> is not in list'['<\U0010f000\ud800> is not in list']
 {}[N] KeyError "'N\\U0010f800'"['N\U0010f800']
