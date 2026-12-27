@@ -1,0 +1,4189 @@
+# 2027
+  'set_name' 'D0' <M1> 'a'
+  'prepare' 'C0' 0 ()
+  'mnew' <M0> 'C0' ()
+  'made' <C0>
+class <C0> <M0> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'a', 'c', 'm'] (0, False, False, False)
+class <C1> <type> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', 'b', 'd', '__init_subclass__', '__getattribute__', '__delattr__', '__dict__', '__weakref__'] (0, True, True, False)
+  'prepare' 'C2' 3 ()
+  'mnew' <M0> 'C2' ()
+! TypeError: type 'bool' is not an acceptable base type
+class <C3> <type> mro (<C3>, <object>) base <object> own ['__module__', '__doc__', '__init__', '__delattr__', '__dict__', '__weakref__'] (0, True, True, False)
+! TypeError: metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases
+new <<C0>>
+> attrs(o) = 'no dict'
+> C2.d()
+! TypeError: 'tuple' object is not callable
+> delattr(o, 'z')
+! AttributeError: 'C0' object has no attribute 'z'
+> o.z
+! AttributeError: 'C0' object has no attribute 'z'
+> o.m(1) = ('C0', <C0>)
+> C4 is object or [k.__name__ for k in C4.__subclasses__()] = ()
+> super(C1, o).d
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+  'init' 'C3' 0
+new <<C3>>
+> C3.c
+! AttributeError: type object 'C3' has no attribute 'c'
+> copy.copy(o) = <<C3>>
+> o.__reduce_ex__(2) = (<<function>>, (<C3>), {'b': 2, 'c': 3}, None, None)
+  'mgetattr' <C0> 'e'
+> C4.e
+! AttributeError: e
+> o.c = 3
+  'delattr' 'C3' 'd'
+> delattr(o, 'd')
+! AttributeError: 'C3' object has no attribute 'd'
+> attrs(o) = {'b': 2, 'c': 3}
+> super(C2, o).b
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+new <<C0>>
+  'mnew' <M0> 'T' ()
+  'set_name' 'D0' <T> 'z'
+  'made' <T>
+> type('T', (C3, C0,), {'z': D0()}) = <T>
+> attrs(o) = 'no dict'
+> delattr(o, 'e')
+! AttributeError: 'C0' object has no attribute 'e'
+# 2028
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+! TypeError: C1.__init_subclass__() takes no keyword arguments
+new <<object>>
+> o.e
+! AttributeError: 'object' object has no attribute 'e'
+> isinstance(o, C1), issubclass(C1, C1) = (True, True)
+> super(C0, C0).a
+! AttributeError: 'super' object has no attribute 'a'
+> o.m
+! AttributeError: 'object' object has no attribute 'm'
+> C0.e
+! AttributeError: type object 'object' has no attribute 'e'
+> copy.copy(o) = <<object>>
+> C0.d(1)
+! AttributeError: type object 'object' has no attribute 'd'
+> copy.copy(o) = <<object>>
+new <<object>>
+> o.m()
+! AttributeError: 'object' object has no attribute 'm'
+> o.b
+! AttributeError: 'object' object has no attribute 'b'
+> isinstance(o, C0), issubclass(C1, C0) = (True, True)
+> setattr(o, 'd', 2)
+! AttributeError: 'object' object has no attribute 'd'
+> o.z
+! AttributeError: 'object' object has no attribute 'z'
+> delattr(o, 'a')
+! AttributeError: 'object' object has no attribute 'a'
+# 2029
+  'prepare' 'C0' 0 ('k')
+  'mnew' <M0> 'C0' ('k')
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+  'prepare' 'C1' 1 ()
+  'mnew' <M0> 'C1' ()
+  'made' <C1>
+class <C1> <M0> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', '__getattr__', '__dict__', '__weakref__'] (0, True, True, False)
+  'prepare' 'C2' 2 ()
+  'mnew' <M0> 'C2' ()
+  'made' <C2>
+class <C2> <M0> mro (<C2>, <C1>, <object>) base <C1> own ['__module__', '__doc__', '__slots__', 'a', '__init__', '__delattr__', 'm', '__getitem__'] (0, True, True, False)
+  'prepare' 'C3' 3 ()
+  'mnew' <M0> 'C3' ()
+! TypeError: Cannot create a consistent method resolution
+order (MRO) for bases C1, C2, object
+  'prepare' 'C4' 1 ('j')
+  'mnew' <M0> 'C4' ('j')
+! TypeError: C4.__init_subclass__() takes no keyword arguments
+new <<C1>>
+> bool(o) = True
+> C3.e
+! AttributeError: type object 'C1' has no attribute 'e'
+  'getattr' 'C1' 'z'
+> o.z
+! KeyError: 'z'
+> super(C2, C1).e
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+new <<C1>>
+> delattr(o, 'b')
+! AttributeError: 'C1' object has no attribute 'b'
+  'mnew' <M0> 'T' ()
+> type('T', (C4, C3,), {'z': D1()})
+! TypeError: duplicate base class C1
+> setattr(o, 'b', D1()) = None
+> inspect.getattr_static(o, 'c')
+! AttributeError: c
+  'getattr' 'C1' 'a'
+> o.a
+! KeyError: 'a'
+  'getattr' 'C1' 'd'
+> o.d
+! KeyError: 'd'
+> weakref.ref(o) and 1 = 1
+> delattr(o, 'd')
+! AttributeError: 'C1' object has no attribute 'd'
+  'init' 'C2' 0
+! TypeError: __init__() should return None, not 'int'
+  'mnew' <M0> 'T' ()
+  'made' <T>
+> type('T', (C2, C4,), {'b': staticmethod(lambda *a: ('sm', a))}) = <T>
+> inspect.getattr_static(o, 'c')
+! AttributeError: c
+> names(o) = ('as_integer_ratio', 'bit_count', 'bit_length', 'conjugate', 'denominator', 'from_bytes', 'imag', 'is_integer', 'numerator', 'real', 'to_bytes')
+> delattr(o, 'b')
+! AttributeError: 'int' object has no attribute 'b'
+> o.c
+! AttributeError: 'int' object has no attribute 'c'
+# 2030
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'd', '__setattr__', '__dict__', '__weakref__'] (0, True, True, False)
+class <C1> <M1> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'b', 'c', 'd', '__class__'] (0, True, True, False)
+  'set_name' 'D1' <C2> 'a'
+class <C2> <M0> mro (<C2>, <object>) base <object> own ['__module__', '__doc__', 'a', 'c', 'd', '__setattr__', '__dict__', '__weakref__'] (0, True, True, False)
+  'set_name' 'D1' <C3> 'a'
+class <C3> <type> mro (<C3>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'a', 'b', '__init_subclass__', '__new__', '__class_getitem__', '__call__', '__class__'] (0, True, True, False)
+  'new' 'C3' <C3>
+new <<C3>>
+> 1 + o
+! TypeError: unsupported operand type(s) for +: 'int' and 'C3'
+> delattr(C1, 'a')
+! AttributeError: type object 'C1' has no attribute 'a'
+> attrs(o) = {}
+  'cached'
+> o.d = 4
+  'setattr' 'C0' 'b'
+> setattr(o, 'b', 6) = None
+  'setattr' 'C0' 'm'
+> setattr(o, 'm', 1) = None
+new <<C2>>
+> isinstance(o, C0), issubclass(C1, C0) = (False, True)
+  'setattr' 'C2' 'z'
+> setattr(o, 'z', 1) = None
+> setattr(C1, '__bases__', (C1,))
+! TypeError: a __bases__ item causes an inheritance cycle
+  'setattr' 'C2' '__class__'
+> setattr(o, '__class__', C1) = None
+  'mgetattribute' 'm'
+> C2.m()
+! AttributeError: type object 'C2' has no attribute 'm'
+  'get' 'D0' <<C1>> <C1>
+> o.b(1)
+! AttributeError: dg
+> setattr(C2, '__bases__', (object,)) = None
+> C0.c
+! AttributeError: type object 'C0' has no attribute 'c'
+new <<C1>>
+> delattr(C1, 'a')
+! AttributeError: type object 'C1' has no attribute 'a'
+> setattr(C1, 'm', 1) = None
+> C3 is object or [k.__name__ for k in C3.__subclasses__()] = ()
+> delattr(o, 'd')
+! AttributeError: 'C1' object has no attribute 'd'
+  'mgetattribute' 'e'
+> C2.e()
+! AttributeError: type object 'C2' has no attribute 'e'
+  'get' 'D0' <<C1>> <C1>
+> o.b
+! AttributeError: dg
+> o == 1 = False
+> attrs(o) = {}
+# 2031
+  'mnew' <M0> 'C0' ('k')
+! ValueError: 'a' in __slots__ conflicts with class variable
+  'mnew' <M0> 'C1' ()
+! ValueError: 'b' in __slots__ conflicts with class variable
+! TypeError: duplicate base class object
+new <<object>>
+> inspect.getattr_static(o, 'e')
+! AttributeError: e
+> copy.copy(o) = <<object>>
+> o.a
+! AttributeError: 'object' object has no attribute 'a'
+> setattr(o, 'z', D2())
+! AttributeError: 'object' object has no attribute 'z'
+> o.b
+! AttributeError: 'object' object has no attribute 'b'
+new <<object>>
+> super(C1, o).a
+! AttributeError: 'super' object has no attribute 'a'
+> 1 in C0
+! TypeError: argument of type 'type' is not iterable
+> setattr(o, 'a', 2)
+! AttributeError: 'object' object has no attribute 'a'
+> setattr(o, 'e', 2)
+! AttributeError: 'object' object has no attribute 'e'
+> o.m
+! AttributeError: 'object' object has no attribute 'm'
+> C1.c
+! AttributeError: type object 'object' has no attribute 'c'
+> delattr(o, 'b')
+! AttributeError: 'object' object has no attribute 'b'
+> o.c()
+! AttributeError: 'object' object has no attribute 'c'
+new <<object>>
+> type('T', (C0, C1,), {'b': functools.partialmethod(lambda s, *a: ('pm', s, a), 1)})
+! TypeError: duplicate base class object
+> o.__reduce_ex__(2) = (<<function>>, (<object>), None, None, None)
+> type('T', (C1,), {'m': lambda s, *a: ('fn', s, a)}) = <T>
+> setattr(o, 'm', 2)
+! AttributeError: 'object' object has no attribute 'm'
+> setattr(o, '__class__', C0)
+! TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+> copy.copy(o) = <<object>>
+> setattr(C1, '__bases__', (C1, C2,))
+! TypeError: cannot set '__bases__' attribute of immutable type 'object'
+# 2032
+  'minit' <C0> 'C0' ()
+class <C0> <M0> mro (<C0>, <Generic>, <object>) base <Generic> own ['__module__', '__doc__', '__new__', '__getattr__', '__delattr__', '__orig_bases__', '__dict__', '__weakref__', '__parameters__'] (0, True, True, False)
+! TypeError: C1.__init_subclass__() takes no keyword arguments
+  'new' 'C0' <C0>
+new None
+> C1 is object or [k.__name__ for k in C1.__subclasses__()] = ('C1')
+> o.m()
+! AttributeError: 'NoneType' object has no attribute 'm'
+> isinstance(o, C0), issubclass(C1, C0) = (False, True)
+> setattr(o, 'd', 1)
+! AttributeError: 'NoneType' object has no attribute 'd'
+> o.e
+! AttributeError: 'NoneType' object has no attribute 'e'
+> setattr(o, 'a', 2)
+! AttributeError: 'NoneType' object has no attribute 'a'
+> names(o) = ()
+> setattr(o, 'z', 1)
+! AttributeError: 'NoneType' object has no attribute 'z'
+  'new' 'C0' <C0>
+new None
+> o.e
+! AttributeError: 'NoneType' object has no attribute 'e'
+> weakref.ref(o) and 1
+! TypeError: cannot create weak reference to 'NoneType' object
+> setattr(C1, '__bases__', (object,))
+! TypeError: __bases__ assignment: 'object' deallocator differs from 'typing.Generic'
+# 2033
+! TypeError: type 'bool' is not an acceptable base type
+  'set_name' 'D1' <C1> 'a'
+! ZeroDivisionError: division by zero
+!  Error calling __set_name__ on 'D1' instance 'a' in 'C1'
+! TypeError: duplicate base class object
+! TypeError: duplicate base class object
+new <<object>>
+> setattr(o, 'm', D0())
+! AttributeError: 'object' object has no attribute 'm'
+> delattr(o, 'd')
+! AttributeError: 'object' object has no attribute 'd'
+> setattr(o, '__class__', C2)
+! TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+> super(C3, o).c
+! AttributeError: 'super' object has no attribute 'c'
+> o.m
+! AttributeError: 'object' object has no attribute 'm'
+new <<object>>
+> bool(o) = True
+> copy.copy(o) = <<object>>
+> super(C0, o).b
+! AttributeError: 'super' object has no attribute 'b'
+new <<object>>
+  'set_name' 'D0' <T> 'a'
+> type('T', (C2,), {'a': D0()})
+! ZeroDivisionError: division by zero
+!  Error calling __set_name__ on 'D0' instance 'a' in 'T'
+> o.b()
+! AttributeError: 'object' object has no attribute 'b'
+> C2.b
+! AttributeError: type object 'object' has no attribute 'b'
+> setattr(o, 'b', 2)
+! AttributeError: 'object' object has no attribute 'b'
+> inspect.getattr_static(o, 'c')
+! AttributeError: c
+# 2034
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+class <C1> <type> mro (<C1>, <property>, <object>) base <property> own ['__module__', '__doc__', '__init_subclass__', '__getattr__', '__dict__', '__weakref__'] (0, True, True, False)
+! TypeError: __dict__ slot disallowed: we already got one
+class <C3> <type> mro (<C3>, <Exception>, <BaseException>, <object>) base <Exception> own ['__module__', '__doc__', '__init_subclass__', '__getattribute__', '__weakref__'] (0, True, True, False)
+new <<C3>>
+  'getattribute' 'C3' 'c'
+> o.c
+! AttributeError: 'C3' object has no attribute 'c'
+> type('T', (C2, C0,), {'b': functools.partialmethod(lambda s, *a: ('pm', s, a), 1)})
+! TypeError: duplicate base class object
+> setattr(o, 'a', D0()) = None
+new <<object>>
+> setattr(C1, '__bases__', (object,))
+! TypeError: __bases__ assignment: 'object' deallocator differs from 'property'
+> isinstance(o, C3), issubclass(C2, C3) = (False, False)
+> super(C3, o).z
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+new <<C1>>
+> isinstance(o, C1), issubclass(C3, C1) = (True, False)
+> delattr(o, 'd')
+! AttributeError: 'C1' object has no attribute 'd'
+> delattr(o, 'e')
+! AttributeError: 'C1' object has no attribute 'e'
+> weakref.ref(o) and 1 = 1
+  'getattr' 'C1' 'z'
+> o.z()
+! TypeError: 'int' object is not callable
+  'getattr' 'C1' 'm'
+> o.m = 8
+# 2035
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'a', 'd', 'b'] (8, False, False, False)
+class <C1> <type> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'd', '__getattr__', '__dict__', '__weakref__'] (0, True, True, False)
+  'prepare' 'C2' 2 ('k')
+! TypeError: C2.__init_subclass__() takes no keyword arguments
+class <C3> <type> mro (<C3>, <C1>, <C0>, <object>) base <C1> own ['__module__', '__doc__', 'a', '__init_subclass__', '__setattr__'] (0, True, True, False)
+new <<C3>>
+> super(C3, C3).b = <<member_descriptor>>
+> C1 is object or [k.__name__ for k in C1.__subclasses__()] = ('C2', 'C3')
+> weakref.ref(o) and 1 = 1
+  'getattr' 'C1' 'b'
+> o.b
+! AttributeError: b
+new <<C0>>
+> setattr(C2, '__bases__', (C3,))
+! TypeError: a __bases__ item causes an inheritance cycle
+> super(C1, o).m
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+> setattr(o, 'b', 2) = None
+> copy.copy(o) = <<C0>>
+> setattr(C1, 'd', 1) = None
+> copy.copy(o) = <<C0>>
+new <<C1>>
+> super(C0, o).a
+! AttributeError: 'super' object has no attribute 'a'
+> inspect.getattr_static(o, 'c')
+! AttributeError: c
+  'getattr' 'C1' 'm'
+> o.m
+! AttributeError: m
+  'init_subclass' 'C3' <T> ('__class__', 'c', 'k', 'kw')
+> type('T', (C3,), {'d': D0()}) = <T>
+# 2036
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'a', 'c', 'd', '__init__', '__getattribute__', '__setattr__', '__init_subclass__', '__dict__', '__weakref__'] (0, True, True, False)
+! TypeError: 'NoneType' object is not callable
+  'init' 'C0' 0
+! TypeError: __init__() should return None, not 'int'
+> setattr(o, 'b', lambda s, *a: ('fn', s, a))
+! AttributeError: 'int' object has no attribute 'b'
+> o < 1 = True
+> delattr(o, 'c')
+! AttributeError: 'int' object has no attribute 'c'
+  'init' 'C0' 0
+! TypeError: __init__() should return None, not 'int'
+> setattr(o, '__class__', C1)
+! TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+> setattr(o, 'a', 2)
+! AttributeError: 'int' object has no attribute 'a'
+> setattr(o, 'z', 1)
+! AttributeError: 'int' object has no attribute 'z'
+> super(C1, o).a
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+> setattr(C0, '__bases__', (C0,))
+! TypeError: a __bases__ item causes an inheritance cycle
+> o.m()
+! AttributeError: 'int' object has no attribute 'm'
+# 2037
+! TypeError: __dict__ slot disallowed: we already got one
+class <C1> <M0> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', 'b', 'd', '__getattr__', '__getattribute__', 'm', '__dict__', '__weakref__'] (0, True, True, False)
+new <<C1>>
+> setattr(C0, '__bases__', (C0,))
+! TypeError: cannot set '__bases__' attribute of immutable type 'object'
+> copy.copy(o) = <<C1>>
+> setattr(o, 'a', functools.cached_property(lambda s: log('cached') or 4)) = None
+> super(C0, o).z
+! AttributeError: 'super' object has no attribute 'z'
+> isinstance(o, C0), issubclass(C1, C0) = (True, True)
+> C0.b()
+! AttributeError: type object 'object' has no attribute 'b'
+new <<object>>
+> setattr(o, 'e', 1)
+! AttributeError: 'object' object has no attribute 'e'
+> type('T', (C1, C0,), {'b': property(lambda s: ('prop', s))}) = <T>
+> super(C1, C1).m
+! AttributeError: 'super' object has no attribute 'm'
+> C0.z(1)
+! AttributeError: type object 'object' has no attribute 'z'
+> type('T', (C1,), {'e': 3}) = <T>
+> o.e(1)
+! AttributeError: 'object' object has no attribute 'e'
+> o.__reduce_ex__(2) = (<<function>>, (<object>), None, None, None)
+> o.__reduce_ex__(2) = (<<function>>, (<object>), None, None, None)
+# 2038
+class <C0> <type> mro (<C0>, <property>, <object>) base <property> own ['__module__', '__doc__', 'c', '__init__', '__delattr__', '__dict__', '__weakref__'] (0, True, True, False)
+  'mnew' <M1> 'C1' ()
+  'mnew' <M1> 'C1' ()
+  'made' <C1>
+  'made' <C1>
+  'minit' <C1> 'C1' ()
+class <C1> <M1> mro (<C1>, <C0>, <property>, <object>) base <C0> own ['__module__', '__doc__', '__enter__', 'madeby'] (0, True, True, False)
+  'mnew' <M1> 'C2' ()
+  'mnew' <M1> 'C2' ()
+! TypeError: multiple bases have instance lay-out conflict
+  'mnew' <M1> 'C3' ()
+  'mnew' <M1> 'C3' ()
+! TypeError: __dict__ slot disallowed: we already got one
+  'init' 'C0' 0
+  'pset' 3
+new <<C0>>
+> setattr(o, 'a', 9) = None
+> C1.c = <<property>>
+> o.b = 2
+> attrs(o) = {'b': 2, 'a': 9}
+  'init' 'C0' 0
+  'pset' 3
+new <<C0>>
+> attrs(o) = {'b': 2}
+> super(C2, C0).b
+! AttributeError: 'super' object has no attribute 'b'
+> o.m
+! AttributeError: 'C0' object has no attribute 'm'
+> setattr(C1, '__bases__', (C2,)) = None
+> setattr(o, 'm', staticmethod(lambda *a: ('sm', a))) = None
+  'mcall' <C1> 0
+  'init' 'C0' 0
+  'pset' 3
+new <<C1>>
+> o == o = True
+> setattr(o, '__class__', C1) = None
+> super(C0, o).a
+! AttributeError: 'super' object has no attribute 'a'
+# 2039
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'a', 'b', 'm', '__contains__', '__dict__', '__weakref__'] (0, True, True, False)
+! TypeError: type 'bool' is not an acceptable base type
+  'prepare' 'C2' 2 ()
+  'mnew' <M2> 'C2' ()
+  'mnew' <M2> 'C2' ()
+  'mnew' <M2> 'C2' ()
+  'mro' 'C2'
+! TypeError: 'int' object is not iterable
+new <<C0>>
+> delattr(o, 'd')
+! AttributeError: 'C0' object has no attribute 'd'
+> setattr(C1, '__bases__', (C0, object,))
+! TypeError: a __bases__ item causes an inheritance cycle
+> names(o) = ('a', 'b', 'm')
+> delattr(o, 'a')
+! AttributeError: property 'a' of 'C0' object has no deleter
+> isinstance(o, C0), issubclass(C0, C0) = (True, True)
+> o.z
+! AttributeError: 'C0' object has no attribute 'z'
+> setattr(o, 'a', 1)
+! AttributeError: property 'a' of 'C0' object has no setter
+new <<C0>>
+> delattr(o, 'm')
+! AttributeError: 'C0' object has no attribute 'm'
+> super(C0, C2).c
+! AttributeError: 'super' object has no attribute 'c'
+> o.__reduce_ex__(2) = (<<function>>, (<C0>), None, None, None)
+new <<C0>>
+> super(C2, C2).a
+! AttributeError: 'super' object has no attribute 'a'
+> setattr(o, 'z', 1) = None
+> delattr(o, 'z') = None
+> o.d
+! AttributeError: 'C0' object has no attribute 'd'
+> C0 is object or [k.__name__ for k in C0.__subclasses__()] = ()
+# 2040
+! TypeError: type 'bool' is not an acceptable base type
+  'prepare' 'C1' 1 ('k')
+  'mro' 'C1'
+! TypeError: C1.__init_subclass__() takes no keyword arguments
+  'mro' 'C2'
+! TypeError: Cannot create a consistent method resolution
+order (MRO) for bases object, dict
+  'mro' 'C3'
+! TypeError: duplicate base class object
+! TypeError: duplicate base class object
+new <<object>>
+> super(C0, C2).b
+! AttributeError: 'super' object has no attribute 'b'
+> o.e
+! AttributeError: 'object' object has no attribute 'e'
+> isinstance(o, C0), issubclass(C2, C0) = (True, True)
+> names(o) = ()
+> o.m()
+! AttributeError: 'object' object has no attribute 'm'
+> C0.m
+! AttributeError: type object 'object' has no attribute 'm'
+> o.m(1)
+! AttributeError: 'object' object has no attribute 'm'
+new <<object>>
+> delattr(o, 'e')
+! AttributeError: 'object' object has no attribute 'e'
+> super(C3, o).a
+! AttributeError: 'super' object has no attribute 'a'
+> delattr(o, 'm')
+! AttributeError: 'object' object has no attribute 'm'
+> o.e
+! AttributeError: 'object' object has no attribute 'e'
+> super(C0, o).m
+! AttributeError: 'super' object has no attribute 'm'
+> delattr(o, 'd')
+! AttributeError: 'object' object has no attribute 'd'
+new <<object>>
+> o.e
+! AttributeError: 'object' object has no attribute 'e'
+> C2.b
+! AttributeError: type object 'object' has no attribute 'b'
+> C3.e
+! AttributeError: type object 'object' has no attribute 'e'
+> copy.copy(o) = <<object>>
+# 2041
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+  'prepare' 'C1' 1 ()
+  'mnew' <M0> 'C1' ()
+  'made' <C1>
+  'minit' <C1> 'C1' ()
+class <C1> <M0> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', '__init_subclass__', 'madeby', '__dict__', '__weakref__'] (0, True, True, False)
+  'prepare' 'C2' 1 ()
+  'mnew' <M0> 'C2' ()
+  'init_subclass' 'C1' <C2> ('c', 'j', 'k')
+  'made' <C2>
+  'minit' <C2> 'C2' ()
+class <C2> <M0> mro (<C2>, <C1>, <object>) base <C1> own ['__module__', '__doc__', 'a', 'b', '__init__', '__setattr__', 'madeby'] (0, True, True, False)
+  'init' 'C2' 0
+! TypeError: __init__() should return None, not 'int'
+> o.b
+! AttributeError: 'int' object has no attribute 'b'
+> format(o) = '0'
+> o.m(1)
+! AttributeError: 'int' object has no attribute 'm'
+> setattr(C1, 'a', lambda s, *a: ('fn', s, a)) = None
+> inspect.getattr_static(o, 'z')
+! AttributeError: z
+> setattr(o, '__class__', C1)
+! TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+new <<C1>>
+> copy.copy(o) = <<C1>>
+> setattr(C2, '__bases__', (C0,))
+! TypeError: __bases__ assignment: 'object' deallocator differs from 'C1'
+> delattr(C2, 'c')
+! AttributeError: type object 'C2' has no attribute 'c'
+> super(C1, C1).z
+! AttributeError: 'super' object has no attribute 'z'
+> o.m()
+! AttributeError: 'C1' object has no attribute 'm'
+new <<object>>
+> o.a
+! AttributeError: 'object' object has no attribute 'a'
+> o.z
+! AttributeError: 'object' object has no attribute 'z'
+> super(C1, o).b
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+# 2042
+! ValueError: 'd' in __slots__ conflicts with class variable
+! TypeError: C1.__init_subclass__() takes no keyword arguments
+  'set_name' 'D0' <C2> 'a'
+class <C2> <type> mro (<C2>, <object>) base <object> own ['__module__', '__doc__', 'a', 'd', '__init_subclass__', '__init__', '__new__', '__getattribute__', '__dict__', '__weakref__'] (0, True, True, False)
+  'init_subclass' 'C2' <C3> ('c', 'j', 'k')
+class <C3> <type> mro (<C3>, <C2>, <object>) base <C2> own ['__module__', '__doc__', 'd', 'a'] (0, True, True, False)
+  'mro' 'C4'
+  'set_name' 'D1' <C4> 'b'
+class <C4> <M0> mro (<C4>, <object>) base <object> own ['__module__', '__doc__', 'b', 'c', '__dict__', '__weakref__', 'z'] (0, True, True, False)
+new <<C4>>
+> o()
+! TypeError: 'C4' object is not callable
+> C0.c
+! AttributeError: type object 'object' has no attribute 'c'
+> delattr(o, 'e')
+! AttributeError: 'C4' object has no attribute 'e'
+> C3.m
+! AttributeError: type object 'C3' has no attribute 'm'
+> setattr(C3, '__bases__', (C1, C4,))
+! TypeError: __bases__ assignment: 'object' deallocator differs from 'C2'
+> C4.b = <<D1>>
+  'new' 'C2' <C3>
+new <<object>>
+> copy.copy(o) = <<object>>
+> delattr(o, 'c')
+! AttributeError: 'object' object has no attribute 'c'
+> o.e
+! AttributeError: 'object' object has no attribute 'e'
+  'new' 'C2' <C2>
+new <<object>>
+> o.m()
+! AttributeError: 'object' object has no attribute 'm'
+> attrs(o) = 'no dict'
+> delattr(C0, 'd')
+! TypeError: cannot set 'd' attribute of immutable type 'object'
+> o.b
+! AttributeError: 'object' object has no attribute 'b'
+> C3 is object or [k.__name__ for k in C3.__subclasses__()] = ()
+> attrs(o) = 'no dict'
+> C4 is object or [k.__name__ for k in C4.__subclasses__()] = ()
+> copy.copy(o) = <<object>>
+# 2043
+class <C0> <M0> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'b', '__init_subclass__', '__new__', '__dict__', '__weakref__'] (0, True, True, False)
+  'init_subclass' 'C0' <C1> ('c', 'k')
+class <C1> <M0> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'c', 'm', 'a'] (0, True, True, False)
+  'init_subclass' 'C0' <C2> ('c', 'k')
+class <C2> <M0> mro (<C2>, <C1>, <C0>, <type>, <object>) base <type> own ['__module__', '__doc__', 'b', 'a'] (0, True, True, False)
+  'init_subclass' 'C0' <C3> ('c', 'k')
+class <C3> <M0> mro (<C3>, <C2>, <C1>, <C0>, <type>, <object>) base <C2> own ['__module__', '__doc__', 'a'] (0, True, True, False)
+! TypeError: Cannot create a consistent method resolution
+order (MRO) for bases C0, C3, C1
+  'mcall' <C2> 0
+new 3
+> C1 is object or [k.__name__ for k in C1.__subclasses__()] = ('C2')
+> copy.copy(o) = 3
+> super(C3, o).a
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+> delattr(o, 'a')
+! AttributeError: 'int' object has no attribute 'a'
+  'mcall' <C3> 0
+new 3
+> setattr(o, 'm', 1)
+! AttributeError: 'int' object has no attribute 'm'
+> super(C4, o).e
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+> 1 + o = 4
+> setattr(o, '__class__', C3)
+! TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+> o.d
+! AttributeError: 'int' object has no attribute 'd'
+> o.__reduce_ex__(2) = (<<function>>, (<int>, 3), None, None, None)
+> o.z
+! AttributeError: 'int' object has no attribute 'z'
+  'mcall' <C2> 0
+new 3
+  'mgetattribute' 'a'
+> C3.a(1)
+! TypeError: 'int' object is not callable
+> delattr(o, 'm')
+! AttributeError: 'int' object has no attribute 'm'
+> o.m()
+! AttributeError: 'int' object has no attribute 'm'
+> delattr(C4, 'z')
+! AttributeError: type object 'C2' has no attribute 'z'
+> o.e
+! AttributeError: 'int' object has no attribute 'e'
+# 2044
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__delattr__', '__dict__', '__weakref__'] (0, True, True, False)
+class <C1> <type> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', '__slots__', '__class_getitem__', 'm', 'a', 'f'] (16, True, True, False)
+! TypeError: C2.__init_subclass__() takes no keyword arguments
+! TypeError: __weakref__ slot disallowed: we already got one
+! TypeError: Cannot create a consistent method resolution
+order (MRO) for bases C0, C1
+new <<C0>>
+> o.e
+! AttributeError: 'C0' object has no attribute 'e'
+> setattr(C3, '__bases__', (object, C4,))
+! TypeError: __bases__ assignment: 'object' deallocator differs from 'C0'
+> o.z
+! AttributeError: 'C0' object has no attribute 'z'
+new <<C1>>
+> setattr(o, 'z', 1) = None
+> setattr(o, 'z', property(lambda s: ('prop', s), lambda s, v: log('pset', v), lambda s: log('pdel'))) = None
+> setattr(C4, 'e', 2) = None
+> o.z = <<property>>
+> isinstance(o, C0), issubclass(C0, C0) = (True, True)
+new <<C0>>
+> o == o = True
+> names(o) = ('e')
+  'delattr' 'C0' 'c'
+> delattr(o, 'c')
+! AttributeError: 'C0' object has no attribute 'c'
+> o.__reduce_ex__(2) = (<<function>>, (<C0>), None, None, None)
+# 2045
+class <C0> <type> mro (<C0>, <dict>, <object>) base <dict> own ['__module__', '__doc__', '__slots__', '__init_subclass__', '__dict__'] (0, True, False, False)
+! ValueError: 'c' in __slots__ conflicts with class variable
+  'mnew' <M2> 'C2' ('j', 'k')
+! TypeError: multiple bases have instance lay-out conflict
+new <<C0>>
+> inspect.getattr_static(o, 'c')
+! AttributeError: c
+> o.c(1)
+! AttributeError: 'C0' object has no attribute 'c'
+> o.m()
+! AttributeError: 'C0' object has no attribute 'm'
+> setattr(C0, 'd', 2) = None
+new <<C0>>
+> attrs(o) = {}
+> o.b
+! AttributeError: 'C0' object has no attribute 'b'
+> o.c
+! AttributeError: 'C0' object has no attribute 'c'
+> o.m(1)
+! AttributeError: 'C0' object has no attribute 'm'
+> isinstance(o, C2), issubclass(C1, C2) = (True, True)
+> o.m()
+! AttributeError: 'C0' object has no attribute 'm'
+> names(o) = ('clear', 'copy', 'd', 'fromkeys', 'get', 'items', 'keys', 'pop', 'popitem', 'setdefault', 'update', 'values')
+> delattr(o, 'b')
+! AttributeError: 'C0' object has no attribute 'b'
+new <<C0>>
+> C1.e
+! AttributeError: type object 'C0' has no attribute 'e'
+> setattr(o, '__class__', C1) = None
+> delattr(o, 'a')
+! AttributeError: 'C0' object has no attribute 'a'
+  'init_subclass' 'C0' <T> ('__class__', 'c', 'k', 'kw')
+> type('T', (C2,), {'m': 1})
+! TypeError: T.__init_subclass__() takes no keyword arguments
+# 2046
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', '__getattribute__', 'b', 'd', 'f'] (24, False, False, False)
+  'set_name' 'D0' <C1> 'c'
+class <C1> <type> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'b', 'c', '__init__', '__class_getitem__', '__class__', '__dict__', '__weakref__'] (0, True, True, False)
+  'init' 'C1' 0
+new <<C1>>
+> inspect.getattr_static(o, 'e')
+! AttributeError: e
+> isinstance(o, C1), issubclass(C1, C1) = (True, True)
+  'delete' 'D0' <<C1>>
+> delattr(o, 'c') = None
+> C0 is object or [k.__name__ for k in C0.__subclasses__()] = ('C1')
+> super(C1, o).a
+! AttributeError: 'super' object has no attribute 'a'
+new <<C0>>
+> super(C1, C1).e
+! AttributeError: 'super' object has no attribute 'e'
+> delattr(o, 'd')
+! AttributeError: d
+> setattr(o, '__class__', C0) = None
+# 2047
+  'set_name' 'D0' <M2> 'c'
+  'set_name' 'D0' <C0> 'c'
+  'msetattr' 'z'
+  'minit' <C0> 'C0' ()
+  'minit' <C0> 'C0' ()
+class <C0> <M2> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'b', 'c', 'd', '__init_subclass__', '__getattr__', '__class__', '__dict__', '__weakref__', 'z'] (0, True, True, False)
+! TypeError: metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases
+! TypeError: duplicate base class C0
+! TypeError: metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases
+! TypeError: metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases
+  'mcall' <C0> 0
+  'mcall' <C0> 0
+new 3
+> inspect.getattr_static(o, 'z')
+! AttributeError: z
+> C4.m(1)
+! AttributeError: type object 'C0' has no attribute 'm'
+> attrs(o) = 'no dict'
+> weakref.ref(o) and 1
+! TypeError: cannot create weak reference to 'int' object
+> C4.d(1) = ('cm', <C0>, (1))
+  'mcall' <C0> 0
+  'mcall' <C0> 0
+new 3
+> setattr(o, 'z', property(lambda s: ('prop', s)))
+! AttributeError: 'int' object has no attribute 'z'
+> o.b()
+! AttributeError: 'int' object has no attribute 'b'
+> o.e(1)
+! AttributeError: 'int' object has no attribute 'e'
+  'mcall' <C0> 0
+  'mcall' <C0> 0
+new 3
+> copy.copy(o) = 3
+> setattr(o, '__class__', C1)
+! TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+> delattr(o, 'b')
+! AttributeError: 'int' object has no attribute 'b'
+> o.e(1)
+! AttributeError: 'int' object has no attribute 'e'
+# 2048
+  'set_name' 'D0' <M0> 'a'
+! ZeroDivisionError: division by zero
+!  Error calling __set_name__ on 'D0' instance 'a' in 'M0'
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__init_subclass__', 'm', '__dict__', '__weakref__'] (0, True, True, False)
+  'init_subclass' 'C0' <C1> ('__class__', 'c', 'k', 'kw')
+class <C1> <type> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', '__slots__', '__getattr__', '__enter__'] (0, True, True, False)
+  'set_name' 'D0' <C2> 'a'
+! ZeroDivisionError: division by zero
+!  Error calling __set_name__ on 'D0' instance 'a' in 'C2'
+new <<C0>>
+> attrs(o) = {}
+> delattr(C1, 'm')
+! AttributeError: type object 'C1' has no attribute 'm'
+> o.a
+! AttributeError: 'C0' object has no attribute 'a'
+> setattr(o, 'm', 1) = None
+> setattr(C2, '__bases__', (C1,))
+! TypeError: a __bases__ item causes an inheritance cycle
+> list(o)
+! TypeError: 'C0' object is not iterable
+new <<C1>>
+> super(C0, C0).b
+! AttributeError: 'super' object has no attribute 'b'
+> bool(o) = True
+> isinstance(o, C0), issubclass(C2, C0) = (True, True)
+> attrs(o) = {}
+new <<C0>>
+> o.m()
+! AttributeError: 'super' object has no attribute 'm'
+  'init_subclass' 'C0' <T> ('__class__', 'c', 'k', 'kw')
+> type('T', (C1, C0,), {'a': functools.cached_property(lambda s: log('cached') or 4)}) = <T>
+> copy.copy(o) = <<C0>>
+> setattr(o, 'z', staticmethod(lambda *a: ('sm', a))) = None
+> names(o) = ('m', 'z')
+> o.a(1)
+! AttributeError: 'C0' object has no attribute 'a'
+> bool(o) = True
+> super(C0, o).m
+! AttributeError: 'super' object has no attribute 'm'
+# 2049
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'b', 'c', '__enter__'] (0, False, False, False)
+  'mnew' <M0> 'C1' ()
+  'made' <C1>
+class <C1> <M0> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', '__init__', '__dict__', '__weakref__'] (0, True, True, False)
+  'mnew' <M0> 'C2' ()
+  'made' <C2>
+class <C2> <M0> mro (<C2>, <C1>, <int>, <C0>, <object>) base <int> own ['__module__', '__doc__', 'c', '__init_subclass__', '__class_getitem__', '__enter__', '__dict__'] (0, True, False, False)
+  'init' 'C1' 0
+! TypeError: __init__() should return None, not 'int'
+> setattr(o, 'e', 1)
+! AttributeError: 'int' object has no attribute 'e'
+  'mnew' <M0> 'T' ()
+  'made' <T>
+> type('T', (C1,), {'m': property(lambda s: ('prop', s), lambda s, v: log('pset', v), lambda s: log('pdel'))}) = <T>
+> copy.copy(o) = 0
+> inspect.getattr_static(o, 'b')
+! AttributeError: b
+> setattr(C0, 'e', 2) = None
+  'init' 'C1' 0
+! TypeError: __init__() should return None, not 'int'
+> delattr(o, 'm')
+! AttributeError: 'int' object has no attribute 'm'
+> o.c(1)
+! AttributeError: 'int' object has no attribute 'c'
+  'mnew' <M0> 'T' ()
+  'set_name' 'D2' <T> 'e'
+> type('T', (C2, C1,), {'e': D2()})
+! ZeroDivisionError: division by zero
+!  Error calling __set_name__ on 'D2' instance 'e' in 'T'
+> o.e
+! AttributeError: 'int' object has no attribute 'e'
+> C2.z
+! AttributeError: type object 'C2' has no attribute 'z'
+> super(C2, o).z
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+  'mnew' <M0> 'T' ()
+  'set_name' 'D2' <T> 'c'
+> type('T', (C2,), {'c': D2()})
+! ZeroDivisionError: division by zero
+!  Error calling __set_name__ on 'D2' instance 'c' in 'T'
+new <<C0>>
+> names(o) = ('b', 'c', 'e')
+> C2.z
+! AttributeError: type object 'C2' has no attribute 'z'
+  'mnew' <M0> 'T' ()
+  'init_subclass' 'C2' <T> ('__class__', 'c', 'j', 'k')
+  'made' <T>
+> type('T', (C2, C1,), {'b': functools.cached_property(lambda s: log('cached') or 4)}) = <T>
+> delattr(o, 'b')
+! AttributeError: 'C0' object attribute 'b' is read-only
+> weakref.ref(o) and 1
+! TypeError: cannot create weak reference to 'C0' object
+> super(C1, o).b
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+# 2050
+class <C0> <M0> mro (<C0>, <Generic>, <object>) base <Generic> own ['__module__', '__doc__', '__slots__', '__orig_bases__', 'c', 'd', 'f', '__parameters__'] (24, False, False, False)
+! TypeError: metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases
+! TypeError: C2.__init_subclass__() takes no keyword arguments
+! TypeError: duplicate base class C0
+  'mcall' <C0> 0
+new <<C0>>
+> delattr(o, 'c')
+! AttributeError: c
+> C1 is object or [k.__name__ for k in C1.__subclasses__()] = ('C2')
+> delattr(o, 'c')
+! AttributeError: c
+  'mcall' <C0> 0
+new <<C0>>
+> copy.copy(o) = <<C0>>
+> o.c
+! AttributeError: 'C0' object has no attribute 'c'
+> names(o) = ('c', 'd', 'f')
+> isinstance(o, C1), issubclass(C0, C1) = (True, True)
+  'mcall' <C0> 0
+new <<C0>>
+> o.m
+! AttributeError: 'C0' object has no attribute 'm'
+> o == o = True
+> delattr(o, 'c')
+! AttributeError: c
+> setattr(C0, 'b', 1) = None
+> super(C3, C0).a
+! AttributeError: 'super' object has no attribute 'a'
+# 2051
+class <C0> <type> mro (<C0>, <type>, <object>) base <type> own ['__module__', '__doc__', '__init_subclass__', '__getattr__'] (0, True, True, False)
+! TypeError: C1.__init_subclass__() takes no keyword arguments
+! TypeError: duplicate base class C0
+! TypeError: nonempty __slots__ not supported for subtype of 'C0'
+! TypeError: nonempty __slots__ not supported for subtype of 'C0'
+! TypeError: type.__new__() takes exactly 3 arguments (0 given)
+> setattr(o, 'm', 2)
+! AttributeError: 'int' object has no attribute 'm'
+> C2[0]
+! TypeError: type 'C0' is not subscriptable
+> names(o) = ('as_integer_ratio', 'bit_count', 'bit_length', 'conjugate', 'denominator', 'from_bytes', 'imag', 'is_integer', 'numerator', 'real', 'to_bytes')
+> C4.e
+! AttributeError: type object 'C0' has no attribute 'e'
+> copy.copy(o) = 0
+> setattr(o, 'z', 2)
+! AttributeError: 'int' object has no attribute 'z'
+> type('T', (C0, C2,), {'e': D0()})
+! TypeError: duplicate base class C0
+! TypeError: type.__new__() takes exactly 3 arguments (0 given)
+> C1 is object or [k.__name__ for k in C1.__subclasses__()]
+! TypeError: unbound method type.__subclasses__() needs an argument
+> o.m()
+! AttributeError: 'int' object has no attribute 'm'
+> o.d
+! AttributeError: 'int' object has no attribute 'd'
+! TypeError: type.__new__() takes exactly 3 arguments (0 given)
+> o.__reduce_ex__(2) = (<<function>>, (<int>, 0), None, None, None)
+> C1 is object or [k.__name__ for k in C1.__subclasses__()]
+! TypeError: unbound method type.__subclasses__() needs an argument
+> setattr(C3, '__bases__', (C3, C2,))
+! TypeError: a __bases__ item causes an inheritance cycle
+> delattr(o, 'e')
+! AttributeError: 'int' object has no attribute 'e'
+# 2052
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'b', '__init__', 'm', 'a', 'd', 'f', '__dict__'] (24, True, False, False)
+! TypeError: C1.__init_subclass__() takes no keyword arguments
+! ValueError: 'b' in __slots__ conflicts with class variable
+! TypeError: C3.__init_subclass__() takes no keyword arguments
+! TypeError: duplicate base class C0
+  'init' 'C0' 0
+new <<C0>>
+> setattr(C1, 'e', 2) = None
+> o == o = True
+> setattr(o, 'e', D0()) = None
+> super(C3, o).b
+! AttributeError: 'super' object has no attribute 'b'
+  'init' 'C0' 0
+new <<C0>>
+> isinstance(o, C1), issubclass(C1, C1) = (True, True)
+> delattr(C4, 'c')
+! AttributeError: type object 'C0' has no attribute 'c'
+> weakref.ref(o) and 1
+! TypeError: cannot create weak reference to 'C0' object
+> C2 is object or [k.__name__ for k in C2.__subclasses__()] = ('C1', 'C3')
+  'init' 'C0' 0
+new <<C0>>
+> o.z
+! AttributeError: 'C0' object has no attribute 'z'
+> setattr(C0, '__bases__', (C2,))
+! TypeError: a __bases__ item causes an inheritance cycle
+> copy.copy(o) = <<C0>>
+# 2053
+  'prepare' 'C0' 0 ('k')
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+  'prepare' 'C1' 2 ('j', 'k')
+! TypeError: C1.__init_subclass__() takes no keyword arguments
+new <<object>>
+> super(C1, C1).m
+! AttributeError: 'super' object has no attribute 'm'
+> attrs(o) = 'no dict'
+> o.a
+! AttributeError: 'object' object has no attribute 'a'
+> C1 is object or [k.__name__ for k in C1.__subclasses__()] = True
+> setattr(C1, '__bases__', (C0,))
+! TypeError: cannot set '__bases__' attribute of immutable type 'object'
+> o.e
+! AttributeError: 'object' object has no attribute 'e'
+> o.d(1)
+! AttributeError: 'object' object has no attribute 'd'
+new <<object>>
+> setattr(o, 'c', D0())
+! AttributeError: 'object' object has no attribute 'c'
+> weakref.ref(o) and 1
+! TypeError: cannot create weak reference to 'object' object
+> delattr(o, 'e')
+! AttributeError: 'object' object has no attribute 'e'
+> setattr(C1, 'e', 2)
+! TypeError: cannot set 'e' attribute of immutable type 'object'
+> copy.copy(o) = <<object>>
+> super(C1, C0).e
+! AttributeError: 'super' object has no attribute 'e'
+> names(o) = ()
+> o.d
+! AttributeError: 'object' object has no attribute 'd'
+# 2054
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+  'prepare' 'C1' 1 ('k')
+  'mnew' <M1> 'C1' ('k')
+  'set_name' 'D0' <C1> 'c'
+  'set_name' 'D0' <C1> 'd'
+  'made' <C1>
+  'minit' <C1> 'C1' ('k')
+class <C1> <M1> mro (<C1>, <object>) base <object> own ['pre', '__module__', '__doc__', 'a', 'c', 'd', '__setattr__', 'madeby', '__dict__', '__weakref__'] (0, True, True, False)
+  'mcall' <C1> 0
+new <<C1>>
+  'mnew' <M1> 'T' ()
+  'made' <T>
+  'minit' <T> 'T' ()
+> type('T', (C1,), {'c': lambda s, *a: ('fn', s, a)}) = <T>
+  'get' 'D0' <<C1>> <C1>
+> o.d()
+! TypeError: 'D0' object is not callable
+> o.m
+! AttributeError: 'C1' object has no attribute 'm'
+  'get' 'D0' <<C1>> <C1>
+> o.c = <<D0>>
+> delattr(C1, 'z')
+! AttributeError: type object 'C1' has no attribute 'z'
+  'mgetattr' <C1> 'm'
+> C1.m()
+! AttributeError: m
+> isinstance(o, C0), issubclass(C0, C0) = (True, True)
+> setattr(C0, 'b', 1)
+! TypeError: cannot set 'b' attribute of immutable type 'object'
+new <<object>>
+> setattr(o, 'a', classmethod(lambda c, *a: ('cm', c, a)))
+! AttributeError: 'object' object has no attribute 'a'
+> C0 is object or [k.__name__ for k in C0.__subclasses__()] = True
+> o.a(1)
+! AttributeError: 'object' object has no attribute 'a'
+> delattr(C0, 'e')
+! TypeError: cannot set 'e' attribute of immutable type 'object'
+> o.c
+! AttributeError: 'object' object has no attribute 'c'
+# 2055
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+class <C1> <type> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', '__init_subclass__', '__getattribute__', '__class_getitem__', '__getitem__', '__call__', '__dict__', '__weakref__'] (0, True, True, False)
+! TypeError: C2.__init_subclass__() takes no keyword arguments
+  'init_subclass' 'C1' <C3> ('__class__', 'c', 'k', 'kw')
+class <C3> <type> mro (<C3>, <C1>, <object>) base <C1> own ['__module__', '__doc__', 'b', 'c', '__init__'] (0, True, True, False)
+  'init' 'C3' 0
+! AttributeError: __set__
+> super(C1, o).m
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+> o.__reduce_ex__(2) = (<<function>>, (<int>, 0), None, None, None)
+> copy.copy(o) = 0
+> o.a
+! AttributeError: 'int' object has no attribute 'a'
+> o.c(1)
+! AttributeError: 'int' object has no attribute 'c'
+> type('T', (C0, C2,), {'d': 6})
+! TypeError: Cannot create a consistent method resolution
+order (MRO) for bases object, C1
+new <<C1>>
+> delattr(o, 'm')
+! AttributeError: 'C1' object has no attribute 'm'
+  'init_subclass' 'C1' <T> ('__class__', 'c', 'k', 'kw')
+> type('T', (C2,), {'z': functools.cached_property(lambda s: log('cached') or 4)}) = <T>
+> o.__reduce_ex__(2) = (<<function>>, (<C1>), None, None, None)
+> names(o) = ()
+> delattr(o, 'z')
+! AttributeError: 'C1' object has no attribute 'z'
+new <<C1>>
+> attrs(o) = {}
+  'getattribute' 'C1' 'm'
+> o.m
+! AttributeError: 'C1' object has no attribute 'm'
+> setattr(o, 'z', 1) = None
+> delattr(o, 'b')
+! AttributeError: 'C1' object has no attribute 'b'
+  'getattribute' 'C1' 'm'
+> o.m()
+! AttributeError: 'C1' object has no attribute 'm'
+> C2 is object or [k.__name__ for k in C2.__subclasses__()] = ('C3', 'T')
+# 2056
+  'mro' 'C0'
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+! TypeError: type 'bool' is not an acceptable base type
+class <C2> <type> mro (<C2>, <object>) base <object> own ['__module__', '__doc__', 'd', '__init__', '__dict__', '__weakref__'] (0, True, True, False)
+! TypeError: __slots__ must be identifiers
+new <<object>>
+> names(o) = ()
+> weakref.ref(o) and 1
+! TypeError: cannot create weak reference to 'object' object
+> super(C2, o).z
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+> o.m()
+! AttributeError: 'object' object has no attribute 'm'
+> super(C3, C2).a
+! AttributeError: 'super' object has no attribute 'a'
+  'get' 'D2' None <C2>
+> C2.d
+! AttributeError: dg
+> copy.copy(o) = <<object>>
+  'init' 'C2' 0
+new <<C2>>
+> delattr(o, 'a')
+! AttributeError: 'C2' object has no attribute 'a'
+> weakref.ref(o) and 1 = 1
+> setattr(o, 'm', 2) = None
+> copy.copy(o) = <<C2>>
+> isinstance(o, C0), issubclass(C0, C0) = (True, True)
+> C1.d
+! AttributeError: type object 'object' has no attribute 'd'
+new <<object>>
+> isinstance(o, C3), issubclass(C2, C3) = (True, True)
+> super(C3, C1).m
+! AttributeError: 'super' object has no attribute 'm'
+> o.d(1)
+! AttributeError: 'object' object has no attribute 'd'
+> inspect.getattr_static(o, 'a')
+! AttributeError: a
+> attrs(o) = 'no dict'
+> o.__reduce_ex__(2) = (<<function>>, (<object>), None, None, None)
+> o.e
+! AttributeError: 'object' object has no attribute 'e'
+> delattr(o, 'b')
+! AttributeError: 'object' object has no attribute 'b'
+# 2057
+class <C0> <type> mro (<C0>, <OSError>, <Exception>, <BaseException>, <object>) base <OSError> own ['__module__', '__doc__', '__slots__', '__init_subclass__', '__getattr__', 'm', 'b', 'e'] (16, True, False, False)
+class <C1> <type> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', 'a', 'd', '__init__', '__class__', '__dict__', '__weakref__'] (0, True, True, False)
+  'init' 'C1' 0
+new <<C1>>
+> C0.z
+! AttributeError: type object 'C0' has no attribute 'z'
+> delattr(o, 'm')
+! AttributeError: 'C1' object has no attribute 'm'
+> delattr(o, 'm')
+! AttributeError: 'C1' object has no attribute 'm'
+> names(o) = ('as_integer_ratio', 'bit_count', 'bit_length', 'conjugate', 'denominator', 'from_bytes', 'imag', 'is_integer', 'numerator', 'real', 'to_bytes')
+> setattr(C0, 'z', 1) = None
+> names(o) = ('as_integer_ratio', 'bit_count', 'bit_length', 'conjugate', 'denominator', 'from_bytes', 'imag', 'is_integer', 'numerator', 'real', 'to_bytes')
+> o.__reduce_ex__(2) = (<<function>>, (<C1>), None, None, None)
+> super(C1, C0).z
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+new <<C0>>
+> isinstance(o, C1), issubclass(C0, C1) = (False, False)
+> C1 is object or [k.__name__ for k in C1.__subclasses__()] = ()
+> setattr(C1, '__bases__', (C0,))
+! TypeError: __bases__ assignment: 'C0' deallocator differs from 'object'
+# 2058
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__hash__', '__dict__', '__weakref__'] (0, True, True, False)
+  'prepare' 'C1' 1 ()
+  'prepare' 'C1' 1 ()
+  'mnew' <M2> 'C1' ()
+  'mnew' <M2> 'C1' ()
+  'mro' 'C1'
+  'made' <C1>
+  'made' <C1>
+  'minit' <C1> 'C1' ()
+class <C1> <M2> mro (<C1>, <C0>, <object>) base <C0> own ['a', '__module__', '__doc__', '__slots__', 'b', 'c', '__init_subclass__', '__init__', '__getattr__'] (0, True, True, False)
+  'mcall' <C1> 0
+new <<C1>>
+  'get' 'D0' <<C1>> <C1>
+  'getattr' 'C1' 'b'
+> o.b
+! KeyError: 'b'
+> o == o = True
+> setattr(o, 'a', D0()) = None
+new <<C0>>
+> setattr(o, 'a', 2) = None
+> inspect.getattr_static(o, 'd')
+! AttributeError: d
+  'icheck' <C1> <<C0>>
+  'scheck' <C1> <C1>
+> isinstance(o, C1), issubclass(C1, C1) = (False, True)
+> super(C0, o).e
+! AttributeError: 'super' object has no attribute 'e'
+> C0.d
+! AttributeError: type object 'C0' has no attribute 'd'
+> copy.copy(o) = <<C0>>
+# 2059
+  'set_name' 'D0' <C0> 'a'
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'a', 'c', 'z'] (8, False, False, False)
+  'set_name' 'D0' <C1> 'a'
+! TypeError: C1.__init_subclass__() takes no keyword arguments
+  'prepare' 'C2' 2 ()
+! TypeError: duplicate base class C0
+  'prepare' 'C3' 3 ()
+! TypeError: duplicate base class C0
+new <<C0>>
+> o.b
+! AttributeError: 'C0' object has no attribute 'b'
+> isinstance(o, C3), issubclass(C1, C3) = (True, True)
+> setattr(o, 'c', property(lambda s: ('prop', s))) = None
+> names(o) = ('a', 'c', 'z')
+> o.d()
+! AttributeError: 'C0' object has no attribute 'd'
+new <<C0>>
+> o.m
+! AttributeError: 'C0' object has no attribute 'm'
+> type('T', (C1, C2,), {'b': classmethod(lambda c, *a: ('cm', c, a))})
+! TypeError: duplicate base class C0
+> C2.b
+! AttributeError: type object 'C0' has no attribute 'b'
+> isinstance(o, C1), issubclass(C3, C1) = (True, True)
+> setattr(C3, 'c', 2) = None
+> o.m()
+! AttributeError: 'C0' object has no attribute 'm'
+new <<C0>>
+> delattr(C1, 'a') = None
+> delattr(o, 'd')
+! AttributeError: 'C0' object has no attribute 'd'
+> o.m()
+! AttributeError: 'C0' object has no attribute 'm'
+# 2060
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'a', '__new__', '__dict__', '__weakref__'] (0, True, True, False)
+class <C1> <type> mro (<C1>, <str>, <object>) base <str> own ['__module__', '__doc__', '__slots__', 'd', 'e'] (8, False, False, False)
+new <<C1>>
+> C1.m
+! AttributeError: type object 'C1' has no attribute 'm'
+> o.m
+! AttributeError: 'C1' object has no attribute 'm'
+> delattr(C1, 'z')
+! AttributeError: type object 'C1' has no attribute 'z'
+> o.m
+! AttributeError: 'C1' object has no attribute 'm'
+> setattr(C0, 'c', D2()) = None
+> inspect.getattr_static(o, 'c')
+! AttributeError: c
+  'new' 'C0' <C0>
+new None
+> setattr(o, 'm', 2)
+! AttributeError: 'NoneType' object has no attribute 'm'
+  'set_name' 'D2' <T> 'm'
+> type('T', (C1,), {'m': D2()}) = <T>
+> o.e
+! AttributeError: 'NoneType' object has no attribute 'e'
+> delattr(o, 'a')
+! AttributeError: 'NoneType' object has no attribute 'a'
+# 2061
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'd', '__new__', '__setattr__', '__class_getitem__', '__dict__', '__weakref__'] (0, True, True, False)
+! ValueError: 'b' in __slots__ conflicts with class variable
+  'prepare' 'C2' 2 ()
+  'mnew' <M0> 'C2' ()
+! TypeError: nonempty __slots__ not supported for subtype of 'int'
+  'set_name' 'D0' <C3> 'b'
+  'set_name' 'D1' <C3> 'd'
+class <C3> <type> mro (<C3>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'b', 'd', '__new__'] (0, True, True, False)
+  'new' 'C3' <C3>
+new <<C0>>
+> o.c
+! AttributeError: 'C0' object has no attribute 'c'
+> C3[0] = ('cgi', <C3>, 0)
+> inspect.getattr_static(o, 'e')
+! AttributeError: e
+  'new' 'C0' <C0>
+new None
+> o.m()
+! AttributeError: 'NoneType' object has no attribute 'm'
+> o.a()
+! AttributeError: 'NoneType' object has no attribute 'a'
+> setattr(o, 'b', functools.cached_property(lambda s: log('cached') or 4))
+! AttributeError: 'NoneType' object has no attribute 'b'
+> delattr(o, 'e')
+! AttributeError: 'NoneType' object has no attribute 'e'
+> inspect.getattr_static(o, 'c')
+! AttributeError: c
+> o.__reduce_ex__(2) = (<<function>>, (<NoneType>), None, None, None)
+  'new' 'C0' <C0>
+new None
+> inspect.getattr_static(o, 'm')
+! AttributeError: m
+> weakref.ref(o) and 1
+! TypeError: cannot create weak reference to 'NoneType' object
+> isinstance(o, C1), issubclass(C0, C1) = (False, True)
+> setattr(o, 'b', D0())
+! AttributeError: 'NoneType' object has no attribute 'b'
+> attrs(o) = 'no dict'
+> C0.d = <<function>>
+# 2062
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'c', 'd', '__new__', '__setattr__', '__init_subclass__', '__dict__', '__weakref__'] (0, True, True, False)
+! TypeError: 'NoneType' object is not callable
+! TypeError: nonempty __slots__ not supported for subtype of 'int'
+! TypeError: C3.__init_subclass__() takes no keyword arguments
+  'new' 'C0' <C0>
+new <<C0>>
+> o.e
+! AttributeError: 'C0' object has no attribute 'e'
+> type('T', (C0, C2,), {'c': D0()})
+! TypeError: duplicate base class C0
+> delattr(C1, 'm')
+! AttributeError: type object 'C0' has no attribute 'm'
+> o == 1 = False
+> attrs(o) = {}
+> names(o) = ('c', 'd')
+> o.__reduce_ex__(2) = (<<function>>, (<C0>), None, None, None)
+> names(o) = ('c', 'd')
+  'new' 'C0' <C0>
+new <<C0>>
+  'new' 'C0' <C0>
+> copy.copy(o) = <<C0>>
+> o.c = <<method>>
+> super(C2, C1).m
+! AttributeError: 'super' object has no attribute 'm'
+> o.z
+! AttributeError: 'C0' object has no attribute 'z'
+  'new' 'C0' <C0>
+new <<C0>>
+> super(C0, o).e
+! AttributeError: 'super' object has no attribute 'e'
+> o.__reduce_ex__(2) = (<<function>>, (<C0>), None, None, None)
+> inspect.getattr_static(o, 'e')
+! AttributeError: e
+> delattr(o, 'z')
+! AttributeError: 'C0' object has no attribute 'z'
+> o.m
+! AttributeError: 'C0' object has no attribute 'm'
+> o.b
+! AttributeError: 'C0' object has no attribute 'b'
+# 2063
+! TypeError: nonempty __slots__ not supported for subtype of 'tuple'
+class <C1> <type> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'b', 'c', 'a', '__dict__'] (8, True, False, False)
+! TypeError: Cannot create a consistent method resolution
+order (MRO) for bases object, C1
+class <C3> <type> mro (<C3>, <object>) base <object> own ['__module__', '__doc__', 'a', '__getattribute__', 'm', '__dict__', '__weakref__'] (0, True, True, False)
+new <<C3>>
+> C0.m
+! AttributeError: type object 'object' has no attribute 'm'
+> setattr(C3, '__bases__', (C3,))
+! TypeError: a __bases__ item causes an inheritance cycle
+> weakref.ref(o) and 1 = 1
+new <<object>>
+> o.z
+! AttributeError: 'object' object has no attribute 'z'
+> setattr(C2, '__bases__', (object,))
+! TypeError: cannot set '__bases__' attribute of immutable type 'object'
+> o.__reduce_ex__(2) = (<<function>>, (<object>), None, None, None)
+> type('T', (C3, C2,), {'m': classmethod(lambda c, *a: ('cm', c, a))}) = <T>
+> o.c
+! AttributeError: 'object' object has no attribute 'c'
+> delattr(o, 'z')
+! AttributeError: 'object' object has no attribute 'z'
+new <<C1>>
+> o.e
+! AttributeError: 'C1' object has no attribute 'e'
+> o.b() = ('cm', <C1>, ())
+> len(o)
+! TypeError: object of type 'C1' has no len()
+> setattr(o, 'z', D0()) = None
+> o.__reduce_ex__(2) = (<<function>>, (<C1>), {'z': <<D0>>}, None, None)
+> setattr(C3, '__bases__', (C1,))
+! TypeError: __bases__ assignment: 'C1' deallocator differs from 'object'
+> o.e(1)
+! AttributeError: 'C1' object has no attribute 'e'
+> setattr(C2, 'd', 2)
+! TypeError: cannot set 'd' attribute of immutable type 'object'
+# 2064
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+class <C1> <type> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', 'c', 'd', '__dict__', '__weakref__'] (0, True, True, False)
+! ValueError: 'a' in __slots__ conflicts with class variable
+! TypeError: C3.__init_subclass__() takes no keyword arguments
+new <<C1>>
+> isinstance(o, C1), issubclass(C3, C1) = (True, True)
+> super(C0, C0).a
+! AttributeError: 'super' object has no attribute 'a'
+> delattr(o, 'e')
+! AttributeError: 'C1' object has no attribute 'e'
+> o.b
+! AttributeError: 'C1' object has no attribute 'b'
+new <<C1>>
+> delattr(o, 'm')
+! AttributeError: 'C1' object has no attribute 'm'
+> C0.e
+! AttributeError: type object 'object' has no attribute 'e'
+> delattr(C0, 'm')
+! TypeError: cannot set 'm' attribute of immutable type 'object'
+new <<C1>>
+> delattr(C0, 'a')
+! TypeError: cannot set 'a' attribute of immutable type 'object'
+> setattr(o, 'b', 1) = None
+> names(o) = ('b', 'c', 'd')
+# 2065
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'c', '__getattribute__', '__class_getitem__', '__dict__', '__weakref__'] (0, True, True, False)
+class <C1> <type> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'b', '__getattribute__'] (0, True, True, False)
+! TypeError: __weakref__ slot disallowed: we already got one
+class <C3> <type> mro (<C3>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'a', '__init_subclass__', '__new__'] (0, True, True, False)
+! TypeError: __weakref__ slot disallowed: we already got one
+  'new' 'C3' <C3>
+new None
+> o.a
+! AttributeError: 'NoneType' object has no attribute 'a'
+> C4.d
+! AttributeError: type object 'C3' has no attribute 'd'
+> weakref.ref(o) and 1
+! TypeError: cannot create weak reference to 'NoneType' object
+> C4 is object or [k.__name__ for k in C4.__subclasses__()] = ()
+> names(o) = ()
+> o.c
+! AttributeError: 'NoneType' object has no attribute 'c'
+  'new' 'C3' <C3>
+new None
+> o.d
+! AttributeError: 'NoneType' object has no attribute 'd'
+> setattr(o, 'z', D0())
+! AttributeError: 'NoneType' object has no attribute 'z'
+> C2.e
+! AttributeError: type object 'C0' has no attribute 'e'
+> delattr(o, 'z')
+! AttributeError: 'NoneType' object has no attribute 'z'
+> o == o = True
+new <<C0>>
+> setattr(o, 'm', D2()) = None
+  'getattribute' 'C0' 'b'
+> o.b
+! AttributeError: 'C0' object has no attribute 'b'
+> delattr(C3, 'd')
+! AttributeError: type object 'C3' has no attribute 'd'
+> C0.z
+! AttributeError: type object 'C0' has no attribute 'z'
+> attrs(o) = {'m': <<D2>>}
+> attrs(o) = {'m': <<D2>>}
+  'getattribute' 'C0' 'a'
+> o.a
+! AttributeError: ga
+> C3.c = <<function>>
+# 2066
+  'set_name' 'D1' <M1> 'c'
+  'set_name' 'D1' <C0> 'd'
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'a', 'c', 'd', '__init__', 'm', '__class__'] (8, False, False, False)
+class <C1> <type> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'a', '__init_subclass__', '__delattr__', '__class_getitem__', '__class__', '__dict__', '__weakref__'] (0, True, True, False)
+  'mnew' <M0> 'C2' ()
+! TypeError: Cannot create a consistent method resolution
+order (MRO) for bases C0, C1
+! TypeError: duplicate base class C1
+  'init_subclass' 'C1' <C4> ('c', 'j', 'k')
+class <C4> <type> mro (<C4>, <C1>, <C0>, <object>) base <C1> own ['__module__', '__doc__'] (0, True, True, False)
+  'init' 'C0' 0
+new <<C4>>
+  'delattr' 'C1' 'b'
+> delattr(o, 'b')
+! AttributeError: 'C4' object has no attribute 'b'
+> C1.m = <<function>>
+> super(C2, C4).b
+! AttributeError: 'super' object has no attribute 'b'
+> copy.copy(o) = <<C4>>
+> setattr(o, 'e', classmethod(lambda c, *a: ('cm', c, a))) = None
+  'init' 'C0' 0
+new <<C1>>
+> C0 is object or [k.__name__ for k in C0.__subclasses__()] = ('C1')
+> copy.copy(o) = <<C1>>
+> setattr(o, '__class__', C0) = None
+> C4.m = <<function>>
+> names(o) = ('a', 'c', 'd', 'm')
+  'init' 'C0' 0
+new <<C1>>
+> setattr(o, 'a', 1) = None
+  'get' 'D1' <<C1>> <C1>
+> o.d = 5
+> isinstance(o, C2), issubclass(C2, C2) = (True, True)
+# 2067
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'a', 'd', '__init_subclass__', '__init__', '__class_getitem__'] (0, False, False, False)
+  'mnew' <M0> 'C1' ('k')
+  'mro' 'C1'
+  'init_subclass' 'C0' <C1> ('c', 'k')
+! ValueError: is
+  'init' 'C0' 0
+new <<C0>>
+> setattr(o, '__class__', C0) = None
+> o.m()
+! AttributeError: 'C0' object has no attribute 'm'
+> delattr(o, 'a')
+! AttributeError: 'C0' object attribute 'a' is read-only
+> o.__reduce_ex__(2) = (<<function>>, (<C0>), None, None, None)
+> C0 is object or [k.__name__ for k in C0.__subclasses__()] = ('C1')
+> setattr(o, 'd', 2)
+! AttributeError: property 'd' of 'C0' object has no setter
+> o.z
+! AttributeError: 'C0' object has no attribute 'z'
+> attrs(o) = 'no dict'
+  'init' 'C0' 0
+new <<C0>>
+> setattr(o, 'b', 1)
+! AttributeError: 'C0' object has no attribute 'b'
+> setattr(o, 'd', D0())
+! AttributeError: property 'd' of 'C0' object has no setter
+> setattr(o, 'z', 1)
+! AttributeError: 'C0' object has no attribute 'z'
+> o.d = ('prop', <<C0>>)
+> o.c()
+! AttributeError: 'C0' object has no attribute 'c'
+# 2068
+! ValueError: 'c' in __slots__ conflicts with class variable
+class <C1> <type> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'a', 'b', '__init__', '__new__', '__getattr__', 'd', 'e'] (16, False, False, False)
+! ValueError: 'c' in __slots__ conflicts with class variable
+! TypeError: C3.__init_subclass__() takes no keyword arguments
+new <<object>>
+> 1 + o
+! TypeError: unsupported operand type(s) for +: 'int' and 'object'
+> setattr(o, 'c', 1)
+! AttributeError: 'object' object has no attribute 'c'
+> setattr(o, 'e', property(lambda s: ('prop', s), lambda s, v: log('pset', v), lambda s: log('pdel')))
+! AttributeError: 'object' object has no attribute 'e'
+  'new' 'C1' <C1>
+  'init' 'C1' 0
+  'set' 'D0' <<C1>> 2
+! AttributeError: 'C1' object has no attribute 'q'
+> delattr(o, 'm')
+! AttributeError: 'int' object has no attribute 'm'
+> names(o) = ('as_integer_ratio', 'bit_count', 'bit_length', 'conjugate', 'denominator', 'from_bytes', 'imag', 'is_integer', 'numerator', 'real', 'to_bytes')
+> o.a(1)
+! AttributeError: 'int' object has no attribute 'a'
+  'new' 'C1' <C1>
+  'init' 'C1' 0
+  'set' 'D0' <<C1>> 2
+! AttributeError: 'C1' object has no attribute 'q'
+> setattr(o, 'c', D2())
+! AttributeError: 'int' object has no attribute 'c'
+> setattr(o, '__class__', C2)
+! TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+> o.e
+! AttributeError: 'int' object has no attribute 'e'
+> C0.e
+! AttributeError: type object 'object' has no attribute 'e'
+# 2069
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+  'set_name' 'D0' <C1> 'a'
+! TypeError: C1.__init_subclass__() takes no keyword arguments
+new <<object>>
+> o.a
+! AttributeError: 'object' object has no attribute 'a'
+> o.m
+! AttributeError: 'object' object has no attribute 'm'
+> C1[0]
+! TypeError: type 'object' is not subscriptable
+> C1.d
+! AttributeError: type object 'object' has no attribute 'd'
+new <<object>>
+> C1.d
+! AttributeError: type object 'object' has no attribute 'd'
+> C1 is object or [k.__name__ for k in C1.__subclasses__()] = True
+> delattr(o, 'c')
+! AttributeError: 'object' object has no attribute 'c'
+> o.c
+! AttributeError: 'object' object has no attribute 'c'
+> C1.c
+! AttributeError: type object 'object' has no attribute 'c'
+> attrs(o) = 'no dict'
+> inspect.getattr_static(o, 'a')
+! AttributeError: a
+> setattr(o, '__class__', C1)
+! TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+# 2070
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', '__init_subclass__'] (0, False, False, False)
+  'init_subclass' 'C0' <C1> ('c', 'k', 'kw')
+class <C1> <type> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', '__init_subclass__', '__new__', '__dict__', '__weakref__', 'a'] (0, True, True, False)
+  'prepare' 'C2' 0 ('j', 'k')
+  'mnew' <M1> 'C2' ('j', 'k')
+  'mro' 'C2'
+  'set_name' 'D1' <C2> 'c'
+  'msetattr' 'z'
+! TypeError: C2.__init_subclass__() takes no keyword arguments
+  'prepare' 'C3' 1 ('j')
+  'mnew' <M0> 'C3' ('j')
+  'mro' 'C3'
+  'set_name' 'D1' <C3> 'c'
+  'set_name' 'D1' <C3> 'd'
+  'init_subclass' 'C0' <C3> ('c', 'k', 'kw')
+  'made' <C3>
+class <C3> <M0> mro (<C3>, <C0>, <object>) base <C0> own ['a', '__module__', '__doc__', 'c', 'd', '__dict__', '__weakref__', 'z'] (0, True, True, False)
+  'prepare' 'C4' 2 ()
+  'mnew' <M0> 'C4' ()
+! ValueError: 'a' in __slots__ conflicts with class variable
+new <<C3>>
+> o.b
+! AttributeError: 'C3' object has no attribute 'b'
+> setattr(C2, 'a', 2) = None
+> weakref.ref(o) and 1 = 1
+  'get' 'D1' <<C3>> <C3>
+> o.d
+! AttributeError: dg
+new <<C3>>
+> setattr(o, 'b', functools.cached_property(lambda s: log('cached') or 4)) = None
+> o.__reduce_ex__(2) = (<<function>>, (<C3>), {'b': <<cached_property>>}, None, None)
+> copy.copy(o) = <<C3>>
+> super(C2, C4).m
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+> setattr(C3, '__bases__', (C4,))
+! TypeError: a __bases__ item causes an inheritance cycle
+  'new' 'C1' <C1>
+new <<C0>>
+> setattr(o, 'c', 2)
+! AttributeError: 'C0' object has no attribute 'c'
+> names(o) = ()
+  'mnew' <M0> 'T' ()
+  'mro' 'T'
+  'set_name' 'D0' <T> 'm'
+  'init_subclass' 'C0' <T> ('c', 'k', 'kw')
+  'made' <T>
+> type('T', (C3,), {'m': D0()}) = <T>
+> attrs(o) = 'no dict'
+> setattr(C0, '__bases__', (C1, object,))
+! TypeError: a __bases__ item causes an inheritance cycle
+> C0.c(1)
+! AttributeError: type object 'C0' has no attribute 'c'
+# 2071
+  'mnew' <M1> 'C0' ('k')
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+! ValueError: 'a' in __slots__ conflicts with class variable
+  'mnew' <M1> 'C2' ()
+! TypeError: duplicate base class object
+class <C3> <M0> mro (<C3>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'a', 'c', '__init_subclass__', '__new__', 'e', 'f'] (16, False, False, False)
+! TypeError: duplicate base class object
+new <<object>>
+> setattr(o, 'd', 2)
+! AttributeError: 'object' object has no attribute 'd'
+> o.c
+! AttributeError: 'object' object has no attribute 'c'
+> isinstance(o, C1), issubclass(C0, C1) = (True, True)
+> setattr(C0, '__bases__', (C0, C4,))
+! TypeError: cannot set '__bases__' attribute of immutable type 'object'
+> o.m
+! AttributeError: 'object' object has no attribute 'm'
+  'new' 'C3' <C3>
+new <<object>>
+> setattr(o, 'z', 1)
+! AttributeError: 'object' object has no attribute 'z'
+> names(o) = ()
+> o.c
+! AttributeError: 'object' object has no attribute 'c'
+> o.d(1)
+! AttributeError: 'object' object has no attribute 'd'
+> attrs(o) = 'no dict'
+> setattr(C1, '__bases__', (C0,))
+! TypeError: cannot set '__bases__' attribute of immutable type 'object'
+> C4 is object or [k.__name__ for k in C4.__subclasses__()] = True
+new <<object>>
+> setattr(o, 'd', 2)
+! AttributeError: 'object' object has no attribute 'd'
+> C2.e
+! AttributeError: type object 'object' has no attribute 'e'
+> super(C0, o).d
+! AttributeError: 'super' object has no attribute 'd'
+> names(o) = ()
+> o.c
+! AttributeError: 'object' object has no attribute 'c'
+# 2072
+  'mro' 'C0'
+! TypeError: 'int' object is not iterable
+! ValueError: 'c' in __slots__ conflicts with class variable
+! TypeError: duplicate base class object
+new <<object>>
+> setattr(C2, 'a', D1())
+! TypeError: cannot set 'a' attribute of immutable type 'object'
+> o.c
+! AttributeError: 'object' object has no attribute 'c'
+> o.m
+! AttributeError: 'object' object has no attribute 'm'
+> C0.d()
+! AttributeError: type object 'object' has no attribute 'd'
+> setattr(C1, '__bases__', (object, C1,))
+! TypeError: cannot set '__bases__' attribute of immutable type 'object'
+> copy.copy(o) = <<object>>
+> o.m
+! AttributeError: 'object' object has no attribute 'm'
+new <<object>>
+> C0 is object or [k.__name__ for k in C0.__subclasses__()] = True
+> super(C2, C2).d
+! AttributeError: 'super' object has no attribute 'd'
+> inspect.getattr_static(o, 'c')
+! AttributeError: c
+  'set_name' 'D1' <T> 'd'
+> type('T', (C2,), {'d': D1()}) = <T>
+> isinstance(o, C1), issubclass(C1, C1) = (True, True)
+> setattr(o, '__class__', C1)
+! TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+new <<object>>
+> super(C2, o).b
+! AttributeError: 'super' object has no attribute 'b'
+> delattr(o, 'z')
+! AttributeError: 'object' object has no attribute 'z'
+> super(C2, C1).e
+! AttributeError: 'super' object has no attribute 'e'
+> o.d
+! AttributeError: 'object' object has no attribute 'd'
+> weakref.ref(o) and 1
+! TypeError: cannot create weak reference to 'object' object
+> o.a
+! AttributeError: 'object' object has no attribute 'a'
+> super(C0, C0).z
+! AttributeError: 'super' object has no attribute 'z'
+> setattr(o, '__class__', C2)
+! TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+# 2073
+  'minit' <C0> 'C0' ()
+class <C0> <M1> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'b', 'c', '__init__', '__getattr__', '__dict__', '__weakref__'] (0, True, True, False)
+! TypeError: Cannot create a consistent method resolution
+order (MRO) for bases object, C0
+! TypeError: duplicate base class C0
+! TypeError: duplicate base class C0
+  'minit' <C4> 'C4' ()
+class <C4> <M1> mro (<C4>, <type>, <C0>, <object>) base <type> own ['__module__', '__doc__', 'd', '__new__'] (0, True, True, False)
+  'mcall' <C4> 0
+  'new' 'C4' <C4>
+! TypeError: type.__new__() takes exactly 3 arguments (0 given)
+> C0.d
+! AttributeError: type object 'C0' has no attribute 'd'
+> names(o) = ('as_integer_ratio', 'bit_count', 'bit_length', 'conjugate', 'denominator', 'from_bytes', 'imag', 'is_integer', 'numerator', 'real', 'to_bytes')
+> o.m()
+! AttributeError: 'int' object has no attribute 'm'
+> o.b(1)
+! AttributeError: 'int' object has no attribute 'b'
+> o.a
+! AttributeError: 'int' object has no attribute 'a'
+> setattr(o, 'b', 2)
+! AttributeError: 'int' object has no attribute 'b'
+  'minit' <T> 'T' ()
+> type('T', (C3,), {'a': property(lambda s: ('prop', s), lambda s, v: log('pset', v), lambda s: log('pdel'))}) = <T>
+  'mcall' <C0> 0
+  'init' 'C0' 0
+new <<C0>>
+  'getattr' 'C0' 'a'
+> o.a = 8
+  'msetattr' '__bases__'
+> setattr(C4, '__bases__', (C2, C4,))
+! TypeError: a __bases__ item causes an inheritance cycle
+> names(o) = ('b', 'c')
+> setattr(o, 'b', 1)
+! AttributeError: property 'b' of 'C0' object has no setter
+> inspect.getattr_static(o, 'b') = <<property>>
+> setattr(o, 'm', staticmethod(lambda *a: ('sm', a))) = None
+  'mcall' <C0> 0
+  'init' 'C0' 0
+new <<C0>>
+  'msetattr' '__slotnames__'
+> copy.copy(o) = <<C0>>
+> C2.m
+! AttributeError: type object 'C0' has no attribute 'm'
+  'getattr' 'C0' 'a'
+> o.a()
+! TypeError: 'int' object is not callable
+  'getattr' 'C0' 'z'
+> o.z = 8
+> setattr(o, '__class__', C4)
+! TypeError: __class__ assignment: 'C4' object layout differs from 'C0'
+> delattr(C1, 'c') = None
+> attrs(o) = {}
+# 2074
+class <C0> <M0> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'm', 'b', 'd', 'e'] (24, False, False, False)
+! TypeError: multiple bases have instance lay-out conflict
+! TypeError: duplicate base class C0
+  'mcall' <C0> 0
+new <<C0>>
+> super(C2, o).z
+! AttributeError: 'super' object has no attribute 'z'
+> o.c(1)
+! AttributeError: 'C0' object has no attribute 'c'
+> copy.copy(o) = <<C0>>
+> names(o) = ('b', 'd', 'e', 'm')
+> o.b
+! AttributeError: 'C0' object has no attribute 'b'
+> C1.c()
+! AttributeError: type object 'C0' has no attribute 'c'
+  'mcall' <C0> 0
+new <<C0>>
+> o.m = <<method>>
+> delattr(o, 'e')
+! AttributeError: e
+> names(o) = ('b', 'd', 'e', 'm')
+  'mcall' <C0> 0
+new <<C0>>
+> o.c
+! AttributeError: 'C0' object has no attribute 'c'
+> copy.copy(o) = <<C0>>
+> o.c
+! AttributeError: 'C0' object has no attribute 'c'
+# 2075
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'a', '__getattr__', '__delattr__', 'm', 'b'] (8, False, False, False)
+! TypeError: C1.__init_subclass__() takes no keyword arguments
+! TypeError: multiple bases have instance lay-out conflict
+class <C3> <type> mro (<C3>, <C0>, <object>) base <C0> own ['__module__', '__doc__', '__slots__', 'b', 'd', '__init__', 'm', 'e', 'f', '__dict__'] (16, True, False, False)
+  'init' 'C3' 0
+new <<C3>>
+  'cached'
+> o.d = 4
+> super(C0, o).a
+! AttributeError: 'super' object has no attribute 'a'
+> setattr(C1, '__bases__', (C0,))
+! TypeError: a __bases__ item causes an inheritance cycle
+new <<C0>>
+> o.m()
+! AttributeError: 'super' object has no attribute 'm'
+  'getattr' 'C0' 'b'
+> o.__reduce_ex__(2) = (<<function>>, (<C0>), None, None, None)
+  'getattr' 'C0' 'e'
+> o.e
+! AttributeError: e
+> o.m()
+! AttributeError: 'super' object has no attribute 'm'
+  'delattr' 'C0' 'd'
+> delattr(o, 'd')
+! AttributeError: 'C0' object has no attribute 'd'
+new <<C0>>
+> super(C3, C3).m = <<function>>
+> setattr(o, 'e', D1())
+! AttributeError: 'C0' object has no attribute 'e'
+> o.m()
+! AttributeError: 'super' object has no attribute 'm'
+  'getattr' 'C0' 'b'
+> copy.copy(o) = <<C0>>
+> o.m = <<method>>
+# 2076
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+! ValueError: 'b' in __slots__ conflicts with class variable
+! TypeError: C2.__init_subclass__() takes no keyword arguments
+class <C3> <type> mro (<C3>, <object>) base <object> own ['__module__', '__doc__', 'b', 'c', 'm', '__format__', '__dict__', '__weakref__'] (0, True, True, False)
+new <<C3>>
+> delattr(C1, 'z')
+! TypeError: cannot set 'z' attribute of immutable type 'object'
+> copy.copy(o) = <<C3>>
+> type('T', (C1,), {'b': classmethod(lambda c, *a: ('cm', c, a))}) = <T>
+> inspect.getattr_static(o, 'd')
+! AttributeError: d
+  'get' 'D0' None <C3>
+> C3.c = (True, 1)
+new <<object>>
+> names(o) = ()
+> setattr(o, '__class__', C1)
+! TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+> o()
+! TypeError: 'object' object is not callable
+> delattr(o, 'b')
+! AttributeError: 'object' object has no attribute 'b'
+> setattr(C0, 'a', 2)
+! TypeError: cannot set 'a' attribute of immutable type 'object'
+> delattr(o, 'a')
+! AttributeError: 'object' object has no attribute 'a'
+> weakref.ref(o) and 1
+! TypeError: cannot create weak reference to 'object' object
+> o.m
+! AttributeError: 'object' object has no attribute 'm'
+new <<object>>
+> o.z
+! AttributeError: 'object' object has no attribute 'z'
+> setattr(o, 'a', functools.cached_property(lambda s: log('cached') or 4))
+! AttributeError: 'object' object has no attribute 'a'
+> o.b
+! AttributeError: 'object' object has no attribute 'b'
+> setattr(C1, 'c', 1)
+! TypeError: cannot set 'c' attribute of immutable type 'object'
+> o.c
+! AttributeError: 'object' object has no attribute 'c'
+> type('T', (C0,), {'b': D0()}) = <T>
+> o.d
+! AttributeError: 'object' object has no attribute 'd'
+> setattr(C2, 'd', 1)
+! TypeError: cannot set 'd' attribute of immutable type 'object'
+# 2077
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'a', '__init_subclass__', '__setattr__', 'm'] (0, False, False, False)
+  'set_name' 'D0' <C1> 'd'
+  'init_subclass' 'C0' <C1> ('__class__', 'c', 'k')
+class <C1> <type> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', '__slots__', 'b', 'c', 'd', '__weakref__'] (0, False, True, False)
+new <<C1>>
+> setattr(C1, '__bases__', (object, C1,))
+! TypeError: a __bases__ item causes an inheritance cycle
+> setattr(C0, '__bases__', (object, C1,))
+! TypeError: a __bases__ item causes an inheritance cycle
+  'setattr' 'C0' 'e'
+> setattr(o, 'e', 2)
+! AttributeError: 'C1' object has no attribute 'e'
+> C0.z
+! AttributeError: type object 'C0' has no attribute 'z'
+new <<C0>>
+> inspect.getattr_static(o, 'm') = <<function>>
+> o.m = <<method>>
+> copy.copy(o) = <<C0>>
+> o.m = <<method>>
+# 2078
+  'set_name' 'D0' <C0> 'a'
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+! ValueError: 'a' in __slots__ conflicts with class variable
+! TypeError: C2.__init_subclass__() takes no keyword arguments
+  'set_name' 'D0' <C3> 'b'
+! TypeError: C3.__init_subclass__() takes no keyword arguments
+! TypeError: duplicate base class object
+new <<object>>
+> setattr(o, '__class__', C3)
+! TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+> super(C3, o).c
+! AttributeError: 'super' object has no attribute 'c'
+> copy.copy(o) = <<object>>
+new <<object>>
+> o.m()
+! AttributeError: 'object' object has no attribute 'm'
+> delattr(o, 'a')
+! AttributeError: 'object' object has no attribute 'a'
+> super(C4, C0).c
+! AttributeError: 'super' object has no attribute 'c'
+> o.m()
+! AttributeError: 'object' object has no attribute 'm'
+  'set_name' 'D0' <T> 'm'
+> type('T', (C1,), {'m': D0()}) = <T>
+> names(o) = ()
+> C3.e
+! AttributeError: type object 'object' has no attribute 'e'
+new <<object>>
+> o.m()
+! AttributeError: 'object' object has no attribute 'm'
+> super(C4, C4).b
+! AttributeError: 'super' object has no attribute 'b'
+> o.m()
+! AttributeError: 'object' object has no attribute 'm'
+> super(C2, o).d
+! AttributeError: 'super' object has no attribute 'd'
+> delattr(o, 'd')
+! AttributeError: 'object' object has no attribute 'd'
+# 2079
+! ValueError: 'd' in __slots__ conflicts with class variable
+  'prepare' 'C1' 1 ()
+  'mro' 'C1'
+  'set_name' 'D1' <C1> 'c'
+  'minit' <C1> 'C1' ()
+class <C1> <M0> mro (<C1>, <object>) base <object> own ['a', '__module__', '__doc__', 'b', 'c', '__new__', '__dict__', '__weakref__', 'z'] (0, True, True, False)
+  'prepare' 'C2' 2 ()
+! ValueError: 'a' in __slots__ conflicts with class variable
+  'prepare' 'C3' 3 ('k')
+! TypeError: nonempty __slots__ not supported for subtype of 'int'
+! TypeError: C4.__init_subclass__() takes no keyword arguments
+new <<object>>
+> C1.a()
+! TypeError: 'cached_property' object is not callable
+> C1.z = 'c'
+> setattr(C2, 'z', 2) = None
+> setattr(C2, '__bases__', (C3, C2,))
+! TypeError: a __bases__ item causes an inheritance cycle
+  'get' 'D1' None <C1>
+> C3.c = 5
+> C0.e
+! AttributeError: type object 'object' has no attribute 'e'
+  'mgetattr' <C1> 'm'
+> C3.m
+! AttributeError: m
+> weakref.ref(o) and 1
+! TypeError: cannot create weak reference to 'object' object
+  'mcall' <C1> 0
+  'new' 'C1' <C1>
+new <<object>>
+> delattr(C1, 'e')
+! AttributeError: type object 'C1' has no attribute 'e'
+> setattr(o, 'b', 1)
+! AttributeError: 'object' object has no attribute 'b'
+> o.c(1)
+! AttributeError: 'object' object has no attribute 'c'
+> 1 in o
+! TypeError: argument of type 'object' is not iterable
+> setattr(C1, 'c', staticmethod(lambda *a: ('sm', a))) = None
+> o.m()
+! AttributeError: 'object' object has no attribute 'm'
+> super(C4, o).b
+! AttributeError: 'super' object has no attribute 'b'
+  'mcall' <C1> 0
+  'new' 'C1' <C1>
+new <<object>>
+> C4.d
+! AttributeError: type object 'object' has no attribute 'd'
+> super(C3, C0).e
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+> delattr(C2, 'e')
+! AttributeError: type object 'C1' has no attribute 'e'
+> copy.copy(o) = <<object>>
+# 2080
+  'prepare' 'C0' 0 ()
+class <C0> <M0> mro (<C0>, <object>) base <object> own ['pre', '__module__', '__doc__', '__dict__', '__weakref__'] (0, True, True, False)
+  'prepare' 'C1' 2 ()
+! TypeError: type 'bool' is not an acceptable base type
+  'prepare' 'C2' 1 ()
+class <C2> <M0> mro (<C2>, <C0>, <object>) base <C0> own ['pre', '__module__', '__doc__', 'a', '__init_subclass__', '__delattr__', '__iter__'] (0, True, True, False)
+  'prepare' 'C3' 1 ()
+class <C3> <M0> mro (<C3>, <C0>, <object>) base <C0> own ['pre', '__module__', '__doc__', 'b', 'c', '__init_subclass__', '__getattr__', '__getattribute__'] (0, True, True, False)
+new <<C3>>
+> setattr(o, '__class__', C1) = None
+> setattr(C1, '__bases__', (C3,))
+! TypeError: a __bases__ item causes an inheritance cycle
+> copy.copy(o) = <<C0>>
+> o.b
+! AttributeError: 'C0' object has no attribute 'b'
+> o.__reduce_ex__(2) = (<<function>>, (<C0>), None, None, None)
+> setattr(C2, 'z', D0()) = None
+> super(C0, C1).d
+! AttributeError: 'super' object has no attribute 'd'
+> setattr(C3, '__bases__', (C3, object,))
+! TypeError: a __bases__ item causes an inheritance cycle
+new <<C2>>
+> super(C2, C3).z
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+> weakref.ref(o) and 1 = 1
+  'delattr' 'C2' 'b'
+> delattr(o, 'b')
+! AttributeError: 'C2' object has no attribute 'b'
+> copy.copy(o) = <<C2>>
+  'delattr' 'C2' 'm'
+> delattr(o, 'm')
+! AttributeError: 'C2' object has no attribute 'm'
+> isinstance(o, C0), issubclass(C0, C0) = (True, True)
+> o.m
+! AttributeError: 'C2' object has no attribute 'm'
+new <<C0>>
+> delattr(o, 'a')
+! AttributeError: 'C0' object has no attribute 'a'
+> super(C0, C3).d
+! AttributeError: 'super' object has no attribute 'd'
+> setattr(o, 'a', 1) = None
+> o.a = 1
+> C3 is object or [k.__name__ for k in C3.__subclasses__()] = ()
+> super(C2, C1).d
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+> attrs(o) = {'a': 1}
+# 2081
+  'mnew' <M0> 'C0' ()
+  'made' <C0>
+  'minit' <C0> 'C0' ()
+class <C0> <M0> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'b', 'f'] (16, False, False, False)
+  'mnew' <M0> 'C1' ('j')
+  'made' <C1>
+  'minit' <C1> 'C1' ('j')
+class <C1> <M0> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'a', '__init__', '__class_getitem__', '__iter__', '__dict__', '__weakref__'] (0, True, True, False)
+  'mnew' <M2> 'C2' ('k')
+! TypeError: nonempty __slots__ not supported for subtype of 'type'
+  'mnew' <M0> 'C3' ()
+! TypeError: __dict__ slot disallowed: we already got one
+  'init' 'C1' 0
+new <<C1>>
+> o.m()
+! AttributeError: 'C1' object has no attribute 'm'
+> super(C1, C2).m
+! AttributeError: 'super' object has no attribute 'm'
+> inspect.getattr_static(o, 'a') = <<function>>
+> o.z
+! AttributeError: 'C1' object has no attribute 'z'
+> o.a(1) = ('fn', <<C1>>, (1))
+> C0.a()
+! AttributeError: type object 'C0' has no attribute 'a'
+  'init' 'C1' 0
+new <<C1>>
+> setattr(o, 'a', 2) = None
+> isinstance(o, C0), issubclass(C0, C0) = (True, True)
+  'msetattr' '__bases__'
+> setattr(C0, '__bases__', (C2, C0,))
+! TypeError: a __bases__ item causes an inheritance cycle
+> C3.a(1) = ('fn', 1, ())
+  'init' 'C1' 0
+new <<C1>>
+> C3.c(1)
+! AttributeError: type object 'C1' has no attribute 'c'
+> attrs(o) = {}
+> setattr(o, 'c', 2) = None
+> attrs(o) = {'c': 2}
+> delattr(o, 'e')
+! AttributeError: 'C1' object has no attribute 'e'
+> super(C0, o).m
+! AttributeError: 'super' object has no attribute 'm'
+# 2082
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', '__init_subclass__', '__class__', 'b', 'c', 'd', '__weakref__'] (24, False, True, False)
+  'set_name' 'D1' <C1> 'c'
+! TypeError: 'NoneType' object is not callable
+  'set_name' 'D0' <C2> 'b'
+  'set_name' 'D0' <C2> 'c'
+! TypeError: 'NoneType' object is not callable
+new <<C0>>
+> setattr(o, '__class__', C2)
+! AttributeError: 'C0' object attribute '__class__' is read-only
+> inspect.getattr_static(o, 'a')
+! AttributeError: a
+> delattr(o, 'b')
+! AttributeError: b
+> isinstance(o, C2), issubclass(C0, C2) = (True, True)
+> delattr(C0, 'd') = None
+> o.m
+! AttributeError: 'C0' object has no attribute 'm'
+> isinstance(o, C0), issubclass(C1, C0) = (True, True)
+> setattr(o, 'z', 1)
+! AttributeError: 'C0' object has no attribute 'z'
+new <<C0>>
+> setattr(o, 'c', functools.cached_property(lambda s: log('cached') or 4)) = None
+> C1.a
+! AttributeError: type object 'C0' has no attribute 'a'
+> setattr(o, '__class__', C1)
+! AttributeError: 'C0' object attribute '__class__' is read-only
+new <<C0>>
+> weakref.ref(o) and 1 = 1
+> setattr(o, 'e', D0())
+! AttributeError: 'C0' object has no attribute 'e'
+> o.m()
+! AttributeError: 'C0' object has no attribute 'm'
+> setattr(o, '__class__', C2)
+! AttributeError: 'C0' object attribute '__class__' is read-only
+> setattr(o, 'b', 1) = None
+> delattr(o, 'a')
+! AttributeError: 'C0' object has no attribute 'a'
+> setattr(C2, '__bases__', (C2,))
+! TypeError: a __bases__ item causes an inheritance cycle
+> setattr(o, 'b', 2) = None
+# 2083
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__init_subclass__', '__delattr__', '__dict__', '__weakref__'] (0, True, True, False)
+  'init_subclass' 'C0' <C1> ('c', 'j', 'k')
+class <C1> <type> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'a', 'b', 'c', 'm', '__str__', '__class__'] (0, True, True, False)
+  'init_subclass' 'C0' <C2> ('c', 'j', 'k')
+  'minit' <C2> 'C2' ()
+class <C2> <M1> mro (<C2>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'a', 'c', '__init_subclass__'] (0, True, True, False)
+  'mcall' <C2> 0
+new <<C2>>
+> setattr(o, 'c', 5)
+! AttributeError: property 'c' of 'C2' object has no setter
+> setattr(C1, '__bases__', (object, C2,))
+! TypeError: __bases__ assignment: 'object' deallocator differs from 'C0'
+> names(o) = ('a', 'c')
+> o.b
+! AttributeError: 'C2' object has no attribute 'b'
+> o.__reduce_ex__(2) = (<<function>>, (<C2>), None, None, None)
+> o.m(1)
+! AttributeError: 'C2' object has no attribute 'm'
+> C2 is object or [k.__name__ for k in C2.__subclasses__()] = ()
+> o.e
+! AttributeError: 'C2' object has no attribute 'e'
+new <<C1>>
+> C0.m
+! AttributeError: type object 'C0' has no attribute 'm'
+> setattr(o, 'd', property(lambda s: ('prop', s))) = None
+> setattr(C1, '__bases__', (C2,)) = None
+> names(o) = ('as_integer_ratio', 'bit_count', 'bit_length', 'conjugate', 'd', 'denominator', 'from_bytes', 'imag', 'is_integer', 'numerator', 'real', 'to_bytes')
+> isinstance(o, C1), issubclass(C1, C1) = (True, True)
+> setattr(o, 'd', 1) = None
+new <<C0>>
+> setattr(o, 'b', 1) = None
+> o.m()
+! AttributeError: 'C0' object has no attribute 'm'
+> 1 in o
+! TypeError: argument of type 'C0' is not iterable
+> o.a
+! AttributeError: 'C0' object has no attribute 'a'
+> o.a
+! AttributeError: 'C0' object has no attribute 'a'
+> o.e
+! AttributeError: 'C0' object has no attribute 'e'
+  'delattr' 'C0' 'a'
+> delattr(o, 'a')
+! AttributeError: 'C0' object has no attribute 'a'
+# 2084
+  'set_name' 'D0' <C0> 'c'
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'c', '__new__', '__dict__', '__weakref__', 'z'] (0, True, True, False)
+  'set_name' 'D1' <C1> 'd'
+class <C1> <type> mro (<C1>, <C0>, <tuple>, <object>) base <tuple> own ['__module__', '__doc__', 'a', 'd', '__init__', 'm', '__len__', '__dict__'] (0, True, False, False)
+! TypeError: Cannot create a consistent method resolution
+order (MRO) for bases C0, C1
+  'new' 'C0' <C0>
+new <<C0>>
+> isinstance(o, C0), issubclass(C0, C0) = (True, True)
+> o.e
+! AttributeError: 'C0' object has no attribute 'e'
+  'new' 'C0' <C0>
+> copy.copy(o) = <<C0>>
+  'new' 'C0' <C1>
+! TypeError: object.__new__(C1) is not safe, use tuple.__new__()
+> C0 is object or [k.__name__ for k in C0.__subclasses__()] = ('C1')
+> o.e
+! AttributeError: 'int' object has no attribute 'e'
+> delattr(o, 'c')
+! AttributeError: 'int' object has no attribute 'c'
+  'new' 'C0' <C0>
+new <<C0>>
+> attrs(o) = {}
+> delattr(o, 'd')
+! AttributeError: 'C0' object has no attribute 'd'
+> o.z = 'c'
+> o.m
+! AttributeError: 'C0' object has no attribute 'm'
+> o.e
+! AttributeError: 'C0' object has no attribute 'e'
+> o.m
+! AttributeError: 'C0' object has no attribute 'm'
+> attrs(o) = {}
+> setattr(o, '__class__', C0) = None
+# 2085
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+class <C1> <type> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', 'b', '__dict__', '__weakref__'] (0, True, True, False)
+! TypeError: C2.__init_subclass__() takes no keyword arguments
+! ValueError: 'c' in __slots__ conflicts with class variable
+new <<C1>>
+> type('T', (C0,), {'m': functools.cached_property(lambda s: log('cached') or 4)}) = <T>
+> o < 1
+! TypeError: '<' not supported between instances of 'C1' and 'int'
+> setattr(C1, '__bases__', (object, C2,))
+! TypeError: duplicate base class object
+> setattr(C0, '__bases__', (C1, C0,))
+! TypeError: cannot set '__bases__' attribute of immutable type 'object'
+new <<object>>
+> o.__reduce_ex__(2) = (<<function>>, (<object>), None, None, None)
+> o.a
+! AttributeError: 'object' object has no attribute 'a'
+> names(o) = ()
+> o.b
+! AttributeError: 'object' object has no attribute 'b'
+> bool(o) = True
+> setattr(C0, 'c', D0())
+! TypeError: cannot set 'c' attribute of immutable type 'object'
+new <<C1>>
+> 1 in C2
+! TypeError: argument of type 'type' is not iterable
+> setattr(o, '__class__', C3) = None
+> 1 in o
+! TypeError: argument of type 'C1' is not iterable
+> names(o) = ('b')
+> o.m()
+! AttributeError: 'C1' object has no attribute 'm'
+# 2086
+  'mnew' <M1> 'C0' ('j')
+  'made' <C0>
+class <C0> <M1> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'c', '__getattribute__', '__dict__', '__weakref__'] (0, True, True, False)
+  'prepare' 'C1' 1 ()
+  'mnew' <M2> 'C1' ()
+  'mnew' <M2> 'C1' ()
+! TypeError: __dict__ slot disallowed: we already got one
+new <<C0>>
+> setattr(o, '__class__', C0) = None
+  'mgetattribute' 'b'
+> C1.b
+! AttributeError: type object 'C0' has no attribute 'b'
+  'getattribute' 'C0' 'd'
+> o.d
+! AttributeError: 'C0' object has no attribute 'd'
+new <<C0>>
+  'mnew' <M1> 'T' ()
+  'made' <T>
+> type('T', (C0,), {'b': 1}) = <T>
+  'getattribute' 'C0' 'b'
+> o.b
+! AttributeError: 'C0' object has no attribute 'b'
+  'getattribute' 'C0' 'e'
+> o.e()
+! AttributeError: 'C0' object has no attribute 'e'
+> delattr(o, 'd')
+! AttributeError: 'C0' object has no attribute 'd'
+# 2087
+  'prepare' 'C0' 0 ('j', 'k')
+  'mnew' <M2> 'C0' ('j', 'k')
+  'made' <C0>
+  'minit' <C0> 'C0' ('j', 'k')
+class <C0> <M2> mro (<C0>, <object>) base <object> own ['pre', '__module__', '__doc__', '__slots__', 'c', 'e'] (8, False, False, False)
+  'minit' <C1> 'C1' ()
+class <C1> <M0> mro (<C1>, <Generic>, <object>) base <Generic> own ['__module__', '__doc__', '__slots__', 'b', '__init__', '__orig_bases__', 'a', '__parameters__'] (8, False, False, False)
+  'prepare' 'C2' 3 ()
+  'mnew' <M2> 'C2' ()
+! TypeError: multiple bases have instance lay-out conflict
+new <<C0>>
+  'set_name' 'D0' <T> 'z'
+  'minit' <T> 'T' ()
+> type('T', (C1,), {'z': D0()}) = <T>
+> setattr(o, 'c', 1)
+! AttributeError: 'C0' object attribute 'c' is read-only
+> super(C2, C2).b
+! AttributeError: 'super' object has no attribute 'b'
+> weakref.ref(o) and 1
+! TypeError: cannot create weak reference to 'C0' object
+> attrs(o) = 'no dict'
+> setattr(o, 'a', functools.cached_property(lambda s: log('cached') or 4))
+! AttributeError: 'C0' object has no attribute 'a'
+> delattr(C0, 'z')
+! AttributeError: type object 'C0' has no attribute 'z'
+  'init' 'C1' 0
+new <<C1>>
+> o.c
+! AttributeError: 'C1' object has no attribute 'c'
+> super(C0, o).b
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+> setattr(o, '__class__', C1) = None
+> o.a
+! AttributeError: 'C1' object has no attribute 'a'
+new <<C0>>
+> delattr(o, 'z')
+! AttributeError: 'C0' object has no attribute 'z'
+  'msetattr' '__slotnames__'
+> copy.copy(o) = <<C0>>
+> copy.copy(o) = <<C0>>
+> o.m()
+! AttributeError: 'C0' object has no attribute 'm'
+> C1 is object or [k.__name__ for k in C1.__subclasses__()] = ('T')
+> setattr(o, 'e', classmethod(lambda c, *a: ('cm', c, a))) = None
+> copy.copy(o) = <<C0>>
+# 2088
+! ValueError: 'b' in __slots__ conflicts with class variable
+class <C1> <type> mro (<C1>, <int>, <object>) base <int> own ['__module__', '__doc__', 'd', '__init_subclass__', '__new__', '__getattribute__', '__str__', '__dict__'] (0, True, False, False)
+  'mnew' <M0> 'C2' ()
+! TypeError: Cannot create a consistent method resolution
+order (MRO) for bases object, C1
+  'new' 'C1' <C1>
+! TypeError: object.__new__(C1) is not safe, use int.__new__()
+> o.m
+! AttributeError: 'int' object has no attribute 'm'
+> o.m()
+! AttributeError: 'int' object has no attribute 'm'
+> delattr(C1, 'b')
+! AttributeError: type object 'C1' has no attribute 'b'
+> names(o) = ('as_integer_ratio', 'bit_count', 'bit_length', 'conjugate', 'denominator', 'from_bytes', 'imag', 'is_integer', 'numerator', 'real', 'to_bytes')
+  'new' 'C1' <C1>
+! TypeError: object.__new__(C1) is not safe, use int.__new__()
+> copy.copy(o) = 0
+> super(C1, o).a
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+> setattr(C0, 'a', 1)
+! TypeError: cannot set 'a' attribute of immutable type 'object'
+new <<object>>
+> names(o) = ()
+> weakref.ref(o) and 1
+! TypeError: cannot create weak reference to 'object' object
+> names(o) = ()
+> setattr(o, 'd', 1)
+! AttributeError: 'object' object has no attribute 'd'
+> delattr(o, 'a')
+! AttributeError: 'object' object has no attribute 'a'
+> type('T', (C2, C1,), {'e': property(lambda s: ('prop', s))})
+! TypeError: duplicate base class C1
+> setattr(C0, 'b', lambda s, *a: ('fn', s, a))
+! TypeError: cannot set 'b' attribute of immutable type 'object'
+> C1.a
+! AttributeError: type object 'C1' has no attribute 'a'
+# 2089
+  'prepare' 'C0' 1 ()
+  'prepare' 'C0' 1 ()
+  'mnew' <M2> 'C0' ()
+  'mnew' <M2> 'C0' ()
+  'mro' 'C0'
+  'made' <C0>
+  'made' <C0>
+  'minit' <C0> 'C0' ()
+class <C0> <M2> mro (<C0>, <list>, <object>) base <list> own ['__module__', '__doc__', '__slots__', 'd', 'a'] (8, False, False, False)
+  'prepare' 'C1' 2 ()
+  'prepare' 'C1' 2 ()
+  'mnew' <M2> 'C1' ()
+  'mnew' <M2> 'C1' ()
+! TypeError: multiple bases have instance lay-out conflict
+  'prepare' 'C2' 1 ()
+  'prepare' 'C2' 1 ()
+  'mnew' <M2> 'C2' ()
+  'mnew' <M2> 'C2' ()
+  'mro' 'C2'
+  'made' <C2>
+  'made' <C2>
+  'minit' <C2> 'C2' ()
+class <C2> <M2> mro (<C2>, <C0>, <list>, <object>) base <C0> own ['__module__', '__doc__', 'b', '__init_subclass__', '__dict__', '__weakref__'] (0, True, True, False)
+  'prepare' 'C3' 4 ()
+  'prepare' 'C3' 4 ()
+  'mnew' <M2> 'C3' ()
+  'mnew' <M2> 'C3' ()
+! TypeError: multiple bases have instance lay-out conflict
+  'mcall' <C0> 0
+  'mcall' <C0> 0
+new <<C0>>
+> delattr(o, 'z')
+! AttributeError: 'C0' object has no attribute 'z'
+> len(C3)
+! TypeError: object of type 'M2' has no len()
+> o.b
+! AttributeError: 'C0' object has no attribute 'b'
+  'mgetattribute' 'z'
+  'mgetattribute' 'z'
+  'mgetattr' <C0> 'z'
+> C3.z
+! AttributeError: z
+  'mcall' <C2> 0
+  'mcall' <C2> 0
+new <<C2>>
+> setattr(C1, '__bases__', (C2,))
+! TypeError: a __bases__ item causes an inheritance cycle
+  'mgetattribute' 'e'
+  'mgetattribute' 'e'
+  'mgetattr' <C0> 'e'
+> C1.e
+! AttributeError: e
+> setattr(o, 'e', 2) = None
+> weakref.ref(o) and 1 = 1
+> super(C0, o).c
+! AttributeError: 'super' object has no attribute 'c'
+  'mcall' <C0> 0
+  'mcall' <C0> 0
+new <<C0>>
+> o.d = 5
+> o.b(1)
+! AttributeError: 'C0' object has no attribute 'b'
+> C2 is object or [k.__name__ for k in C2.__subclasses__()] = ()
+> setattr(C0, 'e', 2) = None
+  'mnew' <M2> 'T' ()
+  'mnew' <M2> 'T' ()
+  'mro' 'T'
+  'made' <T>
+  'made' <T>
+  'minit' <T> 'T' ()
+> type('T', (C1,), {'m': classmethod(lambda c, *a: ('cm', c, a))}) = <T>
+> copy.copy(o) = <<C0>>
+> setattr(C1, 'e', D1()) = None
+> setattr(o, '__class__', C0) = None
+# 2090
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+! ValueError: 'a' in __slots__ conflicts with class variable
+new <<object>>
+> names(o) = ()
+> C0.a
+! AttributeError: type object 'object' has no attribute 'a'
+> o.z
+! AttributeError: 'object' object has no attribute 'z'
+> o.m()
+! AttributeError: 'object' object has no attribute 'm'
+> C0.z
+! AttributeError: type object 'object' has no attribute 'z'
+  'set_name' 'D0' <T> 'd'
+> type('T', (C1,), {'d': D0()})
+! ZeroDivisionError: division by zero
+!  Error calling __set_name__ on 'D0' instance 'd' in 'T'
+new <<object>>
+> o.a()
+! AttributeError: 'object' object has no attribute 'a'
+> delattr(o, 'c')
+! AttributeError: 'object' object has no attribute 'c'
+> o.e(1)
+! AttributeError: 'object' object has no attribute 'e'
+# 2091
+! ValueError: 'a' in __slots__ conflicts with class variable
+class <C1> <type> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'a', 'c', '__init_subclass__', '__new__'] (0, False, False, False)
+class <C2> <type> mro (<C2>, <object>) base <object> own ['__module__', '__doc__', '__class_getitem__', '__class__', '__dict__', '__weakref__'] (0, True, True, False)
+  'init_subclass' 'C1' <C3> ('__class__', 'c', 'k')
+class <C3> <type> mro (<C3>, <C1>, <object>) base <C1> own ['__module__', '__doc__', '__dict__', '__weakref__'] (0, True, True, False)
+  'new' 'C1' <C3>
+new <<C3>>
+> super(C1, C2).c
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+> C2.z
+! AttributeError: type object 'C2' has no attribute 'z'
+> o.a = <<partial>>
+new <<C2>>
+> C2.b
+! AttributeError: type object 'C2' has no attribute 'b'
+> setattr(o, 'b', 2) = None
+> o.e
+! AttributeError: 'C2' object has no attribute 'e'
+> delattr(o, 'd')
+! AttributeError: 'C2' object has no attribute 'd'
+  'new' 'C1' <C1>
+new <<C1>>
+> o.b()
+! AttributeError: 'C1' object has no attribute 'b'
+> o.b
+! AttributeError: 'C1' object has no attribute 'b'
+> isinstance(o, C3), issubclass(C3, C3) = (False, True)
+> o.z
+! AttributeError: 'C1' object has no attribute 'z'
+> setattr(C3, 'a', 1) = None
+# 2092
+  'set_name' 'D2' <C0> 'c'
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'a', 'c', 'd', '__getattr__'] (0, False, False, False)
+! ValueError: 'c' in __slots__ conflicts with class variable
+! TypeError: duplicate base class C0
+new <<C0>>
+> type('T', (C1, C2,), {'z': classmethod(lambda c, *a: ('cm', c, a))})
+! TypeError: duplicate base class C0
+> 1 in o
+! TypeError: argument of type 'C0' is not iterable
+> copy.copy(o) = <<C0>>
+new <<C0>>
+> C0[0]
+! TypeError: type 'C0' is not subscriptable
+> o.__reduce_ex__(2) = (<<function>>, (<C0>), None, None, None)
+> type('T', (C0, C1,), {'e': 1})
+! TypeError: duplicate base class C0
+> delattr(o, 'b')
+! AttributeError: 'C0' object has no attribute 'b'
+> setattr(o, '__class__', C1) = None
+> setattr(C1, 'b', 2) = None
+> o.a = <<method>>
+new <<C0>>
+> o.a = <<method>>
+> delattr(o, 'd')
+! AttributeError: 'C0' object attribute 'd' is read-only
+> C2.d = <<function>>
+> o + 1
+! TypeError: unsupported operand type(s) for +: 'C0' and 'int'
+> delattr(o, 'z')
+! AttributeError: 'C0' object has no attribute 'z'
+> setattr(o, '__class__', C2) = None
+# 2093
+  'mro' 'C0'
+! TypeError: 'int' object is not iterable
+  'set_name' 'D0' <C1> 'b'
+class <C1> <type> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', 'b', '__init_subclass__', '__dict__', '__weakref__', 'b_'] (0, True, True, False)
+! TypeError: C2.__init_subclass__() takes no keyword arguments
+new <<object>>
+> o.e
+! AttributeError: 'object' object has no attribute 'e'
+> o.z()
+! AttributeError: 'object' object has no attribute 'z'
+> setattr(o, '__class__', C1)
+! TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+new <<C1>>
+> o.m
+! AttributeError: 'C1' object has no attribute 'm'
+> o.m
+! AttributeError: 'C1' object has no attribute 'm'
+> super(C1, C2).d
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+> setattr(o, 'd', 2) = None
+> o.m()
+! AttributeError: 'C1' object has no attribute 'm'
+  'set_name' 'D0' <T> 'z'
+  'init_subclass' 'C1' <T> ('__class__', 'c', 'k', 'kw')
+> type('T', (C1, C0,), {'z': D0()}) = <T>
+> delattr(C2, 'm')
+! TypeError: cannot set 'm' attribute of immutable type 'object'
+new <<object>>
+> o.b()
+! AttributeError: 'object' object has no attribute 'b'
+> o.a
+! AttributeError: 'object' object has no attribute 'a'
+> o.m
+! AttributeError: 'object' object has no attribute 'm'
+# 2094
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__new__', '__dict__', '__weakref__'] (0, True, True, False)
+  'set_name' 'D0' <C1> 'a'
+class <C1> <type> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'a', 'd', '__init__', '__getattribute__'] (0, True, True, False)
+! TypeError: Cannot create a consistent method resolution
+order (MRO) for bases C0, C1, Generic
+  'set_name' 'D0' <C3> 'c'
+class <C3> <type> mro (<C3>, <C0>, <object>) base <C0> own ['__module__', '__doc__', '__slots__', 'a', 'c', '__init__', '__new__', '__setattr__', 'm', 'b', 'd'] (16, True, True, False)
+  'new' 'C3' <C3>
+  'new' 'C0' <C3>
+  'init' 'C3' 0
+! TypeError: __init__() should return None, not 'int'
+> delattr(o, 'e')
+! AttributeError: 'int' object has no attribute 'e'
+> delattr(o, 'm')
+! AttributeError: 'int' object has no attribute 'm'
+> names(o) = ('as_integer_ratio', 'bit_count', 'bit_length', 'conjugate', 'denominator', 'from_bytes', 'imag', 'is_integer', 'numerator', 'real', 'to_bytes')
+  'new' 'C0' <C0>
+new <<C0>>
+> o.z
+! AttributeError: 'C0' object has no attribute 'z'
+> o + 1
+! TypeError: unsupported operand type(s) for +: 'C0' and 'int'
+> o.m()
+! AttributeError: 'C0' object has no attribute 'm'
+> names(o) = ()
+> o.a(1)
+! AttributeError: 'C0' object has no attribute 'a'
+  'new' 'C0' <C1>
+  'init' 'C1' 0
+new <<C1>>
+> type('T', (C2, C1,), {'d': property(lambda s: ('prop', s), lambda s, v: log('pset', v), lambda s: log('pdel'))})
+! TypeError: Cannot create a consistent method resolution
+order (MRO) for bases C0, C1
+> isinstance(o, C3), issubclass(C3, C3) = (False, True)
+  'getattribute' 'C1' 'z'
+> o.z(1)
+! AttributeError: 'C1' object has no attribute 'z'
+> weakref.ref(o) and 1 = 1
+# 2095
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'a', 'b', 'c', '__init_subclass__', '__getattr__', '__getattribute__', '__dict__', '__weakref__'] (0, True, True, False)
+class <C1> <type> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', 'c', '__init_subclass__', '__setattr__', '__dict__', '__weakref__'] (0, True, True, False)
+  'init_subclass' 'C0' <C2> ('c', 'k')
+class <C2> <type> mro (<C2>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'b', 'c', '__setattr__'] (0, True, True, False)
+! ValueError: 'b' in __slots__ conflicts with class variable
+  'init_subclass' 'C0' <C4> ('c', 'k')
+class <C4> <type> mro (<C4>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'a', 'd', '__init__', '__getattribute__'] (0, True, True, False)
+  'init' 'C4' 0
+! TypeError: __init__() should return None, not 'int'
+> setattr(C3, 'z', D1()) = None
+> attrs(o) = 'no dict'
+> copy.copy(o) = 0
+> format(o) = '0'
+> o.a(1)
+! AttributeError: 'int' object has no attribute 'a'
+new <<C0>>
+  'getattribute' 'C0' 'b'
+> o.b = <<method>>
+  'get' 'D0' None <C2>
+> C2.b = 5
+> delattr(C3, 'a') = None
+new <<C2>>
+> copy.copy(o) = <<C2>>
+> isinstance(o, C1), issubclass(C3, C1) = (False, False)
+  'getattribute' 'C0' 'c'
+  'get' 'D1' <<C2>> <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+  'get' 'D1' None <C2>
+> o.c(1)
+! RecursionError: ?
+> type('T', (C3,), {'a': functools.cached_property(lambda s: log('cached') or 4)})
+! RecursionError: ?
+> weakref.ref(o) and 1 = 1
+> setattr(o, 'c', functools.cached_property(lambda s: log('cached') or 4))
+! RecursionError: ?
+> o.d()
+! RecursionError: ?
+> setattr(C3, 'b', 2) = None
+# 2096
+  'prepare' 'C0' 0 ('j')
+  'mnew' <M1> 'C0' ('j')
+  'mro' 'C0'
+  'made' <C0>
+class <C0> <M1> mro (<C0>, <object>) base <object> own ['a', '__module__', '__doc__', '__new__', '__getattribute__', '__dict__', '__weakref__'] (0, True, True, False)
+  'prepare' 'C1' 2 ()
+  'mnew' <M1> 'C1' ()
+  'mro' 'C1'
+  'made' <C1>
+class <C1> <M1> mro (<C1>, <type>, <C0>, <object>) base <type> own ['a', '__module__', '__doc__', 'b'] (0, True, True, False)
+! TypeError: type.__new__() takes exactly 3 arguments (0 given)
+  'mnew' <M1> 'T' ()
+  'mro' 'T'
+> type('T', (C0, C1,), {'z': D0()})
+! TypeError: Cannot create a consistent method resolution
+order (MRO) for bases C0, C1
+> setattr(o, 'z', 9)
+! AttributeError: 'int' object has no attribute 'z'
+> setattr(C1, 'd', 1) = None
+> setattr(C0, 'a', D0()) = None
+  'scheck' <C1> <C0>
+> isinstance(o, C1), issubclass(C0, C1) = (False, False)
+  'new' 'C0' <C0>
+new None
+> copy.copy(o) = None
+> delattr(o, 'd')
+! AttributeError: 'NoneType' object has no attribute 'd'
+> super(C0, C0).a
+! AttributeError: 'super' object has no attribute 'a'
+> C1.m
+! AttributeError: type object 'C1' has no attribute 'm'
+> inspect.getattr_static(o, 'e')
+! AttributeError: e
+> o.c
+! AttributeError: 'NoneType' object has no attribute 'c'
+# 2097
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'b', '__new__'] (0, False, False, False)
+  'set_name' 'D0' <C1> 'a'
+class <C1> <type> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', '__slots__', 'a', 'c', '__new__', '__setattr__', 'f', '__weakref__'] (8, False, True, False)
+  'set_name' 'D0' <C2> 'b'
+class <C2> <type> mro (<C2>, <C1>, <C0>, <object>) base <C1> own ['__module__', '__doc__', 'b', '__new__', '__getattr__', '__dict__'] (0, True, True, False)
+! TypeError: Cannot create a consistent method resolution
+order (MRO) for bases C1, C0, C2
+! TypeError: multiple bases have instance lay-out conflict
+  'new' 'C2' <C2>
+new <<C0>>
+> o.c
+! AttributeError: 'C0' object has no attribute 'c'
+> C4.c = <<function>>
+  'new' 'C0' <C0>
+> copy.copy(o) = <<C0>>
+> names(o) = ('b')
+  'new' 'C2' <C2>
+new <<C0>>
+> o.a
+! AttributeError: 'C0' object has no attribute 'a'
+> o.m
+! AttributeError: 'C0' object has no attribute 'm'
+> type('T', (C1,), {'d': 7}) = <T>
+> super(C0, C4).b
+! AttributeError: 'super' object has no attribute 'b'
+  'new' 'C0' <C0>
+> copy.copy(o) = <<C0>>
+> setattr(o, 'm', 2)
+! AttributeError: 'C0' object has no attribute 'm'
+> setattr(C0, 'b', 2) = None
+  'new' 'C2' <C2>
+new <<C0>>
+> o.b = 2
+> C4.z
+! AttributeError: type object 'C2' has no attribute 'z'
+> type('T', (C4, C3,), {'b': property(lambda s: ('prop', s))})
+! TypeError: duplicate base class C2
+> o.z
+! AttributeError: 'C0' object has no attribute 'z'
+# 2098
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'b', '__init_subclass__', '__new__', 'm', '__dict__', '__weakref__'] (0, True, True, False)
+  'prepare' 'C1' 0 ()
+  'mnew' <M1> 'C1' ()
+  'mro' 'C1'
+  'made' <C1>
+class <C1> <M1> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'b', '__init_subclass__', 'm'] (0, False, False, False)
+new <<C1>>
+> bool(o) = True
+> C1.m = <<function>>
+  'mnew' <M1> 'T' ()
+  'mro' 'T'
+  'init_subclass' 'C1' <T> ('c', 'j', 'k')
+  'set' 'D0' <T> 1
+> type('T', (C1,), {'b': D0()})
+! TypeError: can't apply this __setattr__ to M1 object
+  'new' 'C0' <C0>
+new <<C0>>
+> delattr(C1, 'b') = None
+> delattr(C0, 'm') = None
+> setattr(o, 'a', D0()) = None
+# 2099
+! ValueError: 'd' in __slots__ conflicts with class variable
+class <C1> <type> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', 'c', '__delattr__', '__class_getitem__', '__class__', '__dict__', '__weakref__'] (0, True, True, False)
+  'mro' 'C2'
+  'set_name' 'D0' <C2> 'b'
+! TypeError: C2.__init_subclass__() takes no keyword arguments
+! TypeError: duplicate base class object
+! TypeError: duplicate base class object
+new <<object>>
+> delattr(o, 'm')
+! AttributeError: 'object' object has no attribute 'm'
+> C3 is object or [k.__name__ for k in C3.__subclasses__()] = True
+> o.a(1)
+! AttributeError: 'object' object has no attribute 'a'
+> super(C2, C0).c
+! AttributeError: 'super' object has no attribute 'c'
+new <<object>>
+> C1.e
+! AttributeError: type object 'C1' has no attribute 'e'
+> o.e(1)
+! AttributeError: 'object' object has no attribute 'e'
+> C1.d
+! AttributeError: type object 'C1' has no attribute 'd'
+> C3.b
+! AttributeError: type object 'object' has no attribute 'b'
+> o.__reduce_ex__(2) = (<<function>>, (<object>), None, None, None)
+> setattr(C3, 'z', 1)
+! TypeError: cannot set 'z' attribute of immutable type 'object'
+> setattr(o, 'z', D1())
+! AttributeError: 'object' object has no attribute 'z'
+> delattr(o, 'b')
+! AttributeError: 'object' object has no attribute 'b'
+new <<object>>
+> delattr(o, 'e')
+! AttributeError: 'object' object has no attribute 'e'
+> C2.z
+! AttributeError: type object 'object' has no attribute 'z'
+> setattr(C0, '__bases__', (C2, C0,))
+! TypeError: cannot set '__bases__' attribute of immutable type 'object'
+> delattr(o, 'z')
+! AttributeError: 'object' object has no attribute 'z'
+# 2100
+  'mnew' <M1> 'C0' ()
+  'made' <C0>
+  'minit' <C0> 'C0' ()
+class <C0> <M1> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'a', 'b', 'c', '__setattr__', '__class_getitem__', '__class__', '__dict__', '__weakref__'] (0, True, True, False)
+  'mnew' <M1> 'C1' ()
+  'made' <C1>
+  'minit' <C1> 'C1' ()
+class <C1> <M1> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'c', '__init__', '__new__', '__class_getitem__', '__contains__'] (0, True, True, False)
+  'mnew' <M1> 'C2' ()
+  'made' <C2>
+  'minit' <C2> 'C2' ()
+class <C2> <M1> mro (<C2>, <C1>, <C0>, <object>) base <C1> own ['__module__', '__doc__', '__init_subclass__', '__getattr__', '__delattr__'] (0, True, True, False)
+  'new' 'C1' <C2>
+  'init' 'C1' 0
+  'mop'
+new <p.C2 object at 0x>
+  'setattr' 'C0' 'e'
+> setattr(o, 'e', 2) = None
+> o.a = <<function>>
+> o.e(1)
+! TypeError: 'int' object is not callable
+> o.e = 2
+> C2 is object or [k.__name__ for k in C2.__subclasses__()] = ()
+  'new' 'C1' <C1>
+  'init' 'C1' 0
+  'mop'
+new <p.C1 object at 0x>
+> setattr(C0, 'e', 2) = None
+> copy.copy(o)
+! TypeError: unhashable type: 'M1'
+> len(C1)
+! TypeError: object of type 'M1' has no len()
+> o.__reduce_ex__(2) = (<<function>>, (<C1>), None, None, None)
+> isinstance(o, C2), issubclass(C0, C2) = (False, False)
+> weakref.ref(o) and 1 = 1
+> weakref.ref(o) and 1 = 1
+> delattr(o, 'c')
+! AttributeError: 'C1' object has no attribute 'c'
+  'mop'
+new <p.C0 object at 0x>
+  'setattr' 'C0' '__class__'
+> setattr(o, '__class__', C1)
+! AttributeError: property '__class__' of 'C0' object has no setter
+> o.z(1)
+! AttributeError: 'C0' object has no attribute 'z'
+> delattr(o, 'z')
+! AttributeError: 'C0' object has no attribute 'z'
+> super(C1, C1).d
+! AttributeError: 'super' object has no attribute 'd'
+# 2101
+  'mnew' <M2> 'C0' ()
+  'made' <C0>
+class <C0> <M2> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'b', '__iter__', '__dict__', '__weakref__'] (0, True, True, False)
+  'mnew' <M2> 'C1' ()
+  'made' <C1>
+class <C1> <M2> mro (<C1>, <C0>, <type>, <object>) base <type> own ['__module__', '__doc__', 'c', 'd', '__init_subclass__', '__init__', '__new__', '__setattr__'] (0, True, True, False)
+  'mcall' <C1> 0
+  'new' 'C1' <C1>
+! TypeError: type.__new__() takes exactly 3 arguments (0 given)
+> delattr(o, 'm')
+! AttributeError: 'int' object has no attribute 'm'
+> o.m()
+! AttributeError: 'int' object has no attribute 'm'
+> o.__reduce_ex__(2) = (<<function>>, (<int>, 0), None, None, None)
+> setattr(o, 'b', 2)
+! AttributeError: 'int' object has no attribute 'b'
+> setattr(C0, '__bases__', (C0, object,))
+! TypeError: a __bases__ item causes an inheritance cycle
+> o.b
+! AttributeError: 'int' object has no attribute 'b'
+> inspect.getattr_static(o, 'd')
+! AttributeError: d
+> super(C0, o).m
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+  'mcall' <C0> 0
+new <<C0>>
+> o.a
+! AttributeError: 'C0' object has no attribute 'a'
+> isinstance(o, C1), issubclass(C1, C1) = (False, True)
+> super(C1, o).d
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+> delattr(o, 'e')
+! AttributeError: 'C0' object has no attribute 'e'
+# 2102
+  'mro' 'C0'
+  'minit' <C0> 'C0' ()
+class <C0> <M2> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'b', '__setattr__', '__delattr__', '__class_getitem__', 'a'] (8, False, False, False)
+  'mro' 'C1'
+  'minit' <C1> 'C1' ()
+class <C1> <M2> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', '__slots__', '__init__', '__new__', '__class_getitem__', '__weakref__'] (0, False, True, False)
+  'mro' 'C2'
+! TypeError: C2.__init_subclass__() takes no keyword arguments
+! TypeError: multiple bases have instance lay-out conflict
+  'new' 'C1' <C1>
+  'init' 'C1' 0
+  'setattr' 'C0' 'a'
+new <<C1>>
+> delattr(C0, 'z')
+! AttributeError: type object 'C0' has no attribute 'z'
+> super(C0, C2).c
+! AttributeError: 'super' object has no attribute 'c'
+  'delattr' 'C0' 'a'
+> delattr(o, 'a') = None
+> super(C1, C0).b
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+> setattr(C2, 'd', 2) = None
+> C0.c
+! AttributeError: type object 'C0' has no attribute 'c'
+> o.d = 2
+new <<C0>>
+  'setattr' 'C0' 'm'
+> setattr(o, 'm', 1)
+! AttributeError: 'C0' object has no attribute 'm'
+> o.m()
+! AttributeError: 'C0' object has no attribute 'm'
+> isinstance(o, C1), issubclass(C2, C1) = (False, False)
+  'mro' 'T'
+  'set_name' 'D1' <T> 'd'
+  'minit' <T> 'T' ()
+> type('T', (C2,), {'d': D1()}) = <T>
+  'new' 'C1' <C1>
+  'init' 'C1' 0
+  'setattr' 'C0' 'a'
+new <<C1>>
+> o.c
+! AttributeError: 'C1' object has no attribute 'c'
+> weakref.ref(o) and 1 = 1
+> super(C2, C0).m
+! AttributeError: 'super' object has no attribute 'm'
+> C2 is object or [k.__name__ for k in C2.__subclasses__()] = ('C1', 'C2', 'T')
+> C2.e(1)
+! AttributeError: type object 'C0' has no attribute 'e'
+> C0 is object or [k.__name__ for k in C0.__subclasses__()] = ('C1', 'C2', 'T')
+  'setattr' 'C0' 'z'
+> setattr(o, 'z', staticmethod(lambda *a: ('sm', a)))
+! AttributeError: 'C1' object has no attribute 'z'
+  'mro' 'C1'
+  'mro' 'C2'
+> setattr(C3, '__bases__', (C0, object,)) = None
+# 2103
+! ValueError: 'c' in __slots__ conflicts with class variable
+class <C1> <type> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', 'a', 'c', '__getattr__', '__dict__', '__weakref__'] (0, True, True, False)
+! TypeError: Cannot create a consistent method resolution
+order (MRO) for bases object, property
+! TypeError: duplicate base class object
+class <C4> <type> mro (<C4>, <object>) base <object> own ['__module__', '__doc__', '__slots__', '__getattribute__', 'a'] (8, False, False, False)
+new <<C4>>
+  'getattribute' 'C4' 'b'
+> o.b()
+! AttributeError: 'C4' object has no attribute 'b'
+> delattr(C1, 'm')
+! AttributeError: type object 'C1' has no attribute 'm'
+  'getattribute' 'C4' 'c'
+> o.c
+! AttributeError: 'C4' object has no attribute 'c'
+new <<C1>>
+> setattr(o, 'm', property(lambda s: ('prop', s), lambda s, v: log('pset', v), lambda s: log('pdel'))) = None
+> isinstance(o, C3), issubclass(C3, C3) = (True, True)
+> weakref.ref(o) and 1 = 1
+new <<object>>
+> setattr(o, 'd', 1)
+! AttributeError: 'object' object has no attribute 'd'
+> setattr(o, 'z', D0())
+! AttributeError: 'object' object has no attribute 'z'
+> super(C1, C0).d
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+# 2104
+  'prepare' 'C0' 0 ()
+  'mnew' <M1> 'C0' ()
+  'made' <C0>
+  'minit' <C0> 'C0' ()
+class <C0> <M1> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'd', 'b'] (8, False, False, False)
+  'prepare' 'C1' 1 ('k')
+  'mnew' <M1> 'C1' ('k')
+! TypeError: C1.__init_subclass__() takes no keyword arguments
+new <<C0>>
+> delattr(o, 'd')
+! AttributeError: property 'd' of 'C0' object has no deleter
+> setattr(o, 'e', 2)
+! AttributeError: 'C0' object has no attribute 'e'
+> attrs(o) = 'no dict'
+> C0[0]
+! TypeError: type 'C0' is not subscriptable
+> C1.m
+! AttributeError: type object 'C0' has no attribute 'm'
+new <<C0>>
+> o.m
+! AttributeError: 'C0' object has no attribute 'm'
+  'msetattr' '__slotnames__'
+> copy.copy(o) = <<C0>>
+> C0.m
+! AttributeError: type object 'C0' has no attribute 'm'
+> o.a()
+! AttributeError: 'C0' object has no attribute 'a'
+> o.c
+! AttributeError: 'C0' object has no attribute 'c'
+> C1 is object or [k.__name__ for k in C1.__subclasses__()] = ('C1')
+> delattr(o, 'a')
+! AttributeError: 'C0' object has no attribute 'a'
+> o.d()
+! TypeError: 'tuple' object is not callable
+# 2105
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'c', '__init_subclass__', '__init__', '__setattr__', '__dict__', '__weakref__'] (0, True, True, False)
+  'init_subclass' 'C0' <C1> ('__class__', 'c', 'k', 'kw')
+class <C1> <type> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', '__slots__', '__init_subclass__', 'e', 'f'] (16, True, True, False)
+  'init' 'C0' 0
+new <<C1>>
+  'setattr' 'C0' 'z'
+> setattr(o, 'z', 2) = None
+> o.a(1)
+! AttributeError: 'C1' object has no attribute 'a'
+> o.c = <<partial>>
+  'init_subclass' 'C1' <T> ('c', 'k')
+> type('T', (C1, C0,), {'m': 2}) = <T>
+> attrs(o) = {'z': 2}
+  'init' 'C0' 0
+new <<C0>>
+> o.b
+! AttributeError: 'C0' object has no attribute 'b'
+  'setattr' 'C0' 'd'
+> setattr(o, 'd', 1) = None
+> inspect.getattr_static(o, 'b')
+! AttributeError: b
+> isinstance(o, C1), issubclass(C0, C1) = (False, False)
+  'setattr' 'C0' 'b'
+> setattr(o, 'b', classmethod(lambda c, *a: ('cm', c, a))) = None
+> delattr(o, 'm')
+! AttributeError: 'C0' object has no attribute 'm'
+# 2106
+! TypeError: Cannot create a consistent method resolution
+order (MRO) for bases M0, M1
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+  'set_name' 'D1' <C1> 'b'
+! TypeError: C1.__init_subclass__() takes no keyword arguments
+class <C2> <type> mro (<C2>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'a', 'b', 'd'] (0, False, False, False)
+new <<C2>>
+> o.__reduce_ex__(2) = (<<function>>, (<C2>), None, None, None)
+> weakref.ref(o) and 1
+! TypeError: cannot create weak reference to 'C2' object
+> delattr(C1, 'd')
+! TypeError: cannot set 'd' attribute of immutable type 'object'
+> str(o) = '<p.C2 object at 0x>'
+> setattr(o, '__class__', C2) = None
+  'get' 'D0' <<C2>> <C2>
+> o.b = 5
+> inspect.getattr_static(o, 'e')
+! AttributeError: e
+> o.__reduce_ex__(2) = (<<function>>, (<C2>), None, None, None)
+new <<object>>
+> setattr(o, 'e', staticmethod(lambda *a: ('sm', a)))
+! AttributeError: 'object' object has no attribute 'e'
+> setattr(C0, '__bases__', (C0, C2,))
+! TypeError: cannot set '__bases__' attribute of immutable type 'object'
+> o.__reduce_ex__(2) = (<<function>>, (<object>), None, None, None)
+> inspect.getattr_static(o, 'a')
+! AttributeError: a
+> o.m
+! AttributeError: 'object' object has no attribute 'm'
+> setattr(C2, 'e', 1) = None
+> attrs(o) = 'no dict'
+> setattr(o, 'b', property(lambda s: ('prop', s), lambda s, v: log('pset', v), lambda s: log('pdel')))
+! AttributeError: 'object' object has no attribute 'b'
+new <<object>>
+> o.a
+! AttributeError: 'object' object has no attribute 'a'
+> setattr(o, '__class__', C2)
+! TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+> o.m()
+! AttributeError: 'object' object has no attribute 'm'
+> o.e
+! AttributeError: 'object' object has no attribute 'e'
+> len(C1)
+! TypeError: object of type 'type' has no len()
+  'set_name' 'D1' <T> 'm'
+> type('T', (C2,), {'m': D1()}) = <T>
+> delattr(C2, 'z')
+! AttributeError: type object 'C2' has no attribute 'z'
+> copy.copy(o) = <<object>>
+# 2107
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'b', 'c', '__init_subclass__', '__getattribute__', '_C0__e_'] (8, False, False, False)
+! ValueError: 'a' in __slots__ conflicts with class variable
+! TypeError: duplicate base class C0
+! ValueError: '__module__' in __slots__ conflicts with class variable
+new <<C0>>
+> delattr(o, 'm')
+! AttributeError: 'C0' object has no attribute 'm'
+> setattr(o, 'e', 2)
+! AttributeError: 'C0' object has no attribute 'e'
+> C1 is object or [k.__name__ for k in C1.__subclasses__()] = ()
+new <<C0>>
+> setattr(o, 'd', 2)
+! AttributeError: 'C0' object has no attribute 'd'
+> 1 in C2
+! TypeError: argument of type 'type' is not iterable
+> type('T', (C0, C3,), {'z': property(lambda s: ('prop', s), lambda s, v: log('pset', v), lambda s: log('pdel'))})
+! TypeError: duplicate base class C0
+> C1.e
+! AttributeError: type object 'C0' has no attribute 'e'
+> names(o) = ('_C0__e_', 'b', 'c')
+new <<C0>>
+> super(C0, C0).c
+! AttributeError: 'super' object has no attribute 'c'
+  'getattribute' 'C0' 'z'
+> o.z
+! AttributeError: 'C0' object has no attribute 'z'
+> C2.d
+! AttributeError: type object 'C0' has no attribute 'd'
+> inspect.getattr_static(o, 'a')
+! AttributeError: a
+> C0.m
+! AttributeError: type object 'C0' has no attribute 'm'
+> C3.a
+! AttributeError: type object 'C0' has no attribute 'a'
+# 2108
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__delattr__', '__dict__', '__weakref__'] (0, True, True, False)
+! TypeError: C1.__init_subclass__() takes no keyword arguments
+! ValueError: 'a' in __slots__ conflicts with class variable
+! TypeError: duplicate base class C0
+! TypeError: duplicate base class C0
+new <<C0>>
+> o.m()
+! AttributeError: 'C0' object has no attribute 'm'
+> o.z
+! AttributeError: 'C0' object has no attribute 'z'
+> setattr(o, 'd', classmethod(lambda c, *a: ('cm', c, a))) = None
+> C4 is object or [k.__name__ for k in C4.__subclasses__()] = ('C1')
+new <<C0>>
+> o.z
+! AttributeError: 'C0' object has no attribute 'z'
+> super(C3, o).a
+! AttributeError: 'super' object has no attribute 'a'
+> weakref.ref(o) and 1 = 1
+> super(C2, C0).d
+! AttributeError: 'super' object has no attribute 'd'
+> o.__reduce_ex__(2) = (<<function>>, (<C0>), None, None, None)
+new <<C0>>
+> setattr(o, 'z', property(lambda s: ('prop', s), lambda s, v: log('pset', v), lambda s: log('pdel'))) = None
+> o.__reduce_ex__(2) = (<<function>>, (<C0>), {'z': <<property>>}, None, None)
+> weakref.ref(o) and 1 = 1
+# 2109
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', '__getattr__', '__delattr__', 'm'] (0, False, False, False)
+class <C1> <type> mro (<C1>, <float>, <C0>, <object>) base <float> own ['__module__', '__doc__', '__slots__', '__init_subclass__', '__call__'] (0, False, False, False)
+  'prepare' 'C2' 2 ('j', 'k')
+  'mnew' <M0> 'C2' ('j', 'k')
+! TypeError: Cannot create a consistent method resolution
+order (MRO) for bases C0, C1
+! TypeError: duplicate base class C0
+  'prepare' 'C4' 1 ()
+  'mnew' <M0> 'C4' ()
+  'init_subclass' 'C1' <C4> ('__class__', 'c', 'k')
+  'made' <C4>
+  'minit' <C4> 'C4' ()
+class <C4> <M0> mro (<C4>, <C1>, <float>, <C0>, <object>) base <C1> own ['__module__', '__doc__', '__slots__', '__dir__', 'madeby', '__dict__'] (0, True, False, False)
+new <<C4>>
+  'mnew' <M0> 'T' ()
+  'set_name' 'D0' <T> 'b'
+  'init_subclass' 'C1' <T> ('__class__', 'c', 'k')
+  'made' <T>
+  'minit' <T> 'T' ()
+> type('T', (C4,), {'b': D0()}) = <T>
+> o.m() = ('C0', '__init__')
+> setattr(o, 'a', 2) = None
+> C2 is object or [k.__name__ for k in C2.__subclasses__()] = ('C1')
+> o.m = <<method>>
+> super(C1, C4).d
+! AttributeError: 'super' object has no attribute 'd'
+new <<C0>>
+> setattr(C1, 'd', 2) = None
+  'getattr' 'C0' 'z'
+> o.z
+! KeyError: 'z'
+> C4 is object or [k.__name__ for k in C4.__subclasses__()] = ('T')
+  'getattr' 'C0' 'a'
+> o.a
+! KeyError: 'a'
+  'delattr' 'C0' 'm'
+> delattr(o, 'm')
+! AttributeError: 'C0' object attribute 'm' is read-only
+> setattr(o, 'e', 2)
+! AttributeError: 'C0' object has no attribute 'e'
+> attrs(o) = 'no dict'
+> C1.m = <<function>>
+new <<C0>>
+  'delattr' 'C0' 'c'
+> delattr(o, 'c')
+! AttributeError: 'C0' object has no attribute 'c'
+> setattr(C2, 'e', 2) = None
+> copy.copy(o) = <<C0>>
+> super(C3, o).d
+! AttributeError: 'super' object has no attribute 'd'
+> setattr(o, '__class__', C2) = None
+# 2110
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__init__', '__class__', '__dict__', '__weakref__'] (0, True, True, False)
+! ValueError: '__module__' in __slots__ conflicts with class variable
+! TypeError: __dict__ slot disallowed: we already got one
+! TypeError: type 'bool' is not an acceptable base type
+! TypeError: duplicate base class C0
+  'init' 'C0' 0
+new <<C0>>
+> setattr(C2, '__bases__', (object, C3,))
+! TypeError: a __bases__ item causes an inheritance cycle
+> o.a
+! AttributeError: 'C0' object has no attribute 'a'
+> super(C3, o).e
+! AttributeError: 'super' object has no attribute 'e'
+> o.a
+! AttributeError: 'C0' object has no attribute 'a'
+> C1.e(1)
+! AttributeError: type object 'C0' has no attribute 'e'
+> C1 | 1
+! TypeError: unsupported operand type(s) for |: 'type' and 'int'
+  'init' 'C0' 0
+new <<C0>>
+> C2.z(1)
+! AttributeError: type object 'C0' has no attribute 'z'
+> o.__reduce_ex__(2) = (<<function>>, (<C0>), None, None, None)
+> setattr(o, 'd', 1) = None
+> super(C2, C3).z
+! AttributeError: 'super' object has no attribute 'z'
+> setattr(C0, '__bases__', (C2, C1,))
+! TypeError: a __bases__ item causes an inheritance cycle
+> o.e
+! AttributeError: 'C0' object has no attribute 'e'
+  'init' 'C0' 0
+new <<C0>>
+> inspect.getattr_static(o, 'd')
+! AttributeError: d
+> C4.b
+! AttributeError: type object 'C0' has no attribute 'b'
+> delattr(C2, 'e')
+! AttributeError: type object 'C0' has no attribute 'e'
+> names(o) = ('as_integer_ratio', 'bit_count', 'bit_length', 'conjugate', 'denominator', 'from_bytes', 'imag', 'is_integer', 'numerator', 'real', 'to_bytes')
+> setattr(o, 'z', 1) = None
+> o.__reduce_ex__(2) = (<<function>>, (<C0>), {'z': 1}, None, None)
+# 2111
+! TypeError: __dict__ slot disallowed: we already got one
+class <C1> <type> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'd', '__getattribute__', '__delattr__'] (0, False, False, False)
+new <<C1>>
+> attrs(o) = 'no dict'
+  'getattribute' 'C1' 'e'
+> o.e
+! AttributeError: 'C1' object has no attribute 'e'
+  'delattr' 'C1' 'm'
+> delattr(o, 'm')
+! AttributeError: 'C1' object has no attribute 'm'
+  'getattribute' 'C1' 'z'
+> o.z
+! AttributeError: 'C1' object has no attribute 'z'
+  'delattr' 'C1' 'c'
+> delattr(o, 'c')
+! AttributeError: 'C1' object has no attribute 'c'
+  'getattribute' 'C1' 'e'
+> o.e
+! AttributeError: 'C1' object has no attribute 'e'
+> setattr(o, 'e', 1)
+! AttributeError: 'C1' object has no attribute 'e'
+> names(o) = ('d')
+new <<object>>
+> delattr(C1, 'c')
+! AttributeError: type object 'C1' has no attribute 'c'
+> isinstance(o, C0), issubclass(C0, C0) = (True, True)
+> C1.d = <<property>>
+> o.__reduce_ex__(2) = (<<function>>, (<object>), None, None, None)
+> attrs(o) = 'no dict'
+> o.m
+! AttributeError: 'object' object has no attribute 'm'
+# 2112
+  'mnew' <M0> 'C0' ('j', 'k')
+  'mro' 'C0'
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+  'mnew' <M0> 'C1' ('k')
+  'mro' 'C1'
+! TypeError: C1.__init_subclass__() takes no keyword arguments
+new <<object>>
+> super(C0, C0).d
+! AttributeError: 'super' object has no attribute 'd'
+> C0.d
+! AttributeError: type object 'object' has no attribute 'd'
+> weakref.ref(o) and 1
+! TypeError: cannot create weak reference to 'object' object
+> setattr(o, 'm', lambda s, *a: ('fn', s, a))
+! AttributeError: 'object' object has no attribute 'm'
+> isinstance(o, C1), issubclass(C0, C1) = (True, True)
+> setattr(o, '__class__', C1)
+! TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+new <<object>>
+> o.m()
+! AttributeError: 'object' object has no attribute 'm'
+> super(C0, C1).c
+! AttributeError: 'super' object has no attribute 'c'
+> copy.copy(o) = <<object>>
+> o.m()
+! AttributeError: 'object' object has no attribute 'm'
+# 2113
+  'prepare' 'C0' 1 ('j', 'k')
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+  'prepare' 'C1' 1 ()
+  'minit' <C1> 'C1' ()
+class <C1> <M0> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', '__slots__', '__init_subclass__', '__init__', '__class_getitem__', 'm', 'b', '__weakref__'] (8, False, True, False)
+  'prepare' 'C2' 1 ()
+  'minit' <C2> 'C2' ()
+class <C2> <M0> mro (<C2>, <object>) base <object> own ['__module__', '__doc__', 'a', 'c', '__getattr__', 'm', '__radd__', '__dict__', '__weakref__'] (0, True, True, False)
+  'prepare' 'C3' 3 ()
+! ValueError: 'a' in __slots__ conflicts with class variable
+new <<object>>
+> isinstance(o, C2), issubclass(C0, C2) = (False, False)
+> 1 in o
+! TypeError: argument of type 'object' is not iterable
+> copy.copy(o) = <<object>>
+> setattr(o, 'a', 1)
+! AttributeError: 'object' object has no attribute 'a'
+> setattr(o, 'e', 2)
+! AttributeError: 'object' object has no attribute 'e'
+> inspect.getattr_static(o, 'z')
+! AttributeError: z
+> setattr(o, 'c', D0())
+! AttributeError: 'object' object has no attribute 'c'
+> super(C1, o).a
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+new <<C2>>
+  'getattr' 'C2' 'z'
+> o.z
+! AttributeError: z
+> setattr(C2, 'z', D0()) = None
+> super(C0, o).c
+! AttributeError: 'super' object has no attribute 'c'
+  'getattr' 'C2' 'b'
+> o.b(1)
+! AttributeError: b
+> isinstance(o, C3), issubclass(C3, C3) = (True, True)
+  'init' 'C1' 0
+new <<C1>>
+> setattr(C2, 'd', 9) = None
+> isinstance(o, C1), issubclass(C3, C1) = (True, False)
+> setattr(o, '__class__', C2)
+! TypeError: __class__ assignment: 'C2' object layout differs from 'C1'
+# 2114
+  'prepare' 'C0' 0 ()
+  'mnew' <M0> 'C0' ()
+  'set_name' 'D0' <C0> 'c'
+  'made' <C0>
+  'minit' <C0> 'C0' ()
+class <C0> <M0> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'c', 'm', '__getitem__', '__dict__', '__weakref__', 'c_'] (0, True, True, False)
+  'prepare' 'C1' 1 ()
+  'mnew' <M0> 'C1' ()
+  'made' <C1>
+  'minit' <C1> 'C1' ()
+class <C1> <M0> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', '__slots__', 'd', 'm', 'b', 'e', 'f'] (24, True, True, False)
+class <C2> <type> mro (<C2>, <object>) base <object> own ['__module__', '__doc__', '__dict__', '__weakref__'] (0, True, True, False)
+  'prepare' 'C3' 3 ()
+  'mnew' <M0> 'C3' ()
+! TypeError: Cannot create a consistent method resolution
+order (MRO) for bases C0, C2, C1
+  'mcall' <C0> 0
+new <<C0>>
+  'get' 'D0' <<C0>> <C0>
+> o.c() = ('f', 1)
+> delattr(o, 'd')
+! AttributeError: 'C0' object has no attribute 'd'
+> o.a
+! AttributeError: 'C0' object has no attribute 'a'
+> o.m() = ('C0', '__init__')
+> C3 is object or [k.__name__ for k in C3.__subclasses__()] = ('C1')
+> o.m = <<method>>
+new <<C2>>
+> C1[0]
+! TypeError: type 'C1' is not subscriptable
+> copy.copy(o) = <<C2>>
+> names(o) = ()
+  'icheck' <C1> <<C2>>
+> isinstance(o, C1), issubclass(C0, C1) = (False, False)
+  'mcall' <C1> 0
+new <<C1>>
+> super(C0, o).m
+! AttributeError: 'super' object has no attribute 'm'
+> setattr(o, 'm', 2) = None
+> o.d(1) = ('cm', <C1>, (1))
+# 2115
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'a', 'd', '__getattr__'] (0, False, False, False)
+  'mnew' <M2> 'C1' ()
+  'mro' 'C1'
+  'mro' 'C1'
+  'set_name' 'D0' <C1> 'b'
+  'msetattr' 'b_'
+  'msetattr' 'b_'
+  'made' <C1>
+  'minit' <C1> 'C1' ()
+  'minit' <C1> 'C1' ()
+  'minit' <C1> 'C1' ()
+class <C1> <M2> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'b', 'd', '__class_getitem__', '__dict__', '__weakref__', 'b_'] (0, True, True, False)
+  'mnew' <M2> 'C2' ()
+  'mro' 'C2'
+  'mro' 'C2'
+  'made' <C2>
+  'minit' <C2> 'C2' ()
+  'minit' <C2> 'C2' ()
+  'minit' <C2> 'C2' ()
+class <C2> <M2> mro (<C2>, <C0>, <object>) base <C0> own ['__module__', '__doc__', '__slots__', '__init__', '__getattr__', 'b', 'c', 'e'] (24, False, False, False)
+  'mnew' <M2> 'C3' ()
+! TypeError: multiple bases have instance lay-out conflict
+  'mnew' <M2> 'C4' ()
+  'mro' 'C4'
+  'mro' 'C4'
+  'made' <C4>
+  'minit' <C4> 'C4' ()
+  'minit' <C4> 'C4' ()
+  'minit' <C4> 'C4' ()
+class <C4> <M2> mro (<C4>, <C0>, <object>) base <C0> own ['__module__', '__doc__', '__slots__', 'a', 'c', '__init__', 'f'] (8, False, False, False)
+  'mcall' <C4> 0
+  'init' 'C4' 0
+new <<C4>>
+> names(o) = ('a', 'c', 'd', 'f')
+> inspect.getattr_static(o, 'b')
+! AttributeError: b
+> super(C3, o).d
+! TypeError: super(type, obj): obj must be an instance or subtype of type
+> weakref.ref(o) and 1
+! TypeError: cannot create weak reference to 'C4' object
+> C1 is object or [k.__name__ for k in C1.__subclasses__()] = ()
+  'getattr' 'C0' 'm'
+> o.m
+! AttributeError: 'C4' object has no attribute 'm'
+  'mcall' <C2> 0
+  'init' 'C2' 0
+  'pset' 1
+new <<C2>>
+> setattr(o, '__class__', C1)
+! TypeError: __class__ assignment: 'C1' object layout differs from 'C2'
+  'getattr' 'C2' 'e'
+> o.e = 8
+  'getattr' 'C2' 'e'
+> o.e = 8
+  'getattr' 'C2' 'm'
+> o.m = 8
+> inspect.getattr_static(o, 'z')
+! AttributeError: z
+  'getattr' 'C2' 'e'
+> o.e()
+! TypeError: 'int' object is not callable
+  'mcall' <C2> 0
+  'init' 'C2' 0
+  'pset' 1
+new <<C2>>
+  'msetattr' '__slotnames__'
+  'msetattr' '__slotnames__'
+  'getattr' 'C2' 'b'
+  'getattr' 'C2' 'c'
+  'getattr' 'C2' 'e'
+> o.__reduce_ex__(2) = (<<function>>, (<C2>), (None, {'b': 8, 'c': 8, 'e': 8}), None, None)
+  'mnew' <M2> 'T' ()
+  'mro' 'T'
+  'mro' 'T'
+  'made' <T>
+  'minit' <T> 'T' ()
+  'minit' <T> 'T' ()
+  'minit' <T> 'T' ()
+> type('T', (C4,), {'b': functools.cached_property(lambda s: log('cached') or 4)}) = <T>
+> isinstance(o, C0), issubclass(C0, C0) = (True, True)
+  'getattr' 'C2' 'b'
+  'getattr' 'C2' 'c'
+  'getattr' 'C2' 'e'
+> o.__reduce_ex__(2) = (<<function>>, (<C2>), (None, {'b': 8, 'c': 8, 'e': 8}), None, None)
+  'msetattr' 'b'
+  'msetattr' 'b'
+> setattr(C3, 'b', 2) = None
+  'mgetattr' <C1> 'c'
+> C1.c
+! AttributeError: c
+> setattr(o, '__class__', C3) = None
+# 2116
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+  'mnew' <M0> 'C1' ('j')
+  'made' <C1>
+  'minit' <C1> 'C1' ('j')
+class <C1> <M0> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', 'b', '__init_subclass__', '__setattr__', '__delattr__', 'madeby', '__dict__', '__weakref__'] (0, True, True, False)
+  'mnew' <M0> 'C2' ()
+  'init_subclass' 'C1' <C2> ('__class__', 'c', 'k', 'kw')
+  'made' <C2>
+  'minit' <C2> 'C2' ()
+class <C2> <M0> mro (<C2>, <C1>, <object>) base <C1> own ['__module__', '__doc__', '__init_subclass__', '__new__', 'm', 'madeby'] (0, True, True, False)
+  'new' 'C2' <C2>
+new <<C2>>
+> inspect.getattr_static(o, 'z')
+! AttributeError: z
+  'delattr' 'C1' 'a'
+> delattr(o, 'a')
+! AttributeError: 'C2' object has no attribute 'a'
+> C2.c
+! AttributeError: type object 'C2' has no attribute 'c'
+> o.a
+! AttributeError: 'C2' object has no attribute 'a'
+> C1.e
+! AttributeError: type object 'C1' has no attribute 'e'
+  'mnew' <M0> 'T' ()
+  'set_name' 'D0' <T> 'a'
+  'init_subclass' 'C2' <T> ('c', 'k')
+  'made' <T>
+  'minit' <T> 'T' ()
+> type('T', (C2,), {'a': D0()}) = <T>
+> C1.a
+! AttributeError: type object 'C1' has no attribute 'a'
+> o.c()
+! AttributeError: 'C2' object has no attribute 'c'
+new <<C1>>
+> attrs(o) = {}
+> o.d
+! AttributeError: 'C1' object has no attribute 'd'
+> C1.c
+! AttributeError: type object 'C1' has no attribute 'c'
+new <<object>>
+> weakref.ref(o) and 1
+! TypeError: cannot create weak reference to 'object' object
+> o.e()
+! AttributeError: 'object' object has no attribute 'e'
+> copy.copy(o) = <<object>>
+> setattr(o, '__class__', C2)
+! TypeError: __class__ assignment only supported for mutable types or ModuleType subclasses
+# 2117
+  'minit' <C0> 'C0' ()
+class <C0> <M0> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'c', '__init__', '__dict__', '__weakref__'] (0, True, True, False)
+  'minit' <C1> 'C1' ()
+class <C1> <M0> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', '__init_subclass__', '__class_getitem__'] (0, True, True, False)
+  'prepare' 'C2' 2 ()
+! TypeError: Cannot create a consistent method resolution
+order (MRO) for bases C0, C1
+  'set_name' 'D0' <C3> 'd'
+  'init_subclass' 'C1' <C3> ('c', 'k', 'kw')
+  'minit' <C3> 'C3' ()
+class <C3> <M0> mro (<C3>, <C1>, <C0>, <object>) base <C1> own ['__module__', '__doc__', 'd', '__class_getitem__', 'm', 'd_'] (0, True, True, False)
+  'set_name' 'D0' <C4> 'b'
+  'init_subclass' 'C1' <C4> ('c', 'k', 'kw')
+  'minit' <C4> 'C4' ()
+class <C4> <M0> mro (<C4>, <C3>, <C1>, <C0>, <object>) base <C3> own ['__module__', '__doc__', '__slots__', 'b', 'c', '__init_subclass__', 'a', 'b_'] (8, True, True, False)
+  'init' 'C0' 0
+  'set' 'D0' <<C4>> 2
+new <<C4>>
+> weakref.ref(o) and 1 = 1
+> o + 1
+! TypeError: unsupported operand type(s) for +: 'C4' and 'int'
+> delattr(o, 'z')
+! AttributeError: 'C4' object has no attribute 'z'
+> setattr(o, 'm', 1) = None
+  'init' 'C0' 0
+  'pset' 3
+new <<C3>>
+> delattr(o, 'a')
+! AttributeError: 'C3' object has no attribute 'a'
+  'get' 'D0' <<C3>> <C3>
+> o.d = 2
+> copy.copy(o) = <<C3>>
+> setattr(C4, '__bases__', (C0,)) = None
+> weakref.ref(o) and 1 = 1
+  'init' 'C0' 0
+  'pset' 3
+new <<C1>>
+> setattr(o, '__class__', C2) = None
+> delattr(C4, 'b') = None
+> setattr(C2, '__bases__', (object, C2,))
+! TypeError: a __bases__ item causes an inheritance cycle
+# 2118
+class <C0> <M0> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'b', '__init_subclass__', '__init__', '__delattr__', '__dict__', '__weakref__'] (0, True, True, False)
+  'init_subclass' 'C0' <C1> ('__class__', 'c', 'j', 'k')
+class <C1> <M0> mro (<C1>, <Exception>, <BaseException>, <C0>, <object>) base <Exception> own ['__module__', '__doc__', '__weakref__'] (0, True, True, False)
+  'init_subclass' 'C0' <C2> ('__class__', 'c', 'j', 'k')
+class <C2> <M0> mro (<C2>, <C1>, <Exception>, <BaseException>, <C0>, <object>) base <C1> own ['__module__', '__doc__', 'b', 'c', '__getattribute__'] (0, True, True, False)
+new <<C2>>
+> attrs(o) = {}
+  'getattribute' 'C2' 'm'
+> o.m()
+! AttributeError: 'C2' object has no attribute 'm'
+> C1 is object or [k.__name__ for k in C1.__subclasses__()] = ('C2')
+new <<C1>>
+> o.m
+! AttributeError: 'C1' object has no attribute 'm'
+> setattr(o, 'm', 1) = None
+> o.m()
+! TypeError: 'int' object is not callable
+> inspect.getattr_static(o, 'a')
+! AttributeError: a
+> copy.copy(o) = <<C1>>
+> o.__reduce_ex__(2) = (<C1>, (), {'m': 1})
+> super(C0, C2).d
+! AttributeError: 'super' object has no attribute 'd'
+> o.__reduce_ex__(2) = (<C1>, (), {'m': 1})
+  'init' 'C0' 0
+new <<C0>>
+> o.a
+! AttributeError: 'C0' object has no attribute 'a'
+> super(C0, o).c
+! AttributeError: 'super' object has no attribute 'c'
+> super(C0, C1).m
+! AttributeError: 'super' object has no attribute 'm'
+# 2119
+  'mnew' <M2> 'C0' ()
+  'mnew' <M2> 'C0' ()
+  'mro' 'C0'
+  'made' <C0>
+  'made' <C0>
+class <C0> <M2> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'a', '__init_subclass__', '__setattr__', '__format__', '__dict__', '__weakref__'] (0, True, True, False)
+  'mnew' <M2> 'C1' ('j')
+  'mnew' <M2> 'C1' ()
+  'mro' 'C1'
+  'init_subclass' 'C0' <C1> ('__class__', 'c', 'k', 'kw')
+  'made' <C1>
+  'made' <C1>
+class <C1> <M2> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', '__init__'] (0, True, True, False)
+  'mcall' <C1> 0
+  'init' 'C1' 0
+new <<C1>>
+> C0 is object or [k.__name__ for k in C0.__subclasses__()] = ('C1')
+> C1 | 1
+! TypeError: unsupported operand type(s) for |: 'M2' and 'int'
+  'setattr' 'C0' 'z'
+> setattr(o, 'z', 2) = None
+  'mgetattr' <C1> 'm'
+> C1.m()
+! AttributeError: m
+  'setattr' 'C0' 'm'
+> setattr(o, 'm', 2) = None
+> o.c
+! AttributeError: 'C1' object has no attribute 'c'
+> o + 1
+! TypeError: unsupported operand type(s) for +: 'C1' and 'int'
+  'mcall' <C0> 0
+new <<C0>>
+  'setattr' 'C0' 'z'
+> setattr(o, 'z', 1) = None
+> super(C0, C1).a
+! AttributeError: 'super' object has no attribute 'a'
+  'setattr' 'C0' 'e'
+> setattr(o, 'e', classmethod(lambda c, *a: ('cm', c, a))) = None
+> o.d
+! AttributeError: 'C0' object has no attribute 'd'
+  'setattr' 'C0' '__class__'
+> setattr(o, '__class__', C0) = None
+> setattr(C1, 'd', 1) = None
+# 2120
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__dir__', '__dict__', '__weakref__'] (0, True, True, False)
+  'set_name' 'D2' <C1> 'b'
+! TypeError: C1.__init_subclass__() takes no keyword arguments
+  'set_name' 'D0' <C2> 'd'
+class <C2> <type> mro (<C2>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'a', 'd', '__setattr__', 'm'] (0, True, True, False)
+  'mnew' <M1> 'C3' ()
+  'made' <C3>
+  'minit' <C3> 'C3' ()
+class <C3> <M1> mro (<C3>, <int>, <object>) base <int> own ['__module__', '__doc__', '__init_subclass__', '__delattr__', '__dict__'] (0, True, False, False)
+  'mcall' <C3> 0
+  'mcall' <C3> 0
+new <<C3>>
+> o.d
+! AttributeError: 'C3' object has no attribute 'd'
+> delattr(C1, 'b')
+! AttributeError: type object 'C0' has no attribute 'b'
+> weakref.ref(o) and 1
+! TypeError: cannot create weak reference to 'C3' object
+> o.a
+! AttributeError: 'C3' object has no attribute 'a'
+> attrs(o) = {}
+> names(o) = ('as_integer_ratio', 'bit_count', 'bit_length', 'conjugate', 'denominator', 'from_bytes', 'imag', 'is_integer', 'numerator', 'real', 'to_bytes')
+new <<C2>>
+> names(o)
+! TypeError: 'NotImplementedType' object is not iterable
+> copy.copy(o) = <<C2>>
+> isinstance(o, C2), issubclass(C2, C2) = (True, True)
+new <<C0>>
+> attrs(o) = {}
+> copy.copy(o) = <<C0>>
+> setattr(o, 'z', 1) = None
+# 2121
+! TypeError: C0.__init_subclass__() takes no keyword arguments
+! TypeError: C1.__init_subclass__() takes no keyword arguments
+class <C2> <type> mro (<C2>, <object>) base <object> own ['__module__', '__doc__', 'b', '__init_subclass__', '__dict__', '__weakref__'] (0, True, True, False)
+class <C3> <type> mro (<C3>, <object>) base <object> own ['__module__', '__doc__', 'b', 'c', 'd', '__init_subclass__', '__dict__', '__weakref__'] (0, True, True, False)
+new <<C3>>
+> o.m
+! AttributeError: 'C3' object has no attribute 'm'
+> delattr(o, 'e')
+! AttributeError: 'C3' object has no attribute 'e'
+> isinstance(o, C2), issubclass(C3, C2) = (False, False)
+new <<C2>>
+> delattr(o, 'd')
+! AttributeError: 'C2' object has no attribute 'd'
+> o.m
+! AttributeError: 'C2' object has no attribute 'm'
+> names(o) = ('b')
+> delattr(o, 'a')
+! AttributeError: 'C2' object has no attribute 'a'
+new <<object>>
+> setattr(C3, '__bases__', (C3, C1,))
+! TypeError: a __bases__ item causes an inheritance cycle
+> o.m()
+! AttributeError: 'object' object has no attribute 'm'
+  'init_subclass' 'C2' <T> ('c', 'k', 'kw')
+> type('T', (C2, C0,), {'a': functools.cached_property(lambda s: log('cached') or 4)}) = <T>
+> super(C0, o).e
+! AttributeError: 'super' object has no attribute 'e'
+> o.m(1)
+! AttributeError: 'object' object has no attribute 'm'
+> attrs(o) = 'no dict'
+  'init_subclass' 'C2' <T> ('c', 'k', 'kw')
+> type('T', (C2,), {'a': D0()}) = <T>
+# 2122
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'd', '__init_subclass__', '__class_getitem__', '__dict__', '__weakref__'] (0, True, True, False)
+  'prepare' 'C1' 1 ('j', 'k')
+  'mro' 'C1'
+! TypeError: 'int' object is not iterable
+new <<C0>>
+> o.__reduce_ex__(2) = (<<function>>, (<C0>), None, None, None)
+> setattr(o, 'd', D0()) = None
+> o.b
+! AttributeError: 'C0' object has no attribute 'b'
+> o.m
+! AttributeError: 'C0' object has no attribute 'm'
+> delattr(o, 'b')
+! AttributeError: 'C0' object has no attribute 'b'
+> C1.a
+! AttributeError: type object 'C0' has no attribute 'a'
+> setattr(o, '__class__', C1) = None
+> C1.z
+! AttributeError: type object 'C0' has no attribute 'z'
+new <<C0>>
+> o + 1
+! TypeError: unsupported operand type(s) for +: 'C0' and 'int'
+> setattr(C0, '__bases__', (C0,))
+! TypeError: a __bases__ item causes an inheritance cycle
+> isinstance(o, C0), issubclass(C0, C0) = (True, True)
+> super(C0, o).d
+! AttributeError: 'super' object has no attribute 'd'
+# 2123
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'a', 'c', '__getattribute__', '__setattr__', '__dict__', '__weakref__'] (0, True, True, False)
+class <C1> <type> mro (<C1>, <object>) base <object> own ['__module__', '__doc__', 'a', '__getattribute__', '__dict__', '__weakref__'] (0, True, True, False)
+class <C2> <type> mro (<C2>, <C0>, <C1>, <object>) base <C0> own ['__module__', '__doc__', '__slots__', '__delattr__', 'm', '_C2__a', 'a', 'b', 'd'] (32, True, True, False)
+new <<C2>>
+  'getattribute' 'C0' 'c'
+  'getattribute' 'C1' 'c'
+> o.c = ('prop', <<C2>>)
+  'getattribute' 'C0' 'm'
+  'getattribute' 'C1' 'm'
+> o.m(1) = ('C2', <C2>)
+> o + 1
+! TypeError: unsupported operand type(s) for +: 'C2' and 'int'
+new <<C1>>
+> weakref.ref(o) and 1 = 1
+> C2.z
+! AttributeError: type object 'C2' has no attribute 'z'
+> setattr(C2, 'm', 1) = None
+  'getattribute' 'C1' 'c'
+> o.c
+! AttributeError: 'C1' object has no attribute 'c'
+new <<C0>>
+> isinstance(o, C1), issubclass(C0, C1) = (False, False)
+> isinstance(o, C1), issubclass(C2, C1) = (False, True)
+> setattr(C2, 'm', 2) = None
+  'setattr' 'C0' 'd'
+> setattr(o, 'd', 2) = None
+  'setattr' 'C0' 'd'
+> setattr(o, 'd', 1) = None
+  'getattribute' 'C0' 'z'
+> o.z
+! AttributeError: 'C0' object has no attribute 'z'
+  'getattribute' 'C0' 'z'
+> o.z(1)
+! AttributeError: 'C0' object has no attribute 'z'
+# 2124
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', 'c', 'd', '__init_subclass__', '__init__', '__getattribute__', '__setattr__', 'm', '__dict__', '__weakref__'] (0, True, True, False)
+  'set_name' 'D0' <C1> 'a'
+  'set_name' 'D0' <C1> 'b'
+  'init_subclass' 'C0' <C1> ('c', 'j', 'k')
+class <C1> <type> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'a', 'b', '__init_subclass__', '__setattr__'] (0, True, True, False)
+  'set_name' 'D0' <C2> 'a'
+  'init_subclass' 'C0' <C2> ('c', 'j', 'k')
+class <C2> <type> mro (<C2>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'a', 'b', 'c', '__init__', 'm'] (0, True, True, False)
+! TypeError: C3.__init_subclass__() takes no keyword arguments
+  'init' 'C2' 0
+  'setattr' 'C0' 'b'
+  'setattr' 'C0' 'c'
+new <<C2>>
+> copy.copy(o) = <<C2>>
+> super(C1, C1).c = <<function>>
+> attrs(o) = {'b': 2, 'c': 3}
+> o == o = True
+  'getattribute' 'C0' 'd'
+> o.d = <<method>>
+  'init' 'C2' 0
+  'setattr' 'C0' 'b'
+  'setattr' 'C0' 'c'
+new <<C2>>
+> delattr(C2, 'e')
+! AttributeError: type object 'C2' has no attribute 'e'
+  'getattribute' 'C0' 'b'
+> o.b = 2
+> C0 is object or [k.__name__ for k in C0.__subclasses__()] = ('C1', 'C2')
+> isinstance(o, C0), issubclass(C3, C0) = (True, True)
+  'init' 'C0' 0
+new <<C1>>
+> weakref.ref(o) and 1 = 1
+  'setattr' 'C1' 'c'
+  'setattr' 'C0' 'c'
+> setattr(o, 'c', 1) = None
+> C3 is object or [k.__name__ for k in C3.__subclasses__()] = ()
+# 2125
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__bool__', '__dict__', '__weakref__'] (0, True, True, False)
+  'mnew' <M0> 'C1' ('j')
+  'mro' 'C1'
+! TypeError: C1.__init_subclass__() takes no keyword arguments
+  'mnew' <M0> 'C2' ()
+  'mro' 'C2'
+  'made' <C2>
+class <C2> <M0> mro (<C2>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'b', 'c', 'd', '__format__'] (0, True, True, False)
+  'mnew' <M0> 'C3' ()
+! ValueError: 'b' in __slots__ conflicts with class variable
+  'mcall' <C2> 0
+new <<C2>>
+> delattr(o, 'm')
+! AttributeError: 'C2' object has no attribute 'm'
+> setattr(C3, '__bases__', (C2,))
+! TypeError: a __bases__ item causes an inheritance cycle
+> delattr(o, 'b')
+! AttributeError: 'C2' object has no attribute 'b'
+> copy.copy(o) = <<C2>>
+> inspect.getattr_static(o, 'd') = <<partialmethod>>
+> o.e()
+! AttributeError: 'C2' object has no attribute 'e'
+  'mcall' <C2> 0
+new <<C2>>
+> attrs(o) = {}
+> C3.m
+! AttributeError: type object 'C2' has no attribute 'm'
+> type('T', (C1, C0,), {'b': functools.cached_property(lambda s: log('cached') or 4)})
+! TypeError: duplicate base class C0
+new <<C0>>
+> o.c
+! AttributeError: 'C0' object has no attribute 'c'
+> delattr(o, 'z')
+! AttributeError: 'C0' object has no attribute 'z'
+> type('T', (C0,), {'b': D0()}) = <T>
+# 2126
+class <C0> <type> mro (<C0>, <object>) base <object> own ['__module__', '__doc__', '__slots__', 'a', '__new__', '__class__', 'b', 'd', 'e', '__weakref__'] (24, False, True, False)
+class <C1> <type> mro (<C1>, <C0>, <object>) base <C0> own ['__module__', '__doc__', 'a', '__getattr__', '__dict__'] (0, True, True, False)
+class <C2> <type> mro (<C2>, <C1>, <C0>, <object>) base <C1> own ['__module__', '__doc__', '__slots__', 'a', 'c', '__class_getitem__', '_C2__a'] (8, True, True, False)
+! TypeError: multiple bases have instance lay-out conflict
+! TypeError: __weakref__ slot disallowed: we already got one
+  'new' 'C0' <C2>
+new <<C2>>
+  'getattr' 'C1' 'z'
+> o.z
+! AttributeError: 'C2' object has no attribute 'z'
+> o + 1
+! TypeError: unsupported operand type(s) for +: 'C2' and 'int'
+> setattr(o, 'c', 1) = None
+> attrs(o) = {'c': 1}
+  'new' 'C0' <C1>
+new <<C1>>
+  'getattr' 'C1' 'm'
+> o.m
+! AttributeError: 'C1' object has no attribute 'm'
+> delattr(o, 'z')
+! AttributeError: 'C1' object has no attribute 'z'
+  'getattr' 'C1' 'z'
+> o.z
+! AttributeError: 'C1' object has no attribute 'z'
+  'getattr' 'C1' 'z'
+> o.z
+! AttributeError: 'C1' object has no attribute 'z'
+  'getattr' 'C1' 'd'
+> o.d
+! AttributeError: 'C1' object has no attribute 'd'
+  'new' 'C0' <C2>
+new <<C2>>
+> names(o) = ('as_integer_ratio', 'bit_count', 'bit_length', 'conjugate', 'denominator', 'from_bytes', 'imag', 'is_integer', 'numerator', 'real', 'to_bytes')
+> setattr(o, '__class__', C0) = None
+> weakref.ref(o) and 1 = 1
+> delattr(C1, 'm')
+! AttributeError: type object 'C1' has no attribute 'm'
+> inspect.getattr_static(o, 'z')
+! AttributeError: z
+> super(C4, o).z
+! AttributeError: 'super' object has no attribute 'z'
+  'getattr' 'C1' 'm'
+> o.m
+! AttributeError: 'C2' object has no attribute 'm'
+> inspect.getattr_static(o, 'd') = <<member_descriptor>>

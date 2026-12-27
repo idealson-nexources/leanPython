@@ -1945,6 +1945,16 @@ private opaque releasePrim {α : Type} (a : Array α) : BaseIO Unit
 /-- Drop a value here: Lean alone may keep it until the end of the function that borrows it. -/
 @[extern c inline "({ lean_dec(#2); lean_box(0); })"]
 opaque letGo {α : Type} (a : α) : BaseIO Unit
+/-- `release` for values that a program takes out of a container: each of them ends as `letEnd` does it. -/
+@[noinline] partial def releaseVals (a : Array Value) : BaseIO Unit := do
+  if ← orderly then go a 0 else release a
+where
+  go (a : Array Value) (i : Nat) : BaseIO Unit := do
+    if h : i < a.size then
+      let v := a[i]
+      let a := a.set i .unbound
+      letEnd v
+      go a (i + 1)
 
 -- writes: an array that nothing else has
 @[extern c inline "({ lean_object* a_ = #1; size_t n_ = lean_array_size(a_); if (n_ > 0) { lean_object** p_ = lean_array_cptr(a_); \

@@ -1345,7 +1345,10 @@ def clsSetattr (r : U) (name : Nm) (x : Value) : M Unit := do
   | some a@(.obj ac _ _) =>
     match ← lookupMro ac (if x matches .unbound then "__delete__" else "__set__") with
     | some s => discard <| callFound s a ac (if x matches .unbound then #[v] else #[v, x]); held a; held x; return
-    | none => pure ()
+    | none =>
+      -- a class with one of the two has the slot for both
+      let (one, other) := if x matches .unbound then ("__delete__", "__set__") else ("__set__", "__delete__")
+      if (← lookupMro ac other).isSome then attrError one
   | _ => pure ()
   let was := match ← askStr cd.ns name with | .unbound => none | v => some v
   if cd.builtin && !cd.native then
@@ -2454,6 +2457,15 @@ def baseOf (c : Value) : BaseIO Value := do
   let mut best := cd.bases[0]?.getD .none
   for b in cd.bases do if ← isSubclassRaw (← layoutOf b) (← layoutOf best) then if !isCls (← layoutOf b) (← layoutOf best) then best := b
   return best
+/-- The class written in C that gives the layout, past the slots that classes in Python add. -/
+partial def coreOf (c : Value) : BaseIO Value := do
+  let l ← layoutOf c
+  let .cls r := l | return l
+  let d ← rdCls r
+  if d.builtin || d.native then return l
+  match ← baseOf l with
+  | b@(.cls _) => coreOf b
+  | _ => return l
 /-- The `__new__` that stands for `tp_new`; none for a class where it is written in Python. A class takes the function of its `tp_base`, even if a
 type written in C that comes before along the MRO has another one, which would leave the instance without what its base puts in it. -/
 partial def newOf (c : Value) : BaseIO (Option Value) := do
@@ -2497,6 +2509,17 @@ def mkMember (owner : Value) (name : String) (i n j : Nat) : BaseIO Value := do
     modDict d fun d => { d with slots := (if d.slots.size ≤ i then padArr d.slots n else d.slots).set! i x }
   return .desc true (← mkU ({ name, owner, get, set := some set, slot := i + 1 } : DescData))
 
+/-- `mro_implementation`: `c` and the linearisation of its bases. -/
+def ownMro (c : Value) (bases : Array Value) : M (Array Value) := do
+  if bases.size == 1 then if let .cls b := bases[0]! then return #[c] ++ (← rdCls b).mro
+  let mut ls := []
+  for h : i in [0:bases.size] do
+    if let .cls br := bases[i] then
+      let bd ← rdCls br
+      if bases.any (isCls bases[i] ·) (i + 1) then typeError s!"duplicate base class {bd.name}"
+      ls := ls ++ [bd.mro.toList]
+  return #[c] ++ (← c3 (ls ++ [bases.toList])).toArray
+
 /-- Linearisation computed by an `mro` method of the metaclass of `c`. -/
 def customMro (c mcls : Value) : M (Option (Array Value)) := do
   if isCls mcls typeT then return none
@@ -2508,7 +2531,8 @@ def customMro (c mcls : Value) : M (Option (Array Value)) := do
     | .tuple l => pure l
     | v => match ← call tupleT #[v] with | .tuple l => pure l | _ => typeError "mro() returned a non-iterable"
   if l.isEmpty then typeError "type MRO must not be empty"
-  let lay ← layoutOf c
+  -- a class that is being made is not among its own bases yet
+  let lay ← if isCls (← layoutOf c) c then do layoutOf (← baseOf c) else layoutOf c
   for k in l do
     let .cls _ := k | typeError s!"mro() returned a non-class ('{← typeName k}')"
     if !(← isSubclassRaw lay (← layoutOf k)) && !isCls k c then typeError s!"mro() returned base with unsuitable layout ('{← clsName k}')"
@@ -2539,7 +2563,6 @@ def plainCls (c : Value) : BaseIO Bool := do
 def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw : Kw) : M Value := do
   let bases := if bases.isEmpty then #[objectT] else bases
   modDict ns ({ · with fwd := some Dict.ofClass })
-  let mut mros := []
   let mut cd : ClassData := { name, bases, mro := #[], ns, mixed := bases.size > 1, mcls := if isCls mcls typeT then .unbound else mcls, hasDict := false, hasWeak := false }
   let mut layout := Value.unbound
   -- the base that gives the shape (`best_base`), the first of those that give the same
@@ -2550,8 +2573,6 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     let bd ← rdCls br
     if bd.mro.isEmpty then typeError s!"Cannot extend an incomplete type '{bd.name}'"
     if bd.final then typeError s!"type '{← if bd.native then pure bd.fullName else qname bd}' is not an acceptable base type"
-    if i > 0 && (bases.extract 0 i).any (isCls b ·) then typeError s!"duplicate base class {bd.name}"
-    if bases.size > 1 then mros := mros ++ [bd.mro.toList]
     cd := { cd with mixed := cd.mixed || bd.mixed, hadNew := cd.hadNew || bd.hadNew, ownEq := cd.ownEq || bd.ownEq, hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasGetattr := cd.hasGetattr || bd.hasGetattr, hasSetattr := cd.hasSetattr || bd.hasSetattr
                     seqMap := (if cd.seqMap == 0 then bd.seqMap else cd.seqMap), hasDel := cd.hasDel || bd.hasDel, hasDict := cd.hasDict || bd.hasDict, hasWeak := cd.hasWeak || bd.hasWeak }
     if layout matches .unbound then
@@ -2591,6 +2612,8 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
       | .list r => rdList r
       | .dict r => pure (← rdDict r).keys
       | _ => match ← call tupleT #[s] with | .tuple a => pure a | _ => pure #[]
+    -- all names are looked at before the first is compared with what the class has
+    let mut names := #[]
     for n in raw do
       if isVar layout then typeError s!"nonempty __slots__ not supported for subtype of '{← clsName best}'"
       let .str n := n.prim | typeError s!"__slots__ items must be strings, not '{← typeName n}'"
@@ -2604,8 +2627,10 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
         cd := { cd with hasWeak := true }
       else
         if !isIdent n then typeError "__slots__ must be identifiers"
+        names := names.push n
+    for n in names do
         let n := mangleName name n
-        if n != "__qualname__" && n != "__classcell__" then if ← hasStr ns n then valueError s!"'{n}' in __slots__ conflicts with class variable"
+        if n != "__qualname__" && n != "__classcell__" && n != "__classdictcell__" then if ← hasStr ns n then valueError s!"'{n}' in __slots__ conflicts with class variable"
         if !members.contains n then members := members.push n
   members := members.qsort (· < ·)
   -- these are implicitly static / class methods
@@ -2615,7 +2640,6 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
   let (equal, hashed) := (← hasNamed seen ns 4 "__eq__", ← hasNamed seen ns 5 "__hash__")
   if equal then
     cd := { cd with ownEq := true }
-    if !hashed then putStr ns "__hash__" .none
   let classcell ← askNamed seen ns 6 "__classcell__"
   if !(classcell matches .unbound) then discard <| dropStr ns "__classcell__"
   let dictcell ← askNamed seen ns 7 "__classdictcell__"
@@ -2659,12 +2683,11 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     -- from now on what the class has: no more the mapping of `__prepare__`
     | some u => (u.ref Value).set (.dict ns)
     | none => typeError s!"__classdictcell__ must be a nonlocal cell, not {← clsText (← typeOfM dictcell)}"
-  -- of a class with one base: what `c3` gives, without a search (`mro_implementation`); `mros` is empty then
-  let std ← if bases.size == 1 then do pure (← rdCls bestR).mro
-    else List.toArray <$> c3 (mros ++ [bases.toList])
-  match ← customMro c mcls with
-  | some l => modCls r fun cd => { cd with mro := l }
-  | none => modCls r fun cd => { cd with mro := #[c] ++ std }
+  let mro ← match ← customMro c mcls with
+    | some l => pure l
+    | none => ownMro c bases
+  modCls r fun cd => { cd with mro }
+  if equal && !hashed then putStr ns "__hash__" .none
   clsGrew
   let key ← guardKey c
   -- every class is a cycle, and takes the place of ten small objects

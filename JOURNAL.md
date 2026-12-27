@@ -234,6 +234,14 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **Rare failures looked for on a loaded machine**: 48 files of tests of threads, processes, signals and `asyncio`, 52 times each on `a169d97`: none (`tests/final/results/a169d97/load.txt`).
   The whole suite on `a169d97`: nothing worse than `b25a4ef`, 20 tests fail here only instead of 25.
 
+## 27 December: what programs drawn at random found
+
+- **Classes** (`tests/conformance/classes_random.py`: descriptors, metaclasses, `__set_name__`, `__init_subclass__`, `__slots__`, multiple inheritance): 720 of 3,000 programs differed, 24 now. Faults that a program could meet: a metaclass with
+  `mro()` refused every class with slots; after a refused assignment of `__bases__`, a subclass lost its inherited `__setattr__`, `__getattribute__` or `__del__`. The rest: the order of the checks of a class statement, messages (`class_rules.py`).
+- **Generators** (`generators_random_exceptions.py`): the interpreter could stop ("a cell was asked for after its end") when a dropped generator kept its exception; `except … as e` of a dropped generator was never left; `close` of an object that a
+  dropped generator delegated to was not called; contexts of `throw`, `StopIteration` and `GeneratorExit`; `except*` with a `BaseException`; `f_back` of a generator's frame that is kept (`generators_dropped.py`). 90 of 6,000 differ still.
+- **Values taken out of a list, a dict or a set** end in CPython's order too (`finalizer_order_taken.py`).
+
 ## Decisions that still hold
 
 | Decision | Reason |

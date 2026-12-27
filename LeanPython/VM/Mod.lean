@@ -149,7 +149,7 @@ def regNew (c : Value) (sig : String) (f : Value → Array Value → M Value) (s
     if !(← isSubclassRaw s c) then typeError s!"{← tpName c}.__new__({← tpName s}): {← tpName s} is not a subtype of {← tpName c}"
     let sd ← rdCls r
     if sd.noNew then notSafe c s
-    let l := sd.layout
+    let l ← coreOf s
     if !isCls c l then if let .cls lr := l then
       if (← rdCls lr).builtin then
         match ← lookupMro l "__new__", ← lookupMro c "__new__" with

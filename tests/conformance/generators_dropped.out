@@ -1,0 +1,20 @@
+d: closed |
+d2: closed |
+d3: raised KeyError('in close') |
+star: raised BaseExceptionGroup('', [KeyboardInterrupt(), ExceptionGroup('g', [KeyError(1)])]) |
+star2: finally |
+star3: finally |
+star4: finally second dropped finally second |
+star5: finally |
+star6: |
+leave_loop: unraisable RuntimeError('generator ignored GeneratorExit') None leave_loop del a |
+error_in_loop: unraisable RuntimeError('generator ignored GeneratorExit') None g del b raised KeyError() del w |
+return_in_loop: unraisable RuntimeError('generator ignored GeneratorExit') None g del c del w |
+close_in_loop: unraisable RuntimeError('generator ignored GeneratorExit') None g del e del w closed |
+loop_in_group: unraisable RuntimeError('generator ignored GeneratorExit') ExceptionGroup('', (KeyError(1),)) g del f raised AttributeError("'ValueError' object has no attribute 'exceptions'") |
+contexts: ['ValueError(1)'] ['ValueError(1)'] ['ValueError(1)'] ['ValueError(1)'] ['StopIteration()', 'RuntimeError()'] ['StopIteration()', 'RuntimeError()'] ['StopIteration(3)'] ['StopIteration()', 'RuntimeError()'] ['StopIteration()', 'RuntimeError()'] ['StopIteration()', 'RuntimeError()'] ['StopIteration(3)'] ['StopIteration()', 'RuntimeError()'] ['KeyError()'] ['KeyError()'] ['KeyError()'] ['KeyError()'] |
+close_context: ['GeneratorExit()', 'KeyError()'] ["RuntimeError('generator ignored GeneratorExit')", 'KeyError()'] |
+frames: g frames g frames g frames h frames h frames |
+in_order: del g0 del g1 del g0 del g1 del g0 del g1 del g0 del g2 del g0 del g2 del g0 del g2 |
+held_context: del k left next del k dropped |
+del i 

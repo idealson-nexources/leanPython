@@ -68,16 +68,17 @@ What the last statement of a generator released is finalized once the generator 
 class A:
     def __init__(self, n): self.n = n
     def __del__(self): print(self.n, end=" ")
-l = [{1: A("a"), 2: A("b")}]; l[0] = 0; print("item")
 len({1: A("a"), 2: A("b")}); print("temporary")
 ```
 
 ```text
-CPython: a b item / a b temporary
-here:    b a item / b a temporary
+CPython: a b temporary
+here:    b a temporary
 ```
 
-Lean frees an array from its end. Where a program lets a value go, `endOf` (`Release.lean`) takes it apart in CPython's order: ends of frames (`dropFramePrim`), variables and attributes that get another value or are deleted (`slotSetPrim`, `putAtPrim`, `dropStr`), exceptions whose handler ends, objects that were finalized (`runPending`). 6,000 values and calls drawn at random end as in CPython (`tests/conformance/finalizer_order_containers.py 0 6000`; 4,345 differed before). What remains is let go inside of functions in Lean: items of lists and dicts, results that nobody takes, what a generator handled. Each of these places would have to ask `orderly` and call `letEnd` instead of writing over the old value.
+Lean frees an array from its end. Where a program lets a value go, `endOf` (`Release.lean`) takes it apart in CPython's order: ends of frames (`dropFramePrim`), variables and attributes that get another value or are deleted (`slotSetPrim`, `putAtPrim`, `dropStr`), exceptions whose handler ends, objects that were finalized (`runPending`). 6,000 values and calls drawn at random end as in CPython (`tests/conformance/finalizer_order_containers.py 0 6000`; 4,345 differed before). The same for items that lists, dicts and sets lose, results that nobody takes and what generators handled (`finalizer_order_taken.py 0 6000`; 3,452 differed before): these places ask `orderly` and call `letEnd` instead of writing over the old value. What remains: the arguments of a call of a built-in function, which Lean lets go somewhere in that function; what is more than 100 levels deep; what stands twice in the same container.
+
+A generator that ignores `GeneratorExit`, dropped while it handles that exception, ends at once here; in CPython the exception and the frame hold each other until the next collection. That is most of what is left of the programs of `generators_random_exceptions.py`: 90 of 6,000 (`0 6000`) and 49 of 3,000 (`20000 23000`) differ, most of them there.
 
 What it costs: nothing is looked at before the program has an instance with `__del__` or a weak reference with a callback. From then on each container that ends is read once (`hides`, in Lean: written in C it cost 1.6 % less for `product`, the same for the others). Many modules of the library make such a reference, so most of the 64 programs of `tests/speed` pay it: 4.3 % for `product` (8,000 tuples that go one by one), 2.2 % for `difflib`, 1.4 % or less for the others.
 
@@ -330,13 +331,15 @@ The lines that `tracemalloc` gives within a statement are those of CPython for o
 - `hashlib.new` knows the hashes that CPython lists and all their names in OpenSSL 3, not the two others that OpenSSL answers to (`null`, `KECCAK-KMAC-128`).
 
 
+- `classes_random.py 0 3000`: 24 programs differ, 720 before. What is left: the message when no order of the bases exists and a metaclass makes the bases unhashable, `__reduce_ex__` of an exception whose empty `__dict__` was read (`(C, (), {})` in CPython), `__basicsize__` of a class that names a slot twice, `__subclasses__()` after a class whose creation failed (CPython forgets it at the next collection), a subclass of `classmethod` whose `__init__` does not call the inherited one (`RuntimeError: uninitialized classmethod object` in CPython, a method of `None` here), addresses in texts. 21 of 2,500 others (`20000 22500`) differ, for the same causes.
+
 ## 5. No longer different
 
 Named in older lists; a program for each gave the same on both on 24 December 2026: `line_iterator` and `positions_iterator` that can be made, `_ssl._SSLContext` with an unknown keyword, `opcode` events in a function that names `settrace`.
 
 ## How to look for more
 
-1. The failures of the measure: `tests/final/results/`, and the reasons `limit` and `todo` of `tests/cpython/known.txt`, one by one.
+1. The failures of the measure: `tests/final/results/`, and the reasons `limit` of `tests/cpython/known.txt`, one by one.
 2. The same program on both, for every function and method of a module: names, `vars` of classes, signatures, wrong numbers and types of arguments, empty and huge values. CPython 3.12.16 comes from `tests/final/setup.sh python`.
 3. The suites of packages (`tests/packages/`): a difference there is one that a user meets. Those in pure Python: `tests/packages/pure/`.
 4. The examples of CPython's documentation, 8,000: `python3 tests/documentation.py CPYTHON LEANPYTHON DOC [page ...]`. What is left besides times, identities and

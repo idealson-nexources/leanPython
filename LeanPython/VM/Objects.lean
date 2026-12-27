@@ -7,6 +7,11 @@ open LeanPython.AST (BinOp CmpOp UnaryOp)
 
 def stopIter {α : Type} (r : Value) : M α := do
   throw (← stopWith r)
+/-- The end of a generator: with a value, `_PyGen_SetStopIterationValue` gives the exception no context. -/
+def stopGen {α : Type} (r : Value) : M α := do
+  let e ← stopWith r
+  if !(r matches .none) then outOfContext e
+  throw e
 
 -- ============================================================
 -- object
@@ -178,7 +183,7 @@ def getState (v : Value) (required : Bool) : M Value := do
     if let some d ← dictOf? v then
       if (← rdDict d).live > 0 then
         if let some x ← tryAttr v "__dict__" then state := x
-  let names ← match c with | .cls r => if (← rdCls r).nslots > 0 || ((← rdDict (← rdCls r).ns).getStr? "__slotnames__").isSome then toArr (← call (← fromCopyreg "_slotnames") #[c]) else pure #[] | _ => pure #[]
+  let names ← match c with | .cls r => if !(← rdCls r).builtin then toArr (← call (← fromCopyreg "_slotnames") #[c]) else pure #[] | _ => pure #[]
   if required then if let some k ← nativeBase c then
     let size ← sizesIn c k
     if size.2 != 0 then typeError s!"cannot pickle {← typeName v} objects"
@@ -239,6 +244,48 @@ def tableSize (d : Dict) : Nat × Nat := Id.run do
   let index := if size ≤ 128 then 1 else if size ≤ 32768 then 2 else 4
   let text := d.allKeys fun k => k matches .str _
   return (32 + size * index + size * 2 / 3 * (if text then 16 else 24), size)
+/-- Does the collector follow the instances of `c`? What is allocated by it is freed by another `tp_free`. -/
+def followed (c : Value) : M Bool := do
+  let .cls r := c | return false
+  let d ← rdCls r
+  if d.native then if let some (.int f) ← (← nativeAttr.get) "__flags__" c then return f.toNat &&& 0x4000 != 0
+  if !d.builtin || d.name == "Generic" then return true
+  return if d.module == "builtins" then !["object", "int", "bool", "float", "complex", "str", "bytes", "bytearray", "range", "NoneType", "ellipsis"].contains d.name else gcTypes.contains d.name
+/-- `compatible_with_tp_base`, again and again: the highest base that has the very layout of `c`. -/
+partial def sameAs (c : Value) : M Value := do
+  let .cls r := c | return c
+  let d ← rdCls r
+  if d.builtin || d.native || isCls d.layout c then return c
+  let b@(.cls br) ← baseOf c | return c
+  let bd ← rdCls br
+  if d.hasDict != bd.hasDict || d.hasWeak != bd.hasWeak || !(← followed b) then return c
+  sameAs b
+/-- `compatible_for_assignment`: may `new` stand where the class or base `old` stood? -/
+def fitting (old new : Value) (what : String) : M Unit := do
+  let differs (t : String) : M Unit := do typeError s!"{what} assignment: '{← tpName new}' {t} differs from '{← tpName old}'"
+  if (← followed old) != (← followed new) then differs "deallocator"
+  let (x, y) := (← sameAs old, ← sameAs new)
+  if !isCls x y then
+    let (.cls xr, .cls yr) := (x, y) | differs "object layout"
+    let (xd, yd) := (← rdCls xr, ← rdCls yr)
+    if xd.builtin || yd.builtin || xd.native || yd.native || xd.members != yd.members || !isCls (← baseOf x) (← baseOf y) then differs "object layout"
+  -- the words before the object
+  let before (c : Value) : M (Bool × Bool) := return ((← dictOffset c) == -1, (← weakOffset c) == -32)
+  if (← before old) != (← before new) then differs "object layout"
+/-- `best_base`: the one that gives its layout to a class with these bases. -/
+def bestBase (bs : Array Value) : M Value := do
+  let mut best := bs[0]!
+  for h : i in [0:bs.size] do
+    let b := bs[i]
+    let .cls br := b | typeError "bases must be types"
+    if (← rdCls br).final then typeError s!"type '{← tpName b}' is not an acceptable base type"
+    if i > 0 then
+      let (x, y) := (← layoutOf best, ← layoutOf b)
+      if ← isSubclassRaw x y then pure ()
+      else if ← isSubclassRaw y x then best := b
+      else typeError "multiple bases have instance lay-out conflict"
+  return best
+
 def initObject : BaseIO Unit := do
   regNewRaw objectT fun a kw => do
     let some c := a[0]? | typeError "object.__new__(): not enough arguments"
@@ -247,7 +294,7 @@ def initObject : BaseIO Unit := do
     if cd.noNew then notSafe objectT c
     if cd.hasDel then if (← mine newFromC).isNone then if ((← (← nativeAttr.get) "no tp_new" c)).isSome then
       typeError s!"object.__new__({← tpName c}) is not safe, use {← tpName c}.__new__()"
-    let l := cd.layout
+    let l ← coreOf c
     if let .cls lr := l then
       let ld ← rdCls lr
       if (ld.builtin || ld.native) && !isCls l objectT then if let some n ← lookupMro l "__new__" then
@@ -345,19 +392,6 @@ def initObject : BaseIO Unit := do
   regGet objectT "__class__" typeOfM' (some setClass)
 where
   typeOfM' (v : Value) : M Value := do typeOfM v
-  /-- The same built-in base, and the same slots added to a common base. -/
-  sameLayout (a b : ClassData) : M Bool := do
-    if isCls a.layout b.layout then return true
-    if a.nslots != b.nslots || a.nslots == 0 then return false
-    let slots (d : ClassData) : M (List String) := do
-      let .cls r := d.layout | return []
-      return ((← strsOf (((← rdDict (← rdCls r).ns).getStr? "__slots__").getD .none)).toList.filter fun n => n != "__dict__" && n != "__weakref__").mergeSort
-    let up (d : ClassData) : M Value := do
-      let .cls r := d.layout | return .none
-      let .cls b := (← rdCls r).bases[0]?.getD .none | return .none
-      return (← rdCls b).layout
-    let (x, y) := (← slots a, ← slots b)
-    return !x.isEmpty && x == y && isCls (← up a) (← up b)
   setClass (v c : Value) : M Unit := do
     if c matches .unbound then typeError "can't delete __class__ attribute"
     let .cls nr := c | typeError s!"__class__ must be set to a class, not '{← typeName c}' object"
@@ -375,8 +409,7 @@ where
         (← classSet.get) v c
         return
       if nd.builtin then bad
-      if !(← sameLayout od nd) || od.hasDict != nd.hasDict || od.hasWeak != nd.hasWeak then
-        typeError s!"__class__ assignment: '{nd.name}' object layout differs from '{od.name}'"
+      fitting old c "__class__"
       setObjClass v c
       (← classSet.get) v c
     | .module _ => do
@@ -406,20 +439,13 @@ partial def reaches (b v : Value) : BaseIO Bool := do
   return false
 
 /-- Recompute the linearisation of a class and its subclasses; `old` collects what to put back after an error. -/
-partial def remro (r : U) (old : Cell (Array (U × Array Value))) : M Unit := do
+partial def remro (r : U) (old : Cell (Array (U × ClassData))) : M Unit := do
   let cd ← rdCls r
   let c := Value.cls r
   let l ← match ← customMro c (← typeOfM c) with
     | some l => pure l
-    | none =>
-      let mut ls := []
-      for h : i in [0:cd.bases.size] do
-        if let .cls br := cd.bases[i] then
-          let bd ← rdCls br
-          if (cd.bases.extract 0 i).any (isCls cd.bases[i] ·) then typeError s!"duplicate base class {bd.name}"
-          ls := ls ++ [bd.mro.toList]
-      pure (#[c] ++ (← c3 (ls ++ [cd.bases.toList])).toArray)
-  old.modify (·.push (r, cd.mro))
+    | none => ownMro c cd.bases
+  old.modify (·.push (r, cd))
   modCls r ({ · with mro := l })
   clsGrew
   -- methods that need special care may have come or gone
@@ -550,9 +576,7 @@ def initType : BaseIO Unit := do
     | v => return .bool (← plainSubclass v a[0]!)
   regO typeT "mro" 0 fun a => do
     let r ← cr a[0]!
-    let mut ls := []
-    for b in (← rdCls r).bases do if let .cls br := b then ls := ls ++ [(← rdCls br).mro.toList]
-    mkList (#[a[0]!] ++ (← c3 (ls ++ [(← rdCls r).bases.toList])).toArray)
+    mkList (← ownMro a[0]! (← rdCls r).bases)
   reg typeT "__subclasses__" fun a _ => do mkList (← subclassesOf (← cr a[0]!))
   reg typeT "__repr__" fun a _ => return .str s!"<class '{← qualName a[0]!}'>"
   reg typeT "__or__" fun a _ => return (← (← binHook.get) .bitOr a[0]! a[1]!).getD .notImpl
@@ -607,17 +631,10 @@ def initType : BaseIO Unit := do
     let cd ← rdCls r
     let .tuple bs := x.prim | typeError s!"can only assign tuple to {cd.name}.__bases__, not {← typeName x}"
     if bs.isEmpty then typeError s!"can only assign non-empty tuple to {cd.name}.__bases__, not ()"
-    let mut hasDict := false
     for b in bs do
-      let .cls br := b | typeError s!"{cd.name}.__bases__ must be tuple of classes, not '{← typeName b}'"
+      if !(b matches .cls _) then typeError s!"{cd.name}.__bases__ must be tuple of classes, not '{← typeName b}'"
       if (← isSubclassRaw b v) || (← reaches b v) then typeError "a __bases__ item causes an inheritance cycle"
-      let bd ← rdCls br
-      if bd.final then typeError s!"type '{bd.fullName}' is not an acceptable base type"
-      hasDict := hasDict || bd.hasDict
-      if !isCls bd.layout cd.layout && !(← isSubclassRaw cd.layout bd.layout) then
-        typeError s!"__bases__ assignment: '{bd.name}' object layout differs from '{← clsName cd.bases[0]!}'"
-    if cd.bases.any (isCls · objectT) != bs.any (isCls · objectT) && !hasDict then
-      typeError s!"__bases__ assignment: '{← clsName bs[0]!}' object layout differs from '{← clsName cd.bases[0]!}'"
+    fitting (← baseOf v) (← bestBase bs) "__bases__"
     let old := cd.bases
     modCls r ({ · with bases := bs })
     if bs.size > 1 then modCls r ({ · with mixed := true })
@@ -628,7 +645,8 @@ def initType : BaseIO Unit := do
       return now.size == bs.size && (now.zip bs).all fun (a, b) => isCls a b
     try remro r mros catch e =>
       if ← mine then
-        for (r, m) in (← mros.get).reverse do modCls r ({ · with mro := m })
+        for (r, o) in (← mros.get).reverse do
+          modCls r ({ · with mro := o.mro, hasGetattribute := o.hasGetattribute, hasSetattr := o.hasSetattr, hasDel := o.hasDel, ownEq := o.ownEq, hasGetattr := o.hasGetattr })
         clsGrew
         modCls r ({ · with bases := old })
       throw e
@@ -1226,20 +1244,20 @@ def initGens : BaseIO Unit := do
       let (_, r) ← gs a[0]!
       match ← (← genHook.get) r (.ok a[1]!) with
       | some y => return y
-      | none => stopIter (← (r.ref GenState).get).ret
+      | none => stopGen (← (r.ref GenState).get).ret
     regN t "throw" 1 3 fun a => do
       let (_, r) ← gs a[0]!
       let e ← excOfArgs a
       match ← (← genHook.get) r (.error e) with
       | some y => return y
-      | none => stopIter (← (r.ref GenState).get).ret
+      | none => stopGen (← (r.ref GenState).get).ret
     regN t "close" 0 0 fun a => do let (k, r) ← gs a[0]!; closeGen k r; return .none
   regN genT "__iter__" 0 0 fun a => return a[0]!
   regN genT "__next__" 0 0 fun a => do
     let (_, r) ← gs a[0]!
     match ← (← genHook.get) r (.ok .none) with
     | some y => return y
-    | none => stopIter (← (r.ref GenState).get).ret
+    | none => stopGen (← (r.ref GenState).get).ret
   regN coroT "__await__" 0 0 fun a => mkIter "coroutine_wrapper" (.coro a[0]!)
   for t in [genT, coroT, agenT] do
     let st (f : U → GenState → M Value) (v : Value) : M Value := do let (_, r) ← gs v; f r (← (r.ref GenState).get)
@@ -1582,9 +1600,10 @@ def initCode : BaseIO Unit := do
         if sameFrame c f then match c.back with | some b => return ← frameObj b | none => return .none
         cur := c.back
       | none => break
-    match f.gen, f.back with
-    | .none, some b => frameObj b
-    | _, _ => return .none
+    let some b := f.back | return .none
+    -- that of a generator has a caller while it runs, and keeps the last one
+    if let .gen _ r ← frameGen f then if !((← (r.ref GenState).get).status matches .done) then return .none
+    frameObj b
   fget "f_lineno" (fun f => do let p ← framePos f; return if p == 0 && f.code.info.raw.isSome then .none else .int (if p == 0 then f.code.info.line else posLine p)) (some fun f x => discard <| setLine f x)
   fget "f_lasti" (fun f => do
     let status ← match ← frameGen f with | .gen _ r => do pure (← (r.ref GenState).get).status | _ => pure .running
