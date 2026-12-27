@@ -219,7 +219,8 @@ private partial def hides (v : @& Value) (n : USize) : BaseIO Bool := do
   | _ => return false
 end
 
-/-- `v` goes. Called for tuples, lists, dicts, instances, bound methods, cells and generators that nothing else holds. -/
-@[export lp_let_go] def endOf (v : Value) : BaseIO Unit := do if ← hides v 32 then apart v
+/-- `v` goes. Does something for tuples, lists, dicts, instances, bound methods, cells and generators that nothing else holds. That is asked first: `letEnd` comes here
+with values that others hold too, which do not end, and to look into one of them would take as long as it is big, each time. -/
+@[export lp_let_go] def endOf (v : Value) : BaseIO Unit := do if ← alonePrim v then if ← hides v 32 then apart v
 
 end LeanPython.VM

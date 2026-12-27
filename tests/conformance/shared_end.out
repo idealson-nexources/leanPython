@@ -1,0 +1,14 @@
+item_dict ok [] first 20000 last 20000 20000
+item_list ok [] first 20000 last 20000 20000
+attribute ok [] first 20000 last 20000 20000
+assigned ok [] first 20000 last 20000 20000
+popped ok [] first 20000 last 20000 20000
+result ok [] first 20000 last 20000 20000
+returned ok [] first 20000 last 20000 20000
+iterated ok [] first 20000 last 20000 20000
+cleared ok [] first 20000 last 20000 20000
+in_tuple ok [] first 20000 last 20000 20000
+raised ok [] first 20000 last 20000 20000
+[]
+['first 20000', 'last 20000']
+['first 20000', 'last 20000', 'first 20', 'last 20']

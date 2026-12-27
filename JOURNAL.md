@@ -278,6 +278,9 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **`is` on texts**: `s.strip()` with nothing to strip, `s[:]` and others gave a copy when the text was not ASCII or had a mark; they give the text itself, as CPython does (`tests/conformance/text_identity.py`).
 - **What a block of C held ends in the order of CPython**: the items of tuples and lists from the last to the first, the variables of a greenlet that is dropped as those of a function (`tests/capi/ends.c`).
   The first version of it read, during a collection, cells that the collector had emptied: `endWord` leaves the order aside then.
+- **To let one reference go to a big object that lives on took as long as the object is big** (0.5 ms for 20,000 entries, 1 µs in `b25a4ef`), as soon as the program had a finalizer: `endOf` (`Release.lean`, since `dc266d3`) looked into the object
+  for finalizers before it asked whether it ended at all. Found by Odoo's server, which deletes a reference to its registry a thousand times: 8 to 37 % of its samples. Neither the 64 programs nor the conformance programs, all with small objects, had
+  shown it; `tests/conformance/shared_end.py` does.
 - **A test of `greenlet` that had seemed to fail once in ten runs fails 62 times in 100**: ten runs are too few for a rate. The cause is known, a sound correction is not (`tests/packages/PACKAGES.md`).
 
 ## Decisions that still hold
