@@ -23,9 +23,9 @@
 
 **Pour clore le projet**
 
-1. Contrôler la version finale sur macOS (session du Mac) ; `5ead612` l'a été (demande de fusion n° 8).
+1. Une dernière mesure de la version réunie : la suite entière de CPython, Odoo, et macOS (session du Mac ; `5bba825` l'a été, demande de fusion n° 11).
 
-2. Les substituts dans les textes, seul défaut connu qui donne une réponse fausse à un programme ordinaire (`chr(0xF1800) == "\ud800"`) : chantier décidé, à partir du 29 décembre (`docs/tests-left.md`, 1).
+Les substituts dans les textes, dernier défaut connu qui donnait une réponse fausse à un programme ordinaire, sont faits depuis le 27 décembre ([docs/texts.md](docs/texts.md)).
 
 **Le dernier assemblage du 26 décembre** réunit les lots des sessions : `gc.collect()` au-delà de 16 millions d'objets (il ne finissait pas), les champs que les paquets natifs lisent sans fonction (`simplejson`, `contourpy` et les énumérations de pybind11), `vars()` des classes intégrées, le lecteur de JSON et l'encodeur des sources en Lean, un démarrage avec 22 % d'instructions en moins, `count` et `split` prouvés.
 

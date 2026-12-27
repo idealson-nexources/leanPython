@@ -266,6 +266,9 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **Surrogates no longer share the place of characters** ([docs/texts.md](docs/texts.md)): `chr(0xF1800) == "\ud800"` is false, and `test_codecs`, `test_function_checksum` and `test_method_checksum` pass.
   The plan was an array of code points for the texts that hold a surrogate. Instead these stay a `String`, and the few texts that really have one of 2,049 characters of the last private plane get a form of their own, `Value.wide`:
   a place that forgets it goes wrong for these alone, not for file names or `json`. That the spelling is unique is proved.
+- **`abs()` of a big negative `int` stayed negative in code compiled by Cython 3**, without an error: Cython takes the sign off the block of a copy (`_PyLong_Copy`), which had been read already. Found by `pandas`' `test_to_numeric`.
+  `fromC` now compares the block of an `int`, a `float` or a `complex` with the value that it is bound to (`tests/capi/anew.c`; what is still not seen is in `Capi/README.md`).
+- **The suites of `multidict`, `pandas`, `gevent` and `greenlet` run whole again** (`tests/packages/results/a62121e8`): `multidict` as CPython, 415 files of 417 for `pandas`, 133 of 135 for `gevent`, one known failure for `greenlet`.
 
 ## Decisions that still hold
 
