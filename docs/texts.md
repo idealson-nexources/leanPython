@@ -40,4 +40,6 @@ U+10F000 to U+10F800 is the end but one of the last private plane. Until 27 Dece
 - `hashlib.new("\0")` raises `ValueError` where CPython raises `TypeError` (found by the random calls; nothing to do with surrogates).
 
 Cost, both without profile, against `0284a2d`: 1.0017 times the instructions, mean of the 64 programs. f-strings 1.017, `groupby` 1.014, `ast.unparse` 1.013, `inspect` and `namedtuple` 1.009: the values that they make ask which form they have.
+Counted again on `600c0a8`, the same way: mean 1.0019; `groupby` 1.0153, f-strings 1.0152, `namedtuple` 1.0099, `ast.unparse` 1.0094, `inspect` 1.0089, all others under 1.008. No function stands out in what the profile shows (start of the interpreter: 0.1 to 0.2 % more).
+Not taken: to join the parts of an f-string into a `.str` without asking when all parts are `.str`. It is true (the spelling of `a + b` is that of `a`, then that of `b`), but `Value.str s` does not carry the proof that `s` has no mark: the function could only promise it. With the proof in the value it would be free; that is a change of `Value`.
 Decoding UTF-8 that is not ASCII: 1.009; a text full of characters of the last private plane: 4.6 times. `surrogateescape` on many bytes that are not UTF-8: 1.09.
