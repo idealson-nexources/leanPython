@@ -42,4 +42,16 @@ U+10F000 to U+10F800 is the end but one of the last private plane. Until 27 Dece
 Cost, both without profile, against `0284a2d`: 1.0017 times the instructions, mean of the 64 programs. f-strings 1.017, `groupby` 1.014, `ast.unparse` 1.013, `inspect` and `namedtuple` 1.009: the values that they make ask which form they have.
 Counted again on `600c0a8`, the same way: mean 1.0019; `groupby` 1.0153, f-strings 1.0152, `namedtuple` 1.0099, `ast.unparse` 1.0094, `inspect` 1.0089, all others under 1.008. No function stands out in what the profile shows (start of the interpreter: 0.1 to 0.2 % more).
 Not taken: to join the parts of an f-string into a `.str` without asking when all parts are `.str`. It is true (the spelling of `a + b` is that of `a`, then that of `b`), but `Value.str s` does not carry the proof that `s` has no mark: the function could only promise it. With the proof in the value it would be free; that is a change of `Value`.
+
+### The proof in the value: a trial
+
+`Value.str s` could carry `Plain s`, "no character of `s` is `escC`" (`s.toList.all (· != escC) = true`), a statement about the text that names no opaque function. Tried on `Value.lean` alone; nothing is converted.
+
+- **Form.** `inductive Value … | text (t : Text)` with `Text := { s : String // Plain s }`, and `@[match_pattern, inline] def Value.str (s : String) {h : Plain s} := .text ⟨s, h⟩`. Patterns `.str s` stay as they are written. With the proof as a field of the constructor itself, `v@(.str _) => v` takes the value apart and makes it again: an allocation, and another object. As an explicit field it also breaks the patterns.
+- **At run time.** The value has the same layout. In a small file (300 literals, 14 functions that match) the C is the same, function by function. In the real `Value.lean` it is not: some searches of `Dict`, `keyEqFast` and `PSet` come out with other branches (`Dict.findText.go`: 528 machine instructions, then 830; `Dict.setStr`: 328, then 308). Its speed is not measured: that needs the whole conversion, or these functions written otherwise.
+- **`Value.lean`.** Three places to mend: the proof of `mkText_inj`, `isOther` (`is`), one `example`. `mkText` gives the proof from `hasEsc_eq`. 4.6 s to check before, 4.8 after.
+- **Places.** 401 constructions of `.str` in the source of `VM/`, counted by a script that reads the text (so nearly): 282 ASCII literals and 1 other, 53 names, 48 calls, 9 `++`, 6 uses as a function, 2 others. The literals become `.lit "…"`, by a script; about 120 need a proof, or `mkText`. The 976 mentions of `mkText` do not change.
+- **Literals.** `decide +kernel` proves one of 3000 characters in about 0.6 s, without `native_decide`; `rfl` stops between 100 and 200. 300 short ones add 2.5 s to a file; ours have 80 characters at most.
+- **Lemmas.** `++` is proved. To prove: slices, joining, repetition, ASCII, digits, case, the text of a number.
+- **What it would allow.** `text?` one-to-one on values; `mkText t.text = v` for every text value `v`; f-strings, `join`, slices without a search for the mark; no way left to make a `.str` with a mark by mistake, which `tests/texts.py` only looks for.
 Decoding UTF-8 that is not ASCII: 1.009; a text full of characters of the last private plane: 4.6 times. `surrogateescape` on many bytes that are not UTF-8: 1.09.
