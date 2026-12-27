@@ -329,7 +329,11 @@ for the order of finalizers (`Order.lean`): in the low half how many owners were
   lean_external_object* x_ = (lean_external_object*)lean_alloc_small_object(sizeof(lean_external_object) + 8); lean_set_st_header((lean_object*)x_, LeanExternal, 0); \
   x_->m_class = g_; x_->m_data = (void*)((size_t)#1 | #2); *(size_t*)(x_ + 1) = made_++; (lean_object*)x_; })"]
 private opaque ownerPrim (o : U) (place : USize) : BaseIO Guard
-@[noinline] def mkOwner (o : U) : BaseIO Guard := do ownerPrim o (← place.get)
+/-- How many there were. -/
+initialize ownersMade : Cell USize ← mkCell 0
+@[noinline] def mkOwner (o : U) : BaseIO Guard := do
+  ownersMade.modify (· + 1)
+  ownerPrim o (← place.get)
 /-- Release the contents of an owner without reporting them. -/
 -- writes: no cell is anchored through a guard
 @[extern c inline "({ lean_object* d_ = (lean_object*)((size_t)lean_to_external(#1)->m_data & 0xFFFFFFFFFFFF); lean_to_external(#1)->m_data = 0; if (d_) lean_dec(d_); lean_box(0); })"]

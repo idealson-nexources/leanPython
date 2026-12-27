@@ -371,6 +371,10 @@ private def tupleTag : USize := 11
 example (a : Array Value) : (Value.tuple a).ctorIdx = 11 := rfl
 /-- How many owners were found alive by a collection. -/
 initialize metOwners : Cell Nat ← mkCell 0
+/-- How many had been made (`ownersMade`) at the end of the last search: with the same number, all have their place, but for those that only the evaluation held then (`noPlace`). -/
+initialize placedOwners : Cell USize ← mkCell 0
+/-- `aroundAt` came to an owner that has no place yet (`noteMet`). -/
+initialize noPlace : Cell Bool ← mkCell false
 /-- The first time that a search finds this owner alive: note its place among all those (`mkOwner`). `at_`: where the search counts them. -/
 @[noinline] private def noteMet (at_ o : USize) : BaseIO Unit := do
   let n := (← rd at_) + 1
@@ -554,23 +558,28 @@ initialize nextCost : Cell Nat ← mkCell 0
 /-- Take the marks off the objects in `log`, from the `i`th on. -/
 private partial def cleanLog (log i : USize) : BaseIO Unit := do
   if i < (← rd log) then
-    let o ← rd (log + 8 + 8 * i)
+    let o := (← rd (log + 8 + 8 * i)) &&& ~~~1
     wr o ((← rd o) &&& ~~~metBit)
     cleanLog log (i + 1)
 
-/-- `around`, from the object `v` that `at_` refers to. -/
+/-- `around`, from the object `v` that `at_` refers to. What an object leads to comes right after it, so that what a list leads to keeps its order when the list grows (`sameOrder`); from the fourth level
+on it waits in `log`. The lowest bit there tells what was gone through. -/
 @[specialize] private partial def aroundAt (own at_ v log total : USize) (once : Bool) (f : USize → USize → BaseIO Unit) : BaseIO Unit := do
   if v == 0 || v &&& 1 == 1 then return
   if !once then wr log 0
   let first ← rd log
-  step at_ v
+  step 0 at_ v
   go first
   if !once then cleanLog log 0
 where
-  @[specialize] step (o c : USize) : BaseIO Unit := do
+  @[specialize] step (depth o c : USize) : BaseIO Unit := do
     let h ← rd c
     if h >>> 56 == 253 then f o c
-    else if isLeaf h || h >>> 56 == 254 || h &&& metBit != 0 || h &&& 0x80000000 != 0 then return
+    else if h >>> 56 == 254 then
+      if (← rd (c + 8)) == own then
+        if (← rd (c + 24)) >>> 32 == 0 then noPlace.set true
+      return
+    else if isLeaf h || h &&& metBit != 0 || h &&& 0x80000000 != 0 then return
     else if h &&& 0xFFFFFFFF == 0 then
       -- constants are not marked; the only ones that lead to a cell that may change are the values of the built-in classes
       if h >>> 56 ≤ 243 && (h >>> 48) &&& 0xFF == 1 then
@@ -580,12 +589,15 @@ where
       let n ← rd log
       if n < total then
         wr c (h ||| metBit)
-        wr (log + 8 + 8 * n) c
         wr log (n + 1)
+        if depth < 4 then
+          wr (log + 8 + 8 * n) (c ||| 1)
+          kids own c 0 (fun _ _ => pure 0) (fun _ => pure ()) fun q _ => step (depth + 1) c q
+        else wr (log + 8 + 8 * n) c
   @[specialize] go (i : USize) : BaseIO Unit := do
     if i < (← rd log) then
       let o ← rd (log + 8 + 8 * i)
-      kids own o 0 (fun _ _ => pure 0) (fun _ => pure ()) fun c _ => step o c
+      if o &&& 1 == 0 then kids own o 0 (fun _ _ => pure 0) (fun _ => pure ()) fun c _ => step 1 o c
       go (i + 1)
 
 /-- Go through what the contents of the cell `c` refer to without passing by another cell, and call `f` on each cell met with the object that
@@ -726,6 +738,36 @@ private def addPair (set : Cell USize) (x y : USize) : BaseIO Unit := do
 
 /-- One of 64 bits for a word. -/
 @[inline] private def bitOf (x : USize) : USize := (1 : USize) <<< ((x * 0x9E3779B97F4A7C15) >>> 58)
+/-- How many values a cell has at the least, if it is a big list or a big dict; 0 for the others. -/
+@[inline] private def bigIn (c : USize) : BaseIO USize := do
+  let v ← rd (c + 8)
+  if v == 0 || v &&& 1 == 1 then return 0
+  let h ← rd v
+  let a ← if h >>> 56 == 246 then pure v else if h >>> 56 == 0 && (h >>> 48) &&& 0xFF ≥ 4 then rd (v + 8) else pure 0
+  if a == 0 || a &&& 1 == 1 then return 0
+  if (← rd a) >>> 56 != 246 then return 0
+  let n ← rd (a + 8)
+  return if n ≥ 4096 then n else 0
+
+/-- Does the anchored cell `c` still lead to all that was reached from it, in the order in which it was? Then nothing of it was cut, and this is known without a table of what it leads to,
+whose places would be read and written here and there in memory: a list that a program fills may have millions of items, read again by each search. `t`: the table, with `m` cells;
+`next`: room for a word. False says nothing. -/
+@[noinline] private partial def sameOrder (own c log total t m next : USize) : BaseIO Bool := do
+  let rec find (i : USize) : BaseIO USize := do
+    if i < m then if (← rd (t + 16 * i)) == c then return i else find (i + 1)
+    else return m
+  let i ← find 0
+  -- the first one was reached from none, and has its own number
+  if i == 0 || i == m then return false
+  let rec after (k : USize) : BaseIO USize := do
+    if k < m then if (← rd (t + 16 * k + 8)) == i then return k else after (k + 1)
+    else return m
+  wr next (← after (i + 1))
+  around own c log total false fun _ q => do
+    let k ← rd next
+    if k < m then if (← rd (t + 16 * k)) == q then if (← rd q) &&& anchorBits != 0 then wr next (← after (k + 1))
+  return (← rd next) == m
+
 /-- Before a search: the anchored cells whose path was cut lose their anchor and join the others, whose number is returned. The path of one that one
 of the first cells was given stays: the modules of an interpreter go from one of them to another (`worlds`). There may be a million of
 anchored cells, hence the tables in raw memory, and no look at a cell of `table`, which may be freed. Without memory for them the search is about all the cells.
@@ -772,20 +814,25 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
   let mask := size - 1
   -- what each of them leads to now
   let pairs ← emptyPairs
-  for j in [0:numW.toNat] do
-    let c ← rd (ws + 16 * j.toUSize)
-    around own c log total false fun _ q => do
+  let pairsOf (j : USize) : BaseIO Unit := do
+    around own (← rd (ws + 16 * j)) log total false fun _ q => do
       -- one that has no anchor took the place of one that had
-      if (← rd q) &&& anchorBits != 0 then addPair pairs q j.toUSize
+      if (← rd q) &&& anchorBits != 0 then addPair pairs q j
+  -- the big ones that are as they were, by their numbers; the table is gone through for each of them
+  let mut same : Array USize := #[]
+  for j in [0:numW.toNat] do
+    let j := j.toUSize
+    let c ← rd (ws + 16 * j)
+    if (← bigIn c) ≥ m / 16 + 4096 && same.size < 16 then
+      if ← sameOrder own c log total t m (ws + 16 * j + 8) then same := same.push j else pairsOf j
+    else pairsOf j
     let q ← slotOf tab mask c
     wr q c
-    wr (q + 8) j.toUSize
-    wr (ws + 16 * j.toUSize + 8) 0
+    wr (q + 8) j
+    wr (ws + 16 * j + 8) 0
   for j in [0:numW.toNat] do
     let c ← rd (ws + 16 * j.toUSize)
     wr c (((← rd c) &&& ~~~writtenBit) ||| anchorBit)
-  freePrim log
-  let tos ← pairs.get
   let lost : USize := 0xFFFFFFFFFFFFFFFF
   -- those of the written ones that stay, with their numbers
   let rec stay (i k : USize) : BaseIO USize := do
@@ -803,7 +850,7 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
   let rec bitsOf (j b : USize) : BaseIO USize := do
     if j < numW then bitsOf (j + 1) (b ||| bitOf (← rd (ws + 16 * j))) else return b
   let bits ← bitsOf 0 0
-  let rec uncut (i q j hot : USize) : BaseIO Bool := do
+  let rec uncut (tos i q j hot : USize) : BaseIO Bool := do
     if i < m then
       let c ← rd (t + 16 * i)
       let p ← if i == 0 then pure 0 else rd (t + 16 * i + 8)  -- the first one was reached from none
@@ -811,13 +858,17 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
       if w < numW then wr (ws + 16 * w + 8) (i + 1)
       let hot := if w < numW then hot ||| bitOf i else hot
       let j ← if p == q then pure j else if hot &&& bitOf p == 0 then pure numW else wordFor tab mask numW (← rd (t + 16 * p))
-      if j < numW then if i != 0 then if !(← hasPair tos c j) then return false
-      uncut (i + 1) p j hot
+      if j < numW then if i != 0 then if !same.contains j then if !(← hasPair tos c j) then return false
+      uncut tos (i + 1) p j hot
     else return true
-  if tos != 0 then if ← uncut 0 lost numW 0 then
-    freePrim tab; freePrim tos
+  let tos ← pairs.get
+  if tos != 0 then if ← uncut tos 0 lost numW 0 then
+    freePrim log; freePrim tab; freePrim tos
     grew.set (ws, ← stay 0 0)
     return n
+  for j in same do pairsOf j
+  freePrim log
+  let tos ← pairs.get
   for j in [0:numW.toNat] do wr (ws + 16 * j.toUSize + 8) 0
   let nums ← mallocPrim (8 * m + 8)
   -- what the first cells were given: the first of them that leads there
@@ -1082,8 +1133,9 @@ private partial def followFrames (own log total t room listHead cellHead fr : US
   go 0
 
 /-- At the end of a search about `n` cells: anchor what the anchored cells written before it (`grew`) lead to and has no anchor yet, so that the
-next one is not about it. Returns how many. `log` is room for `total` objects. -/
-@[noinline] private partial def extend (own n log total : USize) : BaseIO USize := do
+next one is not about it. Returns how many. `log` is room for `total` objects. With `early`, at the beginning of the search: nothing is anchored if one of them leads to an owner that has no
+place among those found alive, which only this search can give it. -/
+@[noinline] private partial def extend (own n log total : USize) (early := false) : BaseIO USize := do
   let (ws, numW) ← grew.get
   if numW == 0 || n == 0 then return 0
   let (t, m) ← table.get
@@ -1096,6 +1148,7 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
   let cellHead ← headLike (.cell some_.ref)
   let count ← mkCell m
   let fr := inFrames.raw
+  noPlace.set false
   -- the place of `inFrames`, 0 if it is not there: this is the root
   let rec first (j at_ : USize) : BaseIO USize := do
     if j < numW then
@@ -1111,6 +1164,12 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
   if at_ != 0 then followFrames own log total t room listHead cellHead fr count at_
   cleanLog log 0
   let k ← count.get
+  if early then if ← noPlace.get then
+    for i in [m.toNat:k.toNat] do
+      let c ← rd (t + 16 * i.toUSize)
+      wr c ((← rd c) &&& ~~~anchorBit)
+    table.set (t, m)
+    return 0
   -- what is left over goes back
   let less ← reallocPrim t (16 * k + 16) (16 * k)
   table.set (if less == 0 then t else less, k)
@@ -1241,6 +1300,19 @@ where searchWith (own : USize) (all : Bool) (weakTab : Cell (Std.HashMap USize (
     return none
   seen.set numCells.toNat
   let again := (← grew.get).2
+  -- A program that builds something: nearly all that is new is alive, and gets an anchor at the end. So this comes first, and the three passes that follow are about what
+  -- is left. Not where they have more to say than what is garbage: which objects lived through this (`grownUp`), and the place of owners among those found alive (`noPlace`).
+  let (young, sooner) ← if all || numCells < 4000 && !gcCheck then pure (numCells, 0) else do
+    if (← grownUp.get).isSome || (← ownersMade.get) != (← placedOwners.get) then pure (numCells, 0) else do
+      let new ← extend own numCells objs total (early := true)
+      if new == 0 then pure (numCells, 0) else
+        let rec left (i k : USize) : BaseIO USize := do
+          if i < numCells then
+            let c ← rd (cellPlace cells i)
+            if (← rd c) &&& anchorBits != 0 then left (i + 1) k
+            else wr (cellPlace cells k) c; left (i + 1) (k + 1)
+          else return k
+        pure (← left 0 0, new)
   let light := (← rd (← anchoredOf cells)) + (← bigWords.get) / 4
   work.modify (· + numCells.toNat + light.toNat / 16)
   -- after them: see `push`, then the number of objects, and how many owners were ever found alive
@@ -1248,13 +1320,13 @@ where searchWith (own : USize) (all : Bool) (weakTab : Cell (Std.HashMap USize (
   let count := top + 24
   wr (top + 32) (← metOwners.get).toUSize
   let rec cellsIn (i : USize) : BaseIO Unit := do
-    if i < numCells then
+    if i < young then
       let c ← rd (cellPlace cells i)
       wr c ((← rd c) ||| metBit)
       wr (objs + 8 * i) c
       cellsIn (i + 1)
   cellsIn 0
-  wr count numCells
+  wr count young
   let rec cEdges (i : USize) : BaseIO Unit := do
     if i < numNodes then
       cKids g (nodes + 56 * i) (fun _ => pure ()) fun c h => meet objs total count c h
@@ -1479,7 +1551,7 @@ where searchWith (own : USize) (all : Bool) (weakTab : Cell (Std.HashMap USize (
     freePrim near
     graph := { starts, kids := ← out.get }
   let rec pack (i n : USize) : BaseIO USize := do
-    if i < numCells then
+    if i < young then
       let c ← rd (cellPlace cells i)
       if (← rd c) &&& aliveBit == 0 then wr (cellPlace cells n) c; pack (i + 1) (n + 1)
       else pack (i + 1) n
@@ -1502,8 +1574,9 @@ where searchWith (own : USize) (all : Bool) (weakTab : Cell (Std.HashMap USize (
       clean (i + 1)
   clean 0
   metOwners.set metNow.toNat
+  placedOwners.set (← ownersMade.get)
   if !all then
-    let new ← extend own (numCells - n) objs total
+    let new := sooner + (← extend own (young - n) objs total)
     seen.set (numCells - n - new).toNat
     nextCost.set (numCells - n - new + (light + new) / 16).toNat
     work.modify (· + new.toNat)
@@ -1597,6 +1670,7 @@ where
   let g ← mkOwner (← mkU ())
   let c ← rd ((← addrOf g) + 8)
   disarm g
+  ownersMade.modify (· - 1)
   return c
 
 /-- Set by `tick` when it is time to collect, or to see if it is (`overdue`). -/
