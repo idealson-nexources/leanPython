@@ -331,7 +331,7 @@ The lines that `tracemalloc` gives within a statement are those of CPython for o
 - `hashlib.new` knows the hashes that CPython lists and all their names in OpenSSL 3, not the two others that OpenSSL answers to (`null`, `KECCAK-KMAC-128`).
 
 
-- `classes_random.py 0 3000`: 24 programs differ, 720 before. What is left: the message when no order of the bases exists and a metaclass makes the bases unhashable, `__reduce_ex__` of an exception whose empty `__dict__` was read (`(C, (), {})` in CPython), `__basicsize__` of a class that names a slot twice, `__subclasses__()` after a class whose creation failed (CPython forgets it at the next collection), addresses in texts.
+- `classes_random.py 0 3000`: 24 programs differ, 720 before. What is left: the message when no order of the bases exists and a metaclass makes the bases unhashable, `__reduce_ex__` of an exception whose empty `__dict__` was read (`(C, (), {})` in CPython), `__basicsize__` of a class that names a slot twice, `__subclasses__()` after a class whose creation failed (CPython forgets it at the next collection), a subclass of `classmethod` whose `__init__` does not call the inherited one (`RuntimeError: uninitialized classmethod object` in CPython, a method of `None` here), addresses in texts. 21 of 2,500 others (`20000 22500`) differ, for the same causes.
 
 ## 5. No longer different
 
