@@ -383,6 +383,7 @@ In instructions, CPython and here: `Fraction + Fraction` 5,504 and 27,117 (4.9 t
 - Installation: `venv` 4.1 s against 3.0, `pip install --no-binary` 20 against 6. No single cause: imports, collections during imports, calls.
 - A thread started and joined: 5 ms against 0.09, an old measure.
 - Slow tests of CPython's suite, beside ours: `test_math` test_sumprod_stress 8 times (271 s against 32), `test_json` test_endless_recursion 15 times (the time grows with the square of the depth), `test_source_encoding` test_invalid_utf8 6, `test_lib2to3` test_all_fixers 5, `test_unparse` test_files 4.
+- gevent's `sendall` copies all of a `bytes` each time (its `_get_memory` is C, which gets a mirror): 58 ms for 100 MB. With 500 MB this alone fails `test__socket` test_sendall_timeout, 0.46 to 0.53 s for 0.21 at most, on `a169d97` as on `37a6a56`.
 - `json.loads` of a small text: functions in Python and two matches of white space are most of it (second lot, above).
 - `strftime`: 66,600 against 17,100 (3.9 times).
 - To confirm on the frozen version: 5 million small lists (18 % fewer instructions announced by `774ee10`).
