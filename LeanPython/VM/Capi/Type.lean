@@ -513,7 +513,7 @@ def fill (c : Value) (t : USize) : M Unit := do
       poke (t + ty.tp_alloc) (← symAddr "PyType_GenericAlloc")
     for g in slotGroups.get do updateSlot c t g
 
-/-- `update_slot`: an attribute of a class changed, whose type and those of its subclasses must follow. -/
+/-- `update_slot`: an attribute of a class changed, whose type and those of its subclasses must follow; or its bases. -/
 partial def changed (c : Value) (name : String) : M Unit := do
   let .cls r := c | return
   if name == "__abstractmethods__" then
@@ -523,10 +523,20 @@ partial def changed (c : Value) (name : String) : M Unit := do
       let fl ← flagsOf t
       poke (t + ty.tp_flags) (if (← rdCls r).abstract then fl ||| 0x100000 else fl &&& ~~~0x100000)
     return
-  let gs := slotGroups.get.filter fun g => g.any (·.name == name)
-  if gs.isEmpty then return
   let d ← rdCls r
   let t ← mirrorGet r.raw
+  if name == "__bases__" then
+    -- `type_set_bases`: what C reads of the bases, for the subclasses too, then every slot (`update_all_slots`)
+    if t != 0 && !d.builtin then
+      for (o, v) in [(ty.tp_bases, Value.tuple d.bases), (ty.tp_base, ← baseOf c), (ty.tp_mro, .tuple d.mro)] do
+        let old ← peek (t + o)
+        poke (t + o) (← toC v)
+        decRef? old
+      for g in slotGroups.get do updateSlot c t g
+    for s in ← subclassesOf r do changed s name
+    return
+  let gs := slotGroups.get.filter fun g => g.any (·.name == name)
+  if gs.isEmpty then return
   if t != 0 && !d.builtin then for g in gs do updateSlot c t g
   for s in ← subclassesOf r do
     if let .cls sr := s then if ((← rdDict (← rdCls sr).ns).getStr? name).isNone then changed s name
@@ -749,6 +759,12 @@ initialize nativeAttr.set fun name c => do
   | "__dictoffset__" => num ty.tp_dictoffset
   | "__weakrefoffset__" => num ty.tp_weaklistoffset
   | "no tp_new" => return if (← flagsOf t) &&& fNoNew != 0 || (← peek (t + ty.tp_new)) == 0 then some .none else none
+  | "own tp_dealloc" =>
+    let f ← peek (t + ty.tp_dealloc)
+    let b ← peek (t + ty.tp_base)
+    if f == (← symAddr "PyLean_subtype_dealloc") then return none
+    let above ← if b == 0 then pure 0 else peek (b + ty.tp_dealloc)
+    return if f == above then none else some .none
   | "sq_item" =>
     let s ← peek (t + ty.tp_as_sequence)
     if s == 0 then return none

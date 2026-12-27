@@ -255,10 +255,13 @@ def followed (c : Value) : M Bool := do
 partial def sameAs (c : Value) : M Value := do
   let .cls r := c | return c
   let d ← rdCls r
-  if d.builtin || d.native || isCls d.layout c then return c
+  if d.builtin || !d.native && isCls d.layout c then return c
   let b@(.cls br) ← baseOf c | return c
   let bd ← rdCls br
-  if d.hasDict != bd.hasDict || d.hasWeak != bd.hasWeak || !(← followed b) then return c
+  if d.native then
+    if ((← (← nativeAttr.get) "own tp_dealloc" c)).isSome then return c
+    if (← sizesIn c c) != (← sizesIn b b) || (← dictOffset c) != (← dictOffset b) || (← weakOffset c) != (← weakOffset b) || (← followed c) != (← followed b) then return c
+  else if d.hasDict != bd.hasDict || d.hasWeak != bd.hasWeak || !(← followed b) then return c
   sameAs b
 /-- `compatible_for_assignment`: may `new` stand where the class or base `old` stood? -/
 def fitting (old new : Value) (what : String) : M Unit := do
@@ -460,7 +463,8 @@ partial def remro (r : U) (old : Cell (Array (U × ClassData))) : M Unit := do
         eq := eq || (ns.getStr? "__eq__").isSome
         ga := ga || (ns.getStr? "__getattribute__").isSome
         sa := sa || (ns.getStr? "__setattr__").isSome || (ns.getStr? "__delattr__").isSome
-        de := de || (ns.getStr? "__del__").isSome
+        -- those of a class written in C are its blocks (`newObj`)
+        de := de || kd.native || (ns.getStr? "__del__").isSome
   modCls r ({ · with hasGetattribute := ga, hasSetattr := sa, hasDel := de, ownEq := eq, hasGetattr := last })
   for s in ← subclassesOf r do if let .cls sr := s then remro sr old
 
@@ -655,7 +659,8 @@ def initType : BaseIO Unit := do
     for b in old do if let .cls br := b then modCls br fun d => { d with subs := d.subs.filter (·.1 != r.raw) }
     for b in bs do
       if let .cls br := b then
-        modCls br fun d => { d with subs := d.subs.push (r.raw, key) })
+        modCls br fun d => { d with subs := d.subs.push (r.raw, key) }
+    if let some f ← classChanged.get then f v "__bases__")
   regGet typeT "__mro__" (fun v => do let m := (← rdCls (← cr v)).mro; return if m.isEmpty then .none else .tuple m)
   regGet typeT "__base__" (fun v => do discard <| cr v; baseOf v) none true
   regGet typeT "__dict__" fun v => do

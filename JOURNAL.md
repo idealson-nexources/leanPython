@@ -251,6 +251,8 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   A dropped generator could stop the interpreter ("a cell was asked for after its end"). `known.txt` has no line `todo` left.
 - **The collector anchors first what a program builds**: 4 million instances of a subclass of `list` take 3.5 s instead of 5.3.
 - **`MemoryError` is no longer raised when what was lacking has come back**, without the collector too (`memory_threads` failed 2 times of 23 on a loaded machine, none of 80 now).
+- **`__bases__` and `__class__` with types written in C**: after an assignment to `__bases__`, the instances of a class derived from a type of C were no longer its blocks, and `tp_init` wrote where nobody read;
+  C saw the former bases and slots. A type of C with the layout of its base is now taken for it, as in `compatible_for_assignment` (`tests/capi/test_relabel.py`).
 
 ## Decisions that still hold
 
