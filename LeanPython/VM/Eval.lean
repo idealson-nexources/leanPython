@@ -96,6 +96,28 @@ def frameGen (fr : Frame) : BaseIO Value := do
 /-- Remember where a frame that is not running has stopped (the position stands in a payload that needs no conversion). -/
 def markPos (fr : @& Frame) (pos : Nat) : BaseIO Unit := fr.locals.modify (·.set! (fr.code.info.slotNames.size + 1) (.dview pos fr.globals))
 
+/-- The frame that called one which is kept: a generator has no caller of its own once it is suspended, and what called it may hold it. -/
+def keptCaller (c : Option Frame) : BaseIO (Option Frame) := do
+  match c with
+  | some f => if f.gen matches .dview .. then return some { ← looseFrame f with back := none } else return c
+  | none => return none
+/-- `fr` for a traceback. A generator that keeps an exception it has caught must still end when it is dropped. -/
+def keptFrame (fr : Frame) : BaseIO Frame := do
+  if fr.gen matches .dview .. then return { ← looseFrame fr with back := none }
+  if fr.back matches some { gen := .dview .., .. } then return { fr with back := ← keptCaller fr.back }
+  return fr
+/-- `fr`, the frame of a generator that `e` has ended, holds the one that called it: said wherever the exceptions that it raised one after the other hold it. -/
+def keepBack (fr : @& Frame) (caller : Option Frame) (e : Value) : BaseIO Unit := do
+  let caller ← keptCaller caller
+  let mut e := e
+  -- generators in one another have their exceptions mixed; a long chain is not worth its price
+  for _ in [0:16] do
+    let .exc r := e.prim | return
+    let d ← rdExc r
+    if let .obj _ _ (.opq u) := d.tb then if sameFrame (← (u.ref TbData).get).frame fr then
+      (u.ref TbData).modify fun d => { d with frame := { d.frame with back := caller } }
+    e := d.context
+
 /-- Position the frame is at, or stopped at. -/
 def framePos (fr : Frame) : BaseIO Nat := do
   let mut cur ← curFrame.get
@@ -535,7 +557,7 @@ def caughtAt (fr : Frame) (e : Value) : BaseIO Unit := do
   let ctx ← curExc.get
   let ctx := if d.tb matches .none && d.context matches .none && !((← ctx.is e)) then ctx else contextOf d
   -- a generator that keeps an exception it has caught must still end when it is dropped
-  let own ← if fr.gen matches .dview .. then (do return { ← looseFrame fr with back := none } : BaseIO Frame) else pure fr
+  let own ← keptFrame fr
   let tb ← mkObj tracebackT (.opq (← mkU ({ frame := own, pos, next := d.tb } : TbData)))
   let _ := d
   modExc r ({ · with tb, context := ctx })
@@ -1803,7 +1825,7 @@ def matchStar (fr : Frame) (rest t : Value) : M (Value × Value) := do
     let g ← call (excT (if ← isExc rest "Exception" then "ExceptionGroup" else "BaseExceptionGroup")) #[.str "", .tuple #[rest]]
     if let .exc r := g.prim then
       -- the group is made here
-      let tb ← mkObj tracebackT (.opq (← mkU ({ frame := fr, pos := ← curPos.get, next := .none } : TbData)))
+      let tb ← mkObj tracebackT (.opq (← mkU ({ frame := ← keptFrame fr, pos := ← curPos.get, next := .none } : TbData)))
       modExc r ({ · with tb })
     return (g, .none)
   if !(← isGroup rest) then return (.none, rest)
@@ -3867,8 +3889,7 @@ partial def genRest (r : U) (inp : Except Value Value) (first : Option (Step × 
     | .ok v => setStatus r ({ · with ret := v }); endFrame fr; return none
     | .error e =>
       -- a frame that is kept after its end holds the one that called it, that of a generator too (`caughtAt` made it without)
-      if let .exc er := e.prim then if let .obj _ _ (.opq u) := (← rdExc er).tb then
-        if sameFrame (← (u.ref TbData).get).frame fr then (u.ref TbData).modify fun d => { d with frame := { d.frame with back := caller } }
+      keepBack fr caller e
       let conv ← if status == .created && inp matches .error _ then pure none
         else if ← isExc e "StopIteration" then pure (some "StopIteration")
         else if kind == .agen && (← isExc e "StopAsyncIteration") then pure (some "StopAsyncIteration") else pure none
@@ -3916,6 +3937,8 @@ partial def genGo (fr : @& Frame) (ks : List K) (b : Block) (i : Nat) : M Next :
   let fail (under : List K) (e : Value) : M Next := do caughtAt fr e; return .go under (.error e)
   if h : i < ss.size then
     let p := lines[i]!
+    -- what the statement before this one released ends at its line
+    if ← attending then runPending
     setPos p
     if ← attending then genStep fr (.block b i :: ks) (.ok .next) else
     let rest (_ : Unit) : List K := if i + 1 < ss.size then .block b (i + 1) :: ks else ks
@@ -3988,6 +4011,7 @@ partial def genWhole (fr : @& Frame) (b : Block) (i : Nat) (ks : List K) : M Nex
   let .mk ss lines _ := b
   if h : i < ss.size then
     if !ss[i].whole then return .go (.block b i :: ks) (.ok .next)
+    if ← attending then runPending
     setPos lines[i]!
     if ← attending then return .go (.block b i :: ks) (.ok .next)
     match ← execB fr ss[i] with
@@ -4373,10 +4397,28 @@ def warnUnawaited (v : Value) : M Unit := do
     if !warned then issue "RuntimeWarning" s!"coroutine '{st.qual}' was never awaited"
   catch e => (← unraisableHook.get) e "Exception ignored in: " v
 
+/-- What CPython's stack holds in a frame suspended here, the first of the list on top. The exception that a handler with neither name nor `finally` handles is not
+there: only the generator holds it. -/
+def onStack (stack : List K) (sub : Option Value) : Array Value := stack.foldl (init := sub.toArray) fun a => fun
+  | .for_ _ _ it .. => a.push it
+  | .with_ _ _ exit => a.push exit
+  | .handler saved _ => if saved matches .unbound | .none then a else a.push saved
+  | .star orig _ _ rest raised saved _ => (a ++ raised ++ #[rest, orig, saved]).filter fun v => !(v matches .unbound | .none)
+  | .after (.error e) => a.push e
+  | _ => a
+/-- A dropped generator that ignored `GeneratorExit` ends where it is suspended, and its stack ends with its frame: an exception there whose traceback has the
+frame keeps both until the next collection. -/
+def leaveOnStack (r : U) : BaseIO Unit := do
+  let st ← (r.ref GenState).get
+  let vs := onStack st.stack st.sub
+  setStatus r ({ · with stack := [], sub := none })
+  if !vs.isEmpty then modDict (← frameDict st.frame) (·.setStr "$stack" (.tuple vs))
 /-- Finish a dropped generator (see `GenState.owner`). -/
 def closeOwned (v : Value) : M Unit := do
   let .gen k r := v | return
   let st ← (r.ref GenState).get
+  -- `__del__` that a program calls finds the generator itself, which goes on
+  let dropped := st.owner.isNone
   if k == 1 && st.status == .created then
     warnUnawaited v
     return
@@ -4387,6 +4429,7 @@ def closeOwned (v : Value) : M Unit := do
     (closeGen k r).cases pure fun e => do
       -- a generator that has yielded again is finished only once
       if let some o := (← (r.ref GenState).get).owner then disarm o; setStatus r ({ · with owner := none })
+      if dropped then leaveOnStack r
       throw e
 
 -- ============================================================

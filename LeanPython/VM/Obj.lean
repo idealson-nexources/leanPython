@@ -2812,6 +2812,20 @@ def heapKey : Value → Option USize
   | .tuple _ | .slice .. | .meth .. | .mproxy _ => none
   | _ => some 0
 
+/-- What `referents` leaves out, for `reach`: exceptions, tracebacks and the variables of their frames. -/
+def raisedRefs (v : Value) : BaseIO (Array Value) := do
+  match v.prim with
+  | .exc r => do
+    let d ← rdExc r
+    return d.args ++ #[d.cause, d.context, d.tb].filter fun x => !(x matches .none | .unbound)
+  | .opq u =>
+    let .obj c .. := v | return #[]
+    if isCls c tracebackT then
+      let d ← (u.ref TbData).get
+      return (← d.frame.locals.get).push d.next
+    if isCls c frameT then (← (u.ref Frame).get).locals.get else return #[]
+  | _ => return #[]
+
 /-- Call `f` for everything that can be reached from `roots`, them included, breadth first. The dictionaries whose storage is in `shut` are not entered. Also returns the
 keys of what was met (`heapKey`), to be freed by the caller, and whether all was: there may be no memory for this. -/
 @[specialize] def reach (roots : Array Value) (f : Value → BaseIO Unit) (shut : Std.HashSet USize := {}) (weak := true) : BaseIO (Gc.Keys × Bool) := do
@@ -2840,7 +2854,7 @@ keys of what was met (`heapKey`), to be freed by the caller, and whether all was
         | some false => continue
         | none => all := false; continue
       f v
-      for x in ← referents v do
+      for x in (← referents v) ++ (← raisedRefs v) do
         if let some k := heapKey x then if ← if k == 0 then pure (!weak || !(x.prim matches .weak _)) else seen.has k then continue
         last := last.push x
         if last.size == 4096 then

@@ -357,7 +357,7 @@ def initWarnings : BaseIO Unit := do
         let mut tb := (← tryAttr e "__traceback__").getD .none
         if tb matches .none then
           if let some fr ← curFrame.get then
-            tb ← mkObj tracebackT (.opq (← mkU ({ frame := fr, pos := ← curPos.get, next := .none } : TbData)))
+            tb ← mkObj tracebackT (.opq (← mkU ({ frame := ← keptFrame fr, pos := ← curPos.get, next := .none } : TbData)))
             try setattr e "__traceback__" tb catch _ => pure ()
         structSeq unraisT 5 #[typeOf e, e, tb, (if msg == "Exception ignored in: " then .none else .str msg), what]
       let usual (args : Value) : M Unit := do
@@ -680,7 +680,7 @@ def visitsOfIt (kind : String) (s : Array Value) : Option (Array Value) :=
     return if ["cycle", "islice", "accumulate"].contains kind && a[0]? matches some Value.none then a.extract 1 else a
 
 /-- What `tp_traverse` visits in CPython, in its order, for `gc.get_referents`. For the types that are not named here it is `allReferents`. Two things are not known here: whether the
-`__dict__` of an instance was asked for and dropped (CPython visits the dict from then on, and its values before), and the function of a generator. -/
+`__dict__` of an instance was asked for and dropped (CPython visits the dict from then on, and its values before), and the function of a generator or a frame. -/
 def visits (v : Value) : M (Array Value) := do
   match v with
   | .list _ | .tuple _ | .dict _ => inside v .none
@@ -811,6 +811,19 @@ where
         let back := its.foldl (fun a (k, i) => match i with | .int i => a.set! i.toNat k | _ => a) (Array.replicate (n.toNat + 1) Value.none)
         return ← attrs v ["pattern"] #[c, .dict d, .tuple back]
       if ← named "re" "Match" then return ← attrs v ["string", "re"] #[c]
+      if isCls c tracebackT then return ← attrs v ["tb_next", "tb_frame"] #[]
+      if isCls c frameT then
+        let .obj _ _ (.opq u) := v | return #[]
+        let f ← (u.ref Frame).get
+        let o ← attrs v ["f_back", "f_trace"] #[]
+        -- one that runs, or belongs to a generator that has not ended, does not show what it holds
+        if let .gen _ r ← frameGen f then if !((← (r.ref GenState).get).status matches .done) then return o
+        let mut cur ← curFrame.get
+        repeat
+          let some x := cur | break
+          if sameFrame x f then return o
+          cur := x.back
+        return (← attrs v ["f_code"] o) ++ (← f.locals.get).extract 0 f.code.info.slotNames.size
       if bare v then return #[]
       let r ← allReferents v
       return if (← flagsOf c) &&& 0x200 == 0 then r.extract 1 else r
