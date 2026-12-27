@@ -14,9 +14,14 @@ of 100 KB, 370 to 438 MB (86); of 1 MB, 367 to 435 MB (782); 2,000 of 10 MB, 431
 `gc.collect()` from time to time brings it down. Programs: `results/cycles-by-thread.py`, `results/big-cycles.py`. Under gevent and greenlet the
 collector could wait without end up to `7234f46` (1,185 MB after 100,000 such requests); with `d8b80c6` it runs there too: at most 542 MB (CPython 36).
 
-**A test of greenlet that passed by chance**: `test_untracked_memory_doesnt_increase_unfinished_thread_dealloc_in_main`. A greenlet that waits, dropped after its thread has ended, keeps about 0.6 KB here, at `85c881c` as at `7234f46`; CPython
-nothing. The test makes 20,000 of them at most 100 times and stops as soon as one reading of the memory is not above the highest seen before: a reading that goes down a little is enough, whatever was lost until then. At `85c881c` there is one
-at about the 46th time, with 720 MB (3 runs of 3, one of them with a correction of gevent); at `7234f46` there is none, and it fails with 1.4 GB. CPython stays between 19 and 141 MB. Program: `results/greenlet-dead-thread.py`.
+**A test of greenlet that passes by chance**: `test_untracked_memory_doesnt_increase_unfinished_thread_dealloc_in_main`. On `e281e6d`, each pass in its own process: at rest 62 of 100 fail, with a loaded
+processor 65 of 83; CPython 3.12.13 none of 100 and none of 100. The test makes 20,000 greenlets that wait, at most 100 times, in threads that end, and drops them after; it stops as soon as one reading of the memory is not above the
+highest seen before. CPython is there after 3 to 9 times. Here each greenlet keeps about 0.6 KB for ever: those passes that succeed do so at the 80th or the 100th time, by a reading that goes down a little, with more than 1 GB.
+**Why**: the thread is over, so greenlet cannot throw `GreenletExit` into them, and throws their C stacks away. In CPython the variables of a function live apart, in the thread's `datastack`, which greenlet gives back. Here the
+function that runs holds its `Frame` from the C stack: that one reference is lost with it, and with the frame its variables, their dictionary and the sleeping block that C had (176 bytes of the 0.6 KB).
+**What a program sees**: memory only. In CPython too, what such greenlets hold is never ended and their `finally` never run (`greenlet.py` checks it), and memory is lost but for the smallest functions: one that calls another, 161 bytes in CPython
+and 1,085 here; nine calls deep, 1,603 and 2,753 (`results/greenlet-abandoned.py`). Greenlets dropped while their thread lives, or by it, keep nothing. **Why it stays**: to free the frame in spite of its count may leave
+another thread or a traceback with a freed object; to empty it would run finalizers that CPython does not run, and would still leave some memory, where the test accepts none. Program: `results/greenlet-dead-thread.py`.
 
 | Package | Installs | Works | Its own tests |
 |---|---|---|---|
