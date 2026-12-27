@@ -1,0 +1,7 @@
+5bba82523e84bf1a5a12c439532283cecb9258c4 2026-12-26 23:57:48 +0000 The profile that clang reads, made again on 3ea67b1
+5c7e5f4a0b5fdb9db5b77791cd045b6da448fe6d17948f80fa3ac4780d349902
+Python 3.12.16 (tags/v3.12.16:2c2462a, Dec 24 2026, 20:00:14) [GCC 13.3.0]
+Ubuntu 24.04.5 LTS, 6.18.44-fc-v5705, 4 processors, 15Gi, Intel(R) Xeon(R) Processor @ 2.10GHz
+
+Compared with measure-a169d97 (tests/final/two.py):
+669 parts in both, 669 the same; seconds: 1715 and 1961
