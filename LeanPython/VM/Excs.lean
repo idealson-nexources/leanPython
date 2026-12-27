@@ -104,7 +104,7 @@ def initExcs : BaseIO Unit := do
     return mkText (n ++ (← reprV (.tuple args)))
   let str (v : Value) : M Value := do
     match ← excArgs v with
-    | #[] => return .str ""
+    | #[] => return .lit ""
     | #[x] => return mkText (← strV x)
     | xs => return mkText (← reprV (.tuple xs))
   reg baseExcT "__str__" fun a _ => str a[0]!
@@ -248,7 +248,7 @@ def initExcs : BaseIO Unit := do
     reg (ex n) "__str__" fun a _ => do
       let g (n : String) := excField a[0]! n
       let o ← g "object"
-      if o matches .none then return .str ""
+      if o matches .none then return .lit ""
       let enc ← strV (← g "encoding")
       let why ← strV (← g "reason")
       let s ← index (← g "start")

@@ -203,9 +203,9 @@ def initCodecs : BaseIO Unit := do
       ← f "lookup" "encoding, /" fun a => do
         match a[0]!.prim with | .str s | .wide s => discard <| encUtf8 s "strict"; lookupCodec s | _ => typeError s!"lookup() argument must be str, not {← typeName a[0]!}",
       ← f "encode" "obj, encoding=, errors=" fun a => do
-        runCodec true a[0]! (← strArg (dUnb a[1]! (.str "utf-8")) "encode() argument 'encoding'") (← strArg (dUnb a[2]! (.str "strict")) "encode() argument 'errors'") false,
+        runCodec true a[0]! (← strArg (dUnb a[1]! (.lit "utf-8")) "encode() argument 'encoding'") (← strArg (dUnb a[2]! (.lit "strict")) "encode() argument 'errors'") false,
       ← f "decode" "obj, encoding=, errors=" fun a => do
-        runCodec false a[0]! (← strArg (dUnb a[1]! (.str "utf-8")) "decode() argument 'encoding'") (← strArg (dUnb a[2]! (.str "strict")) "decode() argument 'errors'") false,
+        runCodec false a[0]! (← strArg (dUnb a[1]! (.lit "utf-8")) "decode() argument 'encoding'") (← strArg (dUnb a[2]! (.lit "strict")) "decode() argument 'errors'") false,
       ← f "register_error" "errors, handler, /" fun a => do
         let n ← match a[0]!.prim with | .str s | .wide s => pure s | _ => typeError s!"register_error() argument 1 must be str, not {← typeName a[0]!}"
         if !(← isCallable a[1]!) then typeError "handler must be callable"
@@ -321,7 +321,7 @@ def initUnicodedata : BaseIO Unit := do
     ("lookup", "name, /", fun a => do
       let s ← match a[0]!.prim with | .str s | .wide s => pure s | _ => typeError s!"lookup() argument must be str, not {← typeName a[0]!}"
       discard <| encUtf8 s "strict"
-      if s.length > 256 then keyError (.str "name too long")
+      if s.length > 256 then keyError (.lit "name too long")
       match (Uni.lookup s (!is32) (!is32)).filter fun r => !is32 || isOld (r.toList.headD ' ').toNat with
       | some r => return mkText r
       | none => keyError (mkText s!"undefined character name '{(s.takeWhile (· != '\x00')).toString}'")),
@@ -337,10 +337,10 @@ def initUnicodedata : BaseIO Unit := do
       let cs := points s
       return .bool (Uni.normalize k c cs == cs))]
   for (n, sig, f) in fns true do regS ucdT n sig fun _ a => f a
-  regGet ucdT "unidata_version" (fun _ => return .str "3.2.0") none true
+  regGet ucdT "unidata_version" (fun _ => return .lit "3.2.0") none true
   defMod "unicodedata" do
     let l ← (fns false).mapM fun (n, sig, f) => fnS "unicodedata" n sig f
-    return l ++ [("UCD", ucdT), ("unidata_version", .str "15.0.0"), ("ucd_3_2_0", ← mkInst ucdT ()),
+    return l ++ [("UCD", ucdT), ("unidata_version", .lit "15.0.0"), ("ucd_3_2_0", ← mkInst ucdT ()),
       ("_ucnhash_CAPI", ← capsule "unicodedata._ucnhash_CAPI")]
 
 initialize initCodecs

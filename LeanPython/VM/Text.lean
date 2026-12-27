@@ -193,10 +193,10 @@ private theorem cutIn_eq {s : String} (f : Ref.Fits s) {i j : Nat} {a b : USize}
     rw [USize.toNat_sub_of_le _ _ (USize.le_iff_toNat_le.mpr (by omega))]; omega
   · exact charsIn_eq f x y l
 private def splitGo (s p : String) (asc : Bool) (hi m : USize) : Nat → USize → Array Value → Array Value
-  | 0, a, out => out.push (.str (cutIn s asc a hi))
-  | n + 1, a, out => let r := (strmem s p a hi).1; if r = 0 - 1 then out.push (.str (cutIn s asc a hi)) else splitGo s p asc hi m n (r + m) (out.push (.str (cutIn s asc a r)))
+  | 0, a, out => out.push (mkText (cutIn s asc a hi))
+  | n + 1, a, out => let r := (strmem s p a hi).1; if r = 0 - 1 then out.push (mkText (cutIn s asc a hi)) else splitGo s p asc hi m n (r + m) (out.push (mkText (cutIn s asc a r)))
 private theorem splitGo_eq {s p : String} (f : Ref.Fits s) (n i : Nat) (a : USize) (out : Array Value) (o : Ref.IsOffset s i a) (l : i ≤ s.length) :
-    (splitGo s p (isAsciiS s) s.utf8ByteSize.toUSize p.utf8ByteSize.toUSize n a out).toList = out.toList ++ (Ref.between s p.length s.length (Ref.places s p n i s.length) i).map .str := by
+    (splitGo s p (isAsciiS s) s.utf8ByteSize.toUSize p.utf8ByteSize.toUSize n a out).toList = out.toList ++ (Ref.between s p.length s.length (Ref.places s p n i s.length) i).map mkText := by
   have b := Ref.isOffset_end f
   induction n generalizing i a out with
   | zero => simp [splitGo, Ref.places, Ref.between, cutIn_eq f o b l]
@@ -209,7 +209,7 @@ private theorem splitGo_eq {s p : String} (f : Ref.Fits s) (n i : Nat) (a : USiz
       simp [Ref.between, cutIn_eq f o x (Ref.find_le w).1]
 /-- `s.split(p, n)`, for a `p` that is not empty; `s.length + 1` is without bound (`Ref.places_all`). -/
 @[noinline] def strSplit (s p : String) (n : Nat) : Array Value := splitGo s p (isAsciiS s) s.utf8ByteSize.toUSize p.utf8ByteSize.toUSize n 0 #[]
-theorem strSplit_eq {s : String} (p : String) (n : Nat) (f : Ref.Fits s) : (strSplit s p n).toList = (Ref.split s p n).map .str := by
+theorem strSplit_eq {s : String} (p : String) (n : Nat) (f : Ref.Fits s) : (strSplit s p n).toList = (Ref.split s p n).map mkText := by
   rw [strSplit, splitGo_eq f n 0 0 _ (Ref.isOffset_zero s) (Nat.zero_le _)]; rfl
 
 partial def countSub (s p : ByteArray) (i acc : Nat) : Nat :=
@@ -664,7 +664,7 @@ partial def strFormat (fmt : String) (args : Option (Array Value)) (get : String
   go (← mkCell (some 0)) 2 fmt
 where
   field (auto : Cell (Option Nat)) (name : String) : M Value := do
-    let (first, rest, bad) ← if name.isEmpty then pure (.str "", #[], none) else fmtSplit name
+    let (first, rest, bad) ← if name.isEmpty then pure (.lit "", #[], none) else fmtSplit name
     let mut v ← match first with
       | .str "" => do
         match ← auto.get with
@@ -703,7 +703,7 @@ where
         | none => pure v
         | some 'r' => pure (mkText (← reprV v))
         | some 's' => strObj v
-        | some 'a' => pure (.str (← asciiV v))
+        | some 'a' => pure (mkText (← asciiV v))
         | some c => valueError s!"Unknown conversion specifier {if c.toNat > 32 && c.toNat < 127 then c.toString else "\\x" ++ String.ofList (Nat.toDigits 16 c.toNat)}"
       let spec ← if it.nested then go auto (depth - 1) spec else pure spec
       acc := addText acc (← formatV v spec)
@@ -713,7 +713,7 @@ where
 -- str methods
 -- ============================================================
 
-def strs (l : List String) : BaseIO Value := mkList (l.map Value.str).toArray
+def strs (l : List String) : BaseIO Value := mkList (l.map mkText).toArray
 def selfS (a : Array Value) : M String := strArg a[0]! "self"
 def optNat (v : Value) : M (Option Nat) := do
   match v with
@@ -725,7 +725,7 @@ def initStr : BaseIO Unit := do
     let s ← selfS a
     -- text that is not ASCII grows character by character, some of these from an array of characters
     if s.utf8ByteSize > 0x40000 then sizeOk s.utf8ByteSize (if (n == "upper" || n == "lower") && isAsciiS s then 1 else 20)
-    return .str (f s)
+    return mkText (f s)
   conv "upper" upperS
   conv "lower" lowerS
   conv "casefold" fun s => s.foldl (fun a c => if c.toNat < 128 then a.push c.toLower else a ++ Uni.mapCase Uni.tFold.get c) ""
@@ -799,8 +799,8 @@ def initStr : BaseIO Unit := do
       let p ← strArg a[1]! "sep"
       if p.isEmpty then valueError "empty separator"
       match splitSep s p (some 1) right with
-      | [x, y] => return .tuple #[.str x, .str p, .str y]
-      | _ => return .tuple (if right then #[.str "", .str "", .str s] else #[.str s, .str "", .str ""])
+      | [x, y] => return .tuple #[mkText x, mkText p, mkText y]
+      | _ => return .tuple (if right then #[.lit "", .lit "", mkText s] else #[mkText s, .lit "", .lit ""])
   for (n, l, rr) in [("strip", true, true), ("lstrip", true, false), ("rstrip", false, true)] do
     regN strT n 0 1 fun a => do
       let s ← selfS a
@@ -808,9 +808,9 @@ def initStr : BaseIO Unit := do
         | .none => pure isSpace
         | c => do let cs := (← strArg c s!"{n} arg").toList; pure fun c => cs.contains c
       let s := if l then (s.dropWhile p).toString else s
-      return .str (if rr then (s.dropEndWhile p).toString else s)
+      return mkText (if rr then (s.dropEndWhile p).toString else s)
   regN strT "replace" 2 3 (names := ["", "", "count"]) fun a => do
-    return .str (replaceS (← selfS a) (← strArg a[1]! "replace() argument 1") (← strArg a[2]! "replace() argument 2") (← index (opt a 3 (.int (-1)))))
+    return mkText (replaceS (← selfS a) (← strArg a[1]! "replace() argument 1") (← strArg a[2]! "replace() argument 2") (← index (opt a 3 (.int (-1)))))
   regN strT "join" 1 1 fun a => do
     let s ← selfS a
     let xs ← toArr a[1]!
@@ -820,44 +820,44 @@ def initStr : BaseIO Unit := do
       match xs[i].prim with
       | .str t | .wide t => out := out ++ t
       | v => typeError s!"sequence item {i}: expected str instance, {← typeName v} found"
-    return .str out
+    return mkText out
   for (n, m) in [("ljust", '<'), ("rjust", '>'), ("center", '^')] do
     regN strT n 1 2 fun a => do
-      let f ← strArg (opt a 2 (.str " ")) "fill character"
+      let f ← strArg (opt a 2 (.lit " ")) "fill character"
       if f.length != 1 then typeError "The fill character must be exactly one character long"
       let w := (← index a[1]!).toNat
       sizeOk w
-      return .str (padStr (← selfS a) w f.toList.head! m)
+      return mkText (padStr (← selfS a) w f.toList.head! m)
   regN strT "zfill" 1 1 fun a => do
     let s ← selfS a
     let n := (← index a[1]!).toNat - s.length
     sizeOk n
-    return .str (if s.startsWith "-" || s.startsWith "+" then (s.take 1).toString ++ rep '0' n ++ (s.drop 1).toString else rep '0' n ++ s)
+    return mkText (if s.startsWith "-" || s.startsWith "+" then (s.take 1).toString ++ rep '0' n ++ (s.drop 1).toString else rep '0' n ++ s)
   regN strT "removeprefix" 1 1 fun a => do
     let s ← selfS a
     let p ← strArg a[1]! "removeprefix() argument"
-    return .str (if p.isPrefixOf s then (s.drop p.length).toString else s)
+    return mkText (if p.isPrefixOf s then (s.drop p.length).toString else s)
   regN strT "removesuffix" 1 1 fun a => do
     let s ← selfS a
     let p ← strArg a[1]! "removesuffix() argument"
-    return .str (if s.endsWith p then (s.dropEnd p.length).toString else s)
+    return mkText (if s.endsWith p then (s.dropEnd p.length).toString else s)
   regN strT "expandtabs" 0 1 (names := ["tabsize"]) fun a => do
     let n := (← index (opt a 1 (.int 8))).toNat
     if n > 0x1000000000 && (← selfS a).contains '\t' then raise "OverflowError" "new string is too long"
-    return .str ((← selfS a).foldl (fun (s, c) ch =>
+    return mkText ((← selfS a).foldl (fun (s, c) ch =>
       if ch == '\t' then let k := if n == 0 then 0 else n - c % n; (s ++ rep ' ' k, c + k)
       else (s.push ch, if ch == '\n' || ch == '\r' then 0 else c + 1)) ("", 0)).1
   regN strT "encode" 0 2 (names := ["encoding", "errors"]) fun a => do
-    return .bytes (← encodeS (← selfS a) (← strArg (opt a 1 (.str "utf-8")) "encoding") (← strArg (opt a 2 (.str "strict")) "errors"))
+    return .bytes (← encodeS (← selfS a) (← strArg (opt a 1 (.lit "utf-8")) "encoding") (← strArg (opt a 2 (.lit "strict")) "errors"))
   regN strT "translate" 1 1 fun a => do
     let mut out := ""
     for c in (← selfS a).toList do
-      let v ← try getitem a[1]! (.int c.toNat) catch e => if ← isExc e "LookupError" then pure (.str c.toString) else throw e
+      let v ← try getitem a[1]! (.int c.toNat) catch e => if ← isExc e "LookupError" then pure (mkText c.toString) else throw e
       match v with
       | .none => pure ()
       | .int n => out := out.push (Char.ofNat n.toNat)
       | v => out := out ++ (← strArg v "character mapping")
-    return .str out
+    return mkText out
   regStatic strT "maketrans" fun a _ => do
     let mut d := Dict.empty
     match a with
@@ -873,7 +873,7 @@ def initStr : BaseIO Unit := do
       let y ← strArg a[1]! "maketrans() argument"
       if x.length != y.length then valueError "the first two maketrans arguments must have equal length"
       for (p, q) in x.toList.zip y.toList do d ← dictSet d (.int p.toNat) (.int q.toNat)
-      for c in (← strArg (opt a 2 (.str "")) "maketrans() argument").toList do d ← dictSet d (.int c.toNat) .none
+      for c in (← strArg (opt a 2 (.lit "")) "maketrans() argument").toList do d ← dictSet d (.int c.toNat) .none
     mkDict d
   reg strT "format" fun a kw => do
     let own ← if ← anyOwn.get then some <$> dictOfKw kw else pure none
@@ -902,7 +902,7 @@ partial def toLatin (v : Value) : M Value := do
   | .tuple a => return .tuple (← a.mapM toLatin)
   | .str _ | .wide _ => typeError "a bytes-like object is required, not 'str'"
   | v => match ← bytesOf? v with
-    | some b => return .str (latin1 b)
+    | some b => return mkText (latin1 b)
     | none => return v
 
 def unhex (s : String) : M ByteArray := do
@@ -942,10 +942,10 @@ def initBytes : BaseIO Unit := do
       if let some f := sns.getStr? n then
         let intArg := ["find", "rfind", "index", "rindex", "count"].contains n
         reg c n fun a kw => do
-          let mut xs := #[Value.str (latin1 (← selfB a))]
+          let mut xs := #[mkText (latin1 (← selfB a))]
           for h : i in [1:a.size] do
             let x ← match a[i], i == 1 && intArg with
-              | .int x, true => pure (.str (Char.ofNat x.toNat).toString)
+              | .int x, true => pure (mkText (Char.ofNat x.toNat).toString)
               | v, _ => toLatin v
             xs := xs.push x
           fromLatin ba (← callKw f xs (← kw.mapM fun (k, v) => return (k, ← toLatin v)))
@@ -961,7 +961,7 @@ def initBytes : BaseIO Unit := do
         | none => typeError s!"sequence item {i}: expected a bytes-like object, {← typeName xs[i]} found"
       wrap out
     regN c "decode" 0 2 (names := ["encoding", "errors"]) fun a => do
-      return mkText (← decodeB (← selfB a) (← strArg (opt a 1 (.str "utf-8")) "encoding") (← strArg (opt a 2 (.str "strict")) "errors"))
+      return mkText (← decodeB (← selfB a) (← strArg (opt a 1 (.lit "utf-8")) "encoding") (← strArg (opt a 2 (.lit "strict")) "errors"))
     regClass c "fromhex" fun a _ => do
       let b ← wrap (← unhex (← strArg a[1]! "fromhex() argument"))
       if isCls a[0]! c then return b else call a[0]! #[b]

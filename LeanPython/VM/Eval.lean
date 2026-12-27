@@ -174,7 +174,7 @@ def localsOf (fr : Frame) : M Value := do
     let at_ := i.slotNames.findIdx? (· == "__classdict__")
     if let some k := at_ then if let .cell c := raw[k]! then
       let v ← (c.ref Value).get
-      if !(v matches .unbound) then setitem ns (.str "__classdict__") v
+      if !(v matches .unbound) then setitem ns (.lit "__classdict__") v
     -- the variables of a comprehension that is running are only seen in a copy
     let mut out := Dict.empty
     for h : k in [0:i.slotNames.size] do
@@ -1808,7 +1808,7 @@ def finishStar (orig rest : Value) (raised : Array Value) : M (Option Value) := 
   let all := if proj matches .none then other else other.push proj
   if all.size == 1 && proj matches .none then
     if let some x := all[0]? then return some x
-  return some (← call (excT "BaseExceptionGroup") #[.str "", ← mkList all])
+  return some (← call (excT "BaseExceptionGroup") #[.lit "", ← mkList all])
 
 /-- Part of `rest` handled by an `except* t` clause, and what remains. -/
 def matchStar (fr : Frame) (rest t : Value) : M (Value × Value) := do
@@ -1822,7 +1822,7 @@ def matchStar (fr : Frame) (rest t : Value) : M (Value × Value) := do
     if ← isSubclassRaw x (excT "BaseExceptionGroup") then typeError "catching ExceptionGroup with except* is not allowed. Use except instead."
   if ← excMatches rest t then
     if ← isGroup rest then return (rest, .none)
-    let g ← call (excT (if ← isExc rest "Exception" then "ExceptionGroup" else "BaseExceptionGroup")) #[.str "", .tuple #[rest]]
+    let g ← call (excT (if ← isExc rest "Exception" then "ExceptionGroup" else "BaseExceptionGroup")) #[.lit "", .tuple #[rest]]
     if let .exc r := g.prim then
       -- the group is made here
       let tb ← mkObj tracebackT (.opq (← mkU ({ frame := ← keptFrame fr, pos := ← curPos.get, next := .none } : TbData)))
@@ -1874,7 +1874,7 @@ def absName (globals : U) (m : String) (level : Nat) : M String := do
         match g.getStr? "__name__" with
         | some (.str n) | some (.wide n) => pure (if (g.getStr? "__path__").isSome then n else ".".intercalate (n.splitOn ".").dropLast)
         | some _ => typeError "__name__ must be a string"
-        | none => throw (← mkExc (excT "KeyError") #[.str "'__name__' not in globals"])
+        | none => throw (← mkExc (excT "KeyError") #[.lit "'__name__' not in globals"])
     | some (.str s) | some (.wide s) => do
       if let some sp := g.getStr? "__spec__" then
         if !(sp matches .none) then
@@ -2412,8 +2412,8 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
   | .slice a b c => return .slice (← eval fr a) (← eval fr b) (← eval fr c)
   | .star _ e => eval fr e
   | .fstr ps => do
-    if h : ps.size = 0 then return .str "" else
-    let some s := (← eval fr ps[0]).text? | return .str ""
+    if h : ps.size = 0 then return .lit "" else
+    let some s := (← eval fr ps[0]).text? | return .lit ""
     if ps.size == 1 then return mkText s
     joinParts fr ps 1 s true
   | .fmt p e conv spec => do
@@ -2427,7 +2427,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     match spec with
     | none => match v with
       | .str _ | .wide _ => return v
-      | .int _ | .float _ => return .str (← strV v)  -- one form: ASCII
+      | .int _ | .float _ => return mkText (← strV v)
       | _ => return mkText (← formatV v "")
     | some s => match ← eval fr s with
       | .str sp | .wide sp => setPos p; return mkText (← formatV v sp)
@@ -3082,16 +3082,16 @@ partial def execB (fr : @& Frame) (s : @& S) : M Flow := do
     | .add, .int a, .int b => setInt fr i (a + b)
     | .sub, .int a, .int b => setInt fr i (a - b)
     | .add, .float a, .float b => setLoc fr i (.float (a + b))
-    | .add, .str a, .str b =>  -- one form: the other goes the general way
+    | .add, .text ⟨a, ha⟩, .text ⟨b, hb⟩ =>
       -- one of the two itself if the other is empty
       if b.isEmpty then setLoc fr i x else if a.isEmpty then setLoc fr i y else
         -- drop the slot's reference first, so appending can happen in place
         setLoc fr i .none
         if a.utf8ByteSize + b.utf8ByteSize > 0x40000 then
           if let .error e := ← (textRoom a b.utf8ByteSize).toBaseIO then
-            setLoc fr i (.str a)  -- one form: made of two without a mark
+            setLoc fr i (.str a (h := ha))
             throw e
-        setLoc fr i (.str (a ++ b))  -- one form: made of two without a mark
+        setLoc fr i (.str (a ++ b) (h := ha.append hb))
       if ← attending then seenLoc fr i
     | _, _, _ =>
       setPos p
@@ -3157,8 +3157,8 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
       let d := fr.ns.getD fr.globals
       if ((← rdDict d).getStr? "__annotations__").isNone then modDict d (·.setStr "__annotations__" (.dict (← mkU Dict.empty)))
     | o =>
-      try discard <| getitem o (.str "__annotations__")
-      catch e => if ← isExc e "KeyError" then setitem o (.str "__annotations__") (.dict (← mkU Dict.empty)) else throw e
+      try discard <| getitem o (.lit "__annotations__")
+      catch e => if ← isExc e "KeyError" then setitem o (.lit "__annotations__") (.dict (← mkU Dict.empty)) else throw e
     return .next
   | .with_ p ctx t body => do
     let m ← eval fr ctx
@@ -3243,7 +3243,7 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
     for (n, t) in names do assign fr t (← importAttr md n)
     return .next
   | .importStar m level => do
-    let md ← doImport fr m (.tuple #[.str "*"]) level
+    let md ← doImport fr m (.tuple #[.lit "*"]) level
     starNames md fun n v => assign fr (.name n) v
     return .next
   | .match_ e cs => do
@@ -4502,7 +4502,7 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
   let fns := if asIs then fns else { fns with nfkc := id }
   let renamed := Syn.renameM (m := M) fun s => do
     if isAsciiS s then return s
-    match (← call own #[.str "NFKC", mkText s]).prim with
+    match (← call own #[.lit "NFKC", mkText s]).prim with
     | .str s | .wide s => return s
     | r => typeError s!"unicodedata.normalize() must return a string, not {← typeName r}"
   let (toks, warns, ignores) := Syn.tokenize src { fns with digits := ← maxDigits.get, names } (nl := mode == .exec) (comments := comments) (typed := typed)
@@ -4990,7 +4990,7 @@ partial def importModule (name : String) : M Value := do
         if let some (place, head) ← cachePlace path then
           modDict d (·.setStr "__cached__" (mkText place))
           if let some (_, ours) := ← devLib.get then if ours.any (fun d => path.startsWith d) then
-            audit "open" #[mkText path, .str "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
+            audit "open" #[mkText path, .lit "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
             let src ← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path true
             return ← finish (← load (do libCode (completed name src) path (← optLevel.get)))
           match ← readPyc path place head with
@@ -4999,7 +4999,7 @@ partial def importModule (name : String) : M Value := do
             (← warmHook.get)
             return ← importModule name
           | .none =>
-            audit "open" #[mkText path, .str "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
+            audit "open" #[mkText path, .lit "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
             let src ← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path true
             return ← finish (← load do
               let c ← compiled src path
@@ -5008,7 +5008,7 @@ partial def importModule (name : String) : M Value := do
       let src ← match ours with
         | some n => pure ((← embedded.get)[n]?.getD "")
         | none => do
-          audit "open" #[mkText path, .str "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
+          audit "open" #[mkText path, .lit "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
           (← decodeHook.get) (← io (IO.FS.readBinFile path)) path true
       load (if ours.isSome then (do libCode (completed name src) path (← optLevel.get)) else compiled src path)
     | none =>

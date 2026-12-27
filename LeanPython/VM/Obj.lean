@@ -659,7 +659,7 @@ def regClassRaw (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
   regV c name (.bi name 3 (← mkU ({ fn := f, owner := c } : NFn)))
 def regClass (c : Value) (name : String) (f : Fn) : BaseIO Unit := do regClassRaw c name (← countedAs c name f)
 def builtin (name : String) (f : Fn) : BaseIO Unit := do
-  modDict builtinsD (·.setStr name (.bi name 0 (← mkU ({ fn := f, owner := .str "builtins" } : NFn))))
+  modDict builtinsD (·.setStr name (.bi name 0 (← mkU ({ fn := f, owner := .lit "builtins" } : NFn))))
 
 /-- Call-site helpers for native functions. -/
 def arity (name : String) (a : Array Value) (lo hi : Nat) : M Unit := do

@@ -202,7 +202,7 @@ def flushData (t : Cell Tb) : M Unit := do
   let text ← if b.data.size == 1 then pure b.data[0]! else
     if b.data.all (· matches .str _ | .wide _) then
       pure (mkText (b.data.foldl (fun s v => match v with | .str x | .wide x => s ++ x | _ => s) ""))
-    else callMeth (.str "") "join" #[← mkList b.data]
+    else callMeth (.lit "") "join" #[← mkList b.data]
   let (e, after) := match b.forTail with | some e => (e, true) | none => (b.last, false)
   if isCls (typeOf e) elemT then
     let r ← el e
@@ -229,7 +229,7 @@ def tbStart (t : Cell Tb) (tag attrib : Value) : M Value := do
   t.modify ({ · with forTail := none })
   if !(b.this matches .none) then addSub b.this node
   else
-    if !(b.root matches .none) then throw (← call parseErrorT #[.str "multiple elements on top level"])
+    if !(b.root matches .none) then throw (← call parseErrorT #[.lit "multiple elements on top level"])
     t.modify ({ · with root := node })
   t.modify fun b => { b with stack := b.stack.push b.this, this := node, last := node }
   event b b.evStart node
@@ -278,7 +278,7 @@ def pars (v : Value) : M Pars := do
   return p
 
 def handler (name : String) (f : Array Value → M Unit) : BaseIO Value := do
-  return .bi name 0 (← mkU ({ fn := fun a _ => do f a; return .none, owner := .str "_elementtree" } : NFn))
+  return .bi name 0 (← mkU ({ fn := fun a _ => do f a; return .none, owner := .lit "_elementtree" } : NFn))
 
 /-- The exact builder that receives the document. -/
 def builderOf (target : Value) : M (Option (Cell Tb)) := do
@@ -287,7 +287,7 @@ def builderOf (target : Value) : M (Option (Cell Tb)) := do
 def setH (c : Expat.C) (i : Nat) (h : Value) : BaseIO Unit := c.modify fun p => { p with hs := p.hs.set! i h }
 
 /-- `none` as the empty string. -/
-def orEmpty (v : Value) : Value := if v matches .none then .str "" else v
+def orEmpty (v : Value) : Value := if v matches .none then .lit "" else v
 
 def setNs (c : Expat.C) (target : Value) : M Unit := do
   let tb ← builderOf target
@@ -456,7 +456,7 @@ initialize do
     if isPath a[0]! || !(ns matches .none) then return ← elementPath "findtext" #[v, a[0]!, dflt, ns]
     match ← nextKid (← el v) a[0]! 0 with
     | none => return dflt
-    | some (_, k) => return match (← (← el k).get).text with | .none => .str "" | x => x
+    | some (_, k) => return match (← (← el k).get).text with | .none => .lit "" | x => x
   regS t "findall" "path, namespaces=None" fun v a => do
     let ns := dUnb a[1]! .none
     if isPath a[0]! || !(ns matches .none) then return ← elementPath "findall" #[v, a[0]!, ns]
@@ -630,13 +630,13 @@ initialize do
     return .none
   for (n, f) in [("entity", Pars.entity), ("target", Pars.target)] do
     regGet t n (member := true) fun v => return ((← (← payload (Option Pars) v).get).map f).getD .none
-  regGet t "version" fun _ => return .str "Expat 2.9.0"
+  regGet t "version" fun _ => return .lit "Expat 2.9.0"
   regS t "feed" "data, /" fun v a => do
     let p ← pars v
     let b ← match a[0]!.prim with
       | .str s | .wide s =>
         if !(← p.c.get).started then p.c.modify ({ · with encName := some "utf-8" })
-        match ← callMeth a[0]! "encode" #[.str "utf-8"] with | .bytes b => pure b | _ => encUtf8 s "strict"
+        match ← callMeth a[0]! "encode" #[.lit "utf-8"] with | .bytes b => pure b | _ => encUtf8 s "strict"
       | _ => do pure (← (← needBuf a[0]!).bytes)
     if b.size > 0x7FFFFFFF then raise "OverflowError" "size does not fit in an int"
     parse v p b false
@@ -658,7 +658,7 @@ initialize do
     repeat
       let b ← match ← call rd #[.int 65536] with
         | .bytes b => pure b
-        | .str s | .wide s => match ← callMeth (mkText s) "encode" #[.str "utf-8", .str "surrogatepass"] with | .bytes b => pure b | _ => encUtf8 s "surrogatepass"
+        | .str s | .wide s => match ← callMeth (mkText s) "encode" #[.lit "utf-8", .lit "surrogatepass"] with | .bytes b => pure b | _ => encUtf8 s "surrogatepass"
         | _ => pure .empty
       if b.isEmpty then break
       parse v p b false
@@ -671,7 +671,7 @@ initialize do
     t.modify ({ · with events := some f, evStart := none, evEnd := none, evStartNs := none, evEndNs := none, evComm := none, evPi := none })
     let report := dUnb a[1]! .none
     if report matches .none then
-      t.modify ({ · with evEnd := some (.str "end") })
+      t.modify ({ · with evEnd := some (.lit "end") })
       return .none
     let it ← try getIter report catch e => if ← isExc e "TypeError" then typeError "events must be a sequence" else throw e
     for x in ← toArr it do
@@ -700,7 +700,7 @@ initialize do
       addKid (← el a[0]!) e
       return e
     return [("ParseError", parseErrorT), ("Element", elemT), ("TreeBuilder", treeT), ("XMLParser", parserT),
-      ("SubElement", .bi "SubElement" 0 (← mkU ({ fn := sub, owner := .str "_elementtree" } : NFn))),
+      ("SubElement", .bi "SubElement" 0 (← mkU ({ fn := sub, owner := .lit "_elementtree" } : NFn))),
       ← fnS "_elementtree" "_set_factories" "comment_factory, pi_factory, /" fun a => do
         for (v, n) in [(a[0]!, "Comment"), (a[1]!, "PI")] do
           if !(v matches .none) && !(← isCallable v) then typeError s!"{n} factory must be callable, not {← typeName v}"

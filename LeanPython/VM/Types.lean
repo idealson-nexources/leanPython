@@ -43,7 +43,7 @@ def intParse (v : Value) (base : Int) : M Int := do
       if lim > 0 && ds.size > lim then
         valueError s!"Exceeds the limit ({lim} digits) for integer string conversion: value has {ds.size} digits; use sys.set_int_max_str_digits() to increase the limit"
     if let some f := own then if ds.size > 6000 then
-      let .int n := (← call f #[.str (String.ofList (ds.toList.map fun d => Char.ofNat (48 + d)))]).prim | typeError "_pylong.int_from_string did not return an int"  -- one form: ASCII
+      let .int n := (← call f #[mkText (String.ofList (ds.toList.map fun d => Char.ofNat (48 + d)))]).prim | typeError "_pylong.int_from_string did not return an int"
       return if neg then -n else n
     let n := natOfDigits b ds
     return if neg then -(n : Int) else n
@@ -289,7 +289,7 @@ def initProtocols : BaseIO Unit := do
     if isCls t bytearrayT then
       let shown (v : Value) : M Value := do
         let s ← reprV v.prim
-        if isCls (typeOf v) t then return .str s  -- one form: ASCII
+        if isCls (typeOf v) t then return mkText s
         return mkText ((← typeName v) ++ (s.drop "bytearray".length).toString)
       regO t "__repr__" 0 fun a => shown a[0]!
       regO t "__str__" 0 fun a => do warnBytes "str() on a bytearray instance"; shown a[0]!

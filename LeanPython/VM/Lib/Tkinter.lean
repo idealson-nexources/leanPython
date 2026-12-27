@@ -355,7 +355,7 @@ def setVar (glob : Bool) (r : Cell App) (args : Array Value) : M Value := onThre
   let v := args.back!
   let o ← asObj v
   let name := match n2 with | some m => element n1 m | none => mkText (utf8Of n1)
-  trace a ((if glob then #[.str "uplevel", .str "#0"] else #[]) ++ #[.str "set", name, v])
+  trace a ((if glob then #[.lit "uplevel", .lit "#0"] else #[]) ++ #[.lit "set", name, v])
   let ok ← tcl "Tcl_SetVar2Ex" #[.p a.interp, z n1, (match n2 with | some m => z m | none => .null), .p o, .i (if glob then 0x201 else 0x200)]
   if ok == 0 then fail a
   return .none
@@ -373,7 +373,7 @@ def unsetVar (glob : Bool) (r : Cell App) (args : Array Value) : M Value := onTh
   let n1 ← textArg "unsetvar() argument 1" args[0]!
   let n2 ← args[1]?.mapM (textArg "unsetvar() argument 2")
   let name := match n2 with | some m => element n1 m | none => mkText (utf8Of n1)
-  trace a ((if glob then #[.str "uplevel", .str "#0"] else #[]) ++ #[.str "unset", name])
+  trace a ((if glob then #[.lit "uplevel", .lit "#0"] else #[]) ++ #[.lit "unset", name])
   check a (← tcl "Tcl_UnsetVar2" #[.p a.interp, z n1, (match n2 with | some m => z m | none => .null), .i (if glob then 0x201 else 0x200)])
   return .none
 
@@ -579,19 +579,19 @@ initialize
     let r ← payload App v
     let b ← textArg "createcommand() argument 1" args[0]!
     if !(← isCallable args[1]!) then typeError "command not callable"
-    trace (← r.get) #[.str "proc", mkText (utf8Of b), .tuple #[], args[1]!]
+    trace (← r.get) #[.lit "proc", mkText (utf8Of b), .tuple #[], args[1]!]
     onThread r do
       let id ← fresh
       commands.modify (·.insert id (v, args[1]!))
       if (← tcl "Tcl_CreateObjCommand" #[.p (← r.get).interp, z b, .p (← commandAddr ()), .p id, .p (← deletedAddr ())]) == 0 then
         commands.modify (·.erase id)
-        throw (← call errT #[.str "can't create Tcl command"])
+        throw (← call errT #[.lit "can't create Tcl command"])
       return .none
   m "deletecommand" "name, /" fun r args => do
     let b ← textArg "deletecommand() argument" args[0]!
-    trace (← r.get) #[.str "rename", mkText (utf8Of b), .str ""]
+    trace (← r.get) #[.lit "rename", mkText (utf8Of b), .lit ""]
     onThread r do
-      if int32 (← tcl "Tcl_DeleteCommand" #[.p (← r.get).interp, z b]) == -1 then throw (← call errT #[.str "can't delete Tcl command"])
+      if int32 (← tcl "Tcl_DeleteCommand" #[.p (← r.get).interp, z b]) == -1 then throw (← call errT #[.lit "can't delete Tcl command"])
       return .none
   m "createfilehandler" "file, mask, func, /" fun r args => do
     let mask ← cInt args[1]!
@@ -599,7 +599,7 @@ initialize
     sameThread a
     let fd ← fdPos args[0]!
     if !(← isCallable args[2]!) then typeError "bad argument list"
-    trace a #[.str "#", .str "createfilehandler", .int fd, .int mask, args[2]!]
+    trace a #[.lit "#", .lit "createfilehandler", .int fd, .int mask, args[2]!]
     let id ← fresh
     files.modify (·.insert id (fd, args[2]!, args[0]!))
     discard <| tcl "Tcl_CreateFileHandler" #[.i fd, .i mask, .p (← fileAddr ()), .p id]
@@ -608,7 +608,7 @@ initialize
     let a ← r.get
     sameThread a
     let fd ← fdPos args[0]!
-    trace a #[.str "#", .str "deletefilehandler", .int fd]
+    trace a #[.lit "#", .lit "deletefilehandler", .int fd]
     discard <| tcl "Tcl_DeleteFileHandler" #[.i fd]
     let old := (← files.get).toList.filter fun (_, n, _) => n == fd
     for (id, _) in old do files.modify (·.erase id)
@@ -618,7 +618,7 @@ initialize
     if !(← isCallable args[1]!) then typeError "bad argument list"
     let a ← r.get
     sameThread a
-    trace a #[.str "after", .int ms, args[1]!]
+    trace a #[.lit "after", .int ms, args[1]!]
     let id ← fresh
     let t ← mkInst timerT ({ id, func := some args[1]! } : Timer)
     timers.modify (·.insert id t)
@@ -690,7 +690,7 @@ initialize
     return [("TclError", errT), ("TkappType", appT), ("TkttType", timerT), ("Tcl_Obj", objT),
       ("READABLE", .int 2), ("WRITABLE", .int 4), ("EXCEPTION", .int 8), ("WINDOW_EVENTS", .int 4), ("FILE_EVENTS", .int 8),
       ("TIMER_EVENTS", .int 16), ("IDLE_EVENTS", .int 32), ("ALL_EVENTS", .int (-3)), ("DONT_WAIT", .int 2),
-      ("TK_VERSION", .str "8.6"), ("TCL_VERSION", .str "8.6"),
+      ("TK_VERSION", .lit "8.6"), ("TCL_VERSION", .lit "8.6"),
       ← fnS "_tkinter" "_flatten" "item, /" fun a => do
         match a[0]!.prim with
         | .dict _ | .set _ | .fset _ | .int _ | .none => typeError s!"{← typeName a[0]!} is not a sequence"

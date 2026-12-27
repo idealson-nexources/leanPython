@@ -222,13 +222,13 @@ initialize do
     return .int ((← sizesOf (typeOf v)).1 + 4 * (if n == 0 then 1 else n.log2 / 30 + 1) : Nat)
   regS intT "to_bytes" "length=1, byteorder='big', *, signed=False" fun v a => do
     let len ← if a[0]! matches .unbound then pure 1 else ssize a[0]!
-    let o ← order "to_bytes" (dUnb a[1]! (.str "big"))
+    let o ← order "to_bytes" (dUnb a[1]! (.lit "big"))
     let sg ← optBool a[2]! false
     if len < 0 then valueError "length argument must be non-negative"
     return .bytes (← intToBytes (← index v.prim) len.toNat o sg)
   regSClass intT "from_bytes" "bytes, byteorder='big', *, signed=False" fun cls a => do
     let v := a[0]!
-    let o ← order "from_bytes" (dUnb a[1]! (.str "big"))
+    let o ← order "from_bytes" (dUnb a[1]! (.lit "big"))
     let sg ← optBool a[2]! false
     let b ← match (← if v matches .obj .. then special v "__bytes__" else pure none) with
       | some f => match (← call f #[v]).prim with
@@ -261,7 +261,7 @@ initialize do
   regSClass floatT "__getformat__" "typestr, /" fun _ a => do
     let k ← strArg a[0]! "__getformat__() argument"
     if k != "double" && k != "float" then valueError "__getformat__() argument 1 must be 'double' or 'float'"
-    return .str "IEEE, little-endian"
+    return .lit "IEEE, little-endian"
   regSClass floatT "fromhex" "string, /" fun cls a => do
     let some s := a[0]!.prim.text? | typeError "bad argument type for built-in operation"
     let r := Value.float (← fromHex s)

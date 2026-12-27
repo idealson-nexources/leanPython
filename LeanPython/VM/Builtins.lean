@@ -140,7 +140,7 @@ initialize unpackTree : Cell (Value → SrcMode → M (Option ((List Syn.Stmt �
 initialize unAstHook : Cell (Value → SrcMode → M (Option ((List Syn.Stmt ⊕ Syn.Expr) × Array (Syn.Constant × Value)))) ← mkCell fun _ _ => pure none
 
 def noNulls {α : Type} : M α := do
-  let m := Value.str "source code string cannot contain null bytes"
+  let m := Value.lit "source code string cannot contain null bytes"
   throw (← mkExcF (excT "SyntaxError") #[m] (Dict.ofStrs [("msg", m)]))
 
 /-- Text of source code given as `str` or bytes. -/
@@ -359,7 +359,7 @@ def dynCode (fn : String) (v : Value) (caps : Value) : M (Code × Array Value) :
     | _ => typeError s!"code object requires a closure of exactly length {n}"
   if !(caps matches .none) then typeError "closure can only be used when source is a code object"
   let s ← srcText v fn
-  audit "compile" #[match v.prim with | .str s | .wide s => .bytes (rawOf s).toUTF8 | _ => v, .str "<string>"]
+  audit "compile" #[match v.prim with | .str s | .wide s => .bytes (rawOf s).toUTF8 | _ => v, .lit "<string>"]
   let s := if fn == "eval" then (s.dropWhile fun c => c == ' ' || c == '\t').toString else s
   return (← parseCode s "<string>" (if fn == "eval" then .eval else .exec) (← inherited), #[])
 
@@ -540,7 +540,7 @@ def initBuiltins : BaseIO Unit := do
       sliceT, rangeT, propT, staticT, classmT, superT, mapT, filterT, zipT, enumT, reversedT, baseExcT] do ty t
   for (n, _) in excTree do ty (excT n)
   for (n, v) in [("EnvironmentError", excT "OSError"), ("IOError", excT "OSError"), ("NotImplemented", .notImpl), ("Ellipsis", .ellipsis),
-      ("None", .none), ("True", .bool true), ("False", .bool false), ("__debug__", .bool true), ("__name__", .str "builtins"), ("__doc__", docOf "builtins")] do
+      ("None", .none), ("True", .bool true), ("False", .bool false), ("__debug__", .bool true), ("__name__", .lit "builtins"), ("__doc__", docOf "builtins")] do
     modDict builtinsD (·.setStr n v)
   let b (n : String) (lo hi : Nat) (f : Array Value → M Value) := builtin n fun a kw => do
     if !kw.isEmpty then typeError s!"{n}() takes no keyword arguments"
@@ -737,7 +737,7 @@ def initBuiltins : BaseIO Unit := do
   b "hex" 1 1 fun a => return mkText (intPrefix (← index a[0]!) 16 "0x")
   b "format" 1 2 fun a => do
     if let some s := a[1]? then if !(s.prim matches .str _ | .wide _) then typeError s!"format() argument 2 must be str, not {← if s matches .none then pure "None" else typeName s}"
-    formatObj a[0]! (a[1]?.getD (.str ""))
+    formatObj a[0]! (a[1]?.getD (.lit ""))
   b "input" 0 1 fun a => do
     let mut fs := #[]
     for n in ["stdin", "stdout", "stderr"] do

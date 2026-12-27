@@ -105,7 +105,7 @@ def bindSigS (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array
 def fnS (module name sig : String) (f : Array Value → M Value) : BaseIO (String × Value) := do
   let g := Thunk.mk fun _ => parseSig sig
   let q := if module == "builtins" then name else module ++ "." ++ name
-  return (name, .bi name 0 (← mkU ({ fn := fun a kw => do f (← bindSig name q g.get a kw), owner := .str module } : NFn)))  -- one form: names of our modules
+  return (name, .bi name 0 (← mkU ({ fn := fun a kw => do f (← bindSig name q g.get a kw), owner := mkText module } : NFn)))
 
 /-- Method; the arguments follow `self`. -/
 def regS (c : Value) (name sig : String) (f : Value → Array Value → M Value) (called : String := "") : BaseIO Unit := do
@@ -238,7 +238,7 @@ def defMod (name : String) (init : M (List (String × Value))) : BaseIO Unit := 
     for (_, v) in items do
       if let .bi _ 0 u := v then
         let r := u.ref NFn
-        if (← r.get).owner matches .none | .unbound then r.modify ({ · with owner := .str name })  -- one form: names of our modules
+        if (← r.get).owner matches .none | .unbound then r.modify ({ · with owner := mkText name })
     let items := if items.any (·.1 == "__doc__") then items else ("__doc__", docOf name) :: items
     return Dict.ofStrs (items ++ (← capsules.get).filterMap fun (m, n, v) => if m == name then some (n, v) else none))
 
@@ -256,7 +256,7 @@ def mkStructSeq (module name : String) (fields : List String) (visible : Nat) (u
   regV t "n_sequence_fields" (.int visible)
   regV t "n_unnamed_fields" (.int unnamed)
   let named := fields.filter (!·.startsWith "$")
-  regV t "__match_args__" (.tuple (((fields.take visible).filter (!·.startsWith "$")).toArray.map .str))  -- one form: names of our fields
+  regV t "__match_args__" (.tuple (((fields.take visible).filter (!·.startsWith "$")).toArray.map mkText))
   let get (v : Value) (i : Nat) : M Value := do
     match v with
     | .obj _ d (.tuple a) => if i < visible then return a[i]?.getD .none else return (← rdDict d).slots[i - visible]?.getD .none

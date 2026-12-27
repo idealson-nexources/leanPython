@@ -114,7 +114,7 @@ initialize
   -- those below have been made, and have weak references
   if let .cls r := AstMod.astT then modCls r ({ · with hasWeak := false })
   if let some r := all["builtins.ExceptionGroup"]? then
-    regV (.cls r) "__module__" (.str "builtins")
+    regV (.cls r) "__module__" (.lit "builtins")
     regV (.cls r) "__weakref__" (← ((← dictDescr.get) (.cls r)).2)
   for (n, names) in other do
     if let some r := all[n]? then

@@ -42,7 +42,7 @@ initialize do
   -- warnings
   madePerInterp warnFilters firstFilters
   madePerInterp warnOnce (mkDict Dict.empty)
-  perInterp warnDefault (.str "default")
+  perInterp warnDefault (.lit "default")
   perInterp warnVersion 0
   -- codecs
   perInterp errHandlers {}

@@ -139,7 +139,7 @@ where
   utf8 (b : ByteArray) : M String := do
     match String.fromUTF8? b with
     | some s => return ofRaw s
-    | none => match ← callMeth (.bytes b) "decode" #[.str "utf-8"] with | .str s | .wide s => return s | _ => return ""
+    | none => match ← callMeth (.bytes b) "decode" #[.lit "utf-8"] with | .str s | .wide s => return s | _ => return ""
 
 /-- `PyMember_SetOne`; `unbound` deletes. -/
 def memberSet (p : USize) (type flags : Nat) (name : String) (v : Value) : M Unit := do

@@ -287,7 +287,7 @@ initialize addTrace.set fun e name file line => do
   let t ← fromC tb
   if !isCls (typeOf t) tracebackT then badCall
   let out ← fromC file
-  discard <| callMeth out "write" #[.str "Traceback (most recent call last):\n"]
+  discard <| callMeth out "write" #[.lit "Traceback (most recent call last):\n"]
   discard <| callKw (← getattr (← importModule "traceback") "print_tb") #[t] #[("file", out)]
 
 -- ============================================================

@@ -409,7 +409,7 @@ def initDicts : BaseIO Unit := do
     let r ← dOf v
     let last ← optBool a[0]! true
     let d ← rdDict r
-    if d.live == 0 then keyError (.str "dictionary is empty")
+    if d.live == 0 then keyError (.lit "dictionary is empty")
     let some (i, e) := if last then prevEntry d 0 else nextEntry d 0 | return .none
     modDict r fun d => if last then d.dropLast (d.size - 1 - i) else d.dropFirst i
     return .tuple #[e.k, e.v]

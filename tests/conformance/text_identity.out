@@ -1,0 +1,149 @@
+-- ascii 22 'abc '
+str True True
+slice True True
++ '' True True
+'' + True True
+* 1 True True
+1 * True True
+strip True True
+replace True True
+replace same True True
+ljust True True
+zfill True True
+removeprefix True True
+removesuffix True True
+join True True
+format True True
+format '' True True
+f True True
+% True True
+split True True
+rsplit True True
+partition True True
+splitlines True True
+copy True True
+deepcopy True True
+dict key True True
+other False False
+True True {'abc defabc defabc def!': 2}
+dict copy True True
+set True True
+pickle True True
+True
+tuple True True
+0 2
+intern True True
+match True True
+-- accents 13 '\xe9t\xe9 '
+str True True
+slice True True
++ '' True True
+'' + True True
+* 1 True True
+1 * True True
+strip True True
+replace True True
+replace same True True
+ljust True True
+zfill True True
+removeprefix True True
+removesuffix True True
+join True True
+format True True
+format '' True True
+f True True
+% True True
+split True True
+rsplit True True
+partition True True
+splitlines True True
+copy True True
+deepcopy True True
+dict key True True
+other False False
+True True {'été été été !': 2}
+dict copy True True
+set True True
+pickle True True
+True
+tuple True True
+0 2
+intern True True
+match True True
+-- reserved 6 'a\U0010f800bb'
+str True True
+slice True True
++ '' True True
+'' + True True
+* 1 True True
+1 * True True
+strip True True
+replace True True
+replace same True True
+ljust True True
+zfill True True
+removeprefix True True
+removesuffix True True
+join True True
+format True True
+format '' True True
+f True True
+% True True
+split True True
+rsplit True True
+partition True True
+splitlines True True
+copy True True
+deepcopy True True
+dict key True True
+other False False
+True True {'a\U0010f800bbb!': 2}
+dict copy True True
+set True True
+pickle True True
+True
+tuple True True
+0 2
+intern True True
+match True True
+-- surrogate 6 'a\ud800bb'
+str True True
+slice True True
++ '' True True
+'' + True True
+* 1 True True
+1 * True True
+strip True True
+replace True True
+replace same True True
+ljust True True
+zfill True True
+removeprefix True True
+removesuffix True True
+join True True
+format True True
+format '' True True
+f True True
+% True True
+split True True
+rsplit True True
+partition True True
+splitlines True True
+copy True True
+deepcopy True True
+dict key True True
+other False False
+True True {'a\ud800bbb!': 2}
+dict copy True True
+set True True
+pickle True True
+True
+tuple True True
+0 2
+intern True True
+match True True
+'a' True ["'a'", "'z'"] 'a' True
+'\xe9' True ["'\\xe9'", "'z'"] '\xe9' True
+'\u20ac' False ["'\\u20ac'", "'z'"] '\u20ac' True
+'\U0010f800' False ["'\\U0010f800'", "'z'"] '\U0010f800' True
+'\ud800' False ["'\\ud800'", "'z'"] '\ud800' True

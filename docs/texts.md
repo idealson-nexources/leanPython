@@ -14,9 +14,9 @@ Also proved, in `VM/Fast.lean`, of what asks C for a byte before it looks furthe
 
 What *counts* characters does: a character with a mark takes two places in the `String`. Such a text is a value of its own.
 
-- `Value.str s`: no mark in `s`. One character of the `String` is one code point; everything that was written and proved for texts holds.
+- `Value.str s`: no mark in `s`, and the value holds the proof of it (`Plain s`: no character of `s` is `escC`). One character of the `String` is one code point; everything that was written and proved for texts holds.
 - `Value.wide s`: `s` has a mark.
-- `mkText s` chooses, and is the only way to make a value from a `String` that may have a mark (`mkText_inj`: one value for each text). A text that loses its last such character is a `.str` again, whatever the operation.
+- `mkText s` looks for a mark and chooses (`mkText_inj`: one value for each text; `mkText_plain`: where `Plain s` is known there is nothing to look for). A text that loses its last such character is a `.str` again, whatever the operation.
 
 U+10F000 to U+10F800 is the end but one of the last private plane. Until 27 December 2026 surrogates stood at U+F1800 to U+F1FFF, and a program that used these characters got surrogates: `chr(0xF1800) == "\ud800"`.
 
@@ -41,17 +41,14 @@ U+10F000 to U+10F800 is the end but one of the last private plane. Until 27 Dece
 
 Cost, both without profile, against `0284a2d`: 1.0017 times the instructions, mean of the 64 programs. f-strings 1.017, `groupby` 1.014, `ast.unparse` 1.013, `inspect` and `namedtuple` 1.009: the values that they make ask which form they have.
 Counted again on `600c0a8`, the same way: mean 1.0019; `groupby` 1.0153, f-strings 1.0152, `namedtuple` 1.0099, `ast.unparse` 1.0094, `inspect` 1.0089, all others under 1.008. No function stands out in what the profile shows (start of the interpreter: 0.1 to 0.2 % more).
-Not taken: to join the parts of an f-string into a `.str` without asking when all parts are `.str`. It is true (the spelling of `a + b` is that of `a`, then that of `b`), but `Value.str s` does not carry the proof that `s` has no mark: the function could only promise it. With the proof in the value it would be free; that is a change of `Value`.
+Large texts that are not ASCII pay more, for each text that is made is read once in search of a mark: `tests/speed/accents.py`, 14 programs, 1.15 times `0284a2d` on `600c0a8` (json 1.78, `a < b` 1.73).
 
-### The proof in the value: a trial
+### The proof in the value
 
-`Value.str s` could carry `Plain s`, "no character of `s` is `escC`" (`s.toList.all (· != escC) = true`), a statement about the text that names no opaque function. Tried on `Value.lean` alone; nothing is converted.
+`inductive Value … | text (t : Text)`, with `Text := { s : String // Plain s }`. `.str s` is a pattern, and makes a value where the proof is given: `.str (a ++ b) (h := ha.append hb)`. A pattern that needs the proof is `.text ⟨a, ha⟩`. `.lit "…"` is a literal, whose characters the kernel reads (`decide +kernel`; no `native_decide`, no axiom but Lean's).
 
-- **Form.** `inductive Value … | text (t : Text)` with `Text := { s : String // Plain s }`, and `@[match_pattern, inline] def Value.str (s : String) {h : Plain s} := .text ⟨s, h⟩`. Patterns `.str s` stay as they are written. With the proof as a field of the constructor itself, `v@(.str _) => v` takes the value apart and makes it again: an allocation, and another object. As an explicit field it also breaks the patterns.
-- **At run time.** The value has the same layout. In a small file (300 literals, 14 functions that match) the C is the same, function by function. In the real `Value.lean` it is not: some searches of `Dict`, `keyEqFast` and `PSet` come out with other branches (`Dict.findText.go`: 528 machine instructions, then 830; `Dict.setStr`: 328, then 308). Its speed is not measured: that needs the whole conversion, or these functions written otherwise.
-- **`Value.lean`.** Three places to mend: the proof of `mkText_inj`, `isOther` (`is`), one `example`. `mkText` gives the proof from `hasEsc_eq`. 4.6 s to check before, 4.8 after.
-- **Places.** 401 constructions of `.str` in the source of `VM/`, counted by a script that reads the text (so nearly): 282 ASCII literals and 1 other, 53 names, 48 calls, 9 `++`, 6 uses as a function, 2 others. The literals become `.lit "…"`, by a script; about 120 need a proof, or `mkText`. The 976 mentions of `mkText` do not change.
-- **Literals.** `decide +kernel` proves one of 3000 characters in about 0.6 s, without `native_decide`; `rfl` stops between 100 and 200. 300 short ones add 2.5 s to a file; ours have 80 characters at most.
-- **Lemmas.** `++` is proved. To prove: slices, joining, repetition, ASCII, digits, case, the text of a number.
-- **What it would allow.** `text?` one-to-one on values; `mkText t.text = v` for every text value `v`; f-strings, `join`, slices without a search for the mark; no way left to make a `.str` with a mark by mistake, which `tests/texts.py` only looks for.
-Decoding UTF-8 that is not ASCII: 1.009; a text full of characters of the last private plane: 4.6 times. `surrogateescape` on many bytes that are not UTF-8: 1.09.
+- The proof is gone when the program runs: a text is the same object, with the same `String` in its field 0, which C reads.
+- It is no field of the constructor `Value` itself: `v@(.str _) => v` would then make the value again, another object (seen in the C).
+- 401 constructions were converted, 27 December 2026: literals to `.lit`; `+`, `+=` and one step of an iterator with their proof; all others go through `mkText`, for want of a lemma: slices, pieces, padding, repetition, case, digits. Each lemma takes away a search.
+- 64 programs: 1.0006 times `600c0a8`, mean, both without profile. `dataclass` 1.0137 for one call and 1.0012 for a hundred. `accents.py`: 1.18 times `0284a2d` meanwhile, where it was 1.15, for the `mkText` above.
+- Found on the way: `strip` of a text that is not ASCII, and the methods that have nothing to change in a `.wide`, gave a copy where CPython gives the text itself (`tests/conformance/text_identity.py`).

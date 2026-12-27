@@ -90,18 +90,18 @@ def err {α : Type} (msg : String) (range : Option (Nat × Nat) := none) : T α 
   let (a, b) := range.getD (c, c)
   let mut e := s.lineStart
   while e < s.buf.size && s.buf[e]! != 10 do e := e + 1
-  raiseAt "SyntaxError" msg #[.str "<string>", .int s.line, .int a, mkText (ofRaw (utf (s.buf.extract s.lineStart e))), .int s.line, .int b]
+  raiseAt "SyntaxError" msg #[.lit "<string>", .int s.line, .int a, mkText (ofRaw (utf (s.buf.extract s.lineStart e))), .int s.line, .int b]
 
 /-- Errors found by `_tokenizer_error`. -/
 def tokErr {α : Type} (cls msg : String) : T α := do
   let s ← st
   let n := if s.buf.size > 0 && s.buf[s.buf.size - 1]! == 10 then s.buf.size - 1 else s.buf.size
-  raiseAt cls msg #[.str "<string>", .int s.line, .int (chars s.buf 0 s.buf.size), mkText (ofRaw (utf (s.buf.extract 0 n))), .none, .none]
+  raiseAt cls msg #[.lit "<string>", .int s.line, .int (chars s.buf 0 s.buf.size), mkText (ofRaw (utf (s.buf.extract 0 n))), .none, .none]
 
 def eofErr {α : Type} : T α := do
   let s ← st
-  let e ← call (excT "SyntaxError") #[.str "unexpected EOF in multi-line statement"]
-  setattr e "filename" (.str "<string>")
+  let e ← call (excT "SyntaxError") #[.lit "unexpected EOF in multi-line statement"]
+  setattr e "filename" (.lit "<string>")
   setattr e "lineno" (.int s.line)
   setattr e "offset" (.int s.buf.size)
   setattr e "end_lineno" (.int s.line)
@@ -117,11 +117,11 @@ def underflow : T Bool := do
   if s.start.isNone && s.modes.size == 1 then upd ({ · with buf := ByteArray.empty, cur := 0 })
   let raw ← match ← (call s.readline #[]).toBaseIO with
     | .ok v => pure v
-    | .error e => if ← isExc e "StopIteration" then pure (.str "") else throw e
+    | .error e => if ← isExc e "StopIteration" then pure (.lit "") else throw e
   let text ← match s.enc, raw.prim with
     | none, .str t | none, .wide t => encUtf8 t "strict"
     | none, _ => typeError "readline() returned a non-string object"
-    | some enc, .bytes _ => match (← callMeth raw "decode" #[mkText enc, .str "replace"]).prim with | .str t | .wide t => encUtf8 t "strict" | _ => pure ByteArray.empty
+    | some enc, .bytes _ => match (← callMeth raw "decode" #[mkText enc, .lit "replace"]).prim with | .str t | .wide t => encUtf8 t "strict" | _ => pure ByteArray.empty
     | some _, .str "" => pure ByteArray.empty
     | some _, _ => typeError "readline() returned a non-bytes object"
   if text.isEmpty then
@@ -177,7 +177,7 @@ def verifyEnd (c : Nat) (kind : String) : T Unit := do
   if s.extra then return
   let rest := utf (s.buf.extract (s.cur - 1) (min s.buf.size (s.cur + 3)))
   if c < 128 && ["and", "else", "for", "if", "in", "is", "or", "not"].any (fun (w : String) => rest.startsWith w) then
-    discard <| call (← getattr (← importModule "warnings") "warn_explicit") #[mkText s!"invalid {kind} literal", excT "SyntaxWarning", .str "<string>", .int s.line]
+    discard <| call (← getattr (← importModule "warnings") "warn_explicit") #[mkText s!"invalid {kind} literal", excT "SyntaxWarning", .lit "<string>", .int s.line]
   else if c < 128 && idChar c then
     back c
     err s!"invalid {kind} literal"
@@ -589,7 +589,7 @@ def token : T Value := do
   let ls := if isStr then s.multiStart else s.lineStart
   -- the line is read once, however many tokens it has
   let fresh := s.line != s.lastLine
-  let line := if s.extra && trailing then .str "" else if fresh then mkText (ofRaw (utf (s.buf.extract ls (if s.implicitNl then s.buf.size - 1 else s.buf.size)))) else s.lastText
+  let line := if s.extra && trailing then .lit "" else if fresh then mkText (ofRaw (utf (s.buf.extract ls (if s.implicitNl then s.buf.size - 1 else s.buf.size)))) else s.lastText
   let mut diff := if fresh then 0 else s.diff
   let mut l := if isStr then s.firstLine else s.line
   let mut el := s.line

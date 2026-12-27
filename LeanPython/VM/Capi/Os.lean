@@ -71,7 +71,7 @@ def optText (p : USize) : M Value := do if p == 0 then return .none else utf8At 
   let live ← started.get
   if live then if (← int0 (audit "setopencodehook" #[])) != 0 then return 0xFFFFFFFF
   if (← openCodeHook.get).isSome then
-    if live then setErr (← mkExc (excT "SystemError") #[.str "failed to change existing open_code hook"])
+    if live then setErr (← mkExc (excT "SystemError") #[.lit "failed to change existing open_code hook"])
     return 0xFFFFFFFF
   openCodeHook.set <| some fun path => do
     start

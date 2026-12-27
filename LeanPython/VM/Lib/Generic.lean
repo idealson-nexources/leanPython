@@ -244,7 +244,7 @@ def initGeneric : BaseIO Unit := do
   if let .cls r := unionT then modCls r ({ · with hasGetattribute := true })
   regS unionT "__getattribute__" "name, /" fun v a => do
     -- an instance of a static type has no `__module__`: `union_getattro` gives that of the type
-    if a[0]!.prim matches .str "__module__" then return .str "types"
+    if a[0]!.prim matches .str "__module__" then return .lit "types"
     call ((← lookupMro objectT "__getattribute__").getD .none) #[v, a[0]!]
   regS unionT "__repr__" "" fun v _ => do
     let xs ← (← ga v).args.toList.mapM fun x => do if isCls x noneT then return "None" else aliasItem x

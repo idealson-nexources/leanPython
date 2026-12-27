@@ -68,7 +68,7 @@ def decodeLocale (b : ByteArray) : M String := do
     let k ← c "mbrtowc" #[.null, .b (zb.extract i zb.size), .i (b.size - i), .b st]
     if k ≤ 0 then break
     i := i + k.toNat
-  throw (← call (excT "UnicodeDecodeError") #[.str "locale", .bytes b, .int i, .int (i + 1), .str "decoding error"])
+  throw (← call (excT "UnicodeDecodeError") #[.lit "locale", .bytes b, .int i, .int (i + 1), .lit "decoding error"])
 
 /-- The pointers of `localeconv()`: the first ten. -/
 def lconv : M (Array USize) := do
@@ -121,11 +121,11 @@ initialize do
       let k ← cInt a[0]!
       if a[1]! matches .unbound | .none then
         let p ← c "setlocale" #[.i k, .null]
-        if p == 0 then throw (← call errorT #[.str "locale query failed"])
+        if p == 0 then throw (← call errorT #[.lit "locale query failed"])
         return mkText (← text p)
       if !(a[1]!.prim matches .str _ | .wide _) then typeError s!"setlocale() argument 2 must be str or None, not {← typeName a[1]!}"
       let p ← c "setlocale" #[.i k, z (← str a[1]! "setlocale" 2)]
-      if p == 0 then throw (← call errorT #[.str "unsupported locale setting"])
+      if p == 0 then throw (← call errorT #[.lit "unsupported locale setting"])
       let r ← cstrAt (usz p)
       -- files opened from now on have the encoding of this locale
       let enc ← cstrAt (usz (← c "nl_langinfo" #[.i (plat 14 0)]))
@@ -147,7 +147,7 @@ initialize do
       let k ← cInt a[0]!
       if !(langinfo.any (·.2 == k)) then valueError "unsupported langinfo constant"
       let p ← c "nl_langinfo" #[.i k]
-      if p == 0 then return .str ""
+      if p == 0 then return .lit ""
       if k != plat 131116 45 && k != plat 131119 49 then return mkText (← text p)
       -- eras and other digits are several texts, one after the other in the C library
       let mut out := ByteArray.empty
@@ -189,7 +189,7 @@ initialize do
       return mkText (← text p),
     ← fnS "_locale" "bindtextdomain" "domain, dir, /" fun a => do
       let d ← str a[0]! "bindtextdomain" 1
-      if d.isEmpty then throw (← call errorT #[.str "domain must be a non-empty string"])
+      if d.isEmpty then throw (← call errorT #[.lit "domain must be a non-empty string"])
       let dir ← if a[1]! matches .none then pure Arg.null else do
         let p ← call (← getattr (← importModule "posix") "fspath") #[a[1]!]
         z <$> (match p.prim with | .bytes b => pure b | _ => str p "bindtextdomain" 2)

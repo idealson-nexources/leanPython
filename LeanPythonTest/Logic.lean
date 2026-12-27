@@ -25,9 +25,9 @@ example (x y : Int) (h : OneObject (.int x) (.int y)) : x = y := by
   rcases h with h | ⟨_, h, _⟩
   · exact Value.int.inj h
   · cases h
-example (x y : String) (h : OneObject (.str x) (.str y)) : x = y := by
+example (x y : Text) (h : OneObject (.text x) (.text y)) : x = y := by
   rcases h with h | ⟨_, h, _⟩
-  · exact Value.str.inj h
+  · exact Value.text.inj h
   · cases h
 /-- info: 'LeanPython.VM.Value.isSame' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Value.isSame
@@ -60,6 +60,16 @@ example (s : String) : hasEsc s = s.any (· == escC) ∧ hasSurr s = s.any isRes
 #guard_msgs in #print axioms strSplit_eq
 /-- info: 'LeanPython.VM.countIn' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms countIn
+
+/-
+A `.str` has no mark, whoever made it: the value holds the proof. So the text of a value tells which of the two forms it has.
+-/
+example (t : Text) : t.1.any (· == escC) = false := by
+  rw [any_list, List.any_eq_false]; exact fun c m => by simpa using List.all_eq_true.mp t.2 c m
+example (a b : String) (h : Plain a) (g : Plain b) : mkText (a ++ b) = .str (a ++ b) (h := h.append g) := mkText_plain _
+example : mkText "été" = .lit "été" := mkText_plain _
+/-- info: 'LeanPython.VM.mkText_plain' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms mkText_plain
 
 open Lean in
 /-- Definitions that the kernel unfolds although other code runs in their place. -/

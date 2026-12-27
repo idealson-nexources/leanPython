@@ -978,8 +978,8 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
 @[noinline] private def weakSample (cls prim : Value) (addr : USize) (alive : Bool) : WeakData := { cls, prim, addr, alive }
 /-- Look for the fields in a `WeakData` made for it, as the compiler chooses their order. -/
 private def weakFields : IO (USize × USize × USize × USize) := do
-  let cls := Value.str "cls"
-  let prim := Value.str "prim"
+  let cls := Value.lit "cls"
+  let prim := Value.lit "prim"
   let addr := 0x5EED5EED5EED
   let u ← mkU (weakSample cls prim addr true)
   let o ← rd (u.raw + 8)

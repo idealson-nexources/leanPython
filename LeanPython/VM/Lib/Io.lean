@@ -40,7 +40,7 @@ def closedErr {α : Type} : M α := valueError "I/O operation on closed file."
 def isClosed (v : Value) : M Bool := do truthy (← getattr v "closed")
 def chkClosed (v : Value) : M Unit := do if ← isClosed v then closedErr
 def blockErr {α : Type} (n : Nat) : M α := do
-  throw (← call (excT "BlockingIOError") #[.int (Ffi.plat 11 35), .str "write could not complete without blocking", .int n])
+  throw (← call (excT "BlockingIOError") #[.int (Ffi.plat 11 35), .lit "write could not complete without blocking", .int n])
 def bytesResult (v : Value) (what : String) : M ByteArray := do
   match v.prim with | .bytes b => return b | _ => typeError s!"{what}, not '{← typeName v}'"
 /-- Offset given to a seek or a truncation. -/
@@ -452,7 +452,7 @@ def initFileIO : BaseIO Unit := do
   regGet t "_blksize" (fun v => return .int (← (← fileSt v).get).blksize) (some fun v x => do let n ← index x; (← fileSt v).modify ({ · with blksize := n.toNat })) true
   regS t "__repr__" "" fun v _ => do
     let s ← (← fileSt v).get
-    if s.fd < 0 then return .str "<_io.FileIO [closed]>"
+    if s.fd < 0 then return .lit "<_io.FileIO [closed]>"
     let cf := if s.closefd then "True" else "False"
     match ← tryAttr v "name" with
     | none => return mkText s!"<_io.FileIO fd={s.fd} mode='{s.mode}' closefd={cf}>"
@@ -646,8 +646,8 @@ structure NlDec where
 instance : Nonempty NlDec := ⟨{}⟩
 
 def newlinesV (n : Nat) : Value := match n with
-  | 1 => .str "\n" | 2 => .str "\r" | 4 => .str "\r\n" | 3 => .tuple #[.str "\r", .str "\n"] | 5 => .tuple #[.str "\n", .str "\r\n"]
-  | 6 => .tuple #[.str "\r", .str "\r\n"] | 7 => .tuple #[.str "\r", .str "\n", .str "\r\n"] | _ => .none
+  | 1 => .lit "\n" | 2 => .lit "\r" | 4 => .lit "\r\n" | 3 => .tuple #[.lit "\r", .lit "\n"] | 5 => .tuple #[.lit "\n", .lit "\r\n"]
+  | 6 => .tuple #[.lit "\r", .lit "\r\n"] | 7 => .tuple #[.lit "\r", .lit "\n", .lit "\r\n"] | _ => .none
 
 abbrev hasByte := hasChar
 
@@ -695,7 +695,7 @@ def initNlDec : BaseIO Unit := do
   let t := nlDecT
   regMaker t fun c _ _ => mkInst c ({} : NlDec)
   regS t "__init__" "decoder, translate, errors=" fun v a => do
-    (← payload NlDec v).set { dec := a[0]!, translate := ← truthy a[1]!, errors := dUnb a[2]! (.str "strict"), ok := true }
+    (← payload NlDec v).set { dec := a[0]!, translate := ← truthy a[1]!, errors := dUnb a[2]! (.lit "strict"), ok := true }
     return .none
   let st (v : Value) : M (Cell NlDec) := do
     let c ← payload NlDec v
@@ -853,7 +853,7 @@ def initStringIO : BaseIO Unit := do
     let (c, s) ← sioSt v
     let left := s.n - s.pos
     let k := if k < 0 then left else min k.toNat left
-    if k == 0 then return .str ""
+    if k == 0 then return .lit ""
     if k == s.n && s.pos == 0 then
       c.set { s with pos := s.n, bpos := s.buf.utf8ByteSize }
       return mkText s.buf
@@ -993,7 +993,7 @@ def rawRead (raw : Value) (n : Nat) : M (Option ByteArray) := do
   | .none => return none
   | k =>
     let i ← try index k catch e =>
-      let x ← mkExc (excT "OSError") #[.str "raw readinto() failed"]
+      let x ← mkExc (excT "OSError") #[.lit "raw readinto() failed"]
       setattr x "__cause__" e
       throw x
     if i < 0 || i > n then raise "OSError" s!"raw readinto() returned invalid length {i} (should have been between 0 and {n})"
@@ -1942,7 +1942,7 @@ def initIoMod : BaseIO Unit := do
       ← f "open_code" "path" fun a => do
         if !(a[0]!.prim matches .str _ | .wide _) then typeError s!"open_code() argument 'path' must be str, not {← typeName a[0]!}"
         if let some h ← openCodeHook.get then return ← h a[0]!
-        pyOpen #[a[0]!, .str "rb", .unbound, .unbound, .unbound, .unbound, .unbound, .unbound],
+        pyOpen #[a[0]!, .lit "rb", .unbound, .unbound, .unbound, .unbound, .unbound, .unbound],
       ← f "text_encoding" "encoding, stacklevel=, /" fun a => do
         if !(a[0]! matches .none) then return a[0]!
         let level ← if a[1]! matches .unbound then pure 2 else do pure (← ssize a[1]!).toNat

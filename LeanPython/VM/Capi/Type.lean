@@ -158,7 +158,7 @@ def newWrapper (c : Value) (t : USize) : M Value := do
         if !named || own == 0 then typeError s!"{name}.__new__({← tpName s}) is not safe, use {← tyName b}.__new__()"
         f := own
     result (← callV f #[s, .tuple (a.extract 1 a.size), ← packKw kw]) (return s!"{name}.__new__()")
-  let u ← mkU ({ fn, owner := c, doc := .str "Create and return a new object.  See help(type) for accurate signature.", sig := .str "($type, *args, **kwargs)" } : NFn)
+  let u ← mkU ({ fn, owner := c, doc := .lit "Create and return a new object.  See help(type) for accurate signature.", sig := .lit "($type, *args, **kwargs)" } : NFn)
   wrapped.modify (·.insert u.addr ("tp_new", ← peek (t + ty.tp_new)))
   return .bi "__new__" 0 u
 

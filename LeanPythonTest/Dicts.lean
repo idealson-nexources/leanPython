@@ -58,7 +58,7 @@ def apart (n turns : Nat) : Bool := Id.run do
     if r % 31 == 0 then ds := ds.set! (r / 31 % 6) (d.copy, l)
     else if l.contains k then
       ds := if r % 7 == 5 then ds.set! (r % 6) (d.eraseStr (name k), l.filter (· != k)) else ds.set! (r % 6) (d.setStr (name k) (.int k), l)
-    else ds := ds.set! (r % 6) (d.push (hashStr (name k)) (.str (name k)) (.int k), l.push k)
+    else ds := ds.set! (r % 6) (d.push (hashStr (name k)) (mkText (name k)) (.int k), l.push k)
     for (d, l) in ds do
       if d.live != l.size || d.items.size != l.size then return false
       if !(d.items.zip l).all fun ((k, v), j) => match k, v with | .str s, .int i => s == name j && i == j | _, _ => false then return false

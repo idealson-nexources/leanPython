@@ -382,6 +382,17 @@ private opaque revivePrim (a : USize) : BaseIO U
 @[extern c inline "((size_t)#1)"] opaque bytesAddr (a : @& ByteArray) : BaseIO USize
 @[extern c inline "((size_t)#2)"] opaque arrAddr {α : Type} (a : @& Array α) : BaseIO USize
 
+/-- No character of the text is the mark of a reserved character (`Points.lean`). -/
+def Plain (s : String) : Prop := s.toList.all (· != escC) = true
+instance (s : String) : Decidable (Plain s) := inferInstanceAs (Decidable (_ = true))
+theorem Plain.append {a b : String} (h : Plain a) (g : Plain b) : Plain (a ++ b) := by unfold Plain at *; rw [String.toList_append, List.all_append, h, g]; rfl
+theorem Plain.one {c : Char} (h : c ≠ escC) : Plain (String.singleton c) := by simp [Plain, h]
+theorem plain_of {s : String} (h : ¬ hasEsc s = true) : Plain s := by
+  rw [hasEsc_eq, any_list, Bool.not_eq_true, List.any_eq_false] at h
+  exact List.all_eq_true.mpr fun c m => by simpa using h c m
+/-- A text without a mark. The proof takes no place when the program runs: this is the `String`. -/
+def Text : Type := { s : String // Plain s }
+instance : DecidableEq Text := fun a b => if h : a.1 = b.1 then .isTrue (Subtype.ext h) else .isFalse fun e => h (congrArg _ e)
 inductive Value where
   /-- Unassigned local slot / deleted dict entry. Never visible to Python code. -/
   | unbound
@@ -392,7 +403,7 @@ inductive Value where
   | int (n : Int)
   | float (f : Float)
   | complex (re im : Float)
-  | str (s : String)
+  | text (t : Text)
   | bytes (b : ByteArray)
   | ellipsis
   | notImpl
@@ -453,17 +464,27 @@ inductive Value where
   deriving Nonempty
 
 instance : Inhabited Value := ⟨.none⟩
+/-- A text without a mark, with the proof; as a pattern, `.str s`. The proof is no field of `Value` itself: `v@(.str _) => v` would make the value again, another object. -/
+@[match_pattern, inline] def Value.str (s : String) {h : Plain s} : Value := .text ⟨s, h⟩  -- one form: the definition
+/-- A literal: the kernel reads its characters. -/
+@[inline] def Value.lit (s : String) (h : Plain s := by decide +kernel) : Value := .text ⟨s, h⟩
 
 /-- The value of a text. -/
-@[inline] def mkText (s : String) : Value := if hasEsc s then .wide s else .str s
+@[inline] def mkText (s : String) : Value := if h : hasEsc s then .wide s else .str s (h := plain_of h)
 /-- The text of a value that is one. -/
 @[inline] def Value.text? : Value → Option String | .str s | .wide s => some s | _ => Option.none
 @[inline] def Value.isText : Value → Bool | .str _ | .wide _ => true | _ => false
 /-- One value for each text: two values of texts are equal when the texts are. -/
 theorem mkText_inj (a b : String) : mkText a = mkText b ↔ a = b := by
-  unfold mkText; constructor
-  · intro h; split at h <;> split at h <;> simp_all
+  constructor
+  · intro h; unfold mkText at h; split at h <;> split at h <;> cases h <;> rfl
   · rintro rfl; rfl
+/-- Where a text is known to have no mark, there is nothing to look for. -/
+theorem mkText_plain {s : String} (h : Plain s) : mkText s = .str s (h := h) := by
+  have : ¬ hasEsc s = true := by
+    rw [hasEsc_eq, any_list, Bool.not_eq_true, List.any_eq_false]
+    exact fun c m => by simpa using List.all_eq_true.mp h c m
+  unfold mkText; rw [dif_neg this]
 theorem text_mkText (s : String) : (mkText s).text? = some s := by unfold mkText; split <;> rfl
 
 @[extern c inline "((size_t)(lean_is_scalar(lean_array_get_core(#1, #2)) ? 1 : lean_array_get_core(#1, #2)->m_rc))"] private opaque valueRefsPrim (a : @& Array Value) (i : USize) : USize
@@ -1641,7 +1662,7 @@ private abbrev Same (a b : Value) := BaseIO { r : Bool // r = true → OneObject
 /-- `Value.is` where the two are not one block, and no constant. The attributes of an object, or of a module, have its cell and are another object. -/
 @[noinline] private def isOther (a b : @& Value) : Same a b :=
   match a, b with
-  | .str x, .str y => isBlock .str oneText x y (sameStr x y)
+  | .text x, .text y => isBlock .text (fun t => oneText t.1) x y (do let ⟨r, h⟩ ← sameStr x.1 y.1; return ⟨r, fun t => Subtype.ext (h t)⟩)
   | .wide x, .wide y => isBlock .wide (fun _ => false) x y (sameStr x y)
   | .int x, .int y => isEqual .int oneInt x y
   | .bool x, .bool y => isEqual .bool (fun _ => true) x y
@@ -1761,7 +1782,7 @@ instance : Inhabited NFn := ⟨{ fn := fun _ _ => pure .none }⟩
 -- Accesses made for nearly every name, attribute and variable of a program: they read the structures above
 -- in place, without counting references to what is only passed through. The numbers of constructors
 -- and fields they rely on are checked here.
-example : (Value.str "").ctorIdx = 7 := rfl
+example : (Value.lit "").ctorIdx = 7 := rfl
 example : (Value.int 0).ctorIdx = 4 := rfl
 example : (Value.obj .none (Classical.choice inferInstance) .none).ctorIdx = 21 := rfl
 example : (Value.cls (Classical.choice inferInstance)).ctorIdx = 20 := rfl

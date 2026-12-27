@@ -145,10 +145,10 @@ def countOpt (v : Value) : M (Option Nat) := do
 -- ============================================================
 
 /-- A piece of a text, cut between characters. -/
-def ofUtf (b : ByteArray) : Value := .str (textAt b 0 b.size)
+def ofUtf (b : ByteArray) : Value := mkText (textAt b 0 b.size)
 /-- The pieces of `s`: if there is one, which is all of it, that is `s` itself. -/
 def pieces (s : String) (a : Array Value) : BaseIO Value :=
-  mkList (match a with | #[.str t] | #[.wide t] => if t.utf8ByteSize == s.utf8ByteSize then #[.str s] else a | _ => a)
+  mkList (match a with | #[.str t] | #[.wide t] => if t.utf8ByteSize == s.utf8ByteSize then #[mkText s] else a | _ => a)
 def needStr (v : Value) (msg : String := "must be str") : M String := do
   match v.prim with
   | .str s | .wide s => return s
@@ -169,7 +169,7 @@ def spaceSet : ByteArray := byteSet fun x => x == 32 || (9 ≤ x && x ≤ 13) ||
 /-- Lines of a text; `i`: where to look for the end of the one that begins at `start`. -/
 partial def linesS (s : ByteArray) (keep : Bool) (i start : Nat) (acc : Array Value) : Array Value :=
   let i := skipClass s ends i 0
-  if i ≥ s.size then if start < s.size then acc.push (.str (textAt s start s.size)) else acc else
+  if i ≥ s.size then if start < s.size then acc.push (mkText (textAt s start s.size)) else acc else
   let c := s.get! i
   -- the last byte of an end of line
   let e := if c == 13 then (if i + 1 < s.size && s.get! (i + 1) == 10 then i + 2 else i + 1)
@@ -177,7 +177,7 @@ partial def linesS (s : ByteArray) (keep : Bool) (i start : Nat) (acc : Array Va
     else if c == 0xE2 then (if s.get! (i + 1) == 0x80 && (s.get! (i + 2) == 0xA8 || s.get! (i + 2) == 0xA9) then i + 3 else 0)
     else i + 1
   if e == 0 then linesS s keep (i + 1) start acc
-  else linesS s keep e e (acc.push (.str (textAt s start (if keep then e else i))))
+  else linesS s keep e e (acc.push (mkText (textAt s start (if keep then e else i))))
 where ends : ByteArray := byteSet fun x => (10 ≤ x && x ≤ 13) || (28 ≤ x && x ≤ 30) || x == 0xC2 || x == 0xE2
 
 def initStr : BaseIO Unit := do
@@ -223,8 +223,8 @@ def initStr : BaseIO Unit := do
         if k.isNone then if let some a := asciiWords s then return ← pieces s a
         -- the separators 0x1c to 0x1f are white space in text only
         if plainAscii s then return ← pieces s ((words s.toUTF8 k right).map ofUtf)
-        if right && k.isSome then return ← pieces s ((splitWs s.toList.reverse k).reverse.map fun w => Value.str (String.ofList w.toList.reverse)).toArray
-        return ← pieces s ((splitWs s.toList k).map Value.str).toArray
+        if right && k.isSome then return ← pieces s ((splitWs s.toList.reverse k).reverse.map fun w => mkText (String.ofList w.toList.reverse)).toArray
+        return ← pieces s ((splitWs s.toList k).map mkText).toArray
       let some p := v.text? | typeError s!"must be str or None, not {← typeName a[0]!}"
       if p.isEmpty then valueError "empty separator"
       if !right then return ← pieces s (strSplit s p (k.getD (s.length + 1)))
@@ -239,8 +239,8 @@ def initStr : BaseIO Unit := do
       let p ← needStr a[0]!
       if p.isEmpty then valueError "empty separator"
       match (cuts s.toUTF8 p.toUTF8 (some 1) right) with
-      | #[x, y] => return .tuple #[ofUtf x, .str p, ofUtf y]
-      | _ => return .tuple (if right then #[.str "", .str "", .str s] else #[.str s, .str "", .str ""])
+      | #[x, y] => return .tuple #[ofUtf x, mkText p, ofUtf y]
+      | _ => return .tuple (if right then #[.lit "", .lit "", mkText s] else #[mkText s, .lit "", .lit ""])
   for (n, l, r) in [("strip", true, true), ("lstrip", true, false), ("rstrip", false, true)] do
     m n "chars=, /" fun s a => do
       let set : Option String ← match a[0]!.prim with
@@ -252,25 +252,26 @@ def initStr : BaseIO Unit := do
         let t := match set with | none => spaceSet | some c => usedBytes c.toUTF8
         let i := if l then skipClass b t 0 else 0
         let e := if r then max i (backClass b t b.size) else b.size
-        return .str (if i == 0 && e == b.size then s else textAt b i e)
+        return mkText (if i == 0 && e == b.size then s else textAt b i e)
       let p (c : Char) : Bool := match set with | none => isSpace c | some s => s.contains c
-      let s := if l then (s.dropWhile p).toString else s
-      return .str (if r then (s.dropEndWhile p).toString else s)
+      let t := if l then (s.dropWhile p).toString else s
+      let t := if r then (t.dropEndWhile p).toString else t
+      return mkText (if t.utf8ByteSize == s.utf8ByteSize then s else t)
   m "replace" "old, new, count=, /" fun s a => do
     let old ← needStr a[0]! "replace() argument 1 must be str"
     let new ← needStr a[1]! "replace() argument 2 must be str"
     let k ← if a[2]! matches .unbound then pure (-1) else ssize a[2]!
     if s.utf8ByteSize > 0x400000 then sizeOk s.utf8ByteSize
     -- nothing to replace: the text itself
-    if k == 0 || s.isEmpty && !old.isEmpty || (old.isEmpty && new.isEmpty) || (← sameStr old new).1 then return .str s
+    if k == 0 || s.isEmpty && !old.isEmpty || (old.isEmpty && new.isEmpty) || (← sameStr old new).1 then return mkText s
     if old.isEmpty then
       replaceOk s.toUTF8 .empty new.toUTF8 k 3
       if s.utf8ByteSize > 0x40000 then sizeOk s.length 32
-      return .str (replaceS s old new k)
+      return mkText (replaceS s old new k)
     let (b, old, new) := (s.toUTF8, old.toUTF8, new.toUTF8)
     replaceOk b old new k 3
     let r := replaceB b old new k
-    return if (← sameBytes r b).1 then .str s else ofUtf r
+    return if (← sameBytes r b).1 then mkText s else ofUtf r
   regS strT "join" "iterable, /" fun v a => do
     let s := self v
     let xs ← fastOr a[0]! (return "can only join an iterable")
@@ -290,25 +291,25 @@ def initStr : BaseIO Unit := do
       let w ← ssize a[0]!
       let f ← fillChar a[1]!
       sizeOk w.toNat 5
-      return .str (padStr s w.toNat f k)
+      return mkText (padStr s w.toNat f k)
   m "zfill" "width, /" fun s a => do
     let n := (← ssize a[0]!).toNat - s.length
     sizeOk n 5
-    if n == 0 then return .str s
-    return .str (if s.startsWith "-" || s.startsWith "+" then (s.take 1).toString ++ rep '0' n ++ (s.drop 1).toString else rep '0' n ++ s)
+    if n == 0 then return mkText s
+    return mkText (if s.startsWith "-" || s.startsWith "+" then (s.take 1).toString ++ rep '0' n ++ (s.drop 1).toString else rep '0' n ++ s)
   m "removeprefix" "prefix, /" fun s a => do
     let p ← needStr a[0]! "removeprefix() argument must be str"
-    return .str (if !p.isEmpty && p.isPrefixOf s then (s.drop p.length).toString else s)
+    return mkText (if !p.isEmpty && p.isPrefixOf s then (s.drop p.length).toString else s)
   m "removesuffix" "suffix, /" fun s a => do
     let p ← needStr a[0]! "removesuffix() argument must be str"
-    return .str (if !p.isEmpty && s.endsWith p then (s.dropEnd p.length).toString else s)
+    return mkText (if !p.isEmpty && s.endsWith p then (s.dropEnd p.length).toString else s)
   m "expandtabs" "tabsize=" fun s a => do
     let n := (← if a[0]! matches .unbound then pure 8 else cInt a[0]!).toNat
-    if !hasChar s '\t' then return .str s
+    if !hasChar s '\t' then return mkText s
     let (size, _) := s.foldl (fun (k, c) ch => if ch == '\t' then if n == 0 then (k, c) else (k + (n - c % n), c + (n - c % n)) else (k + 1, if ch == '\n' || ch == '\r' then 0 else c + 1)) (0, 0)
     if size > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "new string is too long"
     sizeOk size 3
-    return .str (s.foldl (fun (s, c) ch =>
+    return mkText (s.foldl (fun (s, c) ch =>
       if ch == '\t' then let k := if n == 0 then 0 else n - c % n; (s ++ rep ' ' k, c + k)
       else (s.push ch, if ch == '\n' || ch == '\r' then 0 else c + 1)) ("", 0)).1
   m "encode" "encoding=, errors=" fun s a => do
@@ -331,7 +332,7 @@ def initStr : BaseIO Unit := do
         | .int n => if 0 ≤ n && n < 128 then t := t.push n.toNat.toUInt8 else break
         | .str x | .wide x => if x.utf8ByteSize == 1 then t := t.push (x.toUTF8.get! 0) else break
         | _ => break
-      if t.size == 256 then return .str (mapText s t)
+      if t.size == 256 then return mkText (mapText s t)
     let mut out := ""
     for c in points s do
       let v ← try getitem a[0]! (.int c) catch e => if ← isExc e "LookupError" then pure .unbound else throw e
@@ -581,7 +582,7 @@ def initBytes : BaseIO Unit := do
         let token ← exportOf r
         let s ← decodeB (← cellBytes r) enc errs
         Gc.hold token
-        return .str s
+        return mkText s
       return mkText (← decodeB (← get v) enc errs)
     late "translate" "table, /, delete=" fun s a => do
       let t ← if a[0]! matches .none then pure none else do
@@ -690,7 +691,7 @@ def initBytes : BaseIO Unit := do
         | .mview _ => pure ((← bytesAny? v).getD .empty)
         | _ => bytesOf v
       sizeOk b.size (if a[0]! matches .unbound then 2 else 4)
-      if a[0]! matches .unbound then return .str (hexStr b)
+      if a[0]! matches .unbound then return mkText (hexStr b)
       if (← pyLen a[0]!) != 1 then valueError "sep must be length 1."
       let sep ← match a[0]!.prim with
         | .str s | .wide s => do
@@ -702,14 +703,14 @@ def initBytes : BaseIO Unit := do
           if s.get! 0 > 127 then valueError "sep must be ASCII."
           pure (latin1 s)
         | _ => typeError "sep must be str or bytes."
-      if k == 0 then return .str (hexStr b)
+      if k == 0 then return mkText (hexStr b)
       let n := k.natAbs
       let first := if k > 0 && b.size % n != 0 then b.size % n else n
       let mut out := ""
       for h : i in [0:b.size] do
         if i > 0 && (i + n - first) % n == 0 then out := out ++ sep
         out := out ++ hexPad (b.get! i).toNat 2
-      return .str out
+      return mkText out
 
 initialize
   initStr

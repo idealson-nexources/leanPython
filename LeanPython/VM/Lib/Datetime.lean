@@ -453,7 +453,7 @@ def strftime (v : Value) (x : DT) (fmt : String) (tuple arg : Value) : M Value :
       match ← tzName x.tz arg with
       | .none => pure ()
       | n =>
-        let some n := ((← callMeth n "replace" #[.str "%", .str "%%"]).prim).text? | typeError "tzname.replace() did not return a string"
+        let some n := ((← callMeth n "replace" #[.lit "%", .lit "%%"]).prim).text? | typeError "tzname.replace() did not return a string"
         out := out ++ n
       cs := r
     | '%' :: 'f' :: r => out := out ++ pad 6 x.us; cs := r
@@ -996,7 +996,7 @@ def initDatetime : BaseIO Unit := do
     let x ← dt a[0]!
     let base := #[x.y, x.mo, x.d, x.h, x.mi] ++ (if x.us != 0 then #[x.s, x.us] else if x.s != 0 then #[x.s] else #[])
     return mkText s!"{← nameOf a[0]!}({", ".intercalate (base.map toString ++ (← reprTail x)).toList})"
-  reg t "__str__" fun a _ => callMeth a[0]! "isoformat" #[.str " "]
+  reg t "__str__" fun a _ => callMeth a[0]! "isoformat" #[.lit " "]
   regS t "isoformat" "sep=, timespec=" fun v a => do
     let sep ← match a[0]!.prim with
       | .str s | .wide s => match (points s).toList with | [ch] => pure ch | _ => typeError s!"isoformat() argument 1 must be a unicode character, not {← nameOf a[0]!}"
@@ -1107,6 +1107,6 @@ initialize do
   epochC.set (← day dtT { y := 1970, tz := utc })
   defMod "_datetime" do
     return [("date", dateT), ("datetime", dtT), ("time", timeT), ("timedelta", deltaT), ("tzinfo", tzT), ("timezone", zoneT),
-      ("MINYEAR", .int 1), ("MAXYEAR", .int 9999), ("UTC", utc), ("__doc__", .str "Fast implementation of the datetime type.")]
+      ("MINYEAR", .int 1), ("MAXYEAR", .int 9999), ("UTC", utc), ("__doc__", .lit "Fast implementation of the datetime type.")]
 
 end LeanPython.VM.DtMod

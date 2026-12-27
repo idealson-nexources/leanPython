@@ -644,7 +644,7 @@ def initArray : BaseIO Unit := do
   regS arrayT "__sizeof__" "" fun v _ => do return .int ((← sizesOf (typeOf v)).1 + (← (← arr v).bytes).size : Nat)
   nativeExec.modify (·.insert "array" (discard <| do callMeth (← getattr (← importModule "collections.abc") "MutableSequence") "register" #[arrayT]))
   defMod "array" do
-    return [("array", arrayT), ("ArrayType", arrayT), ("typecodes", .str "bBuhHiIlLqQfd"),
+    return [("array", arrayT), ("ArrayType", arrayT), ("typecodes", .lit "bBuhHiIlLqQfd"),
       ← fnS "array" "_array_reconstructor" "arraytype, typecode, mformat_code, items, /" fun a => do
         if !(a[0]! matches .cls _) then typeError s!"first argument must be a type object, not {← typeName a[0]!}"
         if !(← isSubclassRaw a[0]! arrayT) then typeError s!"{← clsName a[0]!} is not a subtype of array.array"

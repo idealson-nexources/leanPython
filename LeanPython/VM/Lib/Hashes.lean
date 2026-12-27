@@ -90,7 +90,7 @@ initialize do
     regGet t "_capacity_bits" fun _ => return .int (1600 - block * 8)
     regGet t "_suffix" fun _ => return .bytes ⟨#[if alg.startsWith "shake" then 0x1F else 6]⟩
     out := out.push (alg, t)
-  defMod "_sha3" (return out.toList ++ [("implementation", .str "generic 64-bit optimized implementation in Lean")])
+  defMod "_sha3" (return out.toList ++ [("implementation", .lit "generic 64-bit optimized implementation in Lean")])
 
 /-- An integer argument stored in `bytes` bytes. -/
 def le (n bytes : Nat) : ByteArray := writeNat n bytes

@@ -231,7 +231,7 @@ private def runIn (i : Interp) (code : ByteArray) (ns : Array (String × Xid)) :
     for (k, x) in ns do
       let v ← x.make
       modDict d (·.setStr k v)
-    let c ← compileC code (.str "<string>") 257 0 0xFFFFFFFF
+    let c ← compileC code (.lit "<string>") 257 0 0xFFFFFFFF
     discard <| call (← getattr (.module builtinsD) "eval") #[c, .dict d, .dict d] : M Unit).toBaseIO
   let out ← match r with
     | .ok _ => pure none
@@ -279,7 +279,7 @@ initialize defMod "_xxsubinterpreters" do
       match r with
       | .error msg =>
         let e ← mkExc (excT "ValueError") #[mkText s!"Py_NewInterpreterFromConfig: {msg}"]
-        let x ← mkExc (excT "RuntimeError") #[.str "interpreter creation failed"]
+        let x ← mkExc (excT "RuntimeError") #[.lit "interpreter creation failed"]
         setContext x e
         throw x
       | .ok t =>

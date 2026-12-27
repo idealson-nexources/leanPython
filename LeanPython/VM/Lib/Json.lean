@@ -137,9 +137,9 @@ partial def scan (h : Scanner) (d : Doc) (i : USize) : M Value := do
   if c == 110 then if isWord d i [117, 108, 108] then d.done (i + 4); return .none
   if c == 116 then if isWord d i [114, 117, 101] then d.done (i + 4); return .bool true
   if c == 102 then if isWord d i [97, 108, 115, 101] then d.done (i + 5); return .bool false
-  if c == 78 then if isWord d i [97, 78] then d.done (i + 3); return ← call h.const #[.str "NaN"]
-  if c == 73 then if isWord d i [110, 102, 105, 110, 105, 116, 121] then d.done (i + 8); return ← call h.const #[.str "Infinity"]
-  if c == 45 then if isWord d i [73, 110, 102, 105, 110, 105, 116, 121] then d.done (i + 9); return ← call h.const #[.str "-Infinity"]
+  if c == 78 then if isWord d i [97, 78] then d.done (i + 3); return ← call h.const #[.lit "NaN"]
+  if c == 73 then if isWord d i [110, 102, 105, 110, 105, 116, 121] then d.done (i + 8); return ← call h.const #[.lit "Infinity"]
+  if c == 45 then if isWord d i [73, 110, 102, 105, 110, 105, 116, 121] then d.done (i + 9); return ← call h.const #[.lit "-Infinity"]
   number i
 where
   number (start : USize) : M Value := do
@@ -320,7 +320,7 @@ where
     | .str s | .wide s => return some (k, s)
     | .float f => do let s ← flt f; return some (mkText s, s)
     | .bool b => let s := if b then "true" else "false"; return some (mkText s, s)
-    | .none => return some (.str "null", "null")
+    | .none => return some (.lit "null", "null")
     | .int n => do let s ← reprV (.int n); return some (mkText s, s)
     | _ => if e.skip then return none else typeError s!"keys must be str, int, float, bool or None, not {← typeName k}"
   /-- One key, whose text is `s`, with its value. -/

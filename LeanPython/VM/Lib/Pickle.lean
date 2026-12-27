@@ -217,7 +217,7 @@ def whichModule (v : Value) (path : Array String) : M Value := do
     if e.v matches .none then continue
     if let .str "__main__" := e.k then continue
     if let some (x, _) ← deepAttr e.v path then if (← x.is v) then return e.k
-  return .str "__main__"
+  return .lit "__main__"
 
 /-- Entry of a dict taken from another module. -/
 def look (d k : Value) : M (Option Value) := do
@@ -466,7 +466,7 @@ partial def saveAny (j : Job) (v : Value) (persSave : Bool := false) : M Unit :=
   | .bytes b =>
     if j.proto ≥ 3 then return ← saveBytes j v b (some v)
     let e ← envC.get
-    return ← saveReduce j (.tuple (if b.isEmpty then #[bytesT, .tuple #[]] else #[e.encode, .tuple #[mkText (latin1' b), .str "latin1"]])) v
+    return ← saveReduce j (.tuple (if b.isEmpty then #[bytesT, .tuple #[]] else #[e.encode, .tuple #[mkText (latin1' b), .lit "latin1"]])) v
   | .str s | .wide s =>
     if !j.bin then
       emit1 p 0x56
@@ -1710,7 +1710,7 @@ initialize do
     let compatM ← importModule "_compat_pickle"
     let copyreg ← importModule "copyreg"
     if (← envC.get).pickling matches .none then
-      let mk (name : String) (base : Value) : M Value := do call typeT #[mkText name, .tuple #[base], .dict (← mkU (Dict.ofStrs [("__module__", Value.str "_pickle")]))]
+      let mk (name : String) (base : Value) : M Value := do call typeT #[mkText name, .tuple #[base], .dict (← mkU (Dict.ofStrs [("__module__", Value.lit "_pickle")]))]
       let base ← mk "PickleError" (excT "Exception")
       let pickling ← mk "PicklingError" base
       let unpickling ← mk "UnpicklingError" base
@@ -1759,6 +1759,6 @@ initialize do
         options u (a.extract 1 5)
         load u .unbound]
     return (← l.get).toList ++ [("PickleBuffer", bufT), ("Pickler", picklerT), ("Unpickler", unpicklerT), ("PickleError", e.base), ("PicklingError", e.pickling),
-      ("UnpicklingError", e.unpickling), ("__doc__", .str "Optimized C implementation for the Python pickle module.")]
+      ("UnpicklingError", e.unpickling), ("__doc__", .lit "Optimized C implementation for the Python pickle module.")]
 
 end LeanPython.VM.PickleMod

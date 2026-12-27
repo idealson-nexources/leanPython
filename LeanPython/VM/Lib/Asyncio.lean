@@ -103,7 +103,7 @@ def setException (v : Value) (r : Cell Fut) (e : Value) : M Unit := do
     else pure e
   if !(← isInstance e (excT "BaseException")) then typeError "invalid exception object"
   let e ← if ← isExc e "StopIteration" then do
-      let n ← mkExc (excT "RuntimeError") #[.str "StopIteration interacts badly with generators and cannot be raised into a Future"]
+      let n ← mkExc (excT "RuntimeError") #[.lit "StopIteration interacts badly with generators and cannot be raised into a Future"]
       setattr n "__cause__" e
       setattr n "__context__" e
       pure n
@@ -305,7 +305,7 @@ def finalize (v : Value) (r : Cell Fut) (isTask : Bool) : M Unit := do
     let f ← getattr s.loop "call_exception_handler"
     try discard <| call f #[← mkDict (Dict.ofStrs items)] catch e => (← unraisableHook.get) e "Exception ignored in: " f
   let s ← r.get
-  if isTask && s.state == .pending && s.logDestroy then tell [("message", .str "Task was destroyed but it is pending!"), ("task", v)]
+  if isTask && s.state == .pending && s.logDestroy then tell [("message", .lit "Task was destroyed but it is pending!"), ("task", v)]
   if s.logTb then
     r.modify ({ · with logTb := false })
     let name := (((← typeName v).splitOn ".").getLast?).getD ""

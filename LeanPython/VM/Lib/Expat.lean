@@ -1722,8 +1722,8 @@ initialize
       ("XML_CQUANT_PLUS", .int 3)]
     let feats := [("sizeof(XML_Char)", 1), ("sizeof(XML_LChar)", 1), ("XML_DTD", 0), ("XML_CONTEXT_BYTES", 1024), ("XML_NS", 0), ("XML_BLAP_MAX_AMP", 100),
       ("XML_BLAP_ACT_THRES", 8388608), ("XML_GE", 0), ("XML_AT_MAX_AMP", 100), ("XML_AT_ACT_THRES", 67108864)]
-    return [("errors", errs), ("model", model), ("error", errorT), ("ExpatError", errorT), ("XMLParserType", parserT), ("EXPAT_VERSION", .str "expat_2.9.0"),
-      ("version_info", .tuple #[.int 2, .int 9, .int 0]), ("native_encoding", .str "UTF-8"),
+    return [("errors", errs), ("model", model), ("error", errorT), ("ExpatError", errorT), ("XMLParserType", parserT), ("EXPAT_VERSION", .lit "expat_2.9.0"),
+      ("version_info", .tuple #[.int 2, .int 9, .int 0]), ("native_encoding", .lit "UTF-8"),
       ("features", ← mkList (feats.toArray.map fun (n, k) => .tuple #[mkText n, .int k])),
       ("XML_PARAM_ENTITY_PARSING_NEVER", .int 0), ("XML_PARAM_ENTITY_PARSING_UNLESS_STANDALONE", .int 1), ("XML_PARAM_ENTITY_PARSING_ALWAYS", .int 2),
       ← fnS "pyexpat" "ParserCreate" "encoding=None, namespace_separator=None, intern=" fun a => do

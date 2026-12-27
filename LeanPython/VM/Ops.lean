@@ -283,7 +283,7 @@ def floatOp (op : BinOp) (a b : Float) : M (Option Value) := do
       let neg := a < 0 && odd
       let v := Float.pow a.abs b
       let v := if neg then -v else v
-      if v.isInf then throw (← mkExc (excT "OverflowError") #[.int 34, .str "Numerical result out of range"])
+      if v.isInf then throw (← mkExc (excT "OverflowError") #[.int 34, .lit "Numerical result out of range"])
       r v
   | _ => return none
 
@@ -313,12 +313,12 @@ def primOp (op : BinOp) (a b : Value) : M (Option Value) := do
     | .mod => if y.natAbs > 0x3FFFFFFF && modGives x y then return some a else intOp .mod x y
     | op => intOp op x y
   | .float x, .float y => floatOp op x y
-  | .str x, .str y =>  -- one form: the other goes the general way
+  | .text ⟨x, hx⟩, .text ⟨y, hy⟩ =>
     if op == .add then
       -- the other one if one is empty, as CPython gives it
       if y.isEmpty then return some a
       if x.isEmpty then return some b
-      textRoom x y.utf8ByteSize; return some (.str (x ++ y))  -- one form: made of two without a mark
+      textRoom x y.utf8ByteSize; return some (.str (x ++ y) (h := hx.append hy))
     else return none
   | .tuple x, .tuple y => if op == .add then sizeOk (x.size + y.size) 8; return some (.tuple (if x.isEmpty then y else x ++ y)) else return none
   | .list x, .list y => if op == .add then let (x, y) := (← rdList x, ← rdList y); sizeOk (x.size + y.size) 8; return some (← mkList (x ++ y)) else return none
@@ -356,8 +356,8 @@ where
         sizeOk (k * n.toNat) w
     match op, a, b with
     | .mult, .int n, .str s | .mult, .str s, .int n =>  -- one form: the other is below
-      return some (.str (if n == 1 then s else if s.length == 1 then rep (s.toList.head!) n.toNat else if s.isEmpty then s else Nat.fold n.toNat (fun _ _ acc => acc ++ s) ""))
-    | .mult, .int n, .wide s | .mult, .wide s, .int n => return some (if n == 1 then .wide s else if n ≤ 0 then .str "" else .wide (Nat.fold n.toNat (fun _ _ acc => acc ++ s) ""))
+      return some (mkText (if n == 1 then s else if s.length == 1 then rep (s.toList.head!) n.toNat else if s.isEmpty then s else Nat.fold n.toNat (fun _ _ acc => acc ++ s) ""))
+    | .mult, .int n, .wide s | .mult, .wide s, .int n => return some (if n == 1 then .wide s else if n ≤ 0 then .lit "" else .wide (Nat.fold n.toNat (fun _ _ acc => acc ++ s) ""))
     | .mult, .int n, .tuple s | .mult, .tuple s, .int n => return some (if n == 1 then (if a matches .tuple _ then a else b) else .tuple (repArr s n))
     | .mult, .int n, .list s | .mult, .list s, .int n =>
       let s ← rdList s
@@ -799,12 +799,13 @@ partial def iterMore (it : @& Value) (r : @& U) : M (Option Value) := do
     | .str s p =>  -- one form: an iterator
       if p.byteIdx < s.utf8ByteSize then
         let ch := p.get s
-        if ch == escC then
+        if h : ch = escC then
           let q := p.next s
           c.set (.str s (q.next s))
           return some (.wide ((String.singleton escC).push (q.get s)))
-        c.set (.str s (p.next s))
-        return some (.str ch.toString)  -- one form: no mark
+        else
+          c.set (.str s (p.next s))  -- one form: where an iterator is
+          return some (.str (String.singleton ch) (h := .one h))
       else c.set .done; return none
     | .range x st n =>
       match n with
@@ -1788,7 +1789,7 @@ where
       let v := xs[i.toNat + 1]!
       let h := hashStr s
       if ← d.nextIs h s then return ← names (i + 2) (d.fill v)
-      return ← names (i + 2) (← dictSet d (.str s) v)  -- one form: the same text
+      return ← names (i + 2) (← dictSet d xs[i.toNat]! v)
     return (d, i)
   rest (i : USize) : M Unit := do
     if i + 1 < xs.usize then dictSetR r xs[i.toNat]! xs[i.toNat + 1]!; rest (i + 2)
@@ -2040,15 +2041,15 @@ def blockFor (l : Array String) : M Nat := do
 replaced on the way in, and put back in what comes out. -/
 partial def swapped (a : Array Value) (f : Array Value → M Value) : M Value := do
   let b ← blockFor (← a.foldlM texts #[])
-  let r ← told b (do f (← a.mapM (out b)))
-  back b r
+  let given ← a.mapM (out b)
+  back b given (← told b (f given))
 where
   /-- An error may name a text. -/
   told {α : Type} (b : Nat) (x : M α) : M α := do
     try x catch e =>
       if let .exc r := e.prim then
         let d ← rdExc r
-        let args ← d.args.mapM (back b)
+        let args ← d.args.mapM (back b #[])
         modExc r ({ · with args })
       throw e
   texts (l : Array String) (v : Value) : M (Array String) := do
@@ -2058,14 +2059,18 @@ where
     | _ => return l
   out (b : Nat) (v : Value) : M Value := do
     match v.prim with
-    | .wide s => return .str (swapOut b s)
+    | .wide s => return mkText (swapOut b s)
     | .tuple t => if t.any (fun (v : Value) => v.prim matches .wide _) then return .tuple (← t.mapM (out b)) else return v
     | _ => return v
-  back (b : Nat) (v : Value) : M Value := do
+  /-- `given`: what the function was given. One with nothing to change gives that very text: then it is the one of `a`, not another made of it. -/
+  back (b : Nat) (given : Array Value) (v : Value) : M Value := do
     match v with
-    | .str s => return mkText (swapIn b s)  -- one form: without a mark by `swapOut`
-    | .tuple t => return .tuple (← t.mapM (back b))
-    | .list r => (r.ref (Array Value)).set (← (← rdList r).mapM (back b)); return v
+    | .str s =>  -- one form: without a mark by `swapOut`
+      for x in given, y in a do
+        if let .str t := x then if (← sameStr s t).1 then return y.prim  -- one form: made by `out`
+      return mkText (swapIn b s)
+    | .tuple t => return .tuple (← t.mapM (back b given))
+    | .list r => (r.ref (Array Value)).set (← (← rdList r).mapM (back b given)); return v
     | v => return v
 /-- Is one of these texts, or of those in a tuple, a `.wide`? -/
 def anyWide (a : @& Array Value) : Bool := a.any one
@@ -2093,7 +2098,7 @@ partial def formatV (v : @& Value) (spec : String) (name : Option String := none
   if (match v with | .wide _ => true | .obj .. => (v.prim matches .wide _) | _ => false) || hasEsc spec then
     let s := v.prim.text?.getD ""
     let b ← blockFor #[s, spec]
-    return swapIn b (← swapped.told b <| formatV (if v.prim.isText then .str (swapOut b s) else v) (swapOut b spec) (← match name with | some n => pure (some n) | none => some <$> typeName v))  -- one form: without a mark by `swapOut`
+    return swapIn b (← swapped.told #[] b <| formatV (if v.prim.isText then mkText (swapOut b s) else v) (swapOut b spec) (← match name with | some n => pure (some n) | none => some <$> typeName v))
   let tn ← match name with | some n => pure n | none => typeName v
   let get (d : Char) : M Spec := do
     let sp ← liftE (parseSpec spec tn d)
@@ -2350,11 +2355,12 @@ partial def getitem (o i : @& Value) : M Value := do
     match i with
     | .slice x y z =>
       let (st, step, n) ← copySpan x y z u.size 1
+      if step == 1 && n == u.size then return .wide s
       return mkText ((List.range n).foldl (fun o (k : Nat) => o ++ u[(st + step * (k : Nat)).toNat]!) "")
     | _ => return mkText u[← normIdx (← needIdx i "string") u.size "string"]!
   | .str s => match i with  -- one form: the other is above
-    | .slice x y z => return .str (← strSlice s (← copySpan x y z s.length 1))  -- one form: part of a text without a mark
-    | _ => return .str (← strAt s (← normIdx (← needIdx i "string") s.length "string")).toString  -- one form: part of a text without a mark
+    | .slice x y z => return mkText (← strSlice s (← copySpan x y z s.length 1))
+    | _ => return mkText (← strAt s (← normIdx (← needIdx i "string") s.length "string")).toString
   | .bytes b => match i with
     | .slice x y z => return .bytes (bytesPart b (← copySpan x y z b.size 1))
     | _ => return .int (b.get! (← normIdx (← needIdx i "byte") b.size "")).toNat

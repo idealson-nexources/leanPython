@@ -410,7 +410,7 @@ def entry (name file hook : String) : M USize := do
 def loadDynamic (spec : Value) (name file : String) (known : Option USize) : M USize := do
   let last : String := (name.splitOn ".").getLast!
   let ascii := last.toList.all fun c => c.toNat < 128
-  let enc ← if ascii then pure last else match ← callMeth (mkText last) "encode" #[.str "punycode"] with
+  let enc ← if ascii then pure last else match ← callMeth (mkText last) "encode" #[.lit "punycode"] with
     | .bytes b => pure (Ffi.fsDecode b)
     | _ => badCall
   let hook := (if ascii then "PyInit" else "PyInitU") ++ "_" ++ enc.replace "-" "_"
