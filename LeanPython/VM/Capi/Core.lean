@@ -291,8 +291,12 @@ def blockOwn (size : USize) : BaseIO USize := return (← calloc ((if size < 16 
 @[noinline] def heldFreed (more : UInt8 := 0) : BaseIO USize := heldFreedPrim more
 /-- In the block of a mirror that a list was seen to hold: the cell of the last such list. The word serves another purpose in objects that are not mirrors. -/
 def heldAt (p : USize) : USize := p - 48
-/-- `dropWord` for the reference that may be the last one: what the value holds ends in the order of CPython. -/
-@[noinline] def endWord (w : USize) : BaseIO Unit := do if w != 0 then if ← orderly then letEnd (← takeV w) else dropWord w
+/-- `dropWord` for the reference that may be the last one: what the value holds ends in the order of CPython. Not while the collector works: it has emptied
+cells, which `letEnd` would read. -/
+@[noinline] def endWord (w : USize) : BaseIO Unit := do
+  if w == 0 then return
+  if ← orderly then if !(← collecting.get) then return ← letEnd (← takeV w)
+  dropWord w
 /-- Free a block, with the Lean word and the attributes that it has. What is freed is in no table: C code ends blocks by itself (`PyObject_Free` in the
 `tp_dealloc` of a type of C), and one of them may stand for a value of Lean, as those of the capsules that Lean made do. -/
 def blockFree (p : USize) : BaseIO Unit := do
