@@ -1,0 +1,14 @@
+e281e6d1fb0a6f35b07ef34e02825660c469c760 2026-12-27 10:59:43 +0000 The profile that clang reads, made again on 15fe914
+0494349f817568a0dbf1a37be44588ad293e88468f547b85ab93a82fadc51fc2
+Python 3.12.16 (tags/v3.12.16:2c2462a, Dec 24 2026, 20:00:14) [GCC 13.3.0]
+Ubuntu 24.04.5 LTS, 6.18.44-fc-v5796, 4 processors, 15Gi, Intel(R) Xeon(R) Processor @ 2.10GHz
+
+Compared with measure-fb0a086 (tests/final/two.py):
+test_unicode 7 s, 9 s
+   1 [135, 0, 1, 6] -> 0 [135, 0, 0, 6]
+   only in the first  test.test_unicode.UnicodeTest.test_codecs: UnicodeEncodeError: 'utf-8' codec can't encode characters in position 987136-989183: surrogates not allowed
+test_unicodedata 34 s, 36 s
+   1 [51, 2, 0, 1] -> 0 [51, 0, 0, 1]
+   only in the first  test.test_unicodedata.UnicodeFunctionsTest.test_function_checksum: AssertionError: 'ec09a5c8557d532e951258ee6ff7466622352327' != '26ff0d31c14194b4606a5b3a81ac36df3a14e331'
+   only in the first  test.test_unicodedata.UnicodeMethodsTest.test_method_checksum: AssertionError: '0329eaa699e4d862e76e1a0abbb1b7253cb278e5' != 'e708c31c0d51f758adf475cb7201cf80917362be'
+669 parts in both, 667 the same; seconds: 1684 and 1900
