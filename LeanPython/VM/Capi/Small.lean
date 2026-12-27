@@ -75,15 +75,8 @@ def sliceBound (v at_ : USize) : BaseIO USize := api 0 do
   if p == 0 then return 0
   poke (p + Off.long.lv_tag) (if n == 0 then 1 else n * 8)
   return p
-/-- `_PyLong_Copy`: a block of its own, with no value yet, which the caller may change before it shows it; a small int is the one that all share. -/
-@[export PyLean_PyLong_Copy] def longCopy (o : USize) : BaseIO USize := do
-  match ← (longOnly o).toBaseIO with
-  | .error e => leaf 0 (throw e)
-  | .ok n =>
-    if oneInt n then return ← newInt n
-    let p ← longNew (digitsOf n.natAbs).size.toUSize
-    if p != 0 then fillInt p n
-    return p
+/-- `_PyLong_Copy`: a block of its own, which the caller may change before it shows it (`renumbered`); a small int is the one that all share. -/
+@[export PyLean_PyLong_Copy] def longCopy (o : USize) : BaseIO USize := obj do return freshInt (← longOnly o)
 @[export PyLean_PyUnicode_ToFoldedFull] def uFoldedFull (c : UInt32) (res : USize) : BaseIO USize := do
   match ← (callMeth (mkText (strN c.toNat)) "casefold" #[]).toBaseIO with
   | .ok (.str s) | .ok (.wide s) => putPoints s res

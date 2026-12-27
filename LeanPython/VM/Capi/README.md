@@ -71,7 +71,7 @@ Nothing is done before the first load of a .so (`start`).
   changes are not seen. A buffer may be given back through another `Py_buffer`, with `obj` and `buf` alone: its owner is told at once, and its block goes when as many were given back
   (`lenders`, `lostLoan`).
 - **Objects that C code changes after they were made** (`tests/capi/anew.c`): `fromC` compares the block with the value that it is bound to, and reads it again if they differ. An `int`: sign and
-  number of digits, and the digits up to 240 bits (`renumbered`); a longer one whose digits alone change after its first reading keeps its value. `float` and `complex`: the numbers. A tuple: its
+  digits (`renumbered`). `float` and `complex`: the numbers. A tuple: its
   items. Texts and bytes: only those whose block C code asked for to fill it or that it copied (`PyBytes_FromStringAndSize`, `PyUnicode_New`, `_PyUnicode_Copy`, the `Resize` functions). **Not
   seen**: C code that writes into the text or bytes that another function gave (`PyBytes_FromFormat`, `PyBytes_FromObject`, `PyUnicode_Substring`, `PyUnicode_Concat`…), which CPython's documentation
   forbids, but which changes the object there.

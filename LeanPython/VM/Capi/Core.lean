@@ -805,12 +805,19 @@ def readInt (p : USize) : BaseIO Int := do
   for i in [0:n] do r := r <<< 30 ||| (← peek32 (p + Off.long.ob_digit + (n - 1 - i).toUSize * 4)).toNat
   return if tag &&& 3 == 2 then -(r : Int) else r
 
-/-- Has C changed the `int` that it got since it was read? Sign and size for all, the digits too up to 240 bits: to read those of a long one each time would cost
-the square of their number. -/
-def renumbered (p : USize) (n : Int) : BaseIO Bool := do
-  let tag ← peek (p + Off.long.lv_tag)
-  if tag < 72 then return (← readInt p) != n
-  return (tag &&& 3 == 2) != (n < 0) || (tag >>> 3).toNat != n.natAbs.log2 / 30 + 1
+/-- Is the number of the block another than `n`? The digits of 30 bits against the words of the number, without making one: at each crossing. The layout of a
+number of Lean that is not small is said in `Dec.lean`. -/
+@[extern c inline "({ b_lean_obj_arg n_ = #1; const size_t t_ = ((const size_t*)#2)[2]; const uint32_t* d_ = (const uint32_t*)(#2 + 24); size_t k_ = t_ >> 3, m_ = 0; uint64_t one_ = 0; \
+  const uint64_t* w_ = &one_; int neg_ = 0; if ((t_ & 3) == 1) k_ = 0; \
+  if (lean_is_scalar(n_)) { int64_t v_ = lean_scalar_to_int64(n_); neg_ = v_ < 0; one_ = neg_ ? -(uint64_t)v_ : (uint64_t)v_; m_ = one_ != 0; } \
+  else { int s_ = ((const int*)n_)[3]; neg_ = s_ < 0; m_ = neg_ ? -(size_t)s_ : (size_t)s_; w_ = ((const uint64_t* const*)n_)[2]; } \
+  uint8_t r_ = m_ != 0 && ((t_ & 3) == 2) != neg_; size_t bits_ = m_ ? 64 * m_ - __builtin_clzll(w_[m_ - 1]) : 0; \
+  if ((bits_ + 29) / 30 != k_) r_ = 1; \
+  for (size_t i_ = 0; i_ < k_ && !r_; i_++) { size_t b_ = i_ * 30, q_ = b_ >> 6, o_ = b_ & 63; uint64_t x_ = w_[q_] >> o_; if (o_ > 34 && q_ + 1 < m_) x_ |= w_[q_ + 1] << (64 - o_); \
+    r_ = (x_ & 0x3fffffff) != d_[i_]; } r_; })"]
+private opaque otherInt (n : @& Int) (p : USize) : BaseIO Bool
+/-- Has C changed the `int` that it got since it was read? -/
+@[noinline] def renumbered (p : USize) (n : Int) : BaseIO Bool := otherInt n p
 
 -- Texts that are not ASCII, between the UTF-8 of Lean and the characters of 1, 2 or 4 bytes of CPython. In C: one character at a time in Lean takes some
 -- hundreds of instructions. How a lone surrogate is held, and what stands for itself: `Points.lean`.
