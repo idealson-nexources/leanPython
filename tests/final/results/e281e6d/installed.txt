@@ -1,0 +1,37 @@
+Tests that fail here only, on e281e6d, 27 December 2026. Two numbers, never the second alone:
+
+  17   as the suite is measured (suite.txt, here_only.txt)
+   8   the same, with the library laid out as CPython installs it and without a directory /nonexistent. Only the five parts below were run again
+       this way; for the 664 others the first result stands.
+
+The second is not what a user gets: LeanPython keeps its library in the binary (docs/library-place.md) and has no installation that puts it into the prefix.
+It was laid out by hand and named with LEANPYTHON_LIB, a setting for the development of the library:
+  PREFIX/bin/python3.12          the program measured
+  PREFIX/lib/python3.12          PythonLib/cpython (its .py files are those of CPython 3.12.16, compared) and CPython's Lib/test
+  PREFIX/lib/python3.12/**/__pycache__   made by `PREFIX/bin/python3.12 -m compileall`, as `make install` does
+  LEANPYTHON_LIB=PythonLib/src:PREFIX/lib/python3.12:MODULES OF THE TESTS IN C
+/nonexistent was not touched: the program ran in a mount namespace of its own, whose / has every entry of the real one but this (view.sh below).
+
+part                                  tests run, failed, errors, skipped (as CPython in each)   passes now
+test_ast.test_ast                     165 0 0 0     test_stdlib_validates
+test_importlib.frozen.test_finder      12 0 0 0     test_module and test_package, Frozen_ and Source_
+test_pydoc.test_pydoc                  97 0 0 3     test_mixed_case_module_names_are_lower_cased; test_synopsis_sourceless (fails without the compiled files)
+test_sysconfig                         28 0 0 2     test_user_similar
+test_posixpath                         87 0 0 2     test_realpath_invalid_paths
+
+/nonexistent, with CPython in the same conditions: with the directory both fail test_realpath_invalid_paths, without it both pass. The recorded results of
+CPython come from a machine without it, which is why the test counts among the 17. With the library as the suite has it, it passes too once the directory is hidden.
+
+The program as it is built, without LEANPYTHON_LIB (library in the binary), /nonexistent hidden: the same eight fail, and test_pydoc's test_badimport:
+the test gives its child another PYTHONPATH, by which alone our program had found the suite ("No module named 'test'"); CPython has it in its library.
+
+The 8 that stay: test_tuple_set_item, test_c_subclass_of_heap_ctype_with_del_modifying_dunder_class_only_decrefs_once, test_gc_visit_objects_basic,
+test_splittable_popitem, test_function_tp_clear_leaves_consistent_state, test_genexps.__test__, test_objecttypes,
+test_subinterp_intern_dynamically_allocated.
+
+view.sh COMMAND...:
+  exec unshare -m --propagation private bash -c '
+  r=$(mktemp -d); mount -t tmpfs none "$r"
+  for e in /* /.[!.]*; do n=${e#/}; [ "$n" = nonexistent ] && continue
+    if [ -L "$e" ]; then cp -P "$e" "$r/$n"; elif [ -d "$e" ]; then mkdir "$r/$n"; mount --rbind "$e" "$r/$n"; elif [ -e "$e" ]; then touch "$r/$n"; mount --bind "$e" "$r/$n"; fi; done
+  w=$PWD; exec chroot "$r" bash -c "cd \"\$0\" && exec \"\$@\"" "$w" "$@"' _ "$@"
