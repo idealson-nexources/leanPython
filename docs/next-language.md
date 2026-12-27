@@ -44,24 +44,6 @@ here:    (1, 0)
 
 What only a part of an expression held is finalized before the next call or statement, not before the next operation. `attention`, `attendHook` (`Obj.lean`).
 
-```python
-import sys
-class A:
-    def __del__(self): print(sys._getframe(1).f_code.co_name)
-def f():
-    a = A()
-    yield 1
-    a = None
-list(f())
-```
-
-```text
-CPython: f
-here:    <module>
-```
-
-What the last statement of a generator released is finalized once the generator is left, so a `ResourceWarning` names the line of the caller. A function does as in CPython. What was tried: `docs/language.md`, "What remains", point 2.
-
 ### 1.4 Finalizers: in what order
 
 ```python
