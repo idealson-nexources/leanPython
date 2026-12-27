@@ -270,6 +270,16 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   `fromC` now compares the block of an `int`, a `float` or a `complex` with the value that it is bound to (`tests/capi/anew.c`; what is still not seen is in `Capi/README.md`).
 - **The suites of `multidict`, `pandas`, `gevent` and `greenlet` run whole again** (`tests/packages/results/a62121e8`): `multidict` as CPython, 415 files of 417 for `pandas`, 133 of 135 for `gevent`, one known failure for `greenlet`.
 
+## 27 December: after `e281e6d`
+
+- **`e281e6d` checked**: 17 tests of CPython's suite fail here only, nothing is worse; `gevent`, `greenlet` and `uvloop` as before; nothing to correct on a Mac.
+- **`Value.str` holds the proof that its text has no mark** (`Text`, `Value.lean`): what was a promise of each place is in the type, and costs nothing when the program runs. A part of such a text has none either, so slices, `split` and
+  f-strings look for nothing. The 64 programs had not shown what the search for marks cost on large texts that are not ASCII (`json` 1.78 times the instructions): `tests/speed/accents.py` does.
+- **`is` on texts**: `s.strip()` with nothing to strip, `s[:]` and others gave a copy when the text was not ASCII or had a mark; they give the text itself, as CPython does (`tests/conformance/text_identity.py`).
+- **What a block of C held ends in the order of CPython**: the items of tuples and lists from the last to the first, the variables of a greenlet that is dropped as those of a function (`tests/capi/ends.c`).
+  The first version of it read, during a collection, cells that the collector had emptied: `endWord` leaves the order aside then.
+- **A test of `greenlet` that had seemed to fail once in ten runs fails 62 times in 100**: ten runs are too few for a rate. The cause is known, a sound correction is not (`tests/packages/PACKAGES.md`).
+
 ## Decisions that still hold
 
 | Decision | Reason |
