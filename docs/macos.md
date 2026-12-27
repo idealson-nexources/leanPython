@@ -228,6 +228,17 @@ Speed against `a169d97`, each binary with a full cache of its own, two runs: 0.9
 that is made 0.92, `deepcopy` and an enum 0.94. Memory is the same (39.8 MB for many modules, 24.2 for `asyncio`, 64.4 for 200,000 instances; CPython 27.2, 15.5, 43.6).
 In `run64.py` the instructions of `sort`, `sort.key` and `encode` move by 10 to 20 % and more from one run to the next, with the same binary: measure them alone before a word about them (`sorted` alone: the same to 1 %).
 
+## `main` of 27 December, later: `e281e6d`
+
+Built and run on a Mac: nothing to correct, in the interpreter or in the tests.
+
+Conformance 287 of 287, also with `LEANPYTHON_GCCHECK=1`; `tests/capi` 64 of 64, `lake test`, the checks of the source (`tests/texts.py` too), `tests/random_texts/compare.py` (none of 12,000 differs), `tests/early.py`, `tests/embed.sh`,
+`tests/final/handoff.py` (24 of 24), leanSpec's scripts and its own tests (2,792 pass, 29 want the native prover). CPython's suite: 41,922 tests, 21 fail (24 on `5bba825`), each with its reason. `test_embed` with CPython's `_testembed`:
+none of 71 fails, 5 are skipped. Not run: `tests/packages`, `test_peg_generator`.
+
+Speed against `5bba825`, each binary with a full cache of its own, two runs: 1.00 of the instructions for the mean of the 64 programs, 2.12 to 2.20 times CPython's cycles. Memory is the same to 1 % (40.0 MB for many modules, 24.4 for
+`asyncio`, 64.6 for 200,000 instances; CPython 27.5, 15.5, 43.5). Texts alone: `encode()` of ASCII takes half the instructions, `encode("latin-1")` 1.11, `decode()` of UTF-8 that is not ASCII 1.035.
+
 ## Differences left
 
 - A thread made by C code has 512 KB of stack: Python stops there with `RecursionError` at about 400 calls, CPython after 800. Threads made by Python have the
