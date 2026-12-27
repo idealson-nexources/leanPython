@@ -217,6 +217,17 @@ nothing. Code that is read from the cache has no tree for a function before its 
 
 Many modules take 0.20 s with a full cache, 0.8 s without, 0.14 s with CPython. The instructions of `str+=` follow the cache too (9.56 million with it, 8.12 without), but not when the same kind of loop runs alone: not explained.
 
+## `main` of 27 December: `5bba825`
+
+Built and run on a Mac: nothing to correct, in the interpreter or in the tests.
+
+Conformance 272 of 272, also with `LEANPYTHON_GCCHECK=1`; `tests/capi` 61 of 61, `lake test`, the checks of the source, `tests/early.py`, `tests/embed.sh`, `tests/final/handoff.py` (24 of 24), leanSpec's scripts and its own
+tests (2,792 pass, 29 want the native prover). CPython's suite: 41,922 tests, 24 fail, each with its reason. `test_embed` with CPython's `_testembed`: none of 71 fails, 5 are skipped. Not run: `tests/packages`, `test_peg_generator`.
+
+Speed against `a169d97`, each binary with a full cache of its own, two runs: 0.99 to 1.00 of the instructions for the mean of the 64 programs, 2.09 to 2.14 times CPython's cycles. `json.dumps` takes 0.78 of the instructions, a class
+that is made 0.92, `deepcopy` and an enum 0.94. Memory is the same (39.8 MB for many modules, 24.2 for `asyncio`, 64.4 for 200,000 instances; CPython 27.2, 15.5, 43.6).
+In `run64.py` the instructions of `sort`, `sort.key` and `encode` move by 10 to 20 % and more from one run to the next, with the same binary: measure them alone before a word about them (`sorted` alone: the same to 1 %).
+
 ## Differences left
 
 - A thread made by C code has 512 KB of stack: Python stops there with `RecursionError` at about 400 calls, CPython after 800. Threads made by Python have the
