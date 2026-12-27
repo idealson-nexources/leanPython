@@ -218,7 +218,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   `gc.collect()` counts instances of subclasses rightly, `__code__.replace(co_firstlineno=…)` is followed by tracebacks.
 - **The end of a program could fail while a thread waited in `join()` for the main one**, and what the thread had still to do was lost: a lock handed over (since `b25a4ef`) said at once that it was taken, where CPython says so
   once its new owner runs. Up to 13 % of the runs of a small program on a loaded machine; found by `test_threading` in the check before this landing (`tests/conformance/lock_given.py`).
-- **Decided by the owner**: texts with surrogates get a form of their own, from 29 December (`docs/tests-left.md`, 1).
+- **Decided by the owner**: texts with surrogates get a form of their own, from 29 December (`docs/tests-left.md`, 1); done on 27 December (`docs/texts.md`).
 - **`5ead612` checked on a Mac** (pull request 8): static objects of extension modules were not found in Mach-O files; `tests/capi/test_guest.py` stopped half-way, on Linux too. 26 tests of 41,922 fail there.
 - **The seed of the hashes may come from `PyConfig`**: `libpython` starts Lean with the interpreter, not when it is loaded. What C may call before works on the memory of C alone, or is kept and done at the start (`tests/early.py`). `test_embed` has no failure left on Linux.
 - **`PyObj_FromPtr(id(text))` gives the text**, and `ValueError` when it is gone, where CPython reads freed memory. In that function alone: other entries of C still take no `id()` of a text.
