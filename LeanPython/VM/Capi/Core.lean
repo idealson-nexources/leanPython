@@ -805,6 +805,13 @@ def readInt (p : USize) : BaseIO Int := do
   for i in [0:n] do r := r <<< 30 ||| (← peek32 (p + Off.long.ob_digit + (n - 1 - i).toUSize * 4)).toNat
   return if tag &&& 3 == 2 then -(r : Int) else r
 
+/-- Has C changed the `int` that it got since it was read? Sign and size for all, the digits too up to 240 bits: to read those of a long one each time would cost
+the square of their number. -/
+def renumbered (p : USize) (n : Int) : BaseIO Bool := do
+  let tag ← peek (p + Off.long.lv_tag)
+  if tag < 72 then return (← readInt p) != n
+  return (tag &&& 3 == 2) != (n < 0) || (tag >>> 3).toNat != n.natAbs.log2 / 30 + 1
+
 -- Texts that are not ASCII, between the UTF-8 of Lean and the characters of 1, 2 or 4 bytes of CPython. In C: one character at a time in Lean takes some
 -- hundreds of instructions. How a lone surrogate is held, and what stands for itself: `Points.lean`.
 /-- Bytes for each character of such a text. -/
@@ -1683,6 +1690,20 @@ partial def fromC (p : USize) : M Value := .of do
         if y.toBits != x.toBits then
           unbindC p
           let v := Value.float y
+          setWord p v
+          return .ok v
+      -- `abs` of Cython takes the sign off the block of a copy
+      else if let .int n := v then if ty == (← intTy) then
+        if ← renumbered p n then
+          unbindC p
+          let v := Value.int (← readInt p)
+          if (← keyOf v) != 0 then setWord p v
+          return .ok v
+      else if let .complex a b := v then if fl &&& fPayload == 0 then
+        let (x, y) := (← peekF (p + Off.complex.cval), ← peekF (p + Off.complex.cval + 8))
+        if x.toBits != a.toBits || y.toBits != b.toBits then
+          unbindC p
+          let v := Value.complex x y
           setWord p v
           return .ok v
       return .ok v
