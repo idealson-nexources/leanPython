@@ -36,3 +36,7 @@ U+10F000 to U+10F800 is the end but one of the last private plane. Until 27 Dece
 
 - `mayHaveSurr` asks C whether the byte F4 is in the text; that it does is tested, not proved, as for the other searches (`Fast.lean`).
 - `__slots__` takes any name of characters above U+007F, where CPython asks for an identifier (older than this).
+- `hashlib.new("\0")` raises `ValueError` where CPython raises `TypeError` (found by the random calls; nothing to do with surrogates).
+
+Cost, both without profile, against `0284a2d`: 1.0017 times the instructions, mean of the 64 programs. f-strings 1.017, `groupby` 1.014, `ast.unparse` 1.013, `inspect` and `namedtuple` 1.009: the values that they make ask which form they have.
+Decoding UTF-8 that is not ASCII: 1.009; a text full of characters of the last private plane: 4.6 times. `surrogateescape` on many bytes that are not UTF-8: 1.09.
