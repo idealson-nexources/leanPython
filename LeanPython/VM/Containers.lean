@@ -68,12 +68,13 @@ def initSeqs : BaseIO Unit := do
     return l
   regS listT "__imul__" "value, /" fun l a => do
     let some v ← primOp .mult l.prim (.int (← asSsize a[0]!)) | return .notImpl
-    (← lref l).set (← toArr v)
+    let xs ← toArr v
+    if xs.isEmpty then letEnd (.tuple (← (← lref l).modifyGet fun a => (a, #[]))) else (← lref l).set xs
     return l
   regS listT "clear" "" fun l _ => do
     let r ← lref l
     -- a list that is being sorted looks empty: `clear` changes nothing then
-    if (← r.get).size > 0 then r.set #[]
+    if (← r.get).size > 0 then letEnd (.tuple (← r.modifyGet fun a => (a, #[])))
     return .none
   regS listT "copy" "" fun l _ => do mkList (← (← lref l).get)
   regS listT "reverse" "" fun l _ => do (← lref l).modify Array.reverse; return .none
@@ -99,7 +100,9 @@ def initSeqs : BaseIO Unit := do
     let mut i := 0
     while i < (← r.get).size do
       if ← eqv ((← r.get)[i]?.getD .none) a[0]! then
+        let old ← if ← orderly then pure ((← r.get)[i]?.getD .unbound) else pure .unbound
         r.modify (arrErase · i)
+        letEnd old
         return .none
       i := i + 1
     valueError "list.remove(x): x not in list"
@@ -306,9 +309,14 @@ def initDicts : BaseIO Unit := do
     -- nothing changes for those who watch its version
     if (← rdDict r).size > 0 then
       tellDict r .unbound
-      let old := (← rdDict r).entries
-      modDict r fun d => { Dict.empty with slots := d.slots, guard := d.guard, fwd := d.fwd }
-      release old
+      if ← orderly then
+        let old ← rdDict r
+        modDict r fun d => { Dict.empty with slots := d.slots, guard := d.guard, fwd := d.fwd }
+        letEnd (.dict (← mkU { old with slots := #[], guard := none, fwd := none }))
+      else
+        let old := (← rdDict r).entries
+        modDict r fun d => { Dict.empty with slots := d.slots, guard := d.guard, fwd := d.fwd }
+        release old
     return .none
   regS dictT "copy" "" fun d _ => dictCopy d
   /- A view keeps an instance of a subclass alive, if anything can tell: it has a finalizer or is referred to weakly. -/
@@ -458,7 +466,10 @@ def initSets : BaseIO Unit := do
   let del (v x : Value) : M Bool := do
     let r ← setRef v
     let (found, i) ← setFindIn r x
-    if found then r.modify (·.eraseAt i)
+    if found then
+      let old ← if ← orderly then pure ((← r.get).tab[i]?.elim .unbound (·.k)) else pure .unbound
+      r.modify (·.eraseAt i)
+      letEnd old
     return found
   regS setT "discard" "object, /" fun v a => do discard <| del v a[0]!; return .none
   regS setT "remove" "object, /" fun v a => do if ← del v a[0]! then return .none else keyError a[0]!
@@ -469,7 +480,12 @@ def initSets : BaseIO Unit := do
     let some (i, x) := (nextElem s (s.finger &&& (s.tab.size - 1))).orElse fun _ => nextElem s 0 | return .none
     r.modify fun s => { s.eraseAt i with finger := i + 1 }
     return x
-  regS setT "clear" "" fun v _ => do (← setRef v).modify (·.clear); return .none
+  regS setT "clear" "" fun v _ => do
+    let r ← setRef v
+    let old ← if ← orderly then pure (← r.get).elems else pure #[]
+    r.modify (·.clear)
+    releaseVals old
+    return .none
   let inplace (n : String) (f : Cell PSet → Array Value → (Value → Bool) → M Unit) : BaseIO Unit := reg setT n fun a kw => do
     if !kw.isEmpty then typeError s!"set.{n}() takes no keyword arguments"
     f (← setRef a[0]!) (a.extract 1 a.size) (same a[0]!)

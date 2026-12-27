@@ -636,7 +636,7 @@ def initBuiltins : BaseIO Unit := do
       | some x => return x
       | none => if a.size == 2 then return a[1]! else
         let _ := v
-        stopIter (← (r.ref GenState).get).ret
+        stopGen (← (r.ref GenState).get).ret
     | v@(.iter ..) => match ← if a.size == 2 then next? v else iterNext? v with
       | some x => return x
       | none => if a.size == 2 then return a[1]! else stopIter .none

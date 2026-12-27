@@ -68,7 +68,7 @@ def initExcs : BaseIO Unit := do
     if x matches .unbound then typeError "__cause__ may not be deleted"
     if !(x matches .none) && !(← isExcV x) then typeError "exception cause must be None or derive from BaseException"
     modExc (← excRef v) ({ · with cause := x, suppress := true }))
-  regGet baseExcT "__context__" (fun v => return (← ed v).context) (some fun v x => do
+  regGet baseExcT "__context__" (fun v => return contextOf (← ed v)) (some fun v x => do
     if x matches .unbound then typeError "__context__ may not be deleted"
     if !(x matches .none) && !(← isExcV x) then typeError "exception context must be None or derive from BaseException"
     modExc (← excRef v) ({ · with context := x }))

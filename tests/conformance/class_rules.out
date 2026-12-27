@@ -1,0 +1,93 @@
+mro_and_slots ((<class '__main__.mro_and_slots.<locals>.C'>, <class 'object'>), 1, 2, False)
+mro_own_and_slots ((<class 'object'>,), <class '__main__.S'>, 32)
+slot_name_first TypeError __slots__ must be identifiers
+slot_not_text TypeError __slots__ items must be strings, not 'int'
+slot_conflict_after TypeError __dict__ slot disallowed: we already got one
+slot_conflict ValueError 'b' in __slots__ conflicts with class variable
+slot_dict_twice TypeError __dict__ slot disallowed: we already got one
+slot_weakref_twice TypeError __weakref__ slot disallowed: we already got one
+twice TypeError duplicate base class A
+twice_own_mro ((<class 'object'>,), (<class '__main__.A'>, <class '__main__.A'>))
+hash_none ['__module__', '__eq__', '__dict__', '__weakref__', '__doc__', '__hash__']
+bases TypeError __bases__ assignment: 'list' object layout differs from 'dict'
+bases TypeError __bases__ assignment: 'A' object layout differs from 'S'
+bases TypeError __bases__ assignment: 'S' object layout differs from 'A'
+bases TypeError __bases__ assignment: 'type' object layout differs from 'A'
+bases TypeError __bases__ assignment: 'A' object layout differs from 'type'
+bases TypeError __bases__ assignment: 'Exception' object layout differs from 'A'
+bases TypeError __bases__ assignment: 'A' object layout differs from 'Exception'
+bases TypeError __bases__ assignment: 'object' deallocator differs from 'list'
+bases TypeError __bases__ assignment: 'object' deallocator differs from 'A'
+bases TypeError __bases__ assignment: 'typing.Generic' object layout differs from 'A'
+bases TypeError __bases__ assignment: 'set' object layout differs from 'frozenset'
+bases TypeError __bases__ assignment: 'int' deallocator differs from 'A'
+cls A
+cls TypeError __class__ assignment: 'S' object layout differs from 'A'
+cls TypeError __class__ assignment: 'S2' object layout differs from 'A'
+cls TypeError __class__ assignment: 'S3' object layout differs from 'A'
+cls TypeError __class__ assignment: 'L' object layout differs from 'A'
+cls B
+cls TypeError __class__ assignment: 'W' object layout differs from 'A'
+cls TypeError __class__ assignment: 'N' object layout differs from 'A'
+cls TypeError __class__ assignment only supported for mutable types or ModuleType subclasses
+cls TypeError __class__ assignment only supported for mutable types or ModuleType subclasses
+cls TypeError __class__ assignment only supported for mutable types or ModuleType subclasses
+cls TypeError __class__ assignment: 'A' object layout differs from 'S'
+cls S
+cls S2
+cls TypeError __class__ assignment: 'S3' object layout differs from 'S'
+cls TypeError __class__ assignment: 'L' object layout differs from 'S'
+cls TypeError __class__ assignment: 'B' object layout differs from 'S'
+cls TypeError __class__ assignment: 'W' object layout differs from 'S'
+cls TypeError __class__ assignment: 'N' object layout differs from 'S'
+cls TypeError __class__ assignment only supported for mutable types or ModuleType subclasses
+cls TypeError __class__ assignment only supported for mutable types or ModuleType subclasses
+cls TypeError __class__ assignment only supported for mutable types or ModuleType subclasses
+cls TypeError __class__ assignment: 'A' object layout differs from 'L'
+cls TypeError __class__ assignment: 'S' object layout differs from 'L'
+cls TypeError __class__ assignment: 'S2' object layout differs from 'L'
+cls TypeError __class__ assignment: 'S3' object layout differs from 'L'
+cls L
+cls TypeError __class__ assignment: 'B' object layout differs from 'L'
+cls TypeError __class__ assignment: 'W' object layout differs from 'L'
+cls TypeError __class__ assignment: 'N' object layout differs from 'L'
+cls TypeError __class__ assignment only supported for mutable types or ModuleType subclasses
+cls TypeError __class__ assignment only supported for mutable types or ModuleType subclasses
+cls TypeError __class__ assignment only supported for mutable types or ModuleType subclasses
+cls TypeError __class__ assignment: 'A' object layout differs from 'N'
+cls TypeError __class__ assignment: 'S' object layout differs from 'N'
+cls TypeError __class__ assignment: 'S2' object layout differs from 'N'
+cls TypeError __class__ assignment: 'S3' object layout differs from 'N'
+cls TypeError __class__ assignment: 'L' object layout differs from 'N'
+cls TypeError __class__ assignment: 'B' object layout differs from 'N'
+cls TypeError __class__ assignment: 'W' object layout differs from 'N'
+cls N
+cls TypeError __class__ assignment only supported for mutable types or ModuleType subclasses
+cls TypeError __class__ assignment only supported for mutable types or ModuleType subclasses
+cls TypeError __class__ assignment only supported for mutable types or ModuleType subclasses
+new A
+new TypeError list.__new__(A): A is not a subtype of list
+new TypeError int.__new__(A): A is not a subtype of int
+new TypeError Exception.__new__(A): A is not a subtype of Exception
+new TypeError dict.__new__(A): A is not a subtype of dict
+new TypeError BaseException.__new__(A): A is not a subtype of BaseException
+new S
+new TypeError list.__new__(S): S is not a subtype of list
+new TypeError int.__new__(S): S is not a subtype of int
+new TypeError Exception.__new__(S): S is not a subtype of Exception
+new TypeError dict.__new__(S): S is not a subtype of dict
+new TypeError BaseException.__new__(S): S is not a subtype of BaseException
+new TypeError object.__new__(L) is not safe, use L.__new__()
+new L
+new TypeError int.__new__(L): L is not a subtype of int
+new TypeError Exception.__new__(L): L is not a subtype of Exception
+new TypeError dict.__new__(L): L is not a subtype of dict
+new TypeError BaseException.__new__(L): L is not a subtype of BaseException
+slotnames ((None, {'y': 2, 'x': 1}), ['y', 'x'])
+no_delete AttributeError __delete__
+no_set AttributeError __set__
+set delete 
+refused_bases TypeError Cannot create a consistent method resolution
+order (MRO) for bases C2, C1, C0
+set x get y (<class '__main__.C0'>,) (<class '__main__.C1'>, <class '__main__.C0'>, <class 'object'>) [<class '__main__.C3'>]
+set x get y 

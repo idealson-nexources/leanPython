@@ -728,6 +728,12 @@ def odictNext (c : Cell Iter) (k : Nat) (r : U) (i live state : Nat) : M (Option
 /-- `StopIteration` with its value. -/
 def stopWith (r : Value) : BaseIO Value := mkExcF (excT "StopIteration") (if r matches .none then #[] else #[r]) (Dict.ofStrs [("value", r)])
 
+/-- The context of an exception, `unbound` in one that is not to get any (`outOfContext`). -/
+@[inline] def contextOf (d : ExcData) : Value := if d.context matches .unbound then .none else d.context
+/-- `e` is given to the caller by `PyErr_SetRaisedException`: what is being handled there does not become its context (`caughtAt`). -/
+def outOfContext (e : Value) : BaseIO Unit := do
+  if let .exc r := e.prim then modExc r fun x => if x.tb matches .none && x.context matches .none then { x with context := .unbound } else x
+
 /-- The end, if `e` is a `StopIteration`. -/
 @[noinline] def ended {α : Type} (x : α) (e : Value) : M α := do
   if ← isExc e "StopIteration" then return x else throw e
@@ -1744,7 +1750,11 @@ def dictOfKw (kw : Kw) : M Dict := do
 /-- Set with a known hash, keeping the dict unshared. -/
 def dictSetH (r : U) (h : UInt64) (k v : Value) : M Unit := do
   match ← Dict.findIn r h k eqv with
-  | some i => if !(← hasAt r i v) then modDict r (·.setAt i v)
+  | some i =>
+    if !(← hasAt r i v) then
+      let old ← if ← orderly then pure ((← rdDict r).valAt i.toUSize) else pure .unbound
+      modDict r (·.setAt i v)
+      letEnd old
   | none => dictRoom r; modDict r (·.push h k v)
 def dictSetR (r : U) (k v : Value) : M Unit := do
   match k with
@@ -2353,7 +2363,7 @@ def removed (a : Array Value) (sp : Int × Int × Nat) : Array Value :=
   let (s, st, n) := sp
   if st == 1 then a.extract s.toNat (s.toNat + n) else (Array.range n).map fun (i : Nat) => a[(s + st * (i : Int)).toNat]!
 /-- From the last to the first, but from the first to the last when the step is not 1. -/
-@[noinline] def dropRemoved (old : Array Value) (step : Int) : BaseIO Unit := if step == 1 then release old.reverse else release old
+@[noinline] def dropRemoved (old : Array Value) (step : Int) : BaseIO Unit := if step == 1 then releaseVals old.reverse else releaseVals old
 
 def byteOf (v : Value) : M UInt8 := do
   let n ← index v
@@ -2377,7 +2387,9 @@ def setitem (o : @& Value) (i v : Value) : M Unit := do
       dropRemoved old st
     | _ =>
       let k ← normIdx (← needIdx i "list") (← rdList r).size "list assignment"
+      let old ← if ← orderly then pure ((← rdList r)[k]?.getD .unbound) else pure .unbound
       (r.ref (Array Value)).modify (·.set! k v)
+      letEnd old
   | .dict r => dictSetR r i v
   | .bytearray r => match i with
     | .slice x y z =>
@@ -2430,8 +2442,12 @@ def delitem (o i : @& Value) : M Unit := do
       dropRemoved old st
     | _ =>
       let k ← normIdx (← needIdx i "list") (← rdList r).size "list assignment"
+      let old ← if ← orderly then pure ((← rdList r)[k]?.getD .unbound) else pure .unbound
       (r.ref (Array Value)).modify fun a => if k + 1 == a.size then a.pop else arrErase a k
-  | .dict r => if (← dictDel r i).isNone then keyError i
+      letEnd old
+  | .dict r => match ← dictDel r i with
+    | some v => letEnd v
+    | none => keyError i
   | .bytearray r =>
     let sp ← match i with
       | .slice x y z => do

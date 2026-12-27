@@ -69,12 +69,15 @@ partial def looseFrame (fr : Frame) : BaseIO Frame := do
     | .error _ => return { fr with gen := .none, back := none }
   match fr.gen with
   | .gen .. => weak fr.gen
-  | .dview a _ =>
-    -- the address is good as long as the generator runs
-    let rec find (at_ : Option Frame) : Bool := match at_ with
-      | none => false
-      | some f => if sameFrame f fr then f.gen matches .dview .. else find f.back
-    if find (← curFrame.get) || (← (← otherFrames.get)).any (fun (f, _) => find (some f)) then
+  | .dview .. =>
+    -- The address is good as long as the generator runs: the one that the running frame has. This frame may be older, from before its generator was dropped and
+    -- its owner closed it, which is done on a copy of the state (`GenState.owner`).
+    let rec find (at_ : Option Frame) : Option Nat := match at_ with
+      | none => none
+      | some f => if sameFrame f fr then match f.gen with | .dview a _ => some a | _ => none else find f.back
+    let mut found := find (← curFrame.get)
+    if found.isNone then found := (← (← otherFrames.get)).findSome? fun (f, _) => find (some f)
+    if let some a := found then
       weak (.gen (match fr.code.info.kind with | .coro => 1 | .agen => 2 | _ => 0) (← revive a.toUSize))
     else return { fr with gen := .none, back := none }
   | _ => return fr
@@ -127,7 +130,7 @@ partial def setContext (e : @& Value) (ctx : Value) : BaseIO Unit := do
   if ctx matches .none then return
   if (← e.is ctx) then return
   -- avoid new cycles, and do not hang on old ones: to the end of the chain, however long, with Floyd's second walker as in `_PyErr_SetObject`
-  let context (v : Value) : BaseIO Value := do if let .exc r := v.prim then return (← rdExc r).context else return .none
+  let context (v : Value) : BaseIO Value := do if let .exc r := v.prim then return contextOf (← rdExc r) else return .none
   let rec cut (o slow : Value) (step : Bool) : BaseIO Unit := do
     let c ← context o
     if c matches .none then return
@@ -530,7 +533,7 @@ def caughtAt (fr : Frame) (e : Value) : BaseIO Unit := do
   let pos ← curPos.get
   markPos fr pos
   let ctx ← curExc.get
-  let ctx := if d.tb matches .none && d.context matches .none && !((← ctx.is e)) then ctx else d.context
+  let ctx := if d.tb matches .none && d.context matches .none && !((← ctx.is e)) then ctx else contextOf d
   -- a generator that keeps an exception it has caught must still end when it is dropped
   let own ← if fr.gen matches .dview .. then (do return { ← looseFrame fr with back := none } : BaseIO Frame) else pure fr
   let tb ← mkObj tracebackT (.opq (← mkU ({ frame := own, pos, next := d.tb } : TbData)))
@@ -1187,6 +1190,7 @@ def excTb (e : Value) : BaseIO Value := do
 /-- Run `__exit__` for exception `e`; true if it is swallowed. -/
 def exitCtx (fr : Frame) (p : Nat) (m : @& Value) (ex e : Value) : M Bool := do
   caughtAt fr e
+  if ← attending then runPending
   traceIn fr p
   let saved ← curExc.get
   curExc.set e
@@ -1269,10 +1273,15 @@ partial def closeGen (kind : Nat) (r : U) : M Unit := do
     setStatus r ({ · with status := .done, stack := [], owner := none })
   | _ =>
     let e ← mkExc (excT "GeneratorExit") #[]
+    -- raised by the caller, unlike what `throw` is given
+    setContext e (← curExc.get)
     let r ← try Except.ok <$> (← genHook.get) r (.error e) catch x => pure (.error x)
     match r with
     | .ok none => return
-    | .ok (some _) => raise "RuntimeError" s!"{if kind == 0 then "generator" else if kind == 1 then "coroutine" else "async generator"} ignored GeneratorExit"
+    | .ok (some _) =>
+      let e ← mkExc (excT "RuntimeError") #[.str s!"{if kind == 0 then "generator" else if kind == 1 then "coroutine" else "async generator"} ignored GeneratorExit"]
+      setContext e (← curExc.get)
+      throw e
     | .error x =>
       if (← isExc x "GeneratorExit") || (← isExc x "StopIteration") || (kind == 2 && (← isExc x "StopAsyncIteration")) then letEnd x; return
       throw x
@@ -1412,7 +1421,12 @@ def deadFrame (fr : Frame) : BaseIO Frame := return { fr with locals := ← mkCe
 /-- Must something run if a generator suspended here is dropped? -/
 def needsClose (stack : List K) : Bool := stack.any fun
   | .with_ .. | .try_ .. | .fin _ | .code _ _ true => true
+  -- the name goes when the handler is left: the exception holds the frame that holds it
+  | .handler _ (some _) | .star (name := some _) .. => true
   | _ => false
+
+/-- Does an object that the generator delegates to have to hear of it? A dropped generator calls its `close`. Generators see to that themselves. -/
+def hears (sub : @& Option Value) : Bool := sub matches some (.obj ..)
 
 /-- Is no exception handled in a generator suspended with this stack? -/
 def calm (stack : @& List K) : Bool := stack.all fun
@@ -1648,7 +1662,8 @@ def augment (op : BinOp) (a b : @& Value) : M Value := do
   | .mult, .list r => if let some n ← index? b then
       countOk b n
       sizeOk ((← rdList r).size * n.toNat) 8
-      (r.ref (Array Value)).modify (repArr · n)
+      if n ≤ 0 then letEnd (.tuple (← (r.ref (Array Value)).modifyGet fun a => (a, #[])))
+      else (r.ref (Array Value)).modify (repArr · n)
       return a
   | .mult, .bytearray r => if let some n ← index? b then
       countOk b n
@@ -1770,7 +1785,7 @@ def finishStar (orig rest : Value) (raised : Array Value) : M (Option Value) := 
   let all := if proj matches .none then other else other.push proj
   if all.size == 1 && proj matches .none then
     if let some x := all[0]? then return some x
-  return some (← call (excT "ExceptionGroup") #[.str "", ← mkList all])
+  return some (← call (excT "BaseExceptionGroup") #[.str "", ← mkList all])
 
 /-- Part of `rest` handled by an `except* t` clause, and what remains. -/
 def matchStar (fr : Frame) (rest t : Value) : M (Value × Value) := do
@@ -1807,10 +1822,13 @@ initialize genOuter : Cell Value ← mkCell .none
 
 /-- Make `e` the handled exception; returns what to restore. -/
 def enterHandler (e : Value) : BaseIO Value := do
+  -- what the way here released ends before `e` counts as handled
+  if ← attending then runPending
   let old ← curExc.get
   curExc.set e
   if (← old.is (← genOuter.get)) then return .unbound else return old
 def leaveHandler (saved : Value) : BaseIO Unit := do
+  if ← attending then runPending
   match saved with
   | .unbound => curExc.set (← genOuter.get)
   | v => curExc.set v
@@ -2986,7 +3004,7 @@ partial def exec (fr : @& Frame) (s : @& S) : M Flow := execB fr s
 partial def execB (fr : @& Frame) (s : @& S) : M Flow := do
   match s with
   | .expr e => do
-    discard <| eval fr e
+    letEnd (← eval fr e)
     -- a signal that arrived during a call is handled within the statement
     if ← hailed then (← attendHook.get)
     return .next
@@ -3296,7 +3314,10 @@ partial def execStar (fr : @& Frame) (hs : Array H) (e : Value) : M Flow := do
         curExc.set hit
         if let some n := name then assign fr n hit
         try discard <| execBlock fr body
-        catch x => caughtAt fr x; raised := raised.push x
+        catch x =>
+          caughtAt fr x
+          if ← attending then runPending
+          raised := raised.push x
         curExc.set e
         unbind fr name
       let out ← finishStar e rest raised
@@ -3667,7 +3688,7 @@ partial def lightEnd (r : @& U) (kind : Nat) (fr : Frame) (caller : Option Frame
     markPos fr at1
     park r stack target sub at1
     putStatus r .suspended
-    if needsClose stack then keepOwner r kind
+    if needsClose stack || hears sub then keepOwner r kind
     return .yielded v
   | .done (.ok v) =>
     let dead ← deadFrame fr
@@ -3723,7 +3744,7 @@ partial def genFull (r : U) (inp : Except Value Value) (first : Option (Step × 
       if kind == .coro then raise "RuntimeError" "cannot reuse already awaited coroutine"
       match inp with
       | .ok _ => setStatus r ({ · with ret := .none }); return none
-      | .error e => throw e
+      | .error e => outOfContext e; throw e
     | .created =>
       match inp with
       | .ok .none => pure ()
@@ -3775,9 +3796,10 @@ partial def genRest (r : U) (inp : Except Value Value) (first : Option (Step × 
   let outer2 ← genOuter.get
   let started := first.isSome
   -- take the stack out of the shared state while running
+  -- what it handles too, which nothing else may hold once its handler ends
   let st ← (r.ref GenState).modifyGet fun s =>
     (({ frame := s.frame, stack := s.stack, target := s.target, sub := s.sub, exc := s.exc, pos := s.pos, owner := s.owner } : GenTaken),
-     { s with status := .running, stack := [], target := none, sub := none, owner := none })
+     { s with status := .running, stack := [], target := none, sub := none, owner := none, exc := .none })
   if let some o := st.owner then disarm o
   if (← stackLow) || d ≥ (← recLimit.get) then
     setStatus r fun s => { s with status := .done }
@@ -3815,6 +3837,8 @@ partial def genRest (r : U) (inp : Except Value Value) (first : Option (Step × 
           caughtThrown fr e st.exc
           if status == .created then pure (.done (.error e)) else genRun fr st.stack (.error e)
     catch e => caughtAt fr e; pure (.done (.error e))
+  -- what the way out released, the iterator of a loop for example, ends in this frame
+  if step matches .done _ then if ← attending then runPending
   let seen ← tracing.get
   if seen then stepLeave fr step
   let inner ← curExc.get
@@ -3829,7 +3853,7 @@ partial def genRest (r : U) (inp : Except Value Value) (first : Option (Step × 
   | .yield v stack target sub =>
     markPos fr gpos
     let exc := if stack.any (fun | .handler .. | .star .. | .code _ true _ => true | _ => false) then inner else .none
-    let owner ← if needsClose stack || kind == .agen && !((← (r.ref GenState).get).finalizer matches .none) || seen then do
+    let owner ← if needsClose stack || hears sub || kind == .agen && !((← (r.ref GenState).get).finalizer matches .none) || seen then do
         let st' : GenState := { ← (r.ref GenState).get with status := .suspended, stack, target, sub, exc, pos := gpos, owner := none }
         some <$> (do mkOwner (← mkU (Value.gen (match kind with | .coro => 1 | .agen => 2 | _ => 0) (← mkU { st' with guard := none }))))
       else pure none
@@ -3841,6 +3865,9 @@ partial def genRest (r : U) (inp : Except Value Value) (first : Option (Step × 
     match res with
     | .ok v => setStatus r ({ · with ret := v }); endFrame fr; return none
     | .error e =>
+      -- a frame that is kept after its end holds the one that called it, that of a generator too (`caughtAt` made it without)
+      if let .exc er := e.prim then if let .obj _ _ (.opq u) := (← rdExc er).tb then
+        if sameFrame (← (u.ref TbData).get).frame fr then (u.ref TbData).modify fun d => { d with frame := { d.frame with back := caller } }
       let conv ← if status == .created && inp matches .error _ then pure none
         else if ← isExc e "StopIteration" then pure (some "StopIteration")
         else if kind == .agen && (← isExc e "StopAsyncIteration") then pure (some "StopAsyncIteration") else pure none
@@ -4137,6 +4164,7 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
       letEnd e
       return .go ks flow
     | .star x hs i rest raised saved name =>
+      if ← attending then runPending
       unbind fr name
       curExc.set x
       let raised := match flow with | .error e => raised.push e | _ => raised
