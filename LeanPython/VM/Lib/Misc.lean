@@ -53,7 +53,7 @@ initialize do
 -- _locale
 -- ============================================================
 
-def wide (s : String) : ByteArray := ((points s).foldl (fun b (c : Nat) => b ++ leBytes c 4) ByteArray.empty) ++ leBytes 0 4
+def wide (s : String) : ByteArray := (foldP s (fun b (c : Nat) => b ++ leBytes c 4) ByteArray.empty) ++ leBytes 0 4
 
 /-- Text of the C library in the encoding of the `LC_CTYPE` locale: `PyUnicode_DecodeLocale`. -/
 def decodeLocale (b : ByteArray) : M String := do

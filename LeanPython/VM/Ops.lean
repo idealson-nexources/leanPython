@@ -313,7 +313,7 @@ def primOp (op : BinOp) (a b : Value) : M (Option Value) := do
     | .mod => if y.natAbs > 0x3FFFFFFF && modGives x y then return some a else intOp .mod x y
     | op => intOp op x y
   | .float x, .float y => floatOp op x y
-  | .text ⟨x, hx⟩, .text ⟨y, hy⟩ =>
+  | .text ⟨x, hx⟩, .text ⟨y, hy⟩ =>  -- one form: the other goes the general way
     if op == .add then
       -- the other one if one is empty, as CPython gives it
       if y.isEmpty then return some a
@@ -1186,8 +1186,8 @@ partial def primCmp (op : CmpOp) (a b : Value) : M (Option Bool) := do
   let isEq := op == .eq || op == .notEq
   match a, b with
   | .int x, .int y => return some (ordBool op (x < y) (x == y))
-  | .str x, .str y => return some (ordBool op (ltP x y) (x == y))
-  | .str x, .wide y | .wide x, .str y | .wide x, .wide y => return some (ordBool op (ltP x y) (x == y))
+  | .text x, .text y => return some (if isEq then (x.1 == y.1) == (op == .eq) else ordBool op (x.lt y) (x.1 == y.1))
+  | .str x, .wide y | .wide x, .str y | .wide x, .wide y => return some (if isEq then (x == y) == (op == .eq) else ordBool op (ltP x y) (x == y))
   | .float x, .float y => return some (flt x y)
   | .none, .none => if isEq then return some (op == .eq) else return none
   | .tuple x, .tuple y => some <$> recurse " in comparison" (seqCmp op x y)
@@ -1302,7 +1302,7 @@ partial def seqCmp (op : CmpOp) (a b : Array Value) : M Bool := do
   for i in [0:min a.size b.size] do
     match a[i]!, b[i]! with
     | .int x, .int y => if x == y then continue else return ordBool op (x < y) false
-    | .str x, .str y => if x == y then continue else return ordBool op (ltP x y) false  -- one form: the other goes the general way
+    | .text x, .text y => if x.1 == y.1 then continue else return ordBool op (x.lt y) false  -- one form: the other goes the general way
     -- not a number: left to what follows
     | .float x, .float y => if x == y then continue else if x < y then return ordBool op true false else if y < x then return ordBool op false false
     | _, _ => pure ()
@@ -2073,8 +2073,9 @@ where
     | .list r => (r.ref (Array Value)).set (← (← rdList r).mapM (back b given)); return v
     | v => return v
 /-- Is one of these texts, or of those in a tuple, a `.wide`? -/
-def anyWide (a : @& Array Value) : Bool := a.any one
+def anyWide (a : @& Array Value) : Bool := go 0
 where
+  go (i : Nat) : Bool := if h : i < a.size then (match a[i] with | .unbound | .text _ => false | v => one v) || go (i + 1) else false  -- one form: a `.wide` goes to `one`
   one : Value → Bool
     | .wide _ | .obj _ _ (.wide _) | .obj _ _ (.owned _ (.wide _)) => true
     | .tuple t => t.any fun (v : Value) => (v.prim matches .wide _)
@@ -2304,6 +2305,18 @@ def strSlice (s : String) (sp : Int × Int × Nat) : BaseIO String := do
   return if isAsciiS s then latin1 (pickBytes s.toUTF8 st step n)
     else (pick (s.foldl (·.push ·) (Array.mkEmpty s.length)) (st, step, n)).foldl String.push ""
 
+/-- `strSlice` as a value: a part of a text without a mark has none. -/
+def Text.slice (t : Text) (sp : Int × Int × Nat) : BaseIO Value := do
+  let (st, step, n) := sp
+  if step == 1 && n != 0 then
+    if n == t.1.length then return .text t  -- one form: the same text
+    let r ← strCut t.1 st.toNat (st.toNat + n)
+    if h : Ref.Fits t.1 ∧ st.toNat + n ≤ t.1.length then return .str r.1 (h := by rw [r.2 h.1 h.2]; exact t.2.part _ _)
+    return mkText r.1
+  return mkText (← strSlice t.1 sp)
+/-- The text of one character. -/
+def charV (c : Char) : Value := if h : c = escC then .wide (String.singleton c) else .str (String.singleton c) (h := .one h)
+
 /-- `PyIndex_Check`: runs nothing. -/
 def isIndex (v : @& Value) : M Bool := do
   match v.prim with
@@ -2358,9 +2371,9 @@ partial def getitem (o i : @& Value) : M Value := do
       if step == 1 && n == u.size then return .wide s
       return mkText ((List.range n).foldl (fun o (k : Nat) => o ++ u[(st + step * (k : Nat)).toNat]!) "")
     | _ => return mkText u[← normIdx (← needIdx i "string") u.size "string"]!
-  | .str s => match i with  -- one form: the other is above
-    | .slice x y z => return mkText (← strSlice s (← copySpan x y z s.length 1))
-    | _ => return mkText (← strAt s (← normIdx (← needIdx i "string") s.length "string")).toString
+  | .text t => match i with  -- one form: the other is above
+    | .slice x y z => t.slice (← copySpan x y z t.1.length 1)
+    | _ => return charV (← strAt t.1 (← normIdx (← needIdx i "string") t.1.length "string"))
   | .bytes b => match i with
     | .slice x y z => return .bytes (bytesPart b (← copySpan x y z b.size 1))
     | _ => return .int (b.get! (← normIdx (← needIdx i "byte") b.size "")).toNat

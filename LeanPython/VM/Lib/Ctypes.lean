@@ -101,7 +101,7 @@ def cbytes (b : ByteArray) : BaseIO (ByteArray × USize) := do
   if (← copies.get).size > (← copies.get).limit then sweepCopies
   return (e, p)
 
-def wide (s : String) : ByteArray := (points s).foldl (fun b (c : Nat) => b ++ leBytes c 4) ByteArray.empty
+def wide (s : String) : ByteArray := foldP s (fun b (c : Nat) => b ++ leBytes c 4) ByteArray.empty
 /-- `n` wide characters at `p`; as many as there are before the null one if `n` is negative. -/
 def wideAt (p : USize) (n : Int) (step : Int := 1) : M String := do
   let mut out := ""

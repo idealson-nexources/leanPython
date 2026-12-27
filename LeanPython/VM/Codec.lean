@@ -214,6 +214,7 @@ def encUtf8 (s errors : String) : M ByteArray := do
 def encNarrow (s errors : String) (ascii : Bool) : M ByteArray := do
   if s.utf8ByteSize == s.length then return s.toUTF8
   let lim := if ascii then 128 else 256
+  if s.all (fun (c : Char) => decide (c.toNat < lim)) then return s.foldl (fun b c => b.push c.toNat.toUInt8) (.emptyWithCapacity s.length)
   encodeWith s (if ascii then "ascii" else "latin-1") errors s!"ordinal not in range({lim})" (fun c => if c < lim then some ⟨#[c.toUInt8]⟩ else none)
     (own := ["strict", "replace", "ignore", "backslashreplace", "xmlcharrefreplace", "surrogateescape"])
 
@@ -264,7 +265,7 @@ def encUtf32 (s errors : String) (order : Int) (name : String) : M ByteArray :=
     (runs := false) (start := if order == 0 then ⟨#[0xFF, 0xFE, 0, 0]⟩ else .empty) (unit := 4)
 
 def encEscape (s : String) (raw : Bool) : ByteArray :=
-  (points s).foldl (fun b n =>
+  foldP s (fun b n =>
     let c := Char.ofNat n
     if raw then
       if n < 256 then b.push n.toUInt8 else b ++ (escCode n).toUTF8

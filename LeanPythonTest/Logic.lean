@@ -71,6 +71,12 @@ example : mkText "été" = .lit "été" := mkText_plain _
 /-- info: 'LeanPython.VM.mkText_plain' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms mkText_plain
 
+-- What spares the array of the code points, or half of a search, is equal to what does not.
+/-- info: 'LeanPython.VM.foldPC_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms foldPC_eq
+/-- info: 'LeanPython.VM.Text.lt_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Text.lt_eq
+
 open Lean in
 /-- Definitions that the kernel unfolds although other code runs in their place. -/
 def replaced : Array (Name × String) := #[

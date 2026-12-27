@@ -237,7 +237,7 @@ def import! (name : Value) : M Value := do
 
 /-- `raw-unicode-escape`, with what would break a line escaped too. -/
 def rawEscape (s : String) : ByteArray :=
-  (points s).foldl (fun b n =>
+  foldP s (fun b n =>
     let hex (n w : Nat) : String := let h := String.ofList (Nat.toDigits 16 n); rep '0' (w - h.length) ++ h
     if n ≥ 0x10000 then b ++ s!"\\U{hex n 8}".toUTF8
     else if n ≥ 256 || n == 92 || n == 0 || n == 10 || n == 13 || n == 26 then b ++ s!"\\u{hex n 4}".toUTF8

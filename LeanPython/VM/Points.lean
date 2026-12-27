@@ -141,6 +141,22 @@ theorem foldl_points (l : List Char) (h : l.any (· == escC) = false) (a : Array
 theorem points_plain (s : String) (h : s.any (· == escC) = false) : points s = (s.toList.map ordC).toArray := by
   rw [any_list] at h
   simp [points, String.foldl_eq_foldl_toList, foldl_points _ h]
+/-- To add the code point of a character is to add the character. -/
+theorem pushN_ordC (s : String) (c : Char) (h : c ≠ escC) : pushN s (ordC c) = s.push c := by
+  have v := c.valid
+  have n : c.toNat ≠ escN := fun e => h (by rw [escC, show (0x10F800 : Nat) = c.toNat from e.symm, Char.ofNat_toNat])
+  have v : c.toNat.isValidChar := v
+  simp only [Nat.isValidChar, escN] at v n
+  have o : Char.ofNat c.toNat = c := Char.ofNat_toNat c
+  unfold pushN ordC chrN reserved surrBase escN
+  by_cases k : 0x10F000 ≤ c.toNat ∧ c.toNat < 0x10F800
+  · have r : ¬ (0x10F000 ≤ c.toNat - 0x10F000 + 0xD800) := by omega
+    have a : 0xD800 ≤ c.toNat - 0x10F000 + 0xD800 ∧ c.toNat - 0x10F000 + 0xD800 < 0xE000 := by omega
+    have b : c.toNat - 0x10F000 + 0xD800 - 0xD800 + 0x10F000 = c.toNat := by omega
+    simp [k, r, a, b, o]
+  · have r : ¬ (0x10F000 ≤ c.toNat ∧ c.toNat ≤ 0x10F800) := by omega
+    have a : ¬ (0xD800 ≤ c.toNat ∧ c.toNat < 0xE000) := by omega
+    simp [k, r, a, o]
 /-- A text without a reserved character is its own spelling. -/
 theorem spellRaw_plain (s : String) (h : s.any isReserved = false) : spellRaw s = s := by
   rw [any_list] at h

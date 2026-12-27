@@ -180,8 +180,14 @@ partial def linesS (s : ByteArray) (keep : Bool) (i start : Nat) (acc : Array Va
   else linesS s keep e e (acc.push (mkText (textAt s start (if keep then e else i))))
 where ends : ByteArray := byteSet fun x => (10 ≤ x && x ≤ 13) || (28 ≤ x && x ≤ 30) || x == 0xC2 || x == 0xE2
 
+/-- Does `s`, between two offsets, begin with `p` (`pre`), or end with it? A function of its own: written in place it would be a closure, made at each call. -/
+@[noinline] private def edge (pre : Bool) (s p : @& String) (lo hi : USize) : Bool := if pre then textBegins s p lo hi else textEnds s p lo hi
+/-- A method of `str`: `f` gets the text and the other arguments. -/
+@[inline] private def m (n sig : String) (f : String → Array Value → M Value) : BaseIO Unit :=
+  let g (v : Value) (a : Array Value) : M Value := f (self v) a
+  if pointwise.contains n then regS strT n sig g else
+  regS strT n sig fun v a => if v.prim.isWide || anyWide a then swapped (#[v] ++ a) fun a => g a[0]! (a.extract 1 a.size) else g v a
 def initStr : BaseIO Unit := do
-  let m (n sig : String) (f : String → Array Value → M Value) := regS strT n sig fun v a => if !pointwise.contains n && (v.prim matches .wide _ || anyWide a) then swapped (#[v] ++ a) fun a => f (self a[0]!) (a.extract 1 a.size) else f (self v) a
   for (n, right) in [("find", false), ("rfind", true), ("index", false), ("rindex", true)] do
     m n "sub, start=, end=, /" fun s a => do
       let p ← needStr a[0]!
@@ -203,13 +209,12 @@ def initStr : BaseIO Unit := do
         let a ← spanFrom s lo hi
         from_ := a.1
         to_ := (← spanTo s lo hi a).1
-      let test (p : String) : Bool := if pre then textBegins s p from_ to_ else textEnds s p from_ to_
       match a[0]!.prim with
-      | .str p | .wide p => return .bool (test p)
+      | .str p | .wide p => return .bool (edge pre s p from_ to_)
       | .tuple ps =>
         for p in ps do
           let some t := p.prim.text? | typeError s!"tuple for {n} must only contain str, not {← typeName p}"
-          if test t then return .bool true
+          if edge pre s t from_ to_ then return .bool true
         return .bool false
       | _ => typeError s!"{n} first arg must be str or a tuple of str, not {← typeName a[0]!}"
   for (n, right) in [("split", false), ("rsplit", true)] do

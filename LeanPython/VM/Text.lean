@@ -48,7 +48,9 @@ def span (a : Array Value) (i n : Nat) : M (Nat × Nat) := do
   let (_, _, e) ← sliceSpan .none (opt a (i + 1)) .none n
   return (s.toNat, e)
 
-def subStr (s : String) (lo hi : Nat) : BaseIO String := if hasEsc s then return spell ((points s).extract lo hi).toList else if lo == 0 && hi ≥ s.length then return s else strPart s lo (min hi s.length)
+def subStr (s : String) (lo hi : Nat) : BaseIO String :=
+  if hasEsc s then let p := points s; return if lo == 0 && hi ≥ p.size then s else spell (p.extract lo hi).toList else
+  if lo == 0 && hi ≥ s.length then return s else strPart s lo (min hi s.length)
 
 /-- Offset of the last occurrence of `p` in `s` starting at `i` or before. -/
 def rfindBytes (s p : ByteArray) (i : Nat) : Option Nat :=
@@ -192,25 +194,73 @@ private theorem cutIn_eq {s : String} (f : Ref.Fits s) {i j : Nat} {a b : USize}
     rw [Ref.toNat_toUSize (by omega), ← y.2] at v
     rw [USize.toNat_sub_of_le _ _ (USize.le_iff_toNat_le.mpr (by omega))]; omega
   · exact charsIn_eq f x y l
-private def splitGo (s p : String) (asc : Bool) (hi m : USize) : Nat → USize → Array Value → Array Value
-  | 0, a, out => out.push (mkText (cutIn s asc a hi))
-  | n + 1, a, out => let r := (strmem s p a hi).1; if r = 0 - 1 then out.push (mkText (cutIn s asc a hi)) else splitGo s p asc hi m n (r + m) (out.push (mkText (cutIn s asc a r)))
-private theorem splitGo_eq {s p : String} (f : Ref.Fits s) (n i : Nat) (a : USize) (out : Array Value) (o : Ref.IsOffset s i a) (l : i ≤ s.length) :
-    (splitGo s p (isAsciiS s) s.utf8ByteSize.toUSize p.utf8ByteSize.toUSize n a out).toList = out.toList ++ (Ref.between s p.length s.length (Ref.places s p n i s.length) i).map mkText := by
+/-- Where the pieces of `s` are known to have no mark: `s` has none, and the offsets are those of characters. -/
+private structure Whole (s : String) (k : Bool) : Prop where
+  ok : k = true → Plain s ∧ Ref.Fits s
+private abbrev At (s : String) (a : USize) : Prop := Ref.Fits s → ∃ i, i ≤ s.length ∧ Ref.IsOffset s i a
+/-- A piece as a value. `k`: `s` has no mark, so neither has the piece. -/
+@[inline] private def piece (s : String) (k : Bool) (w : Whole s k) (asc : Bool) (e : asc = isAsciiS s) (a b : USize)
+    (h : Ref.Fits s → ∃ i j, i ≤ j ∧ Ref.IsOffset s i a ∧ Ref.IsOffset s j b) : Value :=
+  if c : k = true then .str (cutIn s asc a b) (h := by
+    subst e
+    have ⟨p, f⟩ := w.ok c
+    have ⟨i, j, l, x, y⟩ := h f
+    rw [cutIn_eq f x y l]; exact p.part i j)
+  else mkText (cutIn s asc a b)
+private theorem piece_eq {s : String} {k : Bool} (w : Whole s k) {asc : Bool} (e : asc = isAsciiS s) {a b : USize}
+    (h : Ref.Fits s → ∃ i j, i ≤ j ∧ Ref.IsOffset s i a ∧ Ref.IsOffset s j b) : piece s k w asc e a b h = mkText (cutIn s asc a b) := by
+  unfold piece; split
+  · exact (mkText_plain _).symm
+  · rfl
+private theorem next {s p : String} {a : USize} (o : At s a) (f : Ref.Fits s) (ne : ¬ (strmem s p a s.utf8ByteSize.toUSize).1 = 0 - 1) :
+    ∃ i k, i ≤ k ∧ Ref.IsOffset s i a ∧ Ref.IsOffset s k (strmem s p a s.utf8ByteSize.toUSize).1
+      ∧ ∃ j, j ≤ s.length ∧ Ref.IsOffset s j ((strmem s p a s.utf8ByteSize.toUSize).1 + p.utf8ByteSize.toUSize) := by
+  have ⟨i, l, x⟩ := o f
+  rcases Ref.Found.cases f ((strmem s p a s.utf8ByteSize.toUSize).2 i s.length f x (Ref.isOffset_end f) l) with ⟨r, _⟩ | ⟨k, w, y, _⟩
+  · exact absurd r ne
+  · have g := Ref.find_begins w
+    exact ⟨i, k, (Ref.find_le w).1, x, y, k + p.length, (Ref.begins_spec g).1, y.after f g (Nat.le_refl _)⟩
+private def splitGo (s p : String) (k : Bool) (w : Whole s k) (asc : Bool) (e : asc = isAsciiS s) (hi m : USize) (eh : hi = s.utf8ByteSize.toUSize) (em : m = p.utf8ByteSize.toUSize) :
+    Nat → (a : USize) → At s a → Array Value → Array Value
+  | 0, a, o, out => out.push (piece s k w asc e a hi fun f => let ⟨i, l, x⟩ := o f; ⟨i, _, l, x, eh ▸ Ref.isOffset_end f⟩)
+  | n + 1, a, o, out =>
+    let r := (strmem s p a hi).1
+    if z : r = 0 - 1 then out.push (piece s k w asc e a hi fun f => let ⟨i, l, x⟩ := o f; ⟨i, _, l, x, eh ▸ Ref.isOffset_end f⟩)
+    else splitGo s p k w asc e hi m eh em n (r + m) (fun f => by subst eh em; have ⟨_, _, _, _, _, q⟩ := next o f z; exact q)
+      (out.push (piece s k w asc e a r fun f => by subst eh; have ⟨i, j, l, x, y, _⟩ := next o f z; exact ⟨i, j, l, x, y⟩))
+private theorem splitGo_last {s p : String} {k : Bool} {w : Whole s k} {asc : Bool} {e : asc = isAsciiS s} {hi m : USize} {eh : hi = s.utf8ByteSize.toUSize} {em : m = p.utf8ByteSize.toUSize}
+    {a : USize} (o : At s a) (out : Array Value) : splitGo s p k w asc e hi m eh em 0 a o out = out.push (mkText (cutIn s asc a hi)) := by
+  rw [← piece_eq w e fun f => let ⟨i, l, x⟩ := o f; ⟨i, _, l, x, eh ▸ Ref.isOffset_end f⟩]; rfl
+private theorem splitGo_none {s p : String} {k : Bool} {w : Whole s k} {asc : Bool} {e : asc = isAsciiS s} {hi m : USize} {eh : hi = s.utf8ByteSize.toUSize} {em : m = p.utf8ByteSize.toUSize}
+    {a : USize} (n : Nat) (o : At s a) (out : Array Value) (z : (strmem s p a hi).1 = 0 - 1) :
+    splitGo s p k w asc e hi m eh em (n + 1) a o out = out.push (mkText (cutIn s asc a hi)) := by
+  rw [← piece_eq w e fun f => let ⟨i, l, x⟩ := o f; ⟨i, _, l, x, eh ▸ Ref.isOffset_end f⟩]; exact dite_eq_left z
+private theorem splitGo_some {s p : String} {k : Bool} {w : Whole s k} {asc : Bool} {e : asc = isAsciiS s} {hi m : USize} {eh : hi = s.utf8ByteSize.toUSize} {em : m = p.utf8ByteSize.toUSize}
+    {a : USize} (n : Nat) (o : At s a) (out : Array Value) (z : ¬ (strmem s p a hi).1 = 0 - 1) :
+    ∃ o', splitGo s p k w asc e hi m eh em (n + 1) a o out
+      = splitGo s p k w asc e hi m eh em n ((strmem s p a hi).1 + m) o' (out.push (mkText (cutIn s asc a (strmem s p a hi).1))) := by
+  subst eh em
+  refine ⟨fun f => by have ⟨_, _, _, _, _, q⟩ := next o f z; exact q, ?_⟩
+  rw [← piece_eq w e fun f => by have ⟨i, j, l, x, y, _⟩ := next o f z; exact ⟨i, j, l, x, y⟩]; exact dite_eq_right z
+private theorem splitGo_eq {s p : String} {q : Bool} (w : Whole s q) (f : Ref.Fits s) (n i : Nat) (a : USize) (at_ : At s a) (out : Array Value) (o : Ref.IsOffset s i a) (l : i ≤ s.length) :
+    (splitGo s p q w (isAsciiS s) rfl s.utf8ByteSize.toUSize p.utf8ByteSize.toUSize rfl rfl n a at_ out).toList = out.toList ++ (Ref.between s p.length s.length (Ref.places s p n i s.length) i).map mkText := by
   have b := Ref.isOffset_end f
   induction n generalizing i a out with
-  | zero => simp [splitGo, Ref.places, Ref.between, cutIn_eq f o b l]
+  | zero => rw [splitGo_last, cutIn_eq f o b l]; simp [Ref.places, Ref.between]
   | succ n ih =>
-    simp only [splitGo, Ref.places]
+    simp only [Ref.places]
     rcases Ref.Found.cases f ((strmem s p a s.utf8ByteSize.toUSize).2 i s.length f o b l) with ⟨r, w⟩ | ⟨k, w, x, ne⟩
-    · rw [ite_eq_left r, w]; simp [Ref.between, cutIn_eq f o b l]
+    · rw [splitGo_none n _ _ r, cutIn_eq f o b l, w]; simp [Ref.between]
     · have g := Ref.find_begins w
-      rw [ite_eq_right ne, w, ih _ _ _ (x.after f g (Nat.le_refl _)) (Ref.begins_spec g).1]
-      simp [Ref.between, cutIn_eq f o x (Ref.find_le w).1]
+      have ⟨o', e⟩ := splitGo_some (w := ‹Whole s q›) (e := rfl) (eh := rfl) (em := rfl) n at_ out ne
+      rw [e, w, ih _ _ _ _ (x.after f g (Nat.le_refl _)) (Ref.begins_spec g).1, cutIn_eq f o x (Ref.find_le w).1]
+      simp [Ref.between]
 /-- `s.split(p, n)`, for a `p` that is not empty; `s.length + 1` is without bound (`Ref.places_all`). -/
-@[noinline] def strSplit (s p : String) (n : Nat) : Array Value := splitGo s p (isAsciiS s) s.utf8ByteSize.toUSize p.utf8ByteSize.toUSize n 0 #[]
+@[noinline] def strSplit (s p : String) (n : Nat) : Array Value :=
+  splitGo s p (!hasEsc s && decide (Ref.Fits s)) ⟨fun h => by simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_iff] at h; exact ⟨plain_of (by simp [h.1]), h.2⟩⟩
+    (isAsciiS s) rfl s.utf8ByteSize.toUSize p.utf8ByteSize.toUSize rfl rfl n 0 (fun _ => ⟨0, Nat.zero_le _, Ref.isOffset_zero s⟩) #[]
 theorem strSplit_eq {s : String} (p : String) (n : Nat) (f : Ref.Fits s) : (strSplit s p n).toList = (Ref.split s p n).map mkText := by
-  rw [strSplit, splitGo_eq f n 0 0 _ (Ref.isOffset_zero s) (Nat.zero_le _)]; rfl
+  rw [strSplit, splitGo_eq _ f n 0 0 _ _ (Ref.isOffset_zero s) (Nat.zero_le _)]; rfl
 
 partial def countSub (s p : ByteArray) (i acc : Nat) : Nat :=
   match findBytes s p i with
@@ -326,7 +376,7 @@ def unLatin1 (s : String) : ByteArray := s.foldl (fun b c => b.push c.toNat.toUI
 -- ============================================================
 
 def asciiText (s : String) : String :=
-  (points s).foldl (fun a n => if n < 127 then a.push (Char.ofNat n) else a ++ if n < 256 then "\\x" ++ hexPad n 2 else if n < 65536 then "\\u" ++ hexPad n 4 else "\\U" ++ hexPad n 8) ""
+  foldP s (fun a n => if n < 127 then a.push (Char.ofNat n) else a ++ if n < 256 then "\\x" ++ hexPad n 2 else if n < 65536 then "\\u" ++ hexPad n 4 else "\\U" ++ hexPad n 8) ""
 def asciiV (v : Value) : M String := return asciiText (← reprV v)
 
 /-- `a ++ b`, or the one that is not empty: a text made of one other text alone is that text, as with `_PyUnicodeWriter`. -/

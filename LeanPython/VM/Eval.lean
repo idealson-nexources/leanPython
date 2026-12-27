@@ -2283,18 +2283,22 @@ partial def evalCond (fr : @& Frame) (e : @& E) : M Bool := do
     | _ => truthy x
 
 /-- The value of an f-string: `s`, then its parts from the `i`th on. `one`: `s` is still the text of one part, which the result, made of several, must not be, even if
-the others are empty. -/
-partial def joinParts (fr : @& Frame) (ps : @& Array E) (i : Nat) (s : String) (one : Bool) : M Value := do
+the others are empty. `k`: no part had a mark, so `s` has none. -/
+partial def joinParts (fr : @& Frame) (ps : @& Array E) (i : Nat) (s : String) (one : Bool) (k : { b : Bool // b = true → Plain s }) : M Value := do
   if h : i < ps.size then
     match ← eval fr ps[i] with
-    | .str t | .wide t =>
+    | .text ⟨t, ht⟩ =>  -- one form: the other is below
       -- a long `s` is copied, however short `t` is
       if s.utf8ByteSize + t.utf8ByteSize > 0x40000 then textRoom s t.utf8ByteSize
-      if s.isEmpty then joinParts fr ps (i + 1) t true
-      else if t.isEmpty then joinParts fr ps (i + 1) s one
-      else joinParts fr ps (i + 1) (s ++ t) false
-    | _ => joinParts fr ps (i + 1) s one
-  else return mkText (← if one then newText s else pure s)
+      if s.isEmpty then joinParts fr ps (i + 1) t true ⟨true, fun _ => ht⟩
+      else if t.isEmpty then joinParts fr ps (i + 1) s one k
+      else joinParts fr ps (i + 1) (s ++ t) false ⟨k.1, fun h => (k.2 h).append ht⟩
+    | .wide t =>
+      if s.utf8ByteSize + t.utf8ByteSize > 0x40000 then textRoom s t.utf8ByteSize
+      if s.isEmpty then joinParts fr ps (i + 1) t true ⟨false, nofun⟩ else joinParts fr ps (i + 1) (s ++ t) false ⟨false, nofun⟩
+    | _ => joinParts fr ps (i + 1) s one k
+  else if one then return mkText (← newText s)
+  else return if h : k.1 = true then .str s (h := k.2 h) else mkText s
 
 partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
   match e with
@@ -2413,9 +2417,10 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
   | .star _ e => eval fr e
   | .fstr ps => do
     if h : ps.size = 0 then return .lit "" else
-    let some s := (← eval fr ps[0]).text? | return .lit ""
-    if ps.size == 1 then return mkText s
-    joinParts fr ps 1 s true
+    match ← eval fr ps[0] with
+    | .text t => if ps.size == 1 then return .text t else joinParts fr ps 1 t.1 true ⟨true, fun _ => t.2⟩
+    | .wide s => if ps.size == 1 then return .wide s else joinParts fr ps 1 s true ⟨false, nofun⟩
+    | _ => return .lit ""
   | .fmt p e conv spec => do
     let v ← eval fr e
     setPos p
@@ -2533,7 +2538,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
 where
   itPos : E → Nat | .comp p .. => p | _ => 0
   escAscii (s : String) : String :=
-    (points s).foldl (fun acc n => if n < 127 then acc.push (Char.ofNat n) else
+    foldP s (fun acc n => if n < 127 then acc.push (Char.ofNat n) else
       acc ++ (if n < 256 then "\\x" ++ hexPad n 2 else if n < 65536 then "\\u" ++ hexPad n 4 else "\\U" ++ hexPad n 8)) ""
 
 partial def intrinsic (op : Intr) (a : Array Value) : M Value := do
@@ -3082,7 +3087,7 @@ partial def execB (fr : @& Frame) (s : @& S) : M Flow := do
     | .add, .int a, .int b => setInt fr i (a + b)
     | .sub, .int a, .int b => setInt fr i (a - b)
     | .add, .float a, .float b => setLoc fr i (.float (a + b))
-    | .add, .text ⟨a, ha⟩, .text ⟨b, hb⟩ =>
+    | .add, .text ⟨a, ha⟩, .text ⟨b, hb⟩ =>  -- one form: the other goes the general way
       -- one of the two itself if the other is empty
       if b.isEmpty then setLoc fr i x else if a.isEmpty then setLoc fr i y else
         -- drop the slot's reference first, so appending can happen in place

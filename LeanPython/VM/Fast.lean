@@ -76,6 +76,26 @@ theorem lenP_eq (s : String) : lenP s = (points s).size := by
   split
   · rfl
   · rename_i h; rw [hasEsc_eq, Bool.not_eq_true] at h; simp [points_plain s h, ← String.length_toList]
+/-- `(points s).foldl f a`, without the array of the code points for a text that has no mark; `g` does with a character what `f` does with its code point. -/
+@[inline] def foldPC {α : Type} (s : String) (f : α → Nat → α) (g : α → Char → α) (_ : ∀ a c, c ≠ escC → g a c = f a (ordC c)) (a : α) : α :=
+  if hasEsc s then (points s).foldl f a else s.foldl g a
+theorem foldPC_eq {α : Type} (s : String) (f : α → Nat → α) (g : α → Char → α) (h : ∀ a c, c ≠ escC → g a c = f a (ordC c)) (a : α) : foldPC s f g h a = (points s).foldl f a := by
+  unfold foldPC
+  split
+  · rfl
+  · rename_i e
+    rw [hasEsc_eq, Bool.not_eq_true] at e
+    rw [points_plain s e, String.foldl_eq_foldl_toList]
+    rw [any_list, List.any_eq_false] at e
+    simp only [List.foldl_toArray', List.foldl_map]
+    generalize s.toList = l at e
+    induction l generalizing a with
+    | nil => rfl
+    | cons c l ih =>
+      have n : c ≠ escC := by simpa using e c List.mem_cons_self
+      rw [List.foldl_cons, List.foldl_cons, h a c n, ih _ fun d m => e d (List.mem_cons_of_mem _ m)]
+@[inline] def foldP {α : Type} (s : String) (f : α → Nat → α) (a : α) : α := foldPC s f (fun a c => f a (ordC c)) (fun _ _ _ => rfl) a
+theorem foldP_eq {α : Type} (s : String) (f : α → Nat → α) (a : α) : foldP s f a = (points s).foldl f a := foldPC_eq ..
 /-- A text whose characters stand for themselves, as a `String` made from bytes is, in our spelling. -/
 def ofRaw (s : String) : String := if hasSurr s then spellRaw s else s
 theorem ofRaw_eq (s : String) : ofRaw s = spellRaw s := by

@@ -127,7 +127,7 @@ def component (v : Value) : M Int := do
   return n
 
 /-- Wide string, with its final zero. -/
-def wide (s : String) : ByteArray := (points s).foldl (fun b (c : Nat) => b ++ leBytes c 4) .empty ++ leBytes 0 4
+def wide (s : String) : ByteArray := foldP s (fun b (c : Nat) => b ++ leBytes c 4) .empty ++ leBytes 0 4
 
 /-- Text in the module's namespace. -/
 def publish (names : List (String × Int)) (also : Bool := false) : M Unit := do

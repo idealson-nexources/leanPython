@@ -244,13 +244,16 @@ where
 def quote (s : String) (ascii : Bool) (out : String := "") : String :=
   if plainText s (if ascii then 126 else 255) then (out.push '"' ++ s).push '"' else
   let u (a : String) (n : Nat) : String := a ++ "\\u" ++ hexPad n 4
-  ((points s).foldl (fun a n => match Char.ofNat n with
-    | '"' => a ++ "\\\"" | '\\' => a ++ "\\\\" | '\n' => a ++ "\\n" | '\r' => a ++ "\\r" | '\t' => a ++ "\\t"
-    | _ =>
+  -- `put`: the character as it is
+  let step (a : String) (n : Nat) (put : String → String) : String := match n with
+    | 34 => a ++ "\\\"" | 92 => a ++ "\\\\" | 10 => a ++ "\\n" | 13 => a ++ "\\r" | 9 => a ++ "\\t"
+    | n =>
       if n == 8 then a ++ "\\b" else if n == 12 then a ++ "\\f"
       else if n < 32 || (ascii && n > 126 && n < 0x10000) then u a n
       else if ascii && n ≥ 0x10000 then u (u a (0xD800 + (n - 0x10000) / 1024)) (0xDC00 + (n - 0x10000) % 1024)
-      else pushN a n) (out.push '"')).push '"'
+      else put a
+  (foldPC s (fun a n => step a n (pushN · n)) (fun a c => step a (ordC c) (·.push c))
+    (fun a c h => by simp only [show (pushN · (ordC c)) = (·.push c) from funext fun a => pushN_ordC a c h]) (out.push '"')).push '"'
 
 structure Encoder where
   markers : Value
