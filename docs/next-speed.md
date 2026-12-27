@@ -24,6 +24,12 @@ For whoever takes up this work: what each subject costs today, the idea, the fil
 against `e30da26`: 0.978 for the mean of the 64 programs (0.86 of the time on macOS), from `gc.small` 0.73, `sort.key` 0.84, `str+=` 0.88 to `set` 1.018, `json.loads` 1.017,
 `ast.parse` 1.013 and `strftime` 1.011, whose cause was not looked for (`json.loads` is at 0.38 of that since the lot below). `len`, `isinstance`, a call, a method, a slot and an attribute together: 10,189 → 6,987 instructions (0.69).
 
+## After the order of ends (27 December)
+
+`5bba825` lost against `a169d97` where values end often: `product` 1.043, `difflib` 1.023, `shuffle` 1.012 (instructions, without the profile). `hides` (`Release.lean`) takes about 110 instructions for a
+small tuple, and was asked for good after one import through `importlib`. Asked only while the order can show (`watched`, `Value.lean`), the three are at 1.002 at most, the worst of the 64
+is `decimal`, 1.009, the mean 0.992. A program that has an instance with `__del__` still pays.
+
 ## The second lot of the speed session (25 December)
 
 In instructions against `824e4f9`, both without the profile of clang: 0.98 for the mean of the 64 programs, from `json.loads` 0.38 and `re.compile` 0.85 to `datetime` and `struct` 1.007.

@@ -2087,7 +2087,7 @@ partial def runPending : BaseIO Unit := do
   if objs.isEmpty && keys.isEmpty then return
   let inOrder ← orderly
   -- they stay until the last callback for what ended with them
-  let refs ← if inOrder then heldRefs.modifyGet fun a => (a, #[]) else pure #[]
+  let refs ← heldRefs.modifyGet fun a => (a, #[])
   let savedPos ← curPos.get
   let savedDone ← tbDone.get
   let protect (x : M Unit) (msg : String) (what : Value) : BaseIO Unit := do
@@ -2097,6 +2097,7 @@ partial def runPending : BaseIO Unit := do
   -- every dead object is known as such before any code runs, which could meet a weak reference to it
   let loosen (k : USize) (cbs : Array (Value × Value)) : BaseIO (Array (Value × Value)) := do
     if !(← weakTab.get).contains k then return cbs
+    unwatch k
     let mut cbs := cbs
     let ws ← weakList k true
     weakTab.modify (·.erase k)
@@ -2386,7 +2387,8 @@ def mkWeak (cls v callback : Value) (basic : Nat := 0) (any := false) : M Value 
     if let some v ← (← nativeNew.get) cls (.weak r) then return v
     (r.ref WeakData).modify ({ · with callback := .none })
   if !(callback matches .none) then
-    beOrderly
+    -- a class goes with its cycles only, never at its place in what held it
+    if !(v matches .cls _) then watch w.key
     modDict attrs ({ · with slots := #[callback] })
     (r.ref WeakData).modify ({ · with called := true })
   return .obj cls attrs (.weak r)

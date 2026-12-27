@@ -276,6 +276,20 @@ events[:] = [e for e in events if e.startswith("dealloc")]; events[:] = [e.parti
 o = C(); o.x = 1; watch.watch(w, o.__dict__); watch.note(o.__dict__, "of an instance"); r = weakref.ref(o); del o; step("an instance"); print(r())
 
 
+# what they held is finalized in its order, and they are gone then
+class Z:
+    def __init__(self, n):
+        self.n = n
+
+    def __del__(self):
+        print("end of", self.n)
+
+
+o = C(); o.x = Z(1); o.y = Z(2); watch.watch(w, o.__dict__); watch.note(o.__dict__, "of another"); r = weakref.ref(o); del o; print(r())
+events[:] = [e.partition("(")[0] for e in events]; step("an instance and what it held")
+d = new(a=Z(3)); watch.note(d, "third"); d["d"] = Z(4); events.clear(); del d; events[:] = [e.partition("(")[0] for e in events]; step("a dict and what it held")
+
+
 class E:
     def __del__(self):
         events.append("__del__")
