@@ -12,6 +12,8 @@ if who == "cpy": exe, wt, tag = S + "/python/python", H + "/../..", "cpy"; env["
 else:
     out, wt = map(os.path.realpath, who.split("=")); exe = out + "/leanPython"; k = hashlib.sha256(open(exe, "rb").read()).hexdigest()[:16]; m = f"{out}/our/mods-{k}"; tag = os.path.basename(out)
     env |= {"LEANPYTHON_CACHE": f"{out}/our/cache-{k}", "LEANPYTHON_LIB": f"{wt}/PythonLib/src:{wt}/PythonLib/cpython:{m}:{S}/ct", "LD_PRELOAD": m + "/missing.so"}
+# a script that starts this with `&` has made it deaf to SIGINT, and so its children: `interrupt_main` would do nothing
+signal.signal(signal.SIGINT, signal.default_int_handler)
 logs = S + "/load"; os.makedirs(logs, exist_ok=True)
 
 

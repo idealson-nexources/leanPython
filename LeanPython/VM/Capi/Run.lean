@@ -300,6 +300,7 @@ def runC (code : Value) (g l flags : USize) : M Value := do
   compileC (← getBytes s (← strlen s)) (← fromC file) start flags opt
 @[export Py_CompileStringExFlags] def compileStringEx (s file : USize) (start : UInt32) (flags : USize) (opt : UInt32) : BaseIO USize := obj do
   compileC (← getBytes s (← strlen s)) (.str (← cstr file)) start flags opt
+@[export Py_CompileStringFlags] def compileStringFlags (s file : USize) (start : UInt32) (flags : USize) : BaseIO USize := compileStringEx s file start flags 0xFFFFFFFF
 @[export Py_CompileString] def compileString (s file : USize) (start : UInt32) : BaseIO USize := compileStringEx s file start 0 0xFFFFFFFF
 @[export PyRun_StringFlags] def runString (s : USize) (start : UInt32) (g l flags : USize) : BaseIO USize := obj do
   runC (← compileC (← getBytes s (← strlen s)) (.str "<string>") start flags 0xFFFFFFFF) g l flags
@@ -359,22 +360,6 @@ def simple (src : M ByteArray) (file : String) (flags : USize) (setFile : Bool) 
   if name == 0 then return 1
   let n ← cstr name
   return if n == "<stdin>" || n == "???" then 1 else 0
-private def session (fp file : USize) (close : UInt32) : BaseIO USize := api (0 - 1) do
-  try
-    if (← Ffi.c "fileno" #[.i fp.toNat]) != 0 then raise "NotImplementedError" s!"interactive session read from {← cstr file}"
-    discard <| callMeth (← importModule "_repl") "main" #[.bool false]
-  catch e => printExc e true; return 0 - 1
-  if close != 0 then discard <| Ffi.c "fclose" #[.i fp.toNat]
-  return 0
-@[export PyRun_InteractiveLoopFlags] def interactiveLoopF (fp file _flags : USize) : BaseIO USize := session fp file 0
-@[export PyRun_InteractiveLoop] def interactiveLoop (fp file : USize) : BaseIO USize := session fp file 0
-@[export PyRun_AnyFileExFlags] def runAnyEx (fp file : USize) (close : UInt32) (flags : USize) : BaseIO USize := do
-  if (← fdIsInteractive fp file) != 0 then session fp file close
-  else runSimpleFileEx fp file close flags
-@[export PyRun_AnyFileEx] def runAnyE (fp file : USize) (close : UInt32) : BaseIO USize := runAnyEx fp file close 0
-@[export PyRun_AnyFileFlags] def runAnyF (fp file flags : USize) : BaseIO USize := runAnyEx fp file 0 flags
-@[export PyRun_AnyFile] def runAny (fp file : USize) : BaseIO USize := runAnyEx fp file 0 0
-
 /-- A line of `input` with its end, empty at the end of the file, 0 with an exception; to be freed with `PyMem_RawFree`. -/
 @[export PyOS_Readline] def osReadline (input output prompt : USize) : BaseIO USize := leaf 0 do
   if prompt != 0 then
@@ -390,6 +375,58 @@ private def session (fp file : USize) (close : UInt32) : BaseIO USize := api (0 
     (← Ffi.signalHook.get)
     return ← rawCalloc 1 1
   return line
+
+/-- Read a statement from `fp`, with the prompts of `sys`, and run it in `__main__`: 0, 11 (`E_EOF`) at the end of the file, -1 after an exception that was shown. -/
+def interactiveOne (fp : USize) (file : Value) (flags : USize) : BaseIO USize := api (0 - 1) do
+  try
+    let read ← fnV "read" fun a _ => do
+      let prompt ← strV a[0]!
+      writeErr prompt
+      let line ← osReadline fp 0 0
+      if line == 0 then if let some e ← getErr then throw e
+      let b ← getBytes line (← strlen line)
+      cfree line
+      return .bytes b
+    let std := (← Ffi.c "fileno" #[.i fp.toNat]) == 0
+    let encoding ← try (do if std then getattr (← stdNow "stdin") "encoding" else pure (.str "utf-8")) catch _ => pure (.str "utf-8")
+    let fl ← if flags == 0 then pure 0 else peek32 flags
+    let code ← callMeth (← importModule "_repl") "one" #[read, file, encoding, .int (fl &&& 0x1FE7600).toNat]
+    if code matches .none then return 11
+    if let .exc _ := code.prim then throw code
+    let some (.module d) := (← rdDict sysModules).getStr? "__main__" | raise "RuntimeError" "lost __main__"
+    let g ← toC (.dict d)
+    try discard <| runC code g g flags finally decRef g
+    flushStd
+    return 0
+  catch e => printExc e true; flushStd; return 0 - 1
+where
+  flushStd : M Unit := do
+    for f in ["stderr", "stdout"] do try discard <| callMeth (← stdNow f) "flush" #[] catch _ => pure ()
+@[export PyRun_InteractiveOneObject] def interactiveOneObject (fp file flags : USize) : BaseIO USize := api (0 - 1) do interactiveOne fp (← fromC file) flags
+@[export PyRun_InteractiveOneFlags] def interactiveOneFlags (fp file flags : USize) : BaseIO USize := do interactiveOne fp (.str (← cstr file)) flags
+@[export PyRun_InteractiveOne] def interactiveOne0 (fp file : USize) : BaseIO USize := interactiveOneFlags fp file 0
+
+private partial def session (fp file : USize) (close : UInt32) (flags : USize) : BaseIO USize := do
+  if (← Ffi.c? "fileno" #[.i fp.toNat]).getD 0 != 0 then
+    discard <| api 0 do
+      for (n, p) in [("ps1", ">>> "), ("ps2", "... ")] do if ((← rdDict sysD).getStr? n).isNone then modDict sysD (·.setStr n (.str p))
+      return 0
+    let rec go : BaseIO Unit := do if (← interactiveOneFlags fp file flags) != 11 then go
+    go
+    if close != 0 then discard <| Ffi.c? "fclose" #[.i fp.toNat]
+    return 0
+  api (0 - 1) do
+    try discard <| callMeth (← importModule "_repl") "main" #[.bool false] catch e => printExc e true; return 0 - 1
+    if close != 0 then discard <| Ffi.c "fclose" #[.i fp.toNat]
+    return 0
+@[export PyRun_InteractiveLoopFlags] def interactiveLoopF (fp file flags : USize) : BaseIO USize := session fp file 0 flags
+@[export PyRun_InteractiveLoop] def interactiveLoop (fp file : USize) : BaseIO USize := session fp file 0 0
+@[export PyRun_AnyFileExFlags] def runAnyEx (fp file : USize) (close : UInt32) (flags : USize) : BaseIO USize := do
+  if (← fdIsInteractive fp file) != 0 then session fp file close flags
+  else runSimpleFileEx fp file close flags
+@[export PyRun_AnyFileEx] def runAnyE (fp file : USize) (close : UInt32) : BaseIO USize := runAnyEx fp file close 0
+@[export PyRun_AnyFileFlags] def runAnyF (fp file flags : USize) : BaseIO USize := runAnyEx fp file 0 flags
+@[export PyRun_AnyFile] def runAny (fp file : USize) : BaseIO USize := runAnyEx fp file 0 0
 
 -- ============================================================
 -- Life of the interpreter; how it starts and ends is in `Interpreter/Embed.lean`

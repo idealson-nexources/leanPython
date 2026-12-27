@@ -116,17 +116,27 @@ def framePos (fr : Frame) : BaseIO Nat := do
   | .dview n _ => return n
   | _ => return 0
 
+@[extern c inline "((uint8_t)(!lean_is_scalar(#2) && lean_is_exclusive(#2)))"] private opaque alone {α : Type} (a : @& α) : BaseIO Bool
+/-- Does only the caller hold this object? No says nothing. An object is its cell, which two values may share: both are looked at. -/
+def heldHere (e : @& Value) : BaseIO Bool := do
+  let .obj _ u _ := e | return false
+  if ← alone e then alone u else return false
+
 /-- Record `ctx` as the exception being handled when `e` is raised. -/
-partial def setContext (e ctx : Value) : BaseIO Unit := do
+partial def setContext (e : @& Value) (ctx : Value) : BaseIO Unit := do
   if ctx matches .none then return
   if (← e.is ctx) then return
-  -- avoid cycles
-  let rec cut (v : Value) (fuel : Nat) : BaseIO Unit := do
-    if let .exc r := v.prim then
-      let c := (← rdExc r).context
-      if c matches .none || fuel == 0 then return
-      if (← c.is e) then modExc r ({ · with context := .none }) else cut c (fuel - 1)
-  cut ctx 10000
+  -- avoid new cycles, and do not hang on old ones: to the end of the chain, however long, with Floyd's second walker as in `_PyErr_SetObject`
+  let context (v : Value) : BaseIO Value := do if let .exc r := v.prim then return (← rdExc r).context else return .none
+  let rec cut (o slow : Value) (step : Bool) : BaseIO Unit := do
+    let c ← context o
+    if c matches .none then return
+    if ← c.is e then if let .exc r := o.prim then return ← modExc r ({ · with context := .none })
+    if ← c.is slow then return
+    cut c (← if step then context slow else pure slow) (!step)
+  -- a chain holds its exceptions, so one that only the caller holds is in none: `raise ValueError()` costs the same however long the chain is.
+  -- That it was never raised would not do: a program can have set it as the context of another
+  if !(← heldHere e) then cut ctx ctx false
   if let .exc r := e.prim then modExc r ({ · with context := ctx })
 
 /-- Local variables of a frame, as `locals()` returns them. -/
@@ -1264,7 +1274,7 @@ partial def closeGen (kind : Nat) (r : U) : M Unit := do
     | .ok none => return
     | .ok (some _) => raise "RuntimeError" s!"{if kind == 0 then "generator" else if kind == 1 then "coroutine" else "async generator"} ignored GeneratorExit"
     | .error x =>
-      if (← isExc x "GeneratorExit") || (← isExc x "StopIteration") || (kind == 2 && (← isExc x "StopAsyncIteration")) then return
+      if (← isExc x "GeneratorExit") || (← isExc x "StopIteration") || (kind == 2 && (← isExc x "StopAsyncIteration")) then letEnd x; return
       throw x
 
 /-- Resume a delegate of `yield from`/`await`.
@@ -2032,7 +2042,12 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
     | .add, .float m, .float n => return .float (m + n)
     | .sub, .float m, .float n => return .float (m - n)
     | .mult, .float m, .float n => return .float (m * n)
-    | _, _, _ => setPos p; binop op x y
+    | _, _, _ =>
+      setPos p
+      let v ← binop op x y
+      -- `tracemalloc` gives it to the line of the operation
+      if ← attending then memSee v
+      return v
   | .call p f args => do
     let f ← quick evalB fr f
     if let .bi _ 0 r := f then
@@ -2136,6 +2151,8 @@ partial def evalLine (fr : @& Frame) (p back : Nat) (e : @& E) : M Value := do
     setPos p
     if ← attending then attendIn fr p
   let v ← eval fr e
+  -- `tracemalloc` gives what was made to this line
+  if ← attending then memSee v
   if back != 0 then
     setPos back
     if ← attending then traceIn fr back
@@ -3122,7 +3139,7 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
       return f
     | .error e =>
       if let some l ← jumpOf fr e then return .jump l
-      if ← exitCtx fr p m ex e then return .next else rethrow e
+      if ← exitCtx fr p m ex e then letEnd e; return .next else rethrow e
   | .try_ body hs orelse fin star => do
     if fin.size == 0 then execTry fr body hs orelse star
     else
@@ -3144,7 +3161,7 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
           monReraise fr e true
           leftAt fr (lastPos fin)
           rethrow e
-        | .ok f => return f
+        | .ok f => letEnd e; return f
         | .error e2 => monReraise fr e2; rethrow e2
   | .raise e cause => do
     match e with
@@ -3229,6 +3246,7 @@ partial def execTry (fr : @& Frame) (body : @& Block) (hs : Array H) (orelse : B
     let saved ← enterHandler e
     let r ← try handle hs e 0 catch e2 => caughtAt fr e2; pure (.error e2)
     leaveHandler saved
+    letEnd e
     match r with
     | .ok f => return f
     | .error e2 =>
@@ -4114,8 +4132,10 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
           return .go under flow
     | .handler saved name =>
       if let .error e := flow then if ← tracing.get then try monReraise fr e catch _ => pure ()
+      let e ← if ← orderly then curExc.get else pure .none
       leaveHandler saved
       unbind fr name
+      letEnd e
       return .go ks flow
     | .star x hs i rest raised saved name =>
       unbind fr name
@@ -4393,8 +4413,9 @@ initialize lastTree : Cell (Option (String × Bool × List Syn.Stmt)) ← mkCell
 /-- Has a warning been told since the last compilation of `sharedCode` began? -/
 initialize warned : Cell (ByThread Unit) ← mkCell #[]
 
-/-- Parse source text; `incomplete` reports input that could be continued as such, with `noDedent` also when an indented block is not closed. -/
-def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry comments : Bool := false) (version : Int := 12) : M (List Syn.Stmt ⊕ Syn.Expr) := do
+/-- Parse source text; `incomplete` reports input that could be continued as such, with `noDedent` also when an indented block is not closed. `typed`: lines given at a prompt, of which
+`incomplete` says that more may come; see `explain`, and `typed` of the tokenizer. -/
+def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry comments : Bool := false) (version : Int := 12) (typed := false) : M (List Syn.Stmt ⊕ Syn.Expr) := do
   if ← otherAlloc.get then (← allocHook.get) false
   let src := if hasChar src '\r' then (src.replace "\r\n" "\n").replace "\r" "\n" else src
   let names := !((← rdDict sysModules).getStr? "unicodedata").any (· matches .none)
@@ -4410,11 +4431,11 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
     match (← call own #[.str "NFKC", .str s]).prim with
     | .str s => return s
     | r => typeError s!"unicodedata.normalize() must return a string, not {← typeName r}"
-  let (toks, warns, ignores) := Syn.tokenize src { fns with digits := ← maxDigits.get, names } (nl := mode == .exec) (comments := comments)
+  let (toks, warns, ignores) := Syn.tokenize src { fns with digits := ← maxDigits.get, names } (nl := mode == .exec) (comments := comments) (typed := typed)
   let toks ← if asIs || isAsciiS src then pure toks else renamed toks
   let toks := if version < 7 then Syn.oldAsync toks else toks
   let toks ← flufl toks src file barry
-  if (mode matches .eval | .single) && !incomplete then
+  if (mode matches .eval | .single) && !incomplete && !typed then
     let ls := src.splitOn "\n"
     let ls := if ls.length > 1 && ls.getLast! == "" then ls.dropLast else ls
     if ls.all fun l => let t := l.trimAscii.toString; t.isEmpty || t.startsWith "#" then
@@ -4434,7 +4455,7 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
       return .error e
     | r => return r
   let fail {α : Type} (start : String) : M α := do
-    let (e, strs) := Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete (← stackRoom 1000) (src := src)
+    let (e, strs) := Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete (← stackRoom 1000) (src := src) (typed := typed)
     if e.msg != "incomplete input" then
       let within (w q : Syn.Sp) : Bool := (q.l < w.l || (q.l == w.l && q.c ≤ w.c)) && (w.l < q.el || (w.l == q.el && w.c ≤ q.ec))
       for w in warns do if !w.ofParser || strs.any (within w.p) then warnSyn w.msg w.p src file
@@ -4457,7 +4478,9 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
       | .error _ => fail "eval"
     | .single => match ← run Syn.Parse.interactive "interactive" with
       | .ok (ss, n) =>
-        if (ss.getLast?.any Syn.Parse.isCompound) && !src.endsWith "\n" then
+        if typed && incomplete then
+          if (ss.getLast?.any Syn.Parse.isCompound) && !src.endsWith "\n\n" then syntaxError ⟨"incomplete input", (toks.back?.getD default).2, 0⟩ src file
+        else if (ss.getLast?.any Syn.Parse.isCompound) && !src.endsWith "\n" then
           let block := toks.any fun (t, _) => t matches .dedent
           let p := (toks.back?.getD default).2
           if incomplete && (noDedent || !block) then syntaxError ⟨"incomplete input", p, 0⟩ src file
@@ -4533,7 +4556,7 @@ def compileAst (body : List Syn.Stmt ⊕ Syn.Expr) (src : String) (o : Compile.O
     return c
 
 def originOf (src : String) (mode : SrcMode) (o : Compile.Options) : BaseIO Origin :=
-  return { source := ← Packed.of src, mode := match mode with | .exec => 0 | .eval | .funcType => 1 | .single => 2, optimize := o.optimize, topAwait := o.topAwait, annotations := o.annotations, barry := o.barry }
+  return { source := ← Packed.of src, mode := match mode with | .exec => 0 | .eval | .funcType => 1 | .single => 2, optimize := o.optimize, topAwait := o.topAwait, annotations := o.annotations, barry := o.barry, old := o.old }
 def parseCode (src file : String) (mode : SrcMode := .exec) (opts : Compile.Options := { file := "", optimize := 0 }) : M Code := do
   compileAst (← parseSrc src file mode (barry := opts.barry)) src { opts with file, interactive := mode == .single, origin := some (← originOf src mode opts) }
 

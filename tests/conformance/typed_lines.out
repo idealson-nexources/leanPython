@@ -1,0 +1,230 @@
+'(1 +\nraise ValueError("last")\n2)\n"end"\n' 0
+'end'
+--
+>>> ...   File "<stdin>", line 2
+    raise ValueError("last")
+    ^^^^^
+SyntaxError: invalid syntax
+>>>   File "<stdin>", line 1
+    2)
+     ^
+SyntaxError: unmatched ')'
+>>> >>> 
+
+'[1,\n2 3\n]\n' 0
+--
+>>> ...   File "<stdin>", line 2
+    2 3
+    ^^^
+SyntaxError: invalid syntax. Perhaps you forgot a comma?
+>>>   File "<stdin>", line 1
+    ]
+    ^
+SyntaxError: unmatched ']'
+>>> 
+
+'f(\n  a b\n)\n' 0
+--
+>>> ...   File "<stdin>", line 2
+    a b
+    ^^^
+SyntaxError: invalid syntax. Perhaps you forgot a comma?
+>>>   File "<stdin>", line 1
+    )
+    ^
+SyntaxError: unmatched ')'
+>>> 
+
+'{1: 2,\n  )\n' 0
+--
+>>> ...   File "<stdin>", line 2
+    )
+    ^
+SyntaxError: closing parenthesis ')' does not match opening parenthesis '{' on line 1
+>>> 
+
+'(1 +\n' 0
+--
+>>> ... 
+  File "<stdin>", line 1
+    (1 +
+    ^
+SyntaxError: '(' was never closed
+>>> 
+
+'x = (1,\n  2)\nx\n' 0
+(1, 2)
+--
+>>> ... >>> >>> 
+
+'def f(:\n  pass\n\n1\n' 0
+1
+--
+>>>   File "<stdin>", line 1
+    def f(:
+          ^
+SyntaxError: invalid syntax
+>>>   File "<stdin>", line 1
+    pass
+IndentationError: unexpected indent
+>>> >>> >>> 
+
+'if 1:\n  a b\n\n1\n' 0
+1
+--
+>>> ...   File "<stdin>", line 2
+    a b
+      ^
+SyntaxError: invalid syntax
+>>> >>> >>> 
+
+'from __future__ import annotations\ndef f(a: b): pass\n\nf.__annotations__\n' 0
+{'a': 'b'}
+--
+>>> >>> ... >>> >>> 
+
+'from __future__ import annotations\nclass A:\n  x: b\nA.__annotations__\n' 0
+--
+>>> >>> ... ...   File "<stdin>", line 3
+    A.__annotations__
+    ^
+SyntaxError: invalid syntax
+>>> 
+
+'if 1:\n\n  2\n\n' 0
+--
+>>> ...   File "<stdin>", line 2
+    
+    ^
+IndentationError: expected an indented block after 'if' statement on line 1
+>>>   File "<stdin>", line 1
+    2
+IndentationError: unexpected indent
+>>> >>> 
+
+'if 1:\n  2\n  \n  # c\n  3\n\n4\n' 0
+2
+3
+4
+--
+>>> ... ... ... ... ... >>> >>> 
+
+'try:\n  1\n\n5\n' 0
+5
+--
+>>> ... ...   File "<stdin>", line 3
+    
+    ^
+SyntaxError: expected 'except' or 'finally' block
+>>> >>> 
+
+'# c\n  # c\n\n1\n' 0
+1
+--
+>>> >>> >>> >>> >>> 
+
+'x = 1' 0
+--
+>>> ... 
+>>> 
+
+'if 1: 2' 0
+--
+>>> ... 
+  File "<stdin>", line 1
+    if 1: 2
+SyntaxError: invalid syntax
+>>> 
+
+"x = '''a\n\nb'''\nx\n" 0
+'a\n\nb'
+--
+>>> ... ... >>> >>> 
+
+"'''a" 0
+--
+>>> ... 
+  File "<stdin>", line 1
+    '''a
+    ^
+SyntaxError: unterminated triple-quoted string literal (detected at line 1)
+>>> 
+
+'x \\' 0
+--
+>>> ... 
+  File "<stdin>", line 1
+    x \
+      ^
+SyntaxError: unexpected character after line continuation character
+>>> 
+
+'(1,\\' 0
+--
+>>> ... 
+  File "<stdin>", line 1
+    (1,\
+       ^
+SyntaxError: unexpected character after line continuation character
+>>> 
+
+' ' 0
+--
+>>> ... 
+  File "<stdin>", line 1
+    
+IndentationError: unexpected indent
+>>> 
+
+'{1 2\n}\n' 0
+--
+>>>   File "<stdin>", line 1
+    {1 2
+     ^^^
+SyntaxError: invalid syntax. Perhaps you forgot a comma?
+>>>   File "<stdin>", line 1
+    }
+    ^
+SyntaxError: unmatched '}'
+>>> 
+
+'(\n1 = 2\n)\n5\n' 0
+5
+--
+>>> ...   File "<stdin>", line 2
+    1 = 2
+    ^
+SyntaxError: cannot assign to literal here. Maybe you meant '==' instead of '='?
+>>>   File "<stdin>", line 1
+    )
+    ^
+SyntaxError: unmatched ')'
+>>> >>> 
+
+'(' was never closed (f, line 1)
+'(' was never closed (f, line 1)
+invalid syntax (f, line 2)
+invalid syntax (f, line 2)
+('unexpected EOF while parsing', ('f', 1, 4, 'x \\\n', 1, -1))
+('unexpected character after line continuation character', ('f', 1, 3, 'x \\', 1, 0))
+('unexpected EOF while parsing', ('f', 1, 2, '\\\n', 1, -1))
+('unexpected character after line continuation character', ('f', 1, 1, '\\', 1, 0))
+('unexpected character after line continuation character', ('f', 1, 4, 'x \\ \n', 1, 0))
+('unexpected character after line continuation character', ('f', 1, 4, 'x \\ ', 1, 0))
+('unexpected EOF while parsing', ('f', 1, 4, '  \\\n', 1, -1))
+('unexpected character after line continuation character', ('f', 1, 3, '  \\', 1, 0))
+("'(' was never closed", ('f', 1, 1, '(1,\\\n', 1, 0))
+('unexpected character after line continuation character', ('f', 1, 4, '(1,\\', 1, 0))
+nested_scopes 0x10 0x0 0x3 0x0 0x0
+generators 0x0 0x0 0x3 0x0 0x0
+division 0x20000 0x20000 0x20003 0x20000 0x0
+absolute_import 0x40000 0x40000 0x40003 0x40000 0x0
+with_statement 0x80000 0x80000 0x80003 0x80000 0x0
+print_function 0x100000 0x100000 0x100003 0x100000 0x0
+unicode_literals 0x200000 0x200000 0x200003 0x200000 0x0
+barry_as_FLUFL 0x400000 0x400000 0x400003 0x400000 0x0
+generator_stop 0x800000 0x800000 0x800003 0x800000 0x0
+annotations 0x1000000 0x1000000 0x1000003 0x1000000 0x0
+0x820000 False 0x0
+0x820000 0x820000
+0x1000000 0x1004200

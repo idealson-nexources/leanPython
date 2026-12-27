@@ -101,6 +101,8 @@ structure LS where
   fn : Nat := 0
   /-- The input is read as if it ended with a newline. -/
   nl : Bool := true
+  /-- Lines given at a prompt: an empty one is a token, which ends a block, and so is a first line without code. -/
+  typed : Bool := false
   /-- Are `# type:` comments read? -/
   comments : Bool := false
   /-- Line and tag of the `# type: ignore` comments. -/
@@ -325,7 +327,9 @@ where
 /-- Something follows the `\\` at `i`. CPython counts the column from the line where the tokens began that the last line has a part of. -/
 partial def badCont {α : Type} (i : Nat) : L α := do
   let s ← get
-  let p ← here (i + 1)
+  -- the end of the text is no character to go past
+  let i := if i + 1 ≥ (← size) then i else i + 1
+  let p ← here i
   let back := (s.toks.toList.reverse.takeWhile (·.2.el == s.line)).foldl (fun n (_, q) => max n (q.el - q.l)) 0
   let mut p := p
   if back > 0 then
@@ -335,7 +339,7 @@ partial def badCont {α : Type} (i : Nat) : L α := do
       while b > 0 && (← byte (b - 1)) != '\n' do b := b - 1
     let mut e := s.bol
     while e < (← size) && (← byte e) != '\n' do e := e + 1
-    p := { p with c := min (i + 1 - b) (e + 1 - s.bol) }
+    p := { p with c := min (i - b) (e + 1 - s.bol) }
   fail "unexpected character after line continuation character" { p with ec := colZero }
 
 /-- Number of the last line read, not counting an empty one at the end. -/
@@ -696,7 +700,9 @@ partial def lines : L Unit := do
   -- start of a logical line
   let (j, col, alt) ← blanks i 0 0
   let c ← byte j
-  if j < n && (c == '#' || c == '\n' || c == '\r') then
+  let s ← get
+  if j < n && (c == '#' || c == '\n' || c == '\r') && !(s.typed && i == j && c == '\n' && s.line > 1) then
+    if s.typed && s.line == 1 then push .newline (← here j)
     let (k, t) ← if c == '#' then typeComment j else pure (← takeWhile (· != '\n') j, none)
     if let some (some t) := t then
       push (.tc t) (← spanTo (← here j) k)
@@ -710,6 +716,7 @@ partial def lines : L Unit := do
     -- the end of the input counts as the end of the last line
     let len ← lineLen (s.bol - 1)
     let p : Sp := if j > s.bol || s.line == 1 then ⟨s.line, j - s.bol, s.line, colNone⟩ else ⟨s.line - 1, len, s.line - 1, colNone⟩
+    if s.typed && s.line == 1 && col > 0 then push .indent ⟨p.l, if p.c == 0 then colZero else p.c - 1, p.l, colNone⟩
     for _ in [1:s.indents.length] do push .dedent p
     push .eof p
   else
@@ -809,10 +816,10 @@ where
     | x => return x
 
 /-- Tokens of a source text, and the `# type: ignore` comments. An error becomes a final `bad` token, met only if parsing gets that far. -/
-def tokenize (src : String) (u : UniFns) (nl : Bool := true) (comments : Bool := false) : Array Tok × Array Err × Array (Nat × String) :=
+def tokenize (src : String) (u : UniFns) (nl : Bool := true) (comments typed : Bool := false) : Array Tok × Array Err × Array (Nat × String) :=
   let b := src.toUTF8
   let i := if b.size ≥ 3 && b.get! 0 == 0xEF && b.get! 1 == 0xBB && b.get! 2 == 0xBF then 3 else 0
-  match (Lex.lines.run (b, u)).run { i, bol := i, nl, comments } with
+  match (Lex.lines.run (b, u)).run { i, bol := i, nl, comments, typed } with
   | .ok _ s => (s.toks, s.warns, s.ignores)
   | .error e s => (s.toks.push (.bad e, e.p), s.warns, s.ignores)
 
