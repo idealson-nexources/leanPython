@@ -709,7 +709,7 @@ def initPosix : BaseIO Unit := do
         discard <| c "confstr" #[.i n, .b b, .i l]
         return mkText (fsDecode (b.extract 0 (l.toNat - 1))),
       ← f "cpu_count" "" fun _ => return .int (← c "sysconf" #[.i (plat 84 58)]),
-      ← f "ctermid" "" fun _ => return .str "/dev/tty",
+      ← f "ctermid" "" fun _ => return .lit "/dev/tty",
       ← f "device_encoding" "fd" fun a => do
         let fd ← cInt a[0]!
         if (← ci "isatty" #[.i fd]) == 1 then return mkText (← textEnc)

@@ -127,7 +127,7 @@ def component (v : Value) : M Int := do
   return n
 
 /-- Wide string, with its final zero. -/
-def wide (s : String) : ByteArray := (points s).foldl (fun b (c : Nat) => b ++ leBytes c 4) .empty ++ leBytes 0 4
+def wide (s : String) : ByteArray := foldP s (fun b (c : Nat) => b ++ leBytes c 4) .empty ++ leBytes 0 4
 
 /-- Text in the module's namespace. -/
 def publish (names : List (String × Int)) (also : Bool := false) : M Unit := do
@@ -789,6 +789,6 @@ initialize do
       ← f "bottom_panel" "" fun _ => do initialised; findPanel (← c "panel_above" #[.null]) "panel_above",
       ← f "top_panel" "" fun _ => do initialised; findPanel (← c "panel_below" #[.null]) "panel_below",
       ← f "update_panels" "" fun _ => do initialised; discard <| c "update_panels"; return .none,
-      ("error", panelErrT), ("panel", panelT), ("version", .str "2.1"), ("__version__", .str "2.1")]
+      ("error", panelErrT), ("panel", panelT), ("version", .lit "2.1"), ("__version__", .lit "2.1")]
 
 end LeanPython.VM.CursesMod

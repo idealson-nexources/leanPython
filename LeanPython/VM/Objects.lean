@@ -400,7 +400,7 @@ where
   setClass (v c : Value) : M Unit := do
     if c matches .unbound then typeError "can't delete __class__ attribute"
     let .cls nr := c | typeError s!"__class__ must be set to a class, not '{← typeName c}' object"
-    audit "object.__setattr__" #[v, .str "__class__", c]
+    audit "object.__setattr__" #[v, .lit "__class__", c]
     match v with
     | .obj .. => do
       let bad {α : Type} : M α := typeError "__class__ assignment only supported for mutable types or ModuleType subclasses"
@@ -603,7 +603,7 @@ def initType : BaseIO Unit := do
     return .int (if f.toNat &&& 0x200 == 0 then 416 else if f.toNat &&& 0x10 == 0 then 920 else 1688)
   let own (n : String) (v : Value) : M (Option Value) := do
     -- the dict of `type` holds the descriptors themselves
-    if isCls v typeT then return if n == "__module__" then some (.str "builtins") else none
+    if isCls v typeT then return if n == "__module__" then some (.lit "builtins") else none
     return match ← askStr (← rdCls (← cr v)).ns n with | .unbound => none | x => some x
   let put (n : String) (v x : Value) : M Unit := do
     let ns := (← rdCls (← cr v)).ns
@@ -630,7 +630,7 @@ def initType : BaseIO Unit := do
       else pure (cd.builtin && !cd.openT)
     match ← own "__module__" v with
     | some m => return if static && (cd.native || !(m matches .str _ | .wide _)) then mkText cd.module else m
-    | none => if static then return mkText cd.module else if cd.builtin && !cd.native then return .str "builtins" else attrError "__module__") (some fun v x => do
+    | none => if static then return mkText cd.module else if cd.builtin && !cd.native then return .lit "builtins" else attrError "__module__") (some fun v x => do
     heap (← cr v) "__module__" x
     put "__module__" v x)
   regGet typeT "__bases__" (fun v => return .tuple (← rdCls (← cr v)).bases) (some fun v x => do
@@ -772,8 +772,8 @@ def initType : BaseIO Unit := do
         return d.builtin && d.hasDict && (d.module == "builtins" || d.module == "collections") then return ← setOwnDict v x
     setInstDict v x
   dictDescr.set fun c => (
-    return .desc false (← mkU ({ name := "__dict__", owner := c, get := instDict, set := some setDict, doc := .str "dictionary for instance variables" } : DescData)),
-    return .desc false (← mkU ({ name := "__weakref__", owner := c, get := weakList, doc := .str "list of weak references to the object" } : DescData)))
+    return .desc false (← mkU ({ name := "__dict__", owner := c, get := instDict, set := some setDict, doc := .lit "dictionary for instance variables" } : DescData)),
+    return .desc false (← mkU ({ name := "__weakref__", owner := c, get := weakList, doc := .lit "list of weak references to the object" } : DescData)))
   for t in [funcT, moduleT, baseExcT] do regGet t "__dict__" instDict (some setOwnDict)
 where
   weakList (v : Value) : M Value := do
@@ -1240,8 +1240,8 @@ def initFuncs : BaseIO Unit := do
   reg notImplT "__bool__" fun _ _ => do
     issue "DeprecationWarning" "NotImplemented should not be used in a boolean context"
     return .bool true
-  reg ellipsisT "__reduce__" fun _ _ => return .str "Ellipsis"
-  reg notImplT "__reduce__" fun _ _ => return .str "NotImplemented"
+  reg ellipsisT "__reduce__" fun _ _ => return .lit "Ellipsis"
+  reg notImplT "__reduce__" fun _ _ => return .lit "NotImplemented"
 
 -- ============================================================
 -- Generators and iterators
@@ -1398,7 +1398,7 @@ where
       | .iter "list_reverseiterator" _ => return .tuple #[← b "reversed", .tuple #[← mkList #[]]]
       | .iter "reversed" _ => return .tuple #[← b "reversed", .tuple #[.tuple #[]]]
       | .iter "list_iterator" _ => it (← mkList #[]) none
-      | .iter "str_iterator" _ | .iter "str_ascii_iterator" _ => it (.str "") none
+      | .iter "str_iterator" _ | .iter "str_ascii_iterator" _ => it (.lit "") none
       | .iter "memory_iterator" _ => typeError "cannot pickle 'memory_iterator' object"
       | _ => if kind.startsWith "dict_" || kind == "set_iterator" || kind == "odict_iterator" then it (← mkList #[]) none else it (.tuple #[]) none
     | .arr a i =>
@@ -1601,7 +1601,7 @@ def initCode : BaseIO Unit := do
   -- frames
   let fget (n : String) (f : Frame → M Value) (s : Option (Frame → Value → M Unit) := none) (member := false) :=
     regGet frameT n (fun v => do f (← frameOf v)) (s.map fun s v x => do s (← frameOf v) x) member
-  regGet frameT "f_code" (fun v => do audit "object.__getattr__" #[v, .str "f_code"]; return (← frameOf v).code.self) none true
+  regGet frameT "f_code" (fun v => do audit "object.__getattr__" #[v, .lit "f_code"]; return (← frameOf v).code.self) none true
   fget "f_globals" (fun f => globalsOf f.globals f.builtins) none true
   fget "f_builtins" (fun f => builtinsOf f.builtins) none true
   fget "f_locals" localsOf
@@ -1677,7 +1677,7 @@ def initCode : BaseIO Unit := do
       if (← c.is v) then valueError "traceback loop detected"
       c := (← (← tbOf c).get).next
     (← tbOf v).modify ({ · with next := x }))
-  reg tracebackT "__dir__" fun _ _ => mkList #[.str "tb_frame", .str "tb_next", .str "tb_lasti", .str "tb_lineno"]
+  reg tracebackT "__dir__" fun _ _ => mkList #[.lit "tb_frame", .lit "tb_next", .lit "tb_lasti", .lit "tb_lineno"]
 
 -- ============================================================
 -- Weak references

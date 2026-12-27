@@ -316,7 +316,7 @@ def initMod : M (List (String × Value)) := do
   let eject (i : Nat) : M Unit := st.modify fun s => { s with strong := s.strong.extract 0 i ++ s.strong.extract (i + 1) s.strong.size }
   let fresh (cls key : Value) (source : Source) : M Value := do
     let path ← call findFile #[key]
-    let file ← if path matches .none then callMeth common "load_tzdata" #[key] else call ioOpen #[path, .str "rb"]
+    let file ← if path matches .none then callMeth common "load_tzdata" #[key] else call ioOpen #[path, .lit "rb"]
     let z ← try load common file
       catch e =>
         discard <| callMeth file "close" #[]
@@ -371,14 +371,14 @@ def initMod : M (List (String × Value)) := do
   regS t "__reduce__" "" fun v _ => do
     let z ← (← zone v).get
     if z.source == .file then
-      throw (← call (← getattr (← importModule "pickle") "PicklingError") #[.str "Cannot pickle a ZoneInfo file from a file stream."])
+      throw (← call (← getattr (← importModule "pickle") "PicklingError") #[.lit "Cannot pickle a ZoneInfo file from a file stream."])
     return .tuple #[← getattr v "_unpickle", .tuple #[z.key, .int (if z.source == .cache then 1 else 0)]]
   regSClass t "_unpickle" "key, from_cache, /" fun cls a => do
     if (← index a[1]!) % 256 != 0 then get cls a[0]! else fresh cls a[0]! .nocache
   regClass t "__init_subclass__" fun a _ => do
     setattr a[0]! "_weak_cache" (← newCache)
     return .none
-  return [("ZoneInfo", t), ("__doc__", .str "C implementation of the zoneinfo module")]
+  return [("ZoneInfo", t), ("__doc__", .lit "C implementation of the zoneinfo module")]
 
 initialize defMod "_zoneinfo" initMod
 

@@ -382,6 +382,69 @@ private opaque revivePrim (a : USize) : BaseIO U
 @[extern c inline "((size_t)#1)"] opaque bytesAddr (a : @& ByteArray) : BaseIO USize
 @[extern c inline "((size_t)#2)"] opaque arrAddr {α : Type} (a : @& Array α) : BaseIO USize
 
+/-- No character of the text is the mark of a reserved character (`Points.lean`). -/
+def Plain (s : String) : Prop := s.toList.all (· != escC) = true
+instance (s : String) : Decidable (Plain s) := inferInstanceAs (Decidable (_ = true))
+theorem Plain.append {a b : String} (h : Plain a) (g : Plain b) : Plain (a ++ b) := by unfold Plain at *; rw [String.toList_append, List.all_append, h, g]; rfl
+theorem Plain.one {c : Char} (h : c ≠ escC) : Plain (String.singleton c) := by simp [Plain, h]
+theorem plain_of {s : String} (h : ¬ hasEsc s = true) : Plain s := by
+  rw [hasEsc_eq, any_list, Bool.not_eq_true, List.any_eq_false] at h
+  exact List.all_eq_true.mpr fun c m => by simpa using h c m
+/-- A text without a mark. The proof takes no place when the program runs: this is the `String`. -/
+def Text : Type := { s : String // Plain s }
+instance : DecidableEq Text := fun a b => if h : a.1 = b.1 then .isTrue (Subtype.ext h) else .isFalse fun e => h (congrArg _ e)
+theorem Plain.part {s : String} (h : Plain s) (i j : Nat) : Plain (Ref.part s i j) := by
+  unfold Plain Ref.part; rw [String.toList_ofList]
+  exact List.all_eq_true.mpr fun c m => List.all_eq_true.mp h c (List.mem_of_mem_take (List.mem_of_mem_drop m))
+instance (s : String) : Decidable (Ref.Fits s) := inferInstanceAs (Decidable (_ < _))
+theorem Plain.any {s : String} (h : Plain s) : s.any (· == escC) = false := by
+  rw [any_list, List.any_eq_false]; exact fun c m => by simpa using List.all_eq_true.mp h c m
+private theorem ordC_lt {c d : Char} (h : c < d) (hc : c ≠ escC) (hd : isReserved d = false) : ordC c < ordC d := by
+  have h : c.toNat < d.toNat := h
+  have n : c.toNat ≠ escN := fun e => hc (by rw [escC, show (0x10F800 : Nat) = c.toNat from e.symm, Char.ofNat_toNat])
+  unfold ordC isReserved surrBase escN at *
+  simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not] at hd
+  simp only [Bool.and_eq_true, decide_eq_true_eq]
+  split <;> split <;> omega
+private theorem lt_ordC (a b : List Char) (h : a < b) (ha : a.all (· != escC) = true) (hb : b.any isReserved = false) : a.map ordC < b.map ordC := by
+  induction a generalizing b with
+  | nil => cases b with
+    | nil => exact absurd h (List.lt_irrefl _)
+    | cons => simp
+  | cons c a ih => cases b with
+    | nil => exact absurd h (List.not_lt_nil _)
+    | cons d b =>
+      simp only [List.all_cons, Bool.and_eq_true, bne_iff_ne] at ha
+      simp only [List.any_cons, Bool.or_eq_false_iff] at hb
+      rw [List.map_cons, List.map_cons]
+      rcases List.cons_lt_cons_iff.mp h with h | ⟨e, h⟩
+      · exact List.cons_lt_cons_iff.mpr (.inl (ordC_lt h ha.1 hb.1))
+      · exact List.cons_lt_cons_iff.mpr (.inr ⟨congrArg _ e, ih b h ha.2 hb.2⟩)
+/-- `ltP` for two texts without a mark. The order of the characters is that of the code points but for a surrogate, which stands higher than it is: if one is where the two
+differ, it is in the one that is not below. So only this one is read. -/
+@[inline] def Text.lt (a b : Text) : Bool := if a.1 < b.1 then !hasSurr b.1 || ltP a.1 b.1 else hasSurr a.1 && ltP a.1 b.1
+theorem Text.lt_eq (a b : Text) : a.lt b = ltP a.1 b.1 := by
+  have low {a b : Text} (h : a.1 < b.1) (g : b.1.any isReserved = false) : ltP a.1 b.1 = true := by
+    rw [ltP_eq, points_plain _ a.2.any, points_plain _ b.2.any, decide_eq_true_iff]
+    exact lt_ordC _ _ (String.toList_lt_toList_iff.mpr h) a.2 (by rwa [← any_list])
+  unfold Text.lt
+  split
+  · rename_i h
+    cases g : hasSurr b.1 with
+    | true => rfl
+    | false => rw [hasSurr_eq] at g; rw [low h g]; rfl
+  · rename_i h
+    cases g : hasSurr a.1 with
+    | true => rfl
+    | false =>
+      rw [hasSurr_eq] at g
+      symm; rw [Bool.false_and, ← Bool.not_eq_true]; intro l
+      by_cases e : a = b
+      · subst e; rw [ltP_eq, decide_eq_true_iff] at l; exact List.lt_irrefl _ l
+      · have k : b.1 < a.1 := Classical.byContradiction fun x => e (Subtype.ext (String.le_antisymm (String.not_lt.mp x) (String.not_lt.mp h)))
+        have k := low k g
+        rw [ltP_eq, decide_eq_true_iff] at l k
+        exact List.lt_irrefl _ (List.lt_trans l k)
 inductive Value where
   /-- Unassigned local slot / deleted dict entry. Never visible to Python code. -/
   | unbound
@@ -392,7 +455,7 @@ inductive Value where
   | int (n : Int)
   | float (f : Float)
   | complex (re im : Float)
-  | str (s : String)
+  | text (t : Text)
   | bytes (b : ByteArray)
   | ellipsis
   | notImpl
@@ -453,17 +516,28 @@ inductive Value where
   deriving Nonempty
 
 instance : Inhabited Value := ⟨.none⟩
+/-- A text without a mark, with the proof; as a pattern, `.str s`. The proof is no field of `Value` itself: `v@(.str _) => v` would make the value again, another object. -/
+@[match_pattern, inline] def Value.str (s : String) {h : Plain s} : Value := .text ⟨s, h⟩  -- one form: the definition
+/-- A literal: the kernel reads its characters. -/
+@[inline] def Value.lit (s : String) (h : Plain s := by decide +kernel) : Value := .text ⟨s, h⟩  -- one form: the definition
 
 /-- The value of a text. -/
-@[inline] def mkText (s : String) : Value := if hasEsc s then .wide s else .str s
+@[inline] def mkText (s : String) : Value := if h : hasEsc s then .wide s else .str s (h := plain_of h)
 /-- The text of a value that is one. -/
 @[inline] def Value.text? : Value → Option String | .str s | .wide s => some s | _ => Option.none
+@[inline] def Value.isWide : Value → Bool | .wide _ => true | _ => false
 @[inline] def Value.isText : Value → Bool | .str _ | .wide _ => true | _ => false
 /-- One value for each text: two values of texts are equal when the texts are. -/
 theorem mkText_inj (a b : String) : mkText a = mkText b ↔ a = b := by
-  unfold mkText; constructor
-  · intro h; split at h <;> split at h <;> simp_all
+  constructor
+  · intro h; unfold mkText at h; split at h <;> split at h <;> cases h <;> rfl
   · rintro rfl; rfl
+/-- Where a text is known to have no mark, there is nothing to look for. -/
+theorem mkText_plain {s : String} (h : Plain s) : mkText s = .str s (h := h) := by
+  have : ¬ hasEsc s = true := by
+    rw [hasEsc_eq, any_list, Bool.not_eq_true, List.any_eq_false]
+    exact fun c m => by simpa using List.all_eq_true.mp h c m
+  unfold mkText; rw [dite_eq_right this]
 theorem text_mkText (s : String) : (mkText s).text? = some s := by unfold mkText; split <;> rfl
 
 @[extern c inline "((size_t)(lean_is_scalar(lean_array_get_core(#1, #2)) ? 1 : lean_array_get_core(#1, #2)->m_rc))"] private opaque valueRefsPrim (a : @& Array Value) (i : USize) : USize
@@ -1641,7 +1715,7 @@ private abbrev Same (a b : Value) := BaseIO { r : Bool // r = true → OneObject
 /-- `Value.is` where the two are not one block, and no constant. The attributes of an object, or of a module, have its cell and are another object. -/
 @[noinline] private def isOther (a b : @& Value) : Same a b :=
   match a, b with
-  | .str x, .str y => isBlock .str oneText x y (sameStr x y)
+  | .text x, .text y => isBlock .text (fun t => oneText t.1) x y (do let ⟨r, h⟩ ← sameStr x.1 y.1; return ⟨r, fun t => Subtype.ext (h t)⟩)
   | .wide x, .wide y => isBlock .wide (fun _ => false) x y (sameStr x y)
   | .int x, .int y => isEqual .int oneInt x y
   | .bool x, .bool y => isEqual .bool (fun _ => true) x y
@@ -1761,7 +1835,7 @@ instance : Inhabited NFn := ⟨{ fn := fun _ _ => pure .none }⟩
 -- Accesses made for nearly every name, attribute and variable of a program: they read the structures above
 -- in place, without counting references to what is only passed through. The numbers of constructors
 -- and fields they rely on are checked here.
-example : (Value.str "").ctorIdx = 7 := rfl
+example : (Value.lit "").ctorIdx = 7 := rfl
 example : (Value.int 0).ctorIdx = 4 := rfl
 example : (Value.obj .none (Classical.choice inferInstance) .none).ctorIdx = 21 := rfl
 example : (Value.cls (Classical.choice inferInstance)).ctorIdx = 20 := rfl

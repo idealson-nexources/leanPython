@@ -355,7 +355,7 @@ def slot (ctx : USize) (make : Bool) : M USize := return usz (← c "sqlite3_agg
     let f ← callable ctx
     let p ← c "sqlite3_expanded_sql" #[.p stmt]
     let text ← if p == 0 then do
-        report (← call dataT #[.str "Expanded SQL string exceeds the maximum string length"]) f
+        report (← call dataT #[.lit "Expanded SQL string exceeds the maximum string length"]) f
         cstrAt sql
       else do
         let b ← cstrAt (usz p)
@@ -639,7 +639,7 @@ def query (v : Value) (many : Bool) (sql : Value) (arg : Option Value) : M Value
           let m ← castMap k s.st
           r.modify ({ · with casts := some m })
         catch e =>
-          let x ← call operationalT #[.str "Error while building row_cast_map"]
+          let x ← call operationalT #[.lit "Error while building row_cast_map"]
           setattr x "__cause__" e
           throw x
       let cols := (← ci "sqlite3_column_count" #[.p s.st]).toNat
@@ -1074,7 +1074,7 @@ initialize do
     let or (i : Nat) (d : Value) := dUnb a[i]! d
     let timeout ← toFloat (or 1 (.float 5))
     let detect ← cInt (or 2 (.int 0))
-    let iso ← isoLevel (or 3 (.str ""))
+    let iso ← isoLevel (or 3 (.lit ""))
     let check ← truthy (or 4 (.bool true))
     let cached ← cInt (or 6 (.int 128))
     let uri ← truthy (or 7 (.bool false))
@@ -1119,7 +1119,7 @@ initialize do
     if !isInt a[2]! then typeError "expected 'int'"
     let row ← toInt64 a[2]!
     let ro ← optBool a[3]! false
-    let name ← argS "blobopen" "argument 'name'" (dUnb a[4]! (.str "main"))
+    let name ← argS "blobopen" "argument 'name'" (dUnb a[4]! (.lit "main"))
     let s ← con v
     let out ← room 16
     let rc ← blockingInt "sqlite3_blob_open" #[.p s.db, z name, z t, z col, .i row, .i (if ro then 0 else 1), .b out]
@@ -1214,7 +1214,7 @@ initialize do
     if !(← isSubclassRaw (typeOf a[0]!) conT) then typeError s!"backup() argument 'target' must be sqlite3.Connection, not {← typeName a[0]!}"
     let pages ← if a[1]! matches .unbound then pure (-1) else cInt a[1]!
     let progress := dUnb a[2]! .none
-    let name ← argS "backup" "argument 'name'" (dUnb a[3]! (.str "main"))
+    let name ← argS "backup" "argument 'name'" (dUnb a[3]! (.lit "main"))
     let sleep ← if a[4]! matches .unbound then pure 0.25 else toFloat a[4]!
     let s ← con v
     let t ← conOf a[0]!
@@ -1234,7 +1234,7 @@ initialize do
     if (← blockingInt "sqlite3_backup_finish" #[.i h]) != 0 then dbError t.db
     return .none
   regS conT "serialize" "*, name=" fun v a => do
-    let name ← argS "serialize" "argument 'name'" (dUnb a[0]! (.str "main"))
+    let name ← argS "serialize" "argument 'name'" (dUnb a[0]! (.lit "main"))
     let s ← con v
     let size ← room 16
     let mut p ← blocking "sqlite3_serialize" #[.p s.db, z name, .b size, .i 1]
@@ -1246,7 +1246,7 @@ initialize do
     return .bytes b
   regS conT "deserialize" "data, /, *, name=" fun v a => do
     let d ← match a[0]!.prim with | .str s | .wide s => encodeS s "utf-8" "strict" | _ => bytesArg a[0]!
-    let name ← argS "deserialize" "argument 'name'" (dUnb a[1]! (.str "main"))
+    let name ← argS "deserialize" "argument 'name'" (dUnb a[1]! (.lit "main"))
     let s ← con v
     let p ← c "sqlite3_malloc64" #[.i d.size]
     if p == 0 then outOfMemory
@@ -1337,7 +1337,7 @@ initialize do
     return (errorCodes.get ++ otherCodes.get).map (fun (k, n) => (k, Value.int n)) ++ excClasses ++ [
       ("PARSE_DECLTYPES", .int 1), ("PARSE_COLNAMES", .int 2), ("LEGACY_TRANSACTION_CONTROL", .int (-1)),
       ("Connection", conT), ("Cursor", curT), ("Blob", blobT), ("Row", rowT), ("PrepareProtocol", protoT),
-      ("adapters", adapters), ("converters", converters), ("_deprecated_version", .str "2.6.0"),
+      ("adapters", adapters), ("converters", converters), ("_deprecated_version", .lit "2.6.0"),
       ("sqlite_version", mkText version), ("threadsafety", .int safe),
       ("connect", ← fnV "connect" fun a kw => do
         let f := match a[5]? with | some f => f | none => ((kw.find? (·.1 == "factory")).map (·.2)).getD conT

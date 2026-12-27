@@ -66,7 +66,7 @@ def builtinNames : List String := (" ".intercalate [
   "ConnectionAbortedError ConnectionRefusedError ConnectionResetError TabError UnicodeDecodeError UnicodeEncodeError UnicodeTranslateError ExceptionGroup",
   "EnvironmentError IOError open"]).splitOn " "
 def orderBuiltins : BaseIO Unit := modDict builtinsD fun d =>
-  let d := d.setStr "__package__" (.str "")
+  let d := d.setStr "__package__" (.lit "")
   let first := builtinNames.foldl (init := Dict.empty) fun o n => o.setStr n ((d.getStr? n).getD .none)
   d.items.foldl (init := first) fun o (k, v) => match k with | .str n => if (first.getStr? n).isSome then o else o.setStr n v | _ => o
 /-- `sys` and the built-in names: enough to run code that imports nothing (`_init_main = 0`). -/
@@ -271,7 +271,7 @@ initialize Capi.interpStart.set do
     if !cf.noSite then discard <| importModule "site"
     if !cf.warnopts.isEmpty then discard <| importModule "warnings"
     if let some p := ← programPath.get then
-      if let some (.list l) := (← rdDict sysD).getStr? "path" then (l.ref (Array Value)).modify fun a => #[.str p] ++ a
+      if let some (.list l) := (← rdDict sysD).getStr? "path" then (l.ref (Array Value)).modify fun a => #[mkText p] ++ a
     discard <| newMain none
   -- who asked for it only learns that it failed; an exit ends the program from here, as `PyErr_PrintEx` does in `new_interpreter`
   try fill catch e =>
@@ -310,19 +310,19 @@ def runSource (src : String) (file : String) (modFile : Option String) : M Unit 
   let boot ← warmMod.get
   if boot matches .module _ then
     let loader ← match modFile with
-      | some f => call (← getattr (← importModule "_frozen_importlib_external") "SourceFileLoader") #[.str "__main__", .str f]
+      | some f => call (← getattr (← importModule "_frozen_importlib_external") "SourceFileLoader") #[.lit "__main__", mkText f]
       | none => getattr boot "BuiltinImporter"
     modDict d (·.setStr "__loader__" loader)
   if modFile.isSome || file == "<stdin>" then
     if src.contains '\x00' then
       let before := ((src.splitOn "\x00")[0]!).splitOn "\n"
-      throw (← mkExc (excT "SyntaxError") #[.str "source code cannot contain null bytes",
-        .tuple #[.str file, .int before.length, .int 0, .str before.getLast!]])
+      throw (← mkExc (excT "SyntaxError") #[.lit "source code cannot contain null bytes",
+        .tuple #[mkText file, .int before.length, .int 0, mkText before.getLast!]])
   let code ← try parseCode src file .exec { file, optimize := ← optLevel.get } catch e => do
     -- a file is read line by line: nothing is before the backslash of a line that the end of the file continues
     if ← isExc e "SyntaxError" then if (← getattr e "msg") matches .str "unexpected EOF while parsing" then
       let line := if src.endsWith "\n" then ((src.dropEnd 1).toString.splitOn "\n").getLast! ++ "\n" else (src.splitOn "\n").getLast!
-      setattr e "text" (.str line)
+      setattr e "text" (mkText line)
       if line.trimAscii.toString == "\\" then setattr e "offset" (.int 0)
     throw e
   discard <| runModule code d
@@ -330,7 +330,7 @@ def runSource (src : String) (file : String) (modFile : Option String) : M Unit 
 /-- `python -m name`, or `__main__` of the directory in front of `sys.path`. -/
 def runMod (name : String) (setArgv : Bool) : M Unit := do
   discard <| newMain none
-  discard <| callMeth (← importModule "runpy") "_run_module_as_main" #[.str name, .bool setArgv]
+  discard <| callMeth (← importModule "runpy") "_run_module_as_main" #[mkText name, .bool setArgv]
 
 /-- The thread that calls this is the main one, and has the turn: modules are not always initialized by the thread that runs the program, and one that
 waits for a turn that nobody has waits for ever. -/
@@ -399,7 +399,7 @@ def runCompiled (b : ByteArray) (file : String) : M Unit := do
   let .bytes magic := (← getattr ext "MAGIC_NUMBER").prim | return
   if b.extract 0 4 != magic then raise "RuntimeError" "Bad magic number in .pyc file"
   let d ← newMain (some file)
-  modDict d (·.setStr "__loader__" (← call (← getattr ext "SourcelessFileLoader") #[.str "__main__", .str file]))
+  modDict d (·.setStr "__loader__" (← call (← getattr ext "SourcelessFileLoader") #[.lit "__main__", mkText file]))
   let code ← callMeth (← importModule "marshal") "loads" #[.bytes (b.extract 16 b.size)]
   discard <| callMeth (.module builtinsD) "exec" #[code, .dict d]
 
@@ -537,18 +537,18 @@ def runBody (p : Program) (cf : Config) : M Unit := do
     else io (path0 p cf)
   programPath.set p0
   if let some d := p0 then
-    if let some (.list l) := (← rdDict sysD).getStr? "path" then (l.ref (Array Value)).modify fun a => #[.str d] ++ a
+    if let some (.list l) := (← rdDict sysD).getStr? "path" then (l.ref (Array Value)).modify fun a => #[mkText d] ++ a
   let body : M Unit := do
    match p with
    | .command src =>
-    audit "cpython.run_command" #[.str src]
+    audit "cpython.run_command" #[mkText src]
     if src.any isSurr then toStderr "Unable to decode the command from the command line:\n"
     runSource (← decodeB (← encodeS src "utf-8" "strict") "utf-8" "strict") "<string>" none
    | .module n =>
-    audit "cpython.run_module" #[.str n]
+    audit "cpython.run_module" #[mkText n]
     runMod n true
    | .file f =>
-    audit "cpython.run_file" #[.str f]
+    audit "cpython.run_file" #[mkText f]
     if isDir || isZip then return ← runMod "__main__" false
     let cwd ← io IO.currentDir
     let f := if f.startsWith "/" then f else s!"{cwd}/{f}"

@@ -41,7 +41,7 @@ deriving BEq
 def EKind.exc : EKind → String | .enc => "UnicodeEncodeError" | .dec => "UnicodeDecodeError" | .trans => "UnicodeTranslateError"
 
 def codecErr {α : Type} (k : EKind) (enc : String) (obj : Value) (s e : Nat) (why : String) : M α := do
-  throw (← call (excT k.exc) (if k == .trans then #[obj, .int s, .int e, .str why] else #[mkText enc, obj, .int s, .int e, .str why]))  -- one form: ASCII
+  throw (← call (excT k.exc) (if k == .trans then #[obj, .int s, .int e, mkText why] else #[mkText enc, obj, .int s, .int e, mkText why]))
 
 def utf8Name (enc : String) : Nat × Bool :=
   -- bytes per surrogate for `surrogatepass` (0: not supported) and big-endian order
@@ -57,21 +57,21 @@ def utf8Name (enc : String) : Nat × Bool :=
 def stdHandler (h : String) (k : EKind) (enc : String) (cs : Array Nat) (b : ByteArray) (s e : Nat) : BaseIO (Option (Value × Nat)) := do
   let part := if k == .dec then #[] else cs.extract s e
   match h with
-  | "ignore" => return some (.str "", e)
+  | "ignore" => return some (.lit "", e)
   | "replace" => return some (match k with
-      | .enc => .str (String.ofList (List.replicate (e - s) '?'))  -- one form: ASCII
-      | .dec => .str "\uFFFD"
-      | .trans => .str (String.ofList (List.replicate (e - s) '\uFFFD')), e)  -- one form: no mark
+      | .enc => mkText (String.ofList (List.replicate (e - s) '?'))
+      | .dec => .lit "\uFFFD"
+      | .trans => mkText (String.ofList (List.replicate (e - s) '\uFFFD')), e)
   | "xmlcharrefreplace" =>
     if k != .enc then return none
-    return some (.str (part.foldl (fun a c => a ++ s!"&#{c};") ""), e)  -- one form: ASCII
+    return some (mkText (part.foldl (fun a c => a ++ s!"&#{c};") ""), e)
   | "backslashreplace" =>
-    if k == .dec then return some (.str ((b.extract s e).data.foldl (fun a x => a ++ "\\x" ++ hexPad x.toNat 2) ""), e)  -- one form: ASCII
-    return some (.str (part.foldl (fun a c => a ++ escCode c) ""), e)  -- one form: ASCII
+    if k == .dec then return some (mkText ((b.extract s e).data.foldl (fun a x => a ++ "\\x" ++ hexPad x.toNat 2) ""), e)
+    return some (mkText (part.foldl (fun a c => a ++ escCode c) ""), e)
   | "namereplace" =>
     if k != .enc then return none
     let fns ← Syn.uniFns.get
-    return some (.str (part.foldl (fun a c => a ++ match (if c < 0xD800 || c ≥ 0xE000 then fns.charName (Char.ofNat c) else none) with | some n => "\\N{" ++ n ++ "}" | none => escCode c) ""), e)  -- one form: ASCII
+    return some (mkText (part.foldl (fun a c => a ++ match (if c < 0xD800 || c ≥ 0xE000 then fns.charName (Char.ofNat c) else none) with | some n => "\\N{" ++ n ++ "}" | none => escCode c) ""), e)
   | "surrogatepass" =>
     let (w, be) := utf8Name enc
     if w == 0 then return none
@@ -93,7 +93,7 @@ def stdHandler (h : String) (k : EKind) (enc : String) (cs : Array Nat) (b : Byt
         | 2 => if be then g 0 * 256 + g 1 else g 1 * 256 + g 0
         | _ => if be then ((g 0 * 256 + g 1) * 256 + g 2) * 256 + g 3 else ((g 3 * 256 + g 2) * 256 + g 1) * 256 + g 0
       if n < 0xD800 || n > 0xDFFF then return none
-      return some (.str (strN n), s + w)  -- one form: one surrogate
+      return some (mkText (strN n), s + w)
     return none
   | "surrogateescape" =>
     if k == .enc then
@@ -106,7 +106,7 @@ def stdHandler (h : String) (k : EKind) (enc : String) (cs : Array Nat) (b : Byt
       while i < e && i < s + 4 && (b.get! i).toNat ≥ 128 do
         out := out.push (chrN (0xDC00 + (b.get! i).toNat))
         i := i + 1
-      return if i == s then none else some (.str out, i)  -- one form: surrogates alone
+      return if i == s then none else some (mkText out, i)
     return none
   | _ => return none
 
@@ -124,11 +124,11 @@ structure ErrState where
 def askErr (st : Cell ErrState) (f : Value) (k : EKind) (enc : String) (src : Value) (s e : Nat) (why : String) : M (Value × Value) := do
   let x := (← st.get).exc
   let x ← if x matches .unbound then do
-      let x ← call (excT k.exc) (if k == .trans then #[src, .int s, .int e, .str why] else #[mkText enc, src, .int s, .int e, .str why])  -- one form: ASCII
+      let x ← call (excT k.exc) (if k == .trans then #[src, .int s, .int e, mkText why] else #[mkText enc, src, .int s, .int e, mkText why])
       st.modify ({ · with exc := x })
       pure x
     else do
-      for (n, v) in [("start", Value.int s), ("end", .int e), ("reason", .str why)] do setExcField x n v  -- one form: ASCII
+      for (n, v) in [("start", Value.int s), ("end", .int e), ("reason", mkText why)] do setExcField x n v
       pure x
   return (x, ← call f #[x])
 
@@ -214,6 +214,7 @@ def encUtf8 (s errors : String) : M ByteArray := do
 def encNarrow (s errors : String) (ascii : Bool) : M ByteArray := do
   if s.utf8ByteSize == s.length then return s.toUTF8
   let lim := if ascii then 128 else 256
+  if s.all (fun (c : Char) => decide (c.toNat < lim)) then return s.foldl (fun b c => b.push c.toNat.toUInt8) (.emptyWithCapacity s.length)
   encodeWith s (if ascii then "ascii" else "latin-1") errors s!"ordinal not in range({lim})" (fun c => if c < lim then some ⟨#[c.toUInt8]⟩ else none)
     (own := ["strict", "replace", "ignore", "backslashreplace", "xmlcharrefreplace", "surrogateescape"])
 
@@ -264,7 +265,7 @@ def encUtf32 (s errors : String) (order : Int) (name : String) : M ByteArray :=
     (runs := false) (start := if order == 0 then ⟨#[0xFF, 0xFE, 0, 0]⟩ else .empty) (unit := 4)
 
 def encEscape (s : String) (raw : Bool) : ByteArray :=
-  (points s).foldl (fun b n =>
+  foldP s (fun b n =>
     let c := Char.ofNat n
     if raw then
       if n < 256 then b.push n.toUInt8 else b ++ (escCode n).toUTF8
@@ -405,7 +406,7 @@ def decUtf32 (b : ByteArray) (errors : String) (order : Int) (final : Bool) : M 
     if i + 3 ≥ b.size then .short (b.size - i) "truncated data" else
     let g (k : Nat) := (b.get! (i + k)).toNat
     let n := if be then ((g 0 * 256 + g 1) * 256 + g 2) * 256 + g 3 else ((g 3 * 256 + g 2) * 256 + g 1) * 256 + g 0
-    if 0xD800 ≤ n && n < 0xE000 then .bad 4 "code point in surrogate code point range"
+    if 0xD800 ≤ n && n < 0xE000 then .bad 4 "code point in surrogate code point range(0xd800, 0xe000)"
     else if n > 0x10FFFF then .bad 4 "code point not in range(0x110000)" else .ok 4 (strN n)
   return (s, n, order)
 

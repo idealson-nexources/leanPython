@@ -621,7 +621,7 @@ def initThread : BaseIO Unit := do
     locSwitch v
     let some d ← dictOf? v | return .none
     return .dict d
-  let isDict (n : Value) : M Bool := do match n with | .str s | .wide s => return s == "__dict__" | n => eqv n (.str "__dict__")
+  let isDict (n : Value) : M Bool := do match n with | .str s | .wide s => return s == "__dict__" | n => eqv n (.lit "__dict__")
   reg t "__setattr__" fun a kw => do
     locSwitch a[0]!
     if ← isDict (a[1]?.getD .none) then raise "AttributeError" s!"'{← typeName a[0]!}' object attribute {← reprV a[1]!} is read-only"

@@ -280,7 +280,7 @@ private def distance (a b : List UInt8) (most : Nat) : Nat := Id.run do
   return result
 @[export PyLean_Py_UTF8_Edit_Cost] def editCost (a b most : USize) : BaseIO USize := api (0 - 1) do
   let bytes (p : USize) : M ByteArray := do
-    match ← callMeth (← fromC p) "encode" #[.str "utf-8"] with | .bytes b => return b | _ => badCall
+    match ← callMeth (← fromC p) "encode" #[.lit "utf-8"] with | .bytes b => return b | _ => badCall
   let (x, y) := (← bytes a, ← bytes b)
   let most := if most == 0 - 1 then 2 * max x.size y.size else most.toNat
   return (distance x.toList y.toList most).toUSize

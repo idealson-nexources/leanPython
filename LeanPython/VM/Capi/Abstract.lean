@@ -44,12 +44,12 @@ def deeper {α : Type} (act : M α) (units : Nat := 1) : M α := do
   cDepth.set n
   match r with | .ok r => return r | .error e => throw e
 
-@[export PyObject_Repr] def objectRepr (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else deeper (reprObj (← fromC o)) 0
+@[export PyObject_Repr] def objectRepr (o : USize) : BaseIO USize := obj do if o == 0 then return .lit "<NULL>" else deeper (reprObj (← fromC o)) 0
 @[export PyObject_Str] def objectStr (o : USize) : BaseIO USize := do
   let r ← directStr o
   if r != noWay then return r
-  obj do if o == 0 then return .str "<NULL>" else deeper (strObj (← fromC o)) 0
-@[export PyObject_ASCII] def objectAscii (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else
+  obj do if o == 0 then return .lit "<NULL>" else deeper (strObj (← fromC o)) 0
+@[export PyObject_ASCII] def objectAscii (o : USize) : BaseIO USize := obj do if o == 0 then return .lit "<NULL>" else
   let r ← reprObj (← fromC o)
   let some s := r.prim.text? | return r
   let plain : Bool := s.all fun (c : Char) => c.toNat < 128
@@ -184,7 +184,7 @@ def sizeC (o : USize) : BaseIO USize := do
 @[export PyObject_GetIter] def getIterC (o : USize) : BaseIO USize := obj do getIter (← fromC o)
 @[export PyObject_GetAIter] def getAIterC (o : USize) : BaseIO USize := obj do bltn "aiter" #[← fromC o]
 @[export PyObject_Format] def objectFormat (o spec : USize) : BaseIO USize := obj do
-  let s ← if spec == 0 then pure (Value.str "") else fromC spec
+  let s ← if spec == 0 then pure (Value.lit "") else fromC spec
   if !(s.prim matches .str _ | .wide _) then raise "SystemError" s!"Format specifier must be a string, not {← typeName s}"
   formatObj (← fromC o) s
 @[extern c inline "({ extern char PyType_Type[]; (size_t)PyType_Type; })"] private opaque typeTyP (u : Unit) : USize

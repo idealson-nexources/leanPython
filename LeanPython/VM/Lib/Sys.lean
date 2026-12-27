@@ -388,7 +388,7 @@ def mkMonitoring : BaseIO Value := do
     if n' ≥ 1 <<< most then bad
     return n'
   let code (v : Value) : M Unit := do if !isCode v then typeError "code must be a code object"
-  let d := Dict.ofStrs [("__name__", .str "sys.monitoring"), ("__doc__", .none), ("__package__", .none), ("__loader__", .none), ("__spec__", .none),
+  let d := Dict.ofStrs [("__name__", .lit "sys.monitoring"), ("__doc__", .none), ("__package__", .none), ("__loader__", .none), ("__spec__", .none),
     ("events", Value.obj nsT events .unbound),
     ("DISABLE", Mon.disableV), ("MISSING", Mon.missingV),
     ("DEBUGGER_ID", .int 0), ("COVERAGE_ID", .int 1), ("PROFILER_ID", .int 2), ("OPTIMIZER_ID", .int 5),
@@ -485,7 +485,7 @@ def prefixes (cf : Config) : BaseIO (String × String) := do
 def initSys (path : Array String) : M Unit := do
   let cf ← config.get
   let exe ← executable.get
-  let vi ← structSeq versionT 5 #[.int 3, .int 12, .int 16, .str "final", .int 0]
+  let vi ← structSeq versionT 5 #[.int 3, .int 12, .int 16, .lit "final", .int 0]
   let hexv : Value := .int 0x030C10F0
   let (prefix_, baseExe) ← prefixes cf
   let venv ← venvOf exe
@@ -505,7 +505,7 @@ def initSys (path : Array String) : M Unit := do
   let f (n sig : String) (g : Array Value → M Value) := fnS "sys" n sig g
   let none1 (x : M Unit) : M Value := do x; return .none
   -- `name`: extension modules built for CPython 3.12 load here, and installers choose them by this name; `_leanpython` tells us apart
-  let impl := Value.obj simpleNsT (← mkU (Dict.ofStrs [("name", .str "cpython"), ("_leanpython", mkText Lean.versionString), ("cache_tag", .str "leanpython-312-3"), ("version", vi), ("hexversion", hexv), ("_multiarch", mkText (plat "x86_64-linux-gnu" "darwin"))])) .unbound
+  let impl := Value.obj simpleNsT (← mkU (Dict.ofStrs [("name", .lit "cpython"), ("_leanpython", mkText Lean.versionString), ("cache_tag", .lit "leanpython-312-3"), ("version", vi), ("hexversion", hexv), ("_multiarch", mkText (plat "x86_64-linux-gnu" "darwin"))])) .unbound
   let excepthook ← f "excepthook" "exctype, value, traceback, /" fun a => do
     if !(a[1]!.prim matches .exc _) then
       toStderr s!"TypeError: print_exception(): Exception expected for value, {← typeName a[1]!} found\n"
@@ -517,7 +517,7 @@ def initSys (path : Array String) : M Unit := do
     return .none
   let display ← f "displayhook" "object, /" fun a => displayhook a[0]!
   let unr ← f "unraisablehook" "unraisable, /" fun a => untold (unraisable a[0]!)
-  let brk := ("breakpointhook", ← fnV "breakpointhook" breakpointHook (owner := .str "sys"))
+  let brk := ("breakpointhook", ← fnV "breakpointhook" breakpointHook (owner := .lit "sys"))
   let trace (cell : Cell Value) (n : String) := f n "function, /" fun a => do
     audit s!"sys.{if n.endsWith "trace" || n == "_settraceallthreads" then "settrace" else "setprofile"}" #[]
     cell.set a[0]!
@@ -549,15 +549,15 @@ def initSys (path : Array String) : M Unit := do
   if cf.xopts.any (·.1 == "adaptive") || (!cf.ignoreEnv && !((← IO.getEnv "LEANPYTHON_ADAPTIVE").getD "").isEmpty) then Compile.observing.set 3
   let d := Dict.ofStrs [
     ("__name__", mkText (← newText "sys")), ("__doc__", docOf "sys"),
-    ("__package__", .str ""), ("__loader__", .none), ("__spec__", .none),
+    ("__package__", .lit ""), ("__loader__", .none), ("__spec__", .none),
     ("modules", .dict sysModules), ("path", ← lst path), ("argv", ← lst cf.argv), ("orig_argv", ← lst cf.origArgv),
     ("version", mkText versionText), ("version_info", vi), ("hexversion", hexv), ("api_version", .int 1013),
-    ("implementation", impl), ("flags", flags), ("maxsize", .int 0x7FFFFFFFFFFFFFFF), ("maxunicode", .int 0x10FFFF), ("byteorder", .str "little"), ("platform", mkText platformText),
+    ("implementation", impl), ("flags", flags), ("maxsize", .int 0x7FFFFFFFFFFFFFFF), ("maxunicode", .int 0x10FFFF), ("byteorder", .lit "little"), ("platform", mkText platformText),
     ("executable", mkText exe), ("_base_executable", mkText here.baseExe), ("prefix", mkText here.prefix_), ("base_prefix", mkText here.basePrefix), ("exec_prefix", mkText here.execPrefix),
     ("base_exec_prefix", mkText here.baseExecPrefix),
-    ("platlibdir", mkText cf.platlib), ("_stdlib_dir", if cf.bare then .none else mkText here.stdlib), ("_home", match venv with | some (h, _) => mkText h | none => .none), ("_framework", .str ""), ("abiflags", .str ""), ("float_repr_style", .str "short"),
+    ("platlibdir", mkText cf.platlib), ("_stdlib_dir", if cf.bare then .none else mkText here.stdlib), ("_home", match venv with | some (h, _) => mkText h | none => .none), ("_framework", .lit ""), ("abiflags", .lit ""), ("float_repr_style", .lit "short"),
     ("copyright", mkText copyrightText),
-    ("_git", .tuple #[.str "LeanPython", .str "", .str ""]),
+    ("_git", .tuple #[.lit "LeanPython", .lit "", .lit ""]),
     -- no `.pyc` files while one works on the library
     ("dont_write_bytecode", .bool (cf.dontWrite || dirs != [""])), ("pycache_prefix", match cf.pycachePrefix with | some p => mkText p | none => .none),
     ("warnoptions", ← lst cf.warnopts), ("_xoptions", ← mkDict (xOptions cf.xopts)),
@@ -567,8 +567,8 @@ def initSys (path : Array String) : M Unit := do
     -- 1.7976931348623157e308, 2.2250738585072014e-308 and 2.220446049250313e-16: Lean makes a number from such a text at each start, in 700,000 instructions
     ("float_info", ← structSeq floatInfoT 11 #[.float (Float.ofBits 0x7FEFFFFFFFFFFFFF), .int 1024, .int 308, .float (Float.ofBits 0x0010000000000000), .int (-1021), .int (-307), .int 15, .int 53, .float (Float.ofBits 0x3CB0000000000000), .int 2, .int 1]),
     ("int_info", ← structSeq intInfoT 4 #[.int 30, .int 4, .int 4300, .int 640]),
-    ("hash_info", ← structSeq hashInfoT 9 #[.int 64, .int 2305843009213693951, .int 314159, .int 0, .int 1000003, .str "siphash13", .int 64, .int 128, .int 0]),
-    ("thread_info", ← structSeq threadInfoT 3 #[.str "pthread", mkText (Ffi.plat "semaphore" "mutex+cond"), match threadsPrim () with | "" => .none | s => mkText s]),
+    ("hash_info", ← structSeq hashInfoT 9 #[.int 64, .int 2305843009213693951, .int 314159, .int 0, .int 1000003, .lit "siphash13", .int 64, .int 128, .int 0]),
+    ("thread_info", ← structSeq threadInfoT 3 #[.lit "pthread", mkText (Ffi.plat "semaphore" "mutex+cond"), match threadsPrim () with | "" => .none | s => mkText s]),
     excepthook, ("__excepthook__", excepthook.2), display, ("__displayhook__", display.2), unr, ("__unraisablehook__", unr.2), brk, ("__breakpointhook__", brk.2),
     ("monitoring", ← mkMonitoring),
     ← f "exit" "status=, /" fun a => do throw (← mkExc (excT "SystemExit") (match a[0]! with | .unbound => #[] | v => match v.prim with | .tuple t => t | _ => #[v])),
@@ -648,9 +648,9 @@ def initSys (path : Array String) : M Unit := do
       let mut d := Dict.empty
       for (i, _, e) in ← (← framesHook.get) do d ← dictSet d (.int i) e
       return ← mkDict d,
-    ← f "getdefaultencoding" "" fun _ => return .str "utf-8",
+    ← f "getdefaultencoding" "" fun _ => return .lit "utf-8",
     ← f "getfilesystemencoding" "" fun _ => return mkText (← fsEnc),
-    ← f "getfilesystemencodeerrors" "" fun _ => return .str "surrogateescape",
+    ← f "getfilesystemencodeerrors" "" fun _ => return .lit "surrogateescape",
     ← f "get_int_max_str_digits" "" fun _ => return .int (← maxDigits.get),
     ← f "set_int_max_str_digits" "maxdigits" fun a => do
       let n ← cInt a[0]!
@@ -672,7 +672,7 @@ def initSys (path : Array String) : M Unit := do
       auditHooks.modify (·.push a[0]!)
       audited.set true
       return .none,
-    ("audit", ← fnV "audit" (owner := .str "sys") fun a kw => do
+    ("audit", ← fnV "audit" (owner := .lit "sys") fun a kw => do
       if !kw.isEmpty then typeError "sys.audit() takes no keyword arguments"
       if a.isEmpty then typeError "audit expected at least 1 argument, got 0"
       let some e := a[0]!.prim.text? | typeError s!"expected str for argument 'event', not {← typeName a[0]!}"

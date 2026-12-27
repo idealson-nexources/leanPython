@@ -525,7 +525,7 @@ example : (Iter.enum .none 0 (Classical.choice inferInstance)).ctorIdx = 12 := r
 example : (Iter.held .none (Classical.choice inferInstance)).ctorIdx = 18 := rfl
 example : (Iter.via (pure none) (Classical.choice inferInstance)).ctorIdx = 19 := rfl
 example : (Value.int 0).ctorIdx = 4 := rfl
-example : (Value.str "").ctorIdx = 7 := rfl
+example : (Value.lit "").ctorIdx = 7 := rfl
 example : (Value.tuple #[]).ctorIdx = 11 := rfl
 example : (Value.iter "" (Classical.choice inferInstance)).ctorIdx = 26 := rfl
 

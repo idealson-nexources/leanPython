@@ -101,7 +101,7 @@ def cbytes (b : ByteArray) : BaseIO (ByteArray × USize) := do
   if (← copies.get).size > (← copies.get).limit then sweepCopies
   return (e, p)
 
-def wide (s : String) : ByteArray := (points s).foldl (fun b (c : Nat) => b ++ leBytes c 4) ByteArray.empty
+def wide (s : String) : ByteArray := foldP s (fun b (c : Nat) => b ++ leBytes c 4) ByteArray.empty
 /-- `n` wide characters at `p`; as many as there are before the null one if `n` is negative. -/
 def wideAt (p : USize) (n : Int) (step : Int := 1) : M String := do
   let mut out := ""
@@ -414,7 +414,7 @@ unlike there it is never followed when nothing of the kind stands there. -/
       if (← idOf (.int ((i : Int) - 5))) == p.toNat then return some (.int ((i : Int) - 5))
       if i < 256 then
         for v in [mkText (String.singleton (Char.ofNat i)), .bytes ⟨#[i.toUInt8]⟩] do if (← idOf v) == p.toNat then return some v
-    for v in [Value.str "", .bytes .empty] do if (← idOf v) == p.toNat then return some v
+    for v in [Value.lit "", .bytes .empty] do if (← idOf v) == p.toNat then return some v
   match ← textAtPrim p with
   | some (.inl s) => return some (mkText s)
   | some (.inr b) => return some (.bytes b)
@@ -1491,7 +1491,7 @@ def slice (elem : Value) (at' : Int → M USize) (item : Int → M Value) (start
     for i in [0:n] do b := b.push (← peek8 (← at' (start + i * step)))
     return .bytes b
   if g == some { code := 'u' } then
-    if n == 0 then return .str ""
+    if n == 0 then return .lit ""
     return mkText (← wideAt (← at' start) n step)
   let mut out := Array.mkEmpty n
   for i in [0:n] do out := out.push (← item (start + i * step))
@@ -2063,9 +2063,9 @@ initialize do
     return (← functions).toList ++ (if isMac then [cached] else []) ++ [("_unpickle", unpickle), ("Union", unionT), ("Structure", structT), ("_Pointer", pointerT), ("Array", arrayT),
       ("_SimpleCData", simpleT), ("CFuncPtr", funcT), ("_pointer_type_cache", .dict pointerCache),
       ("FUNCFLAG_CDECL", .int cdeclF), ("FUNCFLAG_USE_ERRNO", .int useErrnoF), ("FUNCFLAG_USE_LASTERROR", .int 16), ("FUNCFLAG_PYTHONAPI", .int pythonapiF),
-      ("__version__", .str "1.1.0"), ("_memmove_addr", ← sym "memmove"), ("_memset_addr", ← sym "memset"),
+      ("__version__", .lit "1.1.0"), ("_memmove_addr", ← sym "memmove"), ("_memset_addr", ← sym "memset"),
       ("_string_at_addr", .int (← stringAtAddr ()).toNat), ("_cast_addr", .int (← castAddr ()).toNat), ("_wstring_at_addr", .int (← wstringAtAddr ()).toNat),
       ("RTLD_LOCAL", .int (plat 0 4)), ("RTLD_GLOBAL", .int (plat 0x100 8)), ("CTYPES_MAX_ARGCOUNT", .int 1024), ("ArgumentError", argErr), ("SIZEOF_TIME_T", .int 8),
-      ("__doc__", .str "Create and manipulate C compatible data types in Python.")]
+      ("__doc__", .lit "Create and manipulate C compatible data types in Python.")]
 
 end LeanPython.VM.CtypesMod

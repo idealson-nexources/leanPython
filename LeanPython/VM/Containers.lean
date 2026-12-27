@@ -305,7 +305,7 @@ def initDicts : BaseIO Unit := do
       modDict r fun d => d.dropLast (d.size - 1 - i)
       odLost r e.k
       return .tuple #[e.k, e.v]
-    | none => keyError (.str "popitem(): dictionary is empty")
+    | none => keyError (.lit "popitem(): dictionary is empty")
   regS dictT "clear" "" fun d _ => do
     let r ← dref d
     -- nothing changes for those who watch its version
@@ -478,7 +478,7 @@ def initSets : BaseIO Unit := do
   regS setT "pop" "" fun v _ => do
     let r ← setRef v
     let s ← r.get
-    if s.used == 0 then keyError (.str "pop from an empty set")
+    if s.used == 0 then keyError (.lit "pop from an empty set")
     let some (i, x) := (nextElem s (s.finger &&& (s.tab.size - 1))).orElse fun _ => nextElem s 0 | return .none
     r.modify fun s => { s.eraseAt i with finger := i + 1 }
     return x
@@ -601,7 +601,7 @@ def initText : BaseIO Unit := do
     return .none
   regNew strT "object='', encoding=, errors=" fun cls a => do
     let v := a[0]!
-    if v matches .unbound then return ← wrapAs cls strT (.str "")
+    if v matches .unbound then return ← wrapAs cls strT (.lit "")
     if a[1]! matches .unbound && a[2]! matches .unbound then
       if isCls cls strT then
         if v matches .str _ | .wide _ then return v
@@ -610,8 +610,8 @@ def initText : BaseIO Unit := do
           if r.prim matches .str _ | .wide _ then return r
           typeError s!"__str__ returned non-string (type {← typeName r})"
       return ← wrapAs cls strT (mkText (← strV v))
-    let enc ← strArg (dUnb a[1]! (.str "utf-8")) "str() argument 'encoding'"
-    let errs ← strArg (dUnb a[2]! (.str "strict")) "str() argument 'errors'"
+    let enc ← strArg (dUnb a[1]! (.lit "utf-8")) "str() argument 'encoding'"
+    let errs ← strArg (dUnb a[2]! (.lit "strict")) "str() argument 'errors'"
     if v.prim matches .str _ | .wide _ then typeError "decoding str is not supported"
     match ← bufPlain? v with
     | some m =>
@@ -637,7 +637,7 @@ def initText : BaseIO Unit := do
     let b ← selfB #[v.prim]
     if proto < 3 then
       if b.size == 0 then return .tuple #[typeOf v, .tuple #[], st]
-      return .tuple #[typeOf v, .tuple #[mkText (latin1 b), .str "latin-1"], st]
+      return .tuple #[typeOf v, .tuple #[mkText (latin1 b), .lit "latin-1"], st]
     return .tuple #[typeOf v, .tuple (if b.size == 0 then #[] else #[.bytes b]), st]
   regS bytearrayT "__reduce__" "" fun v _ => baReduce v 2
   regS bytearrayT "__reduce_ex__" "proto=0, /" fun v a => do baReduce v (← optInt a[0]! 0)

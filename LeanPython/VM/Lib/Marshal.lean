@@ -628,7 +628,7 @@ def initMarshal : BaseIO Unit := do
         let d ← newModule n none false
         for (k, v) in (← init).items do if let some k := k.text? then modDict d (·.setStr k v)
         return .module d
-    return [("check_hash_based_pycs", .str "default"),
+    return [("check_hash_based_pycs", .lit "default"),
       ← f "extension_suffixes" "" fun _ => mkList (extSuffixes.toArray.map mkText),
       ← f "lock_held" "" fun _ => return .bool ((← Ffi.importLock.get).2 > 0),
       ← f "acquire_lock" "" fun _ => do Ffi.acquireImport; return .none,

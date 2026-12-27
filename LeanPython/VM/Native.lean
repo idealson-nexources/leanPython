@@ -31,7 +31,7 @@ def toolsMod : BaseIO Dict := do
     ← nat "np_put" 3 3 NdArray.put,
     ← nat "np_matmul" 6 6 NdArray.matmul,
     ← nat "embedded_names" 0 0 fun _ => do
-      return .tuple ((((← embedded.get).toList.map (·.1)) ++ (← natives.get).toList.map (·.1)).toArray.map .str),
+      return .tuple ((((← embedded.get).toList.map (·.1)) ++ (← natives.get).toList.map (·.1)).toArray.map mkText),
     ← nat "digest" 3 3 fun a => do
       match Hash.digest (← strArg a[0]! "name") (← index a[1]!).toNat (← bytesArg a[2]!) with
       | some b => return .bytes b

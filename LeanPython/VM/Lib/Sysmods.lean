@@ -198,7 +198,7 @@ def initAbc : BaseIO Unit := do
 
 initialize warnFilters : Cell Value ← mkCell .none
 initialize warnOnce : Cell Value ← mkCell .none
-initialize warnDefault : Cell Value ← mkCell (.str "default")
+initialize warnDefault : Cell Value ← mkCell (.lit "default")
 initialize warnVersion : Cell Nat ← mkCell 0
 
 /-- Attribute of the module `warnings`, if it is loaded (or loadable, on request). -/
@@ -239,7 +239,7 @@ def alreadyWarned (reg key : Value) (set : Bool) : M Bool := do
     if let some x ← dictGet? (← rdDict r) key then if ← truthy x then return true
   else
     modDict r fun d => { Dict.empty with slots := d.slots, guard := d.guard, fwd := d.fwd }
-    dictSetR r (.str "version") (.int cur)
+    dictSetR r (.lit "version") (.int cur)
   if set then dictSetR r key (.bool true)
   return false
 
@@ -272,7 +272,7 @@ def warnExplicit (cat msg file : Value) (line : Int) (mod reg srcLine source : V
   if mod matches .none then return .none
   if !(reg matches .none | .unbound) && !(reg.prim matches .dict _) then typeError "'registry' must be a dict or None"
   let mod := match mod, file with
-    | .unbound, .str f | .unbound, .wide f => if f.isEmpty then Value.str "<unknown>" else mkText (if f.endsWith ".py" then (f.dropEnd 3).toString else f)
+    | .unbound, .str f | .unbound, .wide f => if f.isEmpty then Value.lit "<unknown>" else mkText (if f.endsWith ".py" then (f.dropEnd 3).toString else f)
     | .unbound, _ => file
     | m, _ => m
   let isW ← isInstance msg (excT "Warning")
@@ -327,9 +327,9 @@ def doWarn (msg cat : Value) (level : Int) (source : Value) (skip : Array String
     | some r => pure r
     | none => do
       let r := Value.dict (← mkU Dict.empty)
-      dictSetR globals (.str "__warningregistry__") r
+      dictSetR globals (.lit "__warningregistry__") r
       pure r
-  let mod := match (← rdDict globals).getStr? "__name__" with | some .none => Value.none | some (.str s) | some (.wide s) => mkText s | _ => .str "<string>"
+  let mod := match (← rdDict globals).getStr? "__name__" with | some .none => Value.none | some (.str s) | some (.wide s) => mkText s | _ => .lit "<string>"
   warnExplicit cat msg (mkText file) line mod reg .unbound source
 where
   frameLine (f : Frame) : M Int := do
@@ -338,7 +338,7 @@ where
 /-- The filters that an interpreter begins with. -/
 def firstFilters : BaseIO Value :=
   let flt (cat act : String) (mod : Value := .none) : Value := .tuple #[mkText act, .none, excT cat, mod, .int 0]
-  mkList #[flt "DeprecationWarning" "default" (.str "__main__"), flt "DeprecationWarning" "ignore", flt "PendingDeprecationWarning" "ignore",
+  mkList #[flt "DeprecationWarning" "default" (.lit "__main__"), flt "DeprecationWarning" "ignore", flt "PendingDeprecationWarning" "ignore",
     flt "ImportWarning" "ignore", flt "ResourceWarning" "ignore"]
 
 def initWarnings : BaseIO Unit := do
@@ -543,7 +543,7 @@ def initContext : BaseIO Unit := do
   let vd (v : Value) : M CVar := do
     if !isCls (typeOf v) contextVarT then typeError "an instance of ContextVar was expected"
     (← payload CVar v).get
-  if let .obj c _ _ := ctxMissing then regS c "__repr__" "" fun _ _ => return .str "<Token.MISSING>"
+  if let .obj c _ _ := ctxMissing then regS c "__repr__" "" fun _ _ => return .lit "<Token.MISSING>"
   regStatic contextT "__new__" fun a kw => do
     if a.size != 1 || !kw.isEmpty then typeError "Context() does not accept any arguments"
     mkInst a[0]! ({} : Ctx)
@@ -884,7 +884,7 @@ def initSmall : BaseIO Unit := do
       let listed := flags &&& 4 != 0
       let msg := s!"gc: {n} uncollectable objects at shutdown" ++ if listed then "" else "; use gc.set_debug(gc.DEBUG_UNCOLLECTABLE) to list them"
       try
-        discard <| warnExplicit (excT "ResourceWarning") (mkText msg) (.str "gc") 0 (.str "gc") .none .unbound .none
+        discard <| warnExplicit (excT "ResourceWarning") (mkText msg) (.lit "gc") 0 (.lit "gc") .none .unbound .none
         if listed then
           let t ← reprV garbageV
           discard <| (do (← IO.getStderr).putStr s!"      {t}\n" : IO Unit).toBaseIO

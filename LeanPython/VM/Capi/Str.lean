@@ -29,7 +29,7 @@ def encodingOf (e : USize) : BaseIO String := if e == 0 then pure "utf-8" else c
 
 /-- Text of `n` characters that C will write: its value is read at its first use. -/
 def freshStr (n : USize) (maxchar : UInt32) : BaseIO USize := leaf 0 do
-  if n == 0 then return ← toC (.str "")
+  if n == 0 then return ← toC (.lit "")
   if maxchar > 0x10FFFF then raise "SystemError" "invalid maximum character passed to PyUnicode_New"
   if toI n < 0 then raise "SystemError" "Negative size passed to PyUnicode_New"
   if hugeSize n then outOfMemory
@@ -204,7 +204,7 @@ def decodeC (p n : USize) (enc : String) (errors : USize) : BaseIO USize := do
   obj do
     if toI n < 0 then raise "SystemError" "Negative size passed to PyUnicode_FromStringAndSize"
     if p == 0 then
-      if n == 0 then return .str ""
+      if n == 0 then return .lit ""
       raise "SystemError" "NULL string with positive size with NULL passed to PyUnicode_FromStringAndSize"
     if hugeSize n then outOfMemory
     utf8At p (toI n)
@@ -653,11 +653,11 @@ def writerBytes (w p n : USize) : BaseIO USize := do
   let b ← peek w
   let pos ← peek (w + Wr.pos)
   poke w 0
-  if b == 0 then return ← toC (.str "")
+  if b == 0 then return ← toC (.lit "")
   if pos == (← peek (b + Off.ascii.length)) && (← peek (wordAt b)) == 0 then return b
   if pos == 0 then
     decRef b
-    return ← toC (.str "")
+    return ← toC (.lit "")
   let (d, k, _) ← strData b
   let r ← toC (mkText (← fromUnits d pos k))
   decRef b

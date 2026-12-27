@@ -100,7 +100,7 @@ HANDOFF.md, PASSATION.md (in French), JOURNAL.md — state of the project, what 
 - A global cell is shared by all interpreters (`interp_cells.txt` says why), or each has its own (`Lib/Interps.lean`), or each thread in each interpreter (`TState`, `Lib/Thread.lean`).
 - What a thread touches without holding the turn (the GIL), with a lock or an `IO.Ref`, must be made new in the child of a fork (`afterForkChild`, `Lib/Posix.lean`).
 - A definition whose code is replaced (`@[extern]`, `@[implemented_by]`) and whose logical body does not say what runs must be `opaque` (`LeanPythonTest/Logic.lean` refuses others).
-- A text is `.str s` or `.wide s`: match both (or `v.text?`), make it with `mkText`, count with `lenP` and `points` (`docs/texts.md`).
+- A text is `.str s` or `.wide s`: match both (or `v.text?`), make it with `mkText`, `.lit "…"` for a literal, or `.str s (h := proof)`; count with `lenP` and `points` (`docs/texts.md`).
 - `a && (← f x)` runs `f` even when `a` is false: write `if a then f x else pure false` when `f` reads memory, makes a reference or runs Python code (`tests/reads.py`).
 - Mutable state in `VM/` uses `Cell`/`mkCell`, not `IO.Ref`: values reachable from an `initialize`d `IO.Ref` are marked multi-threaded and get copied on every update.
 

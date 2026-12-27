@@ -378,7 +378,7 @@ def fmt (v : Value) (a : Array Value) : M Value := do
       | some v => match v.prim with | .str s | .wide s => return s | _ => typeError s!"expected str, got {← typeName v}"
     let dot ← get "decimal_point" sp.dot
     let sep ← get "thousands_sep" sp.sep
-    let g ← match ← dictGet? d (.str "grouping") with
+    let g ← match ← dictGet? d (.lit "grouping") with
       | none => pure sp.grouping
       | some v => match v.prim with
         | .str s | .wide s => pure ((points s).toList)
@@ -511,7 +511,7 @@ def initDec : BaseIO Unit := do
     let x ← rd v
     let ds := if x.isInf then #[Value.int 0] else if x.n == 0 then #[] else (natText x.c).toList.toArray.map fun c => Value.int (c.toNat - 48 : Nat)
     call (← envC.get).tuple #[.int (if x.neg then 1 else 0), .tuple ds,
-      match x.kind with | .inf => .str "F" | .qnan => .str "n" | .snan => .str "N" | .fin => .int x.e]
+      match x.kind with | .inf => .lit "F" | .qnan => .lit "n" | .snan => .lit "N" | .fin => .int x.e]
   regS t "as_integer_ratio" "" fun v _ => do
     let x ← rd v
     if x.isNan then valueError "cannot convert NaN to integer ratio"
@@ -734,7 +734,7 @@ def setup : M Unit := do
   if ← ready.get then return
   let numbers ← importModule "numbers"
   discard <| callMeth (← getattr numbers "Number") "register" #[decT]
-  let ns : M Value := do return .dict (← mkU (Dict.ofStrs [("__module__", Value.str "decimal")]))
+  let ns : M Value := do return .dict (← mkU (Dict.ofStrs [("__module__", Value.lit "decimal")]))
   let mk (name : String) (bases : Array Value) : M Value := do call typeT #[mkText name, .tuple bases, ← ns]
   let exc ← mk "DecimalException" #[excT "ArithmeticError"]
   let clamped ← mk "Clamped" #[exc]
@@ -753,9 +753,9 @@ def setup : M Unit := do
     ("DivisionImpossible", Dec.DivImpossible, ← mk "DivisionImpossible" #[inv]),
     ("DivisionUndefined", Dec.DivUndefined, ← mk "DivisionUndefined" #[inv, excT "ZeroDivisionError"]),
     ("InvalidContext", Dec.InvContext, ← mk "InvalidContext" #[inv])]
-  let tuple ← callKw (← getattr (← importModule "collections") "namedtuple") #[.str "DecimalTuple", .str "sign digits exponent"] #[("module", .str "decimal")]
+  let tuple ← callKw (← getattr (← importModule "collections") "namedtuple") #[.lit "DecimalTuple", .lit "sign digits exponent"] #[("module", .lit "decimal")]
   let sigDict ← mk "SignalDict" #[mixinT, ← getattr (← importModule "collections.abc") "MutableMapping"]
-  let var ← mkInst contextVarT ({ name := .str "decimal_context", default := .unbound } : CVar)
+  let var ← mkInst contextVarT ({ name := .lit "decimal_context", default := .unbound } : CVar)
   envC.set { exc, signals, conds, sigDict, tuple, rational := ← getattr numbers "Rational", var }
   let dfltC : DCtx := { traps := Dec.IeeeInvalid ||| Dec.DivZero ||| Dec.Overflow }
   let dflt ← newCtx ctxT dfltC
@@ -784,7 +784,7 @@ initialize do
     return (← lc.get).toList ++ [("Decimal", decT), ("Context", ctxT), ("DecimalTuple", e.tuple), ("DecimalException", e.exc),
       ("DefaultContext", e.dflt), ("BasicContext", e.basic), ("ExtendedContext", e.extended), ("HAVE_CONTEXTVAR", .bool true), ("HAVE_THREADS", .bool true),
       ("MAX_PREC", .int Dec.maxPrec), ("MAX_EMAX", .int Dec.maxEmax), ("MIN_EMIN", .int Dec.minEmin), ("MIN_ETINY", .int Dec.minEtiny),
-      ("__name__", .str "decimal"), ("__version__", .str "1.70"), ("__libmpdec_version__", .str "2.5.1"), ("__doc__", .str "C decimal arithmetic module")] ++
+      ("__name__", .lit "decimal"), ("__version__", .lit "1.70"), ("__libmpdec_version__", .lit "2.5.1"), ("__doc__", .lit "C decimal arithmetic module")] ++
       (e.signals.toList ++ e.conds.toList.drop 1).map (fun (n, _, c) => (n, c)) ++ rounds.toList.map fun (n, _) => (n, mkText n)
 
 end LeanPython.VM.DecMod

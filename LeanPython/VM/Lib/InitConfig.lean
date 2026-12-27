@@ -73,7 +73,7 @@ initialize givenTable : Cell (Option CfgTable) ← mkCell none
 def configTable : M CfgTable := do
   if let some t ← givenTable.get then return t
   let cf ← config.get
-  let enc ← try match ← getattr (← callMeth (← importModule "codecs") "lookup" #[.str cf.ioEnc]) "name" with | .str s | .wide s => pure s | _ => pure cf.ioEnc
+  let enc ← try match ← getattr (← callMeth (← importModule "codecs") "lookup" #[mkText cf.ioEnc]) "name" with | .str s | .wide s => pure s | _ => pure cf.ioEnc
     catch _ => pure cf.ioEnc
   tableOf { cf with ioEnc := enc } (← places.get)
 

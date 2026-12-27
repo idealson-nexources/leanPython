@@ -149,7 +149,7 @@ def utf8At (p : USize) (n : Int := -1) : M Value := do
   match String.fromUTF8? b with
   | some s => return mkText (ofRaw s)
   -- raises the right UnicodeDecodeError
-  | none => callMeth (.bytes b) "decode" #[.str "utf-8"]
+  | none => callMeth (.bytes b) "decode" #[.lit "utf-8"]
 def textAt (p : USize) : M String := do
   if p == 0 then badCall
   let some s := (← utf8At p).text? | badCall
@@ -162,7 +162,7 @@ def asUtf8 (p : USize) : M (USize × USize) := do
   if st &&& 0x60 == 0x60 then return (p + asciiSize, ← peek (p + Off.ascii.length))
   let q ← peek (p + Off.compact.utf8)
   if q != 0 then return (q, ← peek (p + Off.compact.utf8_length))
-  let .bytes b ← callMeth (← fromC p) "encode" #[.str "utf-8"] | raise "SystemError" "encoding a str did not give bytes"
+  let .bytes b ← callMeth (← fromC p) "encode" #[.lit "utf-8"] | raise "SystemError" "encoding a str did not give bytes"
   roomFor b.usize
   let q ← calloc (b.usize + 1)
   putBytes q b
@@ -233,7 +233,7 @@ partial def fromFormat (fmt : USize) (va : USize) : M String := do
         let mut n : USize := 0
         while ← andAlso (prec < 0 || (n.toNat : Int) < prec) (return (← peek8 (p + n)) != 0) do n := n + 1
         pure n
-      let some s := (← callMeth (.bytes (← getBytes p n)) "decode" #[.str "utf-8", .str "replace"]).text? | return ""
+      let some s := (← callMeth (.bytes (← getBytes p n)) "decode" #[.lit "utf-8", .lit "replace"]).text? | return ""
       return str s
     let wide (p : USize) : M String := do
       let mut s := ""

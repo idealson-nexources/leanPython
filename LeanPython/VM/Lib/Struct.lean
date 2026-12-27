@@ -384,7 +384,7 @@ def initArray : BaseIO Unit := do
     if a.size > 2 then
       match ini.prim with
       | .bytes _ | .bytearray _ => arrFrombytes o ini
-      | .str s | .wide s => o.grow ((points s).foldl (fun b ch => b ++ writeNat ch 4) .empty)
+      | .str s | .wide s => o.grow (foldP s (fun b ch => b ++ writeNat ch 4) .empty)
       | _ =>
         if ← isInstance ini arrayT then for x in ← (← arr ini).items do o.grow (← arrPack c x)
         else if ini matches .list _ | .tuple _ then arrExtend o ini (made := true)
@@ -589,7 +589,7 @@ def initArray : BaseIO Unit := do
     let x ← arr v
     let some s := a[0]!.prim.text? | typeError s!"fromunicode() argument must be str, not {← typeName a[0]!}"
     if x.tc != 'u' then valueError "fromunicode() may only be called on unicode type arrays"
-    x.grow ((points s).foldl (fun b ch => b ++ writeNat ch 4) .empty)
+    x.grow (foldP s (fun b ch => b ++ writeNat ch 4) .empty)
     return .none
   let copy (v : Value) : M Value := do let x ← arr v; mkArr arrayT x.tc (← cellBytes x.data)
   regS arrayT "__copy__" "" fun v _ => copy v
@@ -644,7 +644,7 @@ def initArray : BaseIO Unit := do
   regS arrayT "__sizeof__" "" fun v _ => do return .int ((← sizesOf (typeOf v)).1 + (← (← arr v).bytes).size : Nat)
   nativeExec.modify (·.insert "array" (discard <| do callMeth (← getattr (← importModule "collections.abc") "MutableSequence") "register" #[arrayT]))
   defMod "array" do
-    return [("array", arrayT), ("ArrayType", arrayT), ("typecodes", .str "bBuhHiIlLqQfd"),
+    return [("array", arrayT), ("ArrayType", arrayT), ("typecodes", .lit "bBuhHiIlLqQfd"),
       ← fnS "array" "_array_reconstructor" "arraytype, typecode, mformat_code, items, /" fun a => do
         if !(a[0]! matches .cls _) then typeError s!"first argument must be a type object, not {← typeName a[0]!}"
         if !(← isSubclassRaw a[0]! arrayT) then typeError s!"{← clsName a[0]!} is not a subtype of array.array"

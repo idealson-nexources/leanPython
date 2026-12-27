@@ -185,7 +185,7 @@ def initFunctools : BaseIO Unit := do
   regRaw lruT "__deepcopy__" fun a _ => return a[0]!
   regS lruT "__get__" "instance, owner=, /" fun v a => return if a[0]! matches .none then v else .meth a[0]! v
   defMod "_functools" do
-    return [("__doc__", .str "Tools that operate on functions."), ("partial", partialT), ("_lru_cache_wrapper", lruT),
+    return [("__doc__", .lit "Tools that operate on functions."), ("partial", partialT), ("_lru_cache_wrapper", lruT),
       ← fnS "_functools" "cmp_to_key" "mycmp" fun a => mkInst keyWrapT #[a[0]!],
       ← fnS "_functools" "reduce" "function, iterable, initial=, /" fun a => do
         let it ← match ← (try iterOpt a[1]! catch e => if ← isExc e "TypeError" then pure none else throw e) with
@@ -293,7 +293,7 @@ def initOperator : BaseIO Unit := do
     if k.isEmpty then return .tuple #[typeOf v, .tuple (#[i[0]!] ++ args i[1]!)]
     let p ← callKw partialT #[typeOf v, i[0]!] k
     return .tuple #[p, i[1]!]
-  for t in [itemgetterT, attrgetterT, methodcallerT] do regV t "__module__" (.str "operator")
+  for t in [itemgetterT, attrgetterT, methodcallerT] do regV t "__module__" (.lit "operator")
   defMod "_operator" do
     let mut out := [("itemgetter", itemgetterT), ("attrgetter", attrgetterT), ("methodcaller", methodcallerT)]
     for (n, op) in [("add", BinOp.add), ("sub", .sub), ("mul", .mult), ("matmul", .matMult), ("truediv", .div), ("floordiv", .floorDiv), ("mod", .mod),
@@ -316,7 +316,7 @@ def initOperator : BaseIO Unit := do
         if !((dUnb a[1]! (.int 0)).prim matches .int _ | .bool _) then typeError s!"'{← typeName a[1]!}' object cannot be interpreted as an integer"
         return .int (← lengthHint a[0]! (← index (dUnb a[1]! (.int 0)))),
       ← two "_compare_digest" compareDigest,
-      ("call", .bi "call" 0 (← mkU ({ owner := .str "_operator", fn := fun a kw => do
+      ("call", .bi "call" 0 (← mkU ({ owner := .lit "_operator", fn := fun a kw => do
         if a.isEmpty then typeError "call expected at least 1 argument, got 0"
         callKw a[0]! (a.extract 1 a.size) kw } : NFn)))]
 
@@ -393,7 +393,7 @@ def initHeapq : BaseIO Unit := do
   let lt (a b : Value) : M Bool := do match a, b with
     | .int x, .int y => return x < y
     | .float x, .float y => return x < y
-    | .str x, .str y => return ltP x y  -- one form: the other goes the general way
+    | .text x, .text y => return x.lt y  -- one form: the other goes the general way
     | .tuple x, .tuple y => seqCmp .lt x y
     | _, _ => truthy (← compareOp .lt a b)
   let gt (a b : Value) : M Bool := lt b a

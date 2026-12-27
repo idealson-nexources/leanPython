@@ -446,7 +446,7 @@ def initOld : BaseIO Unit := do
     return [("struct_spwd", spwdT),
       ← fnS "spwd" "getspnam" "arg, /" fun a => do
         let p ← c "getspnam" #[z (← cName a[0]! "getspnam" "")]
-        if p == 0 then if (← errno) != 0 then osErr else keyError (.str "getspnam(): name not found")
+        if p == 0 then if (← errno) != 0 then osErr else keyError (.lit "getspnam(): name not found")
         spAt p,
       ← fnS "spwd" "getspall" "" fun _ => do
         discard <| c "setspent"

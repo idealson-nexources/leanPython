@@ -134,9 +134,9 @@ def ifIndex (s : Sock) (name : ByteArray) : M Nat := do
   return u32 r 16
 
 def ifName (fd : Int) (n : Nat) : M Value := do
-  if n == 0 then return .str ""
+  if n == 0 then return .lit ""
   let r ← Ffi.fresh (leBytes 0 16 ++ leBytes n 24)
-  if (← ci "ioctl" #[.i fd, .i 0x8910, .b r]) < 0 then return .str ""
+  if (← ci "ioctl" #[.i fd, .i 0x8910, .b r]) < 0 then return .lit ""
   return mkText (fsDecode (upToNul (r.extract 0 16)))
 
 /-- Python form of a socket address; the descriptor names the interfaces, and CAN addresses have the form of the protocol. -/
@@ -749,7 +749,7 @@ initialize do
     ← fnS "_socket" "getservbyname" "servicename, protocolname=None, /" fun a => do
       let n ← str a[0]! "getservbyname"
       let p ← if a[1]! matches .unbound then pure Arg.null else z <$> str a[1]! "getservbyname" 2
-      audit "socket.getservbyname" #[a[0]!, if a[1]! matches .unbound then .str "" else a[1]!]
+      audit "socket.getservbyname" #[a[0]!, if a[1]! matches .unbound then .lit "" else a[1]!]
       let r ← c "getservbyname" #[z n, p]
       if r == 0 then oserr "service/proto not found"
       return .int (gb (← memAt (usz r + 16) 2) 0 2),
@@ -757,7 +757,7 @@ initialize do
       let n ← cInt a[0]!
       let p ← if a[1]! matches .unbound then pure Arg.null else z <$> str a[1]! "getservbyport" 2
       if n < 0 || n > 0xFFFF then raise "OverflowError" "getservbyport: port must be 0-65535."
-      audit "socket.getservbyport" #[a[0]!, if a[1]! matches .unbound then .str "" else a[1]!]
+      audit "socket.getservbyport" #[a[0]!, if a[1]! matches .unbound then .lit "" else a[1]!]
       let r ← c "getservbyport" #[.i (n % 256 * 256 + n / 256), p]
       if r == 0 then oserr "port/proto not found"
       return mkText (fsDecode (← cstrAt (← peek (usz r)))),

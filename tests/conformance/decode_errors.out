@@ -1,0 +1,99 @@
+utf-32 b'\x00\xd8\x00\x00' 'utf-32-le' codec can't decode bytes in position 0-3: code point in surrogate code point range(0xd800, 0xe000)
+utf-32 b'\x00\x00\xdf\xff' 'utf-32-le' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+utf-32 b'\x00\x00\x11\x00' 'utf-32-le' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+utf-32 b'\x00\x11\x00\x00' '\u1100'
+utf-32 b'\xff\xff\xff\xff' 'utf-32-le' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+utf-32 b'abc' 'utf-32-le' codec can't decode bytes in position 0-2: truncated data
+utf-32 b'\x00\xd8' 'utf-32-le' codec can't decode bytes in position 0-1: truncated data
+utf-32 b'\xed\xa0\x80' 'utf-32-le' codec can't decode bytes in position 0-2: truncated data
+utf-32 b'+2AA-' 'utf-32-le' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+utf-32 b'\\U00110000' 'utf-32-le' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+utf-32 b'\\ud80' 'utf-32-le' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+utf-32-le b'\x00\xd8\x00\x00' 'utf-32-le' codec can't decode bytes in position 0-3: code point in surrogate code point range(0xd800, 0xe000)
+utf-32-le b'\x00\x00\xdf\xff' 'utf-32-le' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+utf-32-le b'\x00\x00\x11\x00' 'utf-32-le' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+utf-32-le b'\x00\x11\x00\x00' '\u1100'
+utf-32-le b'\xff\xff\xff\xff' 'utf-32-le' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+utf-32-le b'abc' 'utf-32-le' codec can't decode bytes in position 0-2: truncated data
+utf-32-le b'\x00\xd8' 'utf-32-le' codec can't decode bytes in position 0-1: truncated data
+utf-32-le b'\xed\xa0\x80' 'utf-32-le' codec can't decode bytes in position 0-2: truncated data
+utf-32-le b'+2AA-' 'utf-32-le' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+utf-32-le b'\\U00110000' 'utf-32-le' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+utf-32-le b'\\ud80' 'utf-32-le' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+utf-32-be b'\x00\xd8\x00\x00' 'utf-32-be' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+utf-32-be b'\x00\x00\xdf\xff' 'utf-32-be' codec can't decode bytes in position 0-3: code point in surrogate code point range(0xd800, 0xe000)
+utf-32-be b'\x00\x00\x11\x00' '\u1100'
+utf-32-be b'\x00\x11\x00\x00' 'utf-32-be' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+utf-32-be b'\xff\xff\xff\xff' 'utf-32-be' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+utf-32-be b'abc' 'utf-32-be' codec can't decode bytes in position 0-2: truncated data
+utf-32-be b'\x00\xd8' 'utf-32-be' codec can't decode bytes in position 0-1: truncated data
+utf-32-be b'\xed\xa0\x80' 'utf-32-be' codec can't decode bytes in position 0-2: truncated data
+utf-32-be b'+2AA-' 'utf-32-be' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+utf-32-be b'\\U00110000' 'utf-32-be' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+utf-32-be b'\\ud80' 'utf-32-be' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+utf-16-le b'\x00\xd8\x00\x00' 'utf-16-le' codec can't decode bytes in position 0-1: illegal UTF-16 surrogate
+utf-16-le b'\x00\x00\xdf\xff' '\x00\uffdf'
+utf-16-le b'\x00\x00\x11\x00' '\x00\x11'
+utf-16-le b'\x00\x11\x00\x00' '\u1100\x00'
+utf-16-le b'\xff\xff\xff\xff' '\uffff\uffff'
+utf-16-le b'abc' 'utf-16-le' codec can't decode byte 0x63 in position 2: truncated data
+utf-16-le b'\x00\xd8' 'utf-16-le' codec can't decode bytes in position 0-1: unexpected end of data
+utf-16-le b'\xed\xa0\x80' 'utf-16-le' codec can't decode byte 0x80 in position 2: truncated data
+utf-16-le b'+2AA-' 'utf-16-le' codec can't decode byte 0x2d in position 4: truncated data
+utf-16-le b'\\U00110000' '\u555c\u3030\u3131\u3030\u3030'
+utf-16-le b'\\ud80' 'utf-16-le' codec can't decode byte 0x30 in position 4: truncated data
+utf-16-be b'\x00\xd8\x00\x00' '\xd8\x00'
+utf-16-be b'\x00\x00\xdf\xff' 'utf-16-be' codec can't decode bytes in position 2-3: illegal encoding
+utf-16-be b'\x00\x00\x11\x00' '\x00\u1100'
+utf-16-be b'\x00\x11\x00\x00' '\x11\x00'
+utf-16-be b'\xff\xff\xff\xff' '\uffff\uffff'
+utf-16-be b'abc' 'utf-16-be' codec can't decode byte 0x63 in position 2: truncated data
+utf-16-be b'\x00\xd8' '\xd8'
+utf-16-be b'\xed\xa0\x80' 'utf-16-be' codec can't decode byte 0x80 in position 2: truncated data
+utf-16-be b'+2AA-' 'utf-16-be' codec can't decode byte 0x2d in position 4: truncated data
+utf-16-be b'\\U00110000' '\u5c55\u3030\u3131\u3030\u3030'
+utf-16-be b'\\ud80' 'utf-16-be' codec can't decode byte 0x30 in position 4: truncated data
+utf-8 b'\x00\xd8\x00\x00' 'utf-8' codec can't decode byte 0xd8 in position 1: invalid continuation byte
+utf-8 b'\x00\x00\xdf\xff' 'utf-8' codec can't decode byte 0xdf in position 2: invalid continuation byte
+utf-8 b'\x00\x00\x11\x00' '\x00\x00\x11\x00'
+utf-8 b'\x00\x11\x00\x00' '\x00\x11\x00\x00'
+utf-8 b'\xff\xff\xff\xff' 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte
+utf-8 b'abc' 'abc'
+utf-8 b'\x00\xd8' 'utf-8' codec can't decode byte 0xd8 in position 1: unexpected end of data
+utf-8 b'\xed\xa0\x80' 'utf-8' codec can't decode byte 0xed in position 0: invalid continuation byte
+utf-8 b'+2AA-' '+2AA-'
+utf-8 b'\\U00110000' '\\U00110000'
+utf-8 b'\\ud80' '\\ud80'
+utf-7 b'\x00\xd8\x00\x00' 'utf7' codec can't decode byte 0xd8 in position 1: unexpected special character
+utf-7 b'\x00\x00\xdf\xff' 'utf7' codec can't decode byte 0xdf in position 2: unexpected special character
+utf-7 b'\x00\x00\x11\x00' '\x00\x00\x11\x00'
+utf-7 b'\x00\x11\x00\x00' '\x00\x11\x00\x00'
+utf-7 b'\xff\xff\xff\xff' 'utf7' codec can't decode byte 0xff in position 0: unexpected special character
+utf-7 b'abc' 'abc'
+utf-7 b'\x00\xd8' 'utf7' codec can't decode byte 0xd8 in position 1: unexpected special character
+utf-7 b'\xed\xa0\x80' 'utf7' codec can't decode byte 0xed in position 0: unexpected special character
+utf-7 b'+2AA-' '\ud800'
+utf-7 b'\\U00110000' '\\U00110000'
+utf-7 b'\\ud80' '\\ud80'
+unicode_escape b'\x00\xd8\x00\x00' '\x00\xd8\x00\x00'
+unicode_escape b'\x00\x00\xdf\xff' '\x00\x00\xdf\xff'
+unicode_escape b'\x00\x00\x11\x00' '\x00\x00\x11\x00'
+unicode_escape b'\x00\x11\x00\x00' '\x00\x11\x00\x00'
+unicode_escape b'\xff\xff\xff\xff' '\xff\xff\xff\xff'
+unicode_escape b'abc' 'abc'
+unicode_escape b'\x00\xd8' '\x00\xd8'
+unicode_escape b'\xed\xa0\x80' '\xed\xa0\x80'
+unicode_escape b'+2AA-' '+2AA-'
+unicode_escape b'\\U00110000' 'unicodeescape' codec can't decode bytes in position 0-9: illegal Unicode character
+unicode_escape b'\\ud80' 'unicodeescape' codec can't decode bytes in position 0-4: truncated \uXXXX escape
+raw_unicode_escape b'\x00\xd8\x00\x00' '\x00\xd8\x00\x00'
+raw_unicode_escape b'\x00\x00\xdf\xff' '\x00\x00\xdf\xff'
+raw_unicode_escape b'\x00\x00\x11\x00' '\x00\x00\x11\x00'
+raw_unicode_escape b'\x00\x11\x00\x00' '\x00\x11\x00\x00'
+raw_unicode_escape b'\xff\xff\xff\xff' '\xff\xff\xff\xff'
+raw_unicode_escape b'abc' 'abc'
+raw_unicode_escape b'\x00\xd8' '\x00\xd8'
+raw_unicode_escape b'\xed\xa0\x80' '\xed\xa0\x80'
+raw_unicode_escape b'+2AA-' '+2AA-'
+raw_unicode_escape b'\\U00110000' 'rawunicodeescape' codec can't decode bytes in position 0-9: \Uxxxxxxxx out of range
+raw_unicode_escape b'\\ud80' 'rawunicodeescape' codec can't decode bytes in position 0-4: truncated \uXXXX escape

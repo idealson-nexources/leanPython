@@ -184,13 +184,13 @@ initialize do
     if v matches .unbound then return d.toUInt32
     let n ← index v
     return (n % 4294967296).toNat.toUInt32
-  defMod "zlib" do return [("error", errorT), ("_ZlibDecompressor", zT), ("ZLIB_VERSION", .str "1.3.1"), ("ZLIB_RUNTIME_VERSION", .str "1.3.1"), ("__version__", .str "1.0"),
+  defMod "zlib" do return [("error", errorT), ("_ZlibDecompressor", zT), ("ZLIB_VERSION", .lit "1.3.1"), ("ZLIB_RUNTIME_VERSION", .lit "1.3.1"), ("__version__", .lit "1.0"),
     ← fnS "zlib" "adler32" "data, value=1, /" fun a => do return .int (adler32 (← bytesArg a[0]!) (← u32 a[1]! 1)).toNat,
     ← fnS "zlib" "crc32" "data, value=0, /" fun a => do return .int (crc32 (← bytesArg a[0]!) (← u32 a[1]! 0)).toNat,
     ← fnS "zlib" "compress" "data, /, level=-1, wbits=15" fun a => do
       let b ← bytesArg a[0]!
       let lv ← cInt (dUnb a[1]! (.int (-1)))
-      if lv < -1 || lv > 9 then throw (← call errorT #[.str "Bad compression level"])
+      if lv < -1 || lv > 9 then throw (← call errorT #[.lit "Bad compression level"])
       let some d ← mkDef lv (← cInt (dUnb a[2]! (.int 15))) 8 8 0 none | zerr (-2) "while compressing data" (defaultMsg (-2))
       return .bytes (d.whole b),
     ← fnS "zlib" "decompress" "data, /, wbits=15, bufsize=16384" fun a => do

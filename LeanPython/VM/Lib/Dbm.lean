@@ -219,7 +219,7 @@ initialize do
     let version ← match ← sym? "gdbm_version_number" with
       | some p => pure (Value.tuple #[.int (← peek32 p).toNat, .int (← peek32 (p + 4)).toNat, .int (← peek32 (p + 8)).toNat])
       | none => pure .none
-    return [("error", gdbmErr), ("open_flags", .str "rwcnfsu"), ("_GDBM_VERSION", version),
+    return [("error", gdbmErr), ("open_flags", .lit "rwcnfsu"), ("_GDBM_VERSION", version),
       ← fnS "_gdbm" "open" "filename, flags=, mode=, /" fun a => do
         let fl ← flagText a[1]!
         let mode ← if a[2]! matches .unbound then pure 0o666 else cInt a[2]!
@@ -238,7 +238,7 @@ initialize do
         mkInst gdbmT ({ db := usz db } : Db)]
   defMod "_dbm" do
     discard <| loadDbm
-    return [("error", dbmErr), ("library", .str "GNU gdbm"),
+    return [("error", dbmErr), ("library", .lit "GNU gdbm"),
       ← fnS "_dbm" "open" "filename, flags=, mode=, /" fun a => do
         let fl ← flagText a[1]!
         let mode ← if a[2]! matches .unbound then pure 0o666 else cInt a[2]!

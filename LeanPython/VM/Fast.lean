@@ -7,33 +7,129 @@ set_option autoImplicit false
 namespace LeanPython.VM
 
 @[extern c inline "(uint8_t)(__builtin_memchr(lean_string_cstr(#1), (int)#2, lean_string_size(#1) - 1) != 0)"]
-private opaque hasBytePrim (s : @& String) (c : UInt8) : Bool
-@[noinline] private def hasByte (s : @& String) (c : UInt8) : Bool := hasBytePrim s c
+private opaque hasBytePrim (s : @& String) (c : UInt8) : { r : Bool // r = Ref.hasByte s c } := ⟨Ref.hasByte s c, rfl⟩
+/-- Is the byte `c` in the UTF-8 of `s`? -/
+@[noinline] def hasByteS (s : @& String) (c : UInt8) : Bool := (hasBytePrim s c).1
+theorem hasByteS_eq (s : String) (c : UInt8) : hasByteS s c = Ref.hasByte s c := (hasBytePrim s c).2
 /-- Is the character `c` in `s`? -/
-def hasChar (s : String) (c : Char) : Bool := if c.val < 128 then hasByte s c.val.toUInt8 else s.contains c
+def hasChar (s : String) (c : Char) : Bool := if c.val < 128 then hasByteS s c.val.toUInt8 else s.contains c
+theorem hasChar_eq (s : String) (c : Char) : hasChar s c = s.contains c := by
+  unfold hasChar
+  split
+  · rename_i h
+    have h : c.val.toNat < 128 := h
+    have e : c.val.toUInt8.toNat = c.val.toNat := by simp only [UInt32.toNat_toUInt8]; omega
+    rw [hasByteS_eq, Ref.hasByte, String.contains_char_eq, Bool.eq_iff_iff]
+    simp only [Ref.hasByte_ascii _ _ (by omega : c.val.toUInt8.toNat < 128), e, List.any_eq_true, beq_iff_eq, decide_eq_true_eq]
+    exact ⟨fun ⟨x, m, k⟩ => Char.toNat_inj.mp k ▸ m, fun m => ⟨c, m, rfl⟩⟩
+  · rfl
 
 /-- False when no character of `s` is above U+FFFFF. -/
-@[inline] def mayHaveSurr (s : String) : Bool := s.utf8ByteSize != s.length && hasByte s 0xF4
+@[inline] def mayHaveSurr (s : String) : Bool := s.utf8ByteSize != s.length && hasByteS s 0xF4
+/-- It may be true for nothing, never false for nothing. -/
+theorem mayHaveSurr_of {s : String} {c : Char} (m : c ∈ s.toList) (h : 0x100000 ≤ c.toNat) : mayHaveSurr s = true := by
+  rw [mayHaveSurr, hasByteS_eq, Bool.and_eq_true]
+  refine ⟨?_, List.any_eq_true.mpr ⟨c, m, Ref.hasByte_f4 h⟩⟩
+  rw [bne_iff_ne, Ref.size_eq]
+  intro e
+  have k : ∀ l : List Char, l.length ≤ (l.map Char.utf8Size).sum ∧ (c ∈ l → l.length < (l.map Char.utf8Size).sum) := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons d l ih =>
+      have p := Char.utf8Size_pos d
+      simp only [List.length_cons, List.map_cons, List.sum_cons, List.mem_cons]
+      refine ⟨by omega, fun q => ?_⟩
+      rcases q with q | q
+      · subst q
+        have : 1 < c.utf8Size := by
+          have := Char.utf8Size_eq_one_iff (c := c)
+          have g : ¬ c.val ≤ 127 := by
+            intro l; have l : c.val.toNat ≤ 127 := l; have h : 0x100000 ≤ c.val.toNat := h; omega
+          have : c.utf8Size ≠ 1 := fun e => g (this.mp e)
+          omega
+        omega
+      · have := ih.2 q; omega
+  have := (k s.toList).2 m
+  rw [String.length_toList] at this; omega
+/-- So it may be asked before a search for such characters, without a change of its answer. -/
+theorem mayHaveSurr_and (s : String) (p : Char → Bool) (h : ∀ c, p c = true → 0x100000 ≤ c.toNat) : (mayHaveSurr s && s.any p) = s.any p := by
+  rw [Bool.eq_iff_iff, Bool.and_eq_true]
+  refine ⟨(·.2), fun a => ⟨?_, a⟩⟩
+  rw [any_list, List.any_eq_true] at a
+  exact let ⟨_, m, k⟩ := a; mayHaveSurr_of m (h _ k)
 @[noinline] def anyReserved (s : String) : Bool := s.any isReserved
 @[noinline] def anyEsc (s : String) : Bool := s.any (· == escC)
 /-- Does the text hold a lone surrogate, or a character that is written as two (`Points.lean`)? The UTF-8 of both begins with F4. -/
 @[inline] def hasSurr (s : String) : Bool := mayHaveSurr s && anyReserved s
+theorem hasSurr_eq (s : String) : hasSurr s = s.any isReserved :=
+  mayHaveSurr_and s _ fun c h => by
+    rw [isReserved, Bool.and_eq_true] at h; have h : 0x10F000 ≤ c.toNat := of_decide_eq_true h.1; omega
 /-- Is a character of the text written as two? -/
 @[inline] def hasEsc (s : String) : Bool := mayHaveSurr s && anyEsc s
+theorem hasEsc_eq (s : String) : hasEsc s = s.any (· == escC) :=
+  mayHaveSurr_and s _ fun c h => by rw [beq_iff_eq] at h; subst h; decide
 /-- How many code points it has. -/
 def lenP (s : String) : Nat := if hasEsc s then (points s).size else s.length
+theorem lenP_eq (s : String) : lenP s = (points s).size := by
+  unfold lenP
+  split
+  · rfl
+  · rename_i h; rw [hasEsc_eq, Bool.not_eq_true] at h; simp [points_plain s h, ← String.length_toList]
+/-- `(points s).foldl f a`, without the array of the code points for a text that has no mark; `g` does with a character what `f` does with its code point. -/
+@[inline] def foldPC {α : Type} (s : String) (f : α → Nat → α) (g : α → Char → α) (_ : ∀ a c, c ≠ escC → g a c = f a (ordC c)) (a : α) : α :=
+  if hasEsc s then (points s).foldl f a else s.foldl g a
+theorem foldPC_eq {α : Type} (s : String) (f : α → Nat → α) (g : α → Char → α) (h : ∀ a c, c ≠ escC → g a c = f a (ordC c)) (a : α) : foldPC s f g h a = (points s).foldl f a := by
+  unfold foldPC
+  split
+  · rfl
+  · rename_i e
+    rw [hasEsc_eq, Bool.not_eq_true] at e
+    rw [points_plain s e, String.foldl_eq_foldl_toList]
+    rw [any_list, List.any_eq_false] at e
+    simp only [List.foldl_toArray', List.foldl_map]
+    generalize s.toList = l at e
+    induction l generalizing a with
+    | nil => rfl
+    | cons c l ih =>
+      have n : c ≠ escC := by simpa using e c List.mem_cons_self
+      rw [List.foldl_cons, List.foldl_cons, h a c n, ih _ fun d m => e d (List.mem_cons_of_mem _ m)]
+@[inline] def foldP {α : Type} (s : String) (f : α → Nat → α) (a : α) : α := foldPC s f (fun a c => f a (ordC c)) (fun _ _ _ => rfl) a
+theorem foldP_eq {α : Type} (s : String) (f : α → Nat → α) (a : α) : foldP s f a = (points s).foldl f a := foldPC_eq ..
 /-- A text whose characters stand for themselves, as a `String` made from bytes is, in our spelling. -/
 def ofRaw (s : String) : String := if hasSurr s then spellRaw s else s
+theorem ofRaw_eq (s : String) : ofRaw s = spellRaw s := by
+  unfold ofRaw
+  split
+  · rfl
+  · rename_i h; rw [hasSurr_eq, Bool.not_eq_true] at h; exact (spellRaw_plain s h).symm
 /-- The way back, for a text without surrogates: source code is read as it stands. -/
 def rawOf (s : String) : String := if hasEsc s then (points s).foldl (fun o n => o.push (Char.ofNat n)) "" else s
 /-- The byte where the code point `k` after byte `i` begins, or the end. -/
-partial def forthP (s : String) (i k : Nat) : Nat :=
-  if k == 0 || i ≥ s.utf8ByteSize then min i s.utf8ByteSize else
+def forthP (s : String) (i k : Nat) : Nat :=
+  if h : k == 0 || i ≥ s.utf8ByteSize then min i s.utf8ByteSize else
   let c := String.Pos.Raw.get s ⟨i⟩
   let j := (String.Pos.Raw.next s ⟨i⟩).byteIdx
   forthP s (if c.toNat == escN then (String.Pos.Raw.next s ⟨j⟩).byteIdx else j) (k - 1)
+termination_by s.utf8ByteSize - i
+decreasing_by
+  have n : ∀ a : Nat, a < (String.Pos.Raw.next s ⟨a⟩).byteIdx := fun a => by
+    simp only [String.Pos.Raw.next, String.Pos.Raw.byteIdx_add_char]; exact Nat.lt_add_of_pos_right (Char.utf8Size_pos _)
+  have a := n i
+  have b := n (String.Pos.Raw.next s ⟨i⟩).byteIdx
+  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at h
+  split <;> omega
 /-- `a < b` as Python compares texts, by code points. -/
 def ltP (a b : String) : Bool := if hasSurr a || hasSurr b then (points a).toList < (points b).toList else a < b
+theorem ltP_eq (a b : String) : ltP a b = decide ((points a).toList < (points b).toList) := by
+  unfold ltP
+  split
+  · rfl
+  · rename_i h
+    simp only [Bool.or_eq_true, not_or, hasSurr_eq, Bool.not_eq_true] at h
+    rw [points_raw a h.1, points_raw b h.2, Bool.eq_iff_iff]
+    simp only [decide_eq_true_eq]
+    exact String.toList_lt_toList_iff.symm.trans (lt_map _ _)
 
 -- a new text if all is ASCII, else an empty one
 @[extern c inline "({ const char* p_ = (const char*)lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#1), i_ = 0; uint64_t w_ = 0; \

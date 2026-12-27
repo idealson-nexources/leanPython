@@ -8,6 +8,9 @@ W=sys.argv[1].rstrip('/')+'/'
 F='LeanPython/VM/Fast.lean'; T='LeanPython/VM/Text.lean'
 tail='(p_[i_] & 0xC0) != 0x80'; bad='(p_[i_] < 0x80 || p_[i_] >= 0xC3)'
 M=[ # name, file, function in C, old text, new text, what is wrong then
+('hasByte a',F,'hasBytePrim','lean_string_size(#1) - 1','lean_string_size(#1)','the final zero is in the text'),
+('hasByte b',F,'hasBytePrim','lean_string_size(#1) - 1','lean_string_size(#1) - 2','the last byte is not seen'),
+('hasByte c',F,'hasBytePrim','(int)#2','(int)(#2 & 0x7F)','a byte of a longer character is taken for an ASCII one'),
 ('charsIn a',F,'charsPrim','x_ >> 6','x_ >> 5','word: wrong bit'),
 ('charsIn b',F,'charsPrim',tail,bad,'tail: a lead byte C2 is no start'),
 ('charsForth a',F,'forthPrim','i_ + 8 <= z_','i_ + 8 <= z_ + 1','the final zero counts as a character'),

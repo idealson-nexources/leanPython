@@ -127,7 +127,7 @@ def sysAddX (w : USize) : BaseIO Unit := do
 @[export PySys_SetArgvEx] def sysSetArgvEx (n : UInt32) (v : USize) (update : UInt32) : BaseIO Unit := discard <| api 0 do
   let mut a := #[]
   for i in [0:n.toNat] do a := a.push (mkText (← wideAt (← peek (v + i.toUSize * 8))))
-  if a.isEmpty then a := #[.str ""]
+  if a.isEmpty then a := #[.lit ""]
   let l ← mkList a
   modDict sysD (·.setStr "argv" l)
   if update != 0 then
@@ -303,7 +303,7 @@ def runC (code : Value) (g l flags : USize) : M Value := do
 @[export Py_CompileStringFlags] def compileStringFlags (s file : USize) (start : UInt32) (flags : USize) : BaseIO USize := compileStringEx s file start flags 0xFFFFFFFF
 @[export Py_CompileString] def compileString (s file : USize) (start : UInt32) : BaseIO USize := compileStringEx s file start 0 0xFFFFFFFF
 @[export PyRun_StringFlags] def runString (s : USize) (start : UInt32) (g l flags : USize) : BaseIO USize := obj do
-  runC (← compileC (← getBytes s (← strlen s)) (.str "<string>") start flags 0xFFFFFFFF) g l flags
+  runC (← compileC (← getBytes s (← strlen s)) (.lit "<string>") start flags 0xFFFFFFFF) g l flags
 @[export PyRun_String] def runString0 (s : USize) (start : UInt32) (g l : USize) : BaseIO USize := runString s start g l 0
 
 /-- The rest of a `FILE*`. -/
@@ -348,7 +348,7 @@ def simple (src : M ByteArray) (file : String) (flags : USize) (setFile : Bool) 
 @[export PyRun_SimpleFileExFlags] def runSimpleFileEx (fp file : USize) (close : UInt32) (flags : USize) : BaseIO USize := do
   let f ← cstr file
   if f.endsWith ".pyc" then
-    return ← api (0 - 1) do printExc (← mkExc (excT "NotImplementedError") #[.str "PyRun_SimpleFile() of a .pyc file"]) true; return 0 - 1
+    return ← api (0 - 1) do printExc (← mkExc (excT "NotImplementedError") #[.lit "PyRun_SimpleFile() of a .pyc file"]) true; return 0 - 1
   simple (readFile fp (close != 0)) f flags true
 @[export PyRun_SimpleFileEx] def runSimpleFileE (fp file : USize) (close : UInt32) : BaseIO USize := runSimpleFileEx fp file close 0
 @[export PyRun_SimpleFile] def runSimpleFile (fp file : USize) : BaseIO USize := runSimpleFileEx fp file 0 0
@@ -388,7 +388,7 @@ def interactiveOne (fp : USize) (file : Value) (flags : USize) : BaseIO USize :=
       cfree line
       return .bytes b
     let std := (← Ffi.c "fileno" #[.i fp.toNat]) == 0
-    let encoding ← try (do if std then getattr (← stdNow "stdin") "encoding" else pure (.str "utf-8")) catch _ => pure (.str "utf-8")
+    let encoding ← try (do if std then getattr (← stdNow "stdin") "encoding" else pure (.lit "utf-8")) catch _ => pure (.lit "utf-8")
     let fl ← if flags == 0 then pure 0 else peek32 flags
     let code ← callMeth (← importModule "_repl") "one" #[read, file, encoding, .int (fl &&& 0x1FE7600).toNat]
     if code matches .none then return 11
@@ -490,8 +490,8 @@ initialize printerT : Value ← do
   regS t "__repr__" "" fun v _ => return mkText s!"<stdprinter(fd={← fd v}) object at {← strV (← call (← getattr (.module builtinsD) "hex") #[← call (← getattr (.module builtinsD) "id") #[v]])}>"
   regS t "write" "text, /" fun v a => do
     let some s := a[0]!.prim.text? | typeError s!"write() argument 1 must be str, not {← typeName a[0]!}"
-    call (← getattr (← importModule "posix") "write") #[.int (← fd v), ← callMeth (mkText s) "encode" #[.str "utf-8", .str "backslashreplace"]]
-  for (n, v) in [("closed", Value.bool false), ("mode", .str "w"), ("encoding", .none)] do regGet t n fun _ => return v
+    call (← getattr (← importModule "posix") "write") #[.int (← fd v), ← callMeth (mkText s) "encode" #[.lit "utf-8", .lit "backslashreplace"]]
+  for (n, v) in [("closed", Value.bool false), ("mode", .lit "w"), ("encoding", .none)] do regGet t n fun _ => return v
   return t
 @[export PyFile_NewStdPrinter] def newStdPrinter (fd : UInt32) : BaseIO USize := do
   if fd != 1 && fd != 2 then return 0

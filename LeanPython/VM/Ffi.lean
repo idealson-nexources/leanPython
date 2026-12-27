@@ -367,7 +367,7 @@ def fsEncode (s : String) : M ByteArray := do
   let mut b := ByteArray.empty
   for (n, i) in (points s).toList.zipIdx do
     if n ≥ 0xDC80 && n ≤ 0xDCFF then b := b.push (n - 0xDC00).toUInt8
-    else if isSurrN n then throw (← mkExc (excT "UnicodeEncodeError") #[.str "utf-8", mkText s, .int i, .int (i + (((points s).toList.drop i).takeWhile isSurrN).length), .str "surrogates not allowed"])
+    else if isSurrN n then throw (← mkExc (excT "UnicodeEncodeError") #[.lit "utf-8", mkText s, .int i, .int (i + (((points s).toList.drop i).takeWhile isSurrN).length), .lit "surrogates not allowed"])
     else b := b ++ (Char.ofNat n).toString.toUTF8
   return b
 
@@ -378,7 +378,7 @@ def strerror (n : Int) : BaseIO String := do
 
 /-- `OSError` for an error number. -/
 def osErrN {α : Type} (n : Int) (file file2 : Value := .none) : M α := do
-  let msg := Value.str (← strerror n)  -- one form: ASCII
+  let msg := mkText (← strerror n)
   let args := if file matches .none then #[.int n, msg] else if file2 matches .none then #[.int n, msg, file] else #[.int n, msg, file, .none, file2]
   throw (← call (excT "OSError") args)
 def errno : BaseIO Nat := return (← errnoOp 0 0).toNat

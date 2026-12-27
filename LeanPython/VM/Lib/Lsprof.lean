@@ -87,7 +87,7 @@ def enter (c : Cell St) (f : Value) : BaseIO Unit := do
   let i ← match (← c.get).index[k]? with
     | some i => pure i
     | none => do
-      let what ← match ← (describe f).toBaseIO with | .ok v => pure v | .error _ => pure (.str "?")
+      let what ← match ← (describe f).toBaseIO with | .ok v => pure v | .error _ => pure (.lit "?")
       c.modifyGet fun s => (s.entries.size, { s with entries := s.entries.push { what }, index := s.index.insert k s.entries.size })
   c.modify fun s =>
     let es := s.entries.modify i fun e => { e with own := e.own.enter }
@@ -149,7 +149,7 @@ initialize do
     let c ← payload St v
     -- the options stay, whatever comes of it
     c.modify fun s => { s with subcalls := subcalls.getD s.subcalls, builtins := builtins.getD s.builtins }
-    try discard <| callMeth (← mon) "use_tool_id" #[.int 2, .str "cProfile"]
+    try discard <| callMeth (← mon) "use_tool_id" #[.int 2, .lit "cProfile"]
     catch _ => valueError "Another profiling tool is already active"
     c.modify ({ · with enabled := true })
     profHook.set (some (hook c))

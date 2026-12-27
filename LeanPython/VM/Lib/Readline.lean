@@ -46,7 +46,7 @@ def encode (v : Value) : M ByteArray := do
   let b ← fsEncode s
   if b.data.contains 0 then valueError "embedded null byte"
   return b
-def decode (p : USize) : BaseIO Value := do if p == 0 then return .str "" else return mkText (fsDecode (← cstrAt p))
+def decode (p : USize) : BaseIO Value := do if p == 0 then return .lit "" else return mkText (fsDecode (← cstrAt p))
 def strdup (b : ByteArray) : M USize := return usz (← c "strdup" #[z b])
 
 -- ============================================================
