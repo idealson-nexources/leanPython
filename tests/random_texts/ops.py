@@ -24,7 +24,7 @@ def fmt():
 def ffmt():
     return "".join(R.choice(["{}","{!r}","{!a}","{!s:>6}","{:%s<7}"%R.choice(A[:14]),"{:^8.2}",t(2).replace("{","").replace("}","")]) for _ in range(R.randint(1,4)))
 def op():
-    s=t(8); 
+    s=t(8);
     if R.random()<.1: s=S(s)
     k=R.randrange(len(OPS)); return s,OPS[k]
 OPS=[]
@@ -66,7 +66,7 @@ o(lambda s:s.encode("utf-8","surrogatepass"))
 o(lambda s:s.encode("utf-16-be","surrogatepass").decode("utf-16-be","surrogatepass")==s)
 @o
 def dec(s):
-    e=R.choice(EN); b=s.encode(R.choice(["utf-8","utf-16","utf-32","utf-7","unicode-escape","raw-unicode-escape"]),"surrogatepass" if R.random()<.7 else "replace"); b=bytes(b); 
+    e=R.choice(EN); b=s.encode(R.choice(["utf-8","utf-16","utf-32","utf-7","unicode-escape","raw-unicode-escape"]),"surrogatepass" if R.random()<.7 else "replace"); b=bytes(b);
     if R.random()<.3 and b: b=b[:R.randrange(len(b))]
     return b.decode(e,R.choice(E8))
 @o
@@ -214,7 +214,7 @@ def sq(s):
 @o
 def sq2(s):
     c=sqlite3.connect(":memory:"); c.create_function("f",1,lambda x:x+x); return c.execute("select f('"+s.replace("'","")+"')").fetchall()
-o(lambda s:ET.tostring(ET.fromstring("<a b=\"\U0010f000\">\U0010f800"+s+"</a>"),"unicode")); 
+o(lambda s:ET.tostring(ET.fromstring("<a b=\"\U0010f000\">\U0010f800"+s+"</a>"),"unicode"));
 @o
 def et(s): e=ET.Element(s); e.text=t(2); e.set(t(1),t(2)); return ET.tostring(e,"unicode")
 o(lambda s:[e.text for e in ET.fromstring("<a>&#x10F000;&#x10F800;&#xF1800;"+s.replace("<","")+"</a>").iter()])

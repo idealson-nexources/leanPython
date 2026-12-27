@@ -8,7 +8,7 @@ C=collections.namedtuple("C","a b")
 class D: x:object
 class E(enum.Enum): A=r
 N="N\U0010f800"
-T=type(N,(),{}); T2=type(N,(list,),{}); T3=type(N,(dict,),{}); T4=type(N,(bytearray,),{}); T5=type(N,(set,),{}); T6=type(N,(collections.deque,),{}); 
+T=type(N,(),{}); T2=type(N,(list,),{}); T3=type(N,(dict,),{}); T4=type(N,(bytearray,),{}); T5=type(N,(set,),{}); T6=type(N,(collections.deque,),{});
 for x in ([r],(r,),{r},frozenset({r}),{1:r},{1:r}.values(),{1:r}.keys(),{r:1}.items(),{r:1}.keys(),collections.deque([r]),collections.OrderedDict({1:r}),collections.Counter([r]),collections.defaultdict(int,{1:r}),collections.ChainMap({1:r}),C(r,1),D(r),E.A,types.SimpleNamespace(a=r),functools.partial(print,r),slice(r),T,T2([r]),T3({1:r}),T4(b"a"),T5([r]),T6([r]),Exception(r),KeyError(r),T.__mro__,types.ModuleType("m\U0010f000"),types.MappingProxyType({1:r}),typing.List[T],list[T],T|int,itertools.count(1),operator.attrgetter(N),operator.itemgetter(r),operator.methodcaller(N,r),contextvars.ContextVar(N),array.array("u","\U0010f000"),re.compile("\U0010f800a"),ast.Constant("\U0010f000"),threading.Thread(name=N),type("x",(),{"__slots__":()}),BaseExceptionGroup(N,[ValueError(r)]),string.Template(N),memoryview,staticmethod(r),classmethod(r)):
     for f in (repr,str,format,ascii,lambda x:"%s %r"%(x,x)):
         try: s=f(x)

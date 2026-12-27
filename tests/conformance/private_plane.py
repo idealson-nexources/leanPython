@@ -18,7 +18,7 @@ print(json.dumps(s),json.loads(json.dumps(s))==s,json.loads(json.dumps(s,ensure_
 for p in range(6): assert pickle.loads(pickle.dumps(s,p))==s
 assert marshal.loads(marshal.dumps(s))==s
 class K: pass
-k=K(); setattr(k,r,1); setattr(k,b,2); print(ascii(k.__dict__),getattr(k,r),getattr(k,b)); 
+k=K(); setattr(k,r,1); setattr(k,b,2); print(ascii(k.__dict__),getattr(k,r),getattr(k,b));
 try: getattr(k,e)
 except AttributeError as x: print(ascii(str(x)))
 import io; f=io.StringIO(s+"\n"+r); print([len(l) for l in f],f.seek(2),ascii(f.read(3)))
