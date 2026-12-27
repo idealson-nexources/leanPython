@@ -1791,8 +1791,9 @@ where
 /-- Within a loop of a built-in function that may go on for long: raise `MemoryError` once the allocator has found nothing more. -/
 @[inline] def memoryLeft : M Unit := do if ← attending then ended
 where @[noinline] ended : M Unit := do
+  if (← keepAside 10) == 0 then return
   -- the function may be the target of the thread, called by `Thread.run`, and never end: so only while half of what is kept aside is there (6), once given
-  if (← keepAside 10) != 0 && (← keepAside 6) == 0 then if ← onlyThreading then return
+  if (← keepAside 6) == 0 then if ← onlyThreading then return
   if (← keepAside 2) != 0 then outOfMemory
 
 -- What the runtime asks for at once, in bytes, when something that is full gets a larger place. Small places come out of what is kept aside.

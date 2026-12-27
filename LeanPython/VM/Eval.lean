@@ -1442,7 +1442,8 @@ def isSeqMap (v : Value) (k : Nat) : M Bool := do
 what it needed: a collection comes before `MemoryError`, which is not raised if all that is kept aside could be taken again. That is a part of the limit, which
 the program must use up before the next of these collections. In a thread that begins or ends it stays due (`onlyThreading`). -/
 initialize attendHook : Cell (M Unit) ← mkCell do
-  if (← keepAside 10) != 0 then if ← onlyThreading then return ← alert
+  if (← keepAside 10) == 0 then return
+  if ← onlyThreading then return ← alert
   if (← keepAside 2) != 0 then
     if ← gcEnabled.get then
       discard <| collect 2 false
