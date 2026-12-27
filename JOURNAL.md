@@ -242,6 +242,16 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   dropped generator delegated to was not called; contexts of `throw`, `StopIteration` and `GeneratorExit`; `except*` with a `BaseException`; `f_back` of a generator's frame that is kept (`generators_dropped.py`). 90 of 6,000 differ still.
 - **Values taken out of a list, a dict or a set** end in CPython's order too (`finalizer_order_taken.py`).
 
+## 27 December: after `5bba825`
+
+- **`5bba825` checked**: the 669 parts of CPython's suite as on `a169d97`, `greenlet`, `gevent` and `uvloop` as last measured, and a Mac (pull request 11), nothing to correct.
+- **The order of ends is asked only while it can show**: an import through `importlib` turned that on for good. `itertools.product` had lost 4 %, none is left. With weak references alone, without `__del__`, the callbacks came in another order than CPython's (194 times of 500).
+- **What lists, dicts, sets and generators lose ends in CPython's order too** (12,000 programs, no difference; 3,452 of 6,000 before).
+- **Classes and generators drawn at random**: 720 programs of 3,000 with classes differed, 24 now: a metaclass with `mro()` refused every class with `__slots__`, `__bases__` that was refused left the class without its inherited `__setattr__`.
+  A dropped generator could stop the interpreter ("a cell was asked for after its end"). `known.txt` has no line `todo` left.
+- **The collector anchors first what a program builds**: 4 million instances of a subclass of `list` take 3.5 s instead of 5.3.
+- **`MemoryError` is no longer raised when what was lacking has come back**, without the collector too (`memory_threads` failed 2 times of 23 on a loaded machine, none of 80 now).
+
 ## Decisions that still hold
 
 | Decision | Reason |
