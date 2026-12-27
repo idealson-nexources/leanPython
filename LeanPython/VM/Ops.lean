@@ -2738,7 +2738,7 @@ def sortV (a : Array Value) (key : Value) (reverse : Bool) : M (Array Value) := 
 initialize
   getitemHook.set getitem
   eqHook.set eqv
-initialize hashHook.set hashV
+initialize do hashHook.set hashV; clsHash.set hashV
 initialize hasHook.set contains
 
 /-- Is this function of a class written in Lean? -/

@@ -130,17 +130,19 @@ partial def sizesOf (c : Value) : M (Nat × Nat) := do
   let mut b := (16, 0)
   -- slots within the size of the base: `defaultdict` keeps its factory in one
   let mut within := 0
-  for k in cd.mro do
-    if let .cls kr := k then
-      let kd ← rdCls kr
-      if kd.builtin then
-        b ← sizesOf k
-        within := kd.nslots
-        break
-      -- a metaclass written in C
-      if kd.native then if let some (.int n) ← (← nativeAttr.get) "__basicsize__" k then
-        b := (n.toNat, match ← (← nativeAttr.get) "__itemsize__" k with | some (.int n) => n.toNat | _ => 0)
-        break
+  let mut k ← baseOf c
+  repeat
+    let .cls kr := k | break
+    let kd ← rdCls kr
+    if kd.builtin then
+      b ← sizesOf k
+      within := kd.nslots
+      break
+    -- a metaclass written in C
+    if kd.native then if let some (.int n) ← (← nativeAttr.get) "__basicsize__" k then
+      b := (n.toNat, match ← (← nativeAttr.get) "__itemsize__" k with | some (.int n) => n.toNat | _ => 0)
+      break
+    k ← baseOf k
   return (b.1 + 8 * (cd.nslots - within), b.2)
 
 /-- Where instances keep their `__dict__` or their weak references: in front of them if this is less than 0, unless a class written in C, whose
@@ -500,6 +502,8 @@ def giveDict (d new : @& U) (held : Bool) (whole : Value) (n : Nat) : BaseIO Uni
 def instDict (v : Value) : M Value := do
   if let .cls r := v then return .mproxy (.dict (← rdCls r).ns)
   if let .obj (.cls c) d p := v then
+    -- `__reduce__` shows a dict that was asked for, even an empty one
+    if let .exc r := p then modExc r fun x => { x with fields := x.fields.setStr "$dict" (.bool true) }
     let x ← rdDict d
     -- not `dictOf?`: it would take the attributes back
     if let some f := x.fwd then return (wholeDict x).getD (.dict f)
@@ -1065,7 +1069,10 @@ def initFuncs : BaseIO Unit := do
   for (t, isS) in [(staticT, true), (classmT, false)] do
     let inner (v : Value) : M (Cell Value) := do
       match v.prim with | .staticm r | .classm r => return r.ref Value | _ => typeError "expected a method wrapper"
-    regStatic t "__new__" fun a _ => do let u ← mkU Value.none; newObj a[0]! (if isS then .staticm u else .classm u)
+    -- one whose `__init__` was not called has none
+    let set? (v : Value) : M Value := do
+      match ← (← inner v).get with | .unbound => raise "RuntimeError" s!"uninitialized {← clsName t} object" | f => return f
+    regStatic t "__new__" fun a _ => do let u ← mkU Value.unbound; newObj a[0]! (if isS then .staticm u else .classm u)
     reg t "__init__" fun a kw => do
       if !kw.isEmpty then typeError s!"{← clsName t}() takes no keyword arguments"
       if a.size != 2 then typeError s!"{← clsName t} expected 1 argument, got {a.size - 1}"
@@ -1073,7 +1080,7 @@ def initFuncs : BaseIO Unit := do
       copyWrapped a[0]! a[1]!
       return .none
     reg t "__get__" fun a _ => do
-      let f ← (← inner a[0]!).get
+      let f ← set? a[0]!
       if isS then return f
       let c ← match a[2]?.getD .none with | .none => typeOfM a[1]! | c => pure c
       -- chained descriptors
@@ -1083,11 +1090,13 @@ def initFuncs : BaseIO Unit := do
         | none => return .meth c f
       | .bi _ 1 _ | .bi _ 2 _ | .bi _ 3 _ => call (← getattr f "__get__") #[c, c]
       | _ => return methodOf c f
-    for n in ["__func__", "__wrapped__"] do regGet t n (fun v => do (← inner v).get) none true
+    for n in ["__func__", "__wrapped__"] do regGet t n (fun v => return match ← (← inner v).get with | .unbound => .none | f => f) none true
     regGet t "__isabstractmethod__" fun v => return .bool (← isAbstractFn (← (← inner v).get))
     regGet t "__dict__" instDict (some setOwnDict)
-    reg t "__repr__" fun a _ => return .str s!"<{← clsName t}({← reprV (← (← inner a[0]!).get)})>"
-    if isS then reg t "__call__" fun a kw => do callKw (← (← inner a[0]!).get) (a.extract 1 a.size) kw
+    reg t "__repr__" fun a _ => do
+      let f ← (← inner a[0]!).get
+      return .str s!"<{← clsName t}({← if f matches .unbound then pure "<NULL>" else reprV f})>"
+    if isS then reg t "__call__" fun a kw => do callKw (← set? a[0]!) (a.extract 1 a.size) kw
     if let .cls r := t then modCls r ({ · with hasDict := true })
   -- super
   -- the class and the object that `super` is given

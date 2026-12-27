@@ -3983,10 +3983,12 @@ partial def genGo (fr : @& Frame) (ks : List K) (b : Block) (i : Nat) : M Next :
     | [] => return .stop (.done (.ok .none))
     | .block b i :: ks => genGo fr ks b i
     | .loop p c body e _ :: ks' =>
+      if ← attending then runPending
       setPos p
       if ← attending then genStep fr ks (.ok .next) else
       (evalCond fr c).cases (err := fail ks') fun t => if t then genGo fr ks body 0 else genGo fr ks' e 0
     | .for_ q t it body e _ :: ks' =>
+      if ← attending then runPending
       setPos q
       if ← attending then genStep fr ks (.ok .next) else
       (nextV it).cases (err := fail ks') fun

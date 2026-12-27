@@ -2414,6 +2414,8 @@ def ownWeak (v : Value) : M U := do
 -- Class creation
 -- ============================================================
 
+/-- `hash` (set in Ops.lean). -/
+initialize clsHash : Cell (Value → M UInt64) ← mkCell fun _ => pure 0
 /-- C3 merge. -/
 partial def c3 (ls : List (List Value)) : M (List Value) := do
   let ls := ls.filter (!·.isEmpty)
@@ -2422,6 +2424,8 @@ partial def c3 (ls : List (List Value)) : M (List Value) := do
   match ls.findSome? fun l => if ok l.head! then some l.head! else none with
   | none =>
     let heads := ls.foldl (fun a l => if a.any (isCls l.head! ·) then a else a ++ [l.head!]) []
+    -- they are the keys of a dict in CPython, and a metaclass may refuse that
+    for h in heads do discard <| (← clsHash.get) h
     typeError s!"Cannot create a consistent method resolution\norder (MRO) for bases {", ".intercalate (← heads.mapM fun h => clsName h)}"
   | some h => return h :: (← c3 (ls.map fun l => if isCls l.head! h then l.tail! else l))
 

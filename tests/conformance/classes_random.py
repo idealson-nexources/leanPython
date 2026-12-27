@@ -147,4 +147,4 @@ if __name__ == "__main__":
     if len(sys.argv) < 2: sys.argv += ["2027", "2127"]
     if sys.argv[1] == "-s": print(Gen(int(sys.argv[2])).make())
     else:
-        for n in range(int(sys.argv[1]), int(sys.argv[2])): print("#", n); print("\n".join(one(n)), flush=True)
+        for n in range(int(sys.argv[1]), int(sys.argv[2])): print("#", n); print(re.sub("0x[0-9a-f]+", "0x", "\n".join(one(n))), flush=True)

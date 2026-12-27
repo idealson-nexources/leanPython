@@ -78,7 +78,8 @@ def initExcs : BaseIO Unit := do
     modExc (← excRef v) ({ · with suppress := b })) true
   let hasState (v : Value) : M (Option Value) := do
     let some d ← dictOf? v | return none
-    if (← rdDict d).live > 0 then return some (← instDict v) else return none
+    let x ← rdDict d
+    if x.live > 0 || x.entries.size > 0 || (← ed v).fields.getStr? "$dict" matches some _ then return some (← instDict v) else return none
   reg baseExcT "__reduce__" fun a _ => do
     let args := Value.tuple (← excArgs a[0]!)
     return .tuple (#[typeOf a[0]!, args] ++ (← hasState a[0]!).toArray)

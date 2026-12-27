@@ -78,7 +78,12 @@ here:    b a temporary
 
 Lean frees an array from its end. Where a program lets a value go, `endOf` (`Release.lean`) takes it apart in CPython's order: ends of frames (`dropFramePrim`), variables and attributes that get another value or are deleted (`slotSetPrim`, `putAtPrim`, `dropStr`), exceptions whose handler ends, objects that were finalized (`runPending`). 6,000 values and calls drawn at random end as in CPython (`tests/conformance/finalizer_order_containers.py 0 6000`; 4,345 differed before). The same for items that lists, dicts and sets lose, results that nobody takes and what generators handled (`finalizer_order_taken.py 0 6000`; 3,452 differed before): these places ask `orderly` and call `letEnd` instead of writing over the old value. What remains: the arguments of a call of a built-in function, which Lean lets go somewhere in that function; what is more than 100 levels deep; what stands twice in the same container.
 
-A generator that ignores `GeneratorExit`, dropped while it handles that exception, ends at once here; in CPython the exception and the frame hold each other until the next collection. That is most of what is left of the programs of `generators_random_exceptions.py`: 90 of 6,000 (`0 6000`) and 49 of 3,000 (`20000 23000`) differ, most of them there.
+A generator that ignores `GeneratorExit` keeps its stack and the exception until the next collection, as in CPython (`tests/conformance/generators_ignoring_exit.py`). Of the programs of `generators_random_exceptions.py`, 6 of 6,000 (`0 6000`) and 2 of 3,000 (`20000 23000`) still differ:
+
+- 1054, 1542, 4031: a generator dropped by the loop that goes through it, when the generator that holds the loop is dropped too. What `sys.unraisablehook` is told names the frame that dropped the outer one, not the outer one itself. Each loop over a generator would have to say whose it is, a price for all.
+- 4921: `break` in a handler; the iterator ends at the next line here, at that of `break` in CPython.
+- 1133: two generators that wait for each other, ended by an exception raised in a handler: their variables end in another order.
+- 3986: the exception given to `sys.unraisablehook` has another traceback.
 
 What it costs: nothing is looked at before the program has an instance with `__del__` or a weak reference with a callback. From then on each container that ends is read once (`hides`, in Lean: written in C it cost 1.6 % less for `product`, the same for the others). Many modules of the library make such a reference, so most of the 64 programs of `tests/speed` pay it: 4.3 % for `product` (8,000 tuples that go one by one), 2.2 % for `difflib`, 1.4 % or less for the others.
 
@@ -330,8 +335,7 @@ The lines that `tracemalloc` gives within a statement are those of CPython for o
 - A `super` made for an instance or a class (`super(A, x)`, `super()`) keeps them: `__init__` called on it again with others raises `NotImplementedError`. One made for another value, or of a subclass, takes them as in CPython.
 - `hashlib.new` knows the hashes that CPython lists and all their names in OpenSSL 3, not the two others that OpenSSL answers to (`null`, `KECCAK-KMAC-128`).
 
-
-- `classes_random.py 0 3000`: 24 programs differ, 720 before. What is left: the message when no order of the bases exists and a metaclass makes the bases unhashable, `__reduce_ex__` of an exception whose empty `__dict__` was read (`(C, (), {})` in CPython), `__basicsize__` of a class that names a slot twice, `__subclasses__()` after a class whose creation failed (CPython forgets it at the next collection), a subclass of `classmethod` whose `__init__` does not call the inherited one (`RuntimeError: uninitialized classmethod object` in CPython, a method of `None` here), addresses in texts. 21 of 2,500 others (`20000 22500`) differ, for the same causes.
+- `classes_random.py`: 2 of 3,000 programs (`0 3000`) and 6 of 2,500 (`20000 22500`) differ, all in `__subclasses__()` after a class whose creation failed: the class goes at the next collection in both, and collections do not come at the same moment.
 
 ## 5. No longer different
 

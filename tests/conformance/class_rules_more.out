@@ -1,0 +1,330 @@
+['Generic', 'I'] None C I 24 -1 0 4
+['I', 'Generic'] None C I 24 -1 0 4
+['P', 'I'] None C I 24 -1 0 4
+['I', 'P'] None C I 24 -1 0 4
+['Generic', 'I'] () C I 24 -1 0 4
+['I', 'Generic'] () C I 24 -1 0 4
+['P', 'I'] () C I 24 -1 0 4
+['I', 'P'] () C I 24 -1 0 4
+nonempty __slots__ not supported for subtype of 'I'
+nonempty __slots__ not supported for subtype of 'I'
+nonempty __slots__ not supported for subtype of 'I'
+nonempty __slots__ not supported for subtype of 'I'
+nonempty __slots__ not supported for subtype of 'I'
+nonempty __slots__ not supported for subtype of 'I'
+nonempty __slots__ not supported for subtype of 'I'
+nonempty __slots__ not supported for subtype of 'I'
+nonempty __slots__ not supported for subtype of 'I'
+nonempty __slots__ not supported for subtype of 'I'
+nonempty __slots__ not supported for subtype of 'I'
+nonempty __slots__ not supported for subtype of 'I'
+['Generic', 'S'] None C S 24 -1 0 4
+['S', 'Generic'] None C S 24 -1 0 4
+['P', 'S'] None C S 24 -1 0 4
+['S', 'P'] None C S 24 -1 0 4
+['Generic', 'S'] () C S 24 0 0 4
+['S', 'Generic'] () C S 24 0 0 4
+['P', 'S'] () C S 24 -1 0 4
+['S', 'P'] () C S 24 -1 0 4
+nonempty __slots__ not supported for subtype of 'S'
+nonempty __slots__ not supported for subtype of 'S'
+nonempty __slots__ not supported for subtype of 'S'
+nonempty __slots__ not supported for subtype of 'S'
+nonempty __slots__ not supported for subtype of 'S'
+nonempty __slots__ not supported for subtype of 'S'
+nonempty __slots__ not supported for subtype of 'S'
+nonempty __slots__ not supported for subtype of 'S'
+nonempty __slots__ not supported for subtype of 'S'
+nonempty __slots__ not supported for subtype of 'S'
+nonempty __slots__ not supported for subtype of 'S'
+nonempty __slots__ not supported for subtype of 'S'
+['Generic', 'P'] None C Generic 16 -1 -32 0
+['P', 'Generic'] None C P 16 -1 -32 0
+duplicate base class P
+duplicate base class P
+['Generic', 'P'] () C Generic 16 -1 -32 0
+['P', 'Generic'] () C P 16 -1 -32 0
+duplicate base class P
+duplicate base class P
+['Generic', 'P'] ('x',) C Generic 24 -1 -32 0
+['P', 'Generic'] ('x',) C P 24 -1 -32 0
+duplicate base class P
+duplicate base class P
+['Generic', 'P'] ('__dict__',) C Generic 16 -1 -32 0
+__dict__ slot disallowed: we already got one
+__dict__ slot disallowed: we already got one
+__dict__ slot disallowed: we already got one
+['Generic', 'P'] ('__weakref__',) C Generic 16 -1 -32 0
+__weakref__ slot disallowed: we already got one
+__weakref__ slot disallowed: we already got one
+__weakref__ slot disallowed: we already got one
+['Generic', 'Q'] None C Q 32 -1 -32 0
+['Q', 'Generic'] None C Q 32 -1 -32 0
+['P', 'Q'] None C Q 32 -1 -32 0
+['Q', 'P'] None C Q 32 -1 -32 0
+['Generic', 'Q'] () C Q 32 0 0 0
+['Q', 'Generic'] () C Q 32 0 0 0
+['P', 'Q'] () C Q 32 -1 -32 0
+['Q', 'P'] () C Q 32 -1 -32 0
+['Generic', 'Q'] ('x',) C Q 40 0 0 0
+['Q', 'Generic'] ('x',) C Q 40 0 0 0
+['P', 'Q'] ('x',) C Q 40 -1 -32 0
+['Q', 'P'] ('x',) C Q 40 -1 -32 0
+['Generic', 'Q'] ('__dict__',) C Q 32 -1 0 0
+['Q', 'Generic'] ('__dict__',) C Q 32 -1 0 0
+['P', 'Q'] ('__dict__',) C Q 32 -1 -32 0
+['Q', 'P'] ('__dict__',) C Q 32 -1 -32 0
+['Generic', 'Q'] ('__weakref__',) C Q 32 0 -32 0
+['Q', 'Generic'] ('__weakref__',) C Q 32 0 -32 0
+['P', 'Q'] ('__weakref__',) C Q 32 -1 -32 0
+['Q', 'P'] ('__weakref__',) C Q 32 -1 -32 0
+['Generic', 'E'] None C E 112 16 -32 0
+['E', 'Generic'] None C E 112 16 -32 0
+['P', 'E'] None C E 112 16 -32 0
+['E', 'P'] None C E 112 16 -32 0
+['Generic', 'E'] () C E 112 16 -32 0
+['E', 'Generic'] () C E 112 16 -32 0
+['P', 'E'] () C E 112 16 -32 0
+['E', 'P'] () C E 112 16 -32 0
+['Generic', 'E'] ('x',) C E 120 16 -32 0
+['E', 'Generic'] ('x',) C E 120 16 -32 0
+['P', 'E'] ('x',) C E 120 16 -32 0
+['E', 'P'] ('x',) C E 120 16 -32 0
+__dict__ slot disallowed: we already got one
+__dict__ slot disallowed: we already got one
+__dict__ slot disallowed: we already got one
+__dict__ slot disallowed: we already got one
+__weakref__ slot disallowed: we already got one
+__weakref__ slot disallowed: we already got one
+__weakref__ slot disallowed: we already got one
+__weakref__ slot disallowed: we already got one
+['Generic', 'St'] None C St 200 -1 192 0
+['St', 'Generic'] None C St 200 -1 192 0
+['P', 'St'] None C St 200 -1 192 0
+['St', 'P'] None C St 200 -1 192 0
+['Generic', 'St'] () C St 200 -1 192 0
+['St', 'Generic'] () C St 200 -1 192 0
+['P', 'St'] () C St 200 -1 192 0
+['St', 'P'] () C St 200 -1 192 0
+['Generic', 'St'] ('x',) C St 208 -1 192 0
+['St', 'Generic'] ('x',) C St 208 -1 192 0
+['P', 'St'] ('x',) C St 208 -1 192 0
+['St', 'P'] ('x',) C St 208 -1 192 0
+__dict__ slot disallowed: we already got one
+__dict__ slot disallowed: we already got one
+__dict__ slot disallowed: we already got one
+__dict__ slot disallowed: we already got one
+__weakref__ slot disallowed: we already got one
+__weakref__ slot disallowed: we already got one
+__weakref__ slot disallowed: we already got one
+__weakref__ slot disallowed: we already got one
+['Generic', 'Tu'] None C Tu 24 -1 0 8
+['Tu', 'Generic'] None C Tu 24 -1 0 8
+['P', 'Tu'] None C Tu 24 -1 0 8
+['Tu', 'P'] None C Tu 24 -1 0 8
+['Generic', 'Tu'] () C Tu 24 -1 0 8
+['Tu', 'Generic'] () C Tu 24 -1 0 8
+['P', 'Tu'] () C Tu 24 -1 0 8
+['Tu', 'P'] () C Tu 24 -1 0 8
+nonempty __slots__ not supported for subtype of 'Tu'
+nonempty __slots__ not supported for subtype of 'Tu'
+nonempty __slots__ not supported for subtype of 'Tu'
+nonempty __slots__ not supported for subtype of 'Tu'
+nonempty __slots__ not supported for subtype of 'Tu'
+nonempty __slots__ not supported for subtype of 'Tu'
+nonempty __slots__ not supported for subtype of 'Tu'
+nonempty __slots__ not supported for subtype of 'Tu'
+nonempty __slots__ not supported for subtype of 'Tu'
+nonempty __slots__ not supported for subtype of 'Tu'
+nonempty __slots__ not supported for subtype of 'Tu'
+nonempty __slots__ not supported for subtype of 'Tu'
+['Generic', 'Ty'] None C Ty 920 264 368 40
+['Ty', 'Generic'] None C Ty 920 264 368 40
+['P', 'Ty'] None C Ty 920 264 368 40
+['Ty', 'P'] None C Ty 920 264 368 40
+['Generic', 'Ty'] () C Ty 920 264 368 40
+['Ty', 'Generic'] () C Ty 920 264 368 40
+['P', 'Ty'] () C Ty 920 264 368 40
+['Ty', 'P'] () C Ty 920 264 368 40
+nonempty __slots__ not supported for subtype of 'Ty'
+nonempty __slots__ not supported for subtype of 'Ty'
+nonempty __slots__ not supported for subtype of 'Ty'
+nonempty __slots__ not supported for subtype of 'Ty'
+nonempty __slots__ not supported for subtype of 'Ty'
+nonempty __slots__ not supported for subtype of 'Ty'
+nonempty __slots__ not supported for subtype of 'Ty'
+nonempty __slots__ not supported for subtype of 'Ty'
+nonempty __slots__ not supported for subtype of 'Ty'
+nonempty __slots__ not supported for subtype of 'Ty'
+nonempty __slots__ not supported for subtype of 'Ty'
+nonempty __slots__ not supported for subtype of 'Ty'
+['Generic', 'int'] None C int 24 -1 0 4
+['int', 'Generic'] None C int 24 -1 0 4
+['P', 'int'] None C int 24 -1 0 4
+['int', 'P'] None C int 24 -1 0 4
+['Generic', 'int'] () C int 24 0 0 4
+['int', 'Generic'] () C int 24 0 0 4
+['P', 'int'] () C int 24 -1 0 4
+['int', 'P'] () C int 24 -1 0 4
+nonempty __slots__ not supported for subtype of 'int'
+nonempty __slots__ not supported for subtype of 'int'
+nonempty __slots__ not supported for subtype of 'int'
+nonempty __slots__ not supported for subtype of 'int'
+nonempty __slots__ not supported for subtype of 'int'
+nonempty __slots__ not supported for subtype of 'int'
+nonempty __slots__ not supported for subtype of 'int'
+nonempty __slots__ not supported for subtype of 'int'
+nonempty __slots__ not supported for subtype of 'int'
+nonempty __slots__ not supported for subtype of 'int'
+nonempty __slots__ not supported for subtype of 'int'
+nonempty __slots__ not supported for subtype of 'int'
+['Generic', 'set'] None C set 200 -1 192 0
+['set', 'Generic'] None C set 200 -1 192 0
+['P', 'set'] None C set 200 -1 192 0
+['set', 'P'] None C set 200 -1 192 0
+['Generic', 'set'] () C set 200 0 192 0
+['set', 'Generic'] () C set 200 0 192 0
+['P', 'set'] () C set 200 -1 192 0
+['set', 'P'] () C set 200 -1 192 0
+['Generic', 'set'] ('x',) C set 208 0 192 0
+['set', 'Generic'] ('x',) C set 208 0 192 0
+['P', 'set'] ('x',) C set 208 -1 192 0
+['set', 'P'] ('x',) C set 208 -1 192 0
+['Generic', 'set'] ('__dict__',) C set 200 -1 192 0
+['set', 'Generic'] ('__dict__',) C set 200 -1 192 0
+['P', 'set'] ('__dict__',) C set 200 -1 192 0
+['set', 'P'] ('__dict__',) C set 200 -1 192 0
+__weakref__ slot disallowed: we already got one
+__weakref__ slot disallowed: we already got one
+__weakref__ slot disallowed: we already got one
+__weakref__ slot disallowed: we already got one
+['Generic', 'list'] None C list 40 -1 -32 0
+['list', 'Generic'] None C list 40 -1 -32 0
+['P', 'list'] None C list 40 -1 -32 0
+['list', 'P'] None C list 40 -1 -32 0
+['Generic', 'list'] () C list 40 0 0 0
+['list', 'Generic'] () C list 40 0 0 0
+['P', 'list'] () C list 40 -1 -32 0
+['list', 'P'] () C list 40 -1 -32 0
+['Generic', 'list'] ('x',) C list 48 0 0 0
+['list', 'Generic'] ('x',) C list 48 0 0 0
+['P', 'list'] ('x',) C list 48 -1 -32 0
+['list', 'P'] ('x',) C list 48 -1 -32 0
+['Generic', 'list'] ('__dict__',) C list 40 -1 0 0
+['list', 'Generic'] ('__dict__',) C list 40 -1 0 0
+['P', 'list'] ('__dict__',) C list 40 -1 -32 0
+['list', 'P'] ('__dict__',) C list 40 -1 -32 0
+['Generic', 'list'] ('__weakref__',) C list 40 0 -32 0
+['list', 'Generic'] ('__weakref__',) C list 40 0 -32 0
+['P', 'list'] ('__weakref__',) C list 40 -1 -32 0
+['list', 'P'] ('__weakref__',) C list 40 -1 -32 0
+['Generic', 'type'] None C type 920 264 368 40
+['type', 'Generic'] None C type 920 264 368 40
+['P', 'type'] None C type 920 264 368 40
+['type', 'P'] None C type 920 264 368 40
+['Generic', 'type'] () C type 920 264 368 40
+['type', 'Generic'] () C type 920 264 368 40
+['P', 'type'] () C type 920 264 368 40
+['type', 'P'] () C type 920 264 368 40
+nonempty __slots__ not supported for subtype of 'type'
+nonempty __slots__ not supported for subtype of 'type'
+nonempty __slots__ not supported for subtype of 'type'
+nonempty __slots__ not supported for subtype of 'type'
+nonempty __slots__ not supported for subtype of 'type'
+nonempty __slots__ not supported for subtype of 'type'
+nonempty __slots__ not supported for subtype of 'type'
+nonempty __slots__ not supported for subtype of 'type'
+nonempty __slots__ not supported for subtype of 'type'
+nonempty __slots__ not supported for subtype of 'type'
+nonempty __slots__ not supported for subtype of 'type'
+nonempty __slots__ not supported for subtype of 'type'
+['Generic', 'OSError'] None C OSError 112 16 -32 0
+['OSError', 'Generic'] None C OSError 112 16 -32 0
+['P', 'OSError'] None C OSError 112 16 -32 0
+['OSError', 'P'] None C OSError 112 16 -32 0
+['Generic', 'OSError'] () C OSError 112 16 0 0
+['OSError', 'Generic'] () C OSError 112 16 0 0
+['P', 'OSError'] () C OSError 112 16 -32 0
+['OSError', 'P'] () C OSError 112 16 -32 0
+['Generic', 'OSError'] ('x',) C OSError 120 16 0 0
+['OSError', 'Generic'] ('x',) C OSError 120 16 0 0
+['P', 'OSError'] ('x',) C OSError 120 16 -32 0
+['OSError', 'P'] ('x',) C OSError 120 16 -32 0
+__dict__ slot disallowed: we already got one
+__dict__ slot disallowed: we already got one
+__dict__ slot disallowed: we already got one
+__dict__ slot disallowed: we already got one
+['Generic', 'OSError'] ('__weakref__',) C OSError 112 16 -32 0
+['OSError', 'Generic'] ('__weakref__',) C OSError 112 16 -32 0
+['P', 'OSError'] ('__weakref__',) C OSError 112 16 -32 0
+['OSError', 'P'] ('__weakref__',) C OSError 112 16 -32 0
+['Generic', 'dict'] None C dict 48 -1 -32 0
+['dict', 'Generic'] None C dict 48 -1 -32 0
+['P', 'dict'] None C dict 48 -1 -32 0
+['dict', 'P'] None C dict 48 -1 -32 0
+['Generic', 'dict'] () C dict 48 0 0 0
+['dict', 'Generic'] () C dict 48 0 0 0
+['P', 'dict'] () C dict 48 -1 -32 0
+['dict', 'P'] () C dict 48 -1 -32 0
+['Generic', 'dict'] ('x',) C dict 56 0 0 0
+['dict', 'Generic'] ('x',) C dict 56 0 0 0
+['P', 'dict'] ('x',) C dict 56 -1 -32 0
+['dict', 'P'] ('x',) C dict 56 -1 -32 0
+['Generic', 'dict'] ('__dict__',) C dict 48 -1 0 0
+['dict', 'Generic'] ('__dict__',) C dict 48 -1 0 0
+['P', 'dict'] ('__dict__',) C dict 48 -1 -32 0
+['dict', 'P'] ('__dict__',) C dict 48 -1 -32 0
+['Generic', 'dict'] ('__weakref__',) C dict 48 0 -32 0
+['dict', 'Generic'] ('__weakref__',) C dict 48 0 -32 0
+['P', 'dict'] ('__weakref__',) C dict 48 -1 -32 0
+['dict', 'P'] ('__weakref__',) C dict 48 -1 -32 0
+['Generic', 'str'] None C str 64 -1 -32 0
+['str', 'Generic'] None C str 64 -1 -32 0
+['P', 'str'] None C str 64 -1 -32 0
+['str', 'P'] None C str 64 -1 -32 0
+['Generic', 'str'] () C str 64 0 0 0
+['str', 'Generic'] () C str 64 0 0 0
+['P', 'str'] () C str 64 -1 -32 0
+['str', 'P'] () C str 64 -1 -32 0
+['Generic', 'str'] ('x',) C str 72 0 0 0
+['str', 'Generic'] ('x',) C str 72 0 0 0
+['P', 'str'] ('x',) C str 72 -1 -32 0
+['str', 'P'] ('x',) C str 72 -1 -32 0
+['Generic', 'str'] ('__dict__',) C str 64 -1 0 0
+['str', 'Generic'] ('__dict__',) C str 64 -1 0 0
+['P', 'str'] ('__dict__',) C str 64 -1 -32 0
+['str', 'P'] ('__dict__',) C str 64 -1 -32 0
+['Generic', 'str'] ('__weakref__',) C str 64 0 -32 0
+['str', 'Generic'] ('__weakref__',) C str 64 0 -32 0
+['P', 'str'] ('__weakref__',) C str 64 -1 -32 0
+['str', 'P'] ('__weakref__',) C str 64 -1 -32 0
+unhashable type: 'M'
+Cannot create a consistent method resolution
+order (MRO) for bases A, B
+RuntimeError uninitialized classmethod object
+RuntimeError uninitialized classmethod object
+RuntimeError uninitialized classmethod object
+None
+None
+False
+<classmethod(<NULL>)
+RuntimeError uninitialized classmethod object
+{}
+-
+RuntimeError uninitialized staticmethod object
+RuntimeError uninitialized staticmethod object
+RuntimeError uninitialized staticmethod object
+None
+None
+False
+<staticmethod(<NULL>
+RuntimeError uninitialized staticmethod object
+{}
+-
+((1,),)
+((1,), {})
+((1,), {})
+((),)
+((), {})
+((1,), {'__notes__': ['a']})
+((1,),)

@@ -253,6 +253,9 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **`MemoryError` is no longer raised when what was lacking has come back**, without the collector too (`memory_threads` failed 2 times of 23 on a loaded machine, none of 80 now).
 - **`__bases__` and `__class__` with types written in C**: after an assignment to `__bases__`, the instances of a class derived from a type of C were no longer its blocks, and `tp_init` wrote where nobody read;
   C saw the former bases and slots. A type of C with the layout of its base is now taken for it, as in `compatible_for_assignment` (`tests/capi/test_relabel.py`).
+- **Generators, second round**: 90 programs of 6,000 differed, 6 now. A generator that ignores `GeneratorExit` keeps its stack until the next collection; the frame of a generator that an exception ended names its caller;
+  what the last statement released ends at its line. At the exit, what only an exception, a traceback or a frame holds is finalized too.
+- **Classes, second round**: 24 of 3,000 differed, 2 now, which depend on when a collection comes. `__basicsize__` with `Generic` first, `classmethod` whose `__init__` was not called (`RuntimeError`), the empty `__dict__` of an exception in `__reduce__`.
 
 ## Decisions that still hold
 
