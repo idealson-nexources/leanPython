@@ -1469,9 +1469,9 @@ initialize attendHook : Cell (M Unit) ← mkCell do
   if (← keepAside 10) == 0 then return
   if ← onlyThreading then return ← alert
   if (← keepAside 2) != 0 then
-    if ← gcEnabled.get then
-      discard <| collect 2 false
-      if (← keepAside 9) != 0 then return
+    if ← gcEnabled.get then discard <| collect 2 false
+    -- without the collector too: what was lacking may have been given back by what ended since
+    if (← keepAside 9) != 0 then return
     outOfMemory
 initialize discard <| keepAside 0
 
