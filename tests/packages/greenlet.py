@@ -157,4 +157,46 @@ for i in range(20):
         out.append(out)
     del out, threads, t
     gc.collect()
+
+# greenlets that wait when their thread ends, dropped after: greenlet can only throw their stacks away. In CPython nothing in them is run or ended
+
+ended = []
+
+
+class Told:
+    def __init__(self, name):
+        self.name = name
+
+    def __del__(self):
+        ended.append(self.name)
+
+
+def abandoned(arg):
+    local = Told("local")
+    try:
+        sorted([1, 2], key=lambda x: getcurrent().parent.switch(local.name))
+    finally:
+        ended.append("finally")
+
+
+def leave(kept, answers):
+    for i in range(50):
+        kept.append(greenlet.greenlet(abandoned))
+        answers.append(kept[-1].switch(Told("argument")))
+
+
+kept, answers = [], []
+t = threading.Thread(target=leave, args=(kept, answers))
+t.start()
+t.join()
+assert answers == ["local"] * 50 and all(x.dead for x in kept)
+refs = [weakref.ref(x) for x in kept]
+kept.clear()
+gc.collect()
+assert [x() for x in refs] == [None] * 50 and ended == [], ended
+leave(kept, answers)
+kept.clear()
+gc.collect()
+assert sorted(ended) == ["argument"] * 50 + ["finally"] * 50 + ["local"] * 50, ended
+
 print("ok greenlet")

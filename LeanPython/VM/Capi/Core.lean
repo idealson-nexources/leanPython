@@ -291,6 +291,12 @@ def blockOwn (size : USize) : BaseIO USize := return (← calloc ((if size < 16 
 @[noinline] def heldFreed (more : UInt8 := 0) : BaseIO USize := heldFreedPrim more
 /-- In the block of a mirror that a list was seen to hold: the cell of the last such list. The word serves another purpose in objects that are not mirrors. -/
 def heldAt (p : USize) : USize := p - 48
+/-- `dropWord` for the reference that may be the last one: what the value holds ends in the order of CPython. Not while the collector works: it has emptied
+cells, which `letEnd` would read. -/
+@[noinline] def endWord (w : USize) : BaseIO Unit := do
+  if w == 0 then return
+  if ← orderly then if !(← collecting.get) then return ← letEnd (← takeV w)
+  dropWord w
 /-- Free a block, with the Lean word and the attributes that it has. What is freed is in no table: C code ends blocks by itself (`PyObject_Free` in the
 `tp_dealloc` of a type of C), and one of them may stand for a value of Lean, as those of the capsules that Lean made do. -/
 def blockFree (p : USize) : BaseIO Unit := do
@@ -303,8 +309,9 @@ def blockFree (p : USize) : BaseIO Unit := do
     -- its type, as `_PyObject_IsFreed` expects it of the debug allocator
     poke (p + 8) 0xDDDDDDDDDDDDDDDD
     cfree (p - prefixSize)
-    dropWord w
+    -- the attributes are in the value too, which must be alone to end in the order of CPython (`Release.lean`)
     dropWord x
+    endWord w
 
 def immortal : USize := 0xFFFFFFFF
 def sleepBit : USize := (1 : USize) <<< 61
@@ -383,12 +390,12 @@ def decRef (p : USize) : BaseIO Unit := do
     poke p (n - 1)
     if n == 1 then dealloc p
 def decRef? (p : USize) : BaseIO Unit := do if p != 0 then decRef p
-/-- `decRef?` for `n` references that stand one after the other. -/
+/-- `decRef?` for `n` references that stand one after the other, from the last to the first, as `tupledealloc` and `list_dealloc` do. -/
 @[noinline] def dropItems (at_ : USize) : Nat → BaseIO Unit
   | 0 => pure ()
   | n + 1 => do
-    decRef? (← peek at_)
-    dropItems (at_ + 8) n
+    decRef? (← peek (at_ + 8 * n.toUSize))
+    dropItems at_ n
 
 /-- Address of an exported symbol, which must exist. -/
 def symAddr (n : String) : BaseIO USize := return (← sym? n).getD 0
@@ -2653,7 +2660,7 @@ reference that the block had, and Lean ends it. This comes before the items: tho
   -- its node leaves the cell, which is still there; what C wrote last is for nobody
   if ty == listTyP () then dropNode p
   poke (wordAt p) 0
-  dropWord w
+  endWord w
   if ty == listTyP () then
     let its ← peek (p + Off.list.ob_item)
     dropItems its (← peek (p + Off.var.ob_size)).toNat
