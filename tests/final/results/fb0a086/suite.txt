@@ -5,3 +5,6 @@ Ubuntu 24.04.5 LTS, 6.18.44-fc-v5796, 4 processors, 15Gi, Intel(R) Xeon(R) Proce
 
 Compared with measure-5bba825 (tests/final/two.py):
 669 parts in both, 669 the same; seconds: 1961 and 1684
+
+Besides, on the same build: conformance 288 of 288 and tests/capi 62 of 62, each also with LEANPYTHON_GCCHECK=1.
+Not run on it: the steps again, tests, memory, port, alone, speed; lake test; macOS.
