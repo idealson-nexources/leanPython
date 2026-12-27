@@ -77,6 +77,7 @@ They write numbers, which refer to nothing:
 - `setPosPrim` (`Obj.lean`): the content of a cell that holds a number (`curPos`, `depth`).
 
 They write a mark into a header, which only their own readers look at:
+- `unwatchPrim` (`Value.lean`): takes the mark 128 (C watches it) from the dict of an object that ends.
 - `markPrim` of `Capi/Core.lean` (1, 2, 4: the copies of C) and of `Lib/Tracemalloc.lean` (32: known), `wr` of `Lib/Tracemalloc.lean` (its own table).
 
 The other pieces of C that write do so into the object that they have just made.

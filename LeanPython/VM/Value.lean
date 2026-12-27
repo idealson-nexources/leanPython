@@ -78,6 +78,8 @@ private opaque cellSet {α : Type} (c : @& U) (a : α) : BaseIO Unit
   if (m_->m_other & 1) lp_lent_in((size_t)m_); if (m_->m_other & 128) lp_watch_take((size_t)m_); } lean_object* o_ = ((lean_ref_object*)#3)->m_value; ((lean_ref_object*)#3)->m_value = lean_box(0); o_; })"]
 private opaque cellTake {α : Type} [Nonempty α] (c : @& U) : BaseIO α
 
+@[extern c inline "({ ((lean_object*)#1)->m_other &= 127; lean_box(0); })"] private opaque unwatchPrim (c : @& U) : BaseIO Unit
+
 /-- A mutable reference for single-threaded use. -/
 structure Cell (α : Type) where
   ref : U
@@ -111,6 +113,11 @@ instance [Nonempty α] : Nonempty (Cell α) := ⟨⟨Classical.ofNonempty, infer
 @[inline] def set (c : Cell α) (a : α) : BaseIO Unit := setImpl c.ref a
 /-- The value, out of the cell: another must be put back. -/
 @[inline] def take (c : Cell α) : BaseIO α := have := c.h; takeImpl c.ref
+/-- The content of the dict of a cell that ends with this. C code that watches the dict (mark 128) is not told: it would keep the content until the write that
+follows a `take`, and none does. It hears of the end by the guard. -/
+@[inline] def last (c : Cell α) : BaseIO α := do
+  unwatchPrim c.ref
+  c.take
 @[inline] def modify (c : Cell α) (f : α → α) : BaseIO Unit := do
   have := c.h
   set c (f (← takeImpl c.ref))
@@ -251,10 +258,22 @@ an object that is gone. -/
 initialize intact : Cell (Std.HashSet USize) ← mkCell {}
 -- The place 6 of the pool, beside what the ends of frames read: does the order in which things end show?
 @[extern c inline "({ extern void* lp_pool_[8]; (uint8_t)(lp_pool_[6] != 0); })"] private opaque orderlyPrim (u : Unit) : BaseIO Bool
-@[extern c inline "({ extern void* lp_pool_[8]; lp_pool_[6] = (void*)1; lean_box(0); })"] private opaque beOrderlyPrim (u : Unit) : BaseIO Unit
-/-- Has there been an instance with `__del__`, or a weak reference with a callback? -/
+@[extern c inline "({ extern void* lp_pool_[8]; lp_pool_[6] = (void*)(((size_t)lp_pool_[6] & ~(size_t)#1) | #2); lean_box(0); })"] private opaque setOrderlyPrim (clear bits : USize) : BaseIO Unit
+/-- Is there an object that a weak reference with a callback looks at, or has there been an instance with `__del__`? -/
 @[noinline] def orderly : BaseIO Bool := orderlyPrim ()
-@[noinline] def beOrderly : BaseIO Unit := beOrderlyPrim ()
+/-- There is an instance with `__del__`: from now on. -/
+@[noinline] def beOrderly : BaseIO Unit := setOrderlyPrim 0 2
+/-- The keys of the objects that a weak reference with a callback looked at, until they end. An import looks so at the lock of the module, which goes at once
+(`_get_module_lock`): nothing would be asked for the rest of the program. A reference may go before its object, whose key stays. -/
+initialize watched : Cell (Std.HashSet USize) ← mkCell {}
+@[noinline] def watch (k : USize) : BaseIO Unit := do
+  watched.modify (·.insert k)
+  setOrderlyPrim 0 1
+/-- The callbacks for the object with this key are taken, to be called. -/
+@[noinline] def unwatch (k : USize) : BaseIO Unit := do
+  if (← watched.get).contains k then
+    watched.modify (·.erase k)
+    if (← watched.get).isEmpty then setOrderlyPrim 1 0
 /-- The object with this key has ended. -/
 @[export lp_guard_dead] def guardDead (k : USize) : BaseIO Unit := do
   if !(← intact.get).isEmpty then intact.modify (·.erase k)

@@ -111,7 +111,7 @@ private partial def within (v : Value) : BaseIO Unit := do
   match v with
   | .tuple a => lastFirst a
   | .list r => if ← cellAlonePrim r then lastFirst (← (r.ref (Array Value)).take)
-  | .dict r => if ← cellAlonePrim r then dict (← (r.ref Dict).take)
+  | .dict r => if ← cellAlonePrim r then dict (← (r.ref Dict).last)
   | .cell r => if ← cellAlonePrim r then apart (← (r.ref Value).take)
   | .meth self f guard => do
     drop guard
@@ -133,7 +133,7 @@ private partial def within (v : Value) : BaseIO Unit := do
       if ← ended p then heldRefs.modify (·.push (.obj c d (.weak p)))
   | .obj _ d p =>
     if ← cellAlonePrim d then
-      let x ← (d.ref Dict).take
+      let x ← (d.ref Dict).last
       -- weak references hold what an instance of a subclass of `list`, `dict`… is made of
       if let some g := x.guard then
         for w in (← weakTab.get)[g.key]?.getD #[] do (w.ref WeakData).modify ({ · with prim := .unbound })
@@ -170,6 +170,11 @@ private partial def hidesInDict (r : @& U) (n : USize) : BaseIO Bool := do
   if ← hidesAny d.vals n then return true
   if d.slots.size > 0 then if ← hidesAny d.slots n then return true
   hidesAny d.ks n
+/-- The attributes of an instance: a weak reference with a callback may look at it. The guard is also there for other references, and for C code that watches the dict. -/
+private partial def hidesInObj (d : @& U) (n : USize) : BaseIO Bool := do
+  if !(← cellAlonePrim d) then return false
+  if let some g := (← (d.ref Dict).get).guard then if (← watched.get).contains g.key then return true
+  hidesInDict d n
 private partial def hidesInFrames (tb : @& Value) (n : USize) : BaseIO Bool := do
   let .obj _ _ (.opq u) := tb | return false
   let d ← (u.ref TbData).get
@@ -192,7 +197,7 @@ private partial def hides (v : @& Value) (n : USize) : BaseIO Bool := do
     hidesAny (← s.frame.locals.get) n
   | .obj _ d p =>
     match p with
-    | .unbound => hidesInDict d n
+    | .unbound => hidesInObj d n
     | .owned .. => return true
     | .weak _ => if ← cellAlonePrim d then return (← (d.ref Dict).get).slots.size > 0 else return false
     | .exc e =>
@@ -202,11 +207,11 @@ private partial def hides (v : @& Value) (n : USize) : BaseIO Bool := do
         if ← hidesAny x.args n then return true
         if ← hidesAny x.fields.vals n then return true
         if ← hidesInFrames x.tb n then return true
-      hidesInDict d n
+      hidesInObj d n
     -- weak references hold it too
-    | .list r | .dict r => if ← cellAlonePrim r then if ← hidesInDict d n then return true else hides p n else return true
-    | .tuple a => if ← hidesInDict d n then return true else hidesIn a n
-    | _ => hidesInDict d n
+    | .list r | .dict r => if ← cellAlonePrim r then if ← hidesInObj d n then return true else hides p n else return true
+    | .tuple a => if ← hidesInObj d n then return true else hidesIn a n
+    | _ => hidesInObj d n
   | _ => return false
 end
 
