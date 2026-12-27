@@ -125,4 +125,67 @@ theorem spell_inj (a b : List Nat) (ha : ∀ n ∈ a, IsPoint n) (hb : ∀ n ∈
   rw [points_spell a ha, points_spell b hb] at this
   simpa using this
 
+-- Of a text where nothing is written as two characters, for what looks for the mark first (`Fast.lean`).
+theorem any_list (s : String) (p : Char → Bool) : s.any p = s.toList.any p := by
+  simp [String.any]
+/-- Reading a text without `escC`: one code point for each character. -/
+theorem foldl_points (l : List Char) (h : l.any (· == escC) = false) (a : Array Nat) : l.foldl pointStep (a, false) = (a ++ (l.map ordC).toArray, false) := by
+  induction l generalizing a with
+  | nil => simp
+  | cons c l ih =>
+    simp only [List.any_cons, Bool.or_eq_false_iff, beq_eq_false_iff_ne] at h
+    have ne : ¬ c.toNat = escN := by
+      intro e; apply h.1; apply Char.toNat_inj.mp; rw [e]; exact (ofNat_toNat (n := 0x10F800) (by simp only [Nat.isValidChar]; omega)).symm
+    simp only [List.foldl_cons, pointStep, Bool.false_eq_true, ite_false, beq_iff_eq, ne]
+    rw [ih h.2]; simp
+theorem points_plain (s : String) (h : s.any (· == escC) = false) : points s = (s.toList.map ordC).toArray := by
+  rw [any_list] at h
+  simp [points, String.foldl_eq_foldl_toList, foldl_points _ h]
+/-- A text without a reserved character is its own spelling. -/
+theorem spellRaw_plain (s : String) (h : s.any isReserved = false) : spellRaw s = s := by
+  rw [any_list] at h
+  apply String.toList_inj.mp
+  rw [spellRaw, String.foldl_eq_foldl_toList]
+  have : ∀ (l : List Char) (o : String), l.any isReserved = false → (l.foldl (fun o c => pushN o c.toNat) o).toList = o.toList ++ l := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons c l ih =>
+      intro o h
+      simp only [List.any_cons, Bool.or_eq_false_iff] at h
+      have r : reserved c.toNat = false := h.1
+      have v := c.valid
+      have k : chrN c.toNat = c := by
+        have : ¬ (0xD800 ≤ c.toNat ∧ c.toNat < 0xE000) := by
+          have : c.toNat = c.val.toNat := rfl
+          simp only [UInt32.isValidChar, Nat.isValidChar] at v; omega
+        simp only [chrN, Bool.and_eq_true, decide_eq_true_eq, this, ite_false, Char.ofNat_toNat]
+      rw [List.foldl_cons, ih _ h.2, pushN, r]; simp [k]
+  simpa using this s.toList "" h
+
+/-- Without a reserved character, the code points are the characters. -/
+theorem points_raw (s : String) (h : s.any isReserved = false) : (points s).toList = s.toList.map Char.toNat := by
+  rw [any_list] at h
+  have n : ∀ c ∈ s.toList, ¬ (surrBase ≤ c.toNat ∧ c.toNat ≤ escN) := fun c m k =>
+    List.any_eq_false.mp h c m (by simpa [isReserved] using k)
+  have e : s.any (· == escC) = false := by
+    rw [any_list, List.any_eq_false]
+    intro c m k; rw [beq_iff_eq] at k; subst k; exact n _ m (by decide)
+  rw [points_plain s e]
+  apply List.map_congr_left
+  intro c m
+  have := n c m
+  have : ¬ (surrBase ≤ c.toNat ∧ c.toNat < escN) := by omega
+  simp [ordC, this]
+/-- Texts as lists of characters are in the order of the lists of their numbers. -/
+theorem lt_map (a b : List Char) : a < b ↔ a.map Char.toNat < b.map Char.toNat := by
+  induction a generalizing b with
+  | nil => cases b <;> simp
+  | cons x a ih =>
+    cases b with
+    | nil => simp
+    | cons y b =>
+      simp only [List.map_cons, List.cons_lt_cons_iff, ih b, Char.toNat_inj]
+      exact Iff.rfl
+
 end LeanPython.VM

@@ -10,6 +10,8 @@ A text of Python is a list of code points, U+0000 to U+10FFFF, of which some may
 
 **Proved** there, of the functions that run: reading what was spelled gives it back (`points_spell`); two texts spelled alike are the same (`spell_inj`); the spelling of `a + b` is that of `a`, then that of `b` (`spell_append`). So equality, hashing, keys of dicts, names of attributes, joining, and searches of a text without marks know nothing of all this.
 
+Also proved, in `VM/Fast.lean`, of what asks C for a byte before it looks further (`mayHaveSurr`, the byte F4): `hasSurr` and `hasEsc` answer what the whole search would, `lenP` is the number of code points, `ofRaw` spells the text, `ltP` is the order of the lists of code points. Believed for this: `hasBytePrim`, that C says whether a byte is in the UTF-8 of a text (`Ref.hasByte`); `hasChar` stands on it too.
+
 What *counts* characters does: a character with a mark takes two places in the `String`. Such a text is a value of its own.
 
 - `Value.str s`: no mark in `s`. One character of the `String` is one code point; everything that was written and proved for texts holds.
@@ -30,11 +32,10 @@ U+10F000 to U+10F800 is the end but one of the last private plane. Until 27 Dece
 
 ## Checks
 
-`tests/random_texts/compare.py CPYTHON LEANPYTHON 1 20`: 4,000 calls for each seed, of about 250 operations (methods of `str`, codecs, `format`, `re`, `json`, `pickle`, `marshal`, `io`, `csv`, `sqlite3`, `xml`, `tokenize`, `ctypes`, names of classes and attributes…), on texts with surrogates, with the characters of the block and with its neighbours. `tests/capi/points.c`: the same for C. `tests/conformance/private_plane.py` and `private_names.py`. `LeanPythonTest/Texts.lean`: the searches done in C for the mark.
+`tests/random_texts/compare.py CPYTHON LEANPYTHON 1 20`: 4,000 calls for each seed, of about 250 operations (methods of `str`, codecs, `format`, `re`, `json`, `pickle`, `marshal`, `io`, `csv`, `sqlite3`, `xml`, `tokenize`, `ctypes`, names of classes and attributes…), on texts with surrogates, with the characters of the block and with its neighbours. `tests/capi/points.c`: the same for C. `tests/conformance/private_plane.py` and `private_names.py`. `LeanPythonTest/Texts.lean`: the search done in C for a byte, each of the 256.
 
 ## What remains
 
-- `mayHaveSurr` asks C whether the byte F4 is in the text; that it does is tested, not proved, as for the other searches (`Fast.lean`).
 - `__slots__` takes any name of characters above U+007F, where CPython asks for an identifier (older than this).
 - `hashlib.new("\0")` raises `ValueError` where CPython raises `TypeError` (found by the random calls; nothing to do with surrogates).
 

@@ -40,6 +40,14 @@ example (s : String) (lo hi n : USize) (i j : Nat) (a : Ref.IsOffset s i lo) (b 
 -- `s.startswith(p, lo, hi)`, and the last place of `p`.
 example {s : String} {lo hi : Nat} (p : String) (a : From s lo hi) (b : To s lo hi) (f : Ref.Fits s) (l : hi ≤ s.length) :
     textBegins s p a.1 b.1 = Ref.begins s p lo hi := begins_span p a b f l
+-- What asks C for a byte first says what it would say without: the places of the marks, and so the length and the order of texts, are those of `Points.lean`.
+example (s : String) : hasEsc s = s.any (· == escC) ∧ hasSurr s = s.any isReserved ∧ lenP s = (points s).size := ⟨hasEsc_eq s, hasSurr_eq s, lenP_eq s⟩
+/-- info: 'LeanPython.VM.hasSurr_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms hasSurr_eq
+/-- info: 'LeanPython.VM.lenP_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms lenP_eq
+/-- info: 'LeanPython.VM.ltP_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ltP_eq
 /-- info: 'LeanPython.VM.begins_span' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms begins_span
 /-- info: 'LeanPython.VM.ends_span' depends on axioms: [propext, Classical.choice, Quot.sound] -/

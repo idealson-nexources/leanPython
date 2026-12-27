@@ -226,4 +226,45 @@ theorem findAt_ok {s p : String} (f : Fits s) {i j : Nat} {a b : USize} (h : IsO
 def rfindAt (s p : String) (lo hi : USize) : USize := offer s (rfind s p (index s.toList lo.toNat) (index s.toList hi.toNat))
 theorem rfindAt_ok {s p : String} (f : Fits s) {i j : Nat} {a b : USize} (h : IsOffset s i a) (g : IsOffset s j b) : Found s (rfind s p i j) (rfindAt s p a b) := by
   rw [rfindAt, h.idx, g.idx]; exact offer_ok f _ fun k e => Nat.le_trans (rfind_le e).2 g.1
+-- A byte of the UTF-8 of a text
+/-- Is the byte `b` in the UTF-8 of the text? -/
+def hasByte (s : String) (b : UInt8) : Bool := s.toList.any fun c => (String.utf8EncodeChar c).contains b
+
+/-- The byte F4 is in the characters from U+100000 on. -/
+theorem hasByte_f4 {c : Char} (h : 0x100000 ≤ c.toNat) : (String.utf8EncodeChar c).contains 0xF4 = true := by
+  have v : c.val.toNat < 0x110000 := by
+    have := c.valid; simp only [UInt32.isValidChar, Nat.isValidChar] at this; omega
+  have h' : 0x100000 ≤ c.val.toNat := h
+  unfold String.utf8EncodeChar
+  simp only []
+  generalize c.val.toNat = n at *
+  have e : n / 262144 % 8 = 4 := by omega
+  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), e]
+  rfl
+
+theorem ofNat_beq {n : Nat} (h : 128 ≤ n) (g : n < 256) (b : UInt8) (l : b.toNat < 128) : (b == UInt8.ofNat n) = false := by
+  rw [beq_eq_false_iff_ne]; intro e; subst e
+  simp only [UInt8.toNat_ofNat'] at l; omega
+
+/-- A byte under 128 is that character, and in no other. -/
+theorem hasByte_ascii (c : Char) (b : UInt8) (l : b.toNat < 128) : (String.utf8EncodeChar c).contains b = (c.val.toNat == b.toNat) := by
+  unfold String.utf8EncodeChar
+  simp only []
+  generalize c.val.toNat = n
+  have N := fun n h g => ofNat_beq (n := n) h g b l
+  by_cases h : n ≤ 127
+  · rw [ite_eq_left h]
+    simp only [List.contains_cons, List.contains_nil, Bool.or_false]
+    rw [Bool.eq_iff_iff]; simp only [beq_iff_eq]
+    constructor
+    · intro e; rw [e, UInt8.toNat_ofNat']; omega
+    · intro e; rw [e, UInt8.ofNat_toNat]
+  · have t : (n == b.toNat) = false := by rw [beq_eq_false_iff_ne]; omega
+    rw [ite_eq_right h, t]
+    split
+    · simp only [List.contains_cons, List.contains_nil, Bool.or_false, N (n / 64 % 32 + 192) (by omega) (by omega), N (n % 64 + 128) (by omega) (by omega)]
+    · split
+      · simp only [List.contains_cons, List.contains_nil, Bool.or_false, N (n / 4096 % 16 + 224) (by omega) (by omega), N (n / 64 % 64 + 128) (by omega) (by omega), N (n % 64 + 128) (by omega) (by omega)]
+      · simp only [List.contains_cons, List.contains_nil, Bool.or_false, N (n / 262144 % 8 + 240) (by omega) (by omega), N (n / 4096 % 64 + 128) (by omega) (by omega), N (n / 64 % 64 + 128) (by omega) (by omega), N (n % 64 + 128) (by omega) (by omega)]
+
 end LeanPython.VM.Ref

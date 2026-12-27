@@ -78,6 +78,9 @@ def oddLists : List (List Nat) := [[]] ++ odd.map (fun a => [a]) ++ odd.flatMap 
     && (mkText s matches .wide _) == l.any reserved && (mkText s).text? == some s && (units s).toList == l.map strN
 #guard oddLists.all fun l => l.any isSurrN || (let s := spell l; let raw := String.ofList (l.map Char.ofNat); rawOf s == raw && ofRaw raw == s)
 #guard oddLists.all fun a => oddLists.all fun b => ltP (spell a) (spell b) == decide (a < b)
+-- the byte asked for, each of the 256, in texts with characters of each length, and at each place of a long one
+#guard (texts ++ odd.map strN).all fun s => (List.range 256).all fun b => hasByteS s b.toUInt8 == Ref.hasByte s b.toUInt8
+#guard (List.range 40).all fun i => (List.range (40 - i)).all fun j => let s := "".pushn 'a' i ++ strN 0xD800 ++ "".pushn 'b' j; hasByteS s 0xF4 && hasSurr s && !hasByteS s 0 && !hasByteS s 0xF5
 -- the reserved characters give their place to a block that is free, and come back
 #guard oddLists.all fun l => let s := spell l
   match freeBlock #[s] with | none => false | some b => let t := swapOut b s; !hasEsc t && t.length == l.length && swapIn b t == s
