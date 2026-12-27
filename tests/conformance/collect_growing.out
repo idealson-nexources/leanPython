@@ -1,0 +1,21 @@
+cut 270020 20 270008
+cut 20
+cut 0
+replace 270040 20 270028
+replace 20
+replace 0
+swap 270040 40 270014
+swap 40
+swap 0
+nested 270040 40 270007
+nested 40
+nested 0
+sort 270040 40 270014
+sort 14
+sort 0
+dict 270040 40 270014
+dict 40
+dict 0
+two 270040 40 270006
+two 40
+two 0
