@@ -347,7 +347,7 @@ def initItertools : BaseIO Unit := do
     let s ← (← itState v).get
     let n ← shortName v
     let x ← reprV s[0]!
-    if s[1]! matches .int 1 then return .str s!"{n}({x})" else return .str s!"{n}({x}, {← reprV s[1]!})"
+    if s[1]! matches .int 1 then return mkText s!"{n}({x})" else return mkText s!"{n}({x}, {← reprV s[1]!})"
   reduce "count" fun v s => return .tuple #[typeOf v, .tuple (if s[1]! matches .int 1 then #[s[0]!] else s)]
 
   -- iterator (`None` once exhausted), saved items, position in them, saved items cover the iterator's
@@ -541,7 +541,7 @@ def initItertools : BaseIO Unit := do
     let s ← (← itState v).get
     let n ← shortName v
     let x ← reprV s[0]!
-    if s[1]! matches .none then return .str s!"{n}({x})" else return .str s!"{n}({x}, {← reprV s[1]!})"
+    if s[1]! matches .none then return mkText s!"{n}({x})" else return mkText s!"{n}({x}, {← reprV s[1]!})"
   regS (iterT "repeat") "__length_hint__" "" fun v _ => do
     let s ← (← itState v).get
     if s[1]! matches .none then typeError "len() of unsized object" else return s[1]!

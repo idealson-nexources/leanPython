@@ -81,7 +81,7 @@ initialize spamdictT : Value ← mkSpam "spamdict" dictT
 
 initialize defMod "xxsubtype" do return [("spamlist", spamlistT), ("spamdict", spamdictT),
   ← fnS "xxsubtype" "bench" "obj, name, n=1000, /" fun a => do
-    let .str name := a[1]!.prim | typeError s!"bench() argument 2 must be str, not {← typeName a[1]!}"
+    let some name := a[1]!.prim.text? | typeError s!"bench() argument 2 must be str, not {← typeName a[1]!}"
     let clock : M Int := c "clock"
     let t0 ← clock
     let n ← if a[2]! matches .unbound then pure 1000 else cInt a[2]!
@@ -109,7 +109,7 @@ initialize ossMixerT : Value ← do
   if let .cls r := t then modCls r ({ · with hasDel := true })
   return t
 
-def ossErr {α : Type} (msg : String) : M α := do throw (← call ossError #[.str msg])
+def ossErr {α : Type} (msg : String) : M α := do throw (← call ossError #[mkText msg])
 /-- Descriptor of a device that is open. -/
 def ossFd (v : Value) : M Int := do
   let d ← (← payload Oss v).get
@@ -153,9 +153,9 @@ initialize do
     regS t "__enter__" "" fun s _ => return s
     reg t "__exit__" fun a _ => do discard <| callMeth a[0]! "close" #[]; return .none
   let t := ossT
-  regGet t "name" (member := true) fun v => return .str (← (← payload Oss v).get).name
+  regGet t "name" (member := true) fun v => return mkText (← (← payload Oss v).get).name
   regGet t "closed" fun v => return .bool ((← (← payload Oss v).get).fd < 0)
-  regGet t "mode" fun v => return .str (["r", "w", "rw"][(← (← payload Oss v).get).mode]!)
+  regGet t "mode" fun v => return mkText (["r", "w", "rw"][(← (← payload Oss v).get).mode]!)
   regS t "read" "size, /" fun s a => do
     let fd ← ossFd s
     let n ← ssize a[0]!
@@ -216,7 +216,7 @@ initialize do
     return pair (← ctlInt fd (0xc0044d00 + ch) (r * 256 + l))
 
 def ossStr (v : Value) (i : Nat) : M String := do
-  let .str s := v.prim | typeError s!"open() argument {i} must be str, not {← typeName v}"
+  let some s := v.prim.text? | typeError s!"open() argument {i} must be str, not {← typeName v}"
   return s
 def ossEnv (var dflt : String) : M String := return ((← IO.getEnv var).getD dflt)
 
@@ -225,15 +225,15 @@ initialize if !isMac then defMod "ossaudiodev" do
   let ints (l : List (String × Nat)) : List (String × Value) := l.map fun (n, x) => (n, .int x)
   return [("error", ossError), ("OSSAudioError", ossError),
     ("control_labels", ← mkList (#["Vol  ", "Bass ", "Trebl", "Synth", "Pcm  ", "Spkr ", "Line ", "Mic  ", "CD   ", "Mix  ", "Pcm2 ", "Rec  ", "IGain", "OGain", "Line1", "Line2", "Line3", "Digital1",
-      "Digital2", "Digital3", "PhoneIn", "PhoneOut", "Video", "Radio", "Monitor"].map .str)),
+      "Digital2", "Digital3", "PhoneIn", "PhoneOut", "Video", "Radio", "Monitor"].map mkText)),
     ("control_names", ← mkList (#["vol", "bass", "treble", "synth", "pcm", "speaker", "line", "mic", "cd", "mix", "pcm2", "rec", "igain", "ogain", "line1", "line2", "line3", "dig1", "dig2", "dig3",
-      "phin", "phout", "video", "radio", "monitor"].map .str)),
+      "phin", "phout", "video", "radio", "monitor"].map mkText)),
     ← fnS "ossaudiodev" "open" "device, mode=, /" fun a => do
       let x ← ossStr a[0]! 1
       let (dev, mode) ← if a[1]! matches .unbound then pure (none, x) else pure (some x, ← ossStr a[1]! 2)
       let some m := ["r", "w", "rw"].idxOf? mode | ossErr "mode must be 'r', 'w', or 'rw'"
       let name ← match dev with | some d => pure d | none => ossEnv "AUDIODEV" "/dev/dsp"
-      let file := Value.str name
+      let file := mkText name
       -- not blocking when the device is busy (O_NONBLOCK, O_CLOEXEC), but blocking afterwards
       let fd ← sys "open" #[z name.toUTF8, .i ((m : Int) + 0x80800)] file
       try
@@ -245,7 +245,7 @@ initialize if !isMac then defMod "ossaudiodev" do
       mkInst ossT ({ name, fd, mode := m } : Oss),
     ← fnS "ossaudiodev" "openmixer" "device=, /" fun a => do
       let name ← if a[0]! matches .unbound then ossEnv "MIXERDEV" "/dev/mixer" else ossStr a[0]! 1
-      let fd ← sys "open" #[z name.toUTF8, .i 0x80002] (.str name)
+      let fd ← sys "open" #[z name.toUTF8, .i 0x80002] (mkText name)
       mkInst ossMixerT ({ name, fd } : Oss)] ++ ints [
     ("AFMT_QUERY", 0), ("AFMT_MU_LAW", 1), ("AFMT_A_LAW", 2), ("AFMT_IMA_ADPCM", 4), ("AFMT_U8", 8), ("AFMT_S16_LE", 16), ("AFMT_S16_BE", 32), ("AFMT_S8", 64),
     ("AFMT_U16_LE", 128), ("AFMT_U16_BE", 256), ("AFMT_MPEG", 512), ("AFMT_AC3", 1024), ("AFMT_S16_NE", 16), ("SOUND_MIXER_NRDEVICES", 25), ("SOUND_MIXER_VOLUME", 0),

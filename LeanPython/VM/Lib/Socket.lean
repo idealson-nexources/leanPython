@@ -47,10 +47,10 @@ def cInt? (v : Value) (d : Int) : M Int := if v matches .unbound then return d e
 def gaiErr {α : Type} (e : Int) : M α := do
   if e == plat (-11) 11 then osErr
   let p ← c "gai_strerror" #[.i e]
-  throw (← call gaiT #[.int e, .str (fsDecode (← cstrAt (usz p)))])
+  throw (← call gaiT #[.int e, mkText (fsDecode (← cstrAt (usz p)))])
 def hErr {α : Type} (e : Int) : M α := do
   let p ← c "hstrerror" #[.i e]
-  throw (← call herrT #[.int e, .str (fsDecode (← cstrAt (usz p)))])
+  throw (← call herrT #[.int e, mkText (fsDecode (← cstrAt (usz p)))])
 
 /-- `h_errno` -/
 def hErrno : M Int := do
@@ -117,7 +117,7 @@ def idna (v : Value) : M ByteArray := do bytesArg (← (← codecHook.get) true 
 /-- A host name argument, encoded with IDNA when it is not ASCII. `codec`: does CPython ask the codec for ASCII text too (the format `et`)? `idna_converter` does it for the instances of subclasses only. -/
 def hostArg (v : Value) (fn : String) (codec := false) : M ByteArray := do
   match v.prim with
-  | .str s =>
+  | .str s | .wide s =>
     let b ← if s.all (fun (c : Char) => c.toNat < 128) && !codec && !(v matches .obj ..) then pure s.toUTF8 else idna v
     if b.data.contains 0 then typeError "host name must not contain null character"
     return b
@@ -137,17 +137,17 @@ def ifName (fd : Int) (n : Nat) : M Value := do
   if n == 0 then return .str ""
   let r ← Ffi.fresh (leBytes 0 16 ++ leBytes n 24)
   if (← ci "ioctl" #[.i fd, .i 0x8910, .b r]) < 0 then return .str ""
-  return .str (fsDecode (upToNul (r.extract 0 16)))
+  return mkText (fsDecode (upToNul (r.extract 0 16)))
 
 /-- Python form of a socket address; the descriptor names the interfaces, and CAN addresses have the form of the protocol. -/
 def fromAddr (b : ByteArray) (len : Nat) (fd : Int := -1) (proto : Int := 0) : M Value := do
   if len == 0 then return .none
   match getN b 0 2 with
-  | 2 => return .tuple #[.str (← ntop 2 (b.extract 4 8)), .int (gb b 2 2)]
-  | 10 => return .tuple #[.str (← ntop 10 (b.extract 8 24)), .int (gb b 2 2), .int (gb b 4 4), .int (u32 b 24)]
+  | 2 => return .tuple #[mkText (← ntop 2 (b.extract 4 8)), .int (gb b 2 2)]
+  | 10 => return .tuple #[mkText (← ntop 10 (b.extract 8 24)), .int (gb b 2 2), .int (gb b 4 4), .int (u32 b 24)]
   | 1 =>
     if !isMac && len > 2 && b[2]! == 0 then return .bytes (b.extract 2 len)
-    return .str (fsDecode (upToNul (b.extract 2 (max len 2))))
+    return mkText (fsDecode (upToNul (b.extract 2 (max len 2))))
   | 16 => return .tuple #[.int (u32 b 4), .int (u32 b 8)]
   | 17 => return .tuple #[← ifName fd (u32 b 4), .int (gb b 2 2), .int (getN b 10 1), .int (getN b 8 2), .bytes (b.extract 12 (12 + getN b 11 1))]
   | 29 =>
@@ -164,7 +164,7 @@ def fromAddr (b : ByteArray) (len : Nat) (fd : Int := -1) (proto : Int := 0) : M
     | 2 => return form (u32 b 4) (u32 b 8) (u32 b 8)
     | 3 => return form (u32 b 8) (u32 b 4) 0
     | _ => valueError "Invalid address type"
-  | 38 => return .tuple #[.str (fsDecode (upToNul (b.extract 2 16))), .str (fsDecode (upToNul (b.extract 24 88))), .int (getN b 16 2), .int (getN b 20 2)]
+  | 38 => return .tuple #[mkText (fsDecode (upToNul (b.extract 2 16))), mkText (fsDecode (upToNul (b.extract 24 88))), .int (getN b 16 2), .int (getN b 20 2)]
   | 40 => return .tuple #[.int (u32 b 8), .int (u32 b 4)]
   | 42 => return .tuple #[.int (u32 b 4), .int (u32 b 8)]
   | f => return .tuple #[.int (if isMac && f ≥ 1000 then f - 1000 else f), .bytes (b.extract 2 (min len 16))]
@@ -186,13 +186,13 @@ def toAddr0 (s : Sock) (v : Value) (caller : String) : M ByteArray := do
     return t
   let given (t : Array Value) (i : Nat) (d : Int) : M Int := match t[i]? with | some x => index x | none => return d
   let text (v : Value) (msg : String) : M ByteArray := do
-    let .str x := v.prim | typeError msg
+    let some x := v.prim.text? | typeError msg
     let b ← fsEncode x
     if b.data.contains 0 then valueError "embedded null character"
     return b
   match famIn s.family with
   | 1 =>
-    let b ← match v.prim with | .str t => fsEncode t | _ => bytesArg v
+    let b ← match v.prim with | .str t | .wide t => fsEncode t | _ => bytesArg v
     if b.isEmpty || b[0]! == 0 then
       if b.size > plat 108 104 then oserr "AF_UNIX path too long"
       return leBytes 1 2 ++ b
@@ -245,7 +245,7 @@ def toAddr0 (s : Sock) (v : Value) (caller : String) : M ByteArray := do
     let t ← items s!"{caller}(): AF_CAN" n n fun k =>
       if n == 1 then "AF_CAN address must be a tuple (interface, )" else s!"function takes exactly {n} arguments ({k} given)"
     let name ← match (← fspathV t[0]!).prim with
-      | .str x => noNul (← fsEncode x) "embedded null byte"
+      | .str x | .wide x => noNul (← fsEncode x) "embedded null byte"
       | x => noNul (← bytesArg x) "embedded null byte"
     let mut rest := #[]
     for h : i in [1:t.size] do
@@ -420,7 +420,7 @@ initialize do
     return .none
   reg sockT "__repr__" fun a _ => do
     let s ← get a[0]!
-    return .str s!"<socket object, fd={s.fd}, family={s.family}, type={s.type}, proto={s.proto}>"
+    return mkText s!"<socket object, fd={s.fd}, family={s.family}, type={s.type}, proto={s.proto}>"
   let close (v : Value) : M Value := do
     let r ← cell v
     let s ← r.get
@@ -674,11 +674,11 @@ initialize do
         q := q + 8
       return out
     let af := i32 h 16
-    let ali ← (← strs (u64 h 8)).mapM fun p => return Value.str (fsDecode (← cstrAt p))
-    let ads ← (← strs (u64 h 24)).mapM fun p => return Value.str (← ntop af (← memAt p (u32 h 20)))
+    let ali ← (← strs (u64 h 8)).mapM fun p => return mkText (fsDecode (← cstrAt p))
+    let ads ← (← strs (u64 h 24)).mapM fun p => return mkText (← ntop af (← memAt p (u32 h 20)))
     return (fsDecode (← cstrAt (u64 h 0).toUSize), ali, ads)
   let str (v : Value) (fn : String) (i : Nat := 1) : M ByteArray := do
-    let .str s := v.prim | typeError s!"{fn}() argument {i} must be str, not {← typeName v}"
+    let some s := v.prim.text? | typeError s!"{fn}() argument {i} must be str, not {← typeName v}"
     noNul (← fsEncode s)
   let h16 (n : String) : BaseIO (String × Value) := fnS "_socket" n "x, /" fun a => do
     if !(a[0]! matches .int _ | .bool _) then
@@ -718,7 +718,7 @@ initialize do
       audit "socket.gethostname" #[]
       let b ← room 1024
       if (← ci "gethostname" #[.b b, .i 1023]) < 0 then osErr
-      return .str (fsDecode (upToNul b)),
+      return mkText (fsDecode (upToNul b)),
     ← fnS "_socket" "sethostname" "name, /" fun a => do
       let b ← match a[0]!.prim with | .bytes b => pure b | _ => str a[0]! "sethostname"
       audit "socket.sethostname" #[a[0]!]
@@ -727,7 +727,7 @@ initialize do
     ← fnS "_socket" "gethostbyname" "host, /" fun a => do
       let h ← hostArg a[0]! "gethostbyname" true
       audit "socket.gethostbyname" #[a[0]!]
-      return .str (← ntop 2 ((← hostAddr h 2).extract 4 8)),
+      return mkText (← ntop 2 ((← hostAddr h 2).extract 4 8)),
     ← fnS "_socket" "gethostbyname_ex" "host, /" fun a => do
       let h ← hostArg a[0]! "gethostbyname_ex" true
       audit "socket.gethostbyname" #[a[0]!]
@@ -735,7 +735,7 @@ initialize do
       let p ← c "gethostbyname" #[z h]
       if p == 0 then hErr (← hErrno)
       let (n, al, ad) ← hostent (usz p)
-      return .tuple #[.str n, ← mkList al, ← mkList ad],
+      return .tuple #[mkText n, ← mkList al, ← mkList ad],
     ← fnS "_socket" "gethostbyaddr" "host, /" fun a => do
       let h ← hostArg a[0]! "gethostbyaddr" true
       audit "socket.gethostbyaddr" #[a[0]!]
@@ -745,7 +745,7 @@ initialize do
       let p ← blocking "gethostbyaddr" #[.b b, .i b.size, .i af]
       if p == 0 then hErr (← hErrno)
       let (n, al, ad) ← hostent (usz p)
-      return .tuple #[.str n, ← mkList al, ← mkList ad],
+      return .tuple #[mkText n, ← mkList al, ← mkList ad],
     ← fnS "_socket" "getservbyname" "servicename, protocolname=None, /" fun a => do
       let n ← str a[0]! "getservbyname"
       let p ← if a[1]! matches .unbound then pure Arg.null else z <$> str a[1]! "getservbyname" 2
@@ -760,7 +760,7 @@ initialize do
       audit "socket.getservbyport" #[a[0]!, if a[1]! matches .unbound then .str "" else a[1]!]
       let r ← c "getservbyport" #[.i (n % 256 * 256 + n / 256), p]
       if r == 0 then oserr "port/proto not found"
-      return .str (fsDecode (← cstrAt (← peek (usz r)))),
+      return mkText (fsDecode (← cstrAt (← peek (usz r)))),
     ← fnS "_socket" "getprotobyname" "name, /" fun a => do
       let r ← c "getprotobyname" #[z (← str a[0]! "getprotobyname")]
       if r == 0 then oserr "protocol not found"
@@ -772,7 +772,7 @@ initialize do
     ← fnS "_socket" "inet_ntoa" "packed_ip, /" fun a => do
       let b ← bytesArg a[0]!
       if b.size != 4 then oserr "packed IP wrong length for inet_ntoa"
-      return .str (← ntop 2 b),
+      return mkText (← ntop 2 b),
     ← fnS "_socket" "inet_pton" "af, ip, /" fun a => do
       let af ← cInt a[0]!
       let s ← str a[1]! "inet_pton" 2
@@ -786,16 +786,16 @@ initialize do
       let b ← bytesArg a[1]!
       if af != 2 && af != afInet6 then valueError s!"unknown address family {af}"
       if b.size != (if af == 2 then 4 else 16) then valueError "invalid length of packed IP address string"
-      return .str (← ntop af b),
+      return mkText (← ntop af b),
     ← fnS "_socket" "getaddrinfo" "host, port, family=0, type=0, proto=0, flags=0" fun a => do
       let h ← match a[0]!.prim with
         | .none => pure none
-        | .str _ => some <$> idna a[0]!
+        | .str _ | .wide _ => some <$> idna a[0]!
         | .bytes b => pure (some b)
         | _ => typeError "getaddrinfo() argument 1 must be string or None"
       let p ← match a[1]!.prim with
         | .int n => pure (some (toString n).toUTF8)
-        | .str s => some <$> encodeS s "utf-8" "strict"
+        | .str s | .wide s => some <$> encodeS s "utf-8" "strict"
         | .bytes b => pure (some b)
         | .none => pure none
         | _ => oserr "Int or String expected"
@@ -804,12 +804,12 @@ initialize do
       let pr ← cInt? a[4]! 0
       audit "socket.getaddrinfo" #[a[0]!, a[1]!, .int f, .int t, .int pr]
       let r ← addrinfo h p f t pr (← cInt? a[5]! 0)
-      mkList (← r.mapM fun x => return .tuple #[.int x.family, .int x.type, .int x.proto, .str x.canon, ← fromAddr x.addr x.addr.size]),
+      mkList (← r.mapM fun x => return .tuple #[.int x.family, .int x.type, .int x.proto, mkText x.canon, ← fromAddr x.addr x.addr.size]),
     ← fnS "_socket" "getnameinfo" "sockaddr, flags, /" fun a => do
       let fl ← cInt a[1]!
       let .tuple t := a[0]!.prim | typeError "getnameinfo() argument 1 must be a tuple"
       if t.size < 2 || t.size > 4 then typeError "getnameinfo(): illegal sockaddr argument"
-      let .str hs := t[0]!.prim | typeError "getnameinfo(): illegal sockaddr argument"
+      let some hs := t[0]!.prim.text? | typeError "getnameinfo(): illegal sockaddr argument"
       let port ← cInt t[1]!
       let flow ← if t.size > 2 then index t[2]! else pure 0
       if flow < 0 || flow > 0xFFFFF then raise "OverflowError" "getnameinfo(): flowinfo must be 0-1048575."
@@ -826,7 +826,7 @@ initialize do
       let ad' := addrOut ad
       let e := int32 (← blocking "getnameinfo" #[.b ad', .i ad'.size, .b hb, .i 1025, .b pb, .i 32, .i fl])
       if e != 0 then gaiErr e
-      return .tuple #[.str (fsDecode (upToNul hb)), .str (fsDecode (upToNul pb))],
+      return .tuple #[mkText (fsDecode (upToNul hb)), mkText (fsDecode (upToNul pb))],
     ← fnS "_socket" "if_nameindex" "" fun _ => do
       let p ← c "if_nameindex"
       if p == 0 then osErr
@@ -835,7 +835,7 @@ initialize do
       repeat do
         let b ← memAt q 16
         if u32 b 0 == 0 then break
-        out := out.push (Value.tuple #[.int (u32 b 0), .str (fsDecode (← cstrAt (u64 b 8).toUSize))])
+        out := out.push (Value.tuple #[.int (u32 b 0), mkText (fsDecode (← cstrAt (u64 b 8).toUSize))])
         q := q + 16
       discard <| c "if_freenameindex" #[.i p]
       mkList out,
@@ -850,7 +850,7 @@ initialize do
       if n ≥ 2 ^ 32 then raise "OverflowError" (if n ≥ 2 ^ 64 then "Python int too large to convert to C unsigned long" else "index is too large")
       let b ← room 16
       if (← c "if_indextoname" #[.i n, .b b]) == 0 then osErr
-      return .str (fsDecode (upToNul b)),
+      return mkText (fsDecode (upToNul b)),
     ← fnS "_socket" "CMSG_LEN" "length, /" fun a => do
       let n ← ssize a[0]!
       if n < 0 || n > 0x7FFFFFFF - cmsgHead then raise "OverflowError" "CMSG_LEN() argument out of range"

@@ -172,11 +172,11 @@ private def trace (from_ : Option Frame) (at_ : Nat) : BaseIO Nat := do
   if let some i := (← numbers.get)[key]? then return i
   let i := (← traces.get).size
   numbers.modify (·.insert key i)
-  traces.modify (·.push (.tuple (fs.map fun (f, l) => .tuple #[.str f, .int l]), key.2))
+  traces.modify (·.push (.tuple (fs.map fun (f, l) => .tuple #[mkText f, .int l]), key.2))
   return i
 
 private def kindOf (v : Value) : Kind × USize := if let some u := cell? v then (.other, u.raw) else match v with
-  | .str _ => (.str, field v) | .bytes _ => (.bytes, field v) | .tuple _ => (.tuple, field v)
+  | .str _ | .wide _ => (.str, field v) | .bytes _ => (.bytes, field v) | .tuple _ => (.tuple, field v)
   | .list r => (.list, r.raw) | .dict r => (.dict, r.raw) | .set r => (.set, r.raw) | .fset r => (.fset, r.raw)
   | .bytearray r => (.barr, r.raw)
   -- memory of C, counted there
@@ -189,7 +189,9 @@ private def kindOf (v : Value) : Kind × USize := if let some u := cell? v then 
 private def textSize (a : USize) : BaseIO USize := do
   let n ← rd (a + 24)
   if (← rd (a + 8)) == n + 1 then return 41 + n
-  let m := (← held String a).foldl (fun m c => max m c.toNat) 0
+  let p := points (← held String a)
+  let n := p.size.toUSize
+  let m := p.foldl max 0
   return if m < 256 then 57 + n else if m < 65536 then 58 + 2 * n else 60 + 4 * n
 /-- Bytes of an object, without calling a `__sizeof__` written in Python, nor its attributes. -/
 private def bytesOf (v : Value) (kind : Kind) (a : USize) : BaseIO USize := do
@@ -331,7 +333,7 @@ partial def seen (v : Value) : BaseIO Unit := do
       let d ← (d.ref Dict).get
       todo.modify fun a => d.foldEntries (fun a e => a.push e.v) (a ++ d.slots)
       match p with
-      | .tuple _ | .str _ | .bytes _ | .list _ | .dict _ | .set _ | .fset _ => todo.modify (·.push p)
+      | .tuple _ | .str _ | .wide _ | .bytes _ | .list _ | .dict _ | .set _ | .fset _ => todo.modify (·.push p)
       | _ => pure ()
     | _ => pure ()
     grown (size + more).toNat

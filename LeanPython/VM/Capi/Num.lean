@@ -49,7 +49,7 @@ def longFromText (s end_ : USize) (base : UInt32) : BaseIO USize := obj do
     let mut k := bytes.size
     while k > 0 && (parseInt? (latin1 (bytes.extract 0 k)) b.toNat).isNone do k := k - 1
     poke end_ (s + k.toUSize)
-  call intT #[.str t, .int b]
+  call intT #[mkText t, .int b]
 /-- `end_` receives where reading stopped, for texts in the memory of C. -/
 @[export PyLong_FromString] def longFromString (s end_ : USize) (base : UInt32) : BaseIO USize := do
   if base == 10 || base == 0 then
@@ -193,7 +193,7 @@ def unsignedConv (o p : USize) (bits : Nat) (ty : String) : BaseIO USize := api 
 @[export PyFloat_FromDouble] def floatFromDouble (f : Float) : BaseIO USize := newFloat f
 @[export PyFloat_FromString] def floatFromString (o : USize) : BaseIO USize := obj do
   let v ← fromC o
-  if !(v.prim matches .str _ | .bytes _ | .bytearray _) then
+  if !(v.prim matches .str _ | .wide _ | .bytes _ | .bytearray _) then
     if (← bytesPlain? v).isNone then typeError s!"float() argument must be a string or a real number, not '{← typeName v}'"
   call floatT #[v]
 /-- Value of a float, or of what can become one; `bad` with an exception. -/

@@ -1,0 +1,7 @@
+uvloop 0.24.0, its own tests: repeat.py, suite-uvloop of repeat-suites.txt, one run at a time, has_IPv6 = False for both (no IPv6 on this machine); aiohttp 3.14.5, psutil 7.2.2, pyOpenSSL 26.5.1. 27 December 2026.
+fb0a086
+suite-uvloop | 3 of 3 | as most | 101 to 103 s | status 1; Ran 532 tests skipped=38; (errors=2, skipped=38); test_create_datagram_endpoint_ipv6_family (tests.test_udp.Test_AIO_UDP.test_create_datagram_endpoint_ipv6_family); test_create_datagram_endpoint_ipv6_family (tests.test_udp.Test_UV_UDP.test_create_datagram_endpoint_ipv6_family)
+fb0a086
+suite-uvloop | 3 of 3 | as most | 101 to 102 s | status 1; Ran 532 tests skipped=38; (errors=2, skipped=38); test_create_datagram_endpoint_ipv6_family (tests.test_udp.Test_AIO_UDP.test_create_datagram_endpoint_ipv6_family); test_create_datagram_endpoint_ipv6_family (tests.test_udp.Test_UV_UDP.test_create_datagram_endpoint_ipv6_family)
+CPython 3.12.13
+suite-uvloop | 3 of 3 | as most | 83 to 86 s | status 1; Ran 532 tests skipped=38; (errors=2, skipped=38); test_create_datagram_endpoint_ipv6_family (tests.test_udp.Test_AIO_UDP.test_create_datagram_endpoint_ipv6_family); test_create_datagram_endpoint_ipv6_family (tests.test_udp.Test_UV_UDP.test_create_datagram_endpoint_ipv6_family)

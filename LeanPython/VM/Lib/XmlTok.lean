@@ -497,7 +497,7 @@ partial def nameEnd (ns : Bool) (b : ByteArray) (p : Nat) : Nat :=
     | _ => if b[p]! == 58 then nameEnd ns b (p + 1) else p
   else p
 
-def str (b : ByteArray) (i j : Nat) : String := (String.fromUTF8? (b.extract i j)).getD ""
+def str (b : ByteArray) (i j : Nat) : String := ofRaw ((String.fromUTF8? (b.extract i j)).getD "")
 def same (b : ByteArray) (i j : Nat) (w : String) : Bool := j - i == w.utf8ByteSize && str b i j == w
 
 -- ============================================================

@@ -27,8 +27,8 @@ structure Env where
   deriving Nonempty
 initialize envC : Cell Env ← mkCell {}
 
-def pErr {α : Type} (m : String) : M α := do throw (← call (← envC.get).pickling #[.str m])
-def uErr {α : Type} (m : String) : M α := do throw (← call (← envC.get).unpickling #[.str m])
+def pErr {α : Type} (m : String) : M α := do throw (← call (← envC.get).pickling #[mkText m])
+def uErr {α : Type} (m : String) : M α := do throw (← call (← envC.get).unpickling #[mkText m])
 
 -- ============================================================
 -- PickleBuffer
@@ -194,8 +194,8 @@ def memoized? (p : Pk) (v : Value) : BaseIO (Option Nat) := return ((← p.memo.
 def dottedPath (obj : Value) (name : String) : M (Array String) := do
   let l := (name.splitOn ".").toArray
   if l.contains "<locals>" then
-    if obj matches .unbound then raise "AttributeError" s!"Can't get local object {← reprV (.str name)}"
-    raise "AttributeError" s!"Can't get local attribute {← reprV (.str name)} on {← reprV obj}"
+    if obj matches .unbound then raise "AttributeError" s!"Can't get local object {← reprV (mkText name)}"
+    raise "AttributeError" s!"Can't get local attribute {← reprV (mkText name)} on {← reprV obj}"
   return l
 /-- Attribute reached by several names, and the object holding it. -/
 def deepAttr (obj : Value) (names : Array String) : M (Option (Value × Value)) := do
@@ -225,20 +225,19 @@ def look (d k : Value) : M (Option Value) := do
   dictGetR r k
 def compat (table : String) (x : Value) : M (Value × Value) := do
   let .tuple #[a, b] := x.prim | raise "RuntimeError" s!"_compat_pickle.{table} values should be 2-tuples, not {← typeName x}"
-  if (a.prim matches .str _) && (b.prim matches .str _) then return (a, b)
+  if (a.prim matches .str _ | .wide _) && (b.prim matches .str _ | .wide _) then return (a, b)
   raise "RuntimeError" s!"_compat_pickle.{table} values should be pairs of str, not ({← typeName a}, {← typeName b})"
 def compatName (table : String) (x : Value) : M Value := do
-  if x.prim matches .str _ then return x
+  if x.prim matches .str _ | .wide _ then return x
   raise "RuntimeError" s!"_compat_pickle.{table} values should be strings, not {← typeName x}"
 
 def import! (name : Value) : M Value := do
-  let .str n := name.prim | typeError "module name must be a string"
+  let some n := name.prim.text? | typeError "module name must be a string"
   importModule n
 
 /-- `raw-unicode-escape`, with what would break a line escaped too. -/
 def rawEscape (s : String) : ByteArray :=
-  s.foldl (fun b c =>
-    let n := ordC c
+  (points s).foldl (fun b n =>
     let hex (n w : Nat) : String := let h := String.ofList (Nat.toDigits 16 n); rep '0' (w - h.length) ++ h
     if n ≥ 0x10000 then b ++ s!"\\U{hex n 8}".toUTF8
     else if n ≥ 256 || n == 92 || n == 0 || n == 10 || n == 13 || n == 26 then b ++ s!"\\u{hex n 4}".toUTF8
@@ -342,7 +341,7 @@ partial def plain (j : Job) (v : Value) (w : Out) : M Out := do
       if n < 65536 then return ((w.push 0x4D).push n.toUInt8).push (n >>> 8).toUInt8
       return (w.push 0x4A).push4 n
   | .float f => return (w.push 0x47).push8 (rawBits f)
-  | .str s =>
+  | .str s | .wide s =>
     let k ← idOf v
     match w.memo[k]? with
     | some (i, _) => old i w
@@ -467,8 +466,8 @@ partial def saveAny (j : Job) (v : Value) (persSave : Bool := false) : M Unit :=
   | .bytes b =>
     if j.proto ≥ 3 then return ← saveBytes j v b (some v)
     let e ← envC.get
-    return ← saveReduce j (.tuple (if b.isEmpty then #[bytesT, .tuple #[]] else #[e.encode, .tuple #[.str (latin1' b), .str "latin1"]])) v
-  | .str s =>
+    return ← saveReduce j (.tuple (if b.isEmpty then #[bytesT, .tuple #[]] else #[e.encode, .tuple #[mkText (latin1' b), .str "latin1"]])) v
+  | .str s | .wide s =>
     if !j.bin then
       emit1 p 0x56
       p.out.modify (· ++ rawEscape s)
@@ -602,7 +601,7 @@ partial def saveObj (j : Job) (v : Value) : M Unit := do
       | none => match ← tryAttr v "__reduce__" with
         | some f => red ← call f #[]
         | none => pErr s!"can't pickle '{← typeName v}' object: {← reprV v}"
-  if red.prim matches .str _ then return ← saveGlobal j v red
+  if red.prim matches .str _ | .wide _ then return ← saveGlobal j v red
   if !(red.prim matches .tuple _) then pErr "__reduce__ must return a string or tuple"
   saveReduce j red.prim v
 
@@ -690,7 +689,7 @@ partial def saveGlobal (j : Job) (v name : Value) : M Unit := do
       | some n => pure n
       | none => getattr v "__name__"
     | n => pure n
-  let .str gs := gname.prim | typeError s!"must be str, not {← typeName gname}"
+  let some gs := gname.prim.text? | typeError s!"must be str, not {← typeName gname}"
   let path ← dottedPath .unbound gs
   let mname ← whichModule v path
   let m ← try import! mname catch _ => pErr s!"Can't pickle {← reprV v}: import of module {← reprV mname} failed"
@@ -707,7 +706,7 @@ partial def saveGlobal (j : Job) (v name : Value) : M Unit := do
   let gs := if flat then path.back! else gs
   if j.proto ≥ 4 then
     save j mname
-    save j (.str gs)
+    save j (mkText gs)
     emit1 p 0x93
   else
     let path := if flat then #[] else path
@@ -716,7 +715,7 @@ partial def saveGlobal (j : Job) (v name : Value) : M Unit := do
       save j e.getattr
       if j.proto < 2 then emit1 p 0x28
     let mut mname := mname
-    let mut gname := Value.str gs
+    let mut gname := mkText gs
     if j.proto < 3 && (← p.fix.get) then
       match ← look e.names32 (.tuple #[mname, gname]) with
       | some x =>
@@ -725,14 +724,14 @@ partial def saveGlobal (j : Job) (v name : Value) : M Unit := do
         gname := b
       | none => if let some x ← look e.imports32 mname then mname ← compatName "REVERSE_IMPORT_MAPPING" x
     let enc (what : String) (x : Value) : M ByteArray := do
-      let .str s := x.prim | typeError s!"must be str, not {← typeName x}"
-      if s.any (fun c => isSurr c || (j.proto < 3 && c.toNat ≥ 128)) then pErr s!"can't pickle {what} identifier '{s}' using pickle protocol {j.proto}"
-      return s.toUTF8
+      let some s := x.prim.text? | typeError s!"must be str, not {← typeName x}"
+      if (points s).any (fun c => isSurrN c || (j.proto < 3 && c ≥ 128)) then pErr s!"can't pickle {what} identifier '{s}' using pickle protocol {j.proto}"
+      return (rawOf s).toUTF8
     let a ← enc "module" mname
     let b ← enc "global" gname
     emit p (((⟨#[0x63]⟩ ++ a).push 10 ++ b).push 10)
     for i in [1:path.size] do
-      save j (.str path[i]!)
+      save j (mkText path[i]!)
       emit1 p (if j.proto < 2 then 0x74 else 0x86)
       emit1 p 0x52
   memoPut j v
@@ -753,7 +752,7 @@ partial def saveReduce (j : Job) (red v : Value) : M Unit := do
   let setter := get 5
   if !(setter matches .none) then if !(← isCallable setter) then pErr s!"sixth element of the tuple returned by __reduce__ must be a function, not {← typeName setter}"
   let name ← if j.proto < 2 then pure "" else match ← tryAttr f "__name__" with
-    | some (.str s) => pure s
+    | some (.str s) | some (.wide s) => pure s
     | _ => pure ""
   if name == "__newobj_ex__" then
     if args.size != 3 then pErr s!"length of the NEWOBJ_EX argument tuple must be exactly 3, not {args.size}"
@@ -768,7 +767,7 @@ partial def saveReduce (j : Job) (red v : Value) : M Unit := do
       emit1 p 0x92
     else
       let mut named : Kw := #[]
-      for (k, x) in (← rdDict kr).items do if let .str k := k.prim then named := named.push (k, x)
+      for (k, x) in (← rdDict kr).items do if let some k := k.prim.text? then named := named.push (k, x)
       save j (← callKw (← envC.get).partial_ (#[← getattr c "__new__", c] ++ xa) named)
       save j (.tuple #[])
       emit1 p 0x52
@@ -1039,7 +1038,7 @@ def natIndex (b : ByteArray) : M Int := do
   let s := latin1' b
   match parseInt? s 10 with
   | some n => return n
-  | none => valueError s!"invalid literal for int() with base 10: {← reprV (.str s)}"
+  | none => valueError s!"invalid literal for int() with base 10: {← reprV (mkText s)}"
 
 /-- `strtol(s, 0)`, which reads a leading zero as octal, then Python's integers. -/
 def loadInt (b : ByteArray) : M Value := do
@@ -1061,7 +1060,7 @@ def getAttribute (obj : Value) (name : String) (dotted : Bool) : M Value := do
   let r ← if dotted then (Option.map (·.1)) <$> (do deepAttr obj (← dottedPath obj name)) else tryAttr obj name
   match r with
   | some x => return x
-  | none => raise "AttributeError" s!"Can't get attribute {← reprV (.str name)} on {← reprV obj}"
+  | none => raise "AttributeError" s!"Can't get attribute {← reprV (mkText name)} on {← reprV obj}"
 def findClass (u : Up) (mname gname : Value) : M Value := do
   audit "pickle.find_class" #[mname, gname]
   let e ← envC.get
@@ -1074,7 +1073,7 @@ def findClass (u : Up) (mname gname : Value) : M Value := do
       m := a
       g := b
     | none => if let some x ← look e.imports23 m then m ← compatName "IMPORT_MAPPING" x
-  let .str gs := g.prim | typeError s!"attribute name must be string, not '{← typeName g}'"
+  let some gs := g.prim.text? | typeError s!"attribute name must be string, not '{← typeName g}'"
   getAttribute (← import! m) gs ((← u.proto.get) ≥ 4)
 
 /-- The `find_class` in use, unless it is the built-in one. -/
@@ -1118,11 +1117,11 @@ def build (u : Up) : M Unit := do
     let .dict r := state.prim | uErr "state is not a dictionary"
     let d ← getattr inst "__dict__"
     -- the names of attributes are interned
-    for (k, v) in (← rdDict r).items do setitem d (match k with | .str n => .str (interned n) | _ => k) v
+    for (k, v) in (← rdDict r).items do setitem d (match k with | .str n | .wide n => mkText (interned n) | _ => k) v
   if !(slots matches .unbound) then
     let .dict r := slots.prim | uErr "slot state is not a dictionary"
     for (k, v) in (← rdDict r).items do
-      let .str n := k.prim | typeError s!"attribute name must be string, not '{← typeName k}'"
+      let some n := k.prim.text? | typeError s!"attribute name must be string, not '{← typeName k}'"
       setattr inst n v
 def newobj (u : Up) (ex : Bool) : M Unit := do
   let kw ← if ex then pop u else pure Value.unbound
@@ -1173,13 +1172,13 @@ partial def usual (deep : @& Cell Nat) (b : @& ByteArray) (pos : Nat) (st : Arra
     let n := at_ 1
     if b.size < pos + 2 + n then return ⟨pos, st, marks, fence, memo⟩
     match asciiPrim b (pos + 2).toUSize n.toUSize with
-    | some s => usual deep b (pos + 2 + n) (st.push (.str s)) marks fence memo
+    | some s => usual deep b (pos + 2 + n) (st.push (mkText s)) marks fence memo
     | none => return ⟨pos, st, marks, fence, memo⟩
   | 0x58 =>
     let n := at_ 1 + 256 * at_ 2 + 65536 * at_ 3 + 16777216 * at_ 4
     if b.size < pos + 5 + n then return ⟨pos, st, marks, fence, memo⟩
     match asciiPrim b (pos + 5).toUSize n.toUSize with
-    | some s => usual deep b (pos + 5 + n) (st.push (.str s)) marks fence memo
+    | some s => usual deep b (pos + 5 + n) (st.push (mkText s)) marks fence memo
     | none => return ⟨pos, st, marks, fence, memo⟩
   | 0x71 =>
     if st.size ≤ fence || at_ 1 != memo.size then return ⟨pos, st, marks, fence, memo⟩
@@ -1263,7 +1262,7 @@ where
   /-- Keys and values from `i` on, into an empty dict; false if a key is neither a text nor an integer. -/
   fill (r : U) (i : Nat) (st : @& Array Value) : M Bool := do
     if (st.size - i) % 2 != 0 || (← rdDict r).live != 0 then return false
-    for k in [0:(st.size - i) / 2] do if !(st[i + 2 * k]! matches .str _ | .int _) then return false
+    for k in [0:(st.size - i) / 2] do if !(st[i + 2 * k]! matches .str _ | .wide _ | .int _) then return false
     dictFill r st i.toUSize
     return true
 
@@ -1295,14 +1294,14 @@ def load (u : Up) (self : Value) : M Value := do
   let cls (m g : Value) : M Value := match find with | some f => call f #[m, g] | none => findClass u m g
   let decode (b : ByteArray) : M Value := do
     let e ← u.encoding.get
-    if e == "bytes" then return .bytes b else return .str (← decodeB b e (← u.errors.get))
+    if e == "bytes" then return .bytes b else return mkText (← decodeB b e (← u.errors.get))
   let binstr (k : Nat) : M Unit := do
     let n ← nat u k
     push u (← decode (← bytes u n))
   let binuni (k : Nat) : M Unit := do
     let n ← nat u k
     if n > 9223372036854775807 then raise "OverflowError" "BINUNICODE exceeds system's maximum size of 9223372036854775807 bytes"
-    push u (.str (← decUtf8 (← bytes u n) "surrogatepass").1)
+    push u (mkText (← decUtf8 (← bytes u n) "surrogatepass").1)
   let binbytes (k : Nat) : M Unit := do
     let n ← nat u k
     tooLong "BINBYTES" n
@@ -1335,7 +1334,7 @@ def load (u : Up) (self : Value) : M Value := do
     let some pr ← look e.invReg (.int c) | valueError s!"unregistered extension code {c}"
     let bad {α : Type} : M α := valueError s!"_inverted_registry[{c}] isn't a 2-tuple of strings"
     let .tuple #[m, g] := pr.prim | bad
-    if !((m.prim matches .str _) && (g.prim matches .str _)) then bad
+    if !((m.prim matches .str _ | .wide _) && (g.prim matches .str _ | .wide _)) then bad
     let x ← cls m g
     if let .dict r := e.extCache then dictSetR r (.int c) x
     push u x
@@ -1358,7 +1357,7 @@ def load (u : Up) (self : Value) : M Value := do
       let s := latin1' l
       match parseInt? s 0 with
       | some n => push u (.int n)
-      | none => valueError s!"invalid literal for int() with base 0: {← reprV (.str s)}"
+      | none => valueError s!"invalid literal for int() with base 0: {← reprV (mkText s)}"
     | 0x8A => long 1
     | 0x8B => long 4
     | 0x46 =>
@@ -1398,7 +1397,7 @@ def load (u : Up) (self : Value) : M Value := do
     | 0x54 => binstr 4
     | 0x56 =>
       let l ← line u 1
-      push u (.str (← decEscape l "strict" true true).1)
+      push u (mkText (← decEscape l "strict" true true).1)
     | 0x8C => binuni 1
     | 0x58 => binuni 4
     | 0x8D => binuni 8
@@ -1439,24 +1438,24 @@ def load (u : Up) (self : Value) : M Value := do
       let i ← marker u
       let m ← ascii (← line u)
       let g ← ascii (← line u)
-      let c ← cls (.str m) (.str g)
+      let c ← cls (mkText m) (mkText g)
       push u (← instantiate c (← popFrom u i))
     | 0x81 => newobj u false
     | 0x92 => newobj u true
     | 0x63 =>
       let m := (← decUtf8 (← line u) "strict").1
       let g := (← decUtf8 (← line u) "strict").1
-      push u (← cls (.str m) (.str g))
+      push u (← cls (mkText m) (mkText g))
     | 0x93 =>
       let g ← pop u
       let m ← pop u
-      if !((m matches .str _) && (g matches .str _)) then uErr "STACK_GLOBAL requires str"
+      if !((m matches .str _ | .wide _) && (g matches .str _ | .wide _)) then uErr "STACK_GLOBAL requires str"
       push u (← cls m g)
     | 0x50 =>
       hasPers u
       let l ← line u 1
       if l.data.any (· ≥ 128) then uErr "persistent IDs in protocol 0 must be ASCII strings"
-      persistent u self (.str (latin1' l))
+      persistent u self (mkText (latin1' l))
     | 0x51 =>
       hasPers u
       persistent u self (← pop u)
@@ -1535,7 +1534,7 @@ def options (u : Up) (a : Array Value) : M Unit := do
     match v with
     | .unbound => return dflt
     | _ =>
-      let .str s := v.prim | typeError s!"argument '{n}' must be str, not {← typeName v}"
+      let some s := v.prim.text? | typeError s!"argument '{n}' must be str, not {← typeName v}"
       return s
   u.encoding.set (← str a[1]! "encoding" "ASCII")
   u.errors.set (← str a[2]! "errors" "strict")
@@ -1711,7 +1710,7 @@ initialize do
     let compatM ← importModule "_compat_pickle"
     let copyreg ← importModule "copyreg"
     if (← envC.get).pickling matches .none then
-      let mk (name : String) (base : Value) : M Value := do call typeT #[.str name, .tuple #[base], .dict (← mkU (Dict.ofStrs [("__module__", Value.str "_pickle")]))]
+      let mk (name : String) (base : Value) : M Value := do call typeT #[mkText name, .tuple #[base], .dict (← mkU (Dict.ofStrs [("__module__", Value.str "_pickle")]))]
       let base ← mk "PickleError" (excT "Exception")
       let pickling ← mk "PicklingError" base
       let unpickling ← mk "UnpicklingError" base

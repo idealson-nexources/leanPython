@@ -8,6 +8,7 @@ namespace LeanPython.VM
 /-- Register a method taking between `lo` and `hi` arguments besides `self`; keywords in
 `names` are moved to their position. `self` is passed as its builtin value. -/
 def regN (c : Value) (name : String) (lo hi : Nat) (f : Array Value → M Value) (names : List String := []) : BaseIO Unit :=
+  let f := if isCls c strT && !pointwise.contains name then fun a => if anyWide a then swapped a f else f a else f
   regRaw c name fun a kw => do
     if a.isEmpty then typeError s!"unbound method {name}() needs an argument"
     let mut a := a.modify 0 Value.prim
@@ -38,7 +39,7 @@ def opt (a : Array Value) (i : Nat) (d : Value := .none) : Value :=
 def argTypeName (v : Value) : BaseIO String := do if v matches .none then return "None" else typeName v
 def strArg (v : Value) (what : String) : M String := do
   match v.prim with
-  | .str s => return s
+  | .str s | .wide s => return s
   | _ => typeError s!"{what} must be str, not {← typeName v}"
 
 /-- Clamp optional `start`/`end` arguments as slices do. -/
@@ -47,7 +48,7 @@ def span (a : Array Value) (i n : Nat) : M (Nat × Nat) := do
   let (_, _, e) ← sliceSpan .none (opt a (i + 1)) .none n
   return (s.toNat, e)
 
-def subStr (s : String) (lo hi : Nat) : BaseIO String := if lo == 0 && hi ≥ s.length then return s else strPart s lo (min hi s.length)
+def subStr (s : String) (lo hi : Nat) : BaseIO String := if hasEsc s then return spell ((points s).extract lo hi).toList else if lo == 0 && hi ≥ s.length then return s else strPart s lo (min hi s.length)
 
 /-- Offset of the last occurrence of `p` in `s` starting at `i` or before. -/
 def rfindBytes (s p : ByteArray) (i : Nat) : Option Nat :=
@@ -325,7 +326,7 @@ def unLatin1 (s : String) : ByteArray := s.foldl (fun b c => b.push c.toNat.toUI
 -- ============================================================
 
 def asciiText (s : String) : String :=
-  s.foldl (fun a c => if c.toNat < 127 then a.push c else a ++ let n := ordC c; if n < 256 then "\\x" ++ hexPad n 2 else if n < 65536 then "\\u" ++ hexPad n 4 else "\\U" ++ hexPad n 8) ""
+  (points s).foldl (fun a n => if n < 127 then a.push (Char.ofNat n) else a ++ if n < 256 then "\\x" ++ hexPad n 2 else if n < 65536 then "\\u" ++ hexPad n 4 else "\\U" ++ hexPad n 8) ""
 def asciiV (v : Value) : M String := return asciiText (← reprV v)
 
 /-- `a ++ b`, or the one that is not empty: a text made of one other text alone is that text, as with `_PyUnicodeWriter`. -/
@@ -366,22 +367,22 @@ partial def percentQuick (fmt : @& String) (b : @& ByteArray) (xs : @& Array Val
     else match xs[k]? with
       | some (.float f) => if (c == 101 || c == 102 || c == 103) && f.isFinite then percentQuick fmt b xs (i + 2) (k + 1) (i + 2) ((if isNegF f then out.push '-' else out) ++ printf f.abs c 6) else none
       | some (.int n) => if (c == 100 || c == 115) && n.natAbs < 1000000000000000000 then percentQuick fmt b xs (i + 2) (k + 1) (i + 2) (out ++ toString n) else none
-      | some (.str s) => if c == 115 then percentQuick fmt b xs (i + 2) (k + 1) (i + 2) (addText out s) else none
+      | some (.str s) | some (.wide s) => if c == 115 then percentQuick fmt b xs (i + 2) (k + 1) (i + 2) (addText out s) else none
       | _ => none
 
 /-- `fmt % args` on text; `bytes` formatting goes through Latin-1. -/
 partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String := do
-  let size : Value → Nat | .str s => s.utf8ByteSize | .bytes b => 2 * b.size | _ => 0
+  let size : Value → Nat | .str s | .wide s => s.utf8ByteSize | .bytes b => 2 * b.size | _ => 0
   let long : Value → Bool := fun v => size v > 0x40000
   if match args with | .tuple a => a.any long | v => long v then
     sizeOk (3 * (fmt.utf8ByteSize + match args with | .tuple a => a.foldl (fun n v => n + size v) 0 | v => size v))
   if !bytesMode then
-    let xs := match args with | .tuple a => a | .int _ | .str _ | .float _ => #[args] | _ => #[.none]
+    let xs := match args with | .tuple a => a | .int _ | .str _ | .wide _ | .float _ => #[args] | _ => #[.none]
     if let some s := percentQuick fmt fmt.toUTF8 xs 0 0 0 "" then return s
   let f := (String.chars! fmt)
   let tup := match args.prim with | .tuple a => some a | _ => none
   let isMap ← match args.prim with
-    | .tuple _ | .str _ => pure false
+    | .tuple _ | .str _ | .wide _ => pure false
     | .bytes _ | .bytearray _ => pure !bytesMode
     | .cls _ => pure false
     | _ => do pure (← special args "__getitem__").isSome
@@ -409,7 +410,7 @@ partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String 
         i := i + 1
       if depth > 0 then valueError "incomplete format key"
       let k := String.ofList (f.extract st (i - 1)).toList
-      args ← getitem orig (if bytesMode then .bytes (unLatin1 k) else .str k)
+      args ← getitem orig (if bytesMode then .bytes (unLatin1 k) else mkText k)
       len := -1
       idx := -2
     let mut flags := ""
@@ -459,7 +460,7 @@ partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String 
     sizeOk width
     let zero := flags.contains '0'
     let alt := flags.contains '#'
-    let cut (s : String) := match prec with | some p => if p ≥ s.length then s else charSlice s 0 p | none => s
+    let cut (s : String) := match prec with | some p => if p ≥ lenP s then s else if hasEsc s then ((units s).extract 0 p).foldl (· ++ ·) "" else charSlice s 0 p | none => s
     -- sign, prefix, body, whether zeros may fill
     let mut sign := ""
     let mut pre := ""
@@ -496,9 +497,9 @@ partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String 
             | none => typeError "%c requires an integer in range(256) or a single byte"
       else
         body ← match v.prim with
-          | .str s => if s.length == 1 then pure s else typeError "%c requires int or char"
+          | .str s | .wide s => if lenP s == 1 then pure s else typeError "%c requires int or char"
           | _ => match ← index? v with
-            | some n => if n < 0 || n > 0x10FFFF then raise "OverflowError" "%c arg not in range(0x110000)" else pure (chrN n.toNat).toString
+            | some n => if n < 0 || n > 0x10FFFF then raise "OverflowError" "%c arg not in range(0x110000)" else pure (strN n.toNat)
             | none => typeError "%c requires int or char"
     | 'd' | 'i' | 'u' | 'x' | 'X' | 'o' =>
       let hex := ty == 'x' || ty == 'X' || ty == 'o'
@@ -536,7 +537,7 @@ partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String 
       sign := minus (isNegF x && !x.isNaN)
       num := true
     | c => bad c (i - 1)
-    let size := sign.length + pre.length + body.length
+    let size := sign.length + pre.length + lenP body
     let pad := width - size
     if body.utf8ByteSize > 0x40000 then textRoom out (body.utf8ByteSize + pad + 8)
     if pad == 0 then out := addText (addText (addText out sign) pre) body
@@ -547,7 +548,7 @@ partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String 
   return if hasChar fmt '%' then out else fmt
 where
   bad {α : Type} (c : Char) (i : Nat) : M α :=
-    valueError s!"unsupported format character '{if 31 ≤ c.toNat && c.toNat ≤ 126 then c else '?'}' (0x{natBase c.toNat 16}) at index {i}"
+    valueError s!"unsupported format character '{if 31 ≤ c.toNat && c.toNat ≤ 126 then c else '?'}' (0x{natBase c.toNat 16}) at index {lenP (String.ofList (((String.chars! fmt).extract 0 i).toList))}"
   floatToInt (f : Float) : M Int := do
     if f.isNaN then valueError "cannot convert float NaN to integer"
     if f.isInf then raise "OverflowError" "cannot convert float infinity to integer"
@@ -623,7 +624,7 @@ def fmtNext (cs : Array Char) (i : Nat) : M (FmtItem × Nat) := do
 
 /-- First part of a field name, and the attributes (`true`) and items after it. -/
 def fmtSplit (s : String) : M (Value × Array (Bool × Value) × Option Value) := do
-  let val (s : String) : M Value := return match ← fmtIndex s with | some n => .int n | none => .str s
+  let val (s : String) : M Value := return match ← fmtIndex s with | some n => .int n | none => mkText s
   if !(hasChar s '.' || hasChar s '[') then return (← val s, #[], none)
   let cs := (String.chars! s)
   let stop (c : Char) : Bool := c == '.' || c == '['
@@ -642,7 +643,7 @@ def fmtSplit (s : String) : M (Value × Array (Bool × Value) × Option Value) :
     if c == '.' then
       while Nat.blt i cs.size && !stop cs[i]! do i := i + 1
       if i == start then valueError "Empty attribute in format string"
-      r.modify (·.push (true, .str (str start i)))
+      r.modify (·.push (true, mkText (str start i)))
     else if c == '[' then
       while Nat.blt i cs.size && cs[i]! != ']' do i := i + 1
       if i ≥ cs.size then valueError "Missing ']' in format string"
@@ -656,7 +657,7 @@ def fmtSplit (s : String) : M (Value × Array (Bool × Value) × Option Value) :
 
 /-- What `v.format()` and `v % x` give for the text `s` of `v`: without anything to replace, CPython gives back the object, even of a subclass. -/
 def asGiven (v : Value) (s r : String) (percent := false) : Value :=
-  if v matches .obj .. then (if s.isEmpty || s.any (fun c => if percent then c == '%' else c == '{' || c == '}') then .str r else v) else .str r
+  if v matches .obj .. then (if s.isEmpty || s.any (fun c => if percent then c == '%' else c == '{' || c == '}') then mkText r else v) else mkText r
 
 /-- `str.format`; without `args`, `str.format_map`. -/
 partial def strFormat (fmt : String) (args : Option (Array Value)) (get : String → M Value) : M String := do
@@ -673,11 +674,11 @@ where
         if (← auto.get).any (· > 0) then valueError "cannot switch from automatic field numbering to manual field specification"
         auto.set none
         at_ i.toNat
-      | .str n => get n
+      | .str n | .wide n => get n
       | v => pure v
     for (attr, k) in rest do
       v ← match attr, k with
-        | true, .str n => getattr v n
+        | true, .str n | true, .wide n => getattr v n
         | _, k => getitem v k
     if let some e := bad then throw e
     return v
@@ -700,7 +701,7 @@ where
       let v ← field auto name
       let v ← match conv with
         | none => pure v
-        | some 'r' => pure (.str (← reprV v))
+        | some 'r' => pure (mkText (← reprV v))
         | some 's' => strObj v
         | some 'a' => pure (.str (← asciiV v))
         | some c => valueError s!"Unknown conversion specifier {if c.toNat > 32 && c.toNat < 127 then c.toString else "\\x" ++ String.ofList (Nat.toDigits 16 c.toNat)}"
@@ -773,7 +774,7 @@ def initStr : BaseIO Unit := do
       let to_ ← spanTo s lo hi from_
       let test (p : Value) : M Bool := do
         match p.prim with
-        | .str p => return if pre then textBegins s p from_.1 to_.1 else textEnds s p from_.1 to_.1
+        | .str p | .wide p => return if pre then textBegins s p from_.1 to_.1 else textEnds s p from_.1 to_.1
         | _ => typeError s!"{n} first arg must be str or a tuple of str, not {← typeName p}"
       match a[1]! with
       | .tuple ps => return .bool (← ps.anyM test)
@@ -817,7 +818,7 @@ def initStr : BaseIO Unit := do
     for h : i in [0:xs.size] do
       if i > 0 then out := out ++ s
       match xs[i].prim with
-      | .str t => out := out ++ t
+      | .str t | .wide t => out := out ++ t
       | v => typeError s!"sequence item {i}: expected str instance, {← typeName v} found"
     return .str out
   for (n, m) in [("ljust", '<'), ("rjust", '>'), ("center", '^')] do
@@ -865,7 +866,7 @@ def initStr : BaseIO Unit := do
         | .dict r => (·.items) <$> rdDict r
         | _ => typeError "if you give only one argument to maketrans it must be a dict"
       for (k, v) in items do
-        let k := match k with | .str s => Value.int s.toList.head!.toNat | k => k
+        let k := match k with | .str s | .wide s => Value.int s.toList.head!.toNat | k => k
         d ← dictSet d k v
     | _ =>
       let x ← strArg a[0]! "maketrans() argument"
@@ -879,11 +880,11 @@ def initStr : BaseIO Unit := do
     let s ← selfS (a.map Value.prim)
     let r ← strFormat s (some (a.extract 1 a.size)) fun n => do match ← (match own with | some d => d.ask n | none => return kw.find n : M (Option Value)) with
       | some v => return v
-      | none => keyError (.str n)
+      | none => keyError (mkText n)
     return asGiven a[0]! s r
   regN strT "format_map" 1 1 fun a => do
     let s ← selfS a
-    return asGiven a[0]! s (← strFormat s none fun n => getitem a[1]! (.str n))
+    return asGiven a[0]! s (← strFormat s none fun n => getitem a[1]! (mkText n))
 
 -- ============================================================
 -- bytes / bytearray methods
@@ -891,7 +892,7 @@ def initStr : BaseIO Unit := do
 
 partial def fromLatin (ba : Bool) (v : Value) : M Value := do
   match v with
-  | .str s => if ba then return .bytearray (← mkU (unLatin1 s)) else return .bytes (unLatin1 s)
+  | .str s | .wide s => if ba then return .bytearray (← mkU (unLatin1 s)) else return .bytes (unLatin1 s)
   | .tuple a => return .tuple (← a.mapM (fromLatin ba))
   | .list r => mkList (← (← rdList r).mapM (fromLatin ba))
   | v => return v
@@ -899,7 +900,7 @@ partial def fromLatin (ba : Bool) (v : Value) : M Value := do
 partial def toLatin (v : Value) : M Value := do
   match v with
   | .tuple a => return .tuple (← a.mapM toLatin)
-  | .str _ => typeError "a bytes-like object is required, not 'str'"
+  | .str _ | .wide _ => typeError "a bytes-like object is required, not 'str'"
   | v => match ← bytesOf? v with
     | some b => return .str (latin1 b)
     | none => return v
@@ -960,7 +961,7 @@ def initBytes : BaseIO Unit := do
         | none => typeError s!"sequence item {i}: expected a bytes-like object, {← typeName xs[i]} found"
       wrap out
     regN c "decode" 0 2 (names := ["encoding", "errors"]) fun a => do
-      return .str (← decodeB (← selfB a) (← strArg (opt a 1 (.str "utf-8")) "encoding") (← strArg (opt a 2 (.str "strict")) "errors"))
+      return mkText (← decodeB (← selfB a) (← strArg (opt a 1 (.str "utf-8")) "encoding") (← strArg (opt a 2 (.str "strict")) "errors"))
     regClass c "fromhex" fun a _ => do
       let b ← wrap (← unhex (← strArg a[1]! "fromhex() argument"))
       if isCls a[0]! c then return b else call a[0]! #[b]

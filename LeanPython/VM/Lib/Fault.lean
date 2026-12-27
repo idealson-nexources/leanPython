@@ -17,8 +17,8 @@ open Ffi
 
 /-- Write a text; if it is `plain`, 500 characters of it at most, those outside ASCII escaped. -/
 @[extern c inline "({\n%:ifdef __APPLE__\n%:define __errno_location __error\n%:endif\n extern long write(int, const void*, size_t); extern int* __errno_location(void); const uint8_t* s_ = (const uint8_t*)lean_string_cstr(#2); size_t n_ = lean_string_size(#2) - 1, k_ = 0; char b_[5008]; \
-  if (#3) { size_t i_ = 0; int c_ = 0; for (; i_ < n_ && c_ < 500; c_++) { uint32_t x_ = s_[i_++]; if (x_ >= 0x80) { int e_ = x_ >= 0xF0 ? 3 : x_ >= 0xE0 ? 2 : 1; x_ &= 0x3F >> e_; while (e_-- && i_ < n_) x_ = x_ << 6 | (s_[i_++] & 0x3F); } \
-      if (x_ >= 0xF1800 && x_ < 0xF2000) x_ = x_ - 0xF1800 + 0xD800; if (x_ >= 32 && x_ < 127) b_[k_++] = (char)x_; \
+  if (#3) { size_t i_ = 0; int c_ = 0, p_ = 0; for (; i_ < n_ && c_ < 500; c_++) { uint32_t x_ = s_[i_++]; if (x_ >= 0x80) { int e_ = x_ >= 0xF0 ? 3 : x_ >= 0xE0 ? 2 : 1; x_ &= 0x3F >> e_; while (e_-- && i_ < n_) x_ = x_ << 6 | (s_[i_++] & 0x3F); } \
+      if (x_ == 0x10F800 && !p_ && i_ < n_) { p_ = 1; c_--; continue; } if (!p_ && x_ >= 0x10F000 && x_ < 0x10F800) x_ = x_ - 0x10F000 + 0xD800; p_ = 0; if (x_ >= 32 && x_ < 127) b_[k_++] = (char)x_; \
       else { int w_ = x_ < 0x100 ? 2 : x_ < 0x10000 ? 4 : 8; b_[k_++] = 92; b_[k_++] = w_ == 2 ? 'x' : w_ == 4 ? 'u' : 'U'; while (w_--) b_[k_++] = \"0123456789abcdef\"[x_ >> 4 * w_ & 15]; } } \
     if (i_ < n_) { b_[k_++] = '.'; b_[k_++] = '.'; b_[k_++] = '.'; } s_ = (const uint8_t*)b_; n_ = k_; } \
   while (n_) { long r_ = write((int)#1, s_, n_); if (r_ > 0) { s_ += r_; n_ -= r_; } else if (r_ == 0 || *__errno_location() != 4) break; } lean_box(0); })"]
@@ -95,19 +95,19 @@ def putText (fd : UInt32) (all : Bool) (me : Nat) : BaseIO Unit := do
 private opaque endsSo (s : @& String) : Bool
 /-- Is `s` a key of the set? -/
 partial def among (s : String) (es : Array SEntry) (i : Nat) : Bool :=
-  if h : i < es.size then if (match es[i].k with | .str t => s == t | _ => false) then true else among s es (i + 1) else false
+  if h : i < es.size then if (match es[i].k with | .str t | .wide t => s == t | _ => false) then true else among s es (i + 1) else false
 /-- Does the dict of a module say that it comes from a shared library? -/
 partial def fromC (es : Dict) (i : Nat) : Bool :=
   if i < es.size then
     match es.keyAt i.toUSize with
-    | .str k => if k == "__file__" then (match es.valAt i.toUSize with | .str f => endsSo f | _ => false) else fromC es (i + 1)
+    | .str k | .wide k => if k == "__file__" then (match es.valAt i.toUSize with | .str f | .wide f => endsSo f | _ => false) else fromC es (i + 1)
     | _ => fromC es (i + 1)
   else false
 /-- The names of the standard library, from the dict of `sys`. -/
 partial def libNames (es : Dict) (i : Nat) : BaseIO (Array SEntry) := do
   if i < es.size then
     match es.keyAt i.toUSize with
-    | .str k =>
+    | .str k | .wide k =>
       if k == "stdlib_module_names" then match es.valAt i.toUSize with
         | .set s | .fset s => return (← (s.ref PSet).get).tab
         | _ => return #[]
@@ -118,7 +118,7 @@ partial def libNames (es : Dict) (i : Nat) : BaseIO (Array SEntry) := do
 partial def putExtensions (fd : UInt32) (es : Dict) (known : Array SEntry) (native : Std.HashMap String (M Dict)) (i n : Nat) : BaseIO Unit := do
   if i < es.size then
     let shown ← match es.keyAt i.toUSize with
-      | .str s =>
+      | .str s | .wide s =>
         if among s known 0 || s == "_embed" || s == "_tools" then pure false
         else if native.contains s || s == "sys" || s == "builtins" then pure true
         else match es.valAt i.toUSize with
@@ -127,7 +127,7 @@ partial def putExtensions (fd : UInt32) (es : Dict) (known : Array SEntry) (nati
       | _ => pure false
     if shown then
       put fd (if n == 0 then "\nExtension modules: " else ", ")
-      if let .str s := es.keyAt i.toUSize then put fd s
+      if let some s := (es.keyAt i.toUSize).text? then put fd s
       putExtensions fd es known native (i + 1) (n + 1)
     else putExtensions fd es known native (i + 1) n
   else if n != 0 then
@@ -137,7 +137,7 @@ partial def putExtensions (fd : UInt32) (es : Dict) (known : Array SEntry) (nati
 partial def putModules (fd : UInt32) (es : Dict) (i : Nat) : BaseIO Unit := do
   if i < es.size then
     match es.keyAt i.toUSize with
-    | .str k =>
+    | .str k | .wide k =>
       if k == "sys" then match es.valAt i.toUSize with
         | .module m => putExtensions fd es (← libNames (← rdDict m) 0) (← natives.get) 0 0
         | _ => pure ()

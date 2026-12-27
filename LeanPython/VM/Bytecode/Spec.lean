@@ -159,7 +159,7 @@ where
   slotNo (o : U) (n : String) : BaseIO Nat := do
     let cd ← rdCls o
     let own := (← rdDict cd.ns).items.filterMap fun (k, v) => if v.prim matches .desc true _ then some k else none
-    return cd.nslots - own.size + (own.findIdx? fun k => match k.prim with | .str s => s == n | _ => false).getD 0
+    return cd.nslots - own.size + (own.findIdx? fun k => match k.prim with | .str s | .wide s => s == n | _ => false).getD 0
 
 /-- Where the attributes of an instance are: `Py_TPFLAGS_MANAGED_DICT` with the values in the object or in a dict, a dict made when needed, nowhere. -/
 inductive Attrs where

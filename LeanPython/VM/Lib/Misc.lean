@@ -53,7 +53,7 @@ initialize do
 -- _locale
 -- ============================================================
 
-def wide (s : String) : ByteArray := (s.foldl (fun b c => b ++ leBytes (ordC c) 4) ByteArray.empty) ++ leBytes 0 4
+def wide (s : String) : ByteArray := ((points s).foldl (fun b (c : Nat) => b ++ leBytes c 4) ByteArray.empty) ++ leBytes 0 4
 
 /-- Text of the C library in the encoding of the `LC_CTYPE` locale: `PyUnicode_DecodeLocale`. -/
 def decodeLocale (b : ByteArray) : M String := do
@@ -61,7 +61,7 @@ def decodeLocale (b : ByteArray) : M String := do
   let zb := b.push 0
   let o ← room (4 * (b.size + 1))
   let n ← c "mbstowcs" #[.b o, .b zb, .i (b.size + 1)]
-  if n ≥ 0 then return String.ofList ((List.range n.toNat).map fun i => chrN (u32 o (4 * i)))
+  if n ≥ 0 then return spell ((List.range n.toNat).map fun i => u32 o (4 * i))
   let st ← room 8
   let mut i := 0
   while i < b.size do
@@ -108,7 +108,7 @@ initialize do
   let text (p : Int) : M String := do decodeLocale (← cstrAt (usz p))
   numLocale.set numbers
   let str (v : Value) (fn : String) (i : Nat) : M ByteArray := do
-    let .str s := v.prim | typeError s!"{fn}() argument {i} must be str, not {← typeName v}"
+    let some s := v.prim.text? | typeError s!"{fn}() argument {i} must be str, not {← typeName v}"
     if s.contains '\x00' then valueError "embedded null character"
     fsEncode s
   let grouping (p : Int) : M Value := do
@@ -122,33 +122,33 @@ initialize do
       if a[1]! matches .unbound | .none then
         let p ← c "setlocale" #[.i k, .null]
         if p == 0 then throw (← call errorT #[.str "locale query failed"])
-        return .str (← text p)
-      if !(a[1]!.prim matches .str _) then typeError s!"setlocale() argument 2 must be str or None, not {← typeName a[1]!}"
+        return mkText (← text p)
+      if !(a[1]!.prim matches .str _ | .wide _) then typeError s!"setlocale() argument 2 must be str or None, not {← typeName a[1]!}"
       let p ← c "setlocale" #[.i k, z (← str a[1]! "setlocale" 2)]
       if p == 0 then throw (← call errorT #[.str "unsupported locale setting"])
       let r ← cstrAt (usz p)
       -- files opened from now on have the encoding of this locale
       let enc ← cstrAt (usz (← c "nl_langinfo" #[.i (plat 14 0)]))
       localeEnc.set (if enc.isEmpty then "UTF-8" else fsDecode enc)
-      return .str (← decodeLocale r),
+      return mkText (← decodeLocale r),
     ← fnS "_locale" "localeconv" "" fun _ => do
       let p := usz (← c "localeconv")
-      let s (i : Nat) : M Value := do return .str (← text (toI (← peek (p + (8 * i).toUSize))))
+      let s (i : Nat) : M Value := do return mkText (← text (toI (← peek (p + (8 * i).toUSize))))
       let g (i : Nat) : M Value := do grouping (toI (← peek (p + (8 * i).toUSize)))
       let n (i : Nat) : M Value := do return .int (← peek8 (p + 80 + i.toUSize)).toNat
       let l ← numbers
       let money ← decodeOf (plat 4 3) (← (← lconv).extract 3 7 |>.mapM (cstrAt ·))
-      return .dict (← mkU (Dict.ofStrs [("int_curr_symbol", .str money[0]!), ("currency_symbol", .str money[1]!), ("mon_decimal_point", .str money[2]!),
-        ("mon_thousands_sep", .str money[3]!),
+      return .dict (← mkU (Dict.ofStrs [("int_curr_symbol", mkText money[0]!), ("currency_symbol", mkText money[1]!), ("mon_decimal_point", mkText money[2]!),
+        ("mon_thousands_sep", mkText money[3]!),
         ("mon_grouping", ← g 7), ("positive_sign", ← s 8), ("negative_sign", ← s 9), ("int_frac_digits", ← n 0), ("frac_digits", ← n 1), ("p_cs_precedes", ← n 2),
         ("p_sep_by_space", ← n 3), ("n_cs_precedes", ← n 4), ("n_sep_by_space", ← n 5), ("p_sign_posn", ← n 6), ("n_sign_posn", ← n 7),
-        ("decimal_point", .str l.point), ("thousands_sep", .str l.sep), ("grouping", ← g 2)])),
+        ("decimal_point", mkText l.point), ("thousands_sep", mkText l.sep), ("grouping", ← g 2)])),
     ← fnS "_locale" "nl_langinfo" "key, /" fun a => do
       let k ← cInt a[0]!
       if !(langinfo.any (·.2 == k)) then valueError "unsupported langinfo constant"
       let p ← c "nl_langinfo" #[.i k]
       if p == 0 then return .str ""
-      if k != plat 131116 45 && k != plat 131119 49 then return .str (← text p)
+      if k != plat 131116 45 && k != plat 131119 49 then return mkText (← text p)
       -- eras and other digits are several texts, one after the other in the C library
       let mut out := ByteArray.empty
       let mut q := usz p
@@ -157,8 +157,8 @@ initialize do
         if x.isEmpty then break
         out := (if out.isEmpty then out else out.push 59) ++ x
         q := q + (x.size + 1).toUSize
-      return .str (← decodeLocale out),
-    ← fnS "_locale" "getencoding" "" fun _ => return .str (← localeEnc.get),
+      return mkText (← decodeLocale out),
+    ← fnS "_locale" "getencoding" "" fun _ => return mkText (← localeEnc.get),
     ← fnS "_locale" "strcoll" "os1, os2, /" fun a => do
       let x ← strArg a[0]! "strcoll() argument 1"
       let y ← strArg a[1]! "strcoll() argument 2"
@@ -172,21 +172,21 @@ initialize do
       if n < 0 then osErrN 22
       let b ← room (4 * (n.toNat + 1))
       discard <| c "wcsxfrm" #[.b b, .b x, .i (n + 1)]
-      return .str (String.ofList ((List.range n.toNat).map fun i => chrN (u32 b (4 * i)))),
-    ← fnS "_locale" "gettext" "msg, /" fun a => do let m := z (← str a[0]! "gettext" 1); return .str (← text (← c "gettext" #[m])),
+      return mkText (spell ((List.range n.toNat).map fun i => u32 b (4 * i))),
+    ← fnS "_locale" "gettext" "msg, /" fun a => do let m := z (← str a[0]! "gettext" 1); return mkText (← text (← c "gettext" #[m])),
     ← fnS "_locale" "dgettext" "domain, msg, /" fun a => do
       let d ← if a[0]! matches .none then pure Arg.null else z <$> str a[0]! "dgettext" 1
       let m := z (← str a[1]! "dgettext" 2)
-      return .str (← text (← c "dgettext" #[d, m])),
+      return mkText (← text (← c "dgettext" #[d, m])),
     ← fnS "_locale" "dcgettext" "domain, msg, category, /" fun a => do
       let d ← if a[0]! matches .none then pure Arg.null else z <$> str a[0]! "dcgettext" 1
       let m := z (← str a[1]! "dcgettext" 2)
-      return .str (← text (← c "dcgettext" #[d, m, .i (← cInt a[2]!)])),
+      return mkText (← text (← c "dcgettext" #[d, m, .i (← cInt a[2]!)])),
     ← fnS "_locale" "textdomain" "domain, /" fun a => do
       let d ← if a[0]! matches .none then pure Arg.null else z <$> str a[0]! "textdomain" 1
       let p ← c "textdomain" #[d]
       if p == 0 then osErrN (← errno)
-      return .str (← text p),
+      return mkText (← text p),
     ← fnS "_locale" "bindtextdomain" "domain, dir, /" fun a => do
       let d ← str a[0]! "bindtextdomain" 1
       if d.isEmpty then throw (← call errorT #[.str "domain must be a non-empty string"])
@@ -198,13 +198,13 @@ initialize do
         let e ← errno
         if e == 0 then return .none
         osErrN e
-      return .str (← text p),
+      return mkText (← text p),
     ← fnS "_locale" "bind_textdomain_codeset" "domain, codeset, /" fun a => do
       let d ← str a[0]! "bind_textdomain_codeset" 1
       let s ← if a[1]! matches .none then pure Arg.null else z <$> str a[1]! "bind_textdomain_codeset" 2
       let p ← c "bind_textdomain_codeset" #[z d, s]
       if p == 0 then return .none
-      return .str (← text p)]
+      return mkText (← text p)]
 
 -- ============================================================
 -- _symtable
@@ -225,14 +225,14 @@ initialize do
   let kind (k : Syn.Symtab.Kind) : Int := match k with | .func => 0 | .cls => 1 | .module => 2 | .annotation => 3 | .bound => 4 | .alias => 5 | .params => 6
   let mem (n : String) (f : Entry → Value) : BaseIO Unit := regGet t n (fun v => return f (← e v)) (member := true)
   mem "id" fun s => .int s.id
-  mem "name" fun s => .str s.ste.name
+  mem "name" fun s => mkText s.ste.name
   mem "symbols" (·.syms)
   mem "varnames" (·.varnames)
   mem "children" (·.children)
   mem "nested" fun s => .int (if s.ste.nested then 1 else 0)
   mem "type" fun s => .int (kind s.ste.kind)
   mem "lineno" fun s => .int s.ste.p.l
-  reg t "__repr__" fun a _ => do let s ← e a[0]!; return .str s!"<symtable entry {s.ste.name}({s.id}), line {s.ste.p.l}>"
+  reg t "__repr__" fun a _ => do let s ← e a[0]!; return mkText s!"<symtable entry {s.ste.name}({s.id}), line {s.ste.p.l}>"
   let consts : List (String × Int) := [("USE", 16), ("DEF_GLOBAL", 1), ("DEF_NONLOCAL", 8), ("DEF_LOCAL", 2), ("DEF_PARAM", 4), ("DEF_FREE", 32), ("DEF_FREE_CLASS", 64),
     ("DEF_IMPORT", 128), ("DEF_BOUND", 134), ("DEF_ANNOT", 256), ("TYPE_FUNCTION", 0), ("TYPE_CLASS", 1), ("TYPE_MODULE", 2), ("TYPE_ANNOTATION", 3),
     ("TYPE_TYPE_VAR_BOUND", 4), ("TYPE_TYPE_ALIAS", 5), ("TYPE_TYPE_PARAM", 6), ("LOCAL", 1), ("GLOBAL_EXPLICIT", 2), ("GLOBAL_IMPLICIT", 3), ("FREE", 4),
@@ -240,7 +240,7 @@ initialize do
   defMod "_symtable" do return consts.map (fun (n, v) => (n, Value.int v)) ++ [
     ← fnS "_symtable" "symtable" "source, filename, startstr, /" fun a => do
       let file ← match a[1]!.prim with
-        | .str s => pure s
+        | .str s | .wide s => pure s
         | .bytes b => pure (fsDecode b)
         | _ => strV (← call (← getattr (← importModule "posix") "fspath") #[a[1]!])
       let s ← srcText a[0]! "symtable"
@@ -248,7 +248,7 @@ initialize do
         | .str "exec" => pure SrcMode.exec
         | .str "eval" => pure .eval
         | .str "single" => pure .single
-        | .str _ => valueError "symtable() arg 3 must be 'exec' or 'eval' or 'single'"
+        | .str _ | .wide _ => valueError "symtable() arg 3 must be 'exec' or 'eval' or 'single'"
         | _ => typeError s!"symtable() argument 3 must be str, not {← typeName a[2]!}"
       let cell ← mkCell (none : Option Syn.Symtab.Table)
       discard <| parseCode s file mode { file, table := some cell }
@@ -261,7 +261,7 @@ initialize do
         let i := all.size - 1 - r
         let s := all[i]!
         let syms := Dict.ofStrs (s.order.toList.filterMap fun (n : String) => (s.syms.get? n).map fun (f : Nat) => (n, Value.int f))
-        objs := objs.set! i (← mkInst t ({ id := base + 16 * i, ste := s, syms := .dict (← mkU syms), varnames := ← mkList (s.params.map .str)
+        objs := objs.set! i (← mkInst t ({ id := base + 16 * i, ste := s, syms := .dict (← mkU syms), varnames := ← mkList (s.params.map mkText)
                                            children := ← mkList (s.kids.map (objs[·]!)) } : Entry))
       return objs[0]!]
 

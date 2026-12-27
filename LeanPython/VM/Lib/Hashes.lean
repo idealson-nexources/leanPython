@@ -23,7 +23,7 @@ def St.digest (s : St) (n : Nat := 0) : ByteArray := s.ctx.digest n
 def fresh (alg : String) (data : ByteArray := ByteArray.empty) : St := { alg, ctx := ((Hash.init? alg).getD default).update data }
 
 def input (v : Value) : M ByteArray := do
-  if v.prim matches .str _ then typeError "Strings must be encoded before hashing"
+  if v.prim matches .str _ | .wide _ then typeError "Strings must be encoded before hashing"
   let some m ← bufOf? v 0 | typeError "object supporting the buffer API required"
   m.bytes
 
@@ -44,9 +44,9 @@ def digests (t : Value) : BaseIO Unit := do
     return .bytes s.digest
   reg t "hexdigest" fun a kw => do
     let s ← sig a[0]!
-    if shake s then return .str (hexStr (s.digest (← shakeLen (← bindSig "hexdigest" "hexdigest" (parseSig "length") (a.extract 1 a.size) kw)[0]!)))
+    if shake s then return mkText (hexStr (s.digest (← shakeLen (← bindSig "hexdigest" "hexdigest" (parseSig "length") (a.extract 1 a.size) kw)[0]!)))
     if a.size > 1 || !kw.isEmpty then typeError s!"{← clsName t}.hexdigest() takes no arguments ({a.size - 1} given)"
-    return .str (hexStr s.digest)
+    return mkText (hexStr s.digest)
 
 /-- Methods shared by every hash class. -/
 def common (t : Value) (name : St → String) : BaseIO Unit := do
@@ -61,7 +61,7 @@ def common (t : Value) (name : St → String) : BaseIO Unit := do
   let size (s : St) : Nat × Nat := match algs.lookup s.alg with
     | some p => p
     | none => (s.ctx.size, s.ctx.block)
-  regGet t "name" fun v => return .str (name (← sig v))
+  regGet t "name" fun v => return mkText (name (← sig v))
   regGet t "digest_size" fun v => return .int (size (← sig v)).1
   regGet t "block_size" fun v => return .int (size (← sig v)).2
 
@@ -184,13 +184,13 @@ structure Mac where
 /-- `digestmod` argument: a name, or a constructor of this module. -/
 def modName (v : Value) : M String := do
   let n ← match v.prim with
-    | .str s => pure s
+    | .str s | .wide s => pure s
     | _ => match v with
-      | .bi n _ _ => if n.startsWith "openssl_" then pure (n.drop 8).toString else throw (← call unsupT #[.str s!"Unsupported digestmod {← reprV v}"])
-      | _ => throw (← call unsupT #[.str s!"Unsupported digestmod {← reprV v}"])
+      | .bi n _ _ => if n.startsWith "openssl_" then pure (n.drop 8).toString else throw (← call unsupT #[mkText s!"Unsupported digestmod {← reprV v}"])
+      | _ => throw (← call unsupT #[mkText s!"Unsupported digestmod {← reprV v}"])
   match algOf n with
   | some a => return a
-  | none => throw (← call unsupT #[.str s!"Unsupported digestmod {n}"])
+  | none => throw (← call unsupT #[mkText s!"Unsupported digestmod {n}"])
 
 -- ============================================================
 -- Keys from passwords: with OpenSSL if the system has it, which is several times faster, else with `Hash.lean`
@@ -220,7 +220,7 @@ def sslFail {α : Type} (other : String) (fail : String → M α := valueError) 
       | none => pure why
   fail msg
 
-def unsupported {α : Type} (m : String) : M α := do throw (← call unsupT #[.str m])
+def unsupported {α : Type} (m : String) : M α := do throw (← call unsupT #[mkText m])
 /-- `PyLong_AsLong`. -/
 def cLong (v : Value) : M Int := do
   let n ← index v
@@ -299,7 +299,7 @@ initialize do
   hidden hmacT "_hashlib.HMAC"
   reg hashT "__repr__" fun a _ => do
     let s ← (← payload St a[0]!).get
-    return .str s!"<{s.alg} {← qualName (typeOf a[0]!)} object @ {← addrText a[0]!}>"
+    return mkText s!"<{s.alg} {← qualName (typeOf a[0]!)} object @ {← addrText a[0]!}>"
   let mk (alg : String) (v : Value) : M Value := do
     mkInst (if alg.startsWith "shake" then xofT else hashT) (fresh alg (← if v matches .unbound then pure ByteArray.empty else input v))
   let mc (v : Value) : M (Cell Mac) := payload Mac v
@@ -308,18 +308,19 @@ initialize do
     (← mc v).modify fun m => { m with mac := m.mac.update b }
     return .none
   regS hmacT "digest" "" fun v _ => return .bytes (← (← mc v).get).mac.digest
-  regS hmacT "hexdigest" "" fun v _ => return .str (hexStr (← (← mc v).get).mac.digest)
+  regS hmacT "hexdigest" "" fun v _ => return mkText (hexStr (← (← mc v).get).mac.digest)
   regS hmacT "copy" "" fun v _ => do mkInst hmacT (← (← mc v).get)
   regGet hmacT "digest_size" fun v => return .int (← (← mc v).get).mac.outer.size
   regGet hmacT "block_size" fun v => return .int ((← (← mc v).get).mac.outer.block)
-  regGet hmacT "name" fun v => return .str ("hmac-" ++ (← (← mc v).get).alg)
-  reg hmacT "__repr__" fun a _ => return .str s!"<{(← (← mc a[0]!).get).alg} HMAC object @ {← addrText a[0]!}>"
+  regGet hmacT "name" fun v => return mkText ("hmac-" ++ (← (← mc v).get).alg)
+  reg hmacT "__repr__" fun a _ => return mkText s!"<{(← (← mc a[0]!).get).alg} HMAC object @ {← addrText a[0]!}>"
   let ctors ← (algs.map (·.1)).mapM fun alg => fnS "_hashlib" ("openssl_" ++ alg) "string=b'', *, usedforsecurity=True" fun a => mk alg a[0]!
   defMod "_hashlib" do return ctors ++ [("HASH", hashT), ("HASHXOF", xofT), ("HMAC", hmacT), ("UnsupportedDigestmodError", unsupT), ("_GIL_MINSIZE", .int 2048),
     ("openssl_md_meth_names", ← (do
-      match ← (call fsetT #[.tuple (sslNames.toArray.map .str)]).toBaseIO with | .ok v => return v | .error _ => return .tuple #[])),
+      match ← (call fsetT #[.tuple (sslNames.toArray.map mkText)]).toBaseIO with | .ok v => return v | .error _ => return .tuple #[])),
     ← fnS "_hashlib" "new" "name, string=b'', *, usedforsecurity=True" fun a => do
-      let .str n := a[0]!.prim | typeError "name must be a string"
+      let some n := a[0]!.prim.text? | typeError "name must be a string"
+      if hasSurr n then if (points n).any isSurrN then typeError "name must be a string"
       let some alg := algOf n | valueError s!"unsupported hash type {n}"
       mk alg a[1]!,
     ← fnS "_hashlib" "get_fips_mode" "" fun _ => return .int 0,
@@ -335,7 +336,7 @@ initialize do
       return .bytes ((Hash.Mac.init (fresh alg).ctx key).update (← bytesArg a[1]!)).digest,
     ← fnS "_hashlib" "pbkdf2_hmac" "hash_name, password, salt, iterations, dklen=None" fun a => do
       if a[0]! matches .none then typeError "pbkdf2_hmac() argument 'hash_name' must be str, not None"
-      let .str n := a[0]!.prim | typeError s!"pbkdf2_hmac() argument 'hash_name' must be str, not {← typeName a[0]!}"
+      let some n := a[0]!.prim.text? | typeError s!"pbkdf2_hmac() argument 'hash_name' must be str, not {← typeName a[0]!}"
       if n.any (fun (c : Char) => c.toNat == 0) then valueError "embedded null character"
       withBytes a[1]! fun pw => withBytes a[2]! fun salt => do
         let it ← cLong a[3]!

@@ -1,0 +1,3 @@
+['traceback', 'tuple'] ['frame', 'traceback'] ['frame'] ['V', 'code', 'frame'] []
+['V', 'code', 'str', 'str'] []
+del 2 del 1 del 4 del 3 

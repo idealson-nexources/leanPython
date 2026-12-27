@@ -45,10 +45,10 @@ initialize dbmT : Value ← finalT "_dbm" "dbm"
 initialize gdbmErr : Value ← mkExcClass "error" "_gdbm" (excT "OSError")
 initialize dbmErr : Value ← mkExcClass "error" "_dbm" (excT "OSError")
 
-def fail {α : Type} (cls : Value) (msg : String) : M α := do throw (← call cls #[.str msg])
+def fail {α : Type} (cls : Value) (msg : String) : M α := do throw (← call cls #[mkText msg])
 /-- Error of the system, if any, or of GDBM. -/
 def gdbmError {α : Type} (e : Nat) (msg : String) (file : Option Value := none) : M α := do
-  if e != 0 then throw (← call gdbmErr (#[.int e, .str (← strerror e)] ++ file.toArray))
+  if e != 0 then throw (← call gdbmErr (#[.int e, mkText (← strerror e)] ++ file.toArray))
   let n ← peek32 (usz (← c "gdbm_errno_location"))
   let p ← c "gdbm_strerror" #[.i n.toNat]
   fail gdbmErr (← if p == 0 then pure msg else fsDecode <$> cstrAt (usz p))
@@ -69,7 +69,7 @@ def datum (fn : String) (db : USize) (key : Option ByteArray) (free : Bool) : M 
 
 def textOrBytes (v : Value) (bad : M ByteArray) : M ByteArray := do
   match v.prim with
-  | .str s => encodeS s "utf-8" "strict"
+  | .str s | .wide s => encodeS s "utf-8" "strict"
   | .bytearray _ => bad
   | _ => match ← bytesOf? v with | some b => return b | none => bad
 def key (v : Value) (where' : String := "argument") : M ByteArray := do
@@ -174,7 +174,7 @@ initialize do
     regS t "__contains__" "key, /" fun v a => do
       let (_, db) ← opened k v
       let b ← match a[0]!.prim with
-        | .str s => encodeS s "utf-8" "strict"
+        | .str s | .wide s => encodeS s "utf-8" "strict"
         | .bytes b => pure b
         | _ => typeError s!"{n} key must be bytes or string, not {← typeName a[0]!}"
       if k.gdbm then return .bool ((← ci "gdbm_exists" #[.p db, z b, .i b.size]) != 0)
@@ -202,11 +202,11 @@ initialize do
 def flagText (v : Value) : M String := do
   match v.prim with
   | .unbound => return "r"
-  | .str s => if s.contains '\x00' then valueError "embedded null character" else return s
+  | .str s | .wide s => if s.contains '\x00' then valueError "embedded null character" else return s
   | _ => typeError s!"open() argument 2 must be str, not {← typeName v}"
 def nameArg (v : Value) : M ByteArray := do
   match (← fspathV v).prim with
-  | .str s => noNul (← fsEncode s)
+  | .str s | .wide s => noNul (← fsEncode s)
   | .bytes b => noNul b
   | _ => return .empty
 
@@ -234,7 +234,7 @@ initialize do
           | x => fail gdbmErr s!"Flag '{x}' is not supported."
         let b ← nameArg a[0]!
         let db ← c "gdbm_open" #[z b, .i 0, .i n, .i mode, .null]
-        if db == 0 then gdbmError (← errno) "gdbm_open() error" (some (.str (fsDecode b)))
+        if db == 0 then gdbmError (← errno) "gdbm_open() error" (some (mkText (fsDecode b)))
         mkInst gdbmT ({ db := usz db } : Db)]
   defMod "_dbm" do
     discard <| loadDbm
@@ -250,7 +250,7 @@ initialize do
         let db ← c "dbm_open" #[z b, .i n, .i mode]
         if db == 0 then
           let e ← errno
-          throw (← call dbmErr #[.int e, .str (← strerror e), .str (fsDecode b)])
+          throw (← call dbmErr #[.int e, mkText (← strerror e), mkText (fsDecode b)])
         mkInst dbmT ({ db := usz db, writable := n != 0 } : Db)]
   defMod "_uuid" do
     discard <| loadUuid

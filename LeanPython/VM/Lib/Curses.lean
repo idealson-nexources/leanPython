@@ -47,7 +47,7 @@ structure State where
 instance : Nonempty State := ⟨{}⟩
 initialize st : Cell State ← mkCell {}
 
-def fail {α : Type} (m : String) : M α := do throw (← call errT #[.str m])
+def fail {α : Type} (m : String) : M α := do throw (← call errT #[mkText m])
 def failed {α : Type} (n : String) : M α := fail s!"{n}() returned ERR"
 def check (r : Int) (n : String) : M Value := do if r == -1 then failed n else return .none
 def initialised : M Unit := do if !(← st.get).init then fail "must call initscr() first"
@@ -84,9 +84,9 @@ def short (v : Value) : M Int := do
   if n > 32767 then raise "OverflowError" "signed short integer is greater than maximum"
   return n
 def strArg (fn : String) (v : Value) : M ByteArray := do
-  let .str s := v.prim | typeError s!"{fn}() argument must be str, not {← typeName v}"
+  let some s := v.prim.text? | typeError s!"{fn}() argument must be str, not {← typeName v}"
   if s.contains '\x00' then valueError "embedded null character"
-  return s.toUTF8
+  encUtf8 s "strict"
 
 /-- A character with attributes, as a `chtype`. -/
 def chtype (encoding : String) (v : Value) : M Int := do
@@ -94,9 +94,9 @@ def chtype (encoding : String) (v : Value) : M Int := do
   let n : Int ← match v with
     | .bytes b => if b.size == 1 then pure ((b.get! 0).toNat : Int) else bad
     | .int n => pure n
-    | .str s =>
-      if s.length != 1 then typeError s!"expect bytes or str of length 1, or int, got a str of length {s.length}"
-      let n := ordC (String.Pos.Raw.get s 0)
+    | .str s | .wide s =>
+      if lenP s != 1 then typeError s!"expect bytes or str of length 1, or int, got a str of length {lenP s}"
+      let n := (points s)[0]!
       if n > 128 then
         let b ← encodeS s encoding "strict"
         if b.size == 1 then pure (b.get! 0).toNat else over
@@ -127,7 +127,7 @@ def component (v : Value) : M Int := do
   return n
 
 /-- Wide string, with its final zero. -/
-def wide (s : String) : ByteArray := s.foldl (fun b c => b ++ leBytes (ordC c) 4) .empty ++ leBytes 0 4
+def wide (s : String) : ByteArray := (points s).foldl (fun b (c : Nat) => b ++ leBytes c 4) .empty ++ leBytes 0 4
 
 /-- Text in the module's namespace. -/
 def publish (names : List (String × Int)) (also : Bool := false) : M Unit := do
@@ -199,7 +199,7 @@ def putText (name wname : String) (n? : Bool) (v : Value) (a : Array Value) : M 
   let attr ← match a[k]? with | some x => some <$> long x | none => pure none
   let w ← winOf v
   let (fn, b) ← match a[0]! with
-    | .str s =>
+    | .str s | .wide s =>
       if s.contains '\x00' then valueError "embedded null character"
       pure (wname, wide s)
     | .bytes b =>
@@ -273,9 +273,9 @@ initialize do
     let w ← winOf v
     if w != 0 && w != (← stdscr) then discard <| c "delwin" #[.p w]
     return .none
-  regGet t "encoding" (fun v => do return .str (← (← payload Win v).get).encoding) (some fun v x => do
+  regGet t "encoding" (fun v => do return mkText (← (← payload Win v).get).encoding) (some fun v x => do
     if x matches .unbound then typeError "encoding may not be deleted"
-    let .str s := x.prim | typeError "setting encoding to a non-string"
+    let some s := x.prim.text? | typeError "setting encoding to a non-string"
     discard <| encodeS s "ascii" "strict"
     (← payload Win v).modify ({ · with encoding := s }))
   let r (n sig : String) (f : Value → Array Value → M Value) := regS t n sig f
@@ -309,8 +309,8 @@ initialize do
       | some (y, x') => ci ("mvw" ++ n) #[.p w, .i y, .i x', x]
       | none => ci ("w" ++ n) #[.p w, x]
     match a[0]! with
-    | .str s =>
-      if s.length != 1 then typeError s!"expect bytes or str of length 1, or int, got a str of length {s.length}"
+    | .str s | .wide s =>
+      if lenP s != 1 then typeError s!"expect bytes or str of length 1, or int, got a str of length {lenP s}"
       let cell ← room 32
       discard <| c "setcchar" #[.b cell, .b (wide s), .i attr, .i ((attr % 0x10000).toNat / 256 : Nat), .null]
       check (← put "add_wch" (.b cell)) "add_wch"
@@ -378,8 +378,8 @@ initialize do
     if n == -1 then
       (← signalHook.get)
       fail "no input"
-    if n ≤ 255 then return .str (chrN n.toNat).toString
-    return .str (fsDecode (← cstrAt (usz (← c "keyname" #[.i n]))))
+    if n ≤ 255 then return mkText (strN n.toNat)
+    return mkText (fsDecode (← cstrAt (usz (← c "keyname" #[.i n]))))
   raw "get_wch" fun v a => do
     let w ← winOf v
     let out ← room 8
@@ -389,7 +389,7 @@ initialize do
     if n == -1 then
       (← signalHook.get)
       fail "no input"
-    return if n == 256 then .int (i32 out 0) else .str (chrN (u32 out 0)).toString
+    return if n == 256 then .int (i32 out 0) else mkText (strN (u32 out 0))
   raw "getstr" (readText "getstr" "getnstr" true)
   raw "instr" (readText "instr" "innstr" false)
   for (n, f) in [("hline", "whline"), ("vline", "wvline")] do
@@ -576,9 +576,9 @@ initialize do
       let term ← match a[0]! with
         | .unbound | .none => pure none
         | v =>
-          let .str s := v.prim | typeError s!"setupterm() argument 'term' must be str or None, not {← typeName v}"
+          let some s := v.prim.text? | typeError s!"setupterm() argument 'term' must be str or None, not {← typeName v}"
           if s.contains '\x00' then valueError "embedded null character"
-          pure (some s.toUTF8)
+          some <$> encUtf8 s "strict"
       let mut fd ← if a[1]! matches .unbound then pure (-1) else cInt a[1]!
       if fd == -1 then
         let out := (← tryAttr (← importModule "sys") "stdout").getD .none
@@ -630,7 +630,7 @@ initialize do
       orNull (← c "newwin" #[.i n[0]!, .i n[1]!, .i (n[2]?.getD 0), .i (n[3]?.getD 0)])
     l.modify (·.push ("newwin", nw))
     f "putp" "string, /" fun a => do
-      let some b ← (if a[0]! matches .str _ then pure none else bytesOf? a[0]!) | typeError s!"a bytes-like object is required, not '{← typeName a[0]!}'"
+      let some b ← (if a[0]! matches .str _ | .wide _ then pure none else bytesOf? a[0]!) | typeError s!"a bytes-like object is required, not '{← typeName a[0]!}'"
       discard <| noNul b "embedded null byte"
       check (← ci "putp" #[z b]) "putp"
     f "qiflush" "flag=, /" fun a => do
@@ -666,7 +666,7 @@ initialize do
       if p == 0 || p == -1 then return .none
       return .bytes (← cstrAt (usz p))
     f "tparm" "str, i1=, i2=, i3=, i4=, i5=, i6=, i7=, i8=, i9=, /" fun a => do
-      let some s ← (if a[0]! matches .str _ then pure none else bytesOf? a[0]!) | typeError s!"a bytes-like object is required, not '{← typeName a[0]!}'"
+      let some s ← (if a[0]! matches .str _ | .wide _ then pure none else bytesOf? a[0]!) | typeError s!"a bytes-like object is required, not '{← typeName a[0]!}'"
       discard <| noNul s "embedded null byte"
       let n ← (a.extract 1 10).mapM fun x => if x matches .unbound then pure (0 : USize) else usz <$> cInt x
       setupDone
@@ -685,9 +685,9 @@ initialize do
     f "unget_wch" "ch, /" fun a => do
       initialised
       let n ← match a[0]! with
-        | .str s =>
-          if s.length != 1 then typeError s!"expect str of length 1 or int, got a str of length {s.length}"
-          pure (ordC (String.Pos.Raw.get s 0) : Int)
+        | .str s | .wide s =>
+          if lenP s != 1 then typeError s!"expect str of length 1 or int, got a str of length {lenP s}"
+          pure ((points s)[0]! : Int)
         | .int n =>
           if n < -0x8000000000000000 || n > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "int doesn't fit in long"
           if n < -0x80000000 || n > 0x7FFFFFFF then raise "OverflowError" "character doesn't fit in wchar_t"
@@ -721,7 +721,7 @@ structure Panel where
 /-- The panels alive: address, and weak reference to the object. -/
 initialize panels : Cell (Array (USize × Value)) ← mkCell #[]
 
-def panelFail {α : Type} (n : String) : M α := do throw (← call panelErrT #[.str n])
+def panelFail {α : Type} (n : String) : M α := do throw (← call panelErrT #[mkText n])
 def panelCheck (r : Int) (n : String) : M Value := do if r == -1 then panelFail s!"{n}() returned ERR" else return .none
 def findPanel (p : Int) (who : String) : M Value := do
   if p == 0 then return .none

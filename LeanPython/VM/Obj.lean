@@ -146,7 +146,7 @@ initialize builtinNs : Cell (Std.HashSet USize) ← mkCell {}
 def mkType0 (name : String) (bases : Array Value) (module : String := "builtins") : BaseIO Value := do
   -- as in CPython, built-in classes have no `__module__` in their dictionary
   let empty := { Dict.empty with fwd := some Dict.ofClass }
-  let ns ← mkU (if module == "builtins" then empty else empty.setStr "__module__" (.str module))
+  let ns ← mkU (if module == "builtins" then empty else empty.setStr "__module__" (mkText module))
   builtinNs.modify (·.insert ns.addr)
   let mut inherit : ClassData := { name, bases, mro := #[], ns, mcls := .unbound, builtin := true, module, hasDict := false, hasWeak := false }
   let mut mro := #[]
@@ -326,7 +326,7 @@ def mkExc (cls : Value) (args : Array Value) : BaseIO Value := do
   let n ← match cls with | .cls r => return ← mkExcF cls args (excInitFields (← rdCls r).name args) | _ => pure ""
   mkExcF cls args (excInitFields n args)
 
-def raise {α : Type} (cls msg : String) : M α := do throw (← mkExc (excT cls) #[.str msg])
+def raise {α : Type} (cls msg : String) : M α := do throw (← mkExc (excT cls) #[mkText msg])
 /-- `PyErr_NoMemory`. -/
 @[noinline] def outOfMemory {α : Type} : M α := do throw (← mkExc (excT "MemoryError") #[])
 def typeError {α : Type} (m : String) : M α := raise "TypeError" m
@@ -338,7 +338,7 @@ def keyError {α : Type} (k : Value) : M α := do throw (← mkExc (excT "KeyErr
 @[extern c inline "({ extern char* strerror(int); lean_mk_string(strerror((int)#1)); })"] private opaque strerrorPrim (n : UInt32) : BaseIO String
 @[noinline] def strerror (n : Nat) : BaseIO String := strerrorPrim n.toUInt32
 def osError {α : Type} (n : Nat) (file file2 : Value := .none) : M α := do
-  let args := #[Value.int n, .str (← strerror n)] ++ (if file matches .none then #[] else if file2 matches .none then #[file] else #[file, .none, file2])
+  let args := #[Value.int n, mkText (← strerror n)] ++ (if file matches .none then #[] else if file2 matches .none then #[file] else #[file, .none, file2])
   let e ← mkExcF (excT (errnoClass n)) (args.extract 0 2) (excInitFields "OSError" args)
   throw e
 
@@ -357,7 +357,7 @@ where
       | .illegalOperation c _ | .protocolError c _ | .timeExpired c _ => some (c, none)
       | _ => none) | raise "OSError" (toString e)
     if f.1 == 0 then raise "OSError" (toString e)
-    osError f.1.toNat ((f.2.map Value.str).getD .none)
+    osError f.1.toNat ((f.2.map mkText).getD .none)
 
 /-- `types.MethodType(f, x)` for a function `f` written in C is a method, not a function in C bound to `x`: its kind says so, with 8 added. -/
 def methodOf (s f : Value) : Value := .meth s (match f with | .bi n k r => if k < 8 then .bi n (k + 8) r else f | _ => f)
@@ -366,7 +366,7 @@ def boundFn (f : Value) : Value := match f with | .bi n k r => if k < 8 then f e
 
 def typeOf : Value → Value
   | .obj c _ _ => c
-  | .int _ => intT | .str _ => strT | .bool _ => boolT | .float _ => floatT | .none => noneT
+  | .int _ => intT | .str _ | .wide _ => strT | .bool _ => boolT | .float _ => floatT | .none => noneT
   | .list _ => listT | .tuple _ => tupleT | .dict _ => dictT | .set _ => setT | .fset _ => fsetT
   | .bytes _ => bytesT | .bytearray _ => bytearrayT | .mview _ => mviewT | .complex .. => complexT
   | .ellipsis => ellipsisT | .notImpl => notImplT | .slice .. => sliceT | .range .. => rangeT
@@ -689,9 +689,9 @@ def forgetNames : BaseIO Unit := do
 /-- The text that stands for a key among the names of arguments. -/
 def argName (k : Value) : M String := do
   match k with
-  | .str s => return s
+  | .str s | .wide s => return s
   | _ =>
-    let .str s := k.prim | typeError "keywords must be strings"
+    let some s := k.prim.text? | typeError "keywords must be strings"
     forgetNames
     let s ← newTextPrim s
     ownNames.modify (·.push (s, k))
@@ -700,7 +700,7 @@ def argName (k : Value) : M String := do
 /-- The key that the name of an argument was made from. -/
 def argKey (n : String) : BaseIO Value := do
   if ← anyOwn.get then for (s, k) in ← ownNames.get do if (← sameStr s n).1 then return k
-  return .str n
+  return mkText n
 /-- A call with names that `argName` made: they are forgotten when it is over. -/
 @[inline] def withNames {α : Type} (x : M α) : M α := do
   if ← anyOwn.get then
@@ -817,7 +817,7 @@ def isInitializing (d : U) : BaseIO Bool := do
   match d.getStr? "__spec__" with
   | some (.obj _ x _) => return (((← rdDict x).getStr? "_initializing") matches some (.bool true))
   | _ => match d.getStr? "__name__" with
-    | some (.str n) => return (← importing.get).contains n
+    | some (.str n) | some (.wide n) => return (← importing.get).contains n
     | _ => return false
 
 /-- The error for an attribute that is not found; `plain`: that of the lookup of `object`, which knows no classes and no modules. -/
@@ -825,10 +825,10 @@ def noAttr {α : Type} (v : Value) (name : String) (plain : Bool := false) : M �
   let m ← match if plain then .none else v with
     | .cls r => pure s!"type object '{← tpName v}' has no attribute '{name}'"
     | .module r => match (← rdDict r).getStr? "__name__" with
-      | some (.str n) =>
+      | some (.str n) | some (.wide n) =>
         let below ← match (← rdDict r).getStr? "__spec__" with
           | some (.obj _ x _) => match (← rdDict x).getStr? "_uninitialized_submodules" with
-            | some (.list l) => pure ((← rdList l).any fun | .str s => s == name | _ => false)
+            | some (.list l) => pure ((← rdList l).any fun | .str s | .wide s => s == name | _ => false)
             | _ => pure false
           | _ => pure false
         if ← isInitializing r then pure s!"partially initialized module '{n}' has no attribute '{name}' (most likely due to a circular import)"
@@ -836,7 +836,7 @@ def noAttr {α : Type} (v : Value) (name : String) (plain : Bool := false) : M �
         else pure s!"module '{n}' has no attribute '{name}'"
       | _ => pure s!"module has no attribute '{name}'"
     | _ => pure s!"'{← typeName v}' object has no attribute '{name}'"
-  throw (← mkExcF (excT "AttributeError") #[.str m] (Dict.ofStrs [("name", .str name), ("obj", v)]))
+  throw (← mkExcF (excT "AttributeError") #[mkText m] (Dict.ofStrs [("name", mkText name), ("obj", v)]))
 
 /-- Are `property`, `staticmethod`… behaving as built in for this class? -/
 def exactly (c t : Value) : Bool := isCls c t
@@ -994,7 +994,7 @@ def plainAttr (v : @& Value) (name : Nm) : M (Option Value) := do
 def tellAttr (v : Value) (name : String) (e : Value) : M Unit := do
   if ← isExc e "AttributeError" then
     if (← excField e "name") matches .none then if (← excField e "obj") matches .none then
-      setExcField e "name" (.str name)
+      setExcField e "name" (mkText name)
       setExcField e "obj" v
 
 /-- An attribute of the function written in C that a method has. -/
@@ -1049,7 +1049,7 @@ partial def getattr? (v : @& Value) (name : Nm) : M (Option Value) := do
       d ← rdDict r
       if let some x ← d.ask name then return some x
     if let some x ← objAttr v name then return some x
-    if let some g ← d.ask "__getattr__" then return some (← call g #[.str name])
+    if let some g ← d.ask "__getattr__" then return some (← call g #[mkText name])
     return none
   | .meth _ f _ =>
     if let some x ← objAttr v name then return some x
@@ -1068,10 +1068,10 @@ partial def getattr? (v : @& Value) (name : Nm) : M (Option Value) := do
       return ← (objAttr v name).cases (err := fun e => do tellAttr v name e; throw e) pure
     let getter : M (Option Value) := do
       if cd.hasGetattribute then
-        if let some g ← lookupMro c "__getattribute__" then return some (← call (← bind g v c) #[.str name])
+        if let some g ← lookupMro c "__getattribute__" then return some (← call (← bind g v c) #[mkText name])
       objAttr v name
     let fallback (g : Value) : M (Option Value) := do
-      try return some (← call (← bind g v c) #[.str name])
+      try return some (← call (← bind g v c) #[mkText name])
       catch e => tellAttr v name e; throw e
     let r ← try getter
       catch e =>
@@ -1115,7 +1115,7 @@ def qualName (c : Value) : BaseIO String := do
   let .cls r := c | return "?"
   let cd ← rdCls r
   let m := match (← rdDict cd.ns).getStr? "__module__" with
-    | some (.str m) => if cd.native && cd.builtin then cd.module else m
+    | some (.str m) | some (.wide m) => if cd.native && cd.builtin then cd.module else m
     | _ => if cd.native || cd.builtin then cd.module else "builtins"
   return if m == "builtins" then cd.name else m ++ "." ++ cd.qualname
 
@@ -1297,7 +1297,7 @@ partial def keepNew (r : U) : BaseIO Unit := do
 def ClassData.fullName (d : ClassData) : String := if d.native && d.module != "builtins" then d.module ++ "." ++ d.name else d.name
 def immutable {α : Type} (cd : ClassData) (name : String) : M α := do
   let d ← rdDict cd.ns
-  let q := if cd.native then "" else match d.getStr? "__module__" with | some (.str m) => if m == "builtins" then "" else m ++ "." | _ => if cd.module == "builtins" then "" else cd.module ++ "."
+  let q := if cd.native then "" else match d.getStr? "__module__" with | some (.str m) | some (.wide m) => if m == "builtins" then "" else m ++ "." | _ => if cd.module == "builtins" then "" else cd.module ++ "."
   typeError s!"cannot set '{name}' attribute of immutable type '{q}{if q.isEmpty then cd.fullName else cd.name}'"
 
 /-- Attributes that programs changed in classes that modules written in C make for each interpreter, and which are here the same for all: the class,
@@ -1345,7 +1345,10 @@ def clsSetattr (r : U) (name : Nm) (x : Value) : M Unit := do
   | some a@(.obj ac _ _) =>
     match ← lookupMro ac (if x matches .unbound then "__delete__" else "__set__") with
     | some s => discard <| callFound s a ac (if x matches .unbound then #[v] else #[v, x]); held a; held x; return
-    | none => pure ()
+    | none =>
+      -- a class with one of the two has the slot for both
+      let (one, other) := if x matches .unbound then ("__delete__", "__set__") else ("__set__", "__delete__")
+      if (← lookupMro ac other).isSome then attrError one
   | _ => pure ()
   let was := match ← askStr cd.ns name with | .unbound => none | v => some v
   if cd.builtin && !cd.native then
@@ -1375,7 +1378,7 @@ def setattr (v : @& Value) (name : Nm) (x : Value) : M Unit := do
         | some (.bi _ _ r) => do let o := (← rdFn r).owner; pure ((isCls o objectT) || (isCls o typeT))
         | _ => pure false
       if !stock then if let some s := s then
-        discard <| call (← bind s v c) (if x matches .unbound then #[.str name] else #[.str name, x])
+        discard <| call (← bind s v c) (if x matches .unbound then #[mkText name] else #[mkText name, x])
         held x
         return
   genericSet v name x
@@ -1478,7 +1481,7 @@ def weakOf (v : Value) (any := false) : M WeakData := do
   | .mview r => return mk 6 r
   | .fset r => return mk 5 r
   | .gen k r => return mk (10 + k) r
-  | .bi n k r => return { mk (20 + k) r with cls := .str n }
+  | .bi n k r => return { mk (20 + k) r with cls := mkText n }
   | .meth .. => return { kind := 7, addr := ← v.raw, alive := true, key }
   | _ => return { alive := false, key }
 
@@ -1514,7 +1517,7 @@ def weakGet (w : WeakData) : BaseIO (Option Value) := do
     return some (.obj w.cls u (.owned (← reviveGuard w.own) p))
   | k =>
     if k < 20 then return some (.gen (k - 10) u)
-    return some (.bi (match w.cls with | .str n => n | _ => "") (k - 20) u)
+    return some (.bi (match w.cls with | .str n | .wide n => n | _ => "") (k - 20) u)
 
 /-- The reference object itself, `d` being what `r` holds. -/
 def weakSelf (d : WeakData) (r : U) : BaseIO Value := do
@@ -2411,6 +2414,8 @@ def ownWeak (v : Value) : M U := do
 -- Class creation
 -- ============================================================
 
+/-- `hash` (set in Ops.lean). -/
+initialize clsHash : Cell (Value → M UInt64) ← mkCell fun _ => pure 0
 /-- C3 merge. -/
 partial def c3 (ls : List (List Value)) : M (List Value) := do
   let ls := ls.filter (!·.isEmpty)
@@ -2419,17 +2424,19 @@ partial def c3 (ls : List (List Value)) : M (List Value) := do
   match ls.findSome? fun l => if ok l.head! then some l.head! else none with
   | none =>
     let heads := ls.foldl (fun a l => if a.any (isCls l.head! ·) then a else a ++ [l.head!]) []
+    -- they are the keys of a dict in CPython, and a metaclass may refuse that
+    for h in heads do discard <| (← clsHash.get) h
     typeError s!"Cannot create a consistent method resolution\norder (MRO) for bases {", ".intercalate (← heads.mapM fun h => clsName h)}"
   | some h => return h :: (← c3 (ls.map fun l => if isCls l.head! h then l.tail! else l))
 
 def strsOf (v : Value) : BaseIO (Array String) := do
   let a ← match v.prim with
-    | .str s => return #[s]
+    | .str s | .wide s => return #[s]
     | .tuple a => pure a
     | .list r => rdList r
-    | .dict r => return (← rdDict r).keys.filterMap fun k => match k with | .str s => some s | _ => none
+    | .dict r => return (← rdDict r).keys.filterMap fun k => match k with | .str s | .wide s => some s | _ => none
     | _ => pure #[]
-  return a.filterMap fun k => match k with | .str s => some s | _ => none
+  return a.filterMap fun k => match k with | .str s | .wide s => some s | _ => none
 
 def mangleName (cls n : String) : String :=
   let c := (cls.dropWhile (· == '_')).toString
@@ -2454,6 +2461,15 @@ def baseOf (c : Value) : BaseIO Value := do
   let mut best := cd.bases[0]?.getD .none
   for b in cd.bases do if ← isSubclassRaw (← layoutOf b) (← layoutOf best) then if !isCls (← layoutOf b) (← layoutOf best) then best := b
   return best
+/-- The class written in C that gives the layout, past the slots that classes in Python add. -/
+partial def coreOf (c : Value) : BaseIO Value := do
+  let l ← layoutOf c
+  let .cls r := l | return l
+  let d ← rdCls r
+  if d.builtin || d.native then return l
+  match ← baseOf l with
+  | b@(.cls _) => coreOf b
+  | _ => return l
 /-- The `__new__` that stands for `tp_new`; none for a class where it is written in Python. A class takes the function of its `tp_base`, even if a
 type written in C that comes before along the MRO has another one, which would leave the instance without what its base puts in it. -/
 partial def newOf (c : Value) : BaseIO (Option Value) := do
@@ -2497,6 +2513,17 @@ def mkMember (owner : Value) (name : String) (i n j : Nat) : BaseIO Value := do
     modDict d fun d => { d with slots := (if d.slots.size ≤ i then padArr d.slots n else d.slots).set! i x }
   return .desc true (← mkU ({ name, owner, get, set := some set, slot := i + 1 } : DescData))
 
+/-- `mro_implementation`: `c` and the linearisation of its bases. -/
+def ownMro (c : Value) (bases : Array Value) : M (Array Value) := do
+  if bases.size == 1 then if let .cls b := bases[0]! then return #[c] ++ (← rdCls b).mro
+  let mut ls := []
+  for h : i in [0:bases.size] do
+    if let .cls br := bases[i] then
+      let bd ← rdCls br
+      if bases.any (isCls bases[i] ·) (i + 1) then typeError s!"duplicate base class {bd.name}"
+      ls := ls ++ [bd.mro.toList]
+  return #[c] ++ (← c3 (ls ++ [bases.toList])).toArray
+
 /-- Linearisation computed by an `mro` method of the metaclass of `c`. -/
 def customMro (c mcls : Value) : M (Option (Array Value)) := do
   if isCls mcls typeT then return none
@@ -2508,7 +2535,8 @@ def customMro (c mcls : Value) : M (Option (Array Value)) := do
     | .tuple l => pure l
     | v => match ← call tupleT #[v] with | .tuple l => pure l | _ => typeError "mro() returned a non-iterable"
   if l.isEmpty then typeError "type MRO must not be empty"
-  let lay ← layoutOf c
+  -- a class that is being made is not among its own bases yet
+  let lay ← if isCls (← layoutOf c) c then do layoutOf (← baseOf c) else layoutOf c
   for k in l do
     let .cls _ := k | typeError s!"mro() returned a non-class ('{← typeName k}')"
     if !(← isSubclassRaw lay (← layoutOf k)) && !isCls k c then typeError s!"mro() returned base with unsuitable layout ('{← clsName k}')"
@@ -2539,7 +2567,6 @@ def plainCls (c : Value) : BaseIO Bool := do
 def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw : Kw) : M Value := do
   let bases := if bases.isEmpty then #[objectT] else bases
   modDict ns ({ · with fwd := some Dict.ofClass })
-  let mut mros := []
   let mut cd : ClassData := { name, bases, mro := #[], ns, mixed := bases.size > 1, mcls := if isCls mcls typeT then .unbound else mcls, hasDict := false, hasWeak := false }
   let mut layout := Value.unbound
   -- the base that gives the shape (`best_base`), the first of those that give the same
@@ -2550,8 +2577,6 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     let bd ← rdCls br
     if bd.mro.isEmpty then typeError s!"Cannot extend an incomplete type '{bd.name}'"
     if bd.final then typeError s!"type '{← if bd.native then pure bd.fullName else qname bd}' is not an acceptable base type"
-    if i > 0 && (bases.extract 0 i).any (isCls b ·) then typeError s!"duplicate base class {bd.name}"
-    if bases.size > 1 then mros := mros ++ [bd.mro.toList]
     cd := { cd with mixed := cd.mixed || bd.mixed, hadNew := cd.hadNew || bd.hadNew, ownEq := cd.ownEq || bd.ownEq, hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasGetattr := cd.hasGetattr || bd.hasGetattr, hasSetattr := cd.hasSetattr || bd.hasSetattr
                     seqMap := (if cd.seqMap == 0 then bd.seqMap else cd.seqMap), hasDel := cd.hasDel || bd.hasDel, hasDict := cd.hasDict || bd.hasDict, hasWeak := cd.hasWeak || bd.hasWeak }
     if layout matches .unbound then
@@ -2586,14 +2611,16 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     cd := { cd with hasDict := true, hasWeak := cd.hasWeak || !(isVar layout) }
   | s =>
     let raw ← match s.prim with
-      | .str x => pure #[Value.str x]
+      | .str x | .wide x => pure #[mkText x]
       | .tuple a => pure a
       | .list r => rdList r
       | .dict r => pure (← rdDict r).keys
       | _ => match ← call tupleT #[s] with | .tuple a => pure a | _ => pure #[]
+    -- all names are looked at before the first is compared with what the class has
+    let mut names := #[]
     for n in raw do
       if isVar layout then typeError s!"nonempty __slots__ not supported for subtype of '{← clsName best}'"
-      let .str n := n.prim | typeError s!"__slots__ items must be strings, not '{← typeName n}'"
+      let some n := n.prim.text? | typeError s!"__slots__ items must be strings, not '{← typeName n}'"
       if n == "__dict__" then
         if baseDict || ownDict then typeError "__dict__ slot disallowed: we already got one"
         ownDict := true
@@ -2604,8 +2631,10 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
         cd := { cd with hasWeak := true }
       else
         if !isIdent n then typeError "__slots__ must be identifiers"
+        names := names.push n
+    for n in names do
         let n := mangleName name n
-        if n != "__qualname__" && n != "__classcell__" then if ← hasStr ns n then valueError s!"'{n}' in __slots__ conflicts with class variable"
+        if n != "__qualname__" && n != "__classcell__" && n != "__classdictcell__" then if ← hasStr ns n then valueError s!"'{n}' in __slots__ conflicts with class variable"
         if !members.contains n then members := members.push n
   members := members.qsort (· < ·)
   -- these are implicitly static / class methods
@@ -2615,7 +2644,6 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
   let (equal, hashed) := (← hasNamed seen ns 4 "__eq__", ← hasNamed seen ns 5 "__hash__")
   if equal then
     cd := { cd with ownEq := true }
-    if !hashed then putStr ns "__hash__" .none
   let classcell ← askNamed seen ns 6 "__classcell__"
   if !(classcell matches .unbound) then discard <| dropStr ns "__classcell__"
   let dictcell ← askNamed seen ns 7 "__classdictcell__"
@@ -2626,7 +2654,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
   match ← askNamed seen ns 8 "__qualname__" with
   | .unbound => pure ()
   | q => match q.prim with
-    | .str q => do
+    | .str q | .wide q => do
       discard <| dropStr ns "__qualname__"
       modCls r ({ · with qual := q })
     | _ => typeError s!"type __qualname__ must be a str, not {← typeName q}"
@@ -2659,12 +2687,11 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     -- from now on what the class has: no more the mapping of `__prepare__`
     | some u => (u.ref Value).set (.dict ns)
     | none => typeError s!"__classdictcell__ must be a nonlocal cell, not {← clsText (← typeOfM dictcell)}"
-  -- of a class with one base: what `c3` gives, without a search (`mro_implementation`); `mros` is empty then
-  let std ← if bases.size == 1 then do pure (← rdCls bestR).mro
-    else List.toArray <$> c3 (mros ++ [bases.toList])
-  match ← customMro c mcls with
-  | some l => modCls r fun cd => { cd with mro := l }
-  | none => modCls r fun cd => { cd with mro := #[c] ++ std }
+  let mro ← match ← customMro c mcls with
+    | some l => pure l
+    | none => ownMro c bases
+  modCls r fun cd => { cd with mro }
+  if equal && !hashed then putStr ns "__hash__" .none
   clsGrew
   let key ← guardKey c
   -- every class is a cycle, and takes the place of ten small objects
@@ -2680,10 +2707,10 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
       if let some f ← lookupMro vc "__set_name__" then
         try discard <| call (← bind f v vc) #[c, k]
         catch e =>
-          if let .str kn := k.prim then
+          if let some kn := k.prim.text? then
             if let .exc _ := e.prim then
               if let .obj _ ed _ := e then
-                let note := Value.str s!"Error calling __set_name__ on '{← typeName v}' instance '{kn}' in '{name}'"
+                let note := mkText s!"Error calling __set_name__ on '{← typeName v}' instance '{kn}' in '{name}'"
                 match (← rdDict ed).getStr? "__notes__" with
                 | some (.list l) => (l.ref (Array Value)).modify (·.push note)
                 | _ => modDict ed (·.setStr "__notes__" (← mkList #[note]))
@@ -2694,7 +2721,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
 where
   qname (bd : ClassData) : BaseIO String := do
     match (← rdDict bd.ns).getStr? "__module__" with
-    | some (.str m) => return if m == "builtins" then bd.name else m ++ "." ++ bd.name
+    | some (.str m) | some (.wide m) => return if m == "builtins" then bd.name else m ++ "." ++ bd.name
     | _ => return if bd.builtin && bd.module != "builtins" then bd.module ++ "." ++ bd.name else bd.name
   isVar (l : Value) : Bool := [intT, boolT, bytesT, tupleT, typeT].any (isCls l ·)
   isIdent (s : String) : Bool := match s.toList with
@@ -2748,7 +2775,7 @@ partial def allReferents (v : Value) : BaseIO (Array Value) := do
   let r ← referents v
   let iter (u : U) : BaseIO (Array Value) := do
     match ← (u.ref Iter).get with
-    | .done | .str .. | .range .. => return #[]
+    | .done | .str .. | .range .. => return #[]  -- one form: an iterator
     | .arr a _ => return #[.tuple a]
     | .list l _ | .revList l _ => return #[.list l]
     | .dict _ d .. => return #[.dict d]
@@ -2789,6 +2816,20 @@ def heapKey : Value → Option USize
   | .tuple _ | .slice .. | .meth .. | .mproxy _ => none
   | _ => some 0
 
+/-- What `referents` leaves out, for `reach`: exceptions, tracebacks and the variables of their frames. -/
+def raisedRefs (v : Value) : BaseIO (Array Value) := do
+  match v.prim with
+  | .exc r => do
+    let d ← rdExc r
+    return d.args ++ #[d.cause, d.context, d.tb].filter fun x => !(x matches .none | .unbound)
+  | .opq u =>
+    let .obj c .. := v | return #[]
+    if isCls c tracebackT then
+      let d ← (u.ref TbData).get
+      return (← d.frame.locals.get).push d.next
+    if isCls c frameT then (← (u.ref Frame).get).locals.get else return #[]
+  | _ => return #[]
+
 /-- Call `f` for everything that can be reached from `roots`, them included, breadth first. The dictionaries whose storage is in `shut` are not entered. Also returns the
 keys of what was met (`heapKey`), to be freed by the caller, and whether all was: there may be no memory for this. -/
 @[specialize] def reach (roots : Array Value) (f : Value → BaseIO Unit) (shut : Std.HashSet USize := {}) (weak := true) : BaseIO (Gc.Keys × Bool) := do
@@ -2817,7 +2858,7 @@ keys of what was met (`heapKey`), to be freed by the caller, and whether all was
         | some false => continue
         | none => all := false; continue
       f v
-      for x in ← referents v do
+      for x in (← referents v) ++ (← raisedRefs v) do
         if let some k := heapKey x then if ← if k == 0 then pure (!weak || !(x.prim matches .weak _)) else seen.has k then continue
         last := last.push x
         if last.size == 4096 then

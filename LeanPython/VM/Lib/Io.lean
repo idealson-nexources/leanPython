@@ -14,7 +14,7 @@ initialize unsupT : Value ← do
   let c ← mkTypeB "UnsupportedOperation" #[excT "OSError", excT "ValueError"] "io"
   openCls c
   return c
-def unsup {α : Type} (m : String) : M α := do throw (← call unsupT #[.str m])
+def unsup {α : Type} (m : String) : M α := do throw (← call unsupT #[mkText m])
 
 initialize ioBaseT : Value ← do
   let t ← mkCls "_io" "_IOBase" (dict := true) (weak := true)
@@ -287,7 +287,7 @@ def fileReadAll (r : Cell FileSt) : M (Option ByteArray) := do
 def deallocWarn (v src : Value) : M Unit := do
   let s ← (← fileSt v).get
   if s.fd ≥ 0 && s.closefd then
-    let msg := Value.str s!"unclosed file {← reprV src}"
+    let msg := mkText s!"unclosed file {← reprV src}"
     discard <| call (← getattr (← importModule "_warnings") "warn") #[msg, excT "ResourceWarning", .int 1, src]
 def isFinalizing (v : Value) : M Bool := do
   let some d ← dictOf? v | return false
@@ -315,7 +315,7 @@ def fileInit (v file : Value) (mode : String) (closefd : Bool) (opener : Value) 
       if n < 0 then valueError "negative file descriptor"
       pure n
     | .float _ => typeError "integer argument expected, got float" |> fun (_ : M Int) => pure (-1)
-    | _ => if (← bytesOf? file).isNone && !(file.prim matches .str _) then (do match ← index? file with | some n => (if n < 0 then valueError "negative file descriptor" else pure n) | none => pure (-1)) else pure (-1)
+    | _ => if (← bytesOf? file).isNone && !(file.prim matches .str _ | .wide _) then (do match ← index? file with | some n => (if n < 0 then valueError "negative file descriptor" else pure n) | none => pure (-1)) else pure (-1)
   let mut st : FileSt := { closefd }
   let mut rwa := 0
   let mut plus := false
@@ -338,7 +338,7 @@ def fileInit (v file : Value) (mode : String) (closefd : Bool) (opener : Value) 
   if rwa == 0 then bad
   flags := flags ||| (if st.readable && st.writable then 2 else if st.readable then 0 else 1) ||| plat 0o2000000 0x1000000
   if fd < 0 then discard <| fsPath file
-  audit "open" #[file, .str mode, .int flags]
+  audit "open" #[file, mkText mode, .int flags]
   if fd ≥ 0 then st := { st with fd }
   else
     let p ← fsPath file
@@ -392,7 +392,7 @@ def initFileIO : BaseIO Unit := do
   let t := fileIOT
   regStatic t "__new__" fun a _ => mkInst a[0]! ({} : FileSt)
   regS t "__init__" "file, mode=, closefd=, opener=" fun v a => do
-    let m ← match a[1]! with | .unbound => pure "r" | m => match m.prim with | .str s => pure s | _ => typeError s!"FileIO() argument 'mode' must be str, not {← typeName m}"
+    let m ← match a[1]! with | .unbound => pure "r" | m => match m.prim with | .str s | .wide s => pure s | _ => typeError s!"FileIO() argument 'mode' must be str, not {← typeName m}"
     fileInit v a[0]! m (← optBool a[2]! true) a[3]!
     return .none
   let modeErr {α : Type} (w : String) : M α := unsup s!"File not open for {w}"
@@ -448,15 +448,15 @@ def initFileIO : BaseIO Unit := do
   regFinalizing t
   regGet t "closed" fun v => return .bool ((← (← fileSt v).get).fd < 0)
   regGet t "closefd" fun v => return .bool (← (← fileSt v).get).closefd
-  regGet t "mode" fun v => return .str (← (← fileSt v).get).mode
+  regGet t "mode" fun v => return mkText (← (← fileSt v).get).mode
   regGet t "_blksize" (fun v => return .int (← (← fileSt v).get).blksize) (some fun v x => do let n ← index x; (← fileSt v).modify ({ · with blksize := n.toNat })) true
   regS t "__repr__" "" fun v _ => do
     let s ← (← fileSt v).get
     if s.fd < 0 then return .str "<_io.FileIO [closed]>"
     let cf := if s.closefd then "True" else "False"
     match ← tryAttr v "name" with
-    | none => return .str s!"<_io.FileIO fd={s.fd} mode='{s.mode}' closefd={cf}>"
-    | some n => return .str s!"<_io.FileIO name={← nameRepr v n} mode='{s.mode}' closefd={cf}>"
+    | none => return mkText s!"<_io.FileIO fd={s.fd} mode='{s.mode}' closefd={cf}>"
+    | some n => return mkText s!"<_io.FileIO name={← nameRepr v n} mode='{s.mode}' closefd={cf}>"
   cannotPickle t
 
 -- ============================================================
@@ -651,6 +651,8 @@ def newlinesV (n : Nat) : Value := match n with
 
 abbrev hasByte := hasChar
 
+/-- Does a character begin at the byte `i` that is written as two (`Points.lean`)? -/
+def escAt (b : ByteArray) (i : Nat) : Bool := i + 7 < b.size && b.get! i == 0xF4 && b.get! (i + 1) == 0x8F && b.get! (i + 2) == 0xA0 && b.get! (i + 3) == 0x80
 /-- Newline handling of a piece of decoded text. -/
 def nlFeed (c : Cell NlDec) (s : String) (final : Bool) : BaseIO String := do
   let st ← c.get
@@ -686,7 +688,7 @@ def nlDecode (v : Value) (input : Value) (final : Bool) : M String := do
   let st ← c.get
   if !st.ok then valueError "IncrementalNewlineDecoder.__init__() not called"
   let x ← if st.dec matches .none then pure input else callMeth st.dec "decode" #[input, .bool final]
-  let .str s := x.prim | typeError s!"decoder should return a string result, not '{← typeName x}'"
+  let some s := x.prim.text? | typeError s!"decoder should return a string result, not '{← typeName x}'"
   nlFeed c s final
 
 def initNlDec : BaseIO Unit := do
@@ -699,7 +701,7 @@ def initNlDec : BaseIO Unit := do
     let c ← payload NlDec v
     if !(← c.get).ok then valueError "IncrementalNewlineDecoder.__init__() not called"
     return c
-  regS t "decode" "input, final=" fun v a => do return .str (← nlDecode v a[0]! (← optBool a[1]! false))
+  regS t "decode" "input, final=" fun v a => do return mkText (← nlDecode v a[0]! (← optBool a[1]! false))
   regS t "getstate" "" fun v _ => do
     let s ← (← st v).get
     let (b, f) ← if s.dec matches .none then pure (Value.bytes .empty, 0) else do
@@ -734,10 +736,10 @@ def nlMode (v : Value) (what : String) (dflt : Option String := none) : M NlMode
     | .unbound => pure dflt
     | .none => pure none
     | v => match v.prim with
-      | .str s => pure (some s)
+      | .str s | .wide s => pure (some s)
       | _ => typeError s!"{if what == "StringIO" then "newline" else what ++ "() argument 'newline'"} must be str or None, not {← typeName v}"
   if let some s := nl then
-    if !["", "\n", "\r", "\r\n"].contains s then valueError s!"illegal newline value: {← reprV (.str s)}"
+    if !["", "\n", "\r", "\r\n"].contains s then valueError s!"illegal newline value: {← reprV (mkText s)}"
   return { universal := nl.isNone || nl == some "", translate := nl.isNone, readnl := nl
            writenl := match nl with | some "\r" => some "\r" | some "\r\n" => some "\r\n" | _ => none }
 
@@ -748,6 +750,8 @@ def nlMode (v : Value) (what : String) (dflt : Option String := none) : M NlMode
 structure SIO where
   buf : String := ""
   n : Nat := 0
+  /-- Is some character of `buf` written as two (`Points.lean`)? -/
+  esc : Bool := false
   /-- Position in characters and in bytes. -/
   pos : Nat := 0
   bpos : Nat := 0
@@ -768,6 +772,7 @@ def sioSt (v : Value) : M (Cell SIO × SIO) := do
 def SIO.offset (s : SIO) (k : Nat) : Nat :=
   let z := s.buf.utf8ByteSize
   if z == s.n then min k s.n else if k ≥ s.n then z else
+  if s.esc then forthP s.buf 0 k else
   let here := if s.pos ≤ s.n then (if s.pos ≤ k then k - s.pos else s.pos - k) else k
   (if k ≤ here && k ≤ s.n - k then charsForth s.buf 0 k.toUSize
     else if s.n - k ≤ here then charsBack s.buf z.toUSize (s.n - k).toUSize
@@ -780,7 +785,8 @@ def sioWrite (c : Cell SIO) (t : String) : M Unit := do
   let t := match s.nl.writenl with | some w => t.replace "\n" w | none => t
   if t.isEmpty then return
   if s.pos != s.n then sizeOk (3 * (s.buf.utf8ByteSize + s.pos + t.utf8ByteSize)) else if s.n != 0 then textRoom s.buf t.utf8ByteSize
-  let k := t.length
+  let k := lenP t
+  if hasEsc t then c.modify ({ · with esc := true })
   if s.pos == s.n then
     c.modify fun s => { s with buf := if s.n == 0 then t else s.buf ++ t, n := s.n + k, pos := s.pos + k, bpos := s.bpos + t.utf8ByteSize }
   else if s.pos > s.n then
@@ -789,6 +795,7 @@ def sioWrite (c : Cell SIO) (t : String) : M Unit := do
     let e := s.offset (s.pos + k)
     -- the cell must be the only one that has the buffer
     let (at_, n, z) := (s.bpos, s.n, t.utf8ByteSize)
+    if s.esc then c.modify fun s => { s with buf := String.Pos.Raw.extract s.buf 0 ⟨at_⟩ ++ t ++ String.Pos.Raw.extract s.buf ⟨e⟩ s.buf.rawEndPos, n := max n (s.pos + k), pos := s.pos + k, bpos := at_ + z } else
     c.modify fun s => { s with buf := textSplice s.buf at_.toUSize e.toUSize t (max n (s.pos + k)).toUSize, n := max n (s.pos + k), pos := s.pos + k, bpos := at_ + z }
 
 /-- How `strLineEnd` names the newlines of a mode. -/
@@ -802,12 +809,19 @@ def lineEndNl (b : ByteArray) (i : Nat) (nl : NlMode) : Option Nat :=
 
 def charCount (b : ByteArray) (i j : Nat) : Nat := Id.run do
   let mut n := 0
-  for k in [i:j] do if (b.get! k) &&& 0xC0 != 0x80 then n := n + 1
+  let mut k := i
+  while k < j do
+    let x := b.get! k
+    -- a character written as two (`Points.lean`)
+    if x == 0xF4 && escAt b k then k := k + 4
+    if x &&& 0xC0 != 0x80 then n := n + 1
+    k := k + 1
   return n
 /-- Byte position `k` characters after `i`. -/
 partial def advChars (b : ByteArray) (i k : Nat) : Nat :=
   if k == 0 || i ≥ b.size then min i b.size else
   let x := b.get! i
+  if x == 0xF4 && escAt b i then advChars b (i + 8) (k - 1) else
   advChars b (i + (if x < 0x80 then 1 else if x < 0xE0 then 2 else if x < 0xF0 then 3 else 4)) (k - 1)
 
 def initStringIO : BaseIO Unit := do
@@ -823,17 +837,17 @@ def initStringIO : BaseIO Unit := do
     let nl ← nlMode a[1]! "StringIO" (some "\n")
     let ini ← match a[0]! with
       | .unbound | .none => pure none
-      | x => match x.prim with | .str s => pure (some s) | _ => typeError s!"initial_value must be str or None, not {← typeName x}"
+      | x => match x.prim with | .str s | .wide s => pure (some s) | _ => typeError s!"initial_value must be str or None, not {← typeName x}"
     start (← payload SIO v) ini nl
     return .none
   for n in ["readable", "writable", "seekable"] do regS t n "" fun v _ => do discard <| sioSt v; return .bool true
   regS t "tell" "" fun v _ => do return .int (← sioSt v).2.pos
-  regS t "getvalue" "" fun v _ => do return .str (← sioSt v).2.buf
+  regS t "getvalue" "" fun v _ => do return mkText (← sioSt v).2.buf
   regS t "write" "s, /" fun v a => do
-    let .str s := a[0]!.prim | typeError s!"string argument expected, got '{← typeName a[0]!}'"
+    let some s := a[0]!.prim.text? | typeError s!"string argument expected, got '{← typeName a[0]!}'"
     let (c, _) ← sioSt v
     sioWrite c s
-    return .int s.length
+    return .int (lenP s)
   regS t "read" "size=, /" fun v a => do
     let k ← sizeArg a[0]!
     let (c, s) ← sioSt v
@@ -842,26 +856,26 @@ def initStringIO : BaseIO Unit := do
     if k == 0 then return .str ""
     if k == s.n && s.pos == 0 then
       c.set { s with pos := s.n, bpos := s.buf.utf8ByteSize }
-      return .str s.buf
-    let e := if k == left then s.buf.utf8ByteSize else if s.buf.utf8ByteSize == s.n then s.bpos + k else (charsForth s.buf s.bpos.toUSize k.toUSize).toNat
+      return mkText s.buf
+    let e := if k == left then s.buf.utf8ByteSize else if s.buf.utf8ByteSize == s.n then s.bpos + k else if s.esc then forthP s.buf s.bpos k else (charsForth s.buf s.bpos.toUSize k.toUSize).toNat
     c.set { s with pos := s.pos + k, bpos := e }
-    return .str (String.Pos.Raw.extract s.buf ⟨s.bpos⟩ ⟨e⟩)
+    return mkText (String.Pos.Raw.extract s.buf ⟨s.bpos⟩ ⟨e⟩)
   let line (v : Value) (k : Int) : M String := do
     let (c, s) ← sioSt v
     if s.pos ≥ s.n || k == 0 then return ""
     let size := s.buf.utf8ByteSize
     let e := (strLineEnd s.buf s.bpos.toUSize s.nl.kind).toNat
     let e := if e == 0 then size else e
-    let e := if k ≥ 0 then min e (if size == s.n then s.bpos + k.toNat else (charsForth s.buf s.bpos.toUSize k.toNat.toUSize).toNat) else e
-    let n := if size == s.n then e - s.bpos else (strCount s.buf s.bpos.toUSize e.toUSize).toNat
+    let e := if k ≥ 0 then min e (if size == s.n then s.bpos + k.toNat else if s.esc then forthP s.buf s.bpos k.toNat else (charsForth s.buf s.bpos.toUSize k.toNat.toUSize).toNat) else e
+    let n := if size == s.n then e - s.bpos else if s.esc then lenP (String.Pos.Raw.extract s.buf ⟨s.bpos⟩ ⟨e⟩) else (strCount s.buf s.bpos.toUSize e.toUSize).toNat
     c.set { s with pos := s.pos + n, bpos := e }
     return String.Pos.Raw.extract s.buf ⟨s.bpos⟩ ⟨e⟩
-  regS t "readline" "size=, /" fun v a => do return .str (← line v (← sizeArg a[0]!))
+  regS t "readline" "size=, /" fun v a => do return mkText (← line v (← sizeArg a[0]!))
   regS t "__next__" "" fun v _ => do
     let l ← if isCls (typeOf v) stringIOT then line v (-1) else do
       let r ← callMeth v "readline" #[]
-      match r.prim with | .str s => pure s | _ => raise "OSError" s!"readline() should have returned a str object, not '{← typeName r}'"
-    if l.isEmpty then stopIter .none else return .str l
+      match r.prim with | .str s | .wide s => pure s | _ => raise "OSError" s!"readline() should have returned a str object, not '{← typeName r}'"
+    if l.isEmpty then stopIter .none else return mkText l
   regS t "seek" "pos, whence=, /" fun v a => do
     let p ← ssize a[0]!
     let w ← whenceArg a[1]!
@@ -894,21 +908,21 @@ def initStringIO : BaseIO Unit := do
     let d ← match ← dictOf? v with
       | some d => if (← rdDict d).live == 0 then pure Value.none else pure (.dict (← mkU (← rdDict d).copy))
       | none => pure .none
-    return .tuple #[.str s.buf, (match s.nl.readnl with | some x => .str x | none => .none), .int s.pos, d]
+    return .tuple #[mkText s.buf, (match s.nl.readnl with | some x => mkText x | none => .none), .int s.pos, d]
   regS t "__setstate__" "state, /" fun v a => do
     let c ← payload SIO v
     if (← c.get).closed then valueError "I/O operation on closed file"
     let .tuple xs := a[0]!.prim | typeError s!"{← typeName v}.__setstate__ argument should be 4-tuple, got {← typeName a[0]!}"
     if xs.size < 4 then typeError s!"{← typeName v}.__setstate__ argument should be 4-tuple, got tuple"
     let nl ← nlMode xs[1]! "StringIO"
-    let ini ← match xs[0]!.prim with | .str s => pure s | .none => pure "" | _ => typeError s!"initial_value must be str or None, not {← typeName xs[0]!}"
+    let ini ← match xs[0]!.prim with | .str s | .wide s => pure s | .none => pure "" | _ => typeError s!"initial_value must be str or None, not {← typeName xs[0]!}"
     start c none nl
     -- the value is taken as it is, newlines included
-    c.modify fun s => { s with buf := ini, n := ini.length }
+    c.modify fun s => { s with buf := ini, n := lenP ini, esc := hasEsc ini }
     if !isLong xs[2]! then typeError s!"third item of state must be an integer, got {← typeName xs[2]!}"
     let p ← ssize xs[2]!
     if p < 0 then valueError "position value cannot be negative"
-    c.modify fun s => { s with pos := p.toNat, bpos := (charsForth ini 0 p.toNat.toUSize).toNat }
+    c.modify fun s => { s with pos := p.toNat, bpos := if s.esc then forthP ini 0 p.toNat else (charsForth ini 0 p.toNat.toUSize).toNat }
     match xs[3]!.prim with
     | .none => pure ()
     | .dict d => if let some m ← dictOf? v then for (k, x) in (← rdDict d).items do dictSetR m k x
@@ -1229,8 +1243,8 @@ def initBuffered : BaseIO Unit := do
     regS t "__repr__" "" fun v _ => do
       let n ← try tryAttr v "name" catch e => if ← isExc e "ValueError" then pure none else throw e
       match n with
-      | none => return .str s!"<{← fullName v}>"
-      | some n => return .str s!"<{← fullName v} name={← nameRepr v n}>"
+      | none => return mkText s!"<{← fullName v}>"
+      | some n => return mkText s!"<{← fullName v} name={← nameRepr v n}>"
     regS t "__sizeof__" "" fun v _ => do
       let s := (← bufSt v).2
       -- closing frees the buffer
@@ -1414,7 +1428,7 @@ def textWrite (v : Value) (t : String) : M Unit := do
     | 3 => encNarrow t' s.errors false
     | _ => match s.encoder with
       | some e => do
-        let r ← callMeth e "encode" #[.str t']
+        let r ← callMeth e "encode" #[mkText t']
         match r.prim with | .bytes b => pure b | _ => typeError s!"encoder should return a bytes object, not '{← typeName r}'"
       | none => unsup "not writable"
   -- writing may add to what is pending
@@ -1433,14 +1447,14 @@ def textDecoder (c : Cell TextSt) : M Value := do
   if let some d := s.decoder then return d
   if !s.readable then unsup "not readable"
   let info ← lookupCodec s.encoding
-  let d ← call (← getattr info "incrementaldecoder") #[.str s.errors]
+  let d ← call (← getattr info "incrementaldecoder") #[mkText s.errors]
   let d ← if s.nl.universal then mkInst nlDecT ({ dec := d, translate := s.nl.translate, ok := true } : NlDec) else pure d
   c.modify ({ · with decoder := some d })
   return d
 def runDecoder (d input : Value) (final : Bool) : M String := do
   if isCls (typeOf d) nlDecT then return ← nlDecode d input final
   let r ← callMeth d "decode" #[input, .bool final]
-  match r.prim with | .str s => return s | _ => typeError s!"decoder should return a string result, not '{← typeName r}'"
+  match r.prim with | .str s | .wide s => return s | _ => typeError s!"decoder should return a string result, not '{← typeName r}'"
 def decState (d : Value) : M (ByteArray × Int) := do
   let r ← callMeth d "getstate" #[]
   let .tuple #[b, f] := r.prim | typeError "illegal decoder state"
@@ -1459,7 +1473,7 @@ def textChunk (c : Cell TextSt) (hint : Nat := 0) : M Bool := do
   let eof := b.size == 0
   let t ← runDecoder d r eof
   let u := t.toUTF8
-  let n := if u.size == t.length then u.size else t.length
+  let n := if u.size == t.length then u.size else lenP t
   c.modify ({ · with got := true, dec := u, dpos := 0, b2c := if n > 0 then b.size.toFloat / n.toFloat else 0 })
   if let some (db, f) := st then c.modify ({ · with snap := some (f, db ++ b) })
   return !eof || n > 0
@@ -1497,7 +1511,7 @@ def textReadLine (c : Cell TextSt) (lim : Int) : M String := do
     if let some e := lineEndNl line from_ nl then
       end_ := some e
       break
-    if lim ≥ 0 && charCount line 0 line.size ≥ lim then break
+    if lim ≥ 0 && line.size > 0 && charCount line 0 line.size ≥ lim then break
     -- a carriage return at the end may be followed by a newline
     from_ := if line.size > 0 && line.get! (line.size - 1) == 13 then line.size - 1 else line.size
     let mut more := true
@@ -1547,7 +1561,7 @@ def mkEncoder (c : Cell TextSt) : M Unit := do
   c.modify ({ · with fast, encoder := none, decoder := none })
   if s.writable && fast == 0 then
     let info ← lookupCodec s.encoding
-    let e ← call (← getattr info "incrementalencoder") #[.str s.errors]
+    let e ← call (← getattr info "incrementalencoder") #[mkText s.errors]
     c.modify ({ · with encoder := some e })
   if s.seekable && s.writable && fast == 0 then
     if !(← eqv (← callMeth s.buffer "tell" #[]) (.int 0)) then encReset c false
@@ -1570,7 +1584,7 @@ def textInit (v buffer enc errors nl : Value) (lineBuf thru : Bool) : M Unit := 
   c.modify ({ · with ok := false, detached := false })
   let errors ← match errors with
     | .none | .unbound => pure "strict"
-    | e => match e.prim with | .str s => pure s | _ => typeError s!"TextIOWrapper() argument 'errors' must be str or None, not {← typeName e}"
+    | e => match e.prim with | .str s | .wide s => pure s | _ => typeError s!"TextIOWrapper() argument 'errors' must be str or None, not {← typeName e}"
   if errors.any (fun (c : Char) => c.toNat == 0) then valueError "embedded null character"
   discard <| encUtf8 errors "strict"
   let nl ← nlMode nl "TextIOWrapper"
@@ -1580,7 +1594,7 @@ def textInit (v buffer enc errors nl : Value) (lineBuf thru : Bool) : M Unit := 
       textEnc
     | e => match e.prim with
       | .str "locale" => localeEnc.get
-      | .str s => pure s
+      | .str s | .wide s => pure s
       | _ => typeError s!"TextIOWrapper() argument 'encoding' must be str or None, not {← typeName e}"
   checkEncoding enc
   if let some f ← devCheck.get then f enc errors
@@ -1608,6 +1622,7 @@ def textTell (v : Value) (c : Cell TextSt) : M Int := do
   let (some d, some (flags, input)) := (s.decoder, s.snap) | return pos
   let pos := pos - input.size
   if s.dpos == 0 then return pos + flags * (1 <<< 64 : Nat)
+  -- the numbers of `cookie_type`, one after the other: 8 bytes, 4, 4, 4 and 1
   let mut skip := charCount s.dec 0 s.dpos
   let saved ← callMeth d "getstate" #[]
   let set (f : Int) : M Unit := do discard <| callMeth d "setstate" #[.tuple #[.bytes .empty, .int f]]
@@ -1619,7 +1634,7 @@ def textTell (v : Value) (c : Cell TextSt) : M Int := do
     let mut found := false
     while skipB > 0 do
       set flags
-      let n := (← runDecoder d (.bytes (input.extract 0 skipB)) false).length
+      let n := lenP (← runDecoder d (.bytes (input.extract 0 skipB)) false)
       if n ≤ skip then
         let (b, f) ← decState d
         if b.size == 0 then
@@ -1645,7 +1660,7 @@ def textTell (v : Value) (c : Cell TextSt) : M Int := do
     let mut done := false
     while i < input.size do
       fed := fed + 1
-      chars := chars + (← runDecoder d (.bytes (input.extract i (i + 1))) false).length
+      chars := chars + lenP (← runDecoder d (.bytes (input.extract i (i + 1))) false)
       let (b, f) ← decState d
       if b.size == 0 && chars ≤ skip then
         startPos := startPos + fed
@@ -1656,11 +1671,11 @@ def textTell (v : Value) (c : Cell TextSt) : M Int := do
       if chars ≥ skip then done := true; break
       i := i + 1
     if !done then
-      chars := chars + (← runDecoder d (.bytes .empty) true).length
+      chars := chars + lenP (← runDecoder d (.bytes .empty) true)
       eof := true
       if chars < skip then raise "OSError" "can't reconstruct logical file position"
     let sh (n : Int) (k : Nat) : Int := n * (1 <<< k : Nat)
-    return startPos + sh startFlags 64 + sh fed 128 + sh skip 192 + (if eof then sh 1 256 else 0)
+    return startPos + sh startFlags 64 + sh fed 96 + sh skip 128 + (if eof then sh 1 160 else 0)
   let r ← run.toBaseIO
   discard <| callMeth d "setstate" #[saved]
   match r with | .ok n => return n | .error e => throw e
@@ -1685,8 +1700,9 @@ def textSeek (v : Value) (c : Cell TextSt) (cookie : Value) (whence : Int) : M V
   discard <| callMeth v "flush" #[]
   let n ← match k with | .int n => pure n | _ => index (← call intT #[k])
   let n := n.toNat
-  let part (i : Nat) : Nat := (n >>> (64 * i)) % (1 <<< 64)
-  let (start, flags, feed, skip, eof) := (part 0, part 1, part 2, part 3, (n >>> 256) != 0)
+  if n >>> 168 != 0 then raise "OverflowError" "int too big to convert"
+  let part (i : Nat) : Nat := (n >>> i) % (1 <<< 32)
+  let (start, flags, feed, skip, eof) := (n % (1 <<< 64), part 64, part 96, part 128, (n >>> 160) != 0)
   discard <| callMeth s.buffer "seek" #[.int start]
   c.modify ({ · with dec := .empty, dpos := 0, snap := none, got := false })
   if s.readable && (s.decoder.isSome || flags != 0 || skip != 0) then
@@ -1698,7 +1714,7 @@ def textSeek (v : Value) (c : Cell TextSt) (cookie : Value) (whence : Int) : M V
       let .bytes b := r.prim | typeError s!"underlying read() should have returned a bytes object, not '{← typeName r}'"
       c.modify ({ · with snap := some ((flags : Int), b) })
       let t ← runDecoder d r eof
-      if t.length < skip then raise "OSError" "can't restore logical file position"
+      if lenP t < skip then raise "OSError" "can't restore logical file position"
       let u := t.toUTF8
       c.modify ({ · with got := true, dec := u, dpos := advChars u 0 skip })
     else c.modify ({ · with snap := some ((flags : Int), .empty) })
@@ -1715,19 +1731,19 @@ def initTextIO : BaseIO Unit := do
     textInit v a[0]! a[1]! a[2]! a[3]! (← optBool a[4]! false) (← optBool a[5]! false)
     return .none
   regS t "write" "text, /" fun v a => do
-    let .str s := a[0]!.prim | typeError s!"write() argument must be str, not {← typeName a[0]!}"
+    let some s := a[0]!.prim.text? | typeError s!"write() argument must be str, not {← typeName a[0]!}"
     textWrite v s
-    return .int s.length
+    return .int (lenP s)
   regS t "read" "size=, /" fun v a => do
     let n ← sizeArg a[0]!
     let (c, _) ← textOpen v
-    return .str (← textRead c n)
+    return mkText (← textRead c n)
   regS t "readline" "size=, /" fun v a => do
     let n ← match a[0]! with | .unbound => pure (-1) | x => do
       if (← index? x).isNone then typeError s!"'{← typeName x}' object cannot be interpreted as an integer"
       ssize x
     let (c, _) ← textOpen v
-    return .str (← textReadLine c n)
+    return mkText (← textReadLine c n)
   lineHook.set fun v u => do
     let .obj k .. := v | return .unbound
     if !isCls k textIOT then return .unbound
@@ -1737,18 +1753,18 @@ def initTextIO : BaseIO Unit := do
     let b ← (← payload BufSt s.buffer).get
     if !b.ok || (← rawClosed b.raw) then return .unbound
     match ← textLine? c true with
-    | some l => return .str l
+    | some l => return mkText l
     | none => return .unbound
   regS t "__next__" "" fun v _ => do
     let (c, _) ← textSt v
     c.modify ({ · with telling := false })
     let l ← if isCls (typeOf v) textIOT then do discard <| textOpen v; textReadLine c (-1) else do
       let r ← callMeth v "readline" #[]
-      match r.prim with | .str s => pure s | _ => raise "OSError" s!"readline() should have returned a str object, not '{← typeName r}'"
+      match r.prim with | .str s | .wide s => pure s | _ => raise "OSError" s!"readline() should have returned a str object, not '{← typeName r}'"
     if l.isEmpty then
       c.modify fun s => { s with snap := none, telling := s.seekable }
       stopIter .none
-    return .str l
+    return mkText l
   regS t "flush" "" fun v _ => do let (c, _) ← textOpen v; textFlush c; return .none
   regS t "tell" "" fun v _ => do let (c, _) ← textOpen v; return .int (← textTell v c)
   regS t "seek" "cookie, whence=, /" fun v a => do
@@ -1791,10 +1807,10 @@ def initTextIO : BaseIO Unit := do
     let lb ← flag a[3]! s.lineBuf
     let wt ← flag a[4]! s.writeThrough
     for (x, n) in [(a[0]!, "encoding"), (a[1]!, "errors")] do
-      if given x && !(x.prim matches .str _) then typeError s!"reconfigure() argument '{n}' must be str or None, not {← typeName x}"
+      if given x && !(x.prim matches .str _ | .wide _) then typeError s!"reconfigure() argument '{n}' must be str or None, not {← typeName x}"
     let loc ← localeEnc.get
-    let enc := match a[0]!.prim with | .str "locale" => loc | .str e => e | _ => s.encoding
-    let errors := match a[1]!.prim with | .str e => e | _ => if given a[0]! then "strict" else s.errors
+    let enc := match a[0]!.prim with | .str "locale" => loc | .str e | .wide e => e | _ => s.encoding
+    let errors := match a[1]!.prim with | .str e | .wide e => e | _ => if given a[0]! then "strict" else s.errors
     if given a[0]! then
       if enc.any (fun (c : Char) => c.toNat == 0) then raise "LookupError" s!"unknown encoding: {(enc.splitOn "\x00").headD ""}"
       checkEncoding enc
@@ -1809,9 +1825,9 @@ def initTextIO : BaseIO Unit := do
     let s ← (← payload TextSt v).get
     if !s.ok && !s.detached then valueError "I/O operation on uninitialized object"
     return f s
-  g "errors" fun s => .str s.errors
+  g "errors" fun s => mkText s.errors
   let m (n : String) (f : TextSt → Value) : BaseIO Unit := regGet t n (fun v => return f (← (← payload TextSt v).get)) (member := true)
-  m "encoding" fun s => if s.ok || s.detached then .str s.encoding else .none
+  m "encoding" fun s => if s.ok || s.detached then mkText s.encoding else .none
   m "line_buffering" fun s => .bool s.lineBuf
   m "write_through" fun s => .bool s.writeThrough
   regGet t "buffer" (fun v => return (← (← payload TextSt v).get).buffer) (member := true)
@@ -1833,7 +1849,7 @@ def initTextIO : BaseIO Unit := do
       match ← (try tryAttr v n catch e => if ← isExc e "ValueError" then pure none else throw e) with
       | some x => return s!" {n}={← nameRepr v x}"
       | none => return ""
-    return .str s!"<_io.TextIOWrapper{← at_ "name"}{← at_ "mode"} encoding={← reprV (.str s.encoding)}>"
+    return mkText s!"<_io.TextIOWrapper{← at_ "name"}{← at_ "mode"} encoding={← reprV (mkText s.encoding)}>"
   cannotPickle t
 
 -- ============================================================
@@ -1842,14 +1858,14 @@ def initTextIO : BaseIO Unit := do
 
 def pyOpen (a : Array Value) : M Value := do
   let file := a[0]!
-  let file ← match file.prim with | .int _ | .bool _ | .str _ | .bytes _ => pure file | _ => if (← index? file).isSome then pure file else fspathV file
+  let file ← match file.prim with | .int _ | .bool _ | .str _ | .wide _ | .bytes _ => pure file | _ => if (← index? file).isSome then pure file else fspathV file
   let str (i : Nat) (n : String) : M (Option String) := do
     match a[i]! with
     | .unbound | .none => return none
-    | v => match v.prim with | .str s => return some s | _ => typeError s!"open() argument '{n}' must be str or None, not {← typeName v}"
+    | v => match v.prim with | .str s | .wide s => return some s | _ => typeError s!"open() argument '{n}' must be str or None, not {← typeName v}"
   let mode ← match a[1]! with
     | .unbound => pure "r"
-    | v => match v.prim with | .str s => pure s | _ => typeError s!"open() argument 'mode' must be str, not {← typeName v}"
+    | v => match v.prim with | .str s | .wide s => pure s | _ => typeError s!"open() argument 'mode' must be str, not {← typeName v}"
   let buffering ← match a[2]! with | .unbound => pure (-1) | v => cInt v
   let enc ← str 3 "encoding"
   let errors ← str 4 "errors"
@@ -1868,7 +1884,7 @@ def pyOpen (a : Array Value) : M Value := do
   if binary && nl.isSome then valueError "binary mode doesn't take a newline argument"
   if binary && buffering == 1 then
     issue "RuntimeWarning" "line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used"
-  let f ← call fileIOT #[file, .str raw, .bool closefd, dUnb a[7]! .none]
+  let f ← call fileIOT #[file, mkText raw, .bool closefd, dUnb a[7]! .none]
   let act : M Value := do
     let mut lineBuf := false
     let mut n := buffering
@@ -1881,9 +1897,9 @@ def pyOpen (a : Array Value) : M Value := do
     let cls := if updating then bufRandomT else if has 'r' then bufReaderT else bufWriterT
     let b ← call cls #[f, .int n]
     if binary then return b
-    let s (o : Option String) : Value := match o with | some s => .str s | none => .none
+    let s (o : Option String) : Value := match o with | some s => mkText s | none => .none
     let t ← call textIOT #[b, s enc, s errors, s nl, .bool lineBuf]
-    setattr t "mode" (.str mode)
+    setattr t "mode" (mkText mode)
     return t
   try act catch e =>
     try discard <| callMeth f "close" #[] catch _ => pure ()
@@ -1900,14 +1916,14 @@ def stdStream (fd : Nat) (enc errors : String) (unbuffered : Bool := false) : M 
   -- the names shown for the streams are those of the codecs
   let enc ← if enc == "utf-8" || enc == "ascii" then pure enc else strV (← getattr (← lookupCodec enc) "name")
   let raw ← mkInst fileIOT ({ fd, readable := !write, writable := write, closefd := false } : FileSt)
-  setattr raw "name" (.str name)
+  setattr raw "name" (mkText name)
   let tty := (← ci "isatty" #[.i fd]) == 1
   let buf ← if unbuffered && write then pure raw else mkInst (if write then bufWriterT else bufReaderT) ({ raw, readable := !write, writable := write, ok := true } : BufSt)
   let seekable ← fileSeekable raw
   let t ← mkInst textIOT ({ buffer := buf, encoding := enc, errors, nl := { writenl := none, universal := !write, translate := !write, readnl := if write then some "\n" else none }
                             lineBuf := (tty || fd == 2) && !unbuffered, writeThrough := unbuffered && write, fast := fastEnc enc, readable := !write, writable := write
                             seekable, telling := seekable, hasRead1 := !write, ok := true } : TextSt)
-  setattr t "mode" (.str (if write then "w" else "r"))
+  setattr t "mode" (mkText (if write then "w" else "r"))
   if fastEnc enc == 0 then mkEncoder (← payload TextSt t)
   return t
 
@@ -1924,14 +1940,14 @@ def initIoMod : BaseIO Unit := do
       ("BufferedRWPair", bufPairT), ("TextIOWrapper", textIOT), ("IncrementalNewlineDecoder", nlDecT),
       ("open", open_),
       ← f "open_code" "path" fun a => do
-        if !(a[0]!.prim matches .str _) then typeError s!"open_code() argument 'path' must be str, not {← typeName a[0]!}"
+        if !(a[0]!.prim matches .str _ | .wide _) then typeError s!"open_code() argument 'path' must be str, not {← typeName a[0]!}"
         if let some h ← openCodeHook.get then return ← h a[0]!
         pyOpen #[a[0]!, .str "rb", .unbound, .unbound, .unbound, .unbound, .unbound, .unbound],
       ← f "text_encoding" "encoding, stacklevel=, /" fun a => do
         if !(a[0]! matches .none) then return a[0]!
         let level ← if a[1]! matches .unbound then pure 2 else do pure (← ssize a[1]!).toNat
         defaultEncWarning level
-        return .str (if ← utf8Mode.get then "utf-8" else "locale")]
+        return mkText (if ← utf8Mode.get then "utf-8" else "locale")]
 
 initialize initIOBase
 initialize initFileIO

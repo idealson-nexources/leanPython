@@ -131,7 +131,7 @@ def parseTz (v : Value) : M Rule := do
     match p.run i with | some r => return r | none => bad what
   let (std, i) ← run (abbr b) 0 "Invalid STD format in"
   let (so, i) ← run (offset b) i "Invalid STD offset in"
-  let s ← info so 0 (.str std)
+  let s ← info so 0 (mkText std)
   if at! b i == 0 then return { std := s }
   let (dst, i) ← run (abbr b) i "Invalid DST format in"
   let (d, i) ← if at! b i == 44 then pure (so + 3600, i) else run (offset b) i "Invalid DST offset in"
@@ -141,7 +141,7 @@ def parseTz (v : Value) : M Rule := do
   let (start, i) ← next i
   let (stop, i) ← next i
   if at! b i != 0 then bad "Extraneous characters at end of TZ string:"
-  return { std := s, dst := some (← info d (d - so) (.str dst), start, stop) }
+  return { std := s, dst := some (← info d (d - so) (mkText dst), start, stop) }
 
 -- ============================================================
 -- Zone data
@@ -365,7 +365,7 @@ def initMod : M (List (String × Value)) := do
     let z ← (← zone v).get
     let n ← DtMod.nameOf v
     let key ← reprV z.key
-    return .str (if z.key matches .none then s!"{n}.from_file({z.fileRepr})" else s!"{n}(key={key})")
+    return mkText (if z.key matches .none then s!"{n}.from_file({z.fileRepr})" else s!"{n}(key={key})")
   reg t "__repr__" fun a _ => repr a[0]!
   reg t "__str__" fun a _ => do match (← (← zone a[0]!).get).key with | .none => repr a[0]! | k => return k
   regS t "__reduce__" "" fun v _ => do

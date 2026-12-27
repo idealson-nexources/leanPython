@@ -6,7 +6,7 @@ set_option autoImplicit false
 namespace LeanPython.VM.Audio
 
 initialize errorT : Value ← mkExcClass "error" "audioop" (excT "Exception")
-def err {α : Type} (m : String) : M α := do throw (← call errorT #[.str m])
+def err {α : Type} (m : String) : M α := do throw (← call errorT #[mkText m])
 
 def checkSize (w : Int) : M Nat := do if w < 1 || w > 4 then err "Size should be 1, 2, 3 or 4" else return w.toNat
 def check (n : Nat) (w : Int) : M Nat := do

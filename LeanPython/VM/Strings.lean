@@ -148,17 +148,17 @@ def countOpt (v : Value) : M (Option Nat) := do
 def ofUtf (b : ByteArray) : Value := .str (textAt b 0 b.size)
 /-- The pieces of `s`: if there is one, which is all of it, that is `s` itself. -/
 def pieces (s : String) (a : Array Value) : BaseIO Value :=
-  mkList (match a with | #[.str t] => if t.utf8ByteSize == s.utf8ByteSize then #[.str s] else a | _ => a)
+  mkList (match a with | #[.str t] | #[.wide t] => if t.utf8ByteSize == s.utf8ByteSize then #[.str s] else a | _ => a)
 def needStr (v : Value) (msg : String := "must be str") : M String := do
   match v.prim with
-  | .str s => return s
+  | .str s | .wide s => return s
   | _ => typeError s!"{msg}, not {← typeName v}"
-def self (v : Value) : String := match v.prim with | .str s => s | _ => ""
+def self (v : Value) : String := match v.prim with | .str s | .wide s => s | _ => ""
 
 def fillChar (v : Value) : M Char := do
   if v matches .unbound then return ' '
   match v.prim with
-  | .str s => if h : s.toList.length = 1 then return s.toList[0] else typeError "The fill character must be exactly one character long"
+  | .str s | .wide s => if h : s.toList.length = 1 then return s.toList[0] else typeError "The fill character must be exactly one character long"
   | _ => typeError s!"The fill character must be a unicode character, not {← typeName v}"
 
 def plainSet : ByteArray := byteSet fun x => x < 128 && (x < 0x1c || x ≥ 0x20)
@@ -181,7 +181,7 @@ partial def linesS (s : ByteArray) (keep : Bool) (i start : Nat) (acc : Array Va
 where ends : ByteArray := byteSet fun x => (10 ≤ x && x ≤ 13) || (28 ≤ x && x ≤ 30) || x == 0xC2 || x == 0xE2
 
 def initStr : BaseIO Unit := do
-  let m (n sig : String) (f : String → Array Value → M Value) := regS strT n sig fun v a => f (self v) a
+  let m (n sig : String) (f : String → Array Value → M Value) := regS strT n sig fun v a => if !pointwise.contains n && (v.prim matches .wide _ || anyWide a) then swapped (#[v] ++ a) fun a => f (self a[0]!) (a.extract 1 a.size) else f (self v) a
   for (n, right) in [("find", false), ("rfind", true), ("index", false), ("rindex", true)] do
     m n "sub, start=, end=, /" fun s a => do
       let p ← needStr a[0]!
@@ -205,10 +205,10 @@ def initStr : BaseIO Unit := do
         to_ := (← spanTo s lo hi a).1
       let test (p : String) : Bool := if pre then textBegins s p from_ to_ else textEnds s p from_ to_
       match a[0]!.prim with
-      | .str p => return .bool (test p)
+      | .str p | .wide p => return .bool (test p)
       | .tuple ps =>
         for p in ps do
-          let .str t := p.prim | typeError s!"tuple for {n} must only contain str, not {← typeName p}"
+          let some t := p.prim.text? | typeError s!"tuple for {n} must only contain str, not {← typeName p}"
           if test t then return .bool true
         return .bool false
       | _ => typeError s!"{n} first arg must be str or a tuple of str, not {← typeName a[0]!}"
@@ -218,14 +218,14 @@ def initStr : BaseIO Unit := do
       let v := a[0]!.prim
       if s.utf8ByteSize > 0x40000 then
         sizeOk s.utf8ByteSize
-        piecesOk s.toUTF8 (match v with | .str p => some p.toUTF8 | _ => none) spaceSet (k := k)
+        piecesOk s.toUTF8 (match v with | .str p | .wide p => some p.toUTF8 | _ => none) spaceSet (k := k)
       if v matches .unbound || v matches .none then
         if k.isNone then if let some a := asciiWords s then return ← pieces s a
         -- the separators 0x1c to 0x1f are white space in text only
         if plainAscii s then return ← pieces s ((words s.toUTF8 k right).map ofUtf)
         if right && k.isSome then return ← pieces s ((splitWs s.toList.reverse k).reverse.map fun w => Value.str (String.ofList w.toList.reverse)).toArray
         return ← pieces s ((splitWs s.toList k).map Value.str).toArray
-      let .str p := v | typeError s!"must be str or None, not {← typeName a[0]!}"
+      let some p := v.text? | typeError s!"must be str or None, not {← typeName a[0]!}"
       if p.isEmpty then valueError "empty separator"
       if !right then return ← pieces s (strSplit s p (k.getD (s.length + 1)))
       pieces s ((cuts s.toUTF8 p.toUTF8 k right).map ofUtf)
@@ -245,7 +245,7 @@ def initStr : BaseIO Unit := do
     m n "chars=, /" fun s a => do
       let set : Option String ← match a[0]!.prim with
         | .unbound | .none => pure none
-        | .str c => pure (some c)
+        | .str c | .wide c => pure (some c)
         | _ => typeError s!"{n} arg must be None or str"
       if isAsciiS s && set.all isAsciiS then
         let b := s.toUTF8
@@ -274,17 +274,17 @@ def initStr : BaseIO Unit := do
   regS strT "join" "iterable, /" fun v a => do
     let s := self v
     let xs ← fastOr a[0]! (return "can only join an iterable")
-    if h : xs.size = 1 then if let .str _ := xs[0] then return xs[0]
+    if h : xs.size = 1 then if xs[0].isText then return xs[0]
     let mut out := ""
     for h : i in [0:xs.size] do
       if i &&& 0xFFFF == 0xFFFF then sizeOk (3 * out.utf8ByteSize)
       if i > 0 then out := out ++ s
       match xs[i] with
-      | .str t => out := out ++ t
+      | .str t | .wide t => out := out ++ t
       | v => match v.prim with
-        | .str t => out := out ++ t
+        | .str t | .wide t => out := out ++ t
         | _ => typeError s!"sequence item {i}: expected str instance, {← typeName v} found"
-    return .str out
+    return mkText out
   for (n, k) in [("ljust", '<'), ("rjust", '>'), ("center", '^')] do
     m n "width, fillchar=, /" fun s a => do
       let w ← ssize a[0]!
@@ -329,41 +329,41 @@ def initStr : BaseIO Unit := do
         match v.prim with
         | .unbound => t := t.push i.toUInt8
         | .int n => if 0 ≤ n && n < 128 then t := t.push n.toNat.toUInt8 else break
-        | .str x => if x.utf8ByteSize == 1 then t := t.push (x.toUTF8.get! 0) else break
+        | .str x | .wide x => if x.utf8ByteSize == 1 then t := t.push (x.toUTF8.get! 0) else break
         | _ => break
       if t.size == 256 then return .str (mapText s t)
     let mut out := ""
-    for c in s.toList do
-      let v ← try getitem a[0]! (.int (ordC c)) catch e => if ← isExc e "LookupError" then pure .unbound else throw e
+    for c in points s do
+      let v ← try getitem a[0]! (.int c) catch e => if ← isExc e "LookupError" then pure .unbound else throw e
       match v.prim with
-      | .unbound => out := out.push c
+      | .unbound => out := pushN out c
       | .none => pure ()
       | .int n =>
         if n < 0 || n > 0x10FFFF then valueError "character mapping must be in range(0x110000)"
-        out := out.push (chrN n.toNat)
+        out := pushN out n.toNat
       | .bool b => out := out.push (if b then '\x01' else '\x00')
-      | .str t => out := out ++ t
+      | .str t | .wide t => out := out ++ t
       | _ => typeError "character mapping must return integer, None or str"
-    return .str out
+    return mkText out
   regSStatic strT "maketrans" "x, y=, z=, /" fun a => do
     let mut d := Dict.empty
     if a[1]! matches .unbound then
       let .dict r := a[0]! | typeError "if you give only one argument to maketrans it must be a dict"
       for (k, v) in (← rdDict r).items do
         let k ← match k.prim with
-          | .str s => match s.toList with
-            | [c] => pure (Value.int (ordC c))
+          | .str s | .wide s => match (points s).toList with
+            | [c] => pure (Value.int c)
             | _ => valueError "string keys in translate table must be of length 1"
           | .int _ | .bool _ => pure k
           | _ => typeError "keys in translate table must be strings or integers"
         d ← dictSet d k v
       return ← mkDict d
-    let .str x := a[0]!.prim | typeError "first maketrans argument must be a string if there is a second argument"
+    let some x := a[0]!.prim.text? | typeError "first maketrans argument must be a string if there is a second argument"
     let y ← needStr a[1]! "maketrans() argument 2 must be str"
     let z ← if a[2]! matches .unbound then pure "" else needStr a[2]! "maketrans() argument 3 must be str"
-    if x.length != y.length then valueError "the first two maketrans arguments must have equal length"
-    for (p, q) in x.toList.zip y.toList do d ← dictSet d (.int (ordC p)) (.int (ordC q))
-    for c in z.toList do d ← dictSet d (.int (ordC c)) .none
+    if lenP x != lenP y then valueError "the first two maketrans arguments must have equal length"
+    for (p, q) in (points x).zip (points y) do d ← dictSet d (.int p) (.int q)
+    for c in points z do d ← dictSet d (.int c) .none
     mkDict d
 
 -- ============================================================
@@ -582,7 +582,7 @@ def initBytes : BaseIO Unit := do
         let s ← decodeB (← cellBytes r) enc errs
         Gc.hold token
         return .str s
-      return .str (← decodeB (← get v) enc errs)
+      return mkText (← decodeB (← get v) enc errs)
     late "translate" "table, /, delete=" fun s a => do
       let t ← if a[0]! matches .none then pure none else do
         let t ← bytesOf a[0]!
@@ -600,7 +600,7 @@ def initBytes : BaseIO Unit := do
       let t : Array UInt8 := (Array.range 256).map (·.toUInt8)
       return .bytes ⟨(x.data.zip y.data).foldl (fun t (p, q) => t.set! p.toNat q) t⟩
     regSClass c "fromhex" "string, /" fun cls a => do
-      let .str s := a[0]!.prim | typeError s!"fromhex() argument must be str, not {← typeName a[0]!}"
+      let some s := a[0]!.prim.text? | typeError s!"fromhex() argument must be str, not {← typeName a[0]!}"
       let b ← wrap (← unhex s)
       if isCls cls c then return b else call cls #[b]
   -- changes in place
@@ -693,7 +693,7 @@ def initBytes : BaseIO Unit := do
       if a[0]! matches .unbound then return .str (hexStr b)
       if (← pyLen a[0]!) != 1 then valueError "sep must be length 1."
       let sep ← match a[0]!.prim with
-        | .str s => do
+        | .str s | .wide s => do
           if s.length != 1 then valueError "sep must be length 1."
           if s.front.toNat > 127 then valueError "sep must be ASCII."
           pure s

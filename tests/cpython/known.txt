@@ -13,7 +13,6 @@
 
 test_dict\.DictTest\.test_splittable | limit | dicts have one form of table: `sys.getsizeof` does not change with it
 test_sys\.\S*test_subinterp_intern_dynamically_allocated | limit | the table of interned texts is one for all interpreters of the process
-test_unicode\.\S*test_codecs$ | limit | surrogates are kept as private characters
 test_capi\.test_tuple\.\S*test_tuple_set_item | limit | C code that writes into a tuple that the program holds changes only what C sees; the content of a tuple is immutable here, so that another representation would be needed
 test_capi\.test_misc\.\S*test_c_subclass\S*modifying_dunder_class_only_decrefs_once | limit | `Py_REFCNT` in C counts the references of C only: it is not what `sys.getrefcount` says of the class; the macro reads `ob_refcnt`, which would have to follow each copy of a reference in Lean
 test_capi\.test_misc\.\S*test_gc_visit_objects_basic | limit | `PyUnstable_GC_VisitObjects` does not see a list that only C holds; each list that C makes would have to be put in a chain and taken out again, at the cost of all extension modules, for a function of debugging
@@ -27,7 +26,6 @@ test_sysconfig\.\S*test_user_similar | limit | our library is seen in the binary
 # test_finder and test_mixed_case_module_names pass, with nothing changed in the interpreter. Only test_synopsis_sourceless still fails: it wants the `.pyc` file of `os` beside it.
 test_importlib\.frozen\.test_finder\.\S*test_(module|package) | cpython | our library is not in the directory of the tests
 test_pydoc\.\S*(test_mixed_case_module_names|test_synopsis_sourceless) | cpython | the library of the run is not an installed one, and compiled code is kept elsewhere
-test_unicodedata\.\S*test_(function|method)_checksum | limit | surrogates are kept as private characters
 test_genexps\. | limit | the memory of an object that ended is not given at once to the next one: `id()` does not repeat
 test_gc\.\S*test_function_tp_clear | limit | garbage is emptied in another order than by `tp_clear`
 test_unittest\.\S*testSelectedTestNamesFunctionalTest | cpython | the suite of the run is reached through a symbolic link (CPython fails too)

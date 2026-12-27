@@ -116,7 +116,7 @@ private def noEscape (charAt ptrAt : USize) : BaseIO Unit := do
     let (t, used, inv) ← decEscape (← getBytes s n) (← errorsOf errors) (consumed == 0) false
     noteEscape inv s charAt ptrAt
     if consumed != 0 then poke consumed used.toUSize
-    return .str t
+    return mkText t
 
 /-- Number of characters at the start of a text that make an identifier. -/
 @[export PyLean_PyUnicode_ScanIdentifier] def scanIdentifier (o : USize) : BaseIO USize := leaf 0 do

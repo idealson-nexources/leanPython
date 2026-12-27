@@ -9,14 +9,14 @@ open Ffi (peek peek32 poke32 peek8 poke8 toI)
 /-- Text of an object that must be one. -/
 def textOnly (o : USize) (msg : String := "bad argument type for built-in operation") : M String := do
   if o == 0 then badCall
-  match (← fromC o).prim with | .str s => return s | _ => typeError msg
+  match (← fromC o).prim with | .str s | .wide s => return s | _ => typeError msg
 def isText (o : USize) : BaseIO Bool := return (← flagsOf (← tyOf o)) &&& fStr != 0
 /-- Refuses what is not a text as `PyErr_BadArgument` does. -/
 def textArg (o : USize) : M Unit := do
   if o == 0 then badCall
   if !(← isText o) then typeError "bad argument type for built-in operation"
 def mustBeStr (o : USize) (what : String := "must be str, not ") : M String := do
-  match (← fromC o).prim with | .str s => return s | _ => typeError s!"{what}{← nameOf o}"
+  match (← fromC o).prim with | .str s | .wide s => return s | _ => typeError s!"{what}{← nameOf o}"
 /-- Name of the error handler, `strict` by default. -/
 def errorsOf (e : USize) : BaseIO String := if e == 0 then pure "strict" else cstr e
 /-- An encoding where the characters of ASCII are their own bytes. -/
@@ -149,12 +149,12 @@ def kindName (o : USize) : BaseIO String := do
 /-- Text of `n` units at an address; `kind` bytes each. -/
 def fromUnits (p n kind : USize) : BaseIO String := do
   let mut s := ""
-  for i in [0:n.toNat] do s := s.push (chrN (← rdCh p kind i.toUSize).toNat)
+  for i in [0:n.toNat] do s := pushN s (← rdCh p kind i.toUSize).toNat
   return s
 @[export PyUnicode_FromKindAndData] def fromKind (kind : UInt32) (p n : USize) : BaseIO USize := obj do
   if toI n < 0 then valueError "size must be positive"
   if !(kind == 1 || kind == 2 || kind == 4) then raise "SystemError" "invalid kind"
-  return .str (← fromUnits p n kind.toUSize)
+  return mkText (← fromUnits p n kind.toUSize)
 @[export PyUnicode_FromWideChar] def fromWide (p n : USize) : BaseIO USize := obj do
   if p == 0 && n != 0 || toI n < -1 then badCall
   if toI n ≥ 0 && hugeSize n then outOfMemory
@@ -165,7 +165,7 @@ def fromUnits (p n kind : USize) : BaseIO String := do
   for i in [0:k.toNat] do
     let c ← peek32 (p + 4 * i.toUSize)
     if c > 0x10FFFF then valueError s!"character U+{hexPad c.toNat 1} is not in range [U+0000; U+10ffff]"
-  return .str (← fromUnits p k 4)
+  return mkText (← fromUnits p k 4)
 @[export PyUnicode_AsWideChar] def asWide (o buf size : USize) : BaseIO USize := leaf (0 - 1) do
   textArg o
   let (d, k, n) ← strData o
@@ -196,7 +196,7 @@ def decodeC (p n : USize) (enc : String) (errors : USize) : BaseIO USize := do
     if r != 0 then return r
   obj do
     if toI n > 0 then roomFor n
-    return .str (← decodeB (← getBytes p n) enc (← errorsOf errors))
+    return mkText (← decodeB (← getBytes p n) enc (← errorsOf errors))
 @[export PyUnicode_FromStringAndSize] def fromStringSize (p n : USize) : BaseIO USize := do
   if p != 0 && toI n > 0 && !hugeSize n then
     let r ← asciiBlock p n
@@ -214,16 +214,16 @@ def intern (s : String) : BaseIO USize := do
   if let some p := (← interned.get)[s]? then
     incRef p
     return p
-  let p ← toC (.str s)
+  let p ← toC (mkText s)
   incRef p
   let st ← peek32 (p + Off.ascii.state)
   poke32 (p + Off.ascii.state) ((st &&& 0xFFFFFFFC) ||| 1)
   -- Cython reads it there
-  if let .ok h ← (hashV (.str s)).toBaseIO then poke (p + Off.ascii.hash) h.toUSize
+  if let .ok h ← (hashV (mkText s)).toBaseIO then poke (p + Off.ascii.hash) h.toUSize
   interned.modify (·.insert s p)
   return p
 @[export PyUnicode_InternFromString] def internFrom (p : USize) : BaseIO USize := leaf 0 do
-  let .str s ← utf8At p | return 0
+  let some s := (← utf8At p).text? | return 0
   intern s
 @[export PyUnicode_InternInPlace] def internInPlace (at_ : USize) : BaseIO Unit := do
   let o ← peek at_
@@ -279,7 +279,7 @@ def ordered (n : String) (order : UInt32) : String := if order == 0 then n else 
 @[export PyUnicode_DecodeRawUnicodeEscape] def decRawEscapeC (p n e : USize) : BaseIO USize := decodeC p n "raw-unicode-escape" e
 /-- A decoder of `_codecs` that tells how many bytes it used. -/
 def statefulC (dec : String) (p n e used : USize) : BaseIO USize := obj do
-  let r ← callMeth (← importModule "_codecs") (.of dec) #[.bytes (← getBytes p n), .str (← errorsOf e), .bool (used == 0)]
+  let r ← callMeth (← importModule "_codecs") (.of dec) #[.bytes (← getBytes p n), mkText (← errorsOf e), .bool (used == 0)]
   let .tuple #[s, .int k] := r | raise "SystemError" "bad result of a decoder"
   if used != 0 then poke used (Ffi.usz k)
   return s
@@ -292,7 +292,7 @@ def wideC (dec : String) (p n e order used : USize) : BaseIO USize := do
   -- errors, byte order, final
   let o ← orderArg order
   obj do
-    let r ← callMeth (← importModule "_codecs") (.of dec) (#[.bytes (← getBytes p n), .str (← errorsOf e)] ++ o ++ #[.bool (used == 0)])
+    let r ← callMeth (← importModule "_codecs") (.of dec) (#[.bytes (← getBytes p n), mkText (← errorsOf e)] ++ o ++ #[.bool (used == 0)])
     let .tuple #[s, .int k, .int b] := r | raise "SystemError" "bad result of a decoder"
     if used != 0 then poke used (Ffi.usz k)
     if order != 0 then poke32 order (Ffi.usz b).toUInt32
@@ -304,10 +304,10 @@ def wideC (dec : String) (p n e order used : USize) : BaseIO USize := do
 def codecCall (f : String) (a : Array Value) : M Value := do callMeth (← importModule "_codecs") (.of f) a
 def codecMap (p : USize) : M Value := if p == 0 then pure .none else fromC p
 @[export PyUnicode_DecodeCharmap] def decCharmap (p n map e : USize) : BaseIO USize := obj do
-  let .tuple a ← codecCall "charmap_decode" #[.bytes (← getBytes p n), .str (← errorsOf e), ← codecMap map] | badCall
+  let .tuple a ← codecCall "charmap_decode" #[.bytes (← getBytes p n), mkText (← errorsOf e), ← codecMap map] | badCall
   return a[0]!
 def encCharmap (o map e : USize) : BaseIO USize := obj do
-  let .tuple a ← codecCall "charmap_encode" #[.str (← textOnly o), .str (← errorsOf e), ← codecMap map] | badCall
+  let .tuple a ← codecCall "charmap_encode" #[mkText (← textOnly o), mkText (← errorsOf e), ← codecMap map] | badCall
   return a[0]!
 @[export PyLean_PyUnicode_EncodeCharmap] def encCharmapE (o map e : USize) : BaseIO USize := encCharmap o map e
 @[export PyUnicode_AsCharmapString] def asCharmap (o map : USize) : BaseIO USize := if o == 0 || map == 0 then leaf 0 (typeError "bad argument type for built-in operation") else encCharmap o map 0
@@ -317,8 +317,8 @@ def anyCodec (f name advice : String) (o enc e : USize) (text : Bool := false) :
   if ← pure (o == 0) <||> (! ·) <$> isText o then typeError "bad argument type for built-in operation"
   issue "DeprecationWarning" s!"{name}() is deprecated; use {advice}"
   let n ← encodingOf enc
-  let r ← codecCall f #[.str (← textOnly o), .str n, .str (← errorsOf e)]
-  if text && !(r.prim matches .str _) then
+  let r ← codecCall f #[mkText (← textOnly o), mkText n, mkText (← errorsOf e)]
+  if text && !(r.prim matches .str _ | .wide _) then
     -- for a decoder, CPython names the type of its argument
     let got ← if f == "decode" then pure "str" else typeName r
     typeError s!"'{cut n 400}' {f}r returned '{cut got 400}' instead of 'str'; use codecs.{f}() to {f} to arbitrary types"
@@ -334,24 +334,24 @@ def anyCodec (f name advice : String) (o enc e : USize) (text : Bool := false) :
 @[export PyUnicode_FromEncodedObject] def fromEncoded (o enc e : USize) : BaseIO USize := obj do
   if o == 0 then badCall
   let v ← fromC o
-  if v.prim matches .str _ then typeError "decoding str is not supported"
+  if v.prim matches .str _ | .wide _ then typeError "decoding str is not supported"
   let (enc, e) := (← encodingOf enc, ← errorsOf e)
   let some m ← bufPlain? v | typeError s!"decoding to str: need a bytes-like object, {← typeName v} found"
   -- in use while an error handler runs
   let s ← decodeB (← m.bytes) enc e
   Gc.hold m
-  return .str s
+  return mkText s
 @[export PyUnicode_FromObject] def fromObject (o : USize) : BaseIO USize := obj do
   match ← fromC o with
-  | .str s => return .str s
+  | .str s | .wide s => return mkText s
   | v => match v.prim with
   -- a new text for an instance of a subclass
-  | .str s => return .str (← newText s)
+  | .str s | .wide s => return mkText (← newText s)
   | _ => typeError s!"Can't convert '{← nameOf o}' object to str implicitly"
 
 /-- Names of files: UTF-8, other bytes as surrogates. -/
-@[export PyUnicode_DecodeFSDefaultAndSize] def decFsSize (p n : USize) : BaseIO USize := obj do return .str (Ffi.fsDecode (← getBytes p n))
-@[export PyUnicode_DecodeFSDefault] def decFs (p : USize) : BaseIO USize := obj do return .str (← cstr p)
+@[export PyUnicode_DecodeFSDefaultAndSize] def decFsSize (p n : USize) : BaseIO USize := obj do return mkText (Ffi.fsDecode (← getBytes p n))
+@[export PyUnicode_DecodeFSDefault] def decFs (p : USize) : BaseIO USize := obj do return mkText (← cstr p)
 @[export PyUnicode_EncodeFSDefault] def encFs (o : USize) : BaseIO USize := obj do return .bytes (← encodeS (← textOnly o) "utf-8" "surrogateescape")
 @[export PyUnicode_DecodeLocaleAndSize] def decLocaleSize (p n e : USize) : BaseIO USize := decodeC p n "utf-8" e
 @[export PyUnicode_DecodeLocale] def decLocale (p e : USize) : BaseIO USize := do decodeC p (← strlen p) "utf-8" e
@@ -367,10 +367,10 @@ def fsConverter (o at_ : USize) (decode : Bool) : BaseIO USize := do
   api 0 do
     let v ← fspath o
     let r ← match v.prim with
-      | .bytes b => pure (if decode then Value.str (Ffi.fsDecode b) else v)
-      | .str s => if decode then pure v else pure (Value.bytes (← encodeS s "utf-8" "surrogateescape"))
+      | .bytes b => pure (if decode then mkText (Ffi.fsDecode b) else v)
+      | .str s | .wide s => if decode then pure v else pure (Value.bytes (← encodeS s "utf-8" "surrogateescape"))
       | _ => typeError s!"path should be string, bytes, or os.PathLike, not {← typeName v}"
-    let zero := match r.prim with | .bytes b => b.data.contains 0 | .str s => s.contains '\x00' | _ => false
+    let zero := match r.prim with | .bytes b => b.data.contains 0 | .str s | .wide s => s.contains '\x00' | _ => false
     if zero then valueError (if decode then "embedded null character" else "embedded null byte")
     poke at_ (← toC r)
     return 0x20000
@@ -400,11 +400,11 @@ def wideConverter (o at_ : USize) (none? : Bool) : BaseIO USize := do
 
 @[export PyUnicode_FromOrdinal] def fromOrdinal (n : UInt32) : BaseIO USize := obj do
   if n > 0x10FFFF then valueError "chr() arg not in range(0x110000)"
-  return .str (String.singleton (chrN n.toNat))
+  return mkText (strN n.toNat)
 @[export PyUnicode_Concat] def unicodeConcat (a b : USize) : BaseIO USize := obj do
   let s ← mustBeStr a "must be str, not "
-  let .str t := (← fromC b).prim | typeError s!"can only concatenate str (not \"{← nameOf b}\") to str"
-  return .str (s ++ t)
+  let some t := ((← fromC b).prim).text? | typeError s!"can only concatenate str (not \"{← nameOf b}\") to str"
+  return mkText (s ++ t)
 def appendC (at_ right : USize) : BaseIO Unit := do
   let l ← peek at_
   if l == 0 then return
@@ -413,8 +413,8 @@ def appendC (at_ right : USize) : BaseIO Unit := do
     decRef l
     return
   poke at_ (← obj do
-    match (← fromC l).prim, (← fromC right).prim with
-    | .str s, .str t => return .str (s ++ t)
+    match (← fromC l).prim.text?, (← fromC right).prim.text? with
+    | some s, some t => return mkText (s ++ t)
     | _, _ => badCall)
   decRef l
 @[export PyUnicode_Append] def unicodeAppend (at_ right : USize) : BaseIO Unit := appendC at_ right
@@ -422,30 +422,30 @@ def appendC (at_ right : USize) : BaseIO Unit := do
 @[export PyUnicode_Substring] def unicodeSubstring (o i j : USize) : BaseIO USize := obj do
   let s ← textOnly o
   if toI i < 0 || toI j < 0 then indexError "string index out of range"
-  return .str (← subStr s i.toNat (max i.toNat (min j.toNat s.length)))
-def meth (o : USize) (n : Nm) (a : Array Value) : BaseIO USize := obj do callMeth (.str (← mustBeStr o)) n a
-def sepOf (o : USize) : M Value := do if o == 0 then return .none else return .str (← mustBeStr o)
+  return mkText (← subStr s i.toNat (max i.toNat (min j.toNat (lenP s))))
+def meth (o : USize) (n : Nm) (a : Array Value) : BaseIO USize := obj do callMeth (mkText (← mustBeStr o)) n a
+def sepOf (o : USize) : M Value := do if o == 0 then return .none else return mkText (← mustBeStr o)
 @[export PyUnicode_Join] def unicodeJoin (sep seq : USize) : BaseIO USize := obj do
-  callMeth (.str (← if sep == 0 then pure " " else mustBeStr sep "separator: expected str instance, ")) "join" #[← fromC seq]
+  callMeth (mkText (← if sep == 0 then pure " " else mustBeStr sep "separator: expected str instance, ")) "join" #[← fromC seq]
 @[export PyLean_PyUnicode_JoinArray] def unicodeJoinArray (sep items n : USize) : BaseIO USize := obj do
-  callMeth (.str (← if sep == 0 then pure " " else mustBeStr sep "separator: expected str instance, ")) "join" #[.tuple (← argsAt items n)]
-@[export PyUnicode_Split] def unicodeSplit (o sep n : USize) : BaseIO USize := obj do callMeth (.str (← mustBeStr o)) "split" #[← sepOf sep, sz n]
-@[export PyUnicode_RSplit] def unicodeRSplit (o sep n : USize) : BaseIO USize := obj do callMeth (.str (← mustBeStr o)) "rsplit" #[← sepOf sep, sz n]
+  callMeth (mkText (← if sep == 0 then pure " " else mustBeStr sep "separator: expected str instance, ")) "join" #[.tuple (← argsAt items n)]
+@[export PyUnicode_Split] def unicodeSplit (o sep n : USize) : BaseIO USize := obj do callMeth (mkText (← mustBeStr o)) "split" #[← sepOf sep, sz n]
+@[export PyUnicode_RSplit] def unicodeRSplit (o sep n : USize) : BaseIO USize := obj do callMeth (mkText (← mustBeStr o)) "rsplit" #[← sepOf sep, sz n]
 @[export PyUnicode_Splitlines] def unicodeSplitlines (o : USize) (keep : UInt32) : BaseIO USize := meth o "splitlines" #[.bool (keep != 0)]
-@[export PyUnicode_Partition] def unicodePartition (o sep : USize) : BaseIO USize := obj do callMeth (.str (← mustBeStr o)) "partition" #[← fromC sep]
-@[export PyUnicode_RPartition] def unicodeRPartition (o sep : USize) : BaseIO USize := obj do callMeth (.str (← mustBeStr o)) "rpartition" #[← fromC sep]
+@[export PyUnicode_Partition] def unicodePartition (o sep : USize) : BaseIO USize := obj do callMeth (mkText (← mustBeStr o)) "partition" #[← fromC sep]
+@[export PyUnicode_RPartition] def unicodeRPartition (o sep : USize) : BaseIO USize := obj do callMeth (mkText (← mustBeStr o)) "rpartition" #[← fromC sep]
 @[export PyUnicode_Replace] def unicodeReplace (o a b n : USize) : BaseIO USize := obj do
-  callMeth (.str (← mustBeStr o)) "replace" #[.str (← mustBeStr a), .str (← mustBeStr b), sz n]
+  callMeth (mkText (← mustBeStr o)) "replace" #[mkText (← mustBeStr a), mkText (← mustBeStr b), sz n]
 @[export PyUnicode_Translate] def unicodeTranslate (o map e : USize) : BaseIO USize := obj do
   let s ← mustBeStr o
   if map == 0 then typeError "bad argument type for built-in operation"
   let map ← fromC map
   let e ← errorsOf e
-  if e == "ignore" then return ← callMeth (.str s) "translate" #[map]
+  if e == "ignore" then return ← callMeth (mkText s) "translate" #[map]
   -- a character without a meaning is one that the map sends to None
-  let cs := s.toList.toArray
-  let gone (c : Char) : M Bool := do
-    try return (← getitem map (.int (ordC c))) matches .none
+  let cs := points s
+  let gone (c : Nat) : M Bool := do
+    try return (← getitem map (.int c)) matches .none
     catch x => if ← isExc x "LookupError" then return false else throw x
   let st ← mkCell ({} : ErrState)
   let mut out := ""
@@ -454,43 +454,42 @@ def sepOf (o : USize) : M Value := do if o == 0 then return .none else return .s
     if ← gone cs[i]! then
       let mut j := i + 1
       while (← if h : j < cs.size then gone cs[j] else pure false) do j := j + 1
-      let (rep, p, _) ← handleErr st e .trans "" cs (.str s) .empty i j "character maps to <undefined>"
-      if let .str t := rep then out := out ++ t
+      let (rep, p, _) ← handleErr st e .trans "" cs (mkText s) .empty i j "character maps to <undefined>"
+      if let some t := rep.text? then out := out ++ t
       i := p
     else
-      let .str t ← callMeth (.str (String.singleton cs[i]!)) "translate" #[map] | badCall
+      let some t := (← callMeth (mkText (strN cs[i]!)) "translate" #[map]).text? | badCall
       out := out ++ t
       i := i + 1
-  return .str out
-@[export PyUnicode_Format] def unicodeFormat (o args : USize) : BaseIO USize := obj do binop .mod (.str (← mustBeStr o)) (← fromC args)
+  return mkText out
+@[export PyUnicode_Format] def unicodeFormat (o args : USize) : BaseIO USize := obj do binop .mod (mkText (← mustBeStr o)) (← fromC args)
 @[export PyUnicode_Contains] def unicodeContains (o x : USize) : BaseIO USize := bool0 do
-  let .str p := (← fromC x).prim | typeError s!"'in <string>' requires string as left operand, not {← nameOf x}"
-  contains (.str (← mustBeStr o)) (.str p)
+  let some p := ((← fromC x).prim).text? | typeError s!"'in <string>' requires string as left operand, not {← nameOf x}"
+  contains (mkText (← mustBeStr o)) (mkText p)
 def intIn (v : Value) : M Int := match v with | .int n => pure n | _ => badCall
-@[export PyUnicode_Count] def unicodeCount (o x i j : USize) : BaseIO USize := size0 do intIn (← callMeth (.str (← mustBeStr o)) "count" #[.str (← mustBeStr x), sz i, sz j])
+@[export PyUnicode_Count] def unicodeCount (o x i j : USize) : BaseIO USize := size0 do intIn (← callMeth (mkText (← mustBeStr o)) "count" #[mkText (← mustBeStr x), sz i, sz j])
 @[export PyUnicode_Find] def unicodeFind (o x i j : USize) (dir : UInt32) : BaseIO USize := api (0 - 2) do
-  return Ffi.usz (← intIn (← callMeth (.str (← mustBeStr o)) (if dir.toInt32 > 0 then "find" else "rfind") #[.str (← mustBeStr x), sz i, sz j]))
+  return Ffi.usz (← intIn (← callMeth (mkText (← mustBeStr o)) (if dir.toInt32 > 0 then "find" else "rfind") #[mkText (← mustBeStr x), sz i, sz j]))
 @[export PyUnicode_FindChar] def unicodeFindChar (o : USize) (c : UInt32) (i j : USize) (dir : UInt32) : BaseIO USize := api (0 - 2) do
   if c > 0x10FFFF then return 0 - 1
-  return Ffi.usz (← intIn (← callMeth (.str (← mustBeStr o)) (if dir.toInt32 > 0 then "find" else "rfind") #[.str (String.singleton (chrN c.toNat)), sz i, sz j]))
+  return Ffi.usz (← intIn (← callMeth (mkText (← mustBeStr o)) (if dir.toInt32 > 0 then "find" else "rfind") #[mkText (strN c.toNat), sz i, sz j]))
 @[export PyUnicode_Tailmatch] def unicodeTail (o x i j : USize) (dir : UInt32) : BaseIO USize := bool0 do
-  truthy (← callMeth (.str (← mustBeStr o)) (if dir.toInt32 > 0 then "endswith" else "startswith") #[.str (← mustBeStr x), sz i, sz j])
+  truthy (← callMeth (mkText (← mustBeStr o)) (if dir.toInt32 > 0 then "endswith" else "startswith") #[mkText (← mustBeStr x), sz i, sz j])
 /-- Order of two texts by their characters. -/
 def cmpText (a b : String) : BaseIO USize := do
   if a == b then return 0
-  let x := a.toList.map ordC; let y := b.toList.map ordC
-  return if x < y then 0 - 1 else 1
+  return if ltP a b then 0 - 1 else 1
 @[export PyUnicode_Compare] def unicodeCompare (a b : USize) : BaseIO USize := leaf (0 - 1) do
-  match (← fromC a).prim, (← fromC b).prim with
-  | .str s, .str t => cmpText s t
+  match (← fromC a).prim.text?, (← fromC b).prim.text? with
+  | some s, some t => cmpText s t
   | _, _ => typeError s!"Can't compare {← nameOf a} and {← nameOf b}"
 @[export PyUnicode_CompareWithASCIIString] def compareAscii (a p : USize) : BaseIO USize := do
   match ← (textOnly a).toBaseIO with
   | .ok s => cmpText s (latin1 (← getBytes p (← strlen p)))
   | .error _ => return 0 - 1
 @[export PyUnicode_RichCompare] def unicodeRich (a b : USize) (op : UInt32) : BaseIO USize := obj do
-  match (← fromC a).prim, (← fromC b).prim with
-  | .str s, .str t => richcmp (← cmpOf op) (.str s) (.str t)
+  match (← fromC a).prim.text?, (← fromC b).prim.text? with
+  | some s, some t => richcmp (← cmpOf op) (mkText s) (mkText t)
   | _, _ => return .notImpl
 def sameText (a b : USize) : BaseIO USize := do
   if a == b then return 1
@@ -507,11 +506,11 @@ def sameText (a b : USize) : BaseIO USize := do
 @[export PyLean_PyUnicode_EqualToASCIIId] def equalId (a id : USize) : BaseIO USize := do equalAscii a (← peek id)
 @[export PyUnicode_IsIdentifier] def unicodeIsIdent (o : USize) : BaseIO USize := leaf 0 do return ofBool (isIdentS (← textOnly o))
 @[export PyLean_PyUnicode_XStrip] def unicodeXStrip (o : USize) (kind : UInt32) (sep : USize) : BaseIO USize := obj do
-  callMeth (.str (← mustBeStr o)) (if kind == 0 then "lstrip" else if kind == 1 then "rstrip" else "strip") #[.str (← mustBeStr sep)]
+  callMeth (mkText (← mustBeStr o)) (if kind == 0 then "lstrip" else if kind == 1 then "rstrip" else "strip") #[mkText (← mustBeStr sep)]
 @[export PyLean_PyUnicode_TransformDecimalAndSpaceToASCII] def decimalAscii (o : USize) : BaseIO USize := obj do
   if ← pure (o == 0) <||> (! ·) <$> isText o then badCall
   let s ← textOnly o
-  if isAsciiS s then return .str s
+  if isAsciiS s then return mkText s
   -- the first character that is neither a space nor a digit ends the text with a question mark
   let mut r := ""
   for c in s.toList do
@@ -520,16 +519,16 @@ def sameText (a b : USize) : BaseIO USize := do
     else if isSpace c then r := r.push ' '
     else if d.toNat < 128 then r := r.push d
     else r := r.push '?'; break
-  return .str r
+  return mkText r
 @[export PyLean_PyUnicode_CheckConsistency] def checkConsistency (_o : USize) (_c : UInt32) : BaseIO USize := return 1
 
 -- ============================================================
 -- Properties of characters
 -- ============================================================
 
-def is (f : String → Bool) (c : UInt32) : BaseIO USize := return ofBool (f (String.singleton (chrN c.toNat)))
+def is (f : String → Bool) (c : UInt32) : BaseIO USize := return ofBool (f (strN c.toNat))
 def ask (n : Nm) (c : UInt32) : BaseIO USize := do
-  match ← (callMeth (.str (String.singleton (chrN c.toNat))) n #[]).toBaseIO with
+  match ← (callMeth (mkText (strN c.toNat)) n #[]).toBaseIO with
   | .ok (.bool true) => return 1
   | _ => return 0
 def chr1 (c : UInt32) : Char := chrN c.toNat
@@ -546,19 +545,22 @@ def chr1 (c : UInt32) : Char := chrN c.toNat
 @[export PyLean_PyUnicode_IsCased] def uIsCased (c : UInt32) : BaseIO USize := return ofBool (isCasedC (chr1 c))
 @[export PyLean_PyUnicode_IsXidStart] def uXidStart (c : UInt32) : BaseIO USize := return ofBool (c != 0x5F && isIdentS (String.singleton (chr1 c)))
 @[export PyLean_PyUnicode_IsXidContinue] def uXidContinue (c : UInt32) : BaseIO USize := return ofBool (isIdentS ("a".push (chr1 c)))
-def oneChar (s : String) (c : UInt32) : UInt32 := match s.toList with | [d] => (ordC d).toUInt32 | _ => c
-@[export PyLean_PyUnicode_ToLowercase] def uLower (c : UInt32) : BaseIO UInt32 := return (ordC (lowerC (chr1 c))).toUInt32
-@[export PyLean_PyUnicode_ToUppercase] def uUpper (c : UInt32) : BaseIO UInt32 := return oneChar (upperC (chr1 c)) c
-@[export PyLean_PyUnicode_ToTitlecase] def uTitle (c : UInt32) : BaseIO UInt32 := return oneChar (titleC (chr1 c)) c
-def full (s : String) (res : USize) : BaseIO USize := do
-  let l := s.toList
-  for (c, i) in l.zipIdx do poke32 (res + 4 * i.toUSize) (ordC c).toUInt32
-  return l.length.toUSize
-@[export PyLean_PyUnicode_ToLowerFull] def uLowerFull (c : UInt32) (res : USize) : BaseIO USize := full (lowerS (String.singleton (chr1 c))) res
-@[export PyLean_PyUnicode_ToUpperFull] def uUpperFull (c : UInt32) (res : USize) : BaseIO USize := full (upperC (chr1 c)) res
-@[export PyLean_PyUnicode_ToTitleFull] def uTitleFull (c : UInt32) (res : USize) : BaseIO USize := full (titleC (chr1 c)) res
+/-- One character stands for the text of its case: the first, as in `unicodectype.c`. -/
+def oneChar (c : UInt32) (f : Char → String) : UInt32 := if VM.reserved c.toNat then c else ((points (f (chr1 c)))[0]?.map (·.toUInt32)).getD c
+@[export PyLean_PyUnicode_ToLowercase] def uLower (c : UInt32) : BaseIO UInt32 := return oneChar c fun c => lowerS (String.singleton c)
+@[export PyLean_PyUnicode_ToUppercase] def uUpper (c : UInt32) : BaseIO UInt32 := return oneChar c upperC
+@[export PyLean_PyUnicode_ToTitlecase] def uTitle (c : UInt32) : BaseIO UInt32 := return oneChar c titleC
+/-- The characters of `s` go to `res`; how many they are. -/
+def putPoints (s : String) (res : USize) : BaseIO USize := do
+  let l := points s
+  for h : i in [0:l.size] do poke32 (res + 4 * i.toUSize) l[i].toUInt32
+  return l.size.toUSize
+def full (c : UInt32) (f : Char → String) (res : USize) : BaseIO USize := putPoints (if VM.reserved c.toNat then strN c.toNat else f (chr1 c)) res
+@[export PyLean_PyUnicode_ToLowerFull] def uLowerFull (c : UInt32) (res : USize) : BaseIO USize := full c (fun c => lowerS (String.singleton c)) res
+@[export PyLean_PyUnicode_ToUpperFull] def uUpperFull (c : UInt32) (res : USize) : BaseIO USize := full c upperC res
+@[export PyLean_PyUnicode_ToTitleFull] def uTitleFull (c : UInt32) (res : USize) : BaseIO USize := full c titleC res
 def digitOf (c : UInt32) (n : Nm) : BaseIO USize := do
-  match ← (do callMeth (← importModule "unicodedata") n #[.str (String.singleton (chr1 c)), .int (-1)]).toBaseIO with
+  match ← (do callMeth (← importModule "unicodedata") n #[mkText (strN c.toNat), .int (-1)]).toBaseIO with
   | .ok (.int d) => return Ffi.usz d
   | _ => return 0 - 1
 @[export PyLean_PyUnicode_ToDecimalDigit] def uDecimal (c : UInt32) : BaseIO USize := do
@@ -568,7 +570,7 @@ def digitOf (c : UInt32) (n : Nm) : BaseIO USize := do
   if c < 128 then return if 48 ≤ c && c ≤ 57 then (c - 48).toUSize else 0 - 1
   digitOf c "digit"
 @[export PyLean_PyUnicode_ToNumeric] def uNumeric (c : UInt32) : BaseIO Float := do
-  match ← (do callMeth (← importModule "unicodedata") "numeric" #[.str (String.singleton (chr1 c)), .float (-1)]).toBaseIO with
+  match ← (do callMeth (← importModule "unicodedata") "numeric" #[mkText (strN c.toNat), .float (-1)]).toBaseIO with
   | .ok (.float d) => return d
   | _ => return -1
 
@@ -657,7 +659,7 @@ def writerBytes (w p n : USize) : BaseIO USize := do
     decRef b
     return ← toC (.str "")
   let (d, k, _) ← strData b
-  let r ← toC (.str (← fromUnits d pos k))
+  let r ← toC (mkText (← fromUnits d pos k))
   decRef b
   return r
 @[export PyLean_PyUnicodeWriter_Dealloc] def writerDealloc (w : USize) : BaseIO Unit := do

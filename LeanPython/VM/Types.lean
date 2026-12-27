@@ -20,13 +20,13 @@ def allOps : List BinOp := [.add, .sub, .mult, .matMult, .div, .mod, .pow, .lShi
 /-- `int(text, base)`; `shown` is the object cited in errors. -/
 def intParse (v : Value) (base : Int) : M Int := do
   let s ← match v.prim with
-    | .str s => pure s
+    | .str s | .wide s => pure s
     | v => match ← (if v matches .bytes _ | .bytearray _ then bytesOf? v else pure none) with
       | some b => pure (latin1 b)
       | none => typeError "int() can't convert non-string with explicit base"
   if base != 0 && (base < 2 || base > 36) then valueError "int() base must be >= 2 and <= 36, or 0"
   if base != 0 then if let some n := few v.prim then return n
-  let isB := !(v.prim matches .str _)
+  let isB := !v.prim.isText
   let lim ← maxDigits.get
   if base == 10 && lim > 0 && s.utf8ByteSize > lim then
     -- without splitting the text
@@ -43,16 +43,16 @@ def intParse (v : Value) (base : Int) : M Int := do
       if lim > 0 && ds.size > lim then
         valueError s!"Exceeds the limit ({lim} digits) for integer string conversion: value has {ds.size} digits; use sys.set_int_max_str_digits() to increase the limit"
     if let some f := own then if ds.size > 6000 then
-      let .int n := (← call f #[.str (String.ofList (ds.toList.map fun d => Char.ofNat (48 + d)))]).prim | typeError "_pylong.int_from_string did not return an int"
+      let .int n := (← call f #[.str (String.ofList (ds.toList.map fun d => Char.ofNat (48 + d)))]).prim | typeError "_pylong.int_from_string did not return an int"  -- one form: ASCII
       return if neg then -n else n
     let n := natOfDigits b ds
     return if neg then -(n : Int) else n
   | none =>
-    let shown ← match v.prim with | .str _ | .bytes _ => reprV v.prim | v => do reprV (.bytes ((← bytesOf? v).getD .empty))
+    let shown ← match v.prim with | .str _ | .wide _ | .bytes _ => reprV v.prim | v => do reprV (.bytes ((← bytesOf? v).getD .empty))
     valueError s!"invalid literal for int() with base {base}: {shown}"
 where
   few : Value → Option Nat
-    | .str s => if base != 10 && s.utf8ByteSize < 64 then smallNat? s.toUTF8 base.toNat else none
+    | .str s => if base != 10 && s.utf8ByteSize < 64 then smallNat? s.toUTF8 base.toNat else none  -- one form: digits
     | .bytes b => smallNat? b base.toNat
     | _ => none
 
@@ -73,7 +73,7 @@ def toInt (v : @& Value) : M Int := do
   | .int n => return n
   | .bool b => return if b then 1 else 0
   | .float f => floatToInt f
-  | .str _ | .bytes _ | .bytearray _ => intParse v 10
+  | .str _ | .wide _ | .bytes _ | .bytearray _ => intParse v 10
   | _ =>
     if let some n ← viaInt then return n
     if let some n ← index? v then return n
@@ -86,7 +86,7 @@ def toInt (v : @& Value) : M Int := do
       | _ => match ← index? r with
         | some n => return n
         | none => typeError s!"__trunc__ returned non-Integral (type {← typeName r})"
-    if v.prim matches .str _ then return ← intParse v 10
+    if v.prim.isText then return ← intParse v 10
     if let some b := ← bytesPlain? v then return ← intParse (.bytes b) 10
     typeError s!"int() argument must be a string, a bytes-like object or a real number, not '{← typeName v}'"
 
@@ -221,9 +221,9 @@ def bytesFrom (v enc errs : Value) (arr : Bool := false) : M ByteArray := do
     return .empty
   let named (v : Value) (n : String) : M String := do
     match v.prim with
-    | .str s => return s
+    | .str s | .wide s => return s
     | _ => typeError s!"{if arr then "bytearray" else "bytes"}() argument '{n}' must be str, not {← argTypeName v}"
-  if let .str s := v.prim then
+  if let some s := v.prim.text? then
     if !given enc then typeError "string argument without an encoding"
     return ← encodeS s (← named enc "encoding") (← if given errs then named errs "errors" else pure "strict")
   if given enc then typeError "encoding without a string argument"
@@ -266,13 +266,13 @@ def initProtocols : BaseIO Unit := do
           | none =>
             if ← bytesWarn.get then warnMixed op x a[1]!
             return .notImpl
-    regN t "__repr__" 0 0 fun a => return .str (← reprV a[0]!)
+    regN t "__repr__" 0 0 fun a => return mkText (← reprV a[0]!)
     if [setT, fsetT].any (isCls t ·) then
       reg t "__repr__" fun a _ => do
-        if isCls (typeOf a[0]!) t then return .str (← reprV a[0]!)
+        if isCls (typeOf a[0]!) t then return mkText (← reprV a[0]!)
         -- subclasses show their name
         let n ← typeName a[0]!
-        return .str (← withReprGuard a[0]! s!"{n}(...)" <| recurse (units := 2) " while getting the repr of an object" do
+        return mkText (← withReprGuard a[0]! s!"{n}(...)" <| recurse (units := 2) " while getting the repr of an object" do
           if (← pyLen a[0]!.prim) == 0 then return s!"{n}()"
           -- a list of what the object itself says that it holds
           let es ← (← toArr a[0]!).mapM fun x => do memoryLeft; reprV x
@@ -280,17 +280,17 @@ def initProtocols : BaseIO Unit := do
     if [keysT, valuesT, itemsT].any (isCls t ·) then
       regO t "__repr__" 0 fun a => do
         let s ← reprV a[0]!.prim
-        if isCls (typeOf a[0]!) t then return .str s
+        if isCls (typeOf a[0]!) t then return mkText s
         -- the views of an `OrderedDict`; `...` in itself
         let own ← clsName t
         let n ← typeName a[0]!
-        return .str (if s.startsWith own then n ++ (s.drop own.length).toString else s)
-    if isCls t bytesT then regN t "__str__" 0 0 fun a => return .str (← strV a[0]!)
+        return mkText (if s.startsWith own then n ++ (s.drop own.length).toString else s)
+    if isCls t bytesT then regN t "__str__" 0 0 fun a => return mkText (← strV a[0]!)
     if isCls t bytearrayT then
       let shown (v : Value) : M Value := do
         let s ← reprV v.prim
-        if isCls (typeOf v) t then return .str s
-        return .str ((← typeName v) ++ (s.drop "bytearray".length).toString)
+        if isCls (typeOf v) t then return .str s  -- one form: ASCII
+        return mkText ((← typeName v) ++ (s.drop "bytearray".length).toString)
       regO t "__repr__" 0 fun a => shown a[0]!
       regO t "__str__" 0 fun a => do warnBytes "str() on a bytearray instance"; shown a[0]!
     if [listT, dictT, setT, bytearrayT, keysT, itemsT].any (isCls t ·) then regV t "__hash__" .none
@@ -301,9 +301,9 @@ def initProtocols : BaseIO Unit := do
       if a.size != 2 || !kw.isEmpty then typeError s!"{own}.__format__() takes exactly one argument ({a.size - 1} given)"
       let spec ← strArg a[1]! "__format__() argument"
       -- without a specification the format of an instance of a subclass is its text
-      if spec.isEmpty then if a[0]! matches .obj .. then return .str (← strV a[0]!)
+      if spec.isEmpty then if a[0]! matches .obj .. then return mkText (← strV a[0]!)
       let name ← if a[0]! matches .obj .. then some <$> typeName a[0]! else pure none
-      return .str (← formatV a[0]!.prim spec name)
+      return mkText (← formatV a[0]!.prim spec name)
   regN strT "__str__" 0 0 fun a => return a[0]!
   for t in containers do
     regN t "__len__" 0 0 fun a => return .int (← pyLen a[0]!)
@@ -327,7 +327,7 @@ def initProtocols : BaseIO Unit := do
 /-- Operators needing hashing or user calls. -/
 def moreOps (op : BinOp) (a b : Value) : M (Option Value) := do
   match op, a, b with
-  | .mod, .str s, _ => return some (.str (← percent s b false))
+  | .mod, .str s, _ | .mod, .wide s, _ => return some (mkText (← percent s b false))
   | .mod, .bytes s, _ => return some (.bytes (unLatin1 (← percent (latin1 s) b true)))
   | .mod, .bytearray r, _ => return some (.bytearray (← mkU (unLatin1 (← percent (latin1 (← (r.ref ByteArray).get)) b true))))
   | _, _, _ =>

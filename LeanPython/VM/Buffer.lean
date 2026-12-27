@@ -288,7 +288,7 @@ def bytesOf? (v : Value) : M (Option ByteArray) := do
   match v with
   | .bytes b => return some b
   | .bytearray r => return some (← cellBytes r)
-  | .int _ | .str _ | .none | .tuple _ | .list _ | .dict _ | .float _ | .bool _ => return none
+  | .int _ | .str _ | .wide _ | .none | .tuple _ | .list _ | .dict _ | .float _ | .bool _ => return none
   | _ => match ← bufOf? v 0 with
     | some m => return some (← m.bytes)
     | none => return none

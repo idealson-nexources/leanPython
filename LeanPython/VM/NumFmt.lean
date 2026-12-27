@@ -517,7 +517,7 @@ def fmtInt (sp : Spec) (n : Int) (tn : String := "int") (l : NumLocale := {}) : 
       return padTo sp '>' "" (chrText a)
   return padNum sp (signOf sp (n < 0) ++ if sp.alt then pre else "") body ""
 where
-  chrText (n : Nat) : String := (Char.ofNat (if 0xD800 ≤ n && n < 0xE000 then n - 0xD800 + 0xF1800 else n)).toString
+  chrText (n : Nat) : String := strN n
 
 def fmtStr (sp : Spec) (s : String) (tn : String := "str") : Except String String := do
   match sp.ty with
@@ -557,19 +557,20 @@ def hexPad (n w : Nat) : String := let s := natBase n 16; rep '0' (w - s.length)
 
 def isPrintable (c : Char) : Bool :=
   let n := c.toNat
-  if n < 127 then n ≥ 32 else Uni.printable n && !(0xF1800 ≤ n && n < 0xF2000)
+  if n < 127 then n ≥ 32 else Uni.printable n && !isReserved c
 
 def escChar (q : Char) (ascii : Bool) (c : Char) : String :=
   if c == q || c == '\\' then "\\" ++ c.toString
   else if c == '\n' then "\\n" else if c == '\r' then "\\r" else if c == '\t' then "\\t"
   -- how lone surrogates are kept (see `surrBase`)
-  else if 0xF1800 ≤ c.toNat && c.toNat < 0xF2000 then "\\u" ++ hexPad (c.toNat - 0xF1800 + 0xD800) 4
+  else if isSurr c then "\\u" ++ hexPad (ordC c) 4
   else if isPrintable c && !(ascii && c.toNat > 126) then c.toString
   else if c.toNat < 256 then "\\x" ++ hexPad c.toNat 2
   else if c.toNat < 65536 then "\\u" ++ hexPad c.toNat 4 else "\\U" ++ hexPad c.toNat 8
 
 def strRepr (s : String) (ascii : Bool := false) : String :=
   let q := if s.contains '\'' && !s.contains '"' then '"' else '\''
+  if hasEsc s then (points s).foldl (fun acc n => acc ++ if reserved n then "\\U" ++ hexPad n 8 else escChar q ascii (chrN n)) q.toString |>.push q else
   s.foldl (fun acc c => acc ++ escChar q ascii c) q.toString |>.push q
 
 /-- About how many bytes `repr` makes of a text, given as UTF-8, or of bytes. -/

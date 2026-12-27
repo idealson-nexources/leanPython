@@ -213,8 +213,8 @@ def initMmap : BaseIO Unit := do
   regS mmapT "__repr__" "" fun v _ => do
     let m ← (← payload Map v).get
     let n ← if isCls (typeOf v) mmapT then pure "mmap.mmap" else typeName v
-    if m.addr == 0 then return .str s!"<{n} closed=True>"
-    return .str s!"<{n} closed=False, access={["ACCESS_DEFAULT", "ACCESS_READ", "ACCESS_WRITE", "ACCESS_COPY"][m.access]!}, length={m.size}, pos={m.pos}, offset={m.offset}>"
+    if m.addr == 0 then return mkText s!"<{n} closed=True>"
+    return mkText s!"<{n} closed=False, access={["ACCESS_DEFAULT", "ACCESS_READ", "ACCESS_WRITE", "ACCESS_COPY"][m.access]!}, length={m.size}, pos={m.pos}, offset={m.offset}>"
   regS mmapT "__sizeof__" "" fun _ _ => return .int 88
   let pos (m : Map) (i : Int) : M Nat := do
     let j := if i < 0 then i + m.size else i
@@ -283,7 +283,7 @@ initialize semT : Value ← do
   return t
 
 def cName (v : Value) (fn arg : String) : M ByteArray := do
-  let .str s := v.prim | typeError s!"{fn}() argument {arg} must be str, not {← typeName v}"
+  let some s := v.prim.text? | typeError s!"{fn}() argument {arg} must be str, not {← typeName v}"
   noNul (← fsEncode s)
 
 /-- `sem_timedwait`, which macOS lacks: it is tried again and again, less and less often. -/
@@ -427,7 +427,7 @@ def spFields : List String := "sp_namp sp_pwdp sp_lstchg sp_min sp_max sp_warn s
 initialize spwdT : Value ← mkStructSeq "spwd" "struct_spwd" spFields 9
 def spAt (p : Int) : M Value := do
   let b ← memRead (usz p) 72
-  let s (o : Nat) : M Value := do if u64 b o == 0 then return .none else return .str (fsDecode (← cstrAt (u64 b o).toUSize))
+  let s (o : Nat) : M Value := do if u64 b o == 0 then return .none else return mkText (fsDecode (← cstrAt (u64 b o).toUSize))
   let i (o : Nat) : Value := .int (i64 b o)
   structSeq spwdT 9 #[← s 0, ← s 8, i 16, i 24, i 32, i 40, i 48, i 56, i 64, ← s 0, ← s 8]
 
@@ -440,7 +440,7 @@ def initOld : BaseIO Unit := do
       let some f ← findCrypt | raise "NotImplementedError" "crypt() needs the system's libcrypt, which is not installed"
       let p ← callAddr f #[z w, z s]
       if p == 0 then osErr
-      return .str (fsDecode (← cstrAt (usz p)))]
+      return mkText (fsDecode (← cstrAt (usz p)))]
   if !isMac then defMod "spwd" do
     issue "DeprecationWarning" "'spwd' is deprecated and slated for removal in Python 3.13"
     return [("struct_spwd", spwdT),

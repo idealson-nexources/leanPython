@@ -1,0 +1,4 @@
+greenlet.tests.test_leaks alone, ten times on each version, in turn. test_untracked_memory_doesnt_increase_unfinished_thread_dealloc_in_main fails by chance:
+5bba825: 3 of 10; above its limit by (MB): 1.1 0.3 7.6 
+fb0a086: 4 of 10; above its limit by (MB): 0.6 1.8 0.1 0.5 
+test_issue251_issue252_need_to_collect_in_background fails each time on both (known: the main greenlet of a finished thread is kept).

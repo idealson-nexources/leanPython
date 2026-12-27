@@ -73,7 +73,7 @@ initialize givenTable : Cell (Option CfgTable) ← mkCell none
 def configTable : M CfgTable := do
   if let some t ← givenTable.get then return t
   let cf ← config.get
-  let enc ← try match ← getattr (← callMeth (← importModule "codecs") "lookup" #[.str cf.ioEnc]) "name" with | .str s => pure s | _ => pure cf.ioEnc
+  let enc ← try match ← getattr (← callMeth (← importModule "codecs") "lookup" #[.str cf.ioEnc]) "name" with | .str s | .wide s => pure s | _ => pure cf.ioEnc
     catch _ => pure cf.ioEnc
   tableOf { cf with ioEnc := enc } (← places.get)
 
@@ -139,11 +139,11 @@ def setTable (t : CfgTable) : M Unit := do
   warnDefaultEnc.set (t.on "warn_default_encoding")
   let set (k : String) (v : Value) : M Unit := modDict sysD (·.setStr k v)
   for (k, f) in [("path", "module_search_paths"), ("argv", "argv"), ("orig_argv", "orig_argv"), ("warnoptions", "warnoptions")] do
-    set k (← mkList ((t.list f).map .str))
+    set k (← mkList ((t.list f).map mkText))
   for (k, f) in [("executable", "executable"), ("_base_executable", "base_executable"), ("prefix", "prefix"), ("base_prefix", "base_prefix"), ("exec_prefix", "exec_prefix"),
       ("base_exec_prefix", "base_exec_prefix"), ("platlibdir", "platlibdir")] do
-    if let some s := t.str f then set k (.str s)
-  for (k, f) in [("pycache_prefix", "pycache_prefix"), ("_stdlib_dir", "stdlib_dir")] do set k (match t.str f with | some s => .str s | none => .none)
+    if let some s := t.str f then set k (mkText s)
+  for (k, f) in [("pycache_prefix", "pycache_prefix"), ("_stdlib_dir", "stdlib_dir")] do set k (match t.str f with | some s => mkText s | none => .none)
   set "_xoptions" (← mkDict (xOptions ((t.list "xoptions").map xOption)))
   set "flags" (← flagsOf t)
   set "dont_write_bytecode" (.bool (t.int "write_bytecode" == 0))
@@ -155,8 +155,8 @@ def ofTable (t : CfgTable) : M Value := do
     d := d.setStr k (← match v with
       | .int n => pure (.int n)
       | .str none => pure .none
-      | .str (some s) => pure (.str s)
-      | .list l => mkList (l.map .str))
+      | .str (some s) => pure (mkText s)
+      | .list l => mkList (l.map mkText))
   mkDict d
 
 /-- `_PyConfig_FromDict`. -/
@@ -176,10 +176,10 @@ def readTable (v : Value) : M CfgTable := do
         pure (CfgVal.int n)
       | .text, .none => bad
       | .opt, .none => pure (.str none)
-      | .text, .str s | .opt, .str s => pure (.str (some s))
+      | .text, .str s | .opt, .str s | .text, .wide s | .opt, .wide s => pure (.str (some s))
       | .list, .list l => do
         if !isExactList x then other
-        pure (.list (← (← rdList l).mapM fun y => match y.prim with | .str s => pure s | .none => bad | _ => other))
+        pure (.list (← (← rdList l).mapM fun y => match y.prim with | .str s | .wide s => pure s | .none => bad | _ => other))
       | _, _ => other
     return (k, v)
 where

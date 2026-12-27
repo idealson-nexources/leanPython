@@ -74,7 +74,7 @@ where make : M Value := do
   | .int n => return .int n
   | .float b => return .float (ofRawBits b)
   | .complex a b => return .complex (ofRawBits a) (ofRawBits b)
-  | .str s => return .str (if nameChars s then interned s else s)
+  | .str s => return mkText (if nameChars s then interned s else s)
   | .bytes b => return .bytes b
   | .tuple ks => return .tuple (← ks.mapM (constant pool kids · known)).toArray
   | .fset ks => return .fset (← mkU (← constSet (← ks.mapM (constant pool kids · known)).toArray))
@@ -291,7 +291,7 @@ def build (i : CodeInfo) (r : Raw) (like : Option Value) : M Value := do
         name := i.name, qual := i.qual, file := i.file, line := i.line, npos := i.npos, nposonly := i.nposonly, nkw := i.nkw, hasVar := i.hasVar
         hasKw := i.hasKw, flags := i.flags, params, raw := some r, remade := i.remade } c.body).self
   | none => pure ()
-  let doc : Option String := match r.consts[0]?.getD .none with | .str s => some s | _ => none
+  let doc : Option String := match r.consts[0]?.getD .none with | .str s | .wide s => some s | _ => none
   let info := codedInfo { i with params, kind := kindOf i.flags, doc } r
   return (← Compile.mkCode info (← bodyOf r i.line)).self
 
@@ -414,7 +414,7 @@ initialize treeHook.set fun c => do
 
 def strsOf (v : Value) (n : String) : M (Array String) := do
   let .tuple xs := v.prim | typeError s!"{n} must be tuple, not {← typeName v}"
-  xs.mapM fun x => do match x.prim with | .str s => return s | _ => typeError s!"name tuples must contain only strings, not '{← typeName x}'"
+  xs.mapM fun x => do match x.prim with | .str s | .wide s => return s | _ => typeError s!"name tuples must contain only strings, not '{← typeName x}'"
 
 /-- Variables of the frame with their kinds, from the names of the arguments and locals, cells and free variables. -/
 def plus (vars cells frees : Array String) : Array (String × Nat) :=
@@ -427,7 +427,7 @@ initialize do
   yieldUnit.set yieldAt
   let bytesArg (v : Value) (n : String) : M ByteArray := do match v.prim with | .bytes b => return b | _ => typeError s!"{n} must be bytes, not {← typeName v}"
   let tup (v : Value) (n : String) : M (Array Value) := do match v.prim with | .tuple b => return b | _ => typeError s!"{n} must be tuple, not {← typeName v}"
-  let strs (a : Array String) : Value := .tuple (a.map .str)
+  let strs (a : Array String) : Value := .tuple (a.map mkText)
   let get (n : String) (f : Raw → Value) := regGet codeT n (fun v => return f (← rawOf v)) none true
   get "co_code" (.bytes ·.code)
   -- with the forms and caches that the instructions took, if it was observed while it ran
@@ -497,7 +497,7 @@ initialize do
     let n ← index a[0]!
     let r ← rawOf v
     match if n < 0 then none else r.locals[n.toNat]? with
-    | some (s, _) => return .str s
+    | some (s, _) => return mkText s
     | none => raise "IndexError" "tuple index out of range"
   reg codeT "replace" fun a kw => do
     namedOnce kw "replace()"
@@ -509,7 +509,7 @@ initialize do
       if n' > 0x7fffffff || n' < -0x80000000 then raise "OverflowError" s!"Python int too large to convert to C int"
       if n' < 0 then valueError s!"{n} must be a positive integer"
       return n'.toNat
-    let s (v : Value) (n : String) : M String := do match v.prim with | .str s => return s | _ => typeError s!"replace() argument '{n}' must be str, not {← typeName v}"
+    let s (v : Value) (n : String) : M String := do match v.prim with | .str s | .wide s => return s | _ => typeError s!"replace() argument '{n}' must be str, not {← typeName v}"
     let mut deep := false
     for (k, _) in kw do
       if ["co_code", "co_linetable", "co_exceptiontable", "co_consts", "co_names", "co_stacksize", "co_nlocals", "co_varnames", "co_cellvars", "co_freevars",
@@ -557,7 +557,7 @@ initialize do
     return (← Compile.mkCode i c.body).self
   let free (i : CodeInfo) : Array String := i.caps.map fun (_, s) => i.slotNames[s]?.getD ""
   let cellN (i : CodeInfo) : Array String := i.cells.filterMap fun s => i.slotNames[s]?.filter fun n => !n.startsWith slotMark
-  let key (c : VM.Code) : Value := let i := c.info; .tuple #[.str i.name, .int i.npos, .int i.nposonly, .int i.nkw, .int i.flags, .int i.line]
+  let key (c : VM.Code) : Value := let i := c.info; .tuple #[mkText i.name, .int i.npos, .int i.nposonly, .int i.nkw, .int i.flags, .int i.line]
   let names (c : VM.Code) : Value := let i := c.info; .tuple #[strs (i.names.filter (· != Compile.callsTracer)), strs (free i), strs (cellN i), strs i.slotNames]
   let eq (a b : Value) : M Bool := do
     if (← a.is b) then return true
@@ -591,7 +591,7 @@ initialize do
       if v > 0x7fffffff || v < -0x80000000 then raise "OverflowError" "Python int too large to convert to C int"
       if v < 0 then valueError s!"code: {n} must not be negative"
       return v.toNat
-    let str (k : Nat) : M String := do match a[k]!.prim with | .str s => return s | _ => typeError s!"code() argument {k + 1} must be str, not {← typeName a[k]!}"
+    let str (k : Nat) : M String := do match a[k]!.prim with | .str s | .wide s => return s | _ => typeError s!"code() argument {k + 1} must be str, not {← typeName a[k]!}"
     let arg (k : Nat) := s!"code() argument {k + 1}"
     let npos ← num 0 "argcount"
     let nposonly ← num 1 "posonlyargcount"

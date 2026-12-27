@@ -42,11 +42,11 @@ def getPtr (n : String) : M USize := do peek (← var n)
 def setPtr (n : String) (v : USize) : M Unit := do discard <| pokePrim (← var n) v
 
 def encode (v : Value) : M ByteArray := do
-  let .str s := v.prim | typeError s!"argument must be str, not {← typeName v}"
+  let some s := v.prim.text? | typeError s!"argument must be str, not {← typeName v}"
   let b ← fsEncode s
   if b.data.contains 0 then valueError "embedded null byte"
   return b
-def decode (p : USize) : BaseIO Value := do if p == 0 then return .str "" else return .str (fsDecode (← cstrAt p))
+def decode (p : USize) : BaseIO Value := do if p == 0 then return .str "" else return mkText (fsDecode (← cstrAt p))
 def strdup (b : ByteArray) : M USize := return usz (← c "strdup" #[z b])
 
 -- ============================================================
@@ -185,7 +185,7 @@ def input (sin sout : Value) (prompt : Option Value) : M (Option Value) := do
   if let some f ← tryAttr sout "flush" then discard <| call f #[]
   let b ← readLine (← match prompt with | some p => do fsEncode (← strV p) | none => pure .empty)
   if b.isEmpty then throw (← mkExc (excT "EOFError") #[])
-  return some (.str (fsDecode (b.extract 0 (b.size - 1))))
+  return some (mkText (fsDecode (b.extract 0 (b.size - 1))))
 
 -- ============================================================
 -- The module
@@ -195,7 +195,7 @@ def fileArg (v : Value) : M (Option ByteArray) := do
   match v with
   | .none | .unbound => return none
   | v => match (← fspathV v).prim with
-    | .str s => return some (← noNul (← fsEncode s) "embedded null byte")
+    | .str s | .wide s => return some (← noNul (← fsEncode s) "embedded null byte")
     | .bytes b => return some (← noNul b "embedded null byte")
     | _ => return none
 def argF (f : Option ByteArray) : Arg := match f with | some b => z b | none => .null
@@ -222,7 +222,7 @@ initialize do
       if !(← load) then return []
       if (← st.get).delims == 0 then setup
       editHook.set (some input)
-      return [("__doc__", .str s!"Importing this module enables command line editing using {plat "GNU" "libedit"} readline."),
+      return [("__doc__", mkText s!"Importing this module enables command line editing using {plat "GNU" "libedit"} readline."),
         ("_READLINE_VERSION", .int (← getInt "rl_readline_version")), ("_READLINE_RUNTIME_VERSION", .int (← getInt "rl_readline_version")),
         ("_READLINE_LIBRARY_VERSION", ← decode (← getPtr "rl_library_version"))]
     let base ← match ← act.toBaseIO with | .ok l => pure l | .error _ => pure []

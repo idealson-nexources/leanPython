@@ -11,6 +11,8 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
 - `./test_cpython.sh [name ...]` — run CPython 3.12.16's own tests, e.g. `./test_cpython.sh test_dict`
 - `tests/capi/run.sh` — extension modules written for our tests, compiled with CPython's headers, against CPython's output
 - `python3 tests/reads.py`, `tests/writes.py`, `tests/cells.py`, `tests/turns.py` — checks of the source: reads made too early, writes that the collector would not hear of, global cells and whose they are (interpreter, thread, all), who may give the turn (the GIL)
+- `python3 tests/texts.py` — places that look at a text and forget one of its two forms (`docs/texts.md`)
+- `python3 tests/random_texts/compare.py CPYTHON LEANPYTHON [first last]` — random calls with surrogates and private characters, against CPython
 - `python3 tests/early.py` — what C may call before Lean has started, in a program that embeds, touches no value of Lean (after `lake build libpython`)
 - `python3 tests/mutants.py COPY [name ...]` — makes the C behind texts wrong, one way at a time, in a built copy: `LeanPythonTest/Texts.lean` must fail each time; slow
 - `LEANPYTHON_GCCHECK=1` — every collection is compared with a full search; for the tests, slow
@@ -38,6 +40,7 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
 LeanPython/
   VM/                — the interpreter
     Value.lean       — Value, Cell (mutable reference), Dict, PSet, ClassData, guards for finalizers, M := EIO Value
+    Points.lean      — how a text with surrogates is a `String`: `Value.str`, `Value.wide` (`docs/texts.md`)
     Tokens.lean, Syntax.lean, Parse.lean — tokenizer, syntax tree (`Syn`), hand-written parser for valid programs
     Grammar.lean, python.gram — CPython's grammar, run only to find the message of a syntax error
     Symtab.lean      — symbol tables (port of symtable.c); Unparse.lean — ast_unparse.c
@@ -97,6 +100,7 @@ HANDOFF.md, PASSATION.md (in French), JOURNAL.md — state of the project, what 
 - A global cell is shared by all interpreters (`interp_cells.txt` says why), or each has its own (`Lib/Interps.lean`), or each thread in each interpreter (`TState`, `Lib/Thread.lean`).
 - What a thread touches without holding the turn (the GIL), with a lock or an `IO.Ref`, must be made new in the child of a fork (`afterForkChild`, `Lib/Posix.lean`).
 - A definition whose code is replaced (`@[extern]`, `@[implemented_by]`) and whose logical body does not say what runs must be `opaque` (`LeanPythonTest/Logic.lean` refuses others).
+- A text is `.str s` or `.wide s`: match both (or `v.text?`), make it with `mkText`, count with `lenP` and `points` (`docs/texts.md`).
 - `a && (← f x)` runs `f` even when `a` is false: write `if a then f x else pure false` when `f` reads memory, makes a reference or runs Python code (`tests/reads.py`).
 - Mutable state in `VM/` uses `Cell`/`mkCell`, not `IO.Ref`: values reachable from an `initialize`d `IO.Ref` are marked multi-threaded and get copied on every update.
 

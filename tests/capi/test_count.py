@@ -25,3 +25,9 @@ def ways(seen):
     z = R(M); C = M("C", (), {}); D = M("D", (C,), {}); count.refcnt(D); n.append(R(M) - z)
     return n
 print(ways(False), ways(True))
+# numbers, texts, bytes and tuples that C holds: once, three times, no more
+def held(x):
+    z = R(x); n = []
+    for k in 1, 2, -1, -2: count.hold(x, k); n.append(R(x) - z)
+    return n
+for x in "".join(("content", "-type")), "é".join("ab"), bytes(3), (x, [1]), float("2.5"), int("9" * 30), 2 ** 40 + z if (z := len("ab")) else 0, [], {}, count.Base(): print(type(x).__name__, held(x))

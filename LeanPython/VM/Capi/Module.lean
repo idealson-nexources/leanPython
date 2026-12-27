@@ -135,7 +135,7 @@ def cfunction (d : MethodDef) (self : Value) (module : Option String) : M Value 
     match r with
     | .ok v => return v
     | .error e => throw e
-  return .bi d.name 0 (← mkU ({ fn, owner := match module with | some m => .str m | none => .none, doc, sig, self, cdef := d.addr } : NFn))
+  return .bi d.name 0 (← mkU ({ fn, owner := match module with | some m => mkText m | none => .none, doc, sig, self, cdef := d.addr } : NFn))
 
 /-- Every `PyMethodDef` of a table. -/
 partial def eachDef (p : USize) (f : MethodDef → M Unit) : M Unit := do
@@ -165,7 +165,7 @@ def modOf? (p : USize) : M (Option U) := do
 def modOf (p : USize) : M U := do match ← modOf? p with | some d => return d | none => badArgument
 def modName (d : U) : M String := do
   match ((← rdDict d).getStr? "__name__").map Value.prim with
-  | some (.str s) => return s
+  | some (.str s) | some (.wide s) => return s
   | _ => raise "SystemError" "nameless module"
 
 @[export PyModuleDef_Init] def moduleDefInit (d : USize) : BaseIO USize := do
@@ -203,7 +203,7 @@ def checkApi (name : String) (version : UInt32) : M Unit := do
   if version != 1013 && version != 3 then
     let n := cut name 100
     discard <| call (← getattr (← importModule "warnings") "warn")
-      #[.str s!"Python C API version mismatch for module {n}: This Python has API version 1013, module {n} has version {version}.", excT "RuntimeWarning"]
+      #[mkText s!"Python C API version mismatch for module {n}: This Python has API version 1013, module {n} has version {version}.", excT "RuntimeWarning"]
 
 @[export PyModule_Create2] def moduleCreate (d : USize) (version : UInt32) : BaseIO USize := api 0 do
   discard <| moduleDefInit d
@@ -214,7 +214,7 @@ def checkApi (name : String) (version : UInt32) : M Unit := do
   if ctx.endsWith ("." ++ name) then
     setMine pkgContext none
     name := ctx
-  let m ← freshModule (.str name)
+  let m ← freshModule (mkText name)
   let size := Ffi.toI (← peek (d + Off.mdef.m_size))
   eachDef (← peek (d + Off.mdef.m_methods)) (moduleFunction m name)
   let doc ← peek (d + Off.mdef.m_doc)
@@ -241,7 +241,7 @@ def checkShared (name : String) : M Unit := do
 def fromDef (d : USize) (spec : Value) (version : UInt32) : M USize := do
   discard <| moduleDefInit d
   let nameV ← getattr spec "name"
-  let .str name := nameV.prim | badArgument
+  let some name := nameV.prim.text? | badArgument
   checkApi name version
   let size := Ffi.toI (← peek (d + Off.mdef.m_size))
   if size < 0 then raise "SystemError" s!"module {name}: m_size may not be negative for multi-phase initialization"
@@ -305,15 +305,15 @@ def execDef (p d : USize) : M Unit := do
   match ← modOf? p with
   | some d => lend p 0 (.dict d)
   | none => badCall
-@[export PyModule_GetNameObject] def moduleGetNameObject (p : USize) : BaseIO USize := obj do return .str (← modName (← modOf p))
+@[export PyModule_GetNameObject] def moduleGetNameObject (p : USize) : BaseIO USize := obj do return mkText (← modName (← modOf p))
 /-- Lend the UTF-8 form of a text that `p` keeps. -/
-def lendUtf8 (p : USize) (tag : UInt64) (s : String) : M USize := do return (← asUtf8 (← lend p tag (.str s))).1
+def lendUtf8 (p : USize) (tag : UInt64) (s : String) : M USize := do return (← asUtf8 (← lend p tag (mkText s))).1
 @[export PyModule_GetName] def moduleGetName (p : USize) : BaseIO USize := api 0 do lendUtf8 p 1 (← modName (← modOf p))
 def modFile (p : USize) : M String := do
   match ((← rdDict (← modOf p)).getStr? "__file__").map Value.prim with
-  | some (.str s) => return s
+  | some (.str s) | some (.wide s) => return s
   | _ => raise "SystemError" "module filename missing"
-@[export PyModule_GetFilenameObject] def moduleGetFileObject (p : USize) : BaseIO USize := obj do return .str (← modFile p)
+@[export PyModule_GetFilenameObject] def moduleGetFileObject (p : USize) : BaseIO USize := obj do return mkText (← modFile p)
 @[export PyModule_GetFilename] def moduleGetFile (p : USize) : BaseIO USize := api 0 do lendUtf8 p 2 (← modFile p)
 /-- Is it a module? without making its value when its type says so. -/
 def isModule (p : USize) : BaseIO Bool := do
@@ -331,7 +331,7 @@ def addObject (what : String) (p name v : USize) : M Unit := do
     if let some e ← getErr then throw e
     raise "SystemError" s!"{what}() must be called with an exception raised if value is NULL"
   let x ← fromC v
-  let .str n ← utf8At name | badCall
+  let some n := (← utf8At name).text? | badCall
   putStr d n x
 @[export PyModule_AddObjectRef] def moduleAddObjectRef (p name v : USize) : BaseIO USize := int0 (addObject "PyModule_AddObjectRef" p name v)
 @[export PyModule_AddObject] def moduleAddObject (p name v : USize) : BaseIO USize := do
@@ -378,7 +378,7 @@ def stateSet (p d : USize) : BaseIO Unit := do
 -- ============================================================
 
 def importError {α : Type} (msg name path : String) : M α := do
-  throw (← mkExcF (excT "ImportError") #[.str msg] (Dict.ofStrs [("msg", .str msg), ("name", .str name), ("path", .str path)]))
+  throw (← mkExcF (excT "ImportError") #[mkText msg] (Dict.ofStrs [("msg", mkText msg), ("name", mkText name), ("path", mkText path)]))
 
 /-- What the end of the loading of a module made in one step does (`_PyImport_FixupExtensionObject`). -/
 def fixup (p d : USize) (name file : String) : M Unit := do
@@ -410,14 +410,14 @@ def entry (name file hook : String) : M USize := do
 def loadDynamic (spec : Value) (name file : String) (known : Option USize) : M USize := do
   let last : String := (name.splitOn ".").getLast!
   let ascii := last.toList.all fun c => c.toNat < 128
-  let enc ← if ascii then pure last else match ← callMeth (.str last) "encode" #[.str "punycode"] with
+  let enc ← if ascii then pure last else match ← callMeth (mkText last) "encode" #[.str "punycode"] with
     | .bytes b => pure (Ffi.fsDecode b)
     | _ => badCall
   let hook := (if ascii then "PyInit" else "PyInitU") ++ "_" ++ enc.replace "-" "_"
   let f ← match known with
     | some f => pure f
     | none => do
-      audit "import" #[.str name, .str file, .none, .none, .none]
+      audit "import" #[mkText name, mkText file, .none, .none, .none]
       entry name file hook
   if f == 0 then importError s!"dynamic module does not define module export function ({hook})" name file
   let saved ← mine pkgContext
@@ -437,7 +437,7 @@ def loadDynamic (spec : Value) (name file : String) (known : Option USize) : M U
   if d == 0 then raise "SystemError" s!"initialization of {enc} did not return an extension module"
   poke (d + Off.mdef.m_init) f
   if known.isNone || file != name then checkShared name
-  if let .module u := (← fromC p).prim then modDict u (·.setStr "__file__" (.str file))
+  if let .module u := (← fromC p).prim then modDict u (·.setStr "__file__" (mkText file))
   fixup p d name file
   return p
 
@@ -454,7 +454,7 @@ initialize createDynamic.set fun spec name file => do
   if (← peek (d + Off.mdef.m_copy)) == 0 then return ← takeC (← loadDynamic spec name file none)
   let m ← match (← rdDict sysModules).getStr? name with
     | some m => pure m
-    | none => freshModule (.str name)
+    | none => freshModule (mkText name)
   let copy ← peek (d + Off.mdef.m_copy)
   if copy != 0 then if let (.dict c, .module u) := ((← fromC copy).prim, m.prim) then
     for (k, v) in (← rdDict c).items do dictSetR u k v

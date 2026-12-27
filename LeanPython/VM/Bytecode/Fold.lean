@@ -27,7 +27,7 @@ partial def ofValue : Value → Option Constant
   | .int n => some (.int n)
   | .float f => some (.float_ f)
   | .complex a b => some (.complex a b)
-  | .str s => some (.string s)
+  | .str s | .wide s => some (.string s)
   | .bytes b => some (.bytes b)
   | .tuple xs => (xs.toList.mapM ofValue).map .tuple
   | _ => none

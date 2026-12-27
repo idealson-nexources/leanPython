@@ -5,11 +5,12 @@ set_option autoImplicit false
 namespace LeanPython.VM.CsvMod
 
 structure Dia where
-  delim : Option Char := some ','
+  delim : Option Nat := some 44
   dbl : Bool := true
-  esc : Option Char := none
+  /-- The characters are code points, as those that are read. -/
+  esc : Option Nat := none
   term : String := "\r\n"
-  quote : Option Char := some '"'
+  quote : Option Nat := some 34
   /-- 0 minimal, 1 all, 2 non-numeric, 3 none, 4 strings, 5 not null. -/
   quoting : Int := 0
   skip : Bool := false
@@ -39,7 +40,7 @@ initialize writerT : Value ← mkCls "_csv" "writer" (final := true)
 initialize limit : Cell Int ← mkCell 131072
 initialize dialects : U ← mkU Dict.empty
 
-def bad {α : Type} (m : String) : M α := do throw (← call errorT #[.str m])
+def bad {α : Type} (m : String) : M α := do throw (← call errorT #[mkText m])
 
 /-- State while a record is read. -/
 structure P where
@@ -50,51 +51,53 @@ structure P where
   out : Array Value := #[]
 
 def save (p : P) (st : S) : M P := do
-  let v ← if p.num then call floatT #[.str p.field] else pure (.str p.field)
+  let v ← if p.num then call floatT #[mkText p.field] else pure (mkText p.field)
   return { p with st, field := "", len := 0, num := false, out := p.out.push v }
-@[inline] def add (lim : Int) (p : P) (c : Char) (st : S) : M P := do
+@[inline] def add (lim : Int) (p : P) (c : Nat) (st : S) : M P := do
   if p.len ≥ lim then bad s!"field larger than field limit ({lim})"
-  return { p with st, field := p.field.push c, len := p.len + 1 }
+  return { p with st, field := if c < 128 then p.field.push (Char.ofNat c) else pushN p.field c, len := p.len + 1 }
 
+/-- Is it this character? -/
+@[inline] def isC (c d : Option Nat) : Bool := match c, d with | some a, some b => a == b | _, _ => false
 /-- One character, or the end of the line. -/
-def feed (d : Dia) (lim : Int) (p : P) (c : Option Char) : M P := do
-  let nl := match c with | some '\n' | some '\r' | none => true | _ => false
-  let isQ := c.isSome && c == d.quote
-  let isE := c.isSome && c == d.esc
-  let isD := c.isSome && c == d.delim
+def feed (d : Dia) (lim : Int) (p : P) (c : Option Nat) : M P := do
+  let nl := match c with | some 10 | some 13 | none => true | _ => false
+  let isQ := isC c d.quote
+  let isE := isC c d.esc
+  let isD := isC c d.delim
   let ended : S := if c.isNone then .startRec else .eat
   let start (p : P) : M P := do
     if nl then save p ended
     else if isQ && d.quoting != 3 then return { p with st := .inQuoted }
     else if isE then return { p with st := .escaped, num := p.num || d.quoting == 2 }
-    else if c == some ' ' && d.skip then return { p with st := .startField }
+    else if c == some 32 && d.skip then return { p with st := .startField }
     else if isD then save p .startField
-    else add lim { p with num := p.num || d.quoting == 2 } (c.getD ' ') .inField
+    else add lim { p with num := p.num || d.quoting == 2 } (c.getD 32) .inField
   let plain (p : P) : M P := do
     if nl then save p ended
     else if isE then return { p with st := .escaped }
     else if isD then save p .startField
-    else add lim p (c.getD ' ') .inField
+    else add lim p (c.getD 32) .inField
   match p.st with
   | .startRec => if c.isNone then return p else if nl then return { p with st := .eat } else start p
   | .startField => start p
   | .escaped =>
-    if c.isSome && nl then add lim p (c.getD ' ') .afterEsc
-    else add lim p (c.getD '\n') .inField
+    if c.isSome && nl then add lim p (c.getD 32) .afterEsc
+    else add lim p (c.getD 10) .inField
   | .afterEsc => if c.isNone then return p else plain p
   | .inField => plain p
   | .inQuoted =>
     if c.isNone then return p
     else if isE then return { p with st := .escQuoted }
     else if isQ && d.quoting != 3 then return { p with st := if d.dbl then .quoteQuoted else .inField }
-    else add lim p (c.getD ' ') .inQuoted
-  | .escQuoted => add lim p (c.getD '\n') .inQuoted
+    else add lim p (c.getD 32) .inQuoted
+  | .escQuoted => add lim p (c.getD 10) .inQuoted
   | .quoteQuoted =>
-    if d.quoting != 3 && isQ then add lim p (c.getD ' ') .inQuoted
+    if d.quoting != 3 && isQ then add lim p (c.getD 32) .inQuoted
     else if isD then save p .startField
     else if nl then save p ended
-    else if !d.strict then add lim p (c.getD ' ') .inField
-    else bad s!"'{d.delim.getD '\x00'}' expected after '{d.quote.getD '\x00'}'"
+    else if !d.strict then add lim p (c.getD 32) .inField
+    else bad s!"'{strN (d.delim.getD 0)}' expected after '{strN (d.quote.getD 0)}'"
   | .eat =>
     if c.isNone then return { p with st := .startRec }
     else if nl then return p
@@ -113,11 +116,16 @@ partial def readRow (c : Cell Reader) : M (Option Value) := do
         break
       return none
     | some l =>
-      let .str s := l.prim | bad s!"iterator should return strings, not {← typeName l} (the file should be opened in text mode)"
+      let some s := l.prim.text? | bad s!"iterator should return strings, not {← typeName l} (the file should be opened in text mode)"
       c.modify fun r => { r with line := r.line + 1 }
+      if hasSurr s then
+        for c in points s do p ← feed r.d lim p (some c)
+        p ← feed r.d lim p none
+        if p.st == .startRec then break
+        continue
       let mut i := s.startPos
       while h : i ≠ s.endPos do
-        p ← feed r.d lim p (some (i.get h))
+        p ← feed r.d lim p (some (i.get h).toNat)
         i := i.next h
       p ← feed r.d lim p none
       if p.st == .startRec then break
@@ -127,19 +135,23 @@ partial def readRow (c : Cell Reader) : M (Option Value) := do
 def fieldText (d : Dia) (s : String) (quoted : Bool) : M String := do
   let mut q := quoted
   let mut out := ""
-  for c in s.toList do
-    if some c == d.delim || some c == d.esc || some c == d.quote || c == '\n' || c == '\r' || d.term.contains c then
+  -- most fields have nothing to change
+  if d.term == "\r\n" && !hasSurr s && !s.any (fun (c : Char) => let c := c.toNat; c == 10 || c == 13 || some c == d.delim || some c == d.esc || some c == d.quote) then
+    return if q then let k := strN (d.quote.getD 34); k ++ s ++ k else s
+  let term := points d.term
+  for c in points s do
+    if some c == d.delim || some c == d.esc || some c == d.quote || c == 10 || c == 13 || term.contains c then
       let mut want := false
       if d.quoting == 3 then want := true
       else if some c == d.quote then
-        if d.dbl then out := out.push c else want := true
+        if d.dbl then out := pushN out c else want := true
       else if some c == d.esc then want := true
       if d.quoting != 3 && !want then q := true
       if want then
         let some e := d.esc | bad "need to escape, but no escapechar set"
-        out := out.push e
-    out := out.push c
-  return if q then let k := (d.quote.getD '"').toString; k ++ out ++ k else out
+        out := pushN out e
+    out := pushN out c
+  return if q then let k := strN (d.quote.getD 34); k ++ out ++ k else out
 
 def writeRow (w : Writer) (row : Value) : M Value := do
   let d := w.d
@@ -156,23 +168,23 @@ def writeRow (w : Writer) (row : Value) : M Value := do
           | _ => pure ((← special x "__index__").isSome || (← special x "__int__").isSome || (← special x "__float__").isSome)
         pure !num
       | 1 => pure true
-      | 4 => pure (x.prim matches .str _)
+      | 4 => pure (x.prim matches .str _ | .wide _)
       | 5 => pure !(x matches .none)
       | _ => pure false
     null := x matches .none
-    let s ← match x.prim with | .str s => pure s | .none => pure "" | _ => strV x
+    let s ← match x.prim with | .str s | .wide s => pure s | .none => pure "" | _ => strV x
     let mut quoted := quoted
-    if s.isEmpty && d.delim == some ' ' && d.skip then
+    if s.isEmpty && d.delim == some 32 && d.skip then
       if d.quoting == 3 || (null && d.quoting ≥ 4) then bad "empty field must be quoted if delimiter is a space and skipinitialspace is true"
       quoted := true
     let t ← fieldText d s quoted
-    if n > 0 then out := out ++ (d.delim.getD ',').toString
+    if n > 0 then out := out ++ strN (d.delim.getD 44)
     out := out ++ t
     n := n + 1
   if n > 0 && out.isEmpty then
     if d.quoting == 3 || (null && d.quoting ≥ 4) then bad "single empty field record must be quoted"
-    out := let k := (d.quote.getD '"').toString; k ++ k
-  call w.write #[.str (out ++ d.term)]
+    out := let k := strN (d.quote.getD 34); k ++ k
+  call w.write #[mkText (out ++ d.term)]
 
 def lookup (name : Value) : M Value := do
   match ← dictGet? (← rdDict dialects) name with
@@ -181,7 +193,7 @@ def lookup (name : Value) : M Value := do
 
 def newDialect (c : Value) (a : Array Value) : M Value := do
   let mut base := a[0]!
-  if base.prim matches .str _ then base ← lookup base
+  if base.prim matches .str _ | .wide _ then base ← lookup base
   if !(base matches .unbound) then
     if (← isSubclassRaw (typeOf base) dialectT) && (a.extract 1 9).all (· matches .unbound) then return base
   let get (i : Nat) (n : String) : M Value := do
@@ -195,25 +207,25 @@ def newDialect (c : Value) (a : Array Value) : M Value := do
   let quoting ← get 6 "quoting"
   let skip ← get 7 "skipinitialspace"
   let strict ← get 8 "strict"
-  let one (n s : String) : M Char := do
-    match s.toList with | [c] => return c | _ => typeError s!"\"{n}\" must be a 1-character string"
-  let chr (n : String) (v : Value) (d : Option Char) (none? : Bool) : M (Option Char) := do
+  let one (n s : String) : M Nat := do
+    match (points s).toList with | [c] => return c | _ => typeError s!"\"{n}\" must be a 1-character string"
+  let chr (n : String) (v : Value) (d : Option Nat) (none? : Bool) : M (Option Nat) := do
     match v.prim with
     | .unbound => return d
-    | .str s => return some (← one n s)
+    | .str s | .wide s => return some (← one n s)
     | .none => if none? then return none
     | _ => pure ()
     typeError s!"\"{n}\" must be string{if none? then " or None" else ""}, not {← typeName v}"
   let bool (v : Value) (d : Bool) : M Bool := if v matches .unbound then return d else truthy v
-  let delim ← chr "delimiter" delim (some ',') false
+  let delim ← chr "delimiter" delim (some 44) false
   let dbl ← bool dbl true
   let esc ← chr "escapechar" esc none true
   let term ← match term.prim with
     | .unbound => pure (some "\r\n")
     | .none => pure none
-    | .str s => pure (some s)
+    | .str s | .wide s => pure (some s)
     | _ => typeError "\"lineterminator\" must be a string"
-  let qc ← chr "quotechar" quote (some '"') true
+  let qc ← chr "quotechar" quote (some 34) true
   let q ← match quoting with
     | .unbound => pure 0
     | .int n => pure n
@@ -231,11 +243,11 @@ def names : List String := ["dialect", "delimiter", "doublequote", "escapechar",
 initialize do
   let dia (v : Value) : M Dia := do (← payload Dia v).get
   regNew dialectT (String.intercalate ", " (names.map (· ++ "=None"))) newDialect "function"
-  let ch (c : Option Char) : Value := match c with | some c => .str c.toString | none => .none
+  let ch (c : Option Nat) : Value := match c with | some c => mkText (strN c) | none => .none
   regGet dialectT "delimiter" fun v => return ch (← dia v).delim
   regGet dialectT "escapechar" fun v => return ch (← dia v).esc
   regGet dialectT "quotechar" fun v => return ch (← dia v).quote
-  regGet dialectT "lineterminator" fun v => return .str (← dia v).term
+  regGet dialectT "lineterminator" fun v => return mkText (← dia v).term
   regGet dialectT "quoting" fun v => return .int (← dia v).quoting
   regGet dialectT "skipinitialspace" (fun v => return .bool (← dia v).skip) (member := true)
   regGet dialectT "doublequote" (fun v => return .bool (← dia v).dbl) (member := true)
@@ -274,7 +286,7 @@ initialize do
       mkInst writerT ({ write, dv, d } : Writer)),
     ("register_dialect", ← fnV "register_dialect" fun a kw => do
       two a
-      if !(a[0]!.prim matches .str _) then typeError "dialect name must be a string"
+      if !(a[0]!.prim matches .str _ | .wide _) then typeError "dialect name must be a string"
       setitem (.dict dialects) a[0]! (← mk a kw).1
       return .none),
     ← fnS "_csv" "unregister_dialect" "name" fun a => do

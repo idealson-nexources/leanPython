@@ -44,40 +44,28 @@ here:    (1, 0)
 
 What only a part of an expression held is finalized before the next call or statement, not before the next operation. `attention`, `attendHook` (`Obj.lean`).
 
-```python
-import sys
-class A:
-    def __del__(self): print(sys._getframe(1).f_code.co_name)
-def f():
-    a = A()
-    yield 1
-    a = None
-list(f())
-```
-
-```text
-CPython: f
-here:    <module>
-```
-
-What the last statement of a generator released is finalized once the generator is left, so a `ResourceWarning` names the line of the caller. A function does as in CPython. What was tried: `docs/language.md`, "What remains", point 2.
-
 ### 1.4 Finalizers: in what order
 
 ```python
 class A:
     def __init__(self, n): self.n = n
     def __del__(self): print(self.n, end=" ")
-l = [{1: A("a"), 2: A("b")}]; l[0] = 0; print("item")
 len({1: A("a"), 2: A("b")}); print("temporary")
 ```
 
 ```text
-CPython: a b item / a b temporary
-here:    b a item / b a temporary
+CPython: a b temporary
+here:    b a temporary
 ```
 
-Lean frees an array from its end. Where a program lets a value go, `endOf` (`Release.lean`) takes it apart in CPython's order: ends of frames (`dropFramePrim`), variables and attributes that get another value or are deleted (`slotSetPrim`, `putAtPrim`, `dropStr`), exceptions whose handler ends, objects that were finalized (`runPending`). 6,000 values and calls drawn at random end as in CPython (`tests/conformance/finalizer_order_containers.py 0 6000`; 4,345 differed before). What remains is let go inside of functions in Lean: items of lists and dicts, results that nobody takes, what a generator handled. Each of these places would have to ask `orderly` and call `letEnd` instead of writing over the old value.
+Lean frees an array from its end. Where a program lets a value go, `endOf` (`Release.lean`) takes it apart in CPython's order: ends of frames (`dropFramePrim`), variables and attributes that get another value or are deleted (`slotSetPrim`, `putAtPrim`, `dropStr`), exceptions whose handler ends, objects that were finalized (`runPending`). 6,000 values and calls drawn at random end as in CPython (`tests/conformance/finalizer_order_containers.py 0 6000`; 4,345 differed before). The same for items that lists, dicts and sets lose, results that nobody takes and what generators handled (`finalizer_order_taken.py 0 6000`; 3,452 differed before): these places ask `orderly` and call `letEnd` instead of writing over the old value. What remains: the arguments of a call of a built-in function, which Lean lets go somewhere in that function; what is more than 100 levels deep; what stands twice in the same container.
+
+A generator that ignores `GeneratorExit` keeps its stack and the exception until the next collection, as in CPython (`tests/conformance/generators_ignoring_exit.py`). Of the programs of `generators_random_exceptions.py`, 6 of 6,000 (`0 6000`) and 2 of 3,000 (`20000 23000`) still differ:
+
+- 1054, 1542, 4031: a generator dropped by the loop that goes through it, when the generator that holds the loop is dropped too. What `sys.unraisablehook` is told names the frame that dropped the outer one, not the outer one itself. Each loop over a generator would have to say whose it is, a price for all.
+- 4921: `break` in a handler; the iterator ends at the next line here, at that of `break` in CPython.
+- 1133: two generators that wait for each other, ended by an exception raised in a handler: their variables end in another order.
+- 3986: the exception given to `sys.unraisablehook` has another traceback.
 
 What it costs: nothing is looked at before the program has an instance with `__del__` or a weak reference with a callback. From then on each container that ends is read once (`hides`, in Lean: written in C it cost 1.6 % less for `product`, the same for the others). Many modules of the library make such a reference, so most of the 64 programs of `tests/speed` pay it: 4.3 % for `product` (8,000 tuples that go one by one), 2.2 % for `difflib`, 1.4 % or less for the others.
 
@@ -100,15 +88,13 @@ here:    False <class 'PyCapsule'>
 | Subject | What happens | Where |
 |---|---|---|
 | `pyexpat.expat_CAPI` | absent (1.6) | `Lib/Expat.lean` |
-| `_PyObject_GenericGetAttrWithDict` with a dict of the caller and `suppress` | an `AttributeError` raised by the `__get__` of a descriptor comes out; CPython forgets it and returns NULL without an exception | `genericGetAttrWithDict`, `Capi/TypeApi.lean` |
-| An instance of a type of C whose `tp_alloc` fails | the exception is written to the standard error, and the instance is made without its block of C; CPython raises | `Capi/Type.lean`, where the block of a new instance is made |
-| `PyType_FromSpec` and its kind, when `PyType_Ready` fails | the block of the type is not given back: a leak each time | `fromSpec`, `Capi/TypeApi.lean` |
 | A class that C code has seen | never ends (3 KB each) | `Capi/Type.lean` |
-| Suites of packages: `greenlet` 1 test, `gevent` 3, `multidict` 13, `pandas` 6 | fail here and not with CPython | `tests/packages/suites.txt`, last column |
+| `greenlet`: `test_issue251_issue252_need_to_collect_in_background` | when a thread ends, greenlet drops the one reference that an abandoned stack still has on the main greenlet. Two are there: the one that all of Lean shares and that of the call. With one alone greenlet gives back Lean's: tried on 27 December, signal 11 in `test_kwarg_refs`. Price: a reference of C for each one of Lean, in every call. What it costs now: one greenlet for each such thread | `withSelf`, `Capi/Descr.lean` |
+| `gevent`: `test_sendall_timeout` | 0.30 s where the test allows 0.21 (0.45 before `widePages`): the 500 MB of `bytes` given to C are copied. Price: `bytes` of Lean laid out as those of C, that is another type than `ByteArray` | `mirror`, `Capi/Core.lean` |
 | `id()` of a class is not the address of its type, `id()` of a text or number no address at all | `ctypes` code that writes the slots of a built-in type ends the process (`forbiddenfruit`: `curse(int, "__add__", f)`) | `Capi/Type.lean`; the branch `stay` changes the first |
 | Version tags of dicts and types, `PyUnstable_GC_VisitObjects`, writing into a tuple that the program holds | absent, or not as in CPython | one line for each in `tests/cpython/known.txt` |
 
-`docs/c-api.md`, "Not done", has the causes and the order. The three lines on `suppress`, `tp_alloc` and `PyType_Ready` come from reading the code (25 December 2026): write the extension that shows each one first.
+`docs/c-api.md`, "Not done", has the causes and the order.
 
 ## 3. Short corrections
 
@@ -234,8 +220,7 @@ It is the first instruction of the line that may run code, or the call itself wh
 
 ### 3.13 `sys.exit` while a sub-interpreter starts
 
-`sys.exit(4)` in a `sitecustomize` that runs for a new interpreter (`_xxsubinterpreters.create()`) ends the whole program in CPython, with status 4. Here `create` raises
-`RuntimeError: interpreter creation failed`, as for the other errors of `site`, but without a word about the exit. `Capi.interpStart` in `Interpreter/Core.lean` is the place.
+Done: the program ends with that status (`tests/conformance/interp_exit.py`).
 
 ### Syntax errors
 
@@ -263,16 +248,7 @@ Correct one only if a program needs it.
 
 ### 4.1 Private characters in place of surrogates
 
-```python
-print(chr(0xF1800) == "\ud800", sorted(["\ud800", "\uffff", "\U00010000"])[0] == "\ud800")
-```
-
-```text
-CPython: False True
-here:    True False
-```
-
-Lean's characters exclude surrogates: they stand at U+F1800 to U+F1FFF (`surrBase`, `Ops.lean`). The order at least can be corrected: `<` and `sort` compare the private characters, while `hashWide` in `Value.lean` already puts the true ones back. `"é\ud800\U0001f600".encode("punycode")` ends with an `IndexError` for that reason: `encodings/punycode.py` compares characters.
+Done: [texts.md](texts.md). A text that uses all 29 blocks of private characters that a method of `str` could borrow raises `NotImplementedError`, if it also has a character of U+10F000 to U+10F800.
 
 ### 4.2 Collector, sizes, loader
 
@@ -324,11 +300,12 @@ The lines that `tracemalloc` gives within a statement are those of CPython for o
 - `decimal` with a precision of a billion digits (`MAX_PREC`; the last question of the FAQ of `library/decimal.rst`): the number is an integer of Lean, whose
   digits take several times the 500 MB of CPython's, and the process ends for lack of memory.
 - The names of a module in C stand in another order in its `vars` (`dir` sorts them): only `builtins` has CPython's, for the names proposed after a `NameError`.
-- `socket.sendall` with a timeout through an extension (gevent's `test_sendall_timeout`, 0.21 s asked, 0.35 to 0.42 here): `bytes` given to C code are copied to a block of C, 0.18 s for the 500 MB of the test. The same for each big `bytes` that C code reads.
+- `socket.sendall` with a timeout through an extension (gevent's `test_sendall_timeout`, 0.21 s asked, 0.30 here): `bytes` given to C code are copied to a block of C. The same for each big `bytes` that C code reads.
 - An error in a source given as bytes to `eval`, or for a single statement, shows its line with an end of line that CPython leaves out; bytes that are wrong and indented give `IndentationError` in CPython.
 - A `super` made for an instance or a class (`super(A, x)`, `super()`) keeps them: `__init__` called on it again with others raises `NotImplementedError`. One made for another value, or of a subclass, takes them as in CPython.
 - `hashlib.new` knows the hashes that CPython lists and all their names in OpenSSL 3, not the two others that OpenSSL answers to (`null`, `KECCAK-KMAC-128`).
 
+- `classes_random.py`: 2 of 3,000 programs (`0 3000`) and 6 of 2,500 (`20000 22500`) differ, all in `__subclasses__()` after a class whose creation failed: the class goes at the next collection in both, and collections do not come at the same moment.
 
 ## 5. No longer different
 
@@ -336,7 +313,7 @@ Named in older lists; a program for each gave the same on both on 24 December 20
 
 ## How to look for more
 
-1. The failures of the measure: `tests/final/results/`, and the reasons `limit` and `todo` of `tests/cpython/known.txt`, one by one.
+1. The failures of the measure: `tests/final/results/`, and the reasons `limit` of `tests/cpython/known.txt`, one by one.
 2. The same program on both, for every function and method of a module: names, `vars` of classes, signatures, wrong numbers and types of arguments, empty and huge values. CPython 3.12.16 comes from `tests/final/setup.sh python`.
 3. The suites of packages (`tests/packages/`): a difference there is one that a user meets. Those in pure Python: `tests/packages/pure/`.
 4. The examples of CPython's documentation, 8,000: `python3 tests/documentation.py CPYTHON LEANPYTHON DOC [page ...]`. What is left besides times, identities and

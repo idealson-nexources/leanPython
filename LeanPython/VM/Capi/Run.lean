@@ -63,12 +63,12 @@ def nameTag (s : String) : UInt64 := s.hash ||| 1
   | some v => lend (← sysMirror) (nameTag n) v
   | none => return 0
 @[export PyLean_PySys_GetAttr] def sysGetAttr (_t name : USize) : BaseIO USize := api 0 do
-  let .str n := (← fromC name).prim | badCall
+  let some n := ((← fromC name).prim).text? | badCall
   match (← rdDict sysD).getStr? n with
   | some v => lend (← sysMirror) (nameTag n) v
   | none => return 0
 @[export PySys_SetObject] def sysSetObject (name v : USize) : BaseIO USize := int0 do
-  let .str n := (← utf8At name).prim | badCall
+  let some n := ((← utf8At name).prim).text? | badCall
   unlend (← sysMirror) (nameTag n)
   if v == 0 then modDict sysD (·.eraseStr n)
   else
@@ -103,7 +103,7 @@ def sysResetWarn : BaseIO Unit := do
 @[export PyLean_on_PySys_AddWarnOptionUnicode] def sysAddWarnU (p : USize) : BaseIO Unit := discard <| api 0 do sysAppend "warnoptions" (← fromC p); return 0
 def sysAddWarn (w : USize) : BaseIO Unit := do
   if !(← started.get) then earlyWarn.modify (·.push (← wideAt w)); return
-  discard <| api 0 do sysAppend "warnoptions" (.str (← wideAt w)); return 0
+  discard <| api 0 do sysAppend "warnoptions" (mkText (← wideAt w)); return 0
 @[export PyLean_on_PySys_HasWarnOptions] def sysHasWarn : BaseIO UInt32 := do
   match (← rdDict sysD).getStr? "warnoptions" with
   | some (.list l) => return if (← rdList l).isEmpty then 0 else 1
@@ -113,27 +113,27 @@ def sysAddX (w : USize) : BaseIO Unit := do
  discard <| api 0 do
   let s ← wideAt w
   let (k, v) := match s.splitOn "=" with
-    | k :: r@(_ :: _) => (k, Value.str ("=".intercalate r))
+    | k :: r@(_ :: _) => (k, mkText ("=".intercalate r))
     | _ => (s, .bool true)
-  if let some d := (← rdDict sysD).getStr? "_xoptions" then discard <| callMeth d "__setitem__" #[.str k, v]
+  if let some d := (← rdDict sysD).getStr? "_xoptions" then discard <| callMeth d "__setitem__" #[mkText k, v]
   return 0
 @[export PySys_ResetWarnOptions] def sysResetWarnC : BaseIO Unit := do if ← unstarted then discard <| later 9 0 else sysResetWarn
 @[export PySys_AddWarnOption] def sysAddWarnC (w : USize) : BaseIO Unit := do if ← unstarted then discard <| later 7 (← rawWcsdup w) else sysAddWarn w
 @[export PySys_AddXOption] def sysAddXC (w : USize) : BaseIO Unit := do if ← unstarted then discard <| later 8 (← rawWcsdup w) else sysAddX w
 @[export PySys_SetPath] def sysSetPath (w : USize) : BaseIO Unit := discard <| api 0 do
-  let l ← mkList (((← wideAt w).splitOn ":").toArray.map .str)
+  let l ← mkList (((← wideAt w).splitOn ":").toArray.map mkText)
   modDict sysD (·.setStr "path" l)
   return 0
 @[export PySys_SetArgvEx] def sysSetArgvEx (n : UInt32) (v : USize) (update : UInt32) : BaseIO Unit := discard <| api 0 do
   let mut a := #[]
-  for i in [0:n.toNat] do a := a.push (Value.str (← wideAt (← peek (v + i.toUSize * 8))))
+  for i in [0:n.toNat] do a := a.push (mkText (← wideAt (← peek (v + i.toUSize * 8))))
   if a.isEmpty then a := #[.str ""]
   let l ← mkList a
   modDict sysD (·.setStr "argv" l)
   if update != 0 then
-    let .str f := a[0]! | return 0
+    let some f := a[0]!.text? | return 0
     let dir := if f.contains '/' then "/".intercalate (f.splitOn "/").dropLast else ""
-    if let some p := (← rdDict sysD).getStr? "path" then discard <| callMeth p "insert" #[.int 0, .str dir]
+    if let some p := (← rdDict sysD).getStr? "path" then discard <| callMeth p "insert" #[.int 0, mkText dir]
   return 0
 @[export PySys_SetArgv] def sysSetArgv (n : UInt32) (v : USize) : BaseIO Unit := sysSetArgvEx n v 1
 
@@ -284,10 +284,10 @@ def compileC (src : ByteArray) (file : Value) (start : UInt32) (flags : USize) (
     | _ => badCall
   let fl ← if flags == 0 then pure 0 else peek32 flags
   let version ← if flags == 0 then pure 12 else peek32 (flags + 4)
-  let text : Value ← if fl &&& 0x900 != 0 then .str <$> decodeB src "utf-8" "strict" else pure (Value.bytes src)
+  let text : Value ← if fl &&& 0x900 != 0 then mkText <$> decodeB src "utf-8" "strict" else pure (Value.bytes src)
   let mut kw : Array (String × Value) := #[]
   if fl &&& 0x400 != 0 then kw := kw.push ("_feature_version", .int version.toNat)
-  callKw (← getattr (.module builtinsD) "compile") #[text, file, .str mode, .int (fl &&& 0x1FE7600).toNat, .bool true, .int opt.toInt32.toInt] kw
+  callKw (← getattr (.module builtinsD) "compile") #[text, file, mkText mode, .int (fl &&& 0x1FE7600).toNat, .bool true, .int opt.toInt32.toInt] kw
 /-- Run code in these namespaces, and note the `from __future__` it had. -/
 def runC (code : Value) (g l flags : USize) : M Value := do
   if flags != 0 then
@@ -299,7 +299,7 @@ def runC (code : Value) (g l flags : USize) : M Value := do
 @[export Py_CompileStringObject] def compileStringObject (s file : USize) (start : UInt32) (flags : USize) (opt : UInt32) : BaseIO USize := obj do
   compileC (← getBytes s (← strlen s)) (← fromC file) start flags opt
 @[export Py_CompileStringExFlags] def compileStringEx (s file : USize) (start : UInt32) (flags : USize) (opt : UInt32) : BaseIO USize := obj do
-  compileC (← getBytes s (← strlen s)) (.str (← cstr file)) start flags opt
+  compileC (← getBytes s (← strlen s)) (mkText (← cstr file)) start flags opt
 @[export Py_CompileStringFlags] def compileStringFlags (s file : USize) (start : UInt32) (flags : USize) : BaseIO USize := compileStringEx s file start flags 0xFFFFFFFF
 @[export Py_CompileString] def compileString (s file : USize) (start : UInt32) : BaseIO USize := compileStringEx s file start 0 0xFFFFFFFF
 @[export PyRun_StringFlags] def runString (s : USize) (start : UInt32) (g l flags : USize) : BaseIO USize := obj do
@@ -321,7 +321,7 @@ partial def readFile (fp : USize) (close : Bool) : M ByteArray := do
   return r
 @[export PyRun_FileExFlags] def runFileEx (fp file : USize) (start : UInt32) (g l : USize) (close : UInt32) (flags : USize) : BaseIO USize := obj do
   let src ← readFile fp (close != 0)
-  runC (← compileC src (.str (← cstr file)) start flags 0xFFFFFFFF) g l flags
+  runC (← compileC src (mkText (← cstr file)) start flags 0xFFFFFFFF) g l flags
 @[export PyRun_FileEx] def runFileE (fp file : USize) (start : UInt32) (g l : USize) (close : UInt32) : BaseIO USize := runFileEx fp file start g l close 0
 @[export PyRun_FileFlags] def runFileF (fp file : USize) (start : UInt32) (g l flags : USize) : BaseIO USize := runFileEx fp file start g l 0 flags
 @[export PyRun_File] def runFile (fp file : USize) (start : UInt32) (g l : USize) : BaseIO USize := runFileEx fp file start g l 0 0
@@ -333,9 +333,9 @@ def simple (src : M ByteArray) (file : String) (flags : USize) (setFile : Bool) 
     | _ => raise "RuntimeError" "lost __main__"
   try
     let own := setFile && ((← rdDict d).getStr? "__file__").isNone
-    if own then modDict d fun x => (x.setStr "__file__" (.str file)).setStr "__cached__" .none
+    if own then modDict d fun x => (x.setStr "__file__" (mkText file)).setStr "__cached__" .none
     let g ← toC (.dict d)
-    try discard <| runC (← compileC (← src) (.str file) 257 flags 0xFFFFFFFF) g g flags
+    try discard <| runC (← compileC (← src) (mkText file) 257 flags 0xFFFFFFFF) g g flags
     finally
       decRef g
       if own then modDict d fun x => (x.eraseStr "__file__").eraseStr "__cached__"
@@ -403,13 +403,13 @@ where
   flushStd : M Unit := do
     for f in ["stderr", "stdout"] do try discard <| callMeth (← stdNow f) "flush" #[] catch _ => pure ()
 @[export PyRun_InteractiveOneObject] def interactiveOneObject (fp file flags : USize) : BaseIO USize := api (0 - 1) do interactiveOne fp (← fromC file) flags
-@[export PyRun_InteractiveOneFlags] def interactiveOneFlags (fp file flags : USize) : BaseIO USize := do interactiveOne fp (.str (← cstr file)) flags
+@[export PyRun_InteractiveOneFlags] def interactiveOneFlags (fp file flags : USize) : BaseIO USize := do interactiveOne fp (mkText (← cstr file)) flags
 @[export PyRun_InteractiveOne] def interactiveOne0 (fp file : USize) : BaseIO USize := interactiveOneFlags fp file 0
 
 private partial def session (fp file : USize) (close : UInt32) (flags : USize) : BaseIO USize := do
   if (← Ffi.c? "fileno" #[.i fp.toNat]).getD 0 != 0 then
     discard <| api 0 do
-      for (n, p) in [("ps1", ">>> "), ("ps2", "... ")] do if ((← rdDict sysD).getStr? n).isNone then modDict sysD (·.setStr n (.str p))
+      for (n, p) in [("ps1", ">>> "), ("ps2", "... ")] do if ((← rdDict sysD).getStr? n).isNone then modDict sysD (·.setStr n (mkText p))
       return 0
     let rec go : BaseIO Unit := do if (← interactiveOneFlags fp file flags) != 11 then go
     go
@@ -487,10 +487,10 @@ initialize printerT : Value ← do
   for n in ["close", "flush"] do regS t n "" fun _ _ => return .none
   regS t "fileno" "" fun v _ => return .int (← fd v)
   regS t "isatty" "" fun v _ => return .bool ((← Ffi.c "isatty" #[.i (← fd v)]) == 1)
-  regS t "__repr__" "" fun v _ => return .str s!"<stdprinter(fd={← fd v}) object at {← strV (← call (← getattr (.module builtinsD) "hex") #[← call (← getattr (.module builtinsD) "id") #[v]])}>"
+  regS t "__repr__" "" fun v _ => return mkText s!"<stdprinter(fd={← fd v}) object at {← strV (← call (← getattr (.module builtinsD) "hex") #[← call (← getattr (.module builtinsD) "id") #[v]])}>"
   regS t "write" "text, /" fun v a => do
-    let .str s := a[0]!.prim | typeError s!"write() argument 1 must be str, not {← typeName a[0]!}"
-    call (← getattr (← importModule "posix") "write") #[.int (← fd v), ← callMeth (.str s) "encode" #[.str "utf-8", .str "backslashreplace"]]
+    let some s := a[0]!.prim.text? | typeError s!"write() argument 1 must be str, not {← typeName a[0]!}"
+    call (← getattr (← importModule "posix") "write") #[.int (← fd v), ← callMeth (mkText s) "encode" #[.str "utf-8", .str "backslashreplace"]]
   for (n, v) in [("closed", Value.bool false), ("mode", .str "w"), ("encoding", .none)] do regGet t n fun _ => return v
   return t
 @[export PyFile_NewStdPrinter] def newStdPrinter (fd : UInt32) : BaseIO USize := do
@@ -557,11 +557,11 @@ private def setPart (p : USize) (n : String) (v : Value) : BaseIO USize := int0 
 private def objPart (p : USize) (bytes : Bool) : M Value := do
   let v ← part p "object"
   match v.prim, bytes with
-  | .bytes _, true | .str _, false => return v
+  | .bytes _, true | .str _, false | .wide _, false => return v
   | _, _ => typeError s!"object attribute must be {if bytes then "bytes" else "unicode"}"
 /-- `start` and `end` kept inside the object, as the functions of C do. -/
 private def edge (p out : USize) (bytes last : Bool) : BaseIO USize := int0 do
-  let size := match (← objPart p bytes).prim with | .bytes b => b.size | .str s => s.length | _ => 0
+  let size := match (← objPart p bytes).prim with | .bytes b => b.size | .str s | .wide s => lenP s | _ => 0
   let .int n := (← part p (if last then "end" else "start")).prim | badCall
   let n := if last then (if n < 1 then 1 else n) else (if n < 0 then 0 else n)
   let n := if last then (if n > size then (size : Int) else n) else (if n ≥ size then (size : Int) - 1 else n)
@@ -588,9 +588,9 @@ private def edge (p out : USize) (bytes last : Bool) : BaseIO USize := int0 do
 @[export PyUnicodeEncodeError_SetEnd] def encodeErrorSetEnd (p n : USize) : BaseIO USize := setPart p "end" (.int (Ffi.toI n))
 @[export PyUnicodeDecodeError_SetEnd] def decodeErrorSetEnd (p n : USize) : BaseIO USize := setPart p "end" (.int (Ffi.toI n))
 @[export PyUnicodeTranslateError_SetEnd] def translateErrorSetEnd (p n : USize) : BaseIO USize := setPart p "end" (.int (Ffi.toI n))
-@[export PyUnicodeEncodeError_SetReason] def encodeErrorSetReason (p s : USize) : BaseIO USize := do setPart p "reason" (.str (← cstr s))
-@[export PyUnicodeDecodeError_SetReason] def decodeErrorSetReason (p s : USize) : BaseIO USize := do setPart p "reason" (.str (← cstr s))
-@[export PyUnicodeTranslateError_SetReason] def translateErrorSetReason (p s : USize) : BaseIO USize := do setPart p "reason" (.str (← cstr s))
+@[export PyUnicodeEncodeError_SetReason] def encodeErrorSetReason (p s : USize) : BaseIO USize := do setPart p "reason" (mkText (← cstr s))
+@[export PyUnicodeDecodeError_SetReason] def decodeErrorSetReason (p s : USize) : BaseIO USize := do setPart p "reason" (mkText (← cstr s))
+@[export PyUnicodeTranslateError_SetReason] def translateErrorSetReason (p s : USize) : BaseIO USize := do setPart p "reason" (mkText (← cstr s))
 
 startsLean runStarts "Py_GetPath Py_GetPrefix Py_GetExecPrefix Py_GetProgramName Py_GetProgramFullPath Py_GetPythonHome Py_FatalError PySys_AddWarnOptionUnicode PySys_HasWarnOptions Py_AtExit"
 returnsStatus runStatuses "Py_NewInterpreterFromConfig PyStatus_Ok PyStatus_Error PyStatus_NoMemory PyStatus_Exit"

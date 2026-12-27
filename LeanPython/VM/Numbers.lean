@@ -23,7 +23,7 @@ def powMod3 (b e m : Int) : M Int := do
   return if m < 0 && r != 0 then (r : Int) + m else r
 
 def order (fn : String) (v : Value) : M Bool := do
-  if !(v.prim matches .str _) then typeError s!"{fn}() argument 'byteorder' must be str, not {← argTypeName v}"
+  if !(v.prim matches .str _ | .wide _) then typeError s!"{fn}() argument 'byteorder' must be str, not {← argTypeName v}"
   match v.prim with
   | .str "big" => return true
   | .str "little" => return false
@@ -91,7 +91,7 @@ def parseComplex (s : String) : Option (Float × Float) := do
 def floatOfText (v : Value) : M (Option Float) := do
   let bad {α : Type} (t : String) : M α := valueError s!"could not convert string to float: {t}"
   match v.prim with
-  | .str s => match parseFloat? s with
+  | .str s | .wide s => match parseFloat? s with
     | some f => return some f
     | none => bad (← reprV v.prim)
   | p => match ← bytesPlain? (if p matches .opq _ then v else p) with
@@ -118,7 +118,7 @@ def numFloat (v : @& Value) : M Float := do
 def floatNew (cls : Value) (v : @& Value) : M Value := do
   if isCls cls floatT then if v matches .float _ then return v
   let f ← match ← (if v matches .obj .. then (do
-      if (v.prim matches .str _ | .bytes _ | .bytearray _) || (← special v "__float__").isSome || (← special v "__index__").isSome || (← bufOf? v).isNone then return none
+      if (v.prim matches .str _ | .wide _ | .bytes _ | .bytearray _) || (← special v "__float__").isSome || (← special v "__index__").isSome || (← bufOf? v).isNone then return none
       floatOfText v) else floatOfText v) with
     | some f => pure f
     | none =>
@@ -237,7 +237,7 @@ initialize do
       | none => match ← bytesAny? v with
         | some b => pure b
         | none =>
-          let isIt ← match v.prim with | .str _ | .int _ | .bool _ => pure none | _ => iterOpt v
+          let isIt ← match v.prim with | .str _ | .wide _ | .int _ | .bool _ => pure none | _ => iterOpt v
           let some it := isIt | typeError s!"cannot convert '{← typeName v}' object to bytes"
           if v matches .obj .. then discard <| askLength v
           pure ⟨← (← toArr it).mapM byteOf⟩
@@ -246,11 +246,11 @@ initialize do
   -- bool
   setFlags boolT (final := true)
   regNew boolT "x=False, /" fun _ a => do if a[0]! matches .unbound then return .bool false else return .bool (← truthy a[0]!)
-  regS boolT "__repr__" "" fun v _ => return .str (← reprV v.prim)
+  regS boolT "__repr__" "" fun v _ => return mkText (← reprV v.prim)
   -- float
   regNew floatT "x=0, /" fun cls a => if a[0]! matches .unbound then wrapAs cls floatT (.float 0) else floatNew cls a[0]!
   regS floatT "is_integer" "" fun v _ => do let f ← toFloat v.prim; return .bool (f == f.floor && f.isFinite)
-  regS floatT "hex" "" fun v _ => return .str (floatHex (← toFloat v.prim))
+  regS floatT "hex" "" fun v _ => return mkText (floatHex (← toFloat v.prim))
   regS floatT "as_integer_ratio" "" fun v _ => do
     let f ← toFloat v.prim
     if f.isNaN then valueError "cannot convert NaN to integer ratio"
@@ -263,19 +263,19 @@ initialize do
     if k != "double" && k != "float" then valueError "__getformat__() argument 1 must be 'double' or 'float'"
     return .str "IEEE, little-endian"
   regSClass floatT "fromhex" "string, /" fun cls a => do
-    let .str s := a[0]!.prim | typeError "bad argument type for built-in operation"
+    let some s := a[0]!.prim.text? | typeError "bad argument type for built-in operation"
     let r := Value.float (← fromHex s)
     if isCls cls floatT then return r else call cls #[r]
   -- complex
   regNew complexT "real=0, imag=0" fun cls a => do
     let (r, i) := (a[0]!, a[1]!)
     if isCls cls complexT && i matches .unbound then if r matches .complex .. then return r
-    if let .str s := r.prim then
+    if let some s := r.prim.text? then
       if !(i matches .unbound) then typeError "complex() can't take second arg if first is a string"
       match parseComplex s with
       | some (x, y) => return ← wrapAs cls complexT (.complex x y)
       | none => valueError "complex() arg is a malformed string"
-    if i.prim matches .str _ then typeError "complex() second arg can't be a string"
+    if i.prim matches .str _ | .wide _ then typeError "complex() second arg can't be a string"
     let num (v : Value) : M Bool := do
       return isNum v.prim || v.prim matches .complex .. || (← special v "__float__").isSome || (← special v "__index__").isSome
     -- a part: its value, and whether it is complex

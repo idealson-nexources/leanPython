@@ -1,0 +1,9 @@
+21c21
+< test__core_timer 1 Ran 4 tests FAILED (failures=1)
+---
+> test__core_timer 0 Ran 4 tests OK
+105c105
+< test__socket 0 Ran 26 tests OK (skipped=3)
+---
+> test__socket 1 Ran 26 tests FAILED (failures=1, skipped=3)
+133 files of 135 as CPython

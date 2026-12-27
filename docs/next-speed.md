@@ -173,7 +173,7 @@ windows, dictionaries, flushes), drawn at random. Instructions, the start of the
 ## Known, and left (26 December)
 - `contextvars.copy_context()` copies the variables: `v.set(i)` and a copy take 0.6 µs up to 160 variables, 16 at 10,240 (CPython: 0.3, a tree that both share).
 - `del b[:1]` on a bytearray moves the rest: 64,000 times on 64,000 bytes, 29 ms (CPython: 2). An array of bytes of Lean cannot begin later; 75 places read a bytearray.
-- A `bytes` given to C is copied once (`Capi`): 0.38 s for 500 MB. gevent's `test_sendall_timeout` fails for this.
+- A `bytes` given to C is copied once (`Capi`): the whole of gevent's `test_sendall_timeout` takes 0.30 s, 0.45 before the block came in pages of 2 MB (`widePages`), and fails for this (0.21 allowed).
 
 
 ## What the start of the interpreter filled for nothing (26 December)

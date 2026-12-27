@@ -68,7 +68,7 @@ def initExcs : BaseIO Unit := do
     if x matches .unbound then typeError "__cause__ may not be deleted"
     if !(x matches .none) && !(← isExcV x) then typeError "exception cause must be None or derive from BaseException"
     modExc (← excRef v) ({ · with cause := x, suppress := true }))
-  regGet baseExcT "__context__" (fun v => return (← ed v).context) (some fun v x => do
+  regGet baseExcT "__context__" (fun v => return contextOf (← ed v)) (some fun v x => do
     if x matches .unbound then typeError "__context__ may not be deleted"
     if !(x matches .none) && !(← isExcV x) then typeError "exception context must be None or derive from BaseException"
     modExc (← excRef v) ({ · with context := x }))
@@ -78,7 +78,8 @@ def initExcs : BaseIO Unit := do
     modExc (← excRef v) ({ · with suppress := b })) true
   let hasState (v : Value) : M (Option Value) := do
     let some d ← dictOf? v | return none
-    if (← rdDict d).live > 0 then return some (← instDict v) else return none
+    let x ← rdDict d
+    if x.live > 0 || x.entries.size > 0 || (← ed v).fields.getStr? "$dict" matches some _ then return some (← instDict v) else return none
   reg baseExcT "__reduce__" fun a _ => do
     let args := Value.tuple (← excArgs a[0]!)
     return .tuple (#[typeOf a[0]!, args] ++ (← hasState a[0]!).toArray)
@@ -90,7 +91,7 @@ def initExcs : BaseIO Unit := do
     return .none
   regO baseExcT "with_traceback" 1 fun a => do setattr a[0]! "__traceback__" a[1]!; return a[0]!
   regO baseExcT "add_note" 1 fun a => do
-    if !(a[1]!.prim matches .str _) then typeError s!"note must be a str, not '{← typeName a[1]!}'"
+    if !(a[1]!.prim matches .str _ | .wide _) then typeError s!"note must be a str, not '{← typeName a[1]!}'"
     match ← tryAttr a[0]! "__notes__" with
     | some (.list r) => (r.ref (Array Value)).modify (·.push a[1]!)
     | some _ => typeError "Cannot add note: __notes__ is not a list"
@@ -99,22 +100,22 @@ def initExcs : BaseIO Unit := do
   reg baseExcT "__repr__" fun a _ => do
     let args ← excArgs a[0]!
     let n ← shortName a[0]!
-    if args.size == 1 then return .str s!"{n}({← reprV args[0]!})"
-    return .str (n ++ (← reprV (.tuple args)))
+    if args.size == 1 then return mkText s!"{n}({← reprV args[0]!})"
+    return mkText (n ++ (← reprV (.tuple args)))
   let str (v : Value) : M Value := do
     match ← excArgs v with
     | #[] => return .str ""
-    | #[x] => return .str (← strV x)
-    | xs => return .str (← reprV (.tuple xs))
+    | #[x] => return mkText (← strV x)
+    | xs => return mkText (← reprV (.tuple xs))
   reg baseExcT "__str__" fun a _ => str a[0]!
   reg (ex "KeyError") "__str__" fun a _ => do
     match ← excArgs a[0]! with
-    | #[x] => return .str (← reprV x)
+    | #[x] => return mkText (← reprV x)
     | _ => str a[0]!
   -- ImportError
   reg (ex "ImportError") "__str__" fun a _ => do
     match ← excField a[0]! "msg" with
-    | m@(.str _) => return m
+    | m@(.str _) | m@(.wide _) => return m
     | _ => str a[0]!
   let withFields (n : String) (ks : List String) := reg (ex n) "__reduce__" fun a _ => do
     let e := a[0]!
@@ -184,9 +185,9 @@ def initExcs : BaseIO Unit := do
     let e ← g "errno"
     let s ← g "strerror"
     match ← g "filename", ← g "filename2" with
-    | .none, _ => if e matches .none || s matches .none then str a[0]! else return .str s!"[Errno {← strV e}] {← strV s}"
-    | f, .none => return .str s!"[Errno {← strV e}] {← strV s}: {← reprV f}"
-    | f, h => return .str s!"[Errno {← strV e}] {← strV s}: {← reprV f} -> {← reprV h}"
+    | .none, _ => if e matches .none || s matches .none then str a[0]! else return mkText s!"[Errno {← strV e}] {← strV s}"
+    | f, .none => return mkText s!"[Errno {← strV e}] {← strV s}: {← reprV f}"
+    | f, h => return mkText s!"[Errno {← strV e}] {← strV s}: {← reprV f} -> {← reprV h}"
   reg (ex "OSError") "__reduce__" fun a _ => do
     let e := a[0]!
     let mut args ← excArgs e
@@ -211,9 +212,9 @@ def initExcs : BaseIO Unit := do
     return .none
   reg (ex "SyntaxError") "__str__" fun a _ => do
     let m ← strV (← excField a[0]! "msg")
-    let file := match ← excField a[0]! "filename" with | .str f => some (f.splitOn "/").getLast! | _ => none
+    let file := match ← excField a[0]! "filename" with | .str f | .wide f => some (f.splitOn "/").getLast! | _ => none
     let line := match ← excField a[0]! "lineno" with | .int n => some n | _ => none
-    return .str (match file, line with
+    return mkText (match file, line with
       | some f, some l => s!"{m} ({f}, line {l})"
       | some f, none => s!"{m} ({f})"
       | none, some l => s!"{m} (line {l})"
@@ -238,7 +239,7 @@ def initExcs : BaseIO Unit := do
             match ← bytesOf? v with
             | some b => return .bytes b
             | none => typeError s!"a bytes-like object is required, not '{← typeName v}'"
-          match v.prim with | .str _ => return v | _ => bad "str"
+          match v.prim with | .str _ | .wide _ => return v | _ => bad "str"
         let v ← conv
         vals := vals.push v
       let r ← setArgs a
@@ -256,20 +257,20 @@ def initExcs : BaseIO Unit := do
       let head := if n == "UnicodeTranslateError" then "can't translate" else s!"'{enc}' codec can't {verb}"
       if e == s + 1 && s ≥ 0 then
         match o.prim with
-        | .bytes b => if s < b.size then return .str s!"{head} byte 0x{hexPad (b.get! s.toNat).toNat 2} in position {s}: {why}"
-        | .str t => if s < t.length then
-            let c := ordC (← strAt t s.toNat)
+        | .bytes b => if s < b.size then return mkText s!"{head} byte 0x{hexPad (b.get! s.toNat).toNat 2} in position {s}: {why}"
+        | .str t | .wide t => if s < lenP t then
+            let c := (points t)[s.toNat]!
             let x := if c < 256 then "\\x" ++ hexPad c 2 else if c < 65536 then "\\u" ++ hexPad c 4 else "\\U" ++ hexPad c 8
-            return .str s!"{head} character '{x}' in position {s}: {why}"
+            return mkText s!"{head} character '{x}' in position {s}: {why}"
         | _ => pure ()
-      return .str s!"{head} {if n == "UnicodeDecodeError" then "bytes" else "characters"} in position {s}-{e - 1}: {why}"
+      return mkText s!"{head} {if n == "UnicodeDecodeError" then "bytes" else "characters"} in position {s}-{e - 1}: {why}"
   -- exception groups
   let grp := ex "BaseExceptionGroup"
   regStatic grp "__new__" fun a _ => do
     if a.size != 3 then typeError s!"BaseExceptionGroup.__new__() takes exactly 2 arguments ({a.size - 1} given)"
-    if !(a[1]!.prim matches .str _) then typeError s!"argument 1 must be str, not {← typeName a[1]!}"
+    if !(a[1]!.prim matches .str _ | .wide _) then typeError s!"argument 1 must be str, not {← typeName a[1]!}"
     let isSeq ← match a[2]!.prim with
-      | .list _ | .tuple _ | .str _ | .bytes _ | .range .. | .bytearray _ => pure true
+      | .list _ | .tuple _ | .str _ | .wide _ | .bytes _ | .range .. | .bytearray _ => pure true
       | .set _ | .dict _ | .fset _ => pure false
       | _ => pure (← special a[2]! "__getitem__").isSome
     if !isSeq then typeError "second argument (exceptions) must be a sequence"
@@ -290,7 +291,7 @@ def initExcs : BaseIO Unit := do
   reg grp "__init__" fun a kw => do noKw a kw; discard <| setArgs a; return .none
   reg grp "__str__" fun a _ => do
     let n ← match ← excField a[0]! "exceptions" with | .tuple xs => pure xs.size | _ => pure 0
-    return .str s!"{← strV (← excField a[0]! "message")} ({n} sub-exception{if n == 1 then "" else "s"})"
+    return mkText s!"{← strV (← excField a[0]! "message")} ({n} sub-exception{if n == 1 then "" else "s"})"
   reg grp "derive" fun a kw => do
     if !kw.isEmpty then typeError "BaseExceptionGroup.derive() takes no keyword arguments"
     if a.size != 2 then typeError s!"function takes exactly 1 argument ({a.size - 1} given)"

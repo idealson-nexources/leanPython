@@ -1,0 +1,1071 @@
+# 4392
+> [*g] ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:77,use:68
+> next(g) ! StopIteration()@.,<lambda>:78
+> next(g) ! StopIteration()@.,<lambda>:79
+> next(g) ! StopIteration()@.,<lambda>:80
+> g.close() = None
+> g.throw(StopIteration(8)) ! StopIteration(8,)@.,<lambda>:83
+  gone
+  last
+# 4393
+> [*g] ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:38,use:30 ctx Own(9,)@drive:37
+> g.send(1) ! StopIteration()@.,<lambda>:39
+> [*g] = []
+> next(g) ! StopIteration()@.,<lambda>:43 ctx Own(9,)@drive:42
+> g.send(0) ! StopIteration()@.,<lambda>:44
+> next(g) ! StopIteration()@.,<lambda>:45
+> next(g) ! StopIteration()@.,<lambda>:46
+> [*g] = []
+  gone
+  last
+# 4394
+> next(g) ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:58,use:44 ctx Own(9,)@drive:57
+> g.throw(KeyboardInterrupt) ! KeyboardInterrupt()@.,<lambda>:60
+> g.send(0) ! StopIteration()@.,<lambda>:61
+> g.send(2) ! StopIteration()@.,<lambda>:62
+  gone
+  last
+# 4395
+> g.throw(ExceptionGroup('g', [KeyError(1), ValueError(2)])) ! ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@.,<lambda>:43,g1:35
+> g.throw(StopAsyncIteration()) ! StopAsyncIteration()@.,<lambda>:44
+> next(g, 'dflt') = 'dflt'
+  gone
+  last
+# 4396
+  enter 6
+  7 -
+  exit 6 -
+  del g1
+> next(g) ! StopIteration()@.,<lambda>:20
+> next(g) ! StopIteration()@.,<lambda>:22 ctx Own(9,)@drive:21
+> [*g] = []
+> g.close() = None
+> g.close() = None
+  gone
+  last
+# 4397
+> [*g] ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:112,use:94 ctx Own(9,)@drive:111
+> g.send(1) ! StopIteration()@.,<lambda>:114 ctx Own(9,)@drive:113
+> g.throw(GeneratorExit()) ! GeneratorExit()@.,<lambda>:115
+> next(g) ! StopIteration()@.,<lambda>:116
+> next(g, 'dflt') = 'dflt'
+> next(g) ! StopIteration()@.,<lambda>:119 ctx Own(9,)@drive:118
+> next(g) ! StopIteration()@.,<lambda>:120
+> [*g] = []
+  gone
+  last
+# 4398
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (False, False, False, 'None')
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (False, False, False, 'None')
+  enter 53
+  del g1
+  f1 ValueError()@g0:4 ctx Own(9,)@drive:151
+  ValueError('generator already executing',)@.,<lambda>:86 ctx ValueError()@g0:4 ctx Own(9,)@drive:151
+  exit 53 ValueError()@g1:94,g0:4 ctx Own(9,)@drive:151
+  f52 ValueError('cm',)@g1:92,. ctx ValueError()@g1:94,g0:4 ctx Own(9,)@drive:151
+  got None
+  f61 ValueError('cm',)@g1:92,. ctx ValueError()@g1:94,g0:4 ctx Own(9,)@drive:151
+  70 ValueError('cm',)@g1:92,. ctx ValueError()@g1:94,g0:4 ctx Own(9,)@drive:151
+  yf None
+  h73 ValueError()@g1:131 ctx ValueError('cm',)@g1:92,. ctx ValueError()@g1:94,g0:4 ctx Own(9,)@drive:151
+  got None
+  ValueError('generator already executing',)@.,<lambda>:141 ctx ValueError('cm',)@g1:92,. ctx ValueError()@g1:94,g0:4 ctx Own(9,)@drive:151
+> [*g] ! ValueError('cm',)@.,<lambda>:152,g1:92,. ctx ValueError()@g1:94,g0:4 ctx Own(9,)@drive:151
+  del g0
+> next(g) ! StopIteration()@.,<lambda>:154 ctx Own(9,)@drive:153
+  gone
+  last
+# 4399
+> g.throw(Own(3)) ! Own(3,)@.,<lambda>:280,use:263
+> g.close() = None
+> g.send(0) ! StopIteration()@.,<lambda>:283 ctx Own(9,)@drive:282
+  gone
+  last
+# 4400
+> g.throw(ExceptionGroup('g', [KeyError(1), ValueError(2)])) ! ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@.,<lambda>:30,g1:7
+> g.send(1) ! StopIteration()@.,<lambda>:31
+> next(g) ! StopIteration()@.,<lambda>:32
+> next(g) ! StopIteration()@.,<lambda>:34 ctx Own(9,)@drive:33
+> next(g) ! StopIteration()@.,<lambda>:35
+> next(g, 'dflt') = 'dflt'
+> g.throw(ZeroDivisionError) ! ZeroDivisionError()@.,<lambda>:39
+  gone
+  last
+# 4401
+> next(g, 'dflt') = 8
+  got 2
+> g.send(2) = 7
+> g.throw(ValueError) ! ValueError()@.,<lambda>:24,g1:16,g0:3
+  del g0
+  del g1
+> next(g) ! StopIteration()@.,<lambda>:26 ctx Own(9,)@drive:25
+> next(g) ! StopIteration()@.,<lambda>:27
+  gone
+  last
+# 4402
+> next(g, 'dflt') ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:123,use:114
+> g.throw(Own(3)) ! Own(3,)@.,<lambda>:124
+> [*g] = []
+> [*g] = []
+> g.send(1) ! StopIteration()@.,<lambda>:127
+> g.throw(StopAsyncIteration()) ! StopAsyncIteration()@.,<lambda>:129
+  gone
+  last
+# 4403
+> g.close() = None
+> next(g) ! StopIteration()@.,<lambda>:44
+> g.throw(ExceptionGroup('g', [KeyError(1), ValueError(2)])) ! ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@.,<lambda>:45
+> next(g, 'dflt') = 'dflt'
+> g.send(0) ! StopIteration()@.,<lambda>:48
+> g.throw(Own(3)) ! Own(3,)@.,<lambda>:49
+  gone
+  last
+# 4404
+  h1 ValueError('generator already executing',)@g0:4
+  ValueError('generator already executing',)@.,<lambda>:8 ctx ValueError('generator already executing',)@g0:4
+  -
+  enter 91
+  del g1
+  exit 91 StopAsyncIteration()@g1:167 from -
+> [*g] ! ValueError('cm',)@.,<lambda>:174,g1:166,. ctx StopAsyncIteration()@g1:167 from -
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> next(g) ! StopIteration()@.,<lambda>:178
+> next(g) ! StopIteration()@.,<lambda>:180 ctx Own(9,)@drive:179
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> [*g] = []
+  gone
+  f3 GeneratorExit()@g0:9 ctx ValueError('generator already executing',)@g0:4
+  unraisable RuntimeError('generator ignored GeneratorExit',)@<module>:187 None
+  last
+# 4405
+  got None
+  del g1
+> [*g] = [11, 'end1']
+> g.throw(GeneratorExit()) ! GeneratorExit()@.,<lambda>:28
+> g.throw(Own(3)) ! Own(3,)@.,<lambda>:29
+> next(g) ! StopIteration()@.,<lambda>:30
+> next(g) ! StopIteration()@.,<lambda>:31
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+  gone
+  last
+# 4406
+> g.close() = None
+> g.close() = None
+> next(g, 'dflt') = 'dflt'
+  gone
+  last
+# 4407
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (False, False, False, 'None')
+> g.close() = None
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> g.throw(Own(3)) ! Own(3,)@.,<lambda>:130
+> g.send(0) ! StopIteration()@.,<lambda>:132 ctx Own(9,)@drive:131
+  gone
+  last
+# 4408
+  enter 5
+  exit 5 -
+  f3 Own(9,)@drive:29
+> next(g) = 10
+  del g1
+> g.close() = None
+> g.throw(GeneratorExit()) ! GeneratorExit()@.,<lambda>:32
+> g.throw(ValueError) ! ValueError()@.,<lambda>:33
+  gone
+  last
+# 4409
+> g.throw(RuntimeError('r')) ! RuntimeError('r',)@.,<lambda>:89,g1:39
+> g.throw(ExceptionGroup('g', [KeyError(1), ValueError(2)])) ! ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@.,<lambda>:91
+> g.close() = None
+> g.throw(ExceptionGroup('g', [KeyError(1), ValueError(2)])) ! ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@.,<lambda>:94
+> next(g) ! StopIteration()@.,<lambda>:96 ctx Own(9,)@drive:95
+  gone
+  last
+# 4410
+> next(g, 'dflt') = 25
+> next(g) = None
+  None
+  got None
+  enter 29
+  ValueError('generator already executing',)@.,<lambda>:53
+  True
+  None
+  exit 29 -
+  f23 -
+  True
+  yf None
+  got None
+  f22 -
+  del g1
+  yf bare
+> [*g] = [28, 32, None, 1, 2, 36, 1, 0, 'end1']
+  gone
+  last
+# 4411
+  enter 1
+  del g0
+  -
+> next(g, 'dflt') = 'a'
+  gen1 StopIteration(3,)@.
+> g.throw(StopIteration(3)) ! RuntimeError('generator raised StopIteration',)@.,<lambda>:26,g1:19 from StopIteration(3,)@. ctx StopIteration(3,)@.
+  del g1
+> g.send(1) ! StopIteration()@.,<lambda>:27
+> [*g] = []
+> g.close() = None
+> next(g) ! StopIteration()@.,<lambda>:30
+> g.throw(KeyboardInterrupt) ! KeyboardInterrupt()@.,<lambda>:31
+  gone
+  exit 1 GeneratorExit()@g0:5
+  unraisable ValueError('cm',)@g0:3,. ctx GeneratorExit()@g0:5 None
+  last
+# 4412
+  f54 ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@g1:93
+  f52 RuntimeError('r',)@g1:104 from ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@g1:93 ctx ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@g1:93
+  enter 92
+  del g1
+> next(g) = 94
+  exit 92 GeneratorExit()@g1:161 ctx RuntimeError('r',)@g1:104 from ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@g1:93 ctx ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@g1:93
+> g.close() ! RuntimeError('generator ignored GeneratorExit',)@.,<lambda>:203
+  None
+  100 RuntimeError('r',)@g1:104 from ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@g1:93 ctx ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@g1:93
+  f98 ValueError()@g1:170 ctx RuntimeError('r',)@g1:104 from ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@g1:93 ctx ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@g1:93
+  h95 RuntimeError('r',)@g1:183 from KeyError('cause',)@ ctx ValueError()@g1:170 ctx RuntimeError('r',)@g1:104 from ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@g1:93 ctx ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@g1:93
+> [*g] ! StopAsyncIteration()@.,<lambda>:205,g1:192 ctx RuntimeError('r',)@g1:183 from KeyError('cause',)@ ctx ValueError()@g1:170 ctx RuntimeError('r',)@g1:104 from ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@g1:93 ctx ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@g1:93
+> next(g) ! StopIteration()@.,<lambda>:206
+> next(g) ! StopIteration()@.,<lambda>:207
+> g.send(2) ! StopIteration()@.,<lambda>:209 ctx Own(9,)@drive:208
+> next(g) ! StopIteration()@.,<lambda>:210
+  gone
+  last
+# 4413
+> g.send(1) ! TypeError("can't send non-None value to a just-started generator",)@.,<lambda>:79 ctx Own(9,)@drive:78
+> g.throw(StopIteration(6)) ! StopIteration(6,)@.,<lambda>:80,g1:6
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> g.throw(Own(3)) ! Own(3,)@.,<lambda>:83
+> next(g) ! StopIteration()@.,<lambda>:84
+> g.send(2) ! StopIteration()@.,<lambda>:85
+  gone
+  last
+# 4414
+  enter 9
+  exit 9 KeyboardInterrupt()@g1:16 ctx Own(9,)@drive:38
+  h12 KeyError(3,)@g1:19 ctx Own(9,)@drive:38
+> next(g) = 0
+  yf bare
+> next(g) = 19
+> g.throw(RuntimeError('r')) ! RuntimeError('r',)@.,<lambda>:41,g1:31
+  del g1
+> g.close() = None
+  gone
+  last
+# 4415
+  enter 41
+  del g1
+  exit 41 GeneratorExit()@g1:68 from -
+> next(g, 'dflt') ! GeneratorExit()@.,<lambda>:82,g1:68 from -
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> g.throw(GeneratorExit()) ! GeneratorExit()@.,<lambda>:84
+  gone
+  last
+# 4416
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (False, False, False, 'None')
+> next(g) = 'end1'
+  del g1
+> next(g, 'dflt') = 'dflt'
+> [*g] = []
+> g.close() = None
+> g.send(1) ! StopIteration()@.,<lambda>:89
+> g.throw(KeyboardInterrupt) ! KeyboardInterrupt()@.,<lambda>:90
+  gone
+  last
+# 4417
+> g.send(2) ! TypeError("can't send non-None value to a just-started generator",)@.,<lambda>:52 ctx Own(9,)@drive:51
+> g.send(2) ! TypeError("can't send non-None value to a just-started generator",)@.,<lambda>:53
+> next(g) ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:55,use:28 ctx Own(9,)@drive:54
+  gone
+  last
+# 4418
+> next(g) ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:56,use:38 ctx Own(9,)@drive:55
+> g.throw(ValueError) ! ValueError()@.,<lambda>:57
+> next(g) ! StopIteration()@.,<lambda>:59 ctx Own(9,)@drive:58
+> g.send(2) ! StopIteration()@.,<lambda>:61 ctx Own(9,)@drive:60
+> next(g) ! StopIteration()@.,<lambda>:63 ctx Own(9,)@drive:62
+> next(g) ! StopIteration()@.,<lambda>:64
+> [*g] = []
+  gone
+  last
+# 4419
+> next(g, 'dflt') ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:53,use:45
+> g.send(1) ! StopIteration()@.,<lambda>:55 ctx Own(9,)@drive:54
+> g.send(1) ! StopIteration()@.,<lambda>:56
+  gone
+  last
+# 4420
+> g.throw(ZeroDivisionError) ! ZeroDivisionError()@.,<lambda>:29,use:18
+> g.throw(GeneratorExit()) ! GeneratorExit()@.,<lambda>:30
+> next(g) ! StopIteration()@.,<lambda>:31
+> g.close() = None
+> g.send(1) ! StopIteration()@.,<lambda>:33
+> next(g, 'dflt') = 'dflt'
+  gone
+  last
+# 4421
+> g.throw(ZeroDivisionError) ! ZeroDivisionError()@.,<lambda>:13,g1:6
+> next(g, 'dflt') = 'dflt'
+> g.close() = None
+> next(g, 'dflt') = 'dflt'
+> g.send(2) ! StopIteration()@.,<lambda>:18
+  gone
+  last
+# 4422
+> g.send(0) ! TypeError("can't send non-None value to a just-started generator",)@.,<lambda>:82
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (False, False, False, 'None')
+> next(g) = 7
+  got None
+  got None
+  enter 11
+  del g1
+  got None
+  exit 11 -
+  yf None
+  f20 Own(3,)@g1:42 from -
+  got None
+> [*g] ! Own(3,)@.,<lambda>:86,g1:42 from -
+  gone
+  last
+# 4423
+> next(g) ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:106,use:44 ctx Own(9,)@drive:105
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> next(g) ! StopIteration()@.,<lambda>:110
+> [*g] = []
+> next(g) ! StopIteration()@.,<lambda>:112
+> [*g] = []
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+  gone
+  last
+# 4424
+> g.throw(GeneratorExit()) ! GeneratorExit()@.,<lambda>:13,g1:6
+> g.throw(ExceptionGroup('g', [KeyError(1), ValueError(2)])) ! ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@.,<lambda>:14
+> g.throw(RuntimeError('r')) ! RuntimeError('r',)@.,<lambda>:15
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+  gone
+  last
+# 4425
+> g.throw(KeyboardInterrupt) ! KeyboardInterrupt()@.,<lambda>:146,use:137
+> g.send(2) ! StopIteration()@.,<lambda>:147
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> next(g) ! StopIteration()@.,<lambda>:149
+> g.send(0) ! StopIteration()@.,<lambda>:150
+  gone
+  last
+# 4426
+> next(g) = 31
+  got None
+  h2 KeyError(8,)@g0:5 from KeyError('cause',)@
+  enter 4
+  del g0
+  -
+  got None
+  got None
+  -
+  None
+  None
+  del g1
+> [*g] = [31, 33, None, 34, None, 'end1']
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+  gone
+  exit 4 GeneratorExit()@g0:11 ctx KeyError(8,)@g0:5 from KeyError('cause',)@
+  f2 ValueError('cm',)@g0:8,. ctx GeneratorExit()@g0:11 ctx KeyError(8,)@g0:5 from KeyError('cause',)@
+  f8 NameError("name 'other' is not defined",)@g0:19 ctx ValueError('cm',)@g0:8,. ctx GeneratorExit()@g0:11 ctx KeyError(8,)@g0:5 from KeyError('cause',)@
+  f1 KeyboardInterrupt()@g0:28 ctx NameError("name 'other' is not defined",)@g0:19 ctx ValueError('cm',)@g0:8,. ctx GeneratorExit()@g0:11 ctx KeyError(8,)@g0:5 from KeyError('cause',)@
+  unraisable NameError("name 'other' is not defined",)@g0:51 ctx KeyboardInterrupt()@g0:28 ctx NameError("name 'other' is not defined",)@g0:19 ctx ValueError('cm',)@g0:8,. ctx GeneratorExit()@g0:11 ctx KeyError(8,)@g0:5 from KeyError('cause',)@ None
+  del 10
+  last
+# 4427
+  23 Own(9,)@drive:42
+> next(g) = 'end1'
+  del g1
+> next(g, 'dflt') = 'dflt'
+> g.throw(StopAsyncIteration()) ! StopAsyncIteration()@.,<lambda>:46
+> next(g) ! StopIteration()@.,<lambda>:47
+> [*g] = []
+> g.throw(KeyError(0)) ! KeyError(0,)@.,<lambda>:50
+> [*g] = []
+  gone
+  last
+# 4428
+> g.throw(Own(3)) ! Own(3,)@.,<lambda>:103,g1:89
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> next(g) ! StopIteration()@.,<lambda>:106 ctx Own(9,)@drive:105
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+  gone
+  last
+# 4429
+> next(g) ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:24,use:13
+> next(g, 'dflt') = 'dflt'
+> next(g) ! StopIteration()@.,<lambda>:27
+> g.send(1) ! StopIteration()@.,<lambda>:28
+> g.close() = None
+> g.throw(ValueError) ! ValueError()@.,<lambda>:30
+  gone
+  last
+# 4430
+  enter 6
+  del g0
+> next(g) = 8
+  f7 StopAsyncIteration()@g0:11
+  enter 6
+  del g0
+  StopAsyncIteration()@g0:11
+> g.throw(StopAsyncIteration()) = 13
+  got None
+  exit 6 StopAsyncIteration()@g0:11
+  enter 17
+  exit 17 KeyError(6,)@g0:28 from -
+  h1 ValueError('cm',)@g0:27,. ctx KeyError(6,)@g0:28 from -
+  f1 -
+> next(g, 'dflt') = 36
+> next(g) = None
+  gone
+  del 14
+  del g1
+  f7 GeneratorExit()@g0:11
+  exit 6 NameError("name 'other' is not defined",)@g0:21 ctx GeneratorExit()@g0:11
+  enter 17
+  exit 17 KeyError(6,)@g0:28 from -
+  h1 ValueError('cm',)@g0:27,. ctx KeyError(6,)@g0:28 from -
+  f1 -
+  unraisable RuntimeError('generator ignored GeneratorExit',)@<module>:80 None
+  last
+# 4431
+  ValueError('generator already executing',)@.,<lambda>:10
+> next(g) = 'end1'
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (False, False, True, 'None')
+  del g1
+> g.close() = None
+> next(g) ! StopIteration()@.,<lambda>:19 ctx Own(9,)@drive:18
+  gone
+  last
+# 4432
+> g.throw(GeneratorExit()) ! GeneratorExit()@.,<lambda>:28,g1:21
+> [*g] = []
+> g.send(1) ! StopIteration()@.,<lambda>:31
+  gone
+  last
+# 4433
+> g.throw(ValueError) ! ValueError()@.,<lambda>:111,g1:75
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> next(g) ! StopIteration()@.,<lambda>:113
+  gone
+  last
+# 4434
+> g.throw(StopIteration(2)) ! StopIteration(2,)@.,<lambda>:91,g1:73
+> g.send(0) ! StopIteration()@.,<lambda>:92
+> g.throw(KeyboardInterrupt) ! KeyboardInterrupt()@.,<lambda>:93
+> next(g) ! StopIteration()@.,<lambda>:94
+  gone
+  last
+# 4435
+  enter 64
+  ValueError('generator already executing',)@.,<lambda>:100
+  exit 64 -
+> next(g) = 66
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (False, False, True, 'None')
+  f63 GeneratorExit()@g1:101
+  67 GeneratorExit()@g1:101
+  h68 KeyError(2,)@g1:106 from KeyError('cause',)@ ctx GeneratorExit()@g1:101
+> g.close() ! RuntimeError('generator ignored GeneratorExit',)@.,<lambda>:176
+  f68 AttributeError("'list_iterator' object has no attribute 'send'",)@g1:110 ctx KeyError(2,)@g1:106 from KeyError('cause',)@ ctx GeneratorExit()@g1:101
+> g.send(2) = 73
+  f62 GeneratorExit()@g1:116 ctx AttributeError("'list_iterator' object has no attribute 'send'",)@g1:110 ctx KeyError(2,)@g1:106 from KeyError('cause',)@ ctx GeneratorExit()@g1:101
+  unraisable ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@g1:136 ctx GeneratorExit()@g1:116 ctx AttributeError("'list_iterator' object has no attribute 'send'",)@g1:110 ctx KeyError(2,)@g1:106 from KeyError('cause',)@ ctx GeneratorExit()@g1:101 None
+  del g1
+  gone
+  last
+# 4436
+> g.throw(ZeroDivisionError) ! ZeroDivisionError()@.,<lambda>:46,g1:8
+> g.send(2) ! StopIteration()@.,<lambda>:47
+> g.throw(ValueError) ! ValueError()@.,<lambda>:48
+> next(g, 'dflt') = 'dflt'
+> g.throw(StopAsyncIteration()) ! StopAsyncIteration()@.,<lambda>:50
+  gone
+  last
+# 4437
+> next(g) ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:146,use:139
+> next(g) ! StopIteration()@.,<lambda>:148 ctx Own(9,)@drive:147
+> g.throw(KeyError(8)) ! KeyError(8,)@.,<lambda>:149
+  gone
+  last
+# 4438
+> g.throw(ZeroDivisionError) ! ZeroDivisionError()@.,<lambda>:53,use:15
+> next(g) ! StopIteration()@.,<lambda>:55 ctx Own(9,)@drive:54
+> g.throw(ExceptionGroup('g', [KeyError(1), ValueError(2)])) ! ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@.,<lambda>:56
+> next(g, 'dflt') = 'dflt'
+> [*g] = []
+> next(g) ! StopIteration()@.,<lambda>:59
+  gone
+  last
+# 4439
+> g.throw(RuntimeError('r')) ! RuntimeError('r',)@.,<lambda>:14,g1:5
+> next(g) ! StopIteration()@.,<lambda>:15
+> [*g] = []
+> next(g) ! StopIteration()@.,<lambda>:17
+  gone
+  last
+# 4440
+> next(g) ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:42,use:27 ctx Own(9,)@drive:41
+> next(g) ! StopIteration()@.,<lambda>:43
+> g.throw(RuntimeError('r')) ! RuntimeError('r',)@.,<lambda>:44
+> g.throw(Own(3)) ! Own(3,)@.,<lambda>:45
+> g.throw(ValueError) ! ValueError()@.,<lambda>:46
+  gone
+  last
+# 4441
+> next(g) ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:32,use:24
+> g.send(2) ! StopIteration()@.,<lambda>:33
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> next(g, 'dflt') = 'dflt'
+> g.send(2) ! StopIteration()@.,<lambda>:36
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> next(g, 'dflt') = 'dflt'
+> next(g, 'dflt') = 'dflt'
+  gone
+  last
+# 4442
+> next(g) ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:18,use:11
+> g.throw(StopAsyncIteration()) ! StopAsyncIteration()@.,<lambda>:19
+> g.send(1) ! StopIteration()@.,<lambda>:21 ctx Own(9,)@drive:20
+> [*g] = []
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> g.close() = None
+> next(g) ! StopIteration()@.,<lambda>:26
+  gone
+  last
+# 4443
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (False, False, False, 'None')
+> next(g, 'dflt') ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:65,use:53
+> g.close() = None
+> next(g) ! StopIteration()@.,<lambda>:68 ctx Own(9,)@drive:67
+  gone
+  last
+# 4444
+  enter 72
+  exit 72 KeyboardInterrupt()@g1:124
+> next(g) = 'end1'
+> g.throw(ValueError) ! ValueError()@.,<lambda>:147,g1:142
+  del g1
+> g.close() = None
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+  gone
+  last
+# 4445
+> next(g, 'dflt') ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:98,use:86
+> next(g) ! StopIteration()@.,<lambda>:100 ctx Own(9,)@drive:99
+> g.throw(RuntimeError('r')) ! RuntimeError('r',)@.,<lambda>:101
+  gone
+  last
+# 4446
+  enter 3
+  del g1
+  exit 3 GeneratorExit()@g1:9 from KeyError('cause',)@
+> next(g) ! StopAsyncIteration()@.,<lambda>:15,g1:10
+> g.send(1) ! StopIteration()@.,<lambda>:17 ctx Own(9,)@drive:16
+> next(g) ! StopIteration()@.,<lambda>:18
+> g.close() = None
+  gone
+  last
+# 4447
+  Own(9,)@drive:137
+  f3 Own(9,)@drive:137
+  enter 5
+  del g1
+> next(g) = 10
+  got 2
+> g.send(2) = 1
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (False, False, True, '<generator>')
+  h8 GeneratorExit()@g1:20
+  ValueError('generator already executing',)@.,<lambda>:28 ctx GeneratorExit()@g1:20
+  f8 -
+  got None
+  exit 5 GeneratorExit()@g1:40,g0:5 from KeyError('cause',)@
+> g.close() ! ValueError('cm',)@.,<lambda>:143,g1:13,. ctx GeneratorExit()@g1:40,g0:5 from KeyError('cause',)@
+  del g0
+  gone
+  last
+# 4448
+> g.throw(StopIteration(5)) ! StopIteration(5,)@.,<lambda>:15,g1:5
+> next(g, 'dflt') = 'dflt'
+> g.send(0) ! StopIteration()@.,<lambda>:17
+  gone
+  last
+# 4449
+> next(g) ! ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@.,<lambda>:35,g1:18,g0:3
+  del g0
+  del g1
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> g.throw(ExceptionGroup('g', [KeyError(1), ValueError(2)])) ! ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@.,<lambda>:38
+> next(g) ! StopIteration()@.,<lambda>:39
+> g.throw(ValueError) ! ValueError()@.,<lambda>:40
+> next(g) ! StopIteration()@.,<lambda>:41
+> g.throw(ValueError) ! ValueError()@.,<lambda>:42
+> g.close() = None
+  gone
+  last
+# 4450
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (False, False, False, 'None')
+> g.close() = None
+> next(g, 'dflt') = 'dflt'
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> g.close() = None
+  gone
+  last
+# 4451
+  del g1
+  enter 12
+  enter 13
+  exit 13 ZeroDivisionError('division by zero',)@g1:23 ctx Own(9,)@drive:52
+  exit 12 ValueError('cm',)@g1:21,. ctx ZeroDivisionError('division by zero',)@g1:23 ctx Own(9,)@drive:52
+  enter 20
+  None
+  23 Own(9,)@drive:52
+  Own(9,)@drive:52
+  gen1 Own(9,)@drive:52
+  yf ret
+  got None
+  got None
+  exit 20 -
+  del 11
+> [*g] = [21, None, 'a', 'b', 27, 28, 'end1']
+> next(g, 'dflt') = 'dflt'
+> next(g, 'dflt') = 'dflt'
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+  gone
+  f1 GeneratorExit()@g0:4
+  unraisable ValueError()@g0:8 ctx GeneratorExit()@g0:4 None
+  del g0
+  last
+# 4452
+> next(g) = 1
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (False, False, True, '<list_iterator>')
+  yf None
+  got None
+  del g0
+  yf None
+  -
+  yf None
+  got None
+  del g0
+  yf None
+  got None
+  -
+  yf None
+  got None
+  del g0
+  yf None
+  del g0
+  -
+  yf None
+  got None
+  yf None
+  del g0
+  del g1
+> [*g] = [2, 1, 'end0', 1, 2, 1, 'end0', 1, 2, 1, 'end0', 1, 2, 1, 2, 'end1']
+> next(g, 'dflt') = 'dflt'
+> next(g) ! StopIteration()@.,<lambda>:24
+> next(g) ! StopIteration()@.,<lambda>:25
+> g.throw(GeneratorExit()) ! GeneratorExit()@.,<lambda>:26
+> next(g) ! StopIteration()@.,<lambda>:27
+  gone
+  last
+# 4453
+> g.close() = None
+> g.throw(KeyboardInterrupt) ! KeyboardInterrupt()@.,<lambda>:99
+> next(g) ! StopIteration()@.,<lambda>:100
+> g.throw(ZeroDivisionError) ! ZeroDivisionError()@.,<lambda>:102
+  gone
+  last
+# 4454
+> g.throw(StopAsyncIteration()) ! StopAsyncIteration()@.,<lambda>:30,use:14
+> [*g] = []
+> next(g) ! StopIteration()@.,<lambda>:32
+> [*g] = []
+> g.throw(KeyboardInterrupt) ! KeyboardInterrupt()@.,<lambda>:35
+> next(g, 'dflt') = 'dflt'
+  gone
+  last
+# 4455
+> next(g) = 12
+  got 0
+> g.send(0) ! StopAsyncIteration()@.,<lambda>:77,g1:71 from -
+  del g1
+> next(g) ! StopIteration()@.,<lambda>:79 ctx Own(9,)@drive:78
+> next(g) ! StopIteration()@.,<lambda>:80
+> next(g) ! StopIteration()@.,<lambda>:82 ctx Own(9,)@drive:81
+> g.throw(KeyboardInterrupt) ! KeyboardInterrupt()@.,<lambda>:83
+> next(g) ! StopIteration()@.,<lambda>:84
+  gone
+  last
+# 4456
+> next(g) = 'end1'
+  del g1
+> g.send(2) ! StopIteration()@.,<lambda>:76
+> g.throw(ExceptionGroup('g', [KeyError(1), ValueError(2)])) ! ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@.,<lambda>:77
+  gone
+  last
+# 4457
+> g.send(0) ! TypeError("can't send non-None value to a just-started generator",)@.,<lambda>:72 ctx Own(9,)@drive:71
+> g.throw(GeneratorExit()) ! GeneratorExit()@.,<lambda>:74,g1:24
+> g.throw(ExceptionGroup('g', [KeyError(1), ValueError(2)])) ! ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@.,<lambda>:76
+  gone
+  last
+# 4458
+> g.send(2) ! TypeError("can't send non-None value to a just-started generator",)@.,<lambda>:32
+> g.throw(RuntimeError('r')) ! RuntimeError('r',)@.,<lambda>:34,use:23
+> next(g) ! StopIteration()@.,<lambda>:35
+> next(g) ! StopIteration()@.,<lambda>:36
+> [*g] = []
+> g.send(0) ! StopIteration()@.,<lambda>:39 ctx Own(9,)@drive:38
+  gone
+  last
+# 4459
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (False, False, False, 'None')
+  ValueError('generator already executing',)@.,<lambda>:30
+> next(g) = 1
+  yf None
+  f14 -
+  enter 17
+  del g1
+  got None
+  exit 17 -
+  got None
+  got None
+> [*g] = [2, 18, 20, 20, 'end1']
+> g.close() = None
+  gone
+  last
+# 4460
+  enter 4
+  del g1
+  exit 4 ValueError('generator already executing',)@g1:11,g0:5,g0:5
+  del g0
+  del g0
+> [*g] = ['end1']
+> next(g) ! StopIteration()@.,<lambda>:41
+> next(g) ! StopIteration()@.,<lambda>:42
+> next(g) ! StopIteration()@.,<lambda>:43
+> next(g) ! StopIteration()@.,<lambda>:44
+> g.throw(ZeroDivisionError) ! ZeroDivisionError()@.,<lambda>:45
+> g.throw(StopIteration(0)) ! StopIteration(0,)@.,<lambda>:47
+  gone
+  last
+# 4461
+> g.send(2) ! TypeError("can't send non-None value to a just-started generator",)@.,<lambda>:16 ctx Own(9,)@drive:15
+> g.throw(KeyboardInterrupt) ! KeyboardInterrupt()@.,<lambda>:17,g1:5
+> g.send(0) ! StopIteration()@.,<lambda>:18
+> g.close() = None
+> next(g) ! StopIteration()@.,<lambda>:20
+> next(g) ! StopIteration()@.,<lambda>:21
+  gone
+  last
+# 4462
+> g.send(2) ! TypeError("can't send non-None value to a just-started generator",)@.,<lambda>:45 ctx Own(9,)@drive:44
+> next(g) ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:46,use:36
+> g.throw(GeneratorExit()) ! GeneratorExit()@.,<lambda>:47
+  gone
+  last
+# 4463
+> [*g] ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:39,use:22
+> next(g, 'dflt') = 'dflt'
+> g.send(1) ! StopIteration()@.,<lambda>:42 ctx Own(9,)@drive:41
+> g.throw(ZeroDivisionError) ! ZeroDivisionError()@.,<lambda>:43
+  gone
+  last
+# 4464
+  -
+> next(g) = 1
+> g.send(1) = 2
+  yf None
+> next(g) = 'end1'
+  gone
+  del g1
+  del g0
+  last
+# 4465
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (False, False, False, 'None')
+> g.throw(StopAsyncIteration()) ! StopAsyncIteration()@.,<lambda>:48,g1:40
+> next(g) ! StopIteration()@.,<lambda>:49
+> g.throw(RuntimeError('r')) ! RuntimeError('r',)@.,<lambda>:51
+  gone
+  last
+# 4466
+> g.close() = None
+> [*g] = []
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> g.throw(Own(3)) ! Own(3,)@.,<lambda>:121
+> next(g) ! StopIteration()@.,<lambda>:122
+  gone
+  last
+# 4467
+> g.throw(KeyError(5)) ! KeyError(5,)@.,<lambda>:28,use:14
+> g.throw(ExceptionGroup('g', [KeyError(1), ValueError(2)])) ! ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@.,<lambda>:30
+> next(g) ! StopIteration()@.,<lambda>:31
+> [*g] = []
+> g.throw(StopAsyncIteration()) ! StopAsyncIteration()@.,<lambda>:34
+> [*g] = []
+  gone
+  last
+# 4468
+> g.close() = None
+> g.send(1) ! StopIteration()@.,<lambda>:82 ctx Own(9,)@drive:81
+> [*g] = []
+  gone
+  last
+# 4469
+> g.close() = None
+> g.close() = None
+> g.close() = None
+> g.throw(ZeroDivisionError) ! ZeroDivisionError()@.,<lambda>:85
+> next(g) ! StopIteration()@.,<lambda>:87 ctx Own(9,)@drive:86
+> next(g) ! StopIteration()@.,<lambda>:88
+  gone
+  last
+# 4470
+> g.send(1) ! TypeError("can't send non-None value to a just-started generator",)@.,<lambda>:100
+> next(g) ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:102,use:71 ctx Own(9,)@drive:101
+> g.throw(KeyboardInterrupt) ! KeyboardInterrupt()@.,<lambda>:103
+> next(g) ! StopIteration()@.,<lambda>:104
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> g.send(1) ! StopIteration()@.,<lambda>:107 ctx Own(9,)@drive:106
+  gone
+  last
+# 4471
+> g.throw(StopAsyncIteration()) ! StopAsyncIteration()@.,<lambda>:87,use:62
+> [*g] = []
+> next(g, 'dflt') = 'dflt'
+> g.send(1) ! StopIteration()@.,<lambda>:91
+> g.close() = None
+> g.throw(Own(3)) ! Own(3,)@.,<lambda>:94
+  gone
+  last
+# 4472
+  del g1
+  -
+  f16 -
+> next(g) = 1
+> next(g, 'dflt') = 0
+  yf bare
+> next(g) = 1
+> next(g) = 0
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (False, False, True, '<Sub>')
+  sub.close
+  gone
+  del g0
+  last
+# 4473
+> [*g] ! RuntimeError('generator raised StopIteration',)@.,<lambda>:35 from StopIteration(4,)@g1:9 from - ctx Own(9,)@drive:34 ctx StopIteration(4,)@g1:9 from - ctx Own(9,)@drive:34
+  del g1
+> next(g, 'dflt') = 'dflt'
+> [*g] = []
+> g.send(1) ! StopIteration()@.,<lambda>:38
+  gone
+  last
+# 4474
+  h4 StopIteration(4,)@g1:11 from Own(9,)@drive:56 ctx Own(9,)@drive:56
+  11 StopIteration(4,)@g1:11 from Own(9,)@drive:56 ctx Own(9,)@drive:56
+  f4 Own(9,)@drive:56
+> next(g) = 12
+  got None
+  f2 GeneratorExit()@g1:28
+  GeneratorExit()@g1:28
+> next(g) ! ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@.,<lambda>:58,g1:45 ctx GeneratorExit()@g1:28
+  del g1
+> next(g) ! StopIteration()@.,<lambda>:60 ctx Own(9,)@drive:59
+> g.throw(ExceptionGroup('g', [KeyError(1), ValueError(2)])) ! ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@.,<lambda>:62
+> g.send(2) ! StopIteration()@.,<lambda>:63
+> g.throw(ExceptionGroup('g', [KeyError(1), ValueError(2)])) ! ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@.,<lambda>:64
+  gone
+  del g0
+  last
+# 4475
+> g.send(2) ! TypeError("can't send non-None value to a just-started generator",)@.,<lambda>:91
+  enter 3
+  del g1
+  del g0
+  exit 3 -
+> next(g) ! StopIteration()@.,<lambda>:93 ctx Own(9,)@drive:92
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> g.throw(ValueError) ! ValueError()@.,<lambda>:99
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> [*g] = []
+  gone
+  last
+# 4476
+> g.throw(RuntimeError('r')) ! RuntimeError('r',)@.,<lambda>:98,g1:87
+> next(g) ! StopIteration()@.,<lambda>:99
+> g.close() = None
+> g.close() = None
+> next(g) ! StopIteration()@.,<lambda>:102
+> g.send(0) ! StopIteration()@.,<lambda>:103
+> [*g] = []
+  gone
+  last
+# 4477
+> g.throw(GeneratorExit()) ! GeneratorExit()@.,<lambda>:25,use:14
+> next(g) ! StopIteration()@.,<lambda>:26
+> g.send(2) ! StopIteration()@.,<lambda>:27
+> g.throw(ZeroDivisionError) ! ZeroDivisionError()@.,<lambda>:28
+  gone
+  last
+# 4478
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (False, False, False, 'None')
+> g.send(1) ! TypeError("can't send non-None value to a just-started generator",)@.,<lambda>:35
+> g.throw(ExceptionGroup('g', [KeyError(1), ValueError(2)])) ! ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@.,<lambda>:36,g1:5
+> g.send(1) ! StopIteration()@.,<lambda>:38 ctx Own(9,)@drive:37
+  gone
+  last
+# 4479
+> next(g) = 35
+  got 2
+> g.send(2) = 'end1'
+  del g1
+> [*g] = []
+> [*g] = []
+> next(g, 'dflt') = 'dflt'
+  gone
+  last
+# 4480
+> [*g] ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:57,use:49
+> next(g) ! StopIteration()@.,<lambda>:59 ctx Own(9,)@drive:58
+> g.close() = None
+> next(g) ! StopIteration()@.,<lambda>:61
+> g.throw(ZeroDivisionError) ! ZeroDivisionError()@.,<lambda>:62
+> g.send(0) ! StopIteration()@.,<lambda>:64 ctx Own(9,)@drive:63
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> next(g) ! StopIteration()@.,<lambda>:67 ctx Own(9,)@drive:66
+  gone
+  last
+# 4481
+> g.throw(KeyboardInterrupt) ! KeyboardInterrupt()@.,<lambda>:287,g1:169
+> g.send(1) ! StopIteration()@.,<lambda>:288
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> next(g) ! StopIteration()@.,<lambda>:290
+> next(g, 'dflt') = 'dflt'
+> g.send(2) ! StopIteration()@.,<lambda>:293 ctx Own(9,)@drive:292
+  gone
+  last
+# 4482
+> g.send(0) ! TypeError("can't send non-None value to a just-started generator",)@.,<lambda>:66
+> next(g) ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:67,use:30
+> next(g, 'dflt') = 'dflt'
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> next(g) ! StopIteration()@.,<lambda>:71 ctx Own(9,)@drive:70
+> next(g, 'dflt') = 'dflt'
+> g.throw(KeyError(0)) ! KeyError(0,)@.,<lambda>:73
+> g.send(1) ! StopIteration()@.,<lambda>:74
+  gone
+  last
+# 4483
+> next(g) ! TypeError("'generator' object does not support the context manager protocol",)@.,<lambda>:158,use:140
+> next(g) ! StopIteration()@.,<lambda>:159
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> next(g, 'dflt') = 'dflt'
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+  gone
+  last
+# 4484
+  enter 34
+  got None
+  exit 34 -
+  enter 36
+  ValueError('generator already executing',)@.,<lambda>:68
+  exit 36 -
+  del g1
+> [*g] = [35, 'end1']
+> g.throw(KeyboardInterrupt) ! KeyboardInterrupt()@.,<lambda>:74
+> next(g) ! StopIteration()@.,<lambda>:75
+> next(g) ! StopIteration()@.,<lambda>:76
+> next(g) ! StopIteration()@.,<lambda>:78 ctx Own(9,)@drive:77
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> g.send(1) ! StopIteration()@.,<lambda>:80
+> [*g] = []
+  gone
+  last
+# 4485
+  5 -
+> next(g) = 'end1'
+> g.throw(StopIteration(3)) ! RuntimeError('generator raised StopIteration',)@.,<lambda>:19 from StopIteration(3,)@g1:14 ctx StopIteration(3,)@g1:14
+  del g1
+> g.close() = None
+> next(g, 'dflt') = 'dflt'
+> [*g] = []
+> next(g) ! StopIteration()@.,<lambda>:23
+> g.throw(ValueError) ! ValueError()@.,<lambda>:25
+> g.throw(ExceptionGroup('g', [KeyError(1), ValueError(2)])) ! ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@.,<lambda>:26
+  gone
+  last
+# 4486
+  -
+> next(g) = 'end1'
+  del g1
+> g.send(0) ! StopIteration()@.,<lambda>:133 ctx Own(9,)@drive:132
+> [*g] = []
+> next(g) ! StopIteration()@.,<lambda>:135
+  gone
+  del g0
+  last
+# 4487
+> g.send(2) ! TypeError("can't send non-None value to a just-started generator",)@.,<lambda>:111
+> g.throw(ZeroDivisionError) ! ZeroDivisionError()@.,<lambda>:113,use:103
+> next(g, 'dflt') = 'dflt'
+> next(g, 'dflt') = 'dflt'
+> g.close() = None
+> next(g) ! StopIteration()@.,<lambda>:120
+> next(g) ! StopIteration()@.,<lambda>:122 ctx Own(9,)@drive:121
+  gone
+  last
+# 4488
+> g.throw(ExceptionGroup('g', [KeyError(1), ValueError(2)])) ! ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@.,<lambda>:73,use:48
+> g.throw(GeneratorExit()) ! GeneratorExit()@.,<lambda>:74
+> g.throw(KeyboardInterrupt) ! KeyboardInterrupt()@.,<lambda>:75
+> g.throw(GeneratorExit()) ! GeneratorExit()@.,<lambda>:76
+  gone
+  last
+# 4489
+> next(g) ! ZeroDivisionError('division by zero',)@.,<lambda>:34,g1:9
+  del g1
+> next(g, 'dflt') = 'dflt'
+> next(g, 'dflt') = 'dflt'
+> (g.gi_frame is None, g.gi_running, g.gi_suspended, show(g.gi_yieldfrom)) = (True, False, False, 'None')
+> next(g, 'dflt') = 'dflt'
+  gone
+  last
+# 4490
+  Own(9,)@drive:136
+  f15 Own(9,)@drive:136
+  f14 ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@g1:31 ctx Own(9,)@drive:136
+> next(g) = 24
+> next(g) = None
+  None
+> next(g) = 'a'
+  gen1 GeneratorExit()@.
+  h27 GeneratorExit()@g1:47 ctx ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@g1:31 ctx Own(9,)@drive:136
+> g.close() ! RuntimeError('generator ignored GeneratorExit',)@.,<lambda>:140
+> g.throw(ValueError) = 39
+  f38 GeneratorExit()@g1:66 ctx ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@g1:31 ctx Own(9,)@drive:136
+  f37 GeneratorExit()@g1:90 from GeneratorExit()@g1:66 ctx ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@g1:31 ctx Own(9,)@drive:136 ctx GeneratorExit()@g1:66 ctx ExceptionGroup['KeyError(1,)@', 'ValueError(2,)@']@g1:31 ctx Own(9,)@drive:136
+  enter 58
+  del g1
+  unraisable RuntimeError('generator ignored GeneratorExit',)@drive:142 None
+  gone
+  del g0
+  last
+# 4491
+> g.throw(ZeroDivisionError) ! ZeroDivisionError()@.,<lambda>:18,g1:6
+> next(g) ! StopIteration()@.,<lambda>:20 ctx Own(9,)@drive:19
+> g.send(2) ! StopIteration()@.,<lambda>:22 ctx Own(9,)@drive:21
+  gone
+  last

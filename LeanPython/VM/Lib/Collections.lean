@@ -240,7 +240,7 @@ def initDeque : BaseIO Unit := do
       let d ← (← dq v).get
       let xs ← (← if isCls (typeOf v) dequeT then pure d.toArray else toArr v).toList.mapM reprV
       return s!"{← shortName v}([{", ".intercalate xs}]{match d.max with | some n => s!", maxlen={n}" | none => ""})"
-    return .str s
+    return mkText s
   regS dequeT "__reduce__" "" fun v _ => do
     let d ← (← dq v).get
     let st ← askState v
@@ -339,7 +339,7 @@ def initDicts : BaseIO Unit := do
   regS defaultdictT "__repr__" "" fun v _ => do
     let f ← factoryOf v
     let fr ← if f matches .none then pure "None" else withReprGuard v "..." (reprV f)
-    return .str s!"{← shortName v}({fr}, {← reprV (.dict (← dOf v))})"
+    return mkText s!"{← shortName v}({fr}, {← reprV (.dict (← dOf v))})"
   let copy (v : Value) : M Value := do call (typeOf v) #[← factoryOf v, v]
   regS defaultdictT "copy" "" fun v _ => copy v
   regS defaultdictT "__copy__" "" fun v _ => copy v
@@ -486,7 +486,7 @@ def initDicts : BaseIO Unit := do
       let items := (← rdDict (← dref (← dictCopy v))).items
       let xs ← items.toList.mapM fun (k, x) => return s!"{← reprV k}: {← reprV x}"
       return n ++ "({" ++ ", ".intercalate xs ++ "})"
-    return .str s
+    return mkText s
   regS odictT "__reduce__" "" fun v _ => do
     let st ← askState v
     return .tuple #[typeOf v, .tuple #[], st, .none, ← getIter (← callMeth v "items" #[])]
@@ -518,7 +518,7 @@ def initDicts : BaseIO Unit := do
   regS tupleGetterT "__reduce__" "" fun v _ => do return .tuple #[tupleGetterT, .tuple (← (← tg v).get)]
   regS tupleGetterT "__repr__" "" fun v _ => do
     let a ← (← tg v).get
-    return .str s!"_tuplegetter({← reprV a[0]!}, {← reprV a[1]!})"
+    return mkText s!"_tuplegetter({← reprV a[0]!}, {← reprV a[1]!})"
   defMod "_collections" do
     return [("deque", dequeT), ("defaultdict", defaultdictT), ("OrderedDict", odictT), ("_tuplegetter", tupleGetterT),
       ("_deque_iterator", iterT "_deque_iterator"), ("_deque_reverse_iterator", iterT "_deque_reverse_iterator"),

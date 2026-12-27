@@ -223,7 +223,6 @@ def number (i : Nat) : L (Constant × Nat) := do
   return (.int (t.foldl (fun n c => n * 10 + (c.toNat - 48)) 0), e)
 
 def hexVal (cs : List Char) : Option Nat := cs.foldlM (fun n c => do let d ← digitVal c; if d < 16 then some (n * 16 + d) else none) 0
-def surr (n : Nat) : Char := if 0xD800 ≤ n && n < 0xE000 then Char.ofNat (n - 0xD800 + 0xF1800) else Char.ofNat n
 
 /-- Replace escapes in the text of a string literal. The result carries the first unknown escape. `pos` is
 the byte, `far` what the positions in the messages have more: CPython first writes a character that is not ASCII in the ten of `\U000000e9`, and the backslash
@@ -235,7 +234,7 @@ partial def unesc (u : UniFns) (isBytes : Bool) (cs : List Char) (pos far : Nat)
     match (if ok == n then hexVal ds else none) with
     | some v =>
       if v > 0x10FFFF then throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos + far}-{pos + far + 1 + ok}: illegal Unicode character"
-      unesc u isBytes (r.drop n) (pos + 2 + n) far (out.push (surr v)) bad
+      unesc u isBytes (r.drop n) (pos + 2 + n) far (pushN out v) bad
     | none =>
       if isBytes then throw s!"(value error) invalid \\x escape at position {pos}"
       throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos + far}-{pos + far + 1 + ok}: truncated {kind} escape"
@@ -268,13 +267,13 @@ partial def unesc (u : UniFns) (isBytes : Bool) (cs : List Char) (pos far : Nat)
         | _ => throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos + far}-{pos + far + 1}: malformed \\N character escape"
       else if c.toNat > 127 then unesc u isBytes (c :: r) (pos + 1) (far + 5) (out.push '\\') bad
       else unesc u isBytes r (pos + 2) far ((out.push '\\').push c) (bad.or (some (c.toString, pos)))
-  | c :: r => unesc u isBytes r (pos + c.utf8Size) (if c.toNat > 127 then far + 10 - c.utf8Size else far) (out.push c) bad
+  | c :: r => unesc u isBytes r (pos + c.utf8Size) (if c.toNat > 127 then far + 10 - c.utf8Size else far) (pushN out c.toNat) bad
 
 /-- Literal text with escapes and line endings processed; `p` is the literal's range. With the first wrong escape: how many lines after the start of the text,
 the bytes before it in its line, and what is said of it. -/
 def cookText (raw : String) (isRaw isBytes : Bool) (p : Sp) : L (String × Option (Nat × Nat × String)) := do
   let raw := if hasChar raw '\r' then (raw.replace "\r\n" "\n").replace "\r" "\n" else raw
-  if isRaw || !hasChar raw '\\' then return (raw, none)
+  if isRaw || !hasChar raw '\\' then return (ofRaw raw, none)
   match unesc (← read).2 isBytes raw.toList 0 0 "" none with
   | .ok (s, none) => return (s, none)
   | .ok (s, some (c, pos)) =>

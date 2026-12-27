@@ -68,3 +68,16 @@ def cutTexts : List String := texts ++ ["aaaaa", "a,b,,c,", ",", ",,", "é, 日,
 -- the reference itself, by hand
 #guard Ref.split "a,b,,c" "," 9 == ["a", "b", "", "c"] && Ref.split "aaaaa" "aa" 9 == ["", "", "a"] && Ref.split "a,b,,c" "," 1 == ["a", "b,,c"] && Ref.occurrences "aaaaa" "aa" 0 5 == 2
 #guard Ref.find "abab" "ab" 1 4 == some 2 && Ref.find "abab" "ab" 1 3 == none && Ref.rfind "abab" "ab" 0 4 == some 2 && Ref.rfind "abab" "" 0 3 == some 3
+
+/-- Code points around surrogates, the block where they stand and the mark (`VM/Points.lean`). -/
+def odd : List Nat := [0x41, 0xE9, 0xD7FF, 0xD800, 0xDC80, 0xDFFF, 0xE000, 0xF1800, 0x100000, surrBase - 1, surrBase, surrBase + 0x7FF, escN, escN + 1, 0x10FFFF]
+def oddLists : List (List Nat) := [[]] ++ odd.map (fun a => [a]) ++ odd.flatMap (fun a => odd.map fun b => [a, b]) ++ [odd, odd.reverse]
+-- the searches in C find the mark and the surrogates; each text has its form; way and back
+#guard oddLists.all fun l => let s := spell l
+  points s == l.toArray && lenP s == l.length && hasEsc s == s.toList.contains escC && hasEsc s == l.any reserved && hasSurr s == l.any (fun n => reserved n || isSurrN n)
+    && (mkText s matches .wide _) == l.any reserved && (mkText s).text? == some s && (units s).toList == l.map strN
+#guard oddLists.all fun l => l.any isSurrN || (let s := spell l; let raw := String.ofList (l.map Char.ofNat); rawOf s == raw && ofRaw raw == s)
+#guard oddLists.all fun a => oddLists.all fun b => ltP (spell a) (spell b) == decide (a < b)
+-- the reserved characters give their place to a block that is free, and come back
+#guard oddLists.all fun l => let s := spell l
+  match freeBlock #[s] with | none => false | some b => let t := swapOut b s; !hasEsc t && t.length == l.length && swapIn b t == s

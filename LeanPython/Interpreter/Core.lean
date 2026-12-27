@@ -273,9 +273,9 @@ initialize Capi.interpStart.set do
     if let some p := ← programPath.get then
       if let some (.list l) := (← rdDict sysD).getStr? "path" then (l.ref (Array Value)).modify fun a => #[.str p] ++ a
     discard <| newMain none
-  -- who asked for it only learns that it failed; an exit of the program from there is not supported
+  -- who asked for it only learns that it failed; an exit ends the program from here, as `PyErr_PrintEx` does in `new_interpreter`
   try fill catch e =>
-    if !(← isExc e "SystemExit") then try report e catch _ => pure ()
+    if ← isExc e "SystemExit" then Capi.printExc e false else try report e catch _ => pure ()
     throw e
 
 /-- `SystemExit` ended the program. -/

@@ -1,0 +1,42 @@
+# Texts, surrogates and private characters
+
+A text of Python is a list of code points, U+0000 to U+10FFFF, of which some may be surrogates (U+D800 to U+DFFF) that stand alone. A `String` of Lean is made of characters, which exclude surrogates. `VM/Points.lean` says how the first is written as the second:
+
+| code point | written as |
+| --- | --- |
+| U+D800 to U+DFFF | one character, U+10F000 to U+10F7FF |
+| U+10F000 to U+10F800, when the program really has it | two: U+10F800 (`escC`, the mark), then itself |
+| any other | itself |
+
+**Proved** there, of the functions that run: reading what was spelled gives it back (`points_spell`); two texts spelled alike are the same (`spell_inj`); the spelling of `a + b` is that of `a`, then that of `b` (`spell_append`). So equality, hashing, keys of dicts, names of attributes, joining, and searches of a text without marks know nothing of all this.
+
+What *counts* characters does: a character with a mark takes two places in the `String`. Such a text is a value of its own.
+
+- `Value.str s`: no mark in `s`. One character of the `String` is one code point; everything that was written and proved for texts holds.
+- `Value.wide s`: `s` has a mark.
+- `mkText s` chooses, and is the only way to make a value from a `String` that may have a mark (`mkText_inj`: one value for each text). A text that loses its last such character is a `.str` again, whatever the operation.
+
+U+10F000 to U+10F800 is the end but one of the last private plane. Until 27 December 2026 surrogates stood at U+F1800 to U+F1FFF, and a program that used these characters got surrogates: `chr(0xF1800) == "\ud800"`.
+
+## Rules
+
+- A pattern that takes a text is `| .str s | .wide s`, or `v.text?`, `v.isText`. `python3 tests/texts.py` refuses `.str` alone, unless the line says why (`-- one form: why`).
+- Count with `lenP`, go through code points with `points` (`units`: one text for each), build with `pushN`, `strN`, `spell`. `ordC` and `chrN` are for one character of a `.str`.
+- Order: `ltP`, by code points. A surrogate is below U+E000, though its character is above.
+- Bytes that become a text go through `ofRaw`: UTF-8 can hold U+10F000. The bytes of a text are `encUtf8 s "strict"`, which refuses surrogates as CPython does; `s.toUTF8` only when `s` is ASCII, or for hashes and comparisons.
+- **Source code** is a `String` as it was read, without marks (`rawOf`): it has no surrogates. Constants and names go through `ofRaw` or `pushN` when they leave the tokenizer. The key of compiled code holds the version of `Points.lean`, so that files of an older spelling are not read.
+- A method of `str` on a `.wide` works on another spelling (`swapped`, `Ops.lean`): the reserved characters are replaced by a block of private characters that no operand uses, the method runs on texts without marks, and the block is put back in the result, or in the arguments of the error. The methods named in `pointwise` need no such thing. If the operands use all 29 blocks, `NotImplementedError`.
+- The C API sees code points: `strShape` (`Capi/Core.lean`) gives length and kind, the blocks are written and read by code points.
+
+## Checks
+
+`tests/random_texts/compare.py CPYTHON LEANPYTHON 1 20`: 4,000 calls for each seed, of about 250 operations (methods of `str`, codecs, `format`, `re`, `json`, `pickle`, `marshal`, `io`, `csv`, `sqlite3`, `xml`, `tokenize`, `ctypes`, names of classes and attributes…), on texts with surrogates, with the characters of the block and with its neighbours. `tests/capi/points.c`: the same for C. `tests/conformance/private_plane.py` and `private_names.py`. `LeanPythonTest/Texts.lean`: the searches done in C for the mark.
+
+## What remains
+
+- `mayHaveSurr` asks C whether the byte F4 is in the text; that it does is tested, not proved, as for the other searches (`Fast.lean`).
+- `__slots__` takes any name of characters above U+007F, where CPython asks for an identifier (older than this).
+- `hashlib.new("\0")` raises `ValueError` where CPython raises `TypeError` (found by the random calls; nothing to do with surrogates).
+
+Cost, both without profile, against `0284a2d`: 1.0017 times the instructions, mean of the 64 programs. f-strings 1.017, `groupby` 1.014, `ast.unparse` 1.013, `inspect` and `namedtuple` 1.009: the values that they make ask which form they have.
+Decoding UTF-8 that is not ASCII: 1.009; a text full of characters of the last private plane: 4.6 times. `surrogateescape` on many bytes that are not UTF-8: 1.09.

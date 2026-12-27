@@ -33,7 +33,7 @@ initialize trash : Cell (Std.HashMap USize (Nat × Array USize)) ← mkCell {}
 
 @[export PyLean_VaFormatFromCause] def errFromCause (c fmt va : USize) : BaseIO USize := api 0 do
   let old ← getErr
-  let e ← newExc (← fromC c) (.str (← withVa va (fromFormat fmt ·)))
+  let e ← newExc (← fromC c) (mkText (← withVa va (fromFormat fmt ·)))
   if let some o := old then if let .exc x := e.prim then modExc x ({ · with cause := o, context := o, suppress := true })
   throw e
 @[export PyLean_PyErr_WriteUnraisableMsg] def errUnraisableMsg (msg o : USize) : BaseIO Unit := do
@@ -78,12 +78,12 @@ where
 @[export PyLean_PyObject_FunctionStr] def functionStr (o : USize) : BaseIO USize := obj do
   let f ← fromC o
   match ← tryAttr f "__qualname__" with
-  | none => return .str (← strV f)
+  | none => return mkText (← strV f)
   | some q =>
     let m := (← tryAttr f "__module__").getD .none
     let own := match m with | .none => true | .str "builtins" => true | _ => false
     let pre ← if own then pure "" else pure ((← strV m) ++ ".")
-    return .str s!"{pre}{← strV q}()"
+    return mkText s!"{pre}{← strV q}()"
 
 -- Imports
 

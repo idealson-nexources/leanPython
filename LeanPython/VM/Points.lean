@@ -1,0 +1,128 @@
+/-
+How a text of Python, a list of code points of which some may be surrogates, is written as a `String` of Lean, whose characters exclude them.
+
+- A surrogate stands at a private character, U+D800 to U+DFFF at U+10F000 to U+10F7FF.
+- A character of that block that the program really has, or U+10F800, is written as two: U+10F800, then itself.
+- All other characters stand for themselves.
+
+So each list of code points has one spelling (`points_spell`, `spell_inj`), and the spelling of two texts one after the other is that of both (`spell_append`): what
+joins, compares or keeps texts needs to know nothing of this. What counts characters does, for one of them may take two: such a text is a `Value.wide`,
+never a `Value.str`.
+-/
+set_option autoImplicit false
+
+namespace LeanPython.VM
+
+/-- Where U+D800 stands. -/
+def surrBase : Nat := 0x10F000
+/-- What comes before a character that is reserved, and stands for itself. -/
+def escN : Nat := 0x10F800
+def escC : Char := Char.ofNat 0x10F800
+
+/-- The code point of a character that `escC` does not precede. -/
+def ordC (c : Char) : Nat := let n := c.toNat; if surrBase ≤ n && n < escN then n - surrBase + 0xD800 else n
+/-- The character that a surrogate stands at, or the character itself. -/
+def chrN (n : Nat) : Char := if 0xD800 ≤ n && n < 0xE000 then Char.ofNat (n - 0xD800 + surrBase) else Char.ofNat n
+def isSurr (c : Char) : Bool := surrBase ≤ c.toNat && c.toNat < escN
+def isSurrN (n : Nat) : Bool := 0xD800 ≤ n && n < 0xE000
+/-- Must this code point be written as two characters? -/
+def reserved (n : Nat) : Bool := surrBase ≤ n && n ≤ escN
+
+/-- `s` and one more code point. -/
+def pushN (s : String) (n : Nat) : String := if reserved n then (s.push escC).push (Char.ofNat n) else s.push (chrN n)
+/-- The text of one code point. -/
+def strN (n : Nat) : String := pushN "" n
+def spell (l : List Nat) : String := l.foldl pushN ""
+
+/-- One character read: the code points so far, and whether the last character was `escC`. -/
+def pointStep (st : Array Nat × Bool) (c : Char) : Array Nat × Bool :=
+  if st.2 then (st.1.push c.toNat, false) else if c.toNat == escN then (st.1, true) else (st.1.push (ordC c), false)
+/-- The code points of a text. -/
+def points (s : String) : Array Nat := (s.foldl pointStep (#[], false)).1
+
+/-- Is it a character that a `String` holds for a surrogate, or twice? -/
+def isReserved (c : Char) : Bool := surrBase ≤ c.toNat && c.toNat ≤ escN
+/-- The first `n` code points. -/
+def cutP (s : String) (n : Nat) : String := spell ((points s).toList.take n)
+/-- One text for each code point. -/
+def units (s : String) : Array String := (points s).map strN
+/-- The spelling of a text whose characters all stand for themselves. -/
+def spellRaw (s : String) : String := s.foldl (fun o c => pushN o c.toNat) ""
+
+/-- For what goes through a text character by character: each character written as two is put in the block that begins at `b`, which no text at hand uses. -/
+def swapOut (b : Nat) (s : String) : String :=
+  (s.foldl (fun (o, e) c => if e then (o.push (Char.ofNat (b + (c.toNat - surrBase))), false) else if c.toNat == escN then (o, true) else (o.push c, false)) ("", false)).1
+/-- The way back. -/
+def swapIn (b : Nat) (s : String) : String :=
+  s.foldl (fun o c => if b ≤ c.toNat && c.toNat ≤ b + 0x800 then (o.push escC).push (Char.ofNat (c.toNat - b + surrBase)) else o.push c) ""
+/-- Blocks of private characters, of the same sort for all that Python asks about a character. -/
+def blocks : List Nat := (List.range 29).map fun k => 0x100000 + 0x801 * k
+/-- A block that none of these texts uses. -/
+def freeBlock (l : Array String) : Option Nat := blocks.find? fun b => l.all fun s => !s.any fun c => b ≤ c.toNat && c.toNat ≤ b + 0x800
+
+/-! What is proved of these functions, which are those that run. -/
+
+theorem ofNat_toNat {n : Nat} (h : n.isValidChar) : (Char.ofNat n).toNat = n := by
+  simp only [Char.ofNat, h, dite_true, Char.toNat, Char.ofNatAux]
+  rfl
+
+/-- A code point as Python has them. -/
+def IsPoint (n : Nat) : Prop := n < 0x110000
+
+theorem step_push (n : Nat) (h : IsPoint n) (a : Array Nat) :
+    (pushN "" n).toList.foldl pointStep (a, false) = (a.push n, false) := by
+  unfold IsPoint at h
+  by_cases r : reserved n
+  · have q : surrBase ≤ n ∧ n ≤ escN := by simpa [reserved] using r
+    have v : n.isValidChar := by simp only [surrBase, escN] at q; simp only [Nat.isValidChar]; omega
+    have e : escC.toNat = escN := ofNat_toNat (by simp only [Nat.isValidChar]; omega)
+    simp [pushN, r, pointStep, e, ofNat_toNat v]
+  · by_cases s : 0xD800 ≤ n ∧ n < 0xE000
+    · have v : (n - 0xD800 + surrBase).isValidChar := by simp only [Nat.isValidChar, surrBase]; omega
+      have c : chrN n = Char.ofNat (n - 0xD800 + surrBase) := by simp [chrN, s]
+      have t : (chrN n).toNat = n - 0xD800 + surrBase := by rw [c, ofNat_toNat v]
+      have o : ordC (chrN n) = n := by simp only [ordC, t, surrBase, escN, Bool.and_eq_true, decide_eq_true_eq]; split <;> omega
+      have k : ¬ (n - 0xD800 + surrBase = escN) := by simp [surrBase, escN]; omega
+      simp [pushN, r, pointStep, o, t, k]
+    · have v : n.isValidChar := by simp only [Nat.isValidChar]; omega
+      have c : chrN n = Char.ofNat n := by simp only [chrN, Bool.and_eq_true, decide_eq_true_eq, s, ite_false]
+      have t : (chrN n).toNat = n := by rw [c, ofNat_toNat v]
+      have q : ¬ (surrBase ≤ n ∧ n ≤ escN) := by simpa [reserved] using r
+      have k : ¬ (n = escN) := by simp [surrBase, escN] at q ⊢; omega
+      have o : ordC (chrN n) = n := by simp only [ordC, t, surrBase, escN, Bool.and_eq_true, decide_eq_true_eq]; simp only [surrBase, escN] at q; split <;> omega
+      simp [pushN, r, pointStep, o, t, k]
+
+theorem pushN_toList (s : String) (n : Nat) : (pushN s n).toList = s.toList ++ (pushN "" n).toList := by
+  unfold pushN; split <;> simp
+
+theorem foldl_pushN (l : List Nat) (s : String) : (l.foldl pushN s).toList = s.toList ++ (l.flatMap fun n => (pushN "" n).toList) := by
+  induction l generalizing s with
+  | nil => simp
+  | cons n l ih => simp [ih, pushN_toList s n]
+
+theorem spell_toList (l : List Nat) : (spell l).toList = l.flatMap fun n => (pushN "" n).toList := by simp [spell, foldl_pushN]
+
+/-- The spelling of two texts one after the other is that of both. -/
+theorem spell_append (a b : List Nat) : spell (a ++ b) = spell a ++ spell b := by
+  apply String.toList_inj.mp; simp [spell_toList]
+
+theorem steps (l : List Nat) (h : ∀ n ∈ l, IsPoint n) (a : Array Nat) :
+    (l.flatMap fun n => (pushN "" n).toList).foldl pointStep (a, false) = (a ++ l.toArray, false) := by
+  induction l generalizing a with
+  | nil => simp
+  | cons n l ih =>
+    simp only [List.flatMap_cons, List.foldl_append]
+    rw [step_push n (h n (by simp)), ih (fun m k => h m (by simp [k]))]
+    simp
+
+/-- Reading what was spelled gives it back. -/
+theorem points_spell (l : List Nat) (h : ∀ n ∈ l, IsPoint n) : points (spell l) = l.toArray := by
+  simp [points, String.foldl_eq_foldl_toList, spell_toList, steps l h]
+
+/-- Two texts that are spelled alike are the same. -/
+theorem spell_inj (a b : List Nat) (ha : ∀ n ∈ a, IsPoint n) (hb : ∀ n ∈ b, IsPoint n) (h : spell a = spell b) : a = b := by
+  have := congrArg points h
+  rw [points_spell a ha, points_spell b hb] at this
+  simpa using this
+
+end LeanPython.VM

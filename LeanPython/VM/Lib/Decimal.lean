@@ -119,7 +119,7 @@ def rounds : Array (String × Rnd) := #[(interned "ROUND_UP", .up), (interned "R
   (interned "ROUND_HALF_UP", .halfUp), (interned "ROUND_HALF_DOWN", .halfDown), (interned "ROUND_HALF_EVEN", .halfEven), (interned "ROUND_05UP", .r05up)]
 def roundName (r : Rnd) : String := ((rounds.find? (·.2 == r)).map (·.1)).getD "?"
 def getRound (v : Value) : M Rnd := do
-  if let .str s := v.prim then if let some (_, r) := rounds.find? (·.1 == s) then return r
+  if let some s := v.prim.text? then if let some (_, r) := rounds.find? (·.1 == s) then return r
   typeError "valid values for rounding are:\n  [ROUND_CEILING, ROUND_FLOOR, ROUND_UP, ROUND_DOWN,\n   ROUND_HALF_UP, ROUND_HALF_DOWN, ROUND_HALF_EVEN,\n   ROUND_05UP]"
 
 def keyFlag (v : Value) : M UInt32 := do
@@ -248,7 +248,7 @@ def tupleText (v : Value) : M String := do
     | .str "F" => pure ("Inf", 0)
     | .str "n" => pure ("NaN", 0)
     | .str "N" => pure ("sNaN", 0)
-    | .str _ => valueError "string argument in the third position must be 'F', 'n' or 'N'"
+    | .str _ | .wide _ => valueError "string argument in the third position must be 'F', 'n' or 'N'"
     | _ => match int? t[2]! with
       | some _ => (do let e ← ssize t[2]!; pure ("", e))
       | none => valueError "exponent must be an integer"
@@ -276,7 +276,7 @@ def exactNum (c : Cell DCtx) (v : Value) : M Num := do
   if v matches .unbound then return Dec.mk false 0 0
   if let some x ← opnd? v then return x
   match v.prim with
-  | .str s => settle (Dec.ofStr (ascii s true) Dec.maxCtx 0)
+  | .str s | .wide s => settle (Dec.ofStr (ascii s true) Dec.maxCtx 0)
   | .tuple _ | .list _ => settle (Dec.ofStr (← tupleText v) Dec.maxCtx 0)
   | .float f =>
     addStatus c Dec.FloatOp
@@ -290,7 +290,7 @@ def rounded (c : Cell DCtx) (v : Value) : M Value := do
     if a.isNan && a.n > (if x.clamp then x.prec - 1 else x.prec) then return ← done c (Dec.err Dec.ConvSyntax 0)
     return ← done c (Dec.fix a x 0)
   match v.prim with
-  | .str s => done c (Dec.ofStr (ascii s false) x 0)
+  | .str s | .wide s => done c (Dec.ofStr (ascii s false) x 0)
   | .tuple _ | .list _ => done c (Dec.ofStr (← tupleText v) x 0)
   | .float f =>
     addStatus c Dec.FloatOp
@@ -359,12 +359,13 @@ def pos (name : String) (n : Nat) (f : Value → Array Value → M Value) : Base
 def fmt (v : Value) (a : Array Value) : M Value := do
   let c ← cur
   let x ← c.get
-  let .str f := a[0]!.prim | typeError "format arg must be str"
+  let some f := a[0]!.prim.text? | typeError "format arg must be str"
+  if hasSurr f then discard <| encUtf8 f "strict"
   let n ← rd v
   let some sp := Dec.parseSpec? f x.caps | do
     -- other formats are left to the Python version, as in CPython
     try
-      let p ← call (← getattr (← importModule "_pydecimal") "Decimal") #[.str (Dec.toText n x.caps)]
+      let p ← call (← getattr (← importModule "_pydecimal") "Decimal") #[mkText (Dec.toText n x.caps)]
       return ← callMeth p "__format__" #[a[0]!, ← curV]
     catch e => if ← isExc e "ValueError" then valueError "invalid format string" else throw e
   let mut sp := sp
@@ -372,15 +373,15 @@ def fmt (v : Value) (a : Array Value) : M Value := do
     let .dict r := d.prim | typeError "optional argument must be a dict"
     let d ← rdDict r
     let get (k dflt : String) : M String := do
-      match ← dictGet? d (.str k) with
+      match ← dictGet? d (mkText k) with
       | none => return dflt
-      | some v => match v.prim with | .str s => return s | _ => typeError s!"expected str, got {← typeName v}"
+      | some v => match v.prim with | .str s | .wide s => return s | _ => typeError s!"expected str, got {← typeName v}"
     let dot ← get "decimal_point" sp.dot
     let sep ← get "thousands_sep" sp.sep
     let g ← match ← dictGet? d (.str "grouping") with
       | none => pure sp.grouping
       | some v => match v.prim with
-        | .str s => pure (s.toList.map ordC)
+        | .str s | .wide s => pure ((points s).toList)
         | _ => (← toArr v).toList.mapM fun x => do let n : Int ← index x; return n.toNat
     if dot.isEmpty || dot.utf8ByteSize > 4 || sep.utf8ByteSize > 4 || g.any (· > 127) then valueError bad
     return (dot, sep, g)
@@ -396,10 +397,10 @@ def fmt (v : Value) (a : Array Value) : M Value := do
       let o ← Ffi.room 8
       if (← Ffi.c "mbstowcs" #[.b o, .b (b.push 0), .i 2]) != 1 then
         valueError "invalid decimal point or unsupported combination of LC_CTYPE and LC_NUMERIC"
-      return String.singleton (chrN (Ffi.u32 o 0))
+      return strN (Ffi.u32 o 0)
     sp := { sp with dot := ← text 0, sep := ← text 8, grouping := (← Ffi.cstrAt (← Ffi.peek (l + 16))).data.toList.map (·.toNat) }
   match Dec.format n sp x with
-  | some s => return .str s
+  | some s => return mkText s
   | none => valueError "format specification exceeds internal limits of _decimal"
 
 def cmpOp (op : CmpOp) (v w : Value) : M Value := do
@@ -482,9 +483,9 @@ def initDec : BaseIO Unit := do
     if x.isNan then return .int ((← idOf a[0]!) / 16)
     return .int (Dec.hash x)
   let text (v : Value) : M String := do return Dec.toText (← rd v) (← (← cur).get).caps
-  reg t "__str__" fun a _ => do return .str (← text a[0]!)
-  reg t "__repr__" fun a _ => do return .str s!"Decimal('{← text a[0]!}')"
-  regS t "__reduce__" "" fun v _ => do return .tuple #[typeOf v, .tuple #[.str (← text v)]]
+  reg t "__str__" fun a _ => do return mkText (← text a[0]!)
+  reg t "__repr__" fun a _ => do return mkText s!"Decimal('{← text a[0]!}')"
+  regS t "__reduce__" "" fun v _ => do return .tuple #[typeOf v, .tuple #[mkText (← text v)]]
   regS t "__copy__" "" fun v _ => return v
   regS t "__deepcopy__" "memo, /" fun v _ => return v
   regRaw t "__format__" fun a kw => do fmt a[0]! (← bindSig "function" "Decimal.__format__" (parseSig "fmt, override=, /") (a.extract 1 a.size) kw)
@@ -556,8 +557,8 @@ def initDec : BaseIO Unit := do
   regS t "radix" "" fun _ _ => mkDec (Dec.ofInt 10)
   regS t "copy_abs" "" fun v _ => do mkDec ((← rd v).withNeg false)
   regS t "copy_negate" "" fun v _ => do mkDec (Dec.negate (← rd v))
-  va t "number_class" "context=" fun v a => do return .str (Dec.className (← rd v) (← (← ctxArg a[0]!).get))
-  va t "to_eng_string" "context=" fun v a => do return .str (Dec.toText (← rd v) (← (← ctxArg a[0]!).get).caps true)
+  va t "number_class" "context=" fun v a => do return mkText (Dec.className (← rd v) (← (← ctxArg a[0]!).get))
+  va t "to_eng_string" "context=" fun v a => do return mkText (Dec.toText (← rd v) (← (← ctxArg a[0]!).get).caps true)
 
 -- ============================================================
 -- Context
@@ -585,7 +586,7 @@ def initCtx : BaseIO Unit := do
     return .none
   let get (n : String) (x : DCtx) : Value := match n with
     | "prec" => .int x.prec
-    | "rounding" => .str (roundName x.round)
+    | "rounding" => mkText (roundName x.round)
     | "Emin" => .int x.emin
     | "Emax" => .int x.emax
     | "capitals" => .int (if x.caps then 1 else 0)
@@ -604,7 +605,7 @@ def initCtx : BaseIO Unit := do
   if let .cls r := t then modCls r ({ · with hasGetattribute := true, hasSetattr := true })
   let base (n : String) : M Value := do return (← lookupMro objectT n).getD .none
   let two (n : Value) : Option String := match n.prim with
-    | .str s => if s == "traps" then some "traps" else if s == "flags" then some "flags" else none
+    | .str s | .wide s => if s == "traps" then some "traps" else if s == "flags" then some "flags" else none
     | _ => none
   regS t "__getattribute__" "name, /" fun v a => do
     match two a[0]! with
@@ -621,12 +622,12 @@ def initCtx : BaseIO Unit := do
     call (← base "__delattr__") #[v, a[0]!]
   reg t "__repr__" fun a _ => do
     let x ← (← ctxOf a[0]!).get
-    return .str s!"Context(prec={x.prec}, rounding={roundName x.round}, Emin={x.emin}, Emax={x.emax}, capitals={if x.caps then 1 else 0}, clamp={if x.clamp then 1 else 0}, flags={signalText x.status}, traps={signalText x.traps})"
+    return mkText s!"Context(prec={x.prec}, rounding={roundName x.round}, Emin={x.emin}, Emax={x.emax}, capitals={if x.caps then 1 else 0}, clamp={if x.clamp then 1 else 0}, flags={signalText x.status}, traps={signalText x.traps})"
   for n in ["copy", "__copy__"] do regS t n "" fun v _ => copyCtx v
   regS t "__reduce__" "" fun v _ => do
     let x ← (← ctxOf v).get
     let l (f : UInt32) : M Value := do mkList ((← envC.get).signals.filterMap fun (_, k, c) => if f &&& k != 0 then some c else none)
-    return .tuple #[typeOf v, .tuple #[.int x.prec, .str (roundName x.round), .int x.emin, .int x.emax,
+    return .tuple #[typeOf v, .tuple #[.int x.prec, mkText (roundName x.round), .int x.emin, .int x.emax,
       .int (if x.caps then 1 else 0), .int (if x.clamp then 1 else 0), ← l x.status, ← l x.traps]]
   regS t "clear_flags" "" fun v _ => do (← ctxOf v).modify ({ · with status := 0 }); return .none
   regS t "clear_traps" "" fun v _ => do (← ctxOf v).modify ({ · with traps := 0 }); return .none
@@ -685,9 +686,9 @@ def initCtx : BaseIO Unit := do
     pos n 1 fun _ a => do
       if !(← isA a[0]! decT) then typeError "argument must be a Decimal"
       return if n == "canonical" then a[0]! else .bool true
-  pos "number_class" 1 fun v a => do return .str (Dec.className (← opnd a[0]!) (← (← ctxOf v).get))
-  pos "to_sci_string" 1 fun v a => do return .str (Dec.toText (← opnd a[0]!) (← (← ctxOf v).get).caps)
-  pos "to_eng_string" 1 fun v a => do return .str (Dec.toText (← opnd a[0]!) (← (← ctxOf v).get).caps true)
+  pos "number_class" 1 fun v a => do return mkText (Dec.className (← opnd a[0]!) (← (← ctxOf v).get))
+  pos "to_sci_string" 1 fun v a => do return mkText (Dec.toText (← opnd a[0]!) (← (← ctxOf v).get).caps)
+  pos "to_eng_string" 1 fun v a => do return mkText (Dec.toText (← opnd a[0]!) (← (← ctxOf v).get).caps true)
   pos "same_quantum" 2 fun _ a => do return .bool (sameQuantum (← opnd a[0]!) (← opnd a[1]!))
   -- signal dictionaries
   let s := mixinT
@@ -706,7 +707,7 @@ def initCtx : BaseIO Unit := do
   reg s "__delitem__" fun a _ => do discard <| sig a[0]!; valueError "signal keys cannot be deleted"
   reg s "__repr__" fun a _ => do
     let f ← sigVal a[0]!
-    return .str ("{" ++ ", ".intercalate ((← envC.get).signals.toList.map fun (n, k, _) => s!"<class 'decimal.{n}'>:{if f &&& k != 0 then "True" else "False"}") ++ "}")
+    return mkText ("{" ++ ", ".intercalate ((← envC.get).signals.toList.map fun (n, k, _) => s!"<class 'decimal.{n}'>:{if f &&& k != 0 then "True" else "False"}") ++ "}")
   regV s "__hash__" .none
   for (n, ne) in [("__eq__", false), ("__ne__", true)] do
     reg s n fun a _ => do
@@ -734,7 +735,7 @@ def setup : M Unit := do
   let numbers ← importModule "numbers"
   discard <| callMeth (← getattr numbers "Number") "register" #[decT]
   let ns : M Value := do return .dict (← mkU (Dict.ofStrs [("__module__", Value.str "decimal")]))
-  let mk (name : String) (bases : Array Value) : M Value := do call typeT #[.str name, .tuple bases, ← ns]
+  let mk (name : String) (bases : Array Value) : M Value := do call typeT #[mkText name, .tuple bases, ← ns]
   let exc ← mk "DecimalException" #[excT "ArithmeticError"]
   let clamped ← mk "Clamped" #[exc]
   let roundedE ← mk "Rounded" #[exc]
@@ -784,6 +785,6 @@ initialize do
       ("DefaultContext", e.dflt), ("BasicContext", e.basic), ("ExtendedContext", e.extended), ("HAVE_CONTEXTVAR", .bool true), ("HAVE_THREADS", .bool true),
       ("MAX_PREC", .int Dec.maxPrec), ("MAX_EMAX", .int Dec.maxEmax), ("MIN_EMIN", .int Dec.minEmin), ("MIN_ETINY", .int Dec.minEtiny),
       ("__name__", .str "decimal"), ("__version__", .str "1.70"), ("__libmpdec_version__", .str "2.5.1"), ("__doc__", .str "C decimal arithmetic module")] ++
-      (e.signals.toList ++ e.conds.toList.drop 1).map (fun (n, _, c) => (n, c)) ++ rounds.toList.map fun (n, _) => (n, Value.str n)
+      (e.signals.toList ++ e.conds.toList.drop 1).map (fun (n, _, c) => (n, c)) ++ rounds.toList.map fun (n, _) => (n, mkText n)
 
 end LeanPython.VM.DecMod

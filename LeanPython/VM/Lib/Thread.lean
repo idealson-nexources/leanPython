@@ -545,7 +545,7 @@ def initThread : BaseIO Unit := do
     notHanded c.ref.addr
     c.set false
     return .none
-  regS t "__repr__" "" fun v _ => do return .str s!"<{if ← isLocked v then "locked" else "unlocked"} _thread.lock object at {← addrText v}>"
+  regS t "__repr__" "" fun v _ => do return mkText s!"<{if ← isLocked v then "locked" else "unlocked"} _thread.lock object at {← addrText v}>"
   -- recursive ones
   let t := rlockT
   regStatic t "__new__" fun a _ => mkInst a[0]! ({} : RL)
@@ -596,7 +596,7 @@ def initThread : BaseIO Unit := do
     let r ← payload RL v
     let s ← if ← onWay r.ref.addr then pure {} else r.get
     let c := typeOf v
-    return .str s!"<{if s.count > 0 then "locked" else "unlocked"} {← strV (← getattr c "__module__")}.{← clsName c} object owner={s.owner} count={s.count} at {← addrText v}>"
+    return mkText s!"<{if s.count > 0 then "locked" else "unlocked"} {← strV (← getattr c "__module__")}.{← clsName c} object owner={s.owner} count={s.count} at {← addrText v}>"
   -- thread-local data
   let t := localT
   regStatic t "__new__" fun a kw => do
@@ -621,7 +621,7 @@ def initThread : BaseIO Unit := do
     locSwitch v
     let some d ← dictOf? v | return .none
     return .dict d
-  let isDict (n : Value) : M Bool := do match n with | .str s => return s == "__dict__" | n => eqv n (.str "__dict__")
+  let isDict (n : Value) : M Bool := do match n with | .str s | .wide s => return s == "__dict__" | n => eqv n (.str "__dict__")
   reg t "__setattr__" fun a kw => do
     locSwitch a[0]!
     if ← isDict (a[1]?.getD .none) then raise "AttributeError" s!"'{← typeName a[0]!}' object attribute {← reprV a[1]!} is read-only"

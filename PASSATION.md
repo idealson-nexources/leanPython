@@ -17,15 +17,15 @@
 - **Odoo 20** tourne : une base avec 34 applications et leurs données de démonstration, 1 839 réponses du serveur et 40 étapes dans un navigateur comme avec CPython ; les tests d'Odoo prennent 2,7 fois le temps de CPython ([docs/odoo.md](docs/odoo.md)).
 - **Paquets** : les 133 paquets de notre liste s'installent avec `pip` et donnent la sortie de CPython. Dix paquets avec du code natif sont vérifiés en profondeur.
 - **Vitesse** : 2,8 fois le temps de CPython en moyenne sur 64 programmes, et 2,30 fois ses instructions, mesuré sur `e30da26`.
-- **Mesure finale**, sur `e30da26` : 99,49 % des 42 871 tests de CPython donnent son résultat, sans plantage ni test perdu ; 97 tests échouent ici seulement, chacun avec sa raison. Depuis, `b25a4ef` (26 décembre, `is` par l'adresse) : 99,66 %, 25 tests échouent ici seulement, dont un dû à la machine de mesure ; 122 sont sautés ici seulement ; 3 boucles sur 180 prennent de la mémoire autrement que CPython (15 avant). `a169d97`, le même jour : plus que 20 tests, rien de moins bon. Paquets : 133 sur 133 ; suites de `gevent`, `greenlet`, `uvloop` et `msgspec` faites. Point faible : quand la mémoire est presque épuisée, 14 cas sur 60 s'arrêtent là où CPython continue.
+- **Mesure finale**, sur `e30da26` : 99,49 % des 42 871 tests de CPython donnent son résultat, sans plantage ni test perdu ; 97 tests échouent ici seulement, chacun avec sa raison. Depuis, `b25a4ef` (26 décembre, `is` par l'adresse) : 99,66 %, 25 tests échouent ici seulement, dont un dû à la machine de mesure ; 122 sont sautés ici seulement ; 3 boucles sur 180 prennent de la mémoire autrement que CPython (15 avant). `a169d97`, le même jour : plus que 20 tests, rien de moins bon ; `fb0a086` (27 décembre) : les mêmes 20, [en liste](tests/final/results/fb0a086/here_only.txt). Paquets : 133 sur 133 ; suites de `gevent`, `greenlet`, `uvloop` et `msgspec` faites. Point faible : quand la mémoire est presque épuisée, 14 cas sur 60 s'arrêtent là où CPython continue.
 
 ## Ce qui reste
 
 **Pour clore le projet**
 
-1. Contrôler la version finale sur macOS (session du Mac) ; `5ead612` l'a été (demande de fusion n° 8).
+1. Une dernière mesure de la version réunie : la suite entière de CPython, Odoo, et macOS (session du Mac ; `5bba825` l'a été, demande de fusion n° 11).
 
-2. Les substituts dans les textes, seul défaut connu qui donne une réponse fausse à un programme ordinaire (`chr(0xF1800) == "\ud800"`) : chantier décidé, à partir du 29 décembre (`docs/tests-left.md`, 1).
+Les substituts dans les textes, dernier défaut connu qui donnait une réponse fausse à un programme ordinaire, sont faits depuis le 27 décembre ([docs/texts.md](docs/texts.md)).
 
 **Le dernier assemblage du 26 décembre** réunit les lots des sessions : `gc.collect()` au-delà de 16 millions d'objets (il ne finissait pas), les champs que les paquets natifs lisent sans fonction (`simplejson`, `contourpy` et les énumérations de pybind11), `vars()` des classes intégrées, le lecteur de JSON et l'encodeur des sources en Lean, un démarrage avec 22 % d'instructions en moins, `count` et `split` prouvés.
 

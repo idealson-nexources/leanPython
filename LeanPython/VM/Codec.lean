@@ -33,8 +33,7 @@ def normEncName (e : String) : String := if e == "utf-8" then "utf_8" else if e 
     else punct := true
   return out
 
-def escCode (c : Char) : String :=
-  let n := ordC c
+def escCode (n : Nat) : String :=
   if n < 256 then "\\x" ++ hexPad n 2 else if n < 65536 then "\\u" ++ hexPad n 4 else "\\U" ++ hexPad n 8
 
 inductive EKind where | enc | dec | trans
@@ -42,7 +41,7 @@ deriving BEq
 def EKind.exc : EKind → String | .enc => "UnicodeEncodeError" | .dec => "UnicodeDecodeError" | .trans => "UnicodeTranslateError"
 
 def codecErr {α : Type} (k : EKind) (enc : String) (obj : Value) (s e : Nat) (why : String) : M α := do
-  throw (← call (excT k.exc) (if k == .trans then #[obj, .int s, .int e, .str why] else #[.str enc, obj, .int s, .int e, .str why]))
+  throw (← call (excT k.exc) (if k == .trans then #[obj, .int s, .int e, .str why] else #[mkText enc, obj, .int s, .int e, .str why]))  -- one form: ASCII
 
 def utf8Name (enc : String) : Nat × Bool :=
   -- bytes per surrogate for `surrogatepass` (0: not supported) and big-endian order
@@ -55,32 +54,32 @@ def utf8Name (enc : String) : Nat × Bool :=
   | _ => (0, false)
 
 /-- Built-in error handler: replacement (text or bytes) and position to go on from; `none` when it raises. -/
-def stdHandler (h : String) (k : EKind) (enc : String) (cs : Array Char) (b : ByteArray) (s e : Nat) : BaseIO (Option (Value × Nat)) := do
+def stdHandler (h : String) (k : EKind) (enc : String) (cs : Array Nat) (b : ByteArray) (s e : Nat) : BaseIO (Option (Value × Nat)) := do
   let part := if k == .dec then #[] else cs.extract s e
   match h with
   | "ignore" => return some (.str "", e)
   | "replace" => return some (match k with
-      | .enc => .str (String.ofList (List.replicate (e - s) '?'))
+      | .enc => .str (String.ofList (List.replicate (e - s) '?'))  -- one form: ASCII
       | .dec => .str "\uFFFD"
-      | .trans => .str (String.ofList (List.replicate (e - s) '\uFFFD')), e)
+      | .trans => .str (String.ofList (List.replicate (e - s) '\uFFFD')), e)  -- one form: no mark
   | "xmlcharrefreplace" =>
     if k != .enc then return none
-    return some (.str (part.foldl (fun a c => a ++ s!"&#{ordC c};") ""), e)
+    return some (.str (part.foldl (fun a c => a ++ s!"&#{c};") ""), e)  -- one form: ASCII
   | "backslashreplace" =>
-    if k == .dec then return some (.str ((b.extract s e).data.foldl (fun a x => a ++ "\\x" ++ hexPad x.toNat 2) ""), e)
-    return some (.str (part.foldl (fun a c => a ++ escCode c) ""), e)
+    if k == .dec then return some (.str ((b.extract s e).data.foldl (fun a x => a ++ "\\x" ++ hexPad x.toNat 2) ""), e)  -- one form: ASCII
+    return some (.str (part.foldl (fun a c => a ++ escCode c) ""), e)  -- one form: ASCII
   | "namereplace" =>
     if k != .enc then return none
     let fns ← Syn.uniFns.get
-    return some (.str (part.foldl (fun a c => a ++ match fns.charName c with | some n => "\\N{" ++ n ++ "}" | none => escCode c) ""), e)
+    return some (.str (part.foldl (fun a c => a ++ match (if c < 0xD800 || c ≥ 0xE000 then fns.charName (Char.ofNat c) else none) with | some n => "\\N{" ++ n ++ "}" | none => escCode c) ""), e)  -- one form: ASCII
   | "surrogatepass" =>
     let (w, be) := utf8Name enc
     if w == 0 then return none
     if k == .enc then
       let mut out := ByteArray.empty
       for c in part do
-        if !isSurr c then return none
-        let n := ordC c
+        if c < 0xD800 || c ≥ 0xE000 then return none
+        let n := c
         out := out ++ (match w with
           | 3 => ⟨#[(0xE0 ||| (n >>> 12)).toUInt8, (0x80 ||| ((n >>> 6) &&& 63)).toUInt8, (0x80 ||| (n &&& 63)).toUInt8]⟩
           | 2 => if be then ⟨#[(n >>> 8).toUInt8, (n % 256).toUInt8]⟩ else ⟨#[(n % 256).toUInt8, (n >>> 8).toUInt8]⟩
@@ -94,20 +93,20 @@ def stdHandler (h : String) (k : EKind) (enc : String) (cs : Array Char) (b : By
         | 2 => if be then g 0 * 256 + g 1 else g 1 * 256 + g 0
         | _ => if be then ((g 0 * 256 + g 1) * 256 + g 2) * 256 + g 3 else ((g 3 * 256 + g 2) * 256 + g 1) * 256 + g 0
       if n < 0xD800 || n > 0xDFFF then return none
-      return some (.str (String.singleton (chrN n)), s + w)
+      return some (.str (strN n), s + w)  -- one form: one surrogate
     return none
   | "surrogateescape" =>
     if k == .enc then
-      let part := part.takeWhile fun c => isSurr c && 0xDC80 ≤ ordC c && ordC c ≤ 0xDCFF
+      let part := part.takeWhile fun c => 0xDC80 ≤ c && c ≤ 0xDCFF
       if part.isEmpty then return none
-      return some (.bytes ⟨part.map fun c => (ordC c - 0xDC00).toUInt8⟩, s + part.size)
+      return some (.bytes ⟨part.map fun c => (c - 0xDC00).toUInt8⟩, s + part.size)
     if k == .dec then
       let mut out := ""
       let mut i := s
       while i < e && i < s + 4 && (b.get! i).toNat ≥ 128 do
         out := out.push (chrN (0xDC00 + (b.get! i).toNat))
         i := i + 1
-      return if i == s then none else some (.str out, i)
+      return if i == s then none else some (.str out, i)  -- one form: surrogates alone
     return none
   | _ => return none
 
@@ -125,17 +124,22 @@ structure ErrState where
 def askErr (st : Cell ErrState) (f : Value) (k : EKind) (enc : String) (src : Value) (s e : Nat) (why : String) : M (Value × Value) := do
   let x := (← st.get).exc
   let x ← if x matches .unbound then do
-      let x ← call (excT k.exc) (if k == .trans then #[src, .int s, .int e, .str why] else #[.str enc, src, .int s, .int e, .str why])
+      let x ← call (excT k.exc) (if k == .trans then #[src, .int s, .int e, .str why] else #[mkText enc, src, .int s, .int e, .str why])  -- one form: ASCII
       st.modify ({ · with exc := x })
       pure x
     else do
-      for (n, v) in [("start", Value.int s), ("end", .int e), ("reason", .str why)] do setExcField x n v
+      for (n, v) in [("start", Value.int s), ("end", .int e), ("reason", .str why)] do setExcField x n v  -- one form: ASCII
       pure x
   return (x, ← call f #[x])
 
+/-- What a handler of the library that refuses an error leaves: the error, or that it does not know this kind. -/
+def refused {α : Type} (k : EKind) (h enc : String) (src : Value) (s e : Nat) (why : String) : M α := do
+  if k != .enc && (h == "xmlcharrefreplace" || h == "namereplace") then
+    typeError s!"don't know how to handle Unicode{if k == .dec then "Decode" else "Translate"}Error in error callback"
+  codecErr k enc src s e why
 /-- Apply an error handler. The object of a decoding error may be replaced by the handler. `own`: the handlers that the codec knows by itself, whatever the
 program registered under their names; for what they do not answer, the registered one is asked. -/
-def handleErr (st : Cell ErrState) (h : String) (k : EKind) (enc : String) (cs : Array Char) (src : Value) (b : ByteArray) (s e : Nat) (why : String)
+def handleErr (st : Cell ErrState) (h : String) (k : EKind) (enc : String) (cs : Array Nat) (src : Value) (b : ByteArray) (s e : Nat) (why : String)
     (own : List String := []) : M (Value × Nat × ByteArray) := do
   if own.contains h then
     if h == "strict" then codecErr k enc src s e why
@@ -146,18 +150,18 @@ def handleErr (st : Cell ErrState) (h : String) (k : EKind) (enc : String) (cs :
     if (← errHandlers.get).isEmpty && stdHandlers.contains h then
       match ← stdHandler h k enc cs b s e with
       | some (v, p) => return (v, p, b)
-      | none => codecErr k enc src s e why
+      | none => refused k h enc src s e why
     f ← lookupHandler h
     st.modify ({ · with handler := f })
   if let some h ← stdHandlerOf f then
     match ← stdHandler h k enc cs b s e with
     | some (v, p) => return (v, p, b)
-    | none => codecErr k enc src s e why
+    | none => refused k h enc src s e why
   let (x, r) ← askErr st f k enc src s e why
   let what := match k with | .enc => "encoding" | .dec => "decoding" | .trans => "translating"
   let bad {α : Type} : M α := typeError s!"{what} error handler must return ({if k == .enc then "str/bytes" else "str"}, int) tuple"
   let .tuple #[rep, pos] := r.prim | bad
-  if !(rep.prim matches .str _) && !(k == .enc && rep.prim matches .bytes _) then bad
+  if !rep.prim.isText && !(k == .enc && rep.prim matches .bytes _) then bad
   let .int p := pos.prim | bad
   let b ← if k == .dec then do
       match (← excField x "object").prim with
@@ -175,9 +179,9 @@ def handleErr (st : Cell ErrState) (h : String) (k : EKind) (enc : String) (cs :
 
 /-- Encode character by character; runs of failing characters go to the error handler together when `runs`;
 `repl` encodes the characters that a handler returns, when `f` only knows those of the text. -/
-partial def encodeWith (s : String) (enc errors why : String) (f : Char → Option ByteArray) (runs : Bool := true) (start : ByteArray := .empty) (unit : Nat := 1)
-    (repl : Option (Char → M (Option ByteArray)) := none) (own : List String := []) : M ByteArray := do
-  let cs := (String.chars! s)
+partial def encodeWith (s : String) (enc errors why : String) (f : Nat → Option ByteArray) (runs : Bool := true) (start : ByteArray := .empty) (unit : Nat := 1)
+    (repl : Option (Nat → M (Option ByteArray)) := none) (own : List String := []) : M ByteArray := do
+  let cs := points s
   let st ← mkCell ({} : ErrState)
   let mut out := start
   let mut i := 0
@@ -187,30 +191,30 @@ partial def encodeWith (s : String) (enc errors why : String) (f : Char → Opti
     | none =>
       let mut j := i + 1
       if runs then while Nat.blt j cs.size && (f cs[j]!).isNone do j := j + 1
-      let (rep, p, _) ← handleErr st errors .enc enc cs (.str s) .empty i j why own
+      let (rep, p, _) ← handleErr st errors .enc enc cs (mkText s) .empty i j why own
       match rep with
       | .bytes b =>
-        if b.size % unit != 0 then codecErr .enc enc (.str s) i j why
+        if b.size % unit != 0 then codecErr .enc enc (mkText s) i j why
         out := out ++ b
-      | .str r =>
-        for c in r.toList do
+      | .str r | .wide r =>
+        for c in points r do
           -- the Unicode encodings take ASCII only
-          match ← (match repl with | some g => g c | none => pure (if enc.startsWith "utf-" && c.toNat > 127 then none else f c)) with
+          match ← (match repl with | some g => g c | none => pure (if enc.startsWith "utf-" && c > 127 then none else f c)) with
           | some b => out := out ++ b
-          | none => codecErr .enc enc (.str s) i j why
+          | none => codecErr .enc enc (mkText s) i j why
       | _ => pure ()
       i := p
   return out
 
 def encUtf8 (s errors : String) : M ByteArray := do
   if !(hasSurr s) then return s.toUTF8
-  encodeWith s "utf-8" errors "surrogates not allowed" (fun c => if isSurr c then none else some (String.singleton c).toUTF8)
+  encodeWith s "utf-8" errors "surrogates not allowed" (fun c => if isSurrN c then none else some (String.singleton (Char.ofNat c)).toUTF8)
     (own := ["replace", "ignore", "surrogatepass", "backslashreplace", "xmlcharrefreplace", "surrogateescape"])
 
 def encNarrow (s errors : String) (ascii : Bool) : M ByteArray := do
   if s.utf8ByteSize == s.length then return s.toUTF8
   let lim := if ascii then 128 else 256
-  encodeWith s (if ascii then "ascii" else "latin-1") errors s!"ordinal not in range({lim})" (fun c => if c.toNat < lim then some ⟨#[c.toNat.toUInt8]⟩ else none)
+  encodeWith s (if ascii then "ascii" else "latin-1") errors s!"ordinal not in range({lim})" (fun c => if c < lim then some ⟨#[c.toUInt8]⟩ else none)
     (own := ["strict", "replace", "ignore", "backslashreplace", "xmlcharrefreplace", "surrogateescape"])
 
 def unit16 (be : Bool) (n : Nat) : ByteArray := if be then ⟨#[(n / 256).toUInt8, (n % 256).toUInt8]⟩ else ⟨#[(n % 256).toUInt8, (n / 256).toUInt8]⟩
@@ -250,22 +254,22 @@ def encUtf16 (s errors : String) (order : Int) (name : String) : M ByteArray :=
   let be := order > 0
   if !(hasSurr s) then pure (encWide s be false (order == 0)) else
   encodeWith s name errors "surrogates not allowed" (fun c =>
-    if isSurr c then none else
-    let n := c.toNat
+    if isSurrN c then none else
+    let n := c
     if n < 0x10000 then some (unit16 be n) else some (unit16 be (0xD800 + (n - 0x10000) / 1024) ++ unit16 be (0xDC00 + (n - 0x10000) % 1024)))
     (runs := false) (start := if order == 0 then ⟨#[0xFF, 0xFE]⟩ else .empty) (unit := 2)
 def encUtf32 (s errors : String) (order : Int) (name : String) : M ByteArray :=
   if !(hasSurr s) then pure (encWide s (order > 0) true (order == 0)) else
-  encodeWith s name errors "surrogates not allowed" (fun c => if isSurr c then none else some (unit32 (order > 0) c.toNat))
+  encodeWith s name errors "surrogates not allowed" (fun c => if isSurrN c then none else some (unit32 (order > 0) c))
     (runs := false) (start := if order == 0 then ⟨#[0xFF, 0xFE, 0, 0]⟩ else .empty) (unit := 4)
 
 def encEscape (s : String) (raw : Bool) : ByteArray :=
-  s.foldl (fun b c =>
-    let n := ordC c
+  (points s).foldl (fun b n =>
+    let c := Char.ofNat n
     if raw then
-      if n < 256 then b.push n.toUInt8 else b ++ (escCode c).toUTF8
+      if n < 256 then b.push n.toUInt8 else b ++ (escCode n).toUTF8
     else if c == '\\' then b ++ "\\\\".toUTF8 else if c == '\n' then b ++ "\\n".toUTF8 else if c == '\t' then b ++ "\\t".toUTF8 else if c == '\r' then b ++ "\\r".toUTF8
-    else if n ≥ 32 && n < 127 then b.push n.toUInt8 else b ++ (escCode c).toUTF8) .empty
+    else if n ≥ 32 && n < 127 then b.push n.toUInt8 else b ++ (escCode n).toUTF8) .empty
 
 def b64chars : ByteArray := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".toUTF8
 
@@ -275,8 +279,7 @@ def encUtf7 (s : String) : ByteArray := Id.run do
   let mut inB := false
   let mut bits := 0
   let mut nb := 0
-  for c in s.toList do
-    let n := ordC c
+  for n in points s do
     if direct n && !(inB == false && n == 43) then
       if inB then
         if nb > 0 then out := out.push b64chars[(bits <<< (6 - nb)) % 64]!
@@ -330,12 +333,12 @@ partial def decodeWith (b0 : ByteArray) (enc errors : String) (final : Bool) (f 
     | .short n why =>
       if !final then break
       let (r, p, b') ← handleErr st errors .dec enc #[] (.bytes b) b i (i + n) why own
-      if let .str r := r then out := out ++ r
+      if let some r := r.text? then out := out ++ r
       b := b'
       i := p
     | .bad n why =>
       let (r, p, b') ← handleErr st errors .dec enc #[] (.bytes b) b i (i + n) why own
-      if let .str r := r then out := out ++ r
+      if let some r := r.text? then out := out ++ r
       b := b'
       i := p
   return (out, i)
@@ -357,14 +360,12 @@ def stepUtf8 (b : ByteArray) (i : Nat) : DStep :=
   let k := valid.length
   -- the first half of a surrogate may still be completed, for `surrogatepass`
   if x == 0xED && i + 2 == b.size && 0xA0 ≤ b.get! (i + 1) && b.get! (i + 1) ≤ 0xBF then .short 1 "invalid continuation byte" else
-  if k == need then .ok (need + 1) ((String.fromUTF8? (b.extract i (i + need + 1))).getD "\uFFFD")
+  if k == need then .ok (need + 1) (ofRaw ((String.fromUTF8? (b.extract i (i + need + 1))).getD "\uFFFD"))
   else if i + 1 + k ≥ b.size then .short (k + 1) "unexpected end of data"
   else .bad (k + 1) "invalid continuation byte"
 
 def decUtf8 (b : ByteArray) (errors : String) (final : Bool := true) : M (String × Nat) := do
-  if let some s := utf8? b then
-    -- private characters standing for surrogates cannot be told apart; they are not expected in input
-    return (s, b.size)
+  if let some s := utf8? b then return (ofRaw s, b.size)
   -- the longest valid beginning is taken at once
   decodeWith b "utf-8" errors final stepUtf8 (own := ["ignore", "replace", "surrogateescape"])
 
@@ -380,7 +381,7 @@ def decUtf16 (b : ByteArray) (errors : String) (order : Int) (final : Bool) : M 
       if b.get! 0 == 0xFF && b.get! 1 == 0xFE then (-1, 2) else if b.get! 0 == 0xFE && b.get! 1 == 0xFF then (1, 2) else ((0 : Int), 0)
     else (order, 0)
   let be := order > 0
-  if let some s := decWide b be false start then return (s, b.size, order)
+  if let some s := decWide b be false start then return (ofRaw s, b.size, order)
   let name := if be then "utf-16-be" else "utf-16-le"
   let u (b : ByteArray) (i : Nat) := let x := (b.get! i).toNat; let y := (b.get! (i + 1)).toNat; if be then x * 256 + y else y * 256 + x
   let (s, n) ← decodeWith b name errors final (start := start) fun b i =>
@@ -391,21 +392,21 @@ def decUtf16 (b : ByteArray) (errors : String) (order : Int) (final : Bool) : M 
     else if i + 3 ≥ b.size then .short (b.size - i) "unexpected end of data"
     else
       let m := u b (i + 2)
-      if m < 0xDC00 || m > 0xDFFF then .bad 2 "illegal UTF-16 surrogate" else .ok 4 (String.singleton (Char.ofNat (0x10000 + (n - 0xD800) * 1024 + (m - 0xDC00))))
+      if m < 0xDC00 || m > 0xDFFF then .bad 2 "illegal UTF-16 surrogate" else .ok 4 (strN (0x10000 + (n - 0xD800) * 1024 + (m - 0xDC00)))
   return (s, n, order)
 def decUtf32 (b : ByteArray) (errors : String) (order : Int) (final : Bool) : M (String × Nat × Int) := do
   let (order, start) := if order == 0 && b.size ≥ 4 then
       if b.extract 0 4 == ⟨#[0xFF, 0xFE, 0, 0]⟩ then (-1, 4) else if b.extract 0 4 == ⟨#[0, 0, 0xFE, 0xFF]⟩ then (1, 4) else ((0 : Int), 0)
     else (order, 0)
   let be := order > 0
-  if let some s := decWide b be true start then return (s, b.size, order)
+  if let some s := decWide b be true start then return (ofRaw s, b.size, order)
   let name := if be then "utf-32-be" else "utf-32-le"
   let (s, n) ← decodeWith b name errors final (start := start) fun b i =>
     if i + 3 ≥ b.size then .short (b.size - i) "truncated data" else
     let g (k : Nat) := (b.get! (i + k)).toNat
     let n := if be then ((g 0 * 256 + g 1) * 256 + g 2) * 256 + g 3 else ((g 3 * 256 + g 2) * 256 + g 1) * 256 + g 0
     if 0xD800 ≤ n && n < 0xE000 then .bad 4 "code point in surrogate code point range"
-    else if n > 0x10FFFF then .bad 4 "code point not in range(0x110000)" else .ok 4 (String.singleton (Char.ofNat n))
+    else if n > 0x10FFFF then .bad 4 "code point not in range(0x110000)" else .ok 4 (strN n)
   return (s, n, order)
 
 def hexDigitVal (c : UInt8) : Option Nat :=
@@ -433,7 +434,7 @@ def decEscape (b0 : ByteArray) (errors : String) (final : Bool) (raw : Bool) : M
         | none => return .bad (2 + j) s!"truncated {what} escape"
       j := j + 1
     if n > 0x10FFFF then return .bad (2 + k) (if raw then "\\Uxxxxxxxx out of range" else "illegal Unicode character")
-    return .ok (2 + k) (String.singleton (chrN n))
+    return .ok (2 + k) (strN n)
   let step (b : ByteArray) (i : Nat) : DStep :=
     let c := b.get! i
     if c != 92 then .ok 1 (String.singleton (Char.ofNat c.toNat)) else
@@ -458,7 +459,7 @@ def decEscape (b0 : ByteArray) (errors : String) (final : Bool) (raw : Bool) : M
       | _ =>
         if '0' ≤ d && d ≤ '7' then
           let ds := ((b.extract (i + 1) (i + 4)).toList.takeWhile fun x => 48 ≤ x && x ≤ 55)
-          .ok (1 + ds.length) (String.singleton (chrN (ds.foldl (fun a x => a * 8 + (x.toNat - 48)) 0)))
+          .ok (1 + ds.length) (strN (ds.foldl (fun a x => a * 8 + (x.toNat - 48)) 0))
         else .ok 2 ("\\".push d)
   -- first unknown escape
   let unknown (b : ByteArray) (i : Nat) : BaseIO Unit := do
@@ -544,7 +545,7 @@ partial def decUtf7 (b0 : ByteArray) (errors : String) (final : Bool) : M (Strin
             bits := bits % (1 <<< nb)
             if surr != 0 then
               if 0xDC00 ≤ u && u < 0xE000 then
-                out := out.push (Char.ofNat (0x10000 + (surr - 0xD800) * 1024 + (u - 0xDC00)))
+                out := pushN out (0x10000 + (surr - 0xD800) * 1024 + (u - 0xDC00))
                 surr := 0
                 continue
               else
@@ -587,7 +588,7 @@ partial def decUtf7 (b0 : ByteArray) (errors : String) (final : Bool) : M (Strin
     | none => break
     | some (s, e, why) =>
       let (r, p, b') ← handleErr st errors .dec "utf7" #[] (.bytes b) b s e why
-      if let .str r := r then out := out ++ r
+      if let some r := r.text? then out := out ++ r
       b := b'
       i := p
       surr := 0; nb := 0; bits := 0
@@ -619,7 +620,7 @@ def encodeS (s : String) (enc errors : String) : M ByteArray := do
   | "utf_16" | "utf16" => encUtf16 s errors 0 "utf-16"
   | "utf_32" | "utf32" => encUtf32 s errors 0 "utf-32"
   | _ =>
-    match ← (← codecHook.get) true (.str s) enc errors with
+    match ← (← codecHook.get) true (mkText s) enc errors with
     | .bytes b => return b
     | .bytearray r =>
       issue "RuntimeWarning" s!"encoder {enc} returned bytearray instead of bytes; use codecs.encode() to encode to arbitrary types"
@@ -641,9 +642,9 @@ def decodeB (b : ByteArray) (enc errors : String) : M String := do
   | "utf_32" | "utf32" => return (← decUtf32 b errors 0 true).1
   | _ =>
     match ← (← codecHook.get) false (.bytes b) enc errors with
-    | .str s => return s
+    | .str s => return s  -- one form: the other is below
     | v => match v.prim with
-      | .str s => return s
+      | .str s | .wide s => return s
       | _ => typeError s!"'{enc}' decoder returned '{← typeName v}' instead of 'str'; use codecs.decode() to decode to arbitrary types"
 
 end LeanPython.VM

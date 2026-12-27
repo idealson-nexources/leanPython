@@ -17,12 +17,12 @@ structure Path where
 
 def fspathV (v : Value) : M Value := do
   match v.prim with
-  | .str _ | .bytes _ => return v
+  | .str _ | .wide _ | .bytes _ => return v
   | _ =>
     let some f ← special v "__fspath__" | typeError s!"expected str, bytes or os.PathLike object, not {← typeName v}"
     let r ← call f #[v]
     match r.prim with
-    | .str _ | .bytes _ => return r
+    | .str _ | .wide _ | .bytes _ => return r
     | _ => typeError s!"expected {← typeName v}.__fspath__() to return str or bytes, not {← typeName r}"
 
 def noNul (b : ByteArray) (what : String := "embedded null character") : M ByteArray := do
@@ -32,7 +32,7 @@ def noNul (b : ByteArray) (what : String := "embedded null character") : M ByteA
 /-- `PyUnicode_FSConverter`: other words than those of `pathOf`. -/
 def fsPath (v : Value) : M Path := do
   match (← fspathV v).prim with
-  | .str s => return { b := ← noNul (← fsEncode s) "embedded null byte", v }
+  | .str s | .wide s => return { b := ← noNul (← fsEncode s) "embedded null byte", v }
   | .bytes b => return { b := ← noNul b "embedded null byte", isB := true, v }
   | _ => return { v }
 
@@ -41,7 +41,7 @@ def pathOf (v : Value) (fn : String) (arg : String := "path") (fd none : Bool :=
   let bad {α : Type} (v : Value) : M α := do
     typeError s!"{fn}: {arg} should be {if fd && none then "string, bytes, os.PathLike, integer or None" else if fd then "string, bytes, os.PathLike or integer" else if none then "string, bytes, os.PathLike or None" else "string, bytes or os.PathLike"}, not {← typeName v}"
   match v.prim with
-  | .str s => return { b := ← noNul (← fsEncode s) s!"{fn}: embedded null character in {arg}", v }
+  | .str s | .wide s => return { b := ← noNul (← fsEncode s) s!"{fn}: embedded null character in {arg}", v }
   | .bytes b => return { b := ← noNul b s!"{fn}: embedded null character in {arg}", isB := true, v }
   | .none | .unbound => if none then return { b := ".".toUTF8 } else bad v
   | _ =>
@@ -50,7 +50,7 @@ def pathOf (v : Value) (fn : String) (arg : String := "path") (fd none : Bool :=
     let some f ← special v "__fspath__" | bad v
     let r ← call f #[v]
     match r.prim with
-    | .str s => return { b := ← noNul (← fsEncode s) s!"{fn}: embedded null character in {arg}", v := r }
+    | .str s | .wide s => return { b := ← noNul (← fsEncode s) s!"{fn}: embedded null character in {arg}", v := r }
     | .bytes b => return { b := ← noNul b s!"{fn}: embedded null character in {arg}", isB := true, v := r }
     | _ => typeError s!"expected {← typeName v}.__fspath__() to return str or bytes, not {← typeName r}"
 
@@ -60,7 +60,7 @@ def dirFd (v : Value) : M Int := do
   | .unbound | .none => return AT_FDCWD
   | v => if (← special v "__index__").isNone then typeError s!"argument should be integer or None, not {← typeName v}" else cInt v
 
-def nameOf (p : Path) (b : ByteArray) : Value := if p.isB then .bytes b else .str (fsDecode b)
+def nameOf (p : Path) (b : ByteArray) : Value := if p.isB then .bytes b else mkText (fsDecode b)
 
 /-- File descriptor, or the result of `fileno()`. -/
 def fdArg (v : Value) : M Int := do
@@ -338,7 +338,7 @@ partial def normpath (s : String) : String := Id.run do
 def confName (table : String) (v : Value) : M Int := do
   match v.prim with
   | .int n => return n
-  | .str s => match (Consts.parse table).lookup s with
+  | .str s | .wide s => match (Consts.parse table).lookup s with
     | some n => return n
     | none => valueError "unrecognized configuration name"
   | _ => typeError "configuration names must be strings or integers"
@@ -477,7 +477,7 @@ partial def system (cmd : ByteArray) : M Int := do
 
 def passwdStr (p : ByteArray) (o : Nat) : BaseIO Value := do
   let q := u64 p o
-  if q == 0 then return .none else return .str (fsDecode (← cstrAt q.toUSize))
+  if q == 0 then return .none else return mkText (fsDecode (← cstrAt q.toUSize))
 
 def initPosix : BaseIO Unit := do
   let ent (v : Value) : M (Cell DirEnt) := payload DirEnt v
@@ -490,7 +490,7 @@ def initPosix : BaseIO Unit := do
   regGet dirEntryT "name" (fun v => do let e ← (← ent v).get; return nameOf e.dir e.name) none true
   regGet dirEntryT "path" (fun v => return (← (← ent v).get).path) none true
   regS dirEntryT "__fspath__" "" fun v _ => return (← (← ent v).get).path
-  regS dirEntryT "__repr__" "" fun v _ => do let e ← (← ent v).get; return .str s!"<DirEntry {← reprV (nameOf e.dir e.name)}>"
+  regS dirEntryT "__repr__" "" fun v _ => do let e ← (← ent v).get; return mkText s!"<DirEntry {← reprV (nameOf e.dir e.name)}>"
   regS dirEntryT "inode" "" fun v _ => return .int (← (← ent v).get).ino
   regClass dirEntryT "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
   let entStat (v : Value) (follow : Bool) : M Value := do
@@ -501,7 +501,7 @@ def initPosix : BaseIO Unit := do
     let r ← match e.dir.fd with
       | some fd => statPath { b := e.name, v := e.path } fd follow
       | none => match e.path with
-        | .str s => statPath { b := ← fsEncode s, v := e.path } AT_FDCWD follow
+        | .str s | .wide s => statPath { b := ← fsEncode s, v := e.path } AT_FDCWD follow
         | .bytes b => statPath { b, v := e.path } AT_FDCWD follow
         | _ => return .none
     c.modify fun e => if follow then { e with stat := some r } else { e with lstat := some r }
@@ -632,7 +632,7 @@ def initPosix : BaseIO Unit := do
         else ["HAVE_EVENTFD", "HAVE_FACCESSAT", "HAVE_FCHDIR", "HAVE_FCHMOD", "HAVE_FCHMODAT", "HAVE_FCHOWN", "HAVE_FCHOWNAT",
         "HAVE_FEXECVE", "HAVE_FDOPENDIR", "HAVE_FPATHCONF", "HAVE_FSTATAT", "HAVE_FSTATVFS", "HAVE_FTRUNCATE", "HAVE_FUTIMENS", "HAVE_FUTIMES", "HAVE_FUTIMESAT", "HAVE_LINKAT",
         "HAVE_LCHOWN", "HAVE_LSTAT", "HAVE_LUTIMES", "HAVE_MEMFD_CREATE", "HAVE_MKDIRAT", "HAVE_MKFIFOAT", "HAVE_MKNODAT", "HAVE_OPENAT", "HAVE_READLINKAT", "HAVE_RENAMEAT",
-        "HAVE_SYMLINKAT", "HAVE_UNLINKAT", "HAVE_UTIMENSAT"]).toArray.map Value.str)),
+        "HAVE_SYMLINKAT", "HAVE_UNLINKAT", "HAVE_UTIMENSAT"]).toArray.map mkText)),
       ← f "WCOREDUMP" "status, /" fun a => return .bool ((← cInt a[0]!).toNat &&& 0x80 != 0),
       ← st "WEXITSTATUS" fun s => .int ((s.toNat >>> 8) &&& 0xff : Nat),
       ← st "WIFCONTINUED" fun s => .bool (if isMac then s.toNat &&& 0xff == 0x7f && s.toNat >>> 8 == 0x13 else s == 0xffff),
@@ -650,7 +650,7 @@ def initPosix : BaseIO Unit := do
       ← f "abort" "" fun _ => do discard <| c "abort"; return .none,
       ← f "_path_normpath" "path" fun a => do
         match (← fspathV a[0]!).prim with
-        | .str s => return .str (normpath s)
+        | .str s | .wide s => return mkText (normpath s)
         | .bytes b => return .bytes (← fsEncode (normpath (fsDecode b)))
         | v => typeError s!"expected str, bytes or os.PathLike object, not {← typeName v}",
       ← f "fspath" "path" fun a => fspathV a[0]!,
@@ -707,12 +707,12 @@ def initPosix : BaseIO Unit := do
         if l == 0 then if (← errno) != 0 then osErr else return .none
         let b ← roomM l.toNat
         discard <| c "confstr" #[.i n, .b b, .i l]
-        return .str (fsDecode (b.extract 0 (l.toNat - 1))),
+        return mkText (fsDecode (b.extract 0 (l.toNat - 1))),
       ← f "cpu_count" "" fun _ => return .int (← c "sysconf" #[.i (plat 84 58)]),
       ← f "ctermid" "" fun _ => return .str "/dev/tty",
       ← f "device_encoding" "fd" fun a => do
         let fd ← cInt a[0]!
-        if (← ci "isatty" #[.i fd]) == 1 then return .str (← textEnc)
+        if (← ci "isatty" #[.i fd]) == 1 then return mkText (← textEnc)
         return .none,
       ← f "dup" "fd, /" fun a => return .int (int32 (← sys "fcntl" #[.i (← cInt a[0]!), .i (plat 1030 67), .i 0])),
       ← f "dup2" "fd, fd2, inheritable=" fun a => do
@@ -822,7 +822,7 @@ def initPosix : BaseIO Unit := do
         discard <| sys "ioctl" #[.i (← optInt a[0]! 1), .i (plat 0x5413 0x40087468), .b b]
         structSeq termSizeT 2 #[.int (getN b 2 2), .int (getN b 0 2)]]
     let part2 : List (String × Value) := [
-      ← f "getcwd" "" fun _ => return .str (fsDecode (← cwd)), ← f "getcwdb" "" fun _ => return .bytes (← cwd),
+      ← f "getcwd" "" fun _ => return mkText (fsDecode (← cwd)), ← f "getcwdb" "" fun _ => return .bytes (← cwd),
       ← uid0 "getuid", ← uid0 "geteuid", ← uid0 "getgid", ← uid0 "getegid", ← int0 "getpid", ← int0 "getppid", ← int0 "getpgrp",
       ← f "getgroups" "" fun _ => do
         let b ← room 262144
@@ -850,7 +850,7 @@ def initPosix : BaseIO Unit := do
       ← f "getlogin" "" fun _ => do
         let p ← c "getlogin"
         if p == 0 then osErr
-        return .str (fsDecode (← cstrAt (usz p))),
+        return mkText (fsDecode (← cstrAt (usz p))),
       ← f "getpgid" "pid" fun a => return .int (int32 (← sys "getpgid" #[.i (← cInt a[0]!)])),
       ← f "getsid" "pid, /" fun a => return .int (int32 (← sys "getsid" #[.i (← cInt a[0]!)])),
       ← f "getpriority" "which, who" fun a => do
@@ -880,7 +880,7 @@ def initPosix : BaseIO Unit := do
         let b ← room 65536
         let r ← xattr "listxattr" p fl #[.b b, .i 65536]
         let names := (fsDecode (b.extract 0 r.toNat)).splitOn "\x00"
-        mkList ((names.filter (!·.isEmpty)).toArray.map .str),
+        mkList ((names.filter (!·.isEmpty)).toArray.map mkText),
       ← f "setxattr" "path, attribute, value, flags=, *, follow_symlinks=" fun a => do
         let p ← pathOf a[0]! "setxattr" (fd := true)
         let a := a.set! 0 p.v
@@ -904,7 +904,7 @@ def initPosix : BaseIO Unit := do
         let b ← room 1024
         let r ← ci "ttyname_r" #[.i (← cInt a[0]!), .b b, .i 1024]
         if r != 0 then osErrN r
-        return .str (fsDecode (upToNul b)),
+        return mkText (fsDecode (upToNul b)),
       ← f "kill" "pid, signal, /" fun a => do
         let pid ← cInt a[0]!
         let sig ← cInt a[1]!
@@ -1126,7 +1126,7 @@ def initPosix : BaseIO Unit := do
         let r ← sys "getrandom" #[.b b, .i n, .i (← optInt a[1]! 0)]
         return .bytes (b.extract 0 r.toNat),
       ← ints "setns" "fd, nstype=", ← ints "unshare" "flags",
-      ← f "strerror" "code, /" fun a => return .str (← Ffi.strerror (← cInt a[0]!)),
+      ← f "strerror" "code, /" fun a => return mkText (← Ffi.strerror (← cInt a[0]!)),
       ← f "system" "command" fun a => do
         let p ← fsPath a[0]!
         audit "os.system" #[.bytes p.b]
@@ -1144,7 +1144,7 @@ def initPosix : BaseIO Unit := do
         let w := plat 65 256
         let b ← room (6 * w)
         discard <| sys "uname" #[.b b]
-        structSeq unameT 5 ((Array.range 5).map fun i => .str (fsDecode (upToNul (b.extract (w * i) (w * i + w))))),
+        structSeq unameT 5 ((Array.range 5).map fun i => mkText (fsDecode (upToNul (b.extract (w * i) (w * i + w))))),
       ← f "urandom" "size, /" fun a => do
         let n ← ssize a[0]!
         if n < 0 then valueError "negative argument not allowed"
@@ -1222,7 +1222,7 @@ where
     return n.toNat
   names (t : String) : BaseIO Value := do return .dict (← mkU (Dict.ofStrs ((Consts.parse t).map fun (k, n) => (k, Value.int n))))
   dictSetPure (d : Dict) (n : Int) (k : String) : BaseIO Dict := do
-    match ← (dictWith d (.int n) (.str k)).toBaseIO with | .ok d => return d | .error _ => return d
+    match ← (dictWith d (.int n) (mkText k)).toBaseIO with | .ok d => return d | .error _ => return d
   dictSetPureB (d : U) (k v : ByteArray) : BaseIO Unit := do
     match ← (dictSetR d (.bytes k) (.bytes v)).toBaseIO with | _ => pure ()
   dictWith (d : Dict) (k v : Value) : M Dict := do let r ← mkU d; dictSetR r k v; rdDict r

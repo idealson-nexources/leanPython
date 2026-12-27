@@ -1,0 +1,132 @@
+unraisable RuntimeError('generator ignored GeneratorExit') <module> del a | gc | a
+unraisable RuntimeError('generator ignored GeneratorExit') <module> del b | gc | b
+unraisable RuntimeError('generator ignored GeneratorExit') <module> | gc del c | c
+unraisable RuntimeError('generator ignored GeneratorExit') <module> | gc del d del it | d
+unraisable RuntimeError('generator ignored GeneratorExit') <module> del e | gc | e
+unraisable RuntimeError('generator ignored GeneratorExit') <module> del f | gc | f
+del g unraisable RuntimeError('generator ignored GeneratorExit') <module> | gc del g2 | g
+unraisable RuntimeError('generator ignored GeneratorExit') <module> del i del i2 | gc | i
+f20 gone 
+26 f20 gone 
+26 28 f20 gone 
+f20 gone del g1 del g1 del g1 
+26 f20 gone 
+26 28 f20 gone 
+unraisable RuntimeError('generator ignored GeneratorExit') d gone del g1 del g1 del g1 
+26 f20 gone 
+26 26 f20 gone 
+f20 gone del g1 del g1 del g1 
+26 f20 gone 
+26 28 f20 gone 
+gone 
+28 gone 
+28 RuntimeError('generator raised StopIteration') gone 
+gone del g2 del g2 del g2 
+28 gone 
+28 KeyError(2) gone 
+unraisable RuntimeError('generator ignored GeneratorExit') d gone del g2 del g2 del g2 
+26 gone 
+26 28 gone 
+gone del g1 del g1 del g1 del g2 del g2 del g2 
+28 gone 
+28 KeyError() gone 
+gone 
+RuntimeError('generator raised StopIteration') gone 
+RuntimeError('generator raised StopIteration') gone 
+gone del g3 del g3 del g3 
+KeyError(2) gone 
+KeyError(2) gone 
+unraisable RuntimeError('generator ignored GeneratorExit') d gone del g3 del g3 del g3 
+9 gone 
+9 0 gone 
+gone del g2 del g2 del g2 del g3 del g3 del g3 
+KeyError() gone 
+KeyError() gone 
+gone 
+0 gone 
+0 0 gone 
+KeyError(2) gone del g4 del g4 del g4 
+KeyError(2) 0 gone 
+KeyError(2) 0 0 gone 
+gone del g4 del g4 del g4 
+0 gone 
+0 0 gone 
+KeyError() gone del g3 del g3 del g3 del g4 del g4 del g4 
+KeyError() 0 gone 
+KeyError() 0 0 gone 
+
+del g0 - del g1 TypeError("'NoneType' object is not an iterator") | del g0 - del g1 AttributeError("'NoneType' object has no attribute 'throw'") | del g0 - del g1 TypeError("'NoneType' object is not iterable") | 
+del g0 del f1 |
+del h0 - del g1 TypeError("'NoneType' object is not an iterator") | del h0 - del g1 AttributeError("'NoneType' object has no attribute 'throw'") | del h0 - del g1 TypeError("'NoneType' object is not iterable") | 
+del h0 del f1 |
+| dropped del g4 del g4 del g4 | a <class 'ValueError'> 0
+end a ValueError | dropped | a <class 'ValueError'> 1
+| dropped | a <class 'StopIteration'> 0
+end a RuntimeError | dropped | a <class 'StopIteration'> 1
+unraisable RuntimeError('generator ignored GeneratorExit') <module> | dropped | a None 0
+| dropped | a None 1
+end a2 | dropped | a2 <class 'ValueError'> 0
+end a2 ValueError | dropped | a2 <class 'ValueError'> 1
+end a2 | dropped | a2 <class 'StopIteration'> 0
+end a2 RuntimeError | dropped | a2 <class 'StopIteration'> 1
+unraisable RuntimeError('generator ignored GeneratorExit') <module> | dropped | a2 None 0
+end a2 | dropped | a2 None 1
+end a3 | dropped | a3 <class 'ValueError'> 0
+end a3 ValueError | dropped | a3 <class 'ValueError'> 1
+end a3 | dropped | a3 <class 'StopIteration'> 0
+end a3 RuntimeError | dropped | a3 <class 'StopIteration'> 1
+unraisable RuntimeError('generator ignored GeneratorExit') <module> | dropped | a3 None 0
+end a3 | dropped | a3 None 1
+end a4 | dropped | a4 <class 'ValueError'> 0
+end a4 ValueError | dropped | a4 <class 'ValueError'> 1
+end a4 | dropped | a4 <class 'StopIteration'> 0
+end a4 RuntimeError | dropped | a4 <class 'StopIteration'> 1
+unraisable RuntimeError('generator ignored GeneratorExit') <module> | dropped | a4 None 0
+end a4 | dropped | a4 None 1
+unraisable RuntimeError('generator ignored GeneratorExit') <module> | dropped | a5 <class 'ValueError'> 0
+end a5 | dropped | a5 <class 'ValueError'> 1
+end a5 | dropped | a5 <class 'StopIteration'> 0
+end a5 RuntimeError | dropped | a5 <class 'StopIteration'> 1
+unraisable RuntimeError('generator ignored GeneratorExit') <module> | dropped | a5 None 0
+end a5 | dropped | a5 None 1
+end h ValueError | dropped | b <class 'ValueError'> 0
+end h ValueError | dropped | b <class 'ValueError'> 1
+end h RuntimeError | dropped | b <class 'StopIteration'> 0
+end h RuntimeError | dropped | b <class 'StopIteration'> 1
+end h | dropped | b None 0
+end h | dropped | b None 1
+end h ValueError | dropped | b2 <class 'ValueError'> 0
+end h ValueError | dropped | b2 <class 'ValueError'> 1
+end h RuntimeError | dropped | b2 <class 'StopIteration'> 0
+end h RuntimeError | dropped | b2 <class 'StopIteration'> 1
+end h | dropped | b2 None 0
+end h | dropped | b2 None 1
+end h ValueError | dropped | b3 <class 'ValueError'> 0
+end h ValueError | dropped | b3 <class 'ValueError'> 1
+end h RuntimeError | dropped | b3 <class 'StopIteration'> 0
+end h RuntimeError | dropped | b3 <class 'StopIteration'> 1
+end h | dropped | b3 None 0
+end h ValueError | dropped | b3 None 1
+
+closed
+g1 gone
+|
+closed
+g2 gone
+|
+closed
+g3 gone
+|
+closed
+g4 gone
+|
+closed
+g5 gone
+|
+left
+StopIteration()
+gone
+d
+gone
+f20
+d

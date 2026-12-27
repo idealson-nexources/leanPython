@@ -194,7 +194,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **After `gc.collect()` the next collection comes within 8,000 objects** on both systems, but for a big heap; **under a limit of memory**, the collector asks for its room again only once the process has grown
   (688 searches instead of 135 in `memory_collect.py` with the first form, 137 now).
 - **The profile of `f08735f` was not that of its code**: made before the last join, clang threw away the counts of 17 functions, the evaluator among them (0.8 % on the 64 programs, which had been taken for the price of `is`).
-  Made again on `3ea67b1`, last; `make.py --check` now fails on such a function.
+  Made again on `15fe914`, last; `make.py --check` now fails on such a function.
 
 ## 26 December: aims in order, texts and objects of C
 
@@ -218,7 +218,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   `gc.collect()` counts instances of subclasses rightly, `__code__.replace(co_firstlineno=…)` is followed by tracebacks.
 - **The end of a program could fail while a thread waited in `join()` for the main one**, and what the thread had still to do was lost: a lock handed over (since `b25a4ef`) said at once that it was taken, where CPython says so
   once its new owner runs. Up to 13 % of the runs of a small program on a loaded machine; found by `test_threading` in the check before this landing (`tests/conformance/lock_given.py`).
-- **Decided by the owner**: texts with surrogates get a form of their own, from 29 December (`docs/tests-left.md`, 1).
+- **Decided by the owner**: texts with surrogates get a form of their own, from 29 December (`docs/tests-left.md`, 1); done on 27 December (`docs/texts.md`).
 - **`5ead612` checked on a Mac** (pull request 8): static objects of extension modules were not found in Mach-O files; `tests/capi/test_guest.py` stopped half-way, on Linux too. 26 tests of 41,922 fail there.
 - **The seed of the hashes may come from `PyConfig`**: `libpython` starts Lean with the interpreter, not when it is loaded. What C may call before works on the memory of C alone, or is kept and done at the start (`tests/early.py`). `test_embed` has no failure left on Linux.
 - **`PyObj_FromPtr(id(text))` gives the text**, and `ValueError` when it is gone, where CPython reads freed memory. In that function alone: other entries of C still take no `id()` of a text.
@@ -233,6 +233,42 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   (504 sizes of the heap: 8 failures before, none now; `tests/conformance/memory_threads.py`).
 - **Rare failures looked for on a loaded machine**: 48 files of tests of threads, processes, signals and `asyncio`, 52 times each on `a169d97`: none (`tests/final/results/a169d97/load.txt`).
   The whole suite on `a169d97`: nothing worse than `b25a4ef`, 20 tests fail here only instead of 25.
+
+## 27 December: what programs drawn at random found
+
+- **Classes** (`tests/conformance/classes_random.py`: descriptors, metaclasses, `__set_name__`, `__init_subclass__`, `__slots__`, multiple inheritance): 720 of 3,000 programs differed, 24 now. Faults that a program could meet: a metaclass with
+  `mro()` refused every class with slots; after a refused assignment of `__bases__`, a subclass lost its inherited `__setattr__`, `__getattribute__` or `__del__`. The rest: the order of the checks of a class statement, messages (`class_rules.py`).
+- **Generators** (`generators_random_exceptions.py`): the interpreter could stop ("a cell was asked for after its end") when a dropped generator kept its exception; `except … as e` of a dropped generator was never left; `close` of an object that a
+  dropped generator delegated to was not called; contexts of `throw`, `StopIteration` and `GeneratorExit`; `except*` with a `BaseException`; `f_back` of a generator's frame that is kept (`generators_dropped.py`). 90 of 6,000 differ still.
+- **Values taken out of a list, a dict or a set** end in CPython's order too (`finalizer_order_taken.py`).
+
+## 27 December: after `5bba825`
+
+- **`5bba825` checked**: the 669 parts of CPython's suite as on `a169d97`, `greenlet`, `gevent` and `uvloop` as last measured, and a Mac (pull request 11), nothing to correct.
+- **The order of ends is asked only while it can show**: an import through `importlib` turned that on for good. `itertools.product` had lost 4 %, none is left. With weak references alone, without `__del__`, the callbacks came in another order than CPython's (194 times of 500).
+- **What lists, dicts, sets and generators lose ends in CPython's order too** (12,000 programs, no difference; 3,452 of 6,000 before).
+- **Classes and generators drawn at random**: 720 programs of 3,000 with classes differed, 24 now: a metaclass with `mro()` refused every class with `__slots__`, `__bases__` that was refused left the class without its inherited `__setattr__`.
+  A dropped generator could stop the interpreter ("a cell was asked for after its end"). `known.txt` has no line `todo` left.
+- **The collector anchors first what a program builds**: 4 million instances of a subclass of `list` take 3.5 s instead of 5.3.
+- **`MemoryError` is no longer raised when what was lacking has come back**, without the collector too (`memory_threads` failed 2 times of 23 on a loaded machine, none of 80 now).
+- **`__bases__` and `__class__` with types written in C**: after an assignment to `__bases__`, the instances of a class derived from a type of C were no longer its blocks, and `tp_init` wrote where nobody read;
+  C saw the former bases and slots. A type of C with the layout of its base is now taken for it, as in `compatible_for_assignment` (`tests/capi/test_relabel.py`).
+- **Generators, second round**: 90 programs of 6,000 differed, 6 now. A generator that ignores `GeneratorExit` keeps its stack until the next collection; the frame of a generator that an exception ended names its caller;
+  what the last statement released ends at its line. At the exit, what only an exception, a traceback or a frame holds is finalized too.
+- **Classes, second round**: 24 of 3,000 differed, 2 now, which depend on when a collection comes. `__basicsize__` with `Generic` first, `classmethod` whose `__init__` was not called (`RuntimeError`), the empty `__dict__` of an exception in `__reduce__`.
+
+## 27 December: after `fb0a086`
+
+- **`fb0a086` checked**: the 669 parts of CPython's suite as on `5bba825`; 20 tests fail here only, the 25 of `b25a4ef` but for the five corrected since.
+- **Generators and classes drawn at random, again**: 6 programs of 6,000 with generators differ, 90 before; 2 of 3,000 with classes, 24 before (a part of these came from addresses in the texts, which are not compared any more).
+  What the last ones need is in `docs/next-language.md`. A generator that ignores `GeneratorExit` keeps its stack until the next collection; what only an exception, a traceback or a frame holds is finalized at the exit.
+- **An old profile costs 1 %**: the same code took 1.010 of the instructions with the profile of the version before, 1.0005 with its own. A measure of speed means nothing before the profile is made again.
+- **Surrogates no longer share the place of characters** ([docs/texts.md](docs/texts.md)): `chr(0xF1800) == "\ud800"` is false, and `test_codecs`, `test_function_checksum` and `test_method_checksum` pass.
+  The plan was an array of code points for the texts that hold a surrogate. Instead these stay a `String`, and the few texts that really have one of 2,049 characters of the last private plane get a form of their own, `Value.wide`:
+  a place that forgets it goes wrong for these alone, not for file names or `json`. That the spelling is unique is proved.
+- **`abs()` of a big negative `int` stayed negative in code compiled by Cython 3**, without an error: Cython takes the sign off the block of a copy (`_PyLong_Copy`), which had been read already. Found by `pandas`' `test_to_numeric`.
+  `fromC` now compares the block of an `int`, a `float` or a `complex` with the value that it is bound to (`tests/capi/anew.c`; what is still not seen is in `Capi/README.md`).
+- **The suites of `multidict`, `pandas`, `gevent` and `greenlet` run whole again** (`tests/packages/results/a62121e8`): `multidict` as CPython, 415 files of 417 for `pandas`, 133 of 135 for `gevent`, one known failure for `greenlet`.
 
 ## Decisions that still hold
 

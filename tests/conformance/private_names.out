@@ -1,0 +1,313 @@
+6 '[<\U0010f000\ud800>]'
+6 '[<\U0010f000\ud800>]'
+6 '[<\U0010f000\ud800>]'
+20 '[<\\U0010f000\\ud800>]'
+13 '[<\U0010f000\ud800>] [<\U0010f000\ud800>]'
+7 '(<\U0010f000\ud800>,)'
+7 '(<\U0010f000\ud800>,)'
+7 '(<\U0010f000\ud800>,)'
+21 '(<\\U0010f000\\ud800>,)'
+15 '(<\U0010f000\ud800>,) (<\U0010f000\ud800>,)'
+6 '{<\U0010f000\ud800>}'
+6 '{<\U0010f000\ud800>}'
+6 '{<\U0010f000\ud800>}'
+20 '{<\\U0010f000\\ud800>}'
+13 '{<\U0010f000\ud800>} {<\U0010f000\ud800>}'
+17 'frozenset({<\U0010f000\ud800>})'
+17 'frozenset({<\U0010f000\ud800>})'
+17 'frozenset({<\U0010f000\ud800>})'
+31 'frozenset({<\\U0010f000\\ud800>})'
+35 'frozenset({<\U0010f000\ud800>}) frozenset({<\U0010f000\ud800>})'
+9 '{1: <\U0010f000\ud800>}'
+9 '{1: <\U0010f000\ud800>}'
+9 '{1: <\U0010f000\ud800>}'
+23 '{1: <\\U0010f000\\ud800>}'
+19 '{1: <\U0010f000\ud800>} {1: <\U0010f000\ud800>}'
+19 'dict_values([<\U0010f000\ud800>])'
+19 'dict_values([<\U0010f000\ud800>])'
+19 'dict_values([<\U0010f000\ud800>])'
+33 'dict_values([<\\U0010f000\\ud800>])'
+39 'dict_values([<\U0010f000\ud800>]) dict_values([<\U0010f000\ud800>])'
+14 'dict_keys([1])'
+14 'dict_keys([1])'
+14 'dict_keys([1])'
+14 'dict_keys([1])'
+29 'dict_keys([1]) dict_keys([1])'
+23 'dict_items([(<\U0010f000\ud800>, 1)])'
+23 'dict_items([(<\U0010f000\ud800>, 1)])'
+23 'dict_items([(<\U0010f000\ud800>, 1)])'
+37 'dict_items([(<\\U0010f000\\ud800>, 1)])'
+47 'dict_items([(<\U0010f000\ud800>, 1)]) dict_items([(<\U0010f000\ud800>, 1)])'
+17 'dict_keys([<\U0010f000\ud800>])'
+17 'dict_keys([<\U0010f000\ud800>])'
+17 'dict_keys([<\U0010f000\ud800>])'
+31 'dict_keys([<\\U0010f000\\ud800>])'
+35 'dict_keys([<\U0010f000\ud800>]) dict_keys([<\U0010f000\ud800>])'
+13 'deque([<\U0010f000\ud800>])'
+13 'deque([<\U0010f000\ud800>])'
+13 'deque([<\U0010f000\ud800>])'
+27 'deque([<\\U0010f000\\ud800>])'
+27 'deque([<\U0010f000\ud800>]) deque([<\U0010f000\ud800>])'
+22 'OrderedDict({1: <\U0010f000\ud800>})'
+22 'OrderedDict({1: <\U0010f000\ud800>})'
+22 'OrderedDict({1: <\U0010f000\ud800>})'
+36 'OrderedDict({1: <\\U0010f000\\ud800>})'
+45 'OrderedDict({1: <\U0010f000\ud800>}) OrderedDict({1: <\U0010f000\ud800>})'
+18 'Counter({<\U0010f000\ud800>: 1})'
+18 'Counter({<\U0010f000\ud800>: 1})'
+18 'Counter({<\U0010f000\ud800>: 1})'
+32 'Counter({<\\U0010f000\\ud800>: 1})'
+37 'Counter({<\U0010f000\ud800>: 1}) Counter({<\U0010f000\ud800>: 1})'
+37 "defaultdict(<class 'int'>, {1: <\U0010f000\ud800>})"
+37 "defaultdict(<class 'int'>, {1: <\U0010f000\ud800>})"
+37 "defaultdict(<class 'int'>, {1: <\U0010f000\ud800>})"
+51 "defaultdict(<class 'int'>, {1: <\\U0010f000\\ud800>})"
+75 "defaultdict(<class 'int'>, {1: <\U0010f000\ud800>}) defaultdict(<class 'int'>, {1: <\U0010f000\ud800>})"
+19 'ChainMap({1: <\U0010f000\ud800>})'
+19 'ChainMap({1: <\U0010f000\ud800>})'
+19 'ChainMap({1: <\U0010f000\ud800>})'
+33 'ChainMap({1: <\\U0010f000\\ud800>})'
+39 'ChainMap({1: <\U0010f000\ud800>}) ChainMap({1: <\U0010f000\ud800>})'
+14 'C(a=<\U0010f000\ud800>, b=1)'
+14 'C(a=<\U0010f000\ud800>, b=1)'
+14 'C(a=<\U0010f000\ud800>, b=1)'
+28 'C(a=<\\U0010f000\\ud800>, b=1)'
+29 'C(a=<\U0010f000\ud800>, b=1) C(a=<\U0010f000\ud800>, b=1)'
+9 'D(x=<\U0010f000\ud800>)'
+9 'D(x=<\U0010f000\ud800>)'
+9 'D(x=<\U0010f000\ud800>)'
+23 'D(x=<\\U0010f000\\ud800>)'
+19 'D(x=<\U0010f000\ud800>) D(x=<\U0010f000\ud800>)'
+11 '<E.A: <\U0010f000\ud800>>'
+3 'E.A'
+3 'E.A'
+25 '<E.A: <\\U0010f000\\ud800>>'
+15 'E.A <E.A: <\U0010f000\ud800>>'
+17 'namespace(a=<\U0010f000\ud800>)'
+17 'namespace(a=<\U0010f000\ud800>)'
+17 'namespace(a=<\U0010f000\ud800>)'
+31 'namespace(a=<\\U0010f000\\ud800>)'
+35 'namespace(a=<\U0010f000\ud800>) namespace(a=<\U0010f000\ud800>)'
+50 'functools.partial(<built-in function print>, <\U0010f000\ud800>)'
+50 'functools.partial(<built-in function print>, <\U0010f000\ud800>)'
+50 'functools.partial(<built-in function print>, <\U0010f000\ud800>)'
+64 'functools.partial(<built-in function print>, <\\U0010f000\\ud800>)'
+101 'functools.partial(<built-in function print>, <\U0010f000\ud800>) functools.partial(<built-in function print>, <\U0010f000\ud800>)'
+23 'slice(None, <\U0010f000\ud800>, None)'
+23 'slice(None, <\U0010f000\ud800>, None)'
+23 'slice(None, <\U0010f000\ud800>, None)'
+37 'slice(None, <\\U0010f000\\ud800>, None)'
+47 'slice(None, <\U0010f000\ud800>, None) slice(None, <\U0010f000\ud800>, None)'
+21 "<class '__main__.N\U0010f800'>"
+21 "<class '__main__.N\U0010f800'>"
+21 "<class '__main__.N\U0010f800'>"
+30 "<class '__main__.N\\U0010f800'>"
+43 "<class '__main__.N\U0010f800'> <class '__main__.N\U0010f800'>"
+6 '[<\U0010f000\ud800>]'
+6 '[<\U0010f000\ud800>]'
+6 '[<\U0010f000\ud800>]'
+20 '[<\\U0010f000\\ud800>]'
+13 '[<\U0010f000\ud800>] [<\U0010f000\ud800>]'
+9 '{1: <\U0010f000\ud800>}'
+9 '{1: <\U0010f000\ud800>}'
+9 '{1: <\U0010f000\ud800>}'
+23 '{1: <\\U0010f000\\ud800>}'
+19 '{1: <\U0010f000\ud800>} {1: <\U0010f000\ud800>}'
+8 "N\U0010f800(b'a')"
+8 "N\U0010f800(b'a')"
+8 "N\U0010f800(b'a')"
+17 "N\\U0010f800(b'a')"
+17 "N\U0010f800(b'a') N\U0010f800(b'a')"
+10 'N\U0010f800({<\U0010f000\ud800>})'
+10 'N\U0010f800({<\U0010f000\ud800>})'
+10 'N\U0010f800({<\U0010f000\ud800>})'
+33 'N\\U0010f800({<\\U0010f000\\ud800>})'
+21 'N\U0010f800({<\U0010f000\ud800>}) N\U0010f800({<\U0010f000\ud800>})'
+10 'N\U0010f800([<\U0010f000\ud800>])'
+10 'N\U0010f800([<\U0010f000\ud800>])'
+10 'N\U0010f800([<\U0010f000\ud800>])'
+33 'N\\U0010f800([<\\U0010f000\\ud800>])'
+21 'N\U0010f800([<\U0010f000\ud800>]) N\U0010f800([<\U0010f000\ud800>])'
+15 'Exception(<\U0010f000\ud800>)'
+4 '<\U0010f000\ud800>'
+4 '<\U0010f000\ud800>'
+29 'Exception(<\\U0010f000\\ud800>)'
+20 '<\U0010f000\ud800> Exception(<\U0010f000\ud800>)'
+14 'KeyError(<\U0010f000\ud800>)'
+4 '<\U0010f000\ud800>'
+4 '<\U0010f000\ud800>'
+28 'KeyError(<\\U0010f000\\ud800>)'
+19 '<\U0010f000\ud800> KeyError(<\U0010f000\ud800>)'
+41 "(<class '__main__.N\U0010f800'>, <class 'object'>)"
+41 "(<class '__main__.N\U0010f800'>, <class 'object'>)"
+41 "(<class '__main__.N\U0010f800'>, <class 'object'>)"
+50 "(<class '__main__.N\\U0010f800'>, <class 'object'>)"
+83 "(<class '__main__.N\U0010f800'>, <class 'object'>) (<class '__main__.N\U0010f800'>, <class 'object'>)"
+22 "<module 'm\\U0010f000'>"
+22 "<module 'm\\U0010f000'>"
+22 "<module 'm\\U0010f000'>"
+22 "<module 'm\\U0010f000'>"
+45 "<module 'm\\U0010f000'> <module 'm\\U0010f000'>"
+23 'mappingproxy({1: <\U0010f000\ud800>})'
+9 '{1: <\U0010f000\ud800>}'
+9 '{1: <\U0010f000\ud800>}'
+37 'mappingproxy({1: <\\U0010f000\\ud800>})'
+33 '{1: <\U0010f000\ud800>} mappingproxy({1: <\U0010f000\ud800>})'
+24 'typing.List[__main__.N\U0010f800]'
+24 'typing.List[__main__.N\U0010f800]'
+24 'typing.List[__main__.N\U0010f800]'
+33 'typing.List[__main__.N\\U0010f800]'
+49 'typing.List[__main__.N\U0010f800] typing.List[__main__.N\U0010f800]'
+17 'list[__main__.N\U0010f800]'
+17 'list[__main__.N\U0010f800]'
+17 'list[__main__.N\U0010f800]'
+26 'list[__main__.N\\U0010f800]'
+35 'list[__main__.N\U0010f800] list[__main__.N\U0010f800]'
+17 '__main__.N\U0010f800 | int'
+17 '__main__.N\U0010f800 | int'
+17 '__main__.N\U0010f800 | int'
+26 '__main__.N\\U0010f800 | int'
+35 '__main__.N\U0010f800 | int __main__.N\U0010f800 | int'
+8 'count(1)'
+8 'count(1)'
+8 'count(1)'
+8 'count(1)'
+17 'count(1) count(1)'
+34 "operator.attrgetter('N\\U0010f800')"
+34 "operator.attrgetter('N\\U0010f800')"
+34 "operator.attrgetter('N\\U0010f800')"
+34 "operator.attrgetter('N\\U0010f800')"
+69 "operator.attrgetter('N\\U0010f800') operator.attrgetter('N\\U0010f800')"
+25 'operator.itemgetter(<\U0010f000\ud800>)'
+25 'operator.itemgetter(<\U0010f000\ud800>)'
+25 'operator.itemgetter(<\U0010f000\ud800>)'
+39 'operator.itemgetter(<\\U0010f000\\ud800>)'
+51 'operator.itemgetter(<\U0010f000\ud800>) operator.itemgetter(<\U0010f000\ud800>)'
+42 "operator.methodcaller('N\\U0010f800', <\U0010f000\ud800>)"
+42 "operator.methodcaller('N\\U0010f800', <\U0010f000\ud800>)"
+42 "operator.methodcaller('N\\U0010f800', <\U0010f000\ud800>)"
+56 "operator.methodcaller('N\\U0010f800', <\\U0010f000\\ud800>)"
+85 "operator.methodcaller('N\\U0010f800', <\U0010f000\ud800>) operator.methodcaller('N\\U0010f800', <\U0010f000\ud800>)"
+37 "<ContextVar name='N\\U0010f800' at 0x>"
+37 "<ContextVar name='N\\U0010f800' at 0x>"
+37 "<ContextVar name='N\\U0010f800' at 0x>"
+37 "<ContextVar name='N\\U0010f800' at 0x>"
+75 "<ContextVar name='N\\U0010f800' at 0x> <ContextVar name='N\\U0010f800' at 0x>"
+24 "array('u', '\\U0010f000')"
+24 "array('u', '\\U0010f000')"
+24 "array('u', '\\U0010f000')"
+24 "array('u', '\\U0010f000')"
+49 "array('u', '\\U0010f000') array('u', '\\U0010f000')"
+25 "re.compile('\\U0010f800a')"
+25 "re.compile('\\U0010f800a')"
+25 "re.compile('\\U0010f800a')"
+25 "re.compile('\\U0010f800a')"
+51 "re.compile('\\U0010f800a') re.compile('\\U0010f800a')"
+27 '<ast.Constant object at 0x>'
+27 '<ast.Constant object at 0x>'
+27 '<ast.Constant object at 0x>'
+27 '<ast.Constant object at 0x>'
+55 '<ast.Constant object at 0x> <ast.Constant object at 0x>'
+21 '<Thread(N\U0010f800, initial)>'
+21 '<Thread(N\U0010f800, initial)>'
+21 '<Thread(N\U0010f800, initial)>'
+30 '<Thread(N\\U0010f800, initial)>'
+43 '<Thread(N\U0010f800, initial)> <Thread(N\U0010f800, initial)>'
+20 "<class '__main__.x'>"
+20 "<class '__main__.x'>"
+20 "<class '__main__.x'>"
+20 "<class '__main__.x'>"
+41 "<class '__main__.x'> <class '__main__.x'>"
+49 "ExceptionGroup('N\\U0010f800', [ValueError(<\U0010f000\ud800>)])"
+20 'N\U0010f800 (1 sub-exception)'
+20 'N\U0010f800 (1 sub-exception)'
+63 "ExceptionGroup('N\\U0010f800', [ValueError(<\\U0010f000\\ud800>)])"
+70 "N\U0010f800 (1 sub-exception) ExceptionGroup('N\\U0010f800', [ValueError(<\U0010f000\ud800>)])"
+30 '<string.Template object at 0x>'
+30 '<string.Template object at 0x>'
+30 '<string.Template object at 0x>'
+30 '<string.Template object at 0x>'
+61 '<string.Template object at 0x> <string.Template object at 0x>'
+20 "<class 'memoryview'>"
+20 "<class 'memoryview'>"
+20 "<class 'memoryview'>"
+20 "<class 'memoryview'>"
+41 "<class 'memoryview'> <class 'memoryview'>"
+20 '<staticmethod(<\U0010f000\ud800>)>'
+20 '<staticmethod(<\U0010f000\ud800>)>'
+20 '<staticmethod(<\U0010f000\ud800>)>'
+34 '<staticmethod(<\\U0010f000\\ud800>)>'
+41 '<staticmethod(<\U0010f000\ud800>)> <staticmethod(<\U0010f000\ud800>)>'
+19 '<classmethod(<\U0010f000\ud800>)>'
+19 '<classmethod(<\U0010f000\ud800>)>'
+19 '<classmethod(<\U0010f000\ud800>)>'
+33 '<classmethod(<\\U0010f000\\ud800>)>'
+39 '<classmethod(<\U0010f000\ud800>)> <classmethod(<\U0010f000\ud800>)>'
+'<function g\U0010f000 at 0x>' 2
+'<bound method g\U0010f000 of 1>' 2
+'Traceback (most recent call last):\n  File "FILE", line 21, in <module>\n    try: raise type("E\\U0010f000",(Exception,),{})("\\U0010f800 \\ud800")\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE\U0010f000: \U0010f800 \ud800\n\U0010f000\n'
+getattr(1,N) AttributeError "'int' object has no attribute 'N\U0010f800'"["'int' object has no attribute 'N\U0010f800'"]
+[].index(r) ValueError '<\U0010f000\ud800> is not in list'['<\U0010f000\ud800> is not in list']
+{}[N] KeyError "'N\\U0010f800'"['N\U0010f800']
+f(N=1) TypeError "g\U0010f000() got an unexpected keyword argument 'N'"["g\U0010f000() got an unexpected keyword argument 'N'"]
+f(**{N:1}) TypeError "g\U0010f000() got an unexpected keyword argument 'N\U0010f800'"["g\U0010f000() got an unexpected keyword argument 'N\U0010f800'"]
+int(N) ValueError "invalid literal for int() with base 10: 'N\\U0010f800'"["invalid literal for int() with base 10: 'N\\U0010f800'"]
+float(N) ValueError "could not convert string to float: 'N\\U0010f800'"["could not convert string to float: 'N\\U0010f800'"]
+T.zz AttributeError "type object 'N\U0010f800' has no attribute 'zz'"["type object 'N\U0010f800' has no attribute 'zz'"]
+T().zz AttributeError "'N\U0010f800' object has no attribute 'zz'"["'N\U0010f800' object has no attribute 'zz'"]
+setattr(1,N,2) AttributeError "'int' object has no attribute 'N\U0010f800'"["'int' object has no attribute 'N\U0010f800'"]
+__import__(N) ModuleNotFoundError "No module named 'N\\U0010f800'"["No module named 'N\\U0010f800'"]
+open(N) FileNotFoundError "[Errno 2] No such file or directory: 'N\\U0010f800'"[2, 'No such file or directory']
+T()+1 TypeError "unsupported operand type(s) for +: 'N\U0010f800' and 'int'"["unsupported operand type(s) for +: 'N\U0010f800' and 'int'"]
+T()() TypeError "'N\U0010f800' object is not callable"["'N\U0010f800' object is not callable"]
+len(T()) TypeError "object of type 'N\U0010f800' has no len()"["object of type 'N\U0010f800' has no len()"]
+''.join([T()]) TypeError 'sequence item 0: expected str instance, N\U0010f800 found'['sequence item 0: expected str instance, N\U0010f800 found']
+T()<T() TypeError "'<' not supported between instances of 'N\U0010f800' and 'N\U0010f800'"["'<' not supported between instances of 'N\U0010f800' and 'N\U0010f800'"]
+sum([T()]) TypeError "unsupported operand type(s) for +: 'int' and 'N\U0010f800'"["unsupported operand type(s) for +: 'int' and 'N\U0010f800'"]
+bytes(T()) TypeError "cannot convert 'N\U0010f800' object to bytes"["cannot convert 'N\U0010f800' object to bytes"]
+compile(N,N,'exec') SyntaxError 'invalid non-printable character U+10F800 (N\U0010f800, line 1)'['invalid non-printable character U+10F800']
+globals().__getitem__(N) KeyError "'N\\U0010f800'"['N\U0010f800']
+operator.attrgetter(N)(1) AttributeError "'int' object has no attribute 'N\U0010f800'"["'int' object has no attribute 'N\U0010f800'"]
+object.__new__(T,1) TypeError 'N\U0010f800() takes no arguments'['N\U0010f800() takes no arguments']
+'%d'%T() TypeError '%d format: a real number is required, not N\U0010f800'['%d format: a real number is required, not N\U0010f800']
+'{x}'.format() KeyError "'x'"['x']
+format(1,N) ValueError "Invalid format specifier 'N\U0010f800' for object of type 'int'"["Invalid format specifier 'N\U0010f800' for object of type 'int'"]
+int('1',T()) TypeError "'N\U0010f800' object cannot be interpreted as an integer"["'N\U0010f800' object cannot be interpreted as an integer"]
+isinstance(1,T()) TypeError 'isinstance() arg 2 must be a type, a tuple of types, or a union'['isinstance() arg 2 must be a type, a tuple of types, or a union']
+super(T,1) TypeError 'super(type, obj): obj must be an instance or subtype of type'['super(type, obj): obj must be an instance or subtype of type']
+ord(N) TypeError 'ord() expected a character, but string of length 2 found'['ord() expected a character, but string of length 2 found']
+getattr(sys,N) AttributeError "module 'sys' has no attribute 'N\U0010f800'"["module 'sys' has no attribute 'N\U0010f800'"]
+f.__getattribute__(N) AttributeError "'function' object has no attribute 'N\U0010f800'"["'function' object has no attribute 'N\U0010f800'"]
+complex(N) ValueError 'complex() arg is a malformed string'['complex() arg is a malformed string']
+bytes(N,'ascii') UnicodeEncodeError "'ascii' codec can't encode character '\\U0010f800' in position 1: ordinal not in range(128)"['ascii', 'N\U0010f800', 1, 2, 'ordinal not in range(128)']
+bytes(N,N) LookupError 'unknown encoding: N\U0010f800'['unknown encoding: N\U0010f800']
+N.encode(N) LookupError 'unknown encoding: N\U0010f800'['unknown encoding: N\U0010f800']
+N.encode('utf-8',N) b'N\xf4\x8f\xa0\x80'
+exec(N) SyntaxError 'invalid non-printable character U+10F800 (<string>, line 1)'['invalid non-printable character U+10F800']
+type(N,(),{'__slots__':('a',)})().b AttributeError "'N\U0010f800' object has no attribute 'b'"["'N\U0010f800' object has no attribute 'b'"]
+type(N,(int,T5),{}) TypeError 'multiple bases have instance lay-out conflict'['multiple bases have instance lay-out conflict']
+{**T()} TypeError "'N\U0010f800' object is not a mapping"["'N\U0010f800' object is not a mapping"]
+f(*T()) TypeError '__main__.g\U0010f000() argument after * must be an iterable, not N\U0010f800'['__main__.g\U0010f000() argument after * must be an iterable, not N\U0010f800']
+iter(T()) TypeError "'N\U0010f800' object is not iterable"["'N\U0010f800' object is not iterable"]
+next(T()) TypeError "'N\U0010f800' object is not an iterator"["'N\U0010f800' object is not an iterator"]
+hash(T5()) TypeError "unhashable type: 'N\U0010f800'"["unhashable type: 'N\U0010f800'"]
+T[1] TypeError "type 'N\U0010f800' is not subscriptable"["type 'N\U0010f800' is not subscriptable"]
+T()[1] TypeError "'N\U0010f800' object is not subscriptable"["'N\U0010f800' object is not subscriptable"]
+T().__class__.__name__.encode('utf-8','s b'N\xf4\x8f\xa0\x80'
+dict([T()]) TypeError 'cannot convert dictionary update sequence element #0 to a sequence'['cannot convert dictionary update sequence element #0 to a sequence']
+max(T(),1) TypeError "'>' not supported between instances of 'int' and 'N\U0010f800'"["'>' not supported between instances of 'int' and 'N\U0010f800'"]
+round(T()) TypeError "type N\U0010f800 doesn't define __round__ method"["type N\U0010f800 doesn't define __round__ method"]
+abs(T()) TypeError "bad operand type for abs(): 'N\U0010f800'"["bad operand type for abs(): 'N\U0010f800'"]
+-T() TypeError "bad operand type for unary -: 'N\U0010f800'"["bad operand type for unary -: 'N\U0010f800'"]
+1 in T() TypeError "argument of type 'N\U0010f800' is not iterable"["argument of type 'N\U0010f800' is not iterable"]
+sorted([T(),T()]) TypeError "'<' not supported between instances of 'N\U0010f800' and 'N\U0010f800'"["'<' not supported between instances of 'N\U0010f800' and 'N\U0010f800'"]
+(lambda **k:k)(**{N:N}) {'N\U0010f800': 'N\U0010f800'}
+(lambda a:a)(**{N:N}) TypeError "<lambda>() got an unexpected keyword argument 'N\U0010f800'"["<lambda>() got an unexpected keyword argument 'N\U0010f800'"]
+C(**{N:1}) TypeError "C.__new__() got an unexpected keyword argument 'N\U0010f800'"["C.__new__() got an unexpected keyword argument 'N\U0010f800'"]
+json.dumps(T()) TypeError 'Object of type N\U0010f800 is not JSON serializable'['Object of type N\U0010f800 is not JSON serializable']
+json.loads(N) JSONDecodeError 'Expecting value: line 1 column 1 (char 0)'['Expecting value: line 1 column 1 (char 0)']
+re.compile('('+N) error 'missing ), unterminated subpattern at position 0'['missing ), unterminated subpattern at position 0']
+enumerate(T()) TypeError "'N\U0010f800' object is not iterable"["'N\U0010f800' object is not iterable"]
+'a'.replace(T(),'') TypeError 'replace() argument 1 must be str, not N\U0010f800'['replace() argument 1 must be str, not N\U0010f800']
+range(T()) TypeError "'N\U0010f800' object cannot be interpreted as an integer"["'N\U0010f800' object cannot be interpreted as an integer"]
+print(1,file=T()) AttributeError "'N\U0010f800' object has no attribute 'write'"["'N\U0010f800' object has no attribute 'write'"]

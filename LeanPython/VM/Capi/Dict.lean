@@ -12,7 +12,7 @@ def dictOf (o : USize) : M U := do
 /-- Hash of a key, kept in the block of a text. -/
 def keyHash (p : USize) (v : Value) : M UInt64 := do
   match v with
-  | .str _ =>
+  | .str _ | .wide _ =>
     let h ← peek (p + Off.ascii.hash)
     if h != 0 - 1 then return h.toUInt64
     let h ← hashV v
@@ -274,7 +274,7 @@ def merge (o other : USize) (how : UInt32) : BaseIO USize := int0 do
   let v ← fromC other
   if how == 1 then
     if ← (if v.prim matches .dict _ then pure true else do pure (← tryAttr v "keys").isSome) then LeanPython.VM.dictUpdate r v
-    else throw (← mkExc (excT "AttributeError") #[.str s!"'{← typeName v}' object has no attribute 'keys'"])
+    else throw (← mkExc (excT "AttributeError") #[mkText s!"'{← typeName v}' object has no attribute 'keys'"])
     return
   if let some s ← plainDict? v then
     if s.addr == r.addr then return
@@ -312,7 +312,7 @@ def merge (o other : USize) (how : UInt32) : BaseIO USize := int0 do
   dropAt o r i
   return v
 @[export PyLean_PyDict_HasOnlyStringKeys] def dictOnlyStr (o : USize) : BaseIO USize := test do
-  return (← rdDict (← dictOf o)).keys.all fun k => k.prim matches .str _
+  return (← rdDict (← dictOf o)).keys.all fun k => k.prim matches .str _ | .wide _
 @[export PyLean_PyDict_SizeOf] def dictSizeOf (o : USize) : BaseIO USize := size0 do intIn (← callMeth (← dictIt o) "__sizeof__" #[])
 @[export PyLean_PyDict_MaybeUntrack] def dictUntrack (_ : USize) : BaseIO Unit := pure ()
 

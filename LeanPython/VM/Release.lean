@@ -122,9 +122,13 @@ private partial def within (v : Value) : BaseIO Unit := do
       let s ← (r.ref GenState).take
       -- its end is that of the copy that the owner has
       if s.owner.isSome then return
-      let { frame, guard, sub, .. } := s
+      let { frame, guard, sub, exc, stack, .. } := s
       drop guard
+      -- `GeneratorExit` leaves the handler where it stopped before the function ends
+      apart exc
       if let some v := sub then apart v
+      -- the iterators of the loops it is in, the innermost first
+      for k in stack do if let .for_ _ _ it .. := k then apart it
       variables frame
   -- finalized first (`runPending`)
   | .obj _ _ (.owned ..) => return
@@ -193,7 +197,7 @@ private partial def hides (v : @& Value) (n : USize) : BaseIO Bool := do
   | .gen _ r =>
     if !(← cellAlonePrim r) then return false
     let s ← (r.ref GenState).get
-    if s.sub.isSome then return true
+    if s.sub.isSome || !(s.exc matches .none) then return true
     hidesAny (← s.frame.locals.get) n
   | .obj _ d p =>
     match p with

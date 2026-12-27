@@ -26,10 +26,10 @@ def addModule (name : Value) : M Value := do
   return m
 @[export PyImport_AddModuleObject] def importAddObject (name : USize) : BaseIO USize := api 0 do
   let n ← fromC name
-  lendModule (← match n.prim with | .str s => pure s | _ => reprV n) (← addModule n)
+  lendModule (← match n.prim with | .str s | .wide s => pure s | _ => reprV n) (← addModule n)
 @[export PyImport_AddModule] def importAdd (name : USize) : BaseIO USize := api 0 do
-  let .str n ← utf8At name | badCall
-  lendModule n (← addModule (.str n))
+  let some n := (← utf8At name).text? | badCall
+  lendModule n (← addModule (mkText n))
 @[export PyImport_GetModule] def importGet (name : USize) : BaseIO USize := api 0 do
   match ← dictGet? (← rdDict sysModules) (← fromC name) with
   | some .none | none => return 0
@@ -60,17 +60,17 @@ def importC (name : Value) : M Value := do
 @[export PyImport_ReloadModule] def importReload (m : USize) : BaseIO USize := obj do
   callMeth (← importModule "importlib") "reload" #[← fromC m]
 @[export PyLean_PyImport_GetModuleAttr] def importAttr (m a : USize) : BaseIO USize := obj do
-  let .str a := (← fromC a).prim | badArgument
+  let some a := ((← fromC a).prim).text? | badArgument
   getattr (← importC (← fromC m)) a
 @[export PyLean_PyImport_GetModuleAttrString] def importAttrName (m a : USize) : BaseIO USize := obj do
   getattr (← importC (← utf8At m)) (← cstr a)
 
 /-- `PyImport_ExecCodeModuleObject` -/
 def execCode (name : String) (co path cpath : Value) : M Value := do
-  let .module d := (← addModule (.str name)).prim | raise "TypeError" s!"{strRepr name} is not a module"
+  let .module d := (← addModule (mkText name)).prim | raise "TypeError" s!"{strRepr name} is not a module"
   if ((← rdDict d).getStr? "__builtins__").isNone then modDict d (·.setStr "__builtins__" (.dict builtinsD))
   let path ← if path matches .none then getattr co "co_filename" else pure path
-  discard <| callMeth (← importModule "_frozen_importlib_external") "_fix_up_module" #[.dict d, .str name, path, cpath]
+  discard <| callMeth (← importModule "_frozen_importlib_external") "_fix_up_module" #[.dict d, mkText name, path, cpath]
   try discard <| call (← getattr (.module builtinsD) "exec") #[co, .dict d]
   catch e =>
     modDict sysModules (·.eraseStr name)
@@ -80,9 +80,9 @@ def execCode (name : String) (co path cpath : Value) : M Value := do
   | none => raise "ImportError" s!"Loaded module {strRepr name} not found in sys.modules"
 /-- A name given in UTF-8, or `UnicodeDecodeError`. -/
 private def nameAt (p : USize) : M String := do
-  let .str s ← utf8At p | badCall
+  let some s := (← utf8At p).text? | badCall
   return s
-private def optName (p : USize) : BaseIO Value := if p == 0 then pure .none else return .str (← cstr p)
+private def optName (p : USize) : BaseIO Value := if p == 0 then pure .none else return mkText (← cstr p)
 @[export PyImport_ExecCodeModule] def importExec (name co : USize) : BaseIO USize := obj do execCode (← nameAt name) (← fromC co) .none .none
 @[export PyImport_ExecCodeModuleEx] def importExecEx (name co path : USize) : BaseIO USize := obj do
   execCode (← nameAt name) (← fromC co) (← optName path) .none
@@ -93,7 +93,7 @@ private def optName (p : USize) : BaseIO Value := if p == 0 then pure .none else
     p ← try callMeth (← importModule "_frozen_importlib_external") "_get_sourcefile" #[c] catch _ => pure .none
   execCode (← nameAt name) (← fromC co) p c
 @[export PyImport_ExecCodeModuleObject] def importExecObject (name co path cpath : USize) : BaseIO USize := obj do
-  let .str n := (← fromC name).prim | badArgument
+  let some n := ((← fromC name).prim).text? | badArgument
   let opt (p : USize) : M Value := if p == 0 then pure .none else fromC p
   execCode n (← fromC co) (← opt path) (← opt cpath)
 @[export PyImport_GetImporter] def importImporter (path : USize) : BaseIO USize := obj do
@@ -117,14 +117,14 @@ def frozenOf (name : String) : BaseIO (Option (ByteArray × Bool)) := do
 @[export PyImport_ImportFrozenModuleObject] def importFrozen (name : USize) : BaseIO USize := api (0 - 1) do
   if name == 0 then return 0
   let n ← fromC name
-  let .str s := n.prim | return 0
+  let some s := n.prim.text? | return 0
   if let some (code, isPkg) ← frozenOf s then
     let c ← callMeth (← importModule "marshal") "loads" #[.bytes code]
     if !(← isInstance c (← getattr (← importModule "types") "CodeType")) then typeError s!"frozen object {← reprV n} is not a code object"
     let m ← addModule n
     if isPkg then setattr m "__path__" (← mkList #[])
     discard <| call (← getattr (.module builtinsD) "exec") #[c, ← getattr m "__dict__"]
-    setattr m "__origname__" (.str s)
+    setattr m "__origname__" (mkText s)
     return 1
   let r ← callMeth (← importModule "_imp") "init_frozen" #[n]
   return if r matches .none then 0 else 1
@@ -140,7 +140,7 @@ def addInit (name : String) (f : USize) : BaseIO Unit := do
   nativeCond.modify (·.erase name)
   natives.modify fun m => m.insert name do
     start
-    let spec ← callMeth (← importModule "_frozen_importlib") "ModuleSpec" #[.str name, .none]
+    let spec ← callMeth (← importModule "_frozen_importlib") "ModuleSpec" #[mkText name, .none]
     let p ← loadDynamic spec name name (some f)
     let d ← peek (p + modDefAt)
     if d != 0 then if (← peek (d + Off.mdef.m_slots)) != 0 then execDef p d

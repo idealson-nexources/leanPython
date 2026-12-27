@@ -59,7 +59,7 @@ def imported (m n : String) : M Value := do getattr (← importModule m) n
 def isFut (v : Value) : Bool := match v with
   | .obj c _ _ => (isCls c futureT) || (isCls c taskT)
   | _ => false
-def invalid {α : Type} (m : String) : M α := do throw (← call (← invalidState.get) #[.str m])
+def invalid {α : Type} (m : String) : M α := do throw (← call (← invalidState.get) #[mkText m])
 def orNone (v : Value) : Value := if v matches .unbound then .none else v
 
 def alive (r : Cell Fut) : M Fut := do
@@ -191,7 +191,7 @@ def stepSoon (v : Value) (r : Cell Fut) (exc : Value := .unbound) : M Unit := do
   let s ← r.get
   callSoon s.loop (← mkInst stepT ({ task := v, exc } : Step)) #[] s.ctx
 
-def errorSoon (v : Value) (r : Cell Fut) (msg : String) : M Unit := do stepSoon v r (← mkExc (excT "RuntimeError") #[.str msg])
+def errorSoon (v : Value) (r : Cell Fut) (msg : String) : M Unit := do stepSoon v r (← mkExc (excT "RuntimeError") #[mkText msg])
 
 def futLoop (f : Value) : M Value := do
   if isFut f then return orNone (← (← fut f).get).loop
@@ -309,7 +309,7 @@ def finalize (v : Value) (r : Cell Fut) (isTask : Bool) : M Unit := do
   if s.logTb then
     r.modify ({ · with logTb := false })
     let name := (((← typeName v).splitOn ".").getLast?).getD ""
-    tell [("message", .str s!"{name} exception was never retrieved"), ("exception", s.exc), ("future", v)]
+    tell [("message", mkText s!"{name} exception was never retrieved"), ("exception", s.exc), ("future", v)]
 
 initialize
   regStatic futureT "__new__" fun a _ => do
@@ -367,7 +367,7 @@ initialize
   regS futureT "__iter__" "" iter
   regS futureT "__await__" "" iter
   let noDel {α : Type} (x : Value) (f : M α) : M α := if x matches .unbound then attrError "cannot delete attribute" else f
-  regGet futureT "_state" fun v => return .str (match (← alive (← fut v)).state with | .pending => "PENDING" | .cancelled => "CANCELLED" | .finished => "FINISHED")
+  regGet futureT "_state" fun v => return mkText (match (← alive (← fut v)).state with | .pending => "PENDING" | .cancelled => "CANCELLED" | .finished => "FINISHED")
   regGet futureT "_asyncio_future_blocking" (fun v => return .bool (← (← fut v).get).blocking) (some fun v x => do
     let r ← fut v
     discard <| alive r
@@ -437,8 +437,8 @@ initialize
       | .none | .unbound => do
         taskCounter.modify (· + 1)
         pure (Value.int (← taskCounter.get))
-      | .str s => pure (.str s)
-      | x => .str <$> strV x
+      | .str s | .wide s => pure (mkText s)
+      | x => mkText <$> strV x
     r.modify ({ · with coro := a[0]!, ctx, name, waiter := .unbound, mustCancel := false, logDestroy := true, cancels := 0 })
     if ← optBool a[4]! false then
       if ← truthy (← callMeth a[1]! "is_running" #[]) then
@@ -471,11 +471,11 @@ initialize
   regS taskT "get_context" "" fun v _ => return (← (← fut v).get).ctx
   regS taskT "get_name" "" fun v _ => do
     let r ← fut v
-    if let .int n := (← r.get).name then r.modify ({ · with name := .str s!"Task-{n}" })
+    if let .int n := (← r.get).name then r.modify ({ · with name := mkText s!"Task-{n}" })
     return orNone (← r.get).name
   regS taskT "set_name" "value, /" fun v a => do
-    let name ← match a[0]! with | .str s => pure s | x => strV x
-    (← fut v).modify ({ · with name := .str name })
+    let name ← match a[0]! with | .str s | .wide s => pure s | x => strV x
+    (← fut v).modify ({ · with name := mkText name })
     return .none
   regGet taskT "_log_destroy_pending" (fun v => return .bool (← (← fut v).get).logDestroy) (some fun v x => do
     if x matches .unbound then attrError "cannot delete attribute"

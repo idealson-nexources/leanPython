@@ -448,9 +448,23 @@ inductive Value where
   /-- Dict view: 0 keys, 1 values, 2 items; 4 more if the dict is an instance of a subclass (its sets are not made in the same way). -/
   | dview (kind : Nat) (r : U)
   | super (cls self : Value)
+  /-- A text with a character that is written as two (`Points.lean`), and only such a text: `mkText` makes it. A `.str` has as many characters as code points. -/
+  | wide (s : String)
   deriving Nonempty
 
 instance : Inhabited Value := ⟨.none⟩
+
+/-- The value of a text. -/
+@[inline] def mkText (s : String) : Value := if hasEsc s then .wide s else .str s
+/-- The text of a value that is one. -/
+@[inline] def Value.text? : Value → Option String | .str s | .wide s => some s | _ => Option.none
+@[inline] def Value.isText : Value → Bool | .str _ | .wide _ => true | _ => false
+/-- One value for each text: two values of texts are equal when the texts are. -/
+theorem mkText_inj (a b : String) : mkText a = mkText b ↔ a = b := by
+  unfold mkText; constructor
+  · intro h; split at h <;> split at h <;> simp_all
+  · rintro rfl; rfl
+theorem text_mkText (s : String) : (mkText s).text? = some s := by unfold mkText; split <;> rfl
 
 @[extern c inline "((size_t)(lean_is_scalar(lean_array_get_core(#1, #2)) ? 1 : lean_array_get_core(#1, #2)->m_rc))"] private opaque valueRefsPrim (a : @& Array Value) (i : USize) : USize
 /-- `elemRefs` for a value, whose cell other values may share. -/
@@ -668,12 +682,10 @@ opaque sip (p n : USize) (k0 k1 : UInt64) : UInt64
 @[noinline] def hashBytes (b : ByteArray) : UInt64 := if b.isEmpty then 0 else after b (sip (bytesData b) b.usize hashKey0 hashKey1)
 /-- CPython hashes the units a string is made of, all as wide as the widest character requires. -/
 @[noinline] def hashWide (s : String) : UInt64 := Id.run do
-  let ord (c : Char) : UInt32 := let n := c.val; if 0xF1800 ≤ n && n < 0xF2000 then n - 0xF1800 + 0xD800 else n
-  let mut most : UInt32 := 0
-  for c in s.toList do most := max most (ord c)
+  let l := points s
+  let most := l.foldl max 0
   let mut b := ByteArray.emptyWithCapacity (s.length * 2)
-  for c in s.toList do
-    let n := ord c
+  for n in l do
     b := b.push n.toUInt8
     if most ≥ 0x100 then b := b.push (n >>> 8).toUInt8
     if most ≥ 0x10000 then b := (b.push (n >>> 16).toUInt8).push 0
@@ -772,11 +784,11 @@ def isInterned (s : String) : BaseIO Bool := return (← sameStr (shareNm' s (ha
 
 /-- Key equality decidable without running Python code; `none` if user code may be needed. -/
 @[inline] def keyEqFast : Value → Value → Option Bool
-  | .str a, .str b => some (a == b)
+  | .str a, .str b | .wide a, .wide b => some (a == b)
   | .int a, .int b => some (a == b)
   | .none, .none => some true
   | .bytes a, .bytes b => some (a == b)
-  | .str _, .int _ | .int _, .str _ => some false
+  | .str _, .int _ | .int _, .str _ | .str _, .wide _ | .wide _, .str _ | .wide _, .int _ | .int _, .wide _ => some false
   -- a number that is not equal to itself: only the identity tells (`eqv`)
   | .float x, .float y => if x == y then some true else if x.isNaN && y.isNaN then Option.none else some false
   | _, _ => Option.none
@@ -944,7 +956,7 @@ where
     if i == nowhere then Option.none else
     let p := (entryPrim d i).toNat
     match d.keyAt p.toUSize with
-    | .str t | .obj _ _ (.str t) | .obj _ _ (.owned _ (.str t)) => if t == s then some p else go (d.seek h i)
+    | .str t | .wide t | .obj _ _ (.str t) | .obj _ _ (.owned _ (.str t)) | .obj _ _ (.wide t) | .obj _ _ (.owned _ (.wide t)) => if t == s then some p else go (d.seek h i)
     | _ => go (d.seek h i)
 @[inline] def findStr (d : Dict) (h : UInt64) (s : String) : Option Nat :=
   let i := findStrU d h s
@@ -964,7 +976,7 @@ where
 /-- Position of the key `k`, with hash `h`, where no `__eq__` is needed to tell: else `nowhere` or `unsure`, as for `findStrU`. -/
 partial def findFast (d : @& Dict) (h : UInt64) (k : @& Value) : USize :=
   match k with
-  | .str s => findStrU d h s
+  | .str s => findStrU d h s  -- one form: the other goes the general way
   | _ => go (d.seek h nowhere)
 where
   go (i : USize) : USize :=
@@ -998,7 +1010,7 @@ text that is another object is not taken for it: a program may ask which one the
   let n := d.vals.size
   if _ : n < d.ks.size then
     match d.ks[n] with
-    | .str t => if (← sameStr t s).1 then return d.hashAt n.toUSize == h else return false
+    | .str t => if (← sameStr t s).1 then return d.hashAt n.toUSize == h else return false  -- one form: the two forms are never equal
     | _ => return false
   else return false
 /-- `a.push x`. The array grows by half at the sizes 4, 6, 9, 14, 21, 32 and 48, where `Array.push` would double its room: most dicts stay small, and get nothing more once
@@ -1041,7 +1053,7 @@ def setAt (d : Dict) (i : Nat) (v : Value) : Dict :=
 def eraseAt (d : Dict) (i : Nat) : Dict :=
   let ⟨vs, tab, live, sl, fw, g, ks⟩ := d
   -- the key may stay where it costs little: others may have this array too (`o.__dict__.pop(…)`), and the one that writes into it gets its own
-  let stays := ks.size ≤ 30 && (match ks[i]! with | .str s => s.utf8ByteSize ≤ 100 | _ => false)
+  let stays := ks.size ≤ 30 && (match ks[i]! with | .str s => s.utf8ByteSize ≤ 100 | _ => false)  -- one form: only decides what to keep
   let d := ⟨vs.set! i .unbound, tab, live - 1, sl, fw, g, if stays then ks else ks.set! i .unbound⟩
   if d.vals.size > 2 * d.live + 8 then rebuild d else d
 
@@ -1049,7 +1061,7 @@ def eraseAt (d : Dict) (i : Nat) : Dict :=
 def like (t : @& Dict) (n : Nat) : Dict := { vals := Array.mkEmpty n, tab := t.tab, live := 0, ks := t.ks }
 /-- May other dicts begin with its keys? All are texts of at most 100 bytes, which a cache can keep, none was erased, and they are not more than 30. -/
 @[noinline] def common (d : @& Dict) : Bool :=
-  d.ks.size ≤ 30 && d.vals.size == d.ks.size && d.live == d.ks.size && d.ks.all fun | .str s => s.utf8ByteSize ≤ 100 | _ => false
+  d.ks.size ≤ 30 && d.vals.size == d.ks.size && d.live == d.ks.size && d.ks.all fun | .str s => s.utf8ByteSize ≤ 100 | _ => false  -- one form: only decides what to keep
 /-- The keys alone. -/
 def keysOnly (d : Dict) : Dict := { empty with tab := d.tab, ks := d.ks }
 
@@ -1108,7 +1120,7 @@ where
 def setStr (d : Dict) (n : Nm) (v : Value) : Dict :=
   match d.findStr n.h n.s with
   | some i => d.setAt i v
-  | Option.none => d.push n.h (.str n.s) v
+  | Option.none => d.push n.h (mkText n.s) v
 
 /-- `setStr` for a dict that may have begun with the keys of another one. -/
 def putStr (d : Dict) (n : Nm) (v : Value) : BaseIO Dict := do
@@ -1163,7 +1175,7 @@ where
   go (i : Nat) : BaseIO Bool := do
     if i < d.vals.size then
       match d.ks[i]!, t.ks[i]! with
-      | .str a, .str b => if (← sameStr a b).1 then go (i + 1) else return false
+      | .str a, .str b => if (← sameStr a b).1 then go (i + 1) else return false  -- one form: the other goes the general way
       | _, _ => return false
     else return true
   termination_by d.vals.size - i
@@ -1247,7 +1259,7 @@ where
       | Option.none => findIn r h k eq
     else past now (now.seek h nowhere) (seen.push ek)
 
-@[noinline] private def askAll (d : Dict) (n : Nm) : M (Option Value) := do d.get? n.h (.str n.s) (← eqHook.get)
+@[noinline] private def askAll (d : Dict) (n : Nm) : M (Option Value) := do d.get? n.h (mkText n.s) (← eqHook.get)
 /-- The value of a name. -/
 @[inline] def ask (d : Dict) (n : Nm) : M (Option Value) := do
   let i := d.findStrU n.h n.s
@@ -1256,11 +1268,11 @@ end Dict
 
 @[extern c inline "({ extern size_t lp_find_str(size_t, uint64_t, size_t); lean_object* d_ = ((lean_ref_object*)#1)->m_value; lean_is_scalar(d_) ? (size_t)-1 : lp_find_str((size_t)d_, #2, (size_t)#3); })"]
 private opaque strAtPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO USize
-@[noinline] private def askAt (d : U) (n : Nm) : M (Option Nat) := do Dict.findIn d n.h (.str n.s) (← eqHook.get)
+@[noinline] private def askAt (d : U) (n : Nm) : M (Option Nat) := do Dict.findIn d n.h (mkText n.s) (← eqHook.get)
 @[noinline] private def putRare (d : U) (n : Nm) (v : Value) : M Unit := do
   match ← askAt d n with
   | some i => (d.ref Dict).modify (·.setAt i v)
-  | none => (d.ref Dict).modify (·.push n.h (.str n.s) v)
+  | none => (d.ref Dict).modify (·.push n.h (mkText n.s) v)
 /-- `endOf` (`Release.lean`): the end of a value, in the order of CPython. -/
 @[extern "lp_let_go"] private opaque letGoPrim (v : Value) : BaseIO Unit
 /-- Let a value go. The caller must not hold it any more. -/
@@ -1284,7 +1296,7 @@ def putStr (d : U) (n : Nm) (v : Value) : M Unit := do
   else if i < Dict.unsure then
     if ← hasAt d i.toNat v then return
     (d.ref Dict).modify (·.setAt i.toNat v)
-  else if i == Dict.nowhere then (d.ref Dict).modify (·.push n.h (.str n.s) v) else putRare d n v
+  else if i == Dict.nowhere then (d.ref Dict).modify (·.push n.h (mkText n.s) v) else putRare d n v
 /-- Take a name out; tells if it was there. -/
 def dropStr (d : U) (n : Nm) : M Bool := do
   .withNum (strAtPrim d n.h n.s) fun i => do
@@ -1555,7 +1567,7 @@ def putAttr (c d : U) (n : Nm) (v : Value) : M Unit := do
   .withNum (putAt d n.h n.s v) fun i => do
   if i == (0 : USize) - 3 then return
   else if i == Dict.nowhere then
-    (d.ref Dict).modify (·.push n.h (.str n.s) v)
+    (d.ref Dict).modify (·.push n.h (mkText n.s) v)
     -- it left the keys of its class, or lost one: others did the same perhaps
     if !(← learn c d) then Dict.shareIn d
   else putStr d n v
@@ -1630,6 +1642,7 @@ private abbrev Same (a b : Value) := BaseIO { r : Bool // r = true → OneObject
 @[noinline] private def isOther (a b : @& Value) : Same a b :=
   match a, b with
   | .str x, .str y => isBlock .str oneText x y (sameStr x y)
+  | .wide x, .wide y => isBlock .wide (fun _ => false) x y (sameStr x y)
   | .int x, .int y => isEqual .int oneInt x y
   | .bool x, .bool y => isEqual .bool (fun _ => true) x y
   | .tuple x, .tuple y => do
@@ -1758,6 +1771,7 @@ example : Value.none.ctorIdx = 2 := rfl
 example : (Value.desc true (Classical.choice inferInstance)).ctorIdx = 34 := rfl
 example : Value.dummy.ctorIdx = 1 := rfl
 example : (Value.owned (Classical.choice inferInstance) .none).ctorIdx = 36 := rfl
+example : (Value.wide "").ctorIdx = 40 := rfl
 
 -- `w_`: for a hash, the place where a name was last found. It is only where to look first: the key there says whether it is the one. The same in `findStrPrim` and `attrPrim`, for tables of 64
 -- slots at most: in a large one, two reads cost as much as the search.
@@ -1949,6 +1963,16 @@ private opaque releasePrim {α : Type} (a : Array α) : BaseIO Unit
 /-- Drop a value here: Lean alone may keep it until the end of the function that borrows it. -/
 @[extern c inline "({ lean_dec(#2); lean_box(0); })"]
 opaque letGo {α : Type} (a : α) : BaseIO Unit
+/-- `release` for values that a program takes out of a container: each of them ends as `letEnd` does it. -/
+@[noinline] partial def releaseVals (a : Array Value) : BaseIO Unit := do
+  if ← orderly then go a 0 else release a
+where
+  go (a : Array Value) (i : Nat) : BaseIO Unit := do
+    if h : i < a.size then
+      let v := a[i]
+      let a := a.set i .unbound
+      letEnd v
+      go a (i + 1)
 
 -- writes: an array that nothing else has
 @[extern c inline "({ lean_object* a_ = #1; size_t n_ = lean_array_size(a_); if (n_ > 0) { lean_object** p_ = lean_array_cptr(a_); \

@@ -7,6 +7,11 @@ open LeanPython.AST (BinOp CmpOp UnaryOp)
 
 def stopIter {α : Type} (r : Value) : M α := do
   throw (← stopWith r)
+/-- The end of a generator: with a value, `_PyGen_SetStopIterationValue` gives the exception no context. -/
+def stopGen {α : Type} (r : Value) : M α := do
+  let e ← stopWith r
+  if !(r matches .none) then outOfContext e
+  throw e
 
 -- ============================================================
 -- object
@@ -39,10 +44,10 @@ private opaque docField (text key : @& String) (sig : Bool) : String
 def docKey (c : Value) : BaseIO String := do
   let .cls r := c | return ""
   let cd ← rdCls r
-  let m := match (← rdDict cd.ns).getStr? "__module__" with | some (.str m) => m | _ => if cd.name == "TypeAliasType" then "typing" else cd.module
+  let m := match (← rdDict cd.ns).getStr? "__module__" with | some (.str m) | some (.wide m) => m | _ => if cd.name == "TypeAliasType" then "typing" else cd.module
   return m ++ "." ++ cd.name
 /-- `docs.py` writes one character for a text that is empty (3), and for what has none though the same name in a base has one (4). -/
-def docText (d : String) : Value := if d.isEmpty || d == "\x04" then .none else .str (if d == "\x03" then "" else d)
+def docText (d : String) : Value := if d.isEmpty || d == "\x04" then .none else mkText (if d == "\x03" then "" else d)
 def docOf (key : String) : Value := docText (docEntry key false)
 /-- The entry of a class: its key has a suffix when a function of the module has the same name. -/
 def classEntry (c : Value) (sig : Bool) : BaseIO String := do
@@ -84,7 +89,7 @@ def fromCopyreg (n : String) : M Value := do getattr (← importModule "copyreg"
 /-- Unimplemented abstract methods, sorted. -/
 def abstractNames (c : Value) : M (Array String) := do
   match ← lookupMro c "__abstractmethods__" with
-  | some s => (← sortV (← toArr s) .none false).filterMapM fun | .str s => return some s | _ => return none
+  | some s => (← sortV (← toArr s) .none false).filterMapM fun | .str s | .wide s => return some s | _ => return none
   | none => return #[]
 
 /-- Sizes of the instances of built-in types in CPython on 64 bits: fixed part, then per item; `(16, 0)` when missing. -/
@@ -125,17 +130,19 @@ partial def sizesOf (c : Value) : M (Nat × Nat) := do
   let mut b := (16, 0)
   -- slots within the size of the base: `defaultdict` keeps its factory in one
   let mut within := 0
-  for k in cd.mro do
-    if let .cls kr := k then
-      let kd ← rdCls kr
-      if kd.builtin then
-        b ← sizesOf k
-        within := kd.nslots
-        break
-      -- a metaclass written in C
-      if kd.native then if let some (.int n) ← (← nativeAttr.get) "__basicsize__" k then
-        b := (n.toNat, match ← (← nativeAttr.get) "__itemsize__" k with | some (.int n) => n.toNat | _ => 0)
-        break
+  let mut k ← baseOf c
+  repeat
+    let .cls kr := k | break
+    let kd ← rdCls kr
+    if kd.builtin then
+      b ← sizesOf k
+      within := kd.nslots
+      break
+    -- a metaclass written in C
+    if kd.native then if let some (.int n) ← (← nativeAttr.get) "__basicsize__" k then
+      b := (n.toNat, match ← (← nativeAttr.get) "__itemsize__" k with | some (.int n) => n.toNat | _ => 0)
+      break
+    k ← baseOf k
   return (b.1 + 8 * (cd.nslots - within), b.2)
 
 /-- Where instances keep their `__dict__` or their weak references: in front of them if this is less than 0, unless a class written in C, whose
@@ -178,7 +185,7 @@ def getState (v : Value) (required : Bool) : M Value := do
     if let some d ← dictOf? v then
       if (← rdDict d).live > 0 then
         if let some x ← tryAttr v "__dict__" then state := x
-  let names ← match c with | .cls r => if (← rdCls r).nslots > 0 || ((← rdDict (← rdCls r).ns).getStr? "__slotnames__").isSome then toArr (← call (← fromCopyreg "_slotnames") #[c]) else pure #[] | _ => pure #[]
+  let names ← match c with | .cls r => if !(← rdCls r).builtin then toArr (← call (← fromCopyreg "_slotnames") #[c]) else pure #[] | _ => pure #[]
   if required then if let some k ← nativeBase c then
     let size ← sizesIn c k
     if size.2 != 0 then typeError s!"cannot pickle {← typeName v} objects"
@@ -187,7 +194,7 @@ def getState (v : Value) (required : Bool) : M Value := do
       typeError s!"cannot pickle {strRepr (← typeName v)} object"
   let mut slots := Dict.empty
   for n in names do
-    if let .str n := n.prim then if let some x ← tryAttr v n then slots := slots.setStr n x
+    if let some n := n.prim.text? then if let some x ← tryAttr v n then slots := slots.setStr n x
   if slots.live > 0 then return .tuple #[state, .dict (← mkU slots)]
   return state
 
@@ -237,8 +244,53 @@ def tableSize (d : Dict) : Nat × Nat := Id.run do
     let used := size * 2 / 3
     while size < used * 3 do size := size * 2
   let index := if size ≤ 128 then 1 else if size ≤ 32768 then 2 else 4
-  let text := d.allKeys fun k => k matches .str _
+  let text := d.allKeys fun k => k matches .str _ | .wide _
   return (32 + size * index + size * 2 / 3 * (if text then 16 else 24), size)
+/-- Does the collector follow the instances of `c`? What is allocated by it is freed by another `tp_free`. -/
+def followed (c : Value) : M Bool := do
+  let .cls r := c | return false
+  let d ← rdCls r
+  if d.native then if let some (.int f) ← (← nativeAttr.get) "__flags__" c then return f.toNat &&& 0x4000 != 0
+  if !d.builtin || d.name == "Generic" then return true
+  return if d.module == "builtins" then !["object", "int", "bool", "float", "complex", "str", "bytes", "bytearray", "range", "NoneType", "ellipsis"].contains d.name else gcTypes.contains d.name
+/-- `compatible_with_tp_base`, again and again: the highest base that has the very layout of `c`. -/
+partial def sameAs (c : Value) : M Value := do
+  let .cls r := c | return c
+  let d ← rdCls r
+  if d.builtin || !d.native && isCls d.layout c then return c
+  let b@(.cls br) ← baseOf c | return c
+  let bd ← rdCls br
+  if d.native then
+    if ((← (← nativeAttr.get) "own tp_dealloc" c)).isSome then return c
+    if (← sizesIn c c) != (← sizesIn b b) || (← dictOffset c) != (← dictOffset b) || (← weakOffset c) != (← weakOffset b) || (← followed c) != (← followed b) then return c
+  else if d.hasDict != bd.hasDict || d.hasWeak != bd.hasWeak || !(← followed b) then return c
+  sameAs b
+/-- `compatible_for_assignment`: may `new` stand where the class or base `old` stood? -/
+def fitting (old new : Value) (what : String) : M Unit := do
+  let differs (t : String) : M Unit := do typeError s!"{what} assignment: '{← tpName new}' {t} differs from '{← tpName old}'"
+  if (← followed old) != (← followed new) then differs "deallocator"
+  let (x, y) := (← sameAs old, ← sameAs new)
+  if !isCls x y then
+    let (.cls xr, .cls yr) := (x, y) | differs "object layout"
+    let (xd, yd) := (← rdCls xr, ← rdCls yr)
+    if xd.builtin || yd.builtin || xd.native || yd.native || xd.members != yd.members || !isCls (← baseOf x) (← baseOf y) then differs "object layout"
+  -- the words before the object
+  let before (c : Value) : M (Bool × Bool) := return ((← dictOffset c) == -1, (← weakOffset c) == -32)
+  if (← before old) != (← before new) then differs "object layout"
+/-- `best_base`: the one that gives its layout to a class with these bases. -/
+def bestBase (bs : Array Value) : M Value := do
+  let mut best := bs[0]!
+  for h : i in [0:bs.size] do
+    let b := bs[i]
+    let .cls br := b | typeError "bases must be types"
+    if (← rdCls br).final then typeError s!"type '{← tpName b}' is not an acceptable base type"
+    if i > 0 then
+      let (x, y) := (← layoutOf best, ← layoutOf b)
+      if ← isSubclassRaw x y then pure ()
+      else if ← isSubclassRaw y x then best := b
+      else typeError "multiple bases have instance lay-out conflict"
+  return best
+
 def initObject : BaseIO Unit := do
   regNewRaw objectT fun a kw => do
     let some c := a[0]? | typeError "object.__new__(): not enough arguments"
@@ -247,7 +299,7 @@ def initObject : BaseIO Unit := do
     if cd.noNew then notSafe objectT c
     if cd.hasDel then if (← mine newFromC).isNone then if ((← (← nativeAttr.get) "no tp_new" c)).isSome then
       typeError s!"object.__new__({← tpName c}) is not safe, use {← tpName c}.__new__()"
-    let l := cd.layout
+    let l ← coreOf c
     if let .cls lr := l then
       let ld ← rdCls lr
       if (ld.builtin || ld.native) && !isCls l objectT then if let some n ← lookupMro l "__new__" then
@@ -289,13 +341,13 @@ def initObject : BaseIO Unit := do
     | none => return .notImpl
   for n in ["__lt__", "__le__", "__gt__", "__ge__"] do m1 n 1 fun _ => return .notImpl
   m1 "__hash__" 0 fun a => do if a[0]! matches .float _ then return .int (← hashV a[0]!).toInt64.toInt else if let .gen _ r := a[0]! then return .int ((← genAddr r) / 16) else return .int ((← idOf a[0]!) / 16)
-  m1 "__repr__" 0 fun a => return .str (← defaultRepr a[0]!)
+  m1 "__repr__" 0 fun a => return mkText (← defaultRepr a[0]!)
   m1 "__str__" 0 fun a => reprObj a[0]!
   m1 "__format__" 1 fun a => do
     if !(← strArg a[1]! "__format__() argument").isEmpty then typeError s!"unsupported format string passed to {← typeName a[0]!}.__format__"
-    return .str (← strV a[0]!)
+    return mkText (← strV a[0]!)
   let attrName (v : Value) : M String := do
-    match v.prim with | .str s => return s | _ => typeError s!"attribute name must be string, not '{← typeName v}'"
+    match v.prim with | .str s | .wide s => return s | _ => typeError s!"attribute name must be string, not '{← typeName v}'"
   m1 "__setattr__" 2 fun a => do
     if a[0]! matches .cls _ then typeError s!"can't apply this __setattr__ to {← typeName a[0]!} object"
     let n ← attrName a[1]!
@@ -345,19 +397,6 @@ def initObject : BaseIO Unit := do
   regGet objectT "__class__" typeOfM' (some setClass)
 where
   typeOfM' (v : Value) : M Value := do typeOfM v
-  /-- The same built-in base, and the same slots added to a common base. -/
-  sameLayout (a b : ClassData) : M Bool := do
-    if isCls a.layout b.layout then return true
-    if a.nslots != b.nslots || a.nslots == 0 then return false
-    let slots (d : ClassData) : M (List String) := do
-      let .cls r := d.layout | return []
-      return ((← strsOf (((← rdDict (← rdCls r).ns).getStr? "__slots__").getD .none)).toList.filter fun n => n != "__dict__" && n != "__weakref__").mergeSort
-    let up (d : ClassData) : M Value := do
-      let .cls r := d.layout | return .none
-      let .cls b := (← rdCls r).bases[0]?.getD .none | return .none
-      return (← rdCls b).layout
-    let (x, y) := (← slots a, ← slots b)
-    return !x.isEmpty && x == y && isCls (← up a) (← up b)
   setClass (v c : Value) : M Unit := do
     if c matches .unbound then typeError "can't delete __class__ attribute"
     let .cls nr := c | typeError s!"__class__ must be set to a class, not '{← typeName c}' object"
@@ -375,8 +414,7 @@ where
         (← classSet.get) v c
         return
       if nd.builtin then bad
-      if !(← sameLayout od nd) || od.hasDict != nd.hasDict || od.hasWeak != nd.hasWeak then
-        typeError s!"__class__ assignment: '{nd.name}' object layout differs from '{od.name}'"
+      fitting old c "__class__"
       setObjClass v c
       (← classSet.get) v c
     | .module _ => do
@@ -406,20 +444,13 @@ partial def reaches (b v : Value) : BaseIO Bool := do
   return false
 
 /-- Recompute the linearisation of a class and its subclasses; `old` collects what to put back after an error. -/
-partial def remro (r : U) (old : Cell (Array (U × Array Value))) : M Unit := do
+partial def remro (r : U) (old : Cell (Array (U × ClassData))) : M Unit := do
   let cd ← rdCls r
   let c := Value.cls r
   let l ← match ← customMro c (← typeOfM c) with
     | some l => pure l
-    | none =>
-      let mut ls := []
-      for h : i in [0:cd.bases.size] do
-        if let .cls br := cd.bases[i] then
-          let bd ← rdCls br
-          if (cd.bases.extract 0 i).any (isCls cd.bases[i] ·) then typeError s!"duplicate base class {bd.name}"
-          ls := ls ++ [bd.mro.toList]
-      pure (#[c] ++ (← c3 (ls ++ [cd.bases.toList])).toArray)
-  old.modify (·.push (r, cd.mro))
+    | none => ownMro c cd.bases
+  old.modify (·.push (r, cd))
   modCls r ({ · with mro := l })
   clsGrew
   -- methods that need special care may have come or gone
@@ -434,7 +465,8 @@ partial def remro (r : U) (old : Cell (Array (U × Array Value))) : M Unit := do
         eq := eq || (ns.getStr? "__eq__").isSome
         ga := ga || (ns.getStr? "__getattribute__").isSome
         sa := sa || (ns.getStr? "__setattr__").isSome || (ns.getStr? "__delattr__").isSome
-        de := de || (ns.getStr? "__del__").isSome
+        -- those of a class written in C are its blocks (`newObj`)
+        de := de || kd.native || (ns.getStr? "__del__").isSome
   modCls r ({ · with hasGetattribute := ga, hasSetattr := sa, hasDel := de, ownEq := eq, hasGetattr := last })
   for s in ← subclassesOf r do if let .cls sr := s then remro sr old
 
@@ -470,6 +502,8 @@ def giveDict (d new : @& U) (held : Bool) (whole : Value) (n : Nat) : BaseIO Uni
 def instDict (v : Value) : M Value := do
   if let .cls r := v then return .mproxy (.dict (← rdCls r).ns)
   if let .obj (.cls c) d p := v then
+    -- `__reduce__` shows a dict that was asked for, even an empty one
+    if let .exc r := p then modExc r fun x => { x with fields := x.fields.setStr "$dict" (.bool true) }
     let x ← rdDict d
     -- not `dictOf?`: it would take the attributes back
     if let some f := x.fwd then return (wholeDict x).getD (.dict f)
@@ -511,16 +545,16 @@ def initType : BaseIO Unit := do
     let cd ← rdCls r
     if cd.builtin && !cd.openT then immutable cd n
     if x matches .unbound then typeError s!"cannot delete '{n}' attribute of immutable type '{cd.fullName}'"
-    audit "object.__setattr__" #[.cls r, .str n, x]
+    audit "object.__setattr__" #[.cls r, mkText n, x]
   regStatic typeT "__new__" fun a kw => do
     let some meta_ := a[0]? | typeError "type.__new__(): not enough arguments"
     if a.size != 4 then typeError s!"type.__new__() takes exactly 3 arguments ({a.size - 1} given)"
-    let .str name := a[1]!.prim | typeError s!"type.__new__() argument 1 must be str, not {← typeName a[1]!}"
+    let some name := a[1]!.prim.text? | typeError s!"type.__new__() argument 1 must be str, not {← typeName a[1]!}"
     let .tuple bs := a[2]!.prim | typeError s!"type.__new__() argument 2 must be tuple, not {← typeName a[2]!}"
     let .dict src := a[3]!.prim | typeError s!"type.__new__() argument 3 must be dict, not {← typeName a[3]!}"
-    if let some (.str doc) := (← rdDict src).getStr? "__doc__" then if hasSurr doc then discard <| encodeS doc "utf-8" "strict"
-    if hasChar name '\x00' then valueError "type name must not contain null characters"
+    if let some doc := ((← rdDict src).getStr? "__doc__" |>.getD .none).text? then if hasSurr doc then discard <| encodeS doc "utf-8" "strict"
     if hasSurr name then discard <| encodeS name "utf-8" "strict"
+    if hasChar name '\x00' then valueError "type name must not contain null characters"
     let mut mt := meta_
     for b in bs do
       if !(b matches .cls _) then
@@ -550,11 +584,9 @@ def initType : BaseIO Unit := do
     | v => return .bool (← plainSubclass v a[0]!)
   regO typeT "mro" 0 fun a => do
     let r ← cr a[0]!
-    let mut ls := []
-    for b in (← rdCls r).bases do if let .cls br := b then ls := ls ++ [(← rdCls br).mro.toList]
-    mkList (#[a[0]!] ++ (← c3 (ls ++ [(← rdCls r).bases.toList])).toArray)
+    mkList (← ownMro a[0]! (← rdCls r).bases)
   reg typeT "__subclasses__" fun a _ => do mkList (← subclassesOf (← cr a[0]!))
-  reg typeT "__repr__" fun a _ => return .str s!"<class '{← qualName a[0]!}'>"
+  reg typeT "__repr__" fun a _ => return mkText s!"<class '{← qualName a[0]!}'>"
   reg typeT "__or__" fun a _ => return (← (← binHook.get) .bitOr a[0]! a[1]!).getD .notImpl
   reg typeT "__ror__" fun a _ => return (← (← binHook.get) .bitOr a[1]! a[0]!).getD .notImpl
   reg typeT "__setattr__" fun a _ => do clsSetattr (← cr a[0]!) (← strArg a[1]! "attribute name") a[2]!; return .none
@@ -579,17 +611,17 @@ def initType : BaseIO Unit := do
   regGet typeT "__name__" (fun v => do
     let d ← rdCls (← cr v)
     -- a type of C has no object for its name
-    return .str (← if d.builtin then newText d.name else pure d.name)) (some fun v x => do
+    return mkText (← if d.builtin then newText d.name else pure d.name)) (some fun v x => do
     let r ← cr v
     heap r "__name__" x
-    let .str s := x.prim | typeError s!"can only assign string to {(← rdCls r).name}.__name__, not '{← typeName x}'"
-    if hasChar s '\x00' then valueError "type name must not contain null characters"
+    let some s := x.prim.text? | typeError s!"can only assign string to {(← rdCls r).name}.__name__, not '{← typeName x}'"
     if hasSurr s then discard <| encodeS s "utf-8" "strict"
+    if hasChar s '\x00' then valueError "type name must not contain null characters"
     modCls r fun d => { d with name := s, qual := d.qualname })
-  regGet typeT "__qualname__" (fun v => return .str (← rdCls (← cr v)).qualname) (some fun v x => do
+  regGet typeT "__qualname__" (fun v => return mkText (← rdCls (← cr v)).qualname) (some fun v x => do
     let r ← cr v
     heap r "__qualname__" x
-    let .str s := x.prim | typeError s!"can only assign string to {(← rdCls r).name}.__qualname__, not '{← typeName x}'"
+    let some s := x.prim.text? | typeError s!"can only assign string to {(← rdCls r).name}.__qualname__, not '{← typeName x}'"
     modCls r ({ · with qual := s }))
   regGet typeT "__module__" (fun v => do
     let cd ← rdCls (← cr v)
@@ -597,8 +629,8 @@ def initType : BaseIO Unit := do
     let static ← if cd.native then pure (match ← (← nativeAttr.get) "__flags__" v with | some (.int f) => f.toNat &&& 0x200 == 0 | _ => false)
       else pure (cd.builtin && !cd.openT)
     match ← own "__module__" v with
-    | some m => return if static && (cd.native || !(m matches .str _)) then .str cd.module else m
-    | none => if static then return .str cd.module else if cd.builtin && !cd.native then return .str "builtins" else attrError "__module__") (some fun v x => do
+    | some m => return if static && (cd.native || !(m matches .str _ | .wide _)) then mkText cd.module else m
+    | none => if static then return mkText cd.module else if cd.builtin && !cd.native then return .str "builtins" else attrError "__module__") (some fun v x => do
     heap (← cr v) "__module__" x
     put "__module__" v x)
   regGet typeT "__bases__" (fun v => return .tuple (← rdCls (← cr v)).bases) (some fun v x => do
@@ -607,17 +639,10 @@ def initType : BaseIO Unit := do
     let cd ← rdCls r
     let .tuple bs := x.prim | typeError s!"can only assign tuple to {cd.name}.__bases__, not {← typeName x}"
     if bs.isEmpty then typeError s!"can only assign non-empty tuple to {cd.name}.__bases__, not ()"
-    let mut hasDict := false
     for b in bs do
-      let .cls br := b | typeError s!"{cd.name}.__bases__ must be tuple of classes, not '{← typeName b}'"
+      if !(b matches .cls _) then typeError s!"{cd.name}.__bases__ must be tuple of classes, not '{← typeName b}'"
       if (← isSubclassRaw b v) || (← reaches b v) then typeError "a __bases__ item causes an inheritance cycle"
-      let bd ← rdCls br
-      if bd.final then typeError s!"type '{bd.fullName}' is not an acceptable base type"
-      hasDict := hasDict || bd.hasDict
-      if !isCls bd.layout cd.layout && !(← isSubclassRaw cd.layout bd.layout) then
-        typeError s!"__bases__ assignment: '{bd.name}' object layout differs from '{← clsName cd.bases[0]!}'"
-    if cd.bases.any (isCls · objectT) != bs.any (isCls · objectT) && !hasDict then
-      typeError s!"__bases__ assignment: '{← clsName bs[0]!}' object layout differs from '{← clsName cd.bases[0]!}'"
+    fitting (← baseOf v) (← bestBase bs) "__bases__"
     let old := cd.bases
     modCls r ({ · with bases := bs })
     if bs.size > 1 then modCls r ({ · with mixed := true })
@@ -628,7 +653,8 @@ def initType : BaseIO Unit := do
       return now.size == bs.size && (now.zip bs).all fun (a, b) => isCls a b
     try remro r mros catch e =>
       if ← mine then
-        for (r, m) in (← mros.get).reverse do modCls r ({ · with mro := m })
+        for (r, o) in (← mros.get).reverse do
+          modCls r ({ · with mro := o.mro, hasGetattribute := o.hasGetattribute, hasSetattr := o.hasSetattr, hasDel := o.hasDel, ownEq := o.ownEq, hasGetattr := o.hasGetattr })
         clsGrew
         modCls r ({ · with bases := old })
       throw e
@@ -637,7 +663,8 @@ def initType : BaseIO Unit := do
     for b in old do if let .cls br := b then modCls br fun d => { d with subs := d.subs.filter (·.1 != r.raw) }
     for b in bs do
       if let .cls br := b then
-        modCls br fun d => { d with subs := d.subs.push (r.raw, key) })
+        modCls br fun d => { d with subs := d.subs.push (r.raw, key) }
+    if let some f ← classChanged.get then f v "__bases__")
   regGet typeT "__mro__" (fun v => do let m := (← rdCls (← cr v)).mro; return if m.isEmpty then .none else .tuple m)
   regGet typeT "__base__" (fun v => do discard <| cr v; baseOf v) none true
   regGet typeT "__dict__" fun v => do
@@ -693,14 +720,14 @@ def initType : BaseIO Unit := do
     put "__type_params__" v x)
   regGet typeT "__text_signature__" fun v => do
     if let some x ← (← nativeAttr.get) "__text_signature__" v then return x
-    if let .cls r := v then if (← rdCls r).builtin then let s ← classEntry v true; return if s.isEmpty then .none else .str s
+    if let .cls r := v then if (← rdCls r).builtin then let s ← classEntry v true; return if s.isEmpty then .none else mkText s
     -- a docstring may begin with a signature
     match ← own "__doc__" v with
-    | some (.str d) =>
+    | some (.str d) | some (.wide d) =>
       let n := (← rdCls (← cr v)).name
       let sig := (d.splitOn ")\n--\n\n").headD ""
       if d.startsWith (n ++ "(") && sig.length < d.length && (sig.splitOn "\n\n").length == 1 then
-        return .str (String.ofList (sig.toList.drop n.length) ++ ")")
+        return mkText (String.ofList (sig.toList.drop n.length) ++ ")")
       return .none
     | _ => return .none
   regGet typeT "__flags__" (fun v => do
@@ -763,7 +790,7 @@ where
 
 /-- Attribute that must be a string. -/
 def needStr (n : String) (x : Value) : M String := do
-  match x.prim with | .str s => return s | _ => typeError s!"{n} must be set to a string object"
+  match x.prim with | .str s | .wide s => return s | _ => typeError s!"{n} must be set to a string object"
 
 def isAbstractFn (v : Value) : M Bool := do
   askRoom
@@ -780,10 +807,10 @@ def initFuncs : BaseIO Unit := do
   let getF (n : String) (f : FuncData → M Value) (s : Option (U → Value → M Unit) := none) (member := false) :=
     let known := ["__code__", "__defaults__", "__kwdefaults__"].contains n
     regGet funcT n (fun v => do
-      if known then audit "object.__getattr__" #[v, .str n]
+      if known then audit "object.__getattr__" #[v, mkText n]
       f (← ((← fr v).ref FuncData).get)) (s.map fun s v x => do
         if known then
-          if x matches .unbound then audit "object.__delattr__" #[v, .str n] else audit "object.__setattr__" #[v, .str n, x]
+          if x matches .unbound then audit "object.__delattr__" #[v, mkText n] else audit "object.__setattr__" #[v, mkText n, x]
         s (← fr v) x) member
   let upd (r : U) (f : FuncData → FuncData) : M Unit := (r.ref FuncData).modify f
   regStatic funcT "__new__" fun a kw => do
@@ -799,7 +826,7 @@ def initFuncs : BaseIO Unit := do
     let i := code.info
     let name ← match argOr a kw 3 "name" .none with
       | .none => pure i.name
-      | n => match n.prim with | .str s => pure s | _ => typeError "arg 3 (name) must be None or string"
+      | n => match n.prim with | .str s | .wide s => pure s | _ => typeError "arg 3 (name) must be None or string"
     let defaults ← match argOr a kw 4 "argdefs" .none with
       | .none => pure #[]
       | d => match d.prim with | .tuple a => pure a | _ => typeError "arg 4 (defaults) must be None or tuple"
@@ -813,13 +840,13 @@ def initFuncs : BaseIO Unit := do
             | none => typeError s!"arg 5 (closure) expected cell, found {← typeName c}"
         | _ => typeError "arg 5 (closure) must be None or tuple"
     return ← newFunc { code := ← observedIn code g, defaults, caps, globals := g, attrs := ← mkU Dict.empty, name, qual := i.qual, builtins := ← builtinsFor g (argOr a kw 2 "globals" .none) }
-  getF "__name__" (fun d => return .str d.name) (some fun r x => do let s ← needStr "__name__" x; upd r ({ · with name := s }))
-  getF "__qualname__" (fun d => return .str d.qual) (some fun r x => do let s ← needStr "__qualname__" x; upd r ({ · with qual := s }))
+  getF "__name__" (fun d => return mkText d.name) (some fun r x => do let s ← needStr "__name__" x; upd r ({ · with name := s }))
+  getF "__qualname__" (fun d => return mkText d.qual) (some fun r x => do let s ← needStr "__qualname__" x; upd r ({ · with qual := s }))
   getF "__module__" (fun d => do match d.module with
     | .unbound => return ((← rdDict d.globals).getStr? "__name__").getD .none
     | m => return m) (some fun r x => upd r ({ · with module := if x matches .unbound then .none else x })) true
   getF "__doc__" (fun d => return match d.doc with
-    | .unbound => match d.code.info.doc with | some s => .str s | none => .none
+    | .unbound => match d.code.info.doc with | some s => mkText s | none => .none
     | x => x) (some fun r x => upd r ({ · with doc := if x matches .unbound then .none else x })) true
   -- `event`: see `funcWatch`
   let renew (r : U) (event : Nat) (x : Value) (f : FuncData → FuncData) : M Unit := do
@@ -862,7 +889,7 @@ def initFuncs : BaseIO Unit := do
     if !(x.prim matches .tuple _) then typeError "__type_params__ must be set to a tuple"
     upd r ({ · with typeParams := x }))
   for t in [funcT, methT, biT, mdescT, wdescT, cdescT, mwrapT] do reg t "__call__" fun a kw => callKw a[0]! (a.extract 1 a.size) kw
-  reg funcT "__repr__" fun a _ => return .str (← reprV a[0]!)
+  reg funcT "__repr__" fun a _ => return mkText (← reprV a[0]!)
   let getter (t : Value) := reg t "__get__" fun a _ => do
     let obj := a[1]?.getD .none
     if obj matches .none then
@@ -891,7 +918,7 @@ def initFuncs : BaseIO Unit := do
     | .meth s (.bi n k r) _ => return (n, k, ← rdFn r, s)
     | _ => typeError "not a built-in function"
   for t in [biT, mdescT, wdescT, cdescT, mwrapT] do
-    regGet t "__name__" fun v => do return .str (← newText (← nf v).1)
+    regGet t "__name__" fun v => do return mkText (← newText (← nf v).1)
     regGet t "__qualname__" fun v => do
       let (n, k, f, s) ← nf v
       -- a bound method is named after the class of its object, one made from a slot after the class that has it
@@ -900,12 +927,12 @@ def initFuncs : BaseIO Unit := do
         | .cls _, .meth .. => if k == 2 then f.owner else typeOf s
         | .cls _, _ => f.owner
         | _, _ => match s with | .none | .module _ => .none | s => typeOf s
-      match o with | .none => return .str n | o => return .str ((← match o with | .cls r => (·.qualname) <$> rdCls r | o => clsName o) ++ "." ++ n)
+      match o with | .none => return mkText n | o => return mkText ((← match o with | .cls r => (·.qualname) <$> rdCls r | o => clsName o) ++ "." ++ n)
     let entry (v : Value) (sig : Bool) : M String := do
       let (n, _, f, s) ← nf v
       match f.owner, s with
       | .cls _, _ => docIn f.owner n sig
-      | .str m, _ => return docEntry (m ++ "." ++ n) sig
+      | .str m, _ | .wide m, _ => return docEntry (m ++ "." ++ n) sig
       | _, .none => return docEntry ("builtins." ++ n) sig
       | _, s => docIn (typeOf s) n sig
     regGet t "__doc__" fun v => do
@@ -915,7 +942,7 @@ def initFuncs : BaseIO Unit := do
     regGet t "__text_signature__" fun v => do
      let (n, _, f, _) ← nf v
      if f.cdef != 0 then return (← (← cdefDoc.get) n (f.cdef + 24)).2
-     match f.sig with | .unbound => let s ← entry v true; return if s.isEmpty then .none else .str s | s => return s
+     match f.sig with | .unbound => let s ← entry v true; return if s.isEmpty then .none else mkText s | s => return s
   for t in [mdescT, wdescT, cdescT, mwrapT] do regGet t "__objclass__" fun v => return (← nf v).2.2.1.owner
   regGet biT "__module__" (fun v => return match (← nf v).2.2.1.owner with | .unbound | .cls _ => .none | m => m) (some fun v x => do
     let .bi _ 0 u := v | attrError "__module__"
@@ -925,7 +952,7 @@ def initFuncs : BaseIO Unit := do
     if k == 0 && s matches .none then
       match f.owner with
       -- the module of C calls itself `decimal`
-      | .str m => return ((← rdDict sysModules).getStr? (if m == "decimal" then "_decimal" else m)).getD .none
+      | .str m | .wide m => return ((← rdDict sysModules).getStr? (if m == "decimal" then "_decimal" else m)).getD .none
       -- a static method (`str.maketrans`): `PyCFunction_GET_SELF` hides the class that it was made with
       | .cls c => return if v matches .bi "__new__" .. then .cls c else .none
       | o => return o
@@ -936,14 +963,14 @@ def initFuncs : BaseIO Unit := do
       let (n, _, f, s) ← nf a[0]!
       match s with
       | .none | .module _ =>
-        if f.owner matches .cls _ then return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[f.owner, .str n]]
-        return .str n
-      | s => return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[s, .str n]]
+        if f.owner matches .cls _ then return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[f.owner, mkText n]]
+        return mkText n
+      | s => return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[s, mkText n]]
   reg cdescT "__reduce__" fun _ _ => typeError "cannot pickle 'classmethod_descriptor' object"
   for t in [mdescT, wdescT] do
     reg t "__reduce__" fun a _ => do
       let (n, _, f, _) ← nf a[0]!
-      return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[f.owner, .str n]]
+      return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[f.owner, mkText n]]
   -- bound methods
   regStatic methT "__new__" fun a _ => do
     if a.size != 3 then typeError s!"method expected 2 arguments, got {a.size - 1}"
@@ -959,7 +986,7 @@ def initFuncs : BaseIO Unit := do
   -- attribute descriptors
   for t in [getsetT, memberT] do
     let dd (v : Value) : M DescData := do match v with | .desc _ r => (r.ref DescData).get | _ => return default
-    regGet t "__name__" fun v => return .str (← dd v).name
+    regGet t "__name__" fun v => return mkText (← dd v).name
     regGet t "__objclass__" fun v => return (← dd v).owner
     regGet t "__doc__" fun v => do
       let d ← dd v
@@ -967,7 +994,7 @@ def initFuncs : BaseIO Unit := do
       match d.doc, d.owner with
       | .none, .cls r => if (← rdCls r).builtin then return docText (← docIn d.owner d.name false) else return .none
       | x, _ => return x
-    regGet t "__qualname__" fun v => do let d ← dd v; return .str s!"{← clsName d.owner}.{d.name}"
+    regGet t "__qualname__" fun v => do let d ← dd v; return mkText s!"{← clsName d.owner}.{d.name}"
     let chk (v o : Value) : M DescData := do
       let d ← dd v
       if !(← isSubclassRaw (← typeOfM o) d.owner) then
@@ -982,7 +1009,7 @@ def initFuncs : BaseIO Unit := do
       | none => if (isCls t memberT) then attrError "readonly attribute" else attrError s!"attribute '{d.name}' of '{← tpName d.owner}' objects is not writable"
     reg t "__set__" fun a _ => do put (← chk a[0]! a[1]!) a[1]! a[2]!
     reg t "__delete__" fun a _ => do put (← chk a[0]! a[1]!) a[1]! .unbound
-    if isCls t memberT then reg t "__reduce__" fun a _ => do let d ← dd a[0]!; return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[d.owner, .str d.name]]
+    if isCls t memberT then reg t "__reduce__" fun a _ => do let d ← dd a[0]!; return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[d.owner, mkText d.name]]
   -- property
   let pr (v : Value) : M (Cell PropData) := do match v.prim with | .prop r => return r.ref PropData | _ => typeError "expected a property"
   regStatic propT "__new__" fun a _ => do newObj a[0]! (.prop (← mkU ({} : PropData)))
@@ -1042,7 +1069,10 @@ def initFuncs : BaseIO Unit := do
   for (t, isS) in [(staticT, true), (classmT, false)] do
     let inner (v : Value) : M (Cell Value) := do
       match v.prim with | .staticm r | .classm r => return r.ref Value | _ => typeError "expected a method wrapper"
-    regStatic t "__new__" fun a _ => do let u ← mkU Value.none; newObj a[0]! (if isS then .staticm u else .classm u)
+    -- one whose `__init__` was not called has none
+    let set? (v : Value) : M Value := do
+      match ← (← inner v).get with | .unbound => raise "RuntimeError" s!"uninitialized {← clsName t} object" | f => return f
+    regStatic t "__new__" fun a _ => do let u ← mkU Value.unbound; newObj a[0]! (if isS then .staticm u else .classm u)
     reg t "__init__" fun a kw => do
       if !kw.isEmpty then typeError s!"{← clsName t}() takes no keyword arguments"
       if a.size != 2 then typeError s!"{← clsName t} expected 1 argument, got {a.size - 1}"
@@ -1050,7 +1080,7 @@ def initFuncs : BaseIO Unit := do
       copyWrapped a[0]! a[1]!
       return .none
     reg t "__get__" fun a _ => do
-      let f ← (← inner a[0]!).get
+      let f ← set? a[0]!
       if isS then return f
       let c ← match a[2]?.getD .none with | .none => typeOfM a[1]! | c => pure c
       -- chained descriptors
@@ -1060,11 +1090,13 @@ def initFuncs : BaseIO Unit := do
         | none => return .meth c f
       | .bi _ 1 _ | .bi _ 2 _ | .bi _ 3 _ => call (← getattr f "__get__") #[c, c]
       | _ => return methodOf c f
-    for n in ["__func__", "__wrapped__"] do regGet t n (fun v => do (← inner v).get) none true
+    for n in ["__func__", "__wrapped__"] do regGet t n (fun v => return match ← (← inner v).get with | .unbound => .none | f => f) none true
     regGet t "__isabstractmethod__" fun v => return .bool (← isAbstractFn (← (← inner v).get))
     regGet t "__dict__" instDict (some setOwnDict)
-    reg t "__repr__" fun a _ => return .str s!"<{← clsName t}({← reprV (← (← inner a[0]!).get)})>"
-    if isS then reg t "__call__" fun a kw => do callKw (← (← inner a[0]!).get) (a.extract 1 a.size) kw
+    reg t "__repr__" fun a _ => do
+      let f ← (← inner a[0]!).get
+      return mkText s!"<{← clsName t}({← if f matches .unbound then pure "<NULL>" else reprV f})>"
+    if isS then reg t "__call__" fun a kw => do callKw (← set? a[0]!) (a.extract 1 a.size) kw
     if let .cls r := t then modCls r ({ · with hasDict := true })
   -- super
   -- the class and the object that `super` is given
@@ -1132,14 +1164,14 @@ def initFuncs : BaseIO Unit := do
     onlyNamed kw "module()" ["name", "doc"]
     let n := argOr a kw 1 "name" .unbound
     if n matches .unbound then typeError "module() missing required argument 'name' (pos 1)"
-    if !(n.prim matches .str _) then typeError s!"module() argument 'name' must be str, not {← typeName n}"
+    if !(n.prim matches .str _ | .wide _) then typeError s!"module() argument 'name' must be str, not {← typeName n}"
     if let some d ← dictOf? a[0]! then
       for (k, v) in [("__name__", n), ("__doc__", argOr a kw 2 "doc" .none), ("__package__", .none), ("__loader__", .none), ("__spec__", .none)] do putStr d k v
     return .none
   -- `repr()` does not look for these
   for t in [notImplT, ellipsisT, biT, mdescT, wdescT, cdescT, mwrapT, getsetT, memberT, genT, coroT, agenT, superT] do
-    regN t "__repr__" 0 0 fun a => return .str (← reprV a[0]!)
-  regN methT "__repr__" 0 0 fun a => return .str (← reprV a[0]!)
+    regN t "__repr__" 0 0 fun a => return mkText (← reprV a[0]!)
+  regN methT "__repr__" 0 0 fun a => return mkText (← reprV a[0]!)
   for t in [biT, mwrapT, methT] do
     regN t "__hash__" 0 0 fun a => return .int (← hashV a[0]!).toInt64.toInt
     for n in ["__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__"] do
@@ -1149,8 +1181,8 @@ def initFuncs : BaseIO Unit := do
   regN moduleT "__repr__" 0 0 fun a => do
     -- an instance of a subclass has its names as attributes
     match a[0]!, ← dictOf? a[0]! with
-    | .obj .., some d => return .str (← reprV (.module d))
-    | v, _ => return .str (← reprV v)
+    | .obj .., some d => return mkText (← reprV (.module d))
+    | v, _ => return mkText (← reprV v)
   reg moduleT "__getattribute__" fun a _ => do
     let n ← strArg a[1]! "attribute name"
     let r ← match a[0]! with
@@ -1159,7 +1191,7 @@ def initFuncs : BaseIO Unit := do
         | some x => pure (some x)
         | none =>
           let some d ← dictOf? a[0]! | pure none
-          match ← askStr d "__getattr__" with | .unbound => pure none | g => some <$> call g #[.str n]
+          match ← askStr d "__getattr__" with | .unbound => pure none | g => some <$> call g #[mkText n]
       | v => getattr? v n
     match r with | some v => return v | none => noAttr a[0]! n
   reg moduleT "__dir__" fun a _ => do
@@ -1185,8 +1217,8 @@ def initFuncs : BaseIO Unit := do
   reg cellT "__repr__" fun a _ => do
     let some r := cell? a[0]! | return .none
     match ← (r.ref Value).get with
-    | .unbound => return .str s!"<cell at {← addrText a[0]!}: empty>"
-    | x => return .str s!"<cell at {← addrText a[0]!}: {← typeName x} object at {← idText x}>"
+    | .unbound => return mkText s!"<cell at {← addrText a[0]!}: empty>"
+    | x => return mkText s!"<cell at {← addrText a[0]!}: {← typeName x} object at {← idText x}>"
   for (n, op) in cmpOps do
     reg cellT n fun a _ => do
       match cell? a[0]!, cell? a[1]! with
@@ -1226,20 +1258,20 @@ def initGens : BaseIO Unit := do
       let (_, r) ← gs a[0]!
       match ← (← genHook.get) r (.ok a[1]!) with
       | some y => return y
-      | none => stopIter (← (r.ref GenState).get).ret
+      | none => stopGen (← (r.ref GenState).get).ret
     regN t "throw" 1 3 fun a => do
       let (_, r) ← gs a[0]!
       let e ← excOfArgs a
       match ← (← genHook.get) r (.error e) with
       | some y => return y
-      | none => stopIter (← (r.ref GenState).get).ret
+      | none => stopGen (← (r.ref GenState).get).ret
     regN t "close" 0 0 fun a => do let (k, r) ← gs a[0]!; closeGen k r; return .none
   regN genT "__iter__" 0 0 fun a => return a[0]!
   regN genT "__next__" 0 0 fun a => do
     let (_, r) ← gs a[0]!
     match ← (← genHook.get) r (.ok .none) with
     | some y => return y
-    | none => stopIter (← (r.ref GenState).get).ret
+    | none => stopGen (← (r.ref GenState).get).ret
   regN coroT "__await__" 0 0 fun a => mkIter "coroutine_wrapper" (.coro a[0]!)
   for t in [genT, coroT, agenT] do
     let st (f : U → GenState → M Value) (v : Value) : M Value := do let (_, r) ← gs v; f r (← (r.ref GenState).get)
@@ -1249,17 +1281,17 @@ def initGens : BaseIO Unit := do
       return .none
     regGet t (p ++ "_running") (st fun _ s => return .bool (if p == "ag" then s.running else s.status matches .running))
     regGet t (p ++ "_suspended") (st fun _ s => return .bool (s.status matches .suspended))
-    regGet t (p ++ "_frame") (fun v => do audit "object.__getattr__" #[v, .str (p ++ "_frame")]; v |> st fun r s => do
+    regGet t (p ++ "_frame") (fun v => do audit "object.__getattr__" #[v, mkText (p ++ "_frame")]; v |> st fun r s => do
       if s.status matches .done then return .none
       -- the frame of a generator that has not started is at its first line
       if s.status matches .created then markPos s.frame s.pos
       frameObj (if s.frame.gen matches .gen .. then s.frame else { s.frame with gen := .gen (if p == "cr" then 1 else if p == "ag" then 2 else 0) r }))
-    regGet t (p ++ "_code") (fun v => do audit "object.__getattr__" #[v, .str (p ++ "_code")]; v |> st fun _ s => return s.frame.code.self)
+    regGet t (p ++ "_code") (fun v => do audit "object.__getattr__" #[v, mkText (p ++ "_code")]; v |> st fun _ s => return s.frame.code.self)
     regGet t (if p == "gi" then "gi_yieldfrom" else p ++ "_await") (st fun _ s => return if s.status matches .running then .none else s.sub.getD .none)
     if p == "cr" then regGet t "cr_origin" (st fun _ s => return s.origin)
-    regGet t "__name__" (st fun _ s => return .str s.name) (some fun v x => do
+    regGet t "__name__" (st fun _ s => return mkText s.name) (some fun v x => do
       let (_, r) ← gs v; let s ← needStr "__name__" x; setStatus r ({ · with name := s }))
-    regGet t "__qualname__" (st fun _ s => return .str s.qual) (some fun v x => do
+    regGet t "__qualname__" (st fun _ s => return mkText s.qual) (some fun v x => do
       let (_, r) ← gs v; let s ← needStr "__qualname__" x; setStatus r ({ · with qual := s }))
     if p == "ag" then regClass t "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
   -- async generators
@@ -1317,7 +1349,7 @@ def initGens : BaseIO Unit := do
       | .list l i => return .int ((← rdList l).size - i : Nat)
       | .revList l i => return .int (if i ≤ (← rdList l).size then i else 0)
       | .range _ _ n => return .int n
-      | .str s p => return .int ((String.Pos.Raw.extract s p s.rawEndPos).length)
+      | .str s p => return .int (lenP (String.Pos.Raw.extract s p s.rawEndPos))  -- one form: an iterator
       | .dict _ d _ live _ => do if (← rdDict d).live != live then return .int 0 else return .int (← left a[0]!)
       | .set s _ used => do if (← rdSet s).used != used then return .int 0 else return .int (← left a[0]!)
       | .getitem o i => return .int (max 0 ((← pyLen o : Int) - i))
@@ -1338,7 +1370,7 @@ def initGens : BaseIO Unit := do
       | .range x st k =>
         let i := min n k
         c.set (.range (x + st * i) st (k - i))
-      | .str s _ => c.set (.str s (String.ofList (s.toList.take n)).rawEndPos)
+      | .str s _ => c.set (.str s (spell ((points s).toList.take n)).rawEndPos)  -- one form: an iterator
       | _ => pure ()
       return .none
 where
@@ -1377,7 +1409,7 @@ where
       | _ => it (.tuple a) (some i)
     | .list l i => it (.list l) (some i)
     | .revList l i => return .tuple #[← b "reversed", .tuple #[whole.getD (.list l)], .int ((i : Int) - 1)]
-    | .str s p => if p.byteIdx ≥ s.utf8ByteSize then it (.str "") none else it (.str s) (some (String.Pos.Raw.extract s 0 p).length)
+    | .str s p => it (mkText s) (some (lenP (String.Pos.Raw.extract s 0 p)))  -- one form: an iterator
     | .range x st n => return .tuple #[← b "iter", .tuple #[.range x (x + st * n) st], .none]
     | .revSeq o _ i => do
       let f ← b "reversed"
@@ -1555,9 +1587,9 @@ def lastiAt (f : Frame) (p : Nat) (created suspended : Bool) : M Int := do
 def initCode : BaseIO Unit := do
   Mon.offsetHook.set fun c p => return 2 * (← match Mon.exact? p with | some i => pure (i : Int) | none => posIndex c p true)
   let get (n : String) (f : CodeInfo → Value) := regGet codeT n (fun v => return f (← codeOf v).info) none true
-  get "co_name" fun i => .str i.name
-  get "co_qualname" fun i => .str i.qual
-  get "co_filename" fun i => .str i.file
+  get "co_name" fun i => mkText i.name
+  get "co_qualname" fun i => mkText i.qual
+  get "co_filename" fun i => mkText i.file
   get "co_firstlineno" fun i => .int i.line
   get "co_argcount" fun i => .int i.npos
   get "co_posonlyargcount" fun i => .int i.nposonly
@@ -1565,7 +1597,7 @@ def initCode : BaseIO Unit := do
   get "co_flags" fun i => .int i.flags
   reg codeT "__repr__" fun a _ => do
     let i := (← codeOf a[0]!).info
-    return .str s!"<code object {i.name} at {← addrText a[0]!}, file \"{i.file}\", line {i.line}>"
+    return mkText s!"<code object {i.name} at {← addrText a[0]!}, file \"{i.file}\", line {i.line}>"
   -- frames
   let fget (n : String) (f : Frame → M Value) (s : Option (Frame → Value → M Unit) := none) (member := false) :=
     regGet frameT n (fun v => do f (← frameOf v)) (s.map fun s v x => do s (← frameOf v) x) member
@@ -1582,9 +1614,10 @@ def initCode : BaseIO Unit := do
         if sameFrame c f then match c.back with | some b => return ← frameObj b | none => return .none
         cur := c.back
       | none => break
-    match f.gen, f.back with
-    | .none, some b => frameObj b
-    | _, _ => return .none
+    let some b := f.back | return .none
+    -- that of a generator has a caller while it runs, and keeps the last one
+    if let .gen _ r ← frameGen f then if !((← (r.ref GenState).get).status matches .done) then return .none
+    frameObj b
   fget "f_lineno" (fun f => do let p ← framePos f; return if p == 0 && f.code.info.raw.isSome then .none else .int (if p == 0 then f.code.info.line else posLine p)) (some fun f x => discard <| setLine f x)
   fget "f_lasti" (fun f => do
     let status ← match ← frameGen f with | .gen _ r => do pure (← (r.ref GenState).get).status | _ => pure .running
@@ -1617,7 +1650,7 @@ def initCode : BaseIO Unit := do
     return .none
   reg frameT "__repr__" fun a _ => do
     let f ← frameOf a[0]!
-    return .str s!"<frame at {← addrText a[0]!}, file {strRepr f.code.info.file}, line {posLine (← framePos f)}, code {f.code.info.name}>"
+    return mkText s!"<frame at {← addrText a[0]!}, file {strRepr f.code.info.file}, line {posLine (← framePos f)}, code {f.code.info.name}>"
   -- tracebacks
   regStatic tracebackT "__new__" fun a kw => do
     onlyNamed kw "TracebackType()" ["tb_next", "tb_frame", "tb_lasti", "tb_lineno"]
@@ -1679,12 +1712,12 @@ def initWeak : BaseIO Unit := do
     return .int (← hashWeak w).toInt64.toInt
   reg weakT "__repr__" fun a _ => do
     match ← target a[0]! with
-    | none => return .str s!"<weakref at {← addrText a[0]!}; dead>"
+    | none => return mkText s!"<weakref at {← addrText a[0]!}; dead>"
     | some x =>
       let n ← match ← lookupMro (← typeOfM x) "__name__" with
-        | some d => match ← bind d x (← typeOfM x) with | .str s => pure s!" ({s})" | _ => pure ""
+        | some d => match ← bind d x (← typeOfM x) with | .str s | .wide s => pure s!" ({s})" | _ => pure ""
         | none => pure ""
-      return .str s!"<weakref at {← addrText a[0]!}; to '{← typeName x}' at {← idText x}{n}>"
+      return mkText s!"<weakref at {← addrText a[0]!}; to '{← typeName x}' at {← idText x}{n}>"
   regClass weakT "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
 
 end LeanPython.VM
