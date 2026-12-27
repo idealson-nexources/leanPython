@@ -257,6 +257,13 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   what the last statement released ends at its line. At the exit, what only an exception, a traceback or a frame holds is finalized too.
 - **Classes, second round**: 24 of 3,000 differed, 2 now, which depend on when a collection comes. `__basicsize__` with `Generic` first, `classmethod` whose `__init__` was not called (`RuntimeError`), the empty `__dict__` of an exception in `__reduce__`.
 
+## 27 December: after `fb0a086`
+
+- **`fb0a086` checked**: the 669 parts of CPython's suite as on `5bba825`; 20 tests fail here only, the 25 of `b25a4ef` but for the five corrected since.
+- **Generators and classes drawn at random, again**: 6 programs of 6,000 with generators differ, 90 before; 2 of 3,000 with classes, 24 before (a part of these came from addresses in the texts, which are not compared any more).
+  What the last ones need is in `docs/next-language.md`. A generator that ignores `GeneratorExit` keeps its stack until the next collection; what only an exception, a traceback or a frame holds is finalized at the exit.
+- **An old profile costs 1 %**: the same code took 1.010 of the instructions with the profile of the version before, 1.0005 with its own. A measure of speed means nothing before the profile is made again.
+
 ## Decisions that still hold
 
 | Decision | Reason |

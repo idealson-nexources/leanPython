@@ -4,6 +4,8 @@ How to do all this again on a new machine: [odoo-again.md](odoo-again.md).
 
 Odoo Community 20.0 (commit `67190f3f`, unmodified) on this interpreter and on CPython 3.12, with PostgreSQL 16. `tests/odoo/README.md` says how to do it again.
 
+The times on this page were taken with the cache of compiled code in use, and full but for the first start of a version: 12.5 s for this one with `b25a4ef`, 5.2 to 5.8 for those that followed.
+
 **State: both campaigns are over (25 December 2026).** In short:
 
 | | Community | Enterprise |
