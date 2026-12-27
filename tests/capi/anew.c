@@ -9,6 +9,7 @@ static const unsigned char some[12] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
 /* numbers */
 NEW(int_new1, lng_new(1), FLIP(o)) NEW(int_new2, lng_new(2), FLIP(o)) NEW(int_new4, lng_new(4), FLIP(o); DIGIT(o))
 NEW(int_copy, _PyLong_Copy((PyLongObject *)a), if (Py_REFCNT(o) == 1) FLIP(o)) NEW(int_copy_digit, _PyLong_Copy((PyLongObject *)a), if (Py_REFCNT(o) == 1) DIGIT(o))
+NEW(int_copy_last, _PyLong_Copy((PyLongObject *)a), if (Py_REFCNT(o) == 1) ((PyLongObject *)o)->long_value.ob_digit[Py_ABS(((PyLongObject *)o)->long_value.lv_tag >> 3) - 1] ^= 1)
 NEW(int_bytes, _PyLong_FromByteArray(some, 5, 1, 0), FLIP(o)) NEW(int_bytes12, _PyLong_FromByteArray(some, 12, 1, 0), FLIP(o))
 NEW(int_long, PyLong_FromLong(123456), FLIP(o)) NEW(int_llong, PyLong_FromLongLong(1LL << 40), FLIP(o); DIGIT(o)) NEW(int_ull, PyLong_FromUnsignedLongLong(~0ULL), FLIP(o))
 NEW(int_text, PyLong_FromString("99999999999999999999", NULL, 10), FLIP(o)) NEW(int_double, PyLong_FromDouble(1e15), FLIP(o); DIGIT(o)) NEW(int_neg, PyNumber_Negative(a), FLIP(o))
@@ -49,7 +50,7 @@ static PyObject *lst(void) { PyObject *o = PyList_New(3); for (int i = 0; i < 3;
 NEW(list_new, lst(), L(o)) NEW(list_seq, PySequence_List(a), L(o)) NEW(list_slice, PySequence_GetSlice(a, 1, 4), L(o))
 NEW(bytearray_new, PyByteArray_FromStringAndSize("abcde", 5), PyByteArray_AS_STRING(o)[2] = '!') NEW(bytearray_null, PyByteArray_FromStringAndSize(NULL, 5), memcpy(PyByteArray_AS_STRING(o), "abcde", 5))
 #define F(n) {#n, n, METH_O},
-static PyMethodDef d[] = { F(int_new1) F(int_new2) F(int_new4) F(int_copy) F(int_copy_digit) F(int_bytes) F(int_bytes12) F(int_long) F(int_llong) F(int_ull) F(int_text) F(int_double) F(int_neg) F(int_add) F(int_shift)
+static PyMethodDef d[] = { F(int_new1) F(int_new2) F(int_new4) F(int_copy) F(int_copy_digit) F(int_copy_last) F(int_bytes) F(int_bytes12) F(int_long) F(int_llong) F(int_ull) F(int_text) F(int_double) F(int_neg) F(int_add) F(int_shift)
   F(float_new) F(float_add) F(complex_new) F(complex_add) F(later) F(bytes_null) F(bytes_size) F(bytes_string) F(bytes_utf8) F(bytes_ascii) F(bytes_latin1)
   F(bytes_resize) F(str_ascii) F(str_latin1) F(str_two) F(str_four) F(str_copy) F(str_size) F(str_resize)
   F(tuple_new) F(tuple_pack) F(tuple_slice) F(tuple_list) F(tuple_seq) F(tuple_add) F(tuple_build) F(tuple_resize) F(list_new) F(list_seq) F(list_slice) F(bytearray_new) F(bytearray_null) {0}};
