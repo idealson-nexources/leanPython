@@ -1,0 +1,5 @@
+pandas/tests/tools/test_to_numeric.py {'failed': 1, 'passed': 389, 'skipped': 23, 'xfailed': 1} CPython: {'passed': 390, 'skipped': 23, 'xfailed': 1}
+pandas/tests/tools/test_to_datetime.py {'passed': 1101, 'skipped': 23, 'xfailed': 3} CPython: {'passed': 1105, 'skipped': 19, 'xfailed': 3}
+417 files of 417, 2 differ: pandas/tests/tools/test_to_numeric.py pandas/tests/tools/test_to_datetime.py
+ours {'passed': 75237, 'xfailed': 187, 'skipped': 8878, 'failed': 107, 'error': 116}
+CPython {'passed': 75242, 'xfailed': 187, 'skipped': 8874, 'failed': 106, 'error': 116}
