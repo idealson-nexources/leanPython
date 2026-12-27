@@ -27,10 +27,12 @@ for n; do
   v=$(grep -h '^Successfully installed' "$n.pip" | cut -d' ' -f3-)
   t=$SECONDS
   timeout 300 python -W ignore -P "$HERE/$n.py" > "$n.txt" 2> "$n.err"; c=$?; cp "$expected" "$n.out"
-  # what must also last: many times the same
-  if [ $c = 0 ] && [ -e "$HERE/${n}_long.py" ]; then
-    timeout 900 python -W ignore -P "$HERE/${n}_long.py" >> "$n.txt" 2> "$n.err"; c=$?; cat "$HERE/${n}_long.out" >> "$n.out"
-  fi
+  # what must also last: many times the same (`_long`); in what order objects end (`_order`)
+  for more in long order; do
+    if [ $c = 0 ] && [ -e "$HERE/${n}_$more.py" ]; then
+      timeout 900 python -W ignore -P "$HERE/${n}_$more.py" >> "$n.txt" 2> "$n.err"; c=$?; cat "$HERE/${n}_$more.out" >> "$n.out"
+    fi
+  done
   if [ $c = 0 ] && cmp -s "$n.txt" "$n.out"; then
     echo "ok     $n ($how, pip $((t - s)) s, program $((SECONDS - t)) s) ${v:-already installed}"
   else

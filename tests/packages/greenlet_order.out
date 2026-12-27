@@ -1,0 +1,51 @@
+one      plain     a x y
+one      finished  | x y a |
+one      dropped   | a x y
+one      thrown    | a x y |
+one      exit      | a x y |
+two      plain     a b x
+two      finished  | x b a |
+two      dropped   | a b x
+two      thrown    | a b x |
+two      exit      | a b x |
+rest     plain     b a x
+rest     finished  | x b a |
+rest     dropped   | b a x
+rest     thrown    | b a x |
+rest     exit      | b a x |
+rest     named     | x b a k
+deleted  plain     a del a x
+deleted  finished  del a | x a |
+deleted  dropped   del a | a x
+deleted  thrown    del a | a x |
+deleted  exit      del a | a x |
+raises   plain     a x
+raises   finished  | a x |
+raises   dropped   | a x
+raises   thrown    | a x |
+raises   exit      | a x |
+nested   plain     inner a x y a x
+nested   finished  | inner a x y x a |
+nested   dropped   | inner a x y a x
+nested   thrown    | inner a x y a x |
+nested   exit      | inner a x y a x |
+catches  plain     a x
+catches  finished  | x a |
+catches  dropped   | caught x a
+catches  thrown    | a x |
+catches  exit      | caught x a |
+cell     plain     a x
+cell     finished  | x a |
+cell     dropped   | a x
+cell     thrown    | a x |
+cell     exit      | a x |
+method   finished  | x a |
+method   dropped   | a x
+method   thrown    | a x |
+method   exit      | a x |
+partial  plain     x a
+partial  finished  | x a |
+partial  dropped   | a x
+partial  thrown    | a x |
+partial  exit      | a x |
+ok greenlet_order
