@@ -606,10 +606,10 @@ def initSys (path : Array String) : M Unit := do
         if a[0]! matches .bytes _ | .tuple _ | .str _ then
           -- one object of Python may be several values here, which share its contents
           let n := contentRefs a 0
-          if n != 0 && k != 0 && k < 0x7FFFFFFF then return .int (k.toNat + n.toNat - 1)
+          if n != 0 && k != 0 && k < 0x7FFFFFFF then return .int (k.toNat + n.toNat - 1 + (← (← cRefs.get) a[0]!))
         else
           let own := match a[0]! with | .int n => !oneInt n | .float _ | .complex .. | .range .. | .slice .. => true | _ => false
-          if own && k != 0 && k < 0x7FFFFFFF then return .int k.toNat
+          if own && k != 0 && k < 0x7FFFFFFF then return .int (k.toNat + (← (← cRefs.get) a[0]!))
         return .int 0xFFFFFFFF,
     ← f "exc_info" "" fun _ => do
       match ← curExc.get with

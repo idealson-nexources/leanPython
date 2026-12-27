@@ -88,15 +88,13 @@ here:    False <class 'PyCapsule'>
 | Subject | What happens | Where |
 |---|---|---|
 | `pyexpat.expat_CAPI` | absent (1.6) | `Lib/Expat.lean` |
-| `_PyObject_GenericGetAttrWithDict` with a dict of the caller and `suppress` | an `AttributeError` raised by the `__get__` of a descriptor comes out; CPython forgets it and returns NULL without an exception | `genericGetAttrWithDict`, `Capi/TypeApi.lean` |
-| An instance of a type of C whose `tp_alloc` fails | the exception is written to the standard error, and the instance is made without its block of C; CPython raises | `Capi/Type.lean`, where the block of a new instance is made |
-| `PyType_FromSpec` and its kind, when `PyType_Ready` fails | the block of the type is not given back: a leak each time | `fromSpec`, `Capi/TypeApi.lean` |
 | A class that C code has seen | never ends (3 KB each) | `Capi/Type.lean` |
-| Suites of packages: `greenlet` 1 test, `gevent` 3, `multidict` 13, `pandas` 6 | fail here and not with CPython | `tests/packages/suites.txt`, last column |
+| `greenlet`: `test_issue251_issue252_need_to_collect_in_background` | when a thread ends, greenlet drops the one reference that an abandoned stack still has on the main greenlet. Two are there: the one that all of Lean shares and that of the call. With one alone greenlet gives back Lean's: tried on 27 December, signal 11 in `test_kwarg_refs`. Price: a reference of C for each one of Lean, in every call. What it costs now: one greenlet for each such thread | `withSelf`, `Capi/Descr.lean` |
+| `gevent`: `test_sendall_timeout` | 0.30 s where the test allows 0.21 (0.45 before `widePages`): the 500 MB of `bytes` given to C are copied. Price: `bytes` of Lean laid out as those of C, that is another type than `ByteArray` | `mirror`, `Capi/Core.lean` |
 | `id()` of a class is not the address of its type, `id()` of a text or number no address at all | `ctypes` code that writes the slots of a built-in type ends the process (`forbiddenfruit`: `curse(int, "__add__", f)`) | `Capi/Type.lean`; the branch `stay` changes the first |
 | Version tags of dicts and types, `PyUnstable_GC_VisitObjects`, writing into a tuple that the program holds | absent, or not as in CPython | one line for each in `tests/cpython/known.txt` |
 
-`docs/c-api.md`, "Not done", has the causes and the order. The three lines on `suppress`, `tp_alloc` and `PyType_Ready` come from reading the code (25 December 2026): write the extension that shows each one first.
+`docs/c-api.md`, "Not done", has the causes and the order.
 
 ## 3. Short corrections
 
@@ -222,8 +220,7 @@ It is the first instruction of the line that may run code, or the call itself wh
 
 ### 3.13 `sys.exit` while a sub-interpreter starts
 
-`sys.exit(4)` in a `sitecustomize` that runs for a new interpreter (`_xxsubinterpreters.create()`) ends the whole program in CPython, with status 4. Here `create` raises
-`RuntimeError: interpreter creation failed`, as for the other errors of `site`, but without a word about the exit. `Capi.interpStart` in `Interpreter/Core.lean` is the place.
+Done: the program ends with that status (`tests/conformance/interp_exit.py`).
 
 ### Syntax errors
 
@@ -312,7 +309,7 @@ The lines that `tracemalloc` gives within a statement are those of CPython for o
 - `decimal` with a precision of a billion digits (`MAX_PREC`; the last question of the FAQ of `library/decimal.rst`): the number is an integer of Lean, whose
   digits take several times the 500 MB of CPython's, and the process ends for lack of memory.
 - The names of a module in C stand in another order in its `vars` (`dir` sorts them): only `builtins` has CPython's, for the names proposed after a `NameError`.
-- `socket.sendall` with a timeout through an extension (gevent's `test_sendall_timeout`, 0.21 s asked, 0.35 to 0.42 here): `bytes` given to C code are copied to a block of C, 0.18 s for the 500 MB of the test. The same for each big `bytes` that C code reads.
+- `socket.sendall` with a timeout through an extension (gevent's `test_sendall_timeout`, 0.21 s asked, 0.30 here): `bytes` given to C code are copied to a block of C. The same for each big `bytes` that C code reads.
 - An error in a source given as bytes to `eval`, or for a single statement, shows its line with an end of line that CPython leaves out; bytes that are wrong and indented give `IndentationError` in CPython.
 - A `super` made for an instance or a class (`super(A, x)`, `super()`) keeps them: `__init__` called on it again with others raises `NotImplementedError`. One made for another value, or of a subclass, takes them as in CPython.
 - `hashlib.new` knows the hashes that CPython lists and all their names in OpenSSL 3, not the two others that OpenSSL answers to (`null`, `KECCAK-KMAC-128`).

@@ -1,0 +1,8 @@
+['sys.exit(4)'] 4 ['starts', 'atexit of the new one'] []
+['sys.exit(4)', 'thread'] 4 ['starts', 'atexit of the new one'] []
+['sys.exit()'] 0 ['starts', 'atexit of the new one'] []
+["sys.exit('a text')"] 1 ['starts', 'atexit of the new one'] ['a text']
+['sys.exit(True)'] 1 ['starts', 'atexit of the new one'] []
+['raise SystemExit((1, 2))'] 1 ['starts', 'atexit of the new one'] ['(1, 2)']
+['sys.exit(-1)'] 255 ['starts', 'atexit of the new one'] []
+['pass'] 0 ['starts', 'atexit of the new one', 'made InterpreterID', 'goes on', 'atexit of the first one', 'the end of an object'] []

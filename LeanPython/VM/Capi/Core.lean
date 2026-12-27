@@ -129,6 +129,11 @@ def cfree (p : USize) : BaseIO Unit := do if ← strays then strayFree p else fr
 @[extern c inline "((uint8_t)(__builtin_memcmp((void*)#1, (void*)#2, #3) == 0))"] opaque memEq (a b n : USize) : BaseIO Bool
 @[extern c inline "({ __builtin_memcpy((void*)#1, lean_sarray_cptr(#2), lean_sarray_size(#2)); lean_box(0); })"]
 opaque putBytes (p : USize) (b : @& ByteArray) : BaseIO Unit
+/-- The system may give this memory, about to be written, in pages of 2 MB: a copy then takes half the time, most of which went into taking pages.
+An advice, for whole pages inside of the block only (`MADV_HUGEPAGE`): it changes no byte, and what it answers does not matter. `opaque`: nothing is to be proved from it. -/
+@[extern c inline "({\n%:ifdef __linux__\nextern int madvise(void*, size_t, int); size_t a_ = (#1 + 0x1fffff) & ~(size_t)0x1fffff, z_ = (#1 + #2) & ~(size_t)0x1fffff; if (a_ < z_) madvise((void*)a_, z_ - a_, 14);\n%:endif\nlean_box(0); })"]
+private opaque widePagesPrim (p n : USize) : BaseIO Unit
+def widePages (p n : USize) : BaseIO Unit := if n ≥ 0x400000 then widePagesPrim p n else pure ()
 @[extern c inline "({ size_t n_ = #2; lean_object* b_ = lean_alloc_sarray(1, n_, n_); __builtin_memcpy(lean_sarray_cptr(b_), (void*)#1, n_); b_; })"]
 opaque getBytes (p n : USize) : BaseIO ByteArray
 @[extern c inline "((size_t)__builtin_strlen((char*)#1))"] opaque strlen (p : USize) : BaseIO USize
@@ -1304,6 +1309,7 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
   | .bytes b =>
     poke (p + Off.var.ob_size) b.usize
     poke (p + Off.bytes.ob_shash) (0 - 1)
+    widePages p size
     putBytes (p + Off.bytes.ob_sval) b
   | .int n => fillInt p n
   | .float x => pokeF (p + Off.float.ob_fval) x
