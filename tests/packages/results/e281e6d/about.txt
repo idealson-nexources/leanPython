@@ -1,0 +1,3 @@
+e281e6d1fb0a6f35b07ef34e02825660c469c760 2026-12-27 10:59:43 +0000 The profile that clang reads, made again on 15fe914
+0494349f817568a0dbf1a37be44588ad293e88468f547b85ab93a82fadc51fc2
+Ubuntu 24.04.5 LTS, 6.18.44-fc-v5796, 4 processors, 15Gi

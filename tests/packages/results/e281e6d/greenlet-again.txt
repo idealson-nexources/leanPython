@@ -1,0 +1,3 @@
+greenlet.tests.test_leaks alone, ten times each, in turn; failures of ten:
+e281e6d: test_untracked_memory_doesnt_increase_unfinished_thread_dealloc_in_main 1, above its limit by (MB): 9.1 ; test_issue251_issue252_need_to_collect_in_background 10
+CPython 3.12.13: test_untracked_memory_doesnt_increase_unfinished_thread_dealloc_in_main 0, above its limit by (MB): ; test_issue251_issue252_need_to_collect_in_background 0
