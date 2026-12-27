@@ -69,7 +69,9 @@ def initSeqs : BaseIO Unit := do
   regS listT "__imul__" "value, /" fun l a => do
     let some v ← primOp .mult l.prim (.int (← asSsize a[0]!)) | return .notImpl
     let xs ← toArr v
-    if xs.isEmpty then letEnd (.tuple (← (← lref l).modifyGet fun a => (a, #[]))) else (← lref l).set xs
+    let r ← lref l
+    -- one that is empty already is not touched: `sort` would see it
+    if !xs.isEmpty then r.set xs else if (← r.get).size > 0 then letEnd (.tuple (← r.modifyGet fun a => (a, #[])))
     return l
   regS listT "clear" "" fun l _ => do
     let r ← lref l

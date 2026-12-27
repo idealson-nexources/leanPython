@@ -1662,8 +1662,8 @@ def augment (op : BinOp) (a b : @& Value) : M Value := do
   | .mult, .list r => if let some n ← index? b then
       countOk b n
       sizeOk ((← rdList r).size * n.toNat) 8
-      if n ≤ 0 then letEnd (.tuple (← (r.ref (Array Value)).modifyGet fun a => (a, #[])))
-      else (r.ref (Array Value)).modify (repArr · n)
+      if n ≤ 0 then if (← rdList r).size > 0 then letEnd (.tuple (← (r.ref (Array Value)).modifyGet fun a => (a, #[])))
+      if n > 0 then (r.ref (Array Value)).modify (repArr · n)
       return a
   | .mult, .bytearray r => if let some n ← index? b then
       countOk b n
