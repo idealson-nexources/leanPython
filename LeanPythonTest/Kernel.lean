@@ -30,13 +30,14 @@ example {fr : Frame} {Fit : Value → Prop} {P : Vars → World → Prop} (slots
     unfold Vars.set; split
     · exact .inl fit
     · exact h j
-  refine ⟨fun σ => ?_, fun σ => both σ (slots.place σ), fun σ i w small h => slots.read σ i w small h.2, fun σ i => both σ (slots.read_keeps σ i),
-    fun σ i v w small old fit h => ⟨set fit h.1, slots.put σ i v w small old fit h.2⟩, fun σ i n w small fit h => ⟨?_, slots.int σ i n w small fit h.2⟩⟩
-  · obtain ⟨⟨a, b, c, d, e, f, k⟩, g, h, i, j⟩ := slots.steady σ
+  have steady (σ : Vars) : Steady fr fun w => (∀ i, Fit (σ i) ∨ σ i = σ₀ i) ∧ P σ w := by
+    obtain ⟨⟨a, b, c, d, e, f, k⟩, g, h, i, j⟩ := slots.steady σ
     exact ⟨⟨fun w h => a w h.2, fun w h => b w h.2, fun w h => c w h.2, both σ d, both σ e, both σ f, fun n => both σ (k n)⟩, both σ g, both σ h, fun n => both σ (i n), both σ j⟩
-  · split
-    · exact set fit h.1
-    · exact h.1
+  refine ⟨⟨fun σ => (steady σ).toStill, fun σ => both σ (slots.place σ), fun σ i w small h => slots.read σ i w small h.2, fun σ i => both σ (slots.read_keeps σ i),
+    fun σ i v w small old fit h => ⟨set fit h.1, slots.put σ i v w small old fit h.2⟩, fun σ i n w small fit h => ⟨?_, slots.int σ i n w small fit h.2⟩⟩, steady⟩
+  split
+  · exact set fit h.1
+  · exact h.1
 
 /-- info: 'LeanPython.VM.Kernel.args_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms args_ok

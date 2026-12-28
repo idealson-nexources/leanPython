@@ -181,11 +181,11 @@ def Vars.of (args : Array Value) : Vars := fun i => args[i]?.getD .unbound
 /-- Values whose end runs no code of a program, so that they can be written over in peace. -/
 def light : Value → Bool | .unbound | .none | .bool _ | .int _ | .float _ | .str _ | .wide _ => true | _ => false
 
-/-- `P σ`: the frame `fr` runs undisturbed (`Steady`), and its variables hold `σ`. The laws of the primitives that read and write them.
+/-- `P σ`: the frame `fr` runs undisturbed (`Still`), and its variables hold `σ`. The laws of the primitives that read and write them.
 `Fit`: the values that this run may put in a variable. They are not all values: a memory has an end, and what is read of a cell of a closure is what the cell holds. Whoever uses
-`Slots` has to show `Fit` of each value that the program writes. -/
-structure Slots (fr : Frame) (Fit : Value → Prop) (P : Vars → World → Prop) : Prop where
-  steady : ∀ σ, Steady fr (P σ)
+this has to show `Fit` of each value that the program writes. -/
+structure Locals (fr : Frame) (Fit : Value → Prop) (P : Vars → World → Prop) : Prop where
+  still : ∀ σ, Still fr (P σ)
   place : ∀ σ, Keeps (P σ) curPos.get
   read : ∀ σ i w, i < fr.code.info.slotNames.size → P σ w → (slotGetPrim fr.locals.ref i w).val = σ i
   read_keeps : ∀ σ i, Keeps (P σ) (slotGetPrim fr.locals.ref i)
@@ -193,9 +193,13 @@ structure Slots (fr : Frame) (Fit : Value → Prop) (P : Vars → World → Prop
   /-- In place, or not at all. -/
   int : ∀ σ i n w, i < fr.code.info.slotNames.size → Fit (.int n) → P σ w →
     P (if (slotIntPrim fr.locals.ref i n w).val then σ.set i (.int n) else σ) (after (slotIntPrim fr.locals.ref i n) w)
+/-- The same where `P` says nothing of the depth. -/
+structure Slots (fr : Frame) (Fit : Value → Prop) (P : Vars → World → Prop) : Prop extends Locals fr Fit P where
+  steady : ∀ σ, Steady fr (P σ)
+  still := fun σ => (steady σ).toStill
 
 section
-variable {fr : Frame} {Fit : Value → Prop} {P : Vars → World → Prop} (slots : Slots fr Fit P) {σ : Vars}
+variable {fr : Frame} {Fit : Value → Prop} {P : Vars → World → Prop} (slots : Locals fr Fit P) {σ : Vars}
 include slots
 
 theorem does_loc {i p : Nat} {n : String} (h : i < fr.code.info.slotNames.size) (value : σ i ≠ .unbound) : Does (P σ) (quick evalB fr (.loc i n p)) (σ i) (P σ) := fun w pw =>
@@ -322,11 +326,11 @@ theorem call_three_ways (r : U) (fr : Frame) (d : Nat) (a b : Int) (Fit : Value 
     ∃ u, view (callFunc r #[.int a, .int b] #[]) w = .ok (.int (if a < b then a + b else if a = b then a * b else a - b)) u ∧ Reads depth d u := by
   let σ : Vars := .of #[.int a, .int b]
   have st (σ) := (slots.steady σ).toStill
-  have get0 (q : Nat) : Does (P σ) (quick evalB fr (.loc 0 na q)) (.int a) (P σ) := does_loc slots (by omega) (by simp [σ, Vars.of])
-  have get1 (q : Nat) : Does (P σ) (quick evalB fr (.loc 1 nb q)) (.int b) (P σ) := does_loc slots (by omega) (by simp [σ, Vars.of])
+  have get0 (q : Nat) : Does (P σ) (quick evalB fr (.loc 0 na q)) (.int a) (P σ) := does_loc slots.toLocals (by omega) (by simp [σ, Vars.of])
+  have get1 (q : Nat) : Does (P σ) (quick evalB fr (.loc 1 nb q)) (.int b) (P σ) := does_loc slots.toLocals (by omega) (by simp [σ, Vars.of])
   have way {p : Nat} (op : BinOp) (three : threeOps op = true) (q q' : Nat) (l : Array Nat) (s : Bool) (fits : Fit (.int (intArith op a b))) :
       Does (P σ) (execFrom fr (.mk #[.assign #[.loc 2] (.bin p op (.loc 0 na q) (.loc 1 nb q'))] l s) 0) .next (P (σ.set 2 (.int (intArith op a b)))) :=
-    does_only (st σ) (by simp) (does_assign_arith three (get0 q) (get1 q') (does_setInt slots _ (by omega) rfl fits))
+    does_only (st σ) (by simp) (does_assign_arith three (get0 q) (get1 q') (does_setInt slots.toLocals _ (by omega) rfl fits))
   let v : Int := if a < b then a + b else if a = b then a * b else a - b
   have choice : Does (P σ) (execB fr (.ite (.cmp p1 (.loc 0 na q1) #[(.lt, .loc 1 nb q2)]) (.mk #[.assign #[.loc 2] (.bin p2 .add (.loc 0 na q3) (.loc 1 nb q4))] l1 s1) (.mk #[
         .ite (.cmp p3 (.loc 0 na q5) #[(.eq, .loc 1 nb q6)]) (.mk #[.assign #[.loc 2] (.bin p4 .mult (.loc 0 na q7) (.loc 1 nb q8))] l3 s3)
@@ -341,7 +345,7 @@ theorem call_three_ways (r : U) (fr : Frame) (d : Nat) (a b : Int) (Fit : Value 
       · simpa [intTest, v, less, same, intArith] using way .sub rfl q9 q10 l4 s4 (by simpa [less, same, intArith] using fits)
   have body : Does (P σ) (bodyFrom fr fr.code.body 0) (.int v) (P (σ.set 2 (.int v))) := by
     rw [code]
-    exact does_body (by simp) (st σ) (fun e h => by cases h) choice (does_return (by simp) rfl (st _) (st _) (does_loc slots (by omega) (by simp [Vars.set])))
+    exact does_body (by simp) (st σ) (fun e h => by cases h) choice (does_return (by simp) rfl (st _) (st _) (does_loc slots.toLocals (by omega) (by simp [Vars.set])))
   exact call_does r _ #[] fr d _ (P σ) _ (slots.steady _) (slots.steady _) w w1 w2 usual opened start deep room body written calm
 
 end LeanPython.VM.Kernel

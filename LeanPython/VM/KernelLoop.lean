@@ -185,13 +185,13 @@ theorem weighted_over (r : U) (fr : Frame) (d : Nat) (x n : Int) (Fit : Value �
   let y : Int := x.natAbs
   have absolute : Does (P (at_ (.int x) .unbound .unbound)) (execB fr (.ite (.cmp p1 (.loc 0 nx q1) #[(.lt, .const (.int 0))])
       (.mk #[.assign #[.loc 0] (.un p2 .uSub (.loc 0 nx q2))] l1 s1) (.mk #[] l2 s2))) .next (P (at_ (.int y) .unbound .unbound)) := by
-    refine does_if (st _) (does_cmp rfl (does_loc slots (by omega) (by simp [at_])) (does_const _)) ?_
+    refine does_if (st _) (does_cmp rfl (does_loc slots.toLocals (by omega) (by simp [at_])) (does_const _)) ?_
     by_cases neg : x < 0
     · simp only [intTest, neg, decide_true, ↓reduceIte]
       refine does_only (st _) (by simp) (does_assign (B := P (at_ (.int x) .unbound .unbound)) (by simp) (st _)
-        (does_neg (st _) (does_loc_eval slots (i := 0) (by omega) (by simp [at_]))) ?_)
+        (does_neg (st _) (does_loc_eval slots.toLocals (i := 0) (by omega) (by simp [at_]))) ?_)
       rw [show y = -x by omega]
-      have put := does_setLoc slots (σ := at_ (.int x) .unbound .unbound) (i := 0) (.int (-x)) (by omega) rfl (by rw [show -x = (x.natAbs : Int) by omega]; exact positive)
+      have put := does_setLoc slots.toLocals (σ := at_ (.int x) .unbound .unbound) (i := 0) (.int (-x)) (by omega) rfl (by rw [show -x = (x.natAbs : Int) by omega]; exact positive)
       rw [set0] at put
       exact put
     · simp only [intTest, neg, decide_false, Bool.false_eq_true, ↓reduceIte]
@@ -201,25 +201,25 @@ theorem weighted_over (r : U) (fr : Frame) (d : Nat) (x n : Int) (Fit : Value �
   have loop : Does (I 0) (rangeLoop fr p3 (.loc 2) (.mk #[.aug (.loc 1) .add (.loc 0 nx q3) back] l3 s3) 0 1 n.toNat) .next (I n.toNat) := by
     refine range_rule (J := fun k => P (at_ (.int y) (.int (k * y)) (.int k))) (fun k _ => st _) (fun k _ => ?_) (fun k _ => ?_)
     · rw [show (0 : Int) + k * 1 = k by omega, ← set2 _ _ (if k = 0 then .unbound else .int (k - 1 : Int))]
-      exact does_setInt slots _ (by omega) (by show light (if k = 0 then .unbound else .int (k - 1 : Int)) = true; split <;> rfl) (turns k ‹_›)
-    · refine does_only (st _) (by simp) (does_aug slots (by omega) (.inl rfl) rfl (does_loc slots (by omega) (by simp [at_])) ?_)
+      exact does_setInt slots.toLocals _ (by omega) (by show light (if k = 0 then .unbound else .int (k - 1 : Int)) = true; split <;> rfl) (turns k ‹_›)
+    · refine does_only (st _) (by simp) (does_aug slots.toLocals (by omega) (.inl rfl) rfl (does_loc slots.toLocals (by omega) (by simp [at_])) ?_)
       have next : I (k + 1) = P ((at_ (.int y) (.int (k * y)) (.int k)).set 1 (.int (intArith .add (k * y) y))) := by
         simp only [I, set1, intArith]
         rw [show ((k + 1 : Nat) : Int) * y = k * y + y by rw [Int.natCast_add, Int.add_mul]; simp]
         simp
       rw [next]
-      refine does_setInt slots _ (by omega) rfl ?_
+      refine does_setInt slots.toLocals _ (by omega) rfl ?_
       rw [show intArith .add (k * y) y = ((k + 1 : Nat) : Int) * y by rw [intArith, Int.natCast_add, Int.add_mul]; simp]
       exact sums (k + 1) (by omega)
   have body : Does (P (.of #[.int x])) (bodyFrom fr fr.code.body 0) (.int (n.toNat * y)) (I n.toNat) := by
     rw [code, init]
     refine does_body (by simp) (st _) (fun e h => by cases h) absolute (does_body (B := I 0) (by simp) (st _) (fun e h => by cases h) ?_
-      (does_body (by simp) (st _) (fun e h => by cases h) ?_ (does_return (by simp) rfl (st _) (st _) (does_loc slots (i := 1)
+      (does_body (by simp) (st _) (fun e h => by cases h) ?_ (does_return (by simp) rfl (st _) (st _) (does_loc slots.toLocals (i := 1)
         (σ := at_ (.int y) (.int (n.toNat * y)) (if n.toNat = 0 then .unbound else .int (n.toNat - 1 : Int))) (by omega) (by simp [at_])))))
     · refine does_assign (by simp) (st _) (does_const _) ?_
       have zero : I 0 = P ((at_ (.int y) .unbound .unbound).set 1 (.int 0)) := by simp [I, set1]
       rw [zero]
-      exact does_setLoc slots _ (by omega) rfl (by simpa using sums 0 (by omega))
+      exact does_setLoc slots.toLocals _ (by omega) rfl (by simpa using sums 0 (by omega))
     · exact does_for_range (iter _) (by rw [rangeLen_one]; exact loop) (does_end (by simp))
   exact call_does r _ #[] fr d _ _ _ (slots.steady _) (slots.steady _) w w1 w2 usual opened start deep room body written calm
 

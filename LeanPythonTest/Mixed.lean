@@ -1,0 +1,134 @@
+/- The theorems of `KernelMixed.lean`: the shape of the program that they speak of, the program itself against what they say, for each way in which its lists are the same, then their axioms. -/
+import LeanPython.Interpreter.Core
+import LeanPython.VM.KernelMixed
+set_option autoImplicit false
+
+namespace MixedTest
+open LeanPython.VM LeanPython.VM.Kernel LeanPython.VM.Resume LeanPython.Interpreter
+
+-- `tests/mixed/reference.py` of leanpythonproofs
+private def program := "def weighted(xs: list[int]) -> int:
+    i, acc = 0, 0
+    while i < len(xs):
+        acc += (i + 1) * xs[i]
+        i += 1
+    return acc
+class Gate:
+    def __init__(self, cell, fail):
+        self.cell, self.fail, self.calls = cell, fail, 0
+        self.seen = None
+    @property
+    def value(self):
+        self.calls += 1
+        self.seen = len(self.cell)
+        self.cell.append(7)
+        if self.fail:
+            raise ValueError('after callback')
+        return self.cell
+def mixed(xs, d, gate):
+    total = weighted(xs)
+    d['a'].append(total)
+    y = gate.value
+    return len(d['b']), y is d['b']
+"
+private def withPython (act : U → M String) : BaseIO String := do
+  hosted.set true
+  hereIsMain
+  config.set { argv := #[""] }
+  let r ← (do
+    start (← libPath)
+    runSource program "t.py" none
+    let some (.module d) := (← rdDict sysModules).getStr? "__main__" | return "no __main__"
+    act d : M String).toBaseIO
+  let r ← match r with
+    | .ok s => pure s
+    | .error e => match ← (formatExc.headline e).toBaseIO with | .ok m => pure m | .error _ => pure "exception"
+  discard <| finish.toBaseIO
+  return r
+private def get (d : U) (n : String) : M Value := getattr (.module d) n
+
+-- the code is the one of the theorems, with the names in their places
+/-- info: "weighted: len; mixed: weighted a append value len b b; value: calls seen len cell append cell fail cell" -/
+#guard_msgs in #eval withPython fun m => do
+  let code (v : Value) : M (Block × Nat) := do match v with | .func r => let c := (← rdFunc r).code; return (c.body, c.info.slotNames.size) | _ => return (.mk #[] #[] false, 0)
+  let words (l : List Nm) := " ".intercalate (l.map fun n : Nm => n.s)
+  let text : Value → String | .str s => s | _ => "?"  -- one form: these two are ASCII
+  let one := match ← code (← get m "weighted") with
+    | (.mk #[.assign #[.seq _ #[.loc 1, .loc 2] none] (.const (.tuple #[.int 0, .int 0])), .loop (.cmp _ (.loc 1 _ _) #[(.lt, .call _ (.glob len _) #[.loc 0 _ _])])
+          (.mk #[.aug (.loc 2) .add (.bin _ .mult (.bin _ .add (.loc 1 _ _) (.const (.int 1))) (.sub _ (.loc 0 _ _) (.loc 1 _ _))) _, .aug (.loc 1) .add (.const (.int 1)) _] _ _) (.mk #[] _ _),
+        .ret (.loc 2 _ _)] _ _, 3) => s!"weighted: {words [len]}"
+    | _ => "other"
+  let two := match ← code (← get m "mixed") with
+    | (.mk #[.assign #[.loc 3] (.call _ (.glob wn _) #[.loc 0 _ _]), .expr (.meth _ _ (.sub _ (.loc 1 _ _) (.const ka)) app #[.loc 3 _ _]), .assign #[.loc 4] (.attr _ (.loc 2 _ _) n),
+        .ret (.tuple #[.call _ (.glob len _) #[.sub _ (.loc 1 _ _) (.const kb)], .cmp _ (.loc 4 _ _) #[(.is_, .sub _ (.loc 1 _ _) (.const kb'))]])] _ _, 5) =>
+      s!"mixed: {words [wn]} {text ka} {words [app, n, len]} {text kb} {text kb'}"
+    | _ => "other"
+  let .obj (.cls c) _ _ ← call (← get m "Gate") #[.none, .bool false] | return "no instance"
+  let n : Nm := "value"
+  let .obj _ _ (.prop pr) ← mroStr c n.h n.s | return "no property"
+  let three := match ← code (← (pr.ref PropData).get).get with
+    | (.mk #[.aug (.attr _ (.loc 0 _ _) calls) .add (.const (.int 1)) _, .assign #[.attr _ (.loc 0 _ _) seen] (.call _ (.glob len _) #[.attr _ (.loc 0 _ _) cell]),
+        .expr (.meth _ _ (.attr _ (.loc 0 _ _) cell') app #[.const (.int 7)]), .ite (.attr _ (.loc 0 _ _) fail) (.mk #[.raise (some _) none] _ _) (.mk #[] _ _),
+        .ret (.attr _ (.loc 0 _ _) cell'')] _ _, _) => s!"value: {words [calls, seen, len, cell, app, cell', fail, cell'']}"
+    | _ => "other"
+  return s!"{one}; {two}; {three}"
+
+/-- What `mixed_call` says, for these lists: what `a`, `b` and `e` hold at the end, `calls`, `seen`, the value. `1`, `2`, `3`: which list is which. -/
+private def told (ns : Array Int) (xs a b e : Nat) (start : Nat → Array Int) (fail : Bool) : String :=
+  let s := (List.range ns.size).foldl (fun s (k : Nat) => s + (k + 1) * ns[k]!) (0 : Int)
+  let one (u : Nat) := if u = a then (start u).push s else start u
+  let two (u : Nat) := if u = e then (one u).push 7 else one u
+  s!"{(two xs).toList} {(two a).toList} {(two b).toList} {(two e).toList} 1 {(one e).size} " ++
+    if fail then "ValueError('after callback')" else s!"({(two b).size}, {if e = b then "True" else "False"})"
+
+-- every way for four names to be of one to four lists (15), five contents, both ends
+/-- info: "150 runs, wrong 0" -/
+#guard_msgs in #eval withPython fun m => do
+  let mut (runs, wrong) := (0, 0)
+  for ns in [#[], #[5], #[2, -1, 4], #[10 ^ 30, -7, 0, -(10 ^ 31)], (Array.range 300).map fun k : Nat => (k : Int) - 100] do
+    for a in [0:2] do for b in [0:a + 2] do for e in [0:(max a b) + 2] do for fail in [false, true] do
+      let start (u : Nat) : Array Int := if u = 0 then ns else #[1]
+      let lists ← (List.range 4).mapM fun u => mkList ((start u).map .int)
+      let at_ (u : Nat) := lists[u]!
+      let d ← mkDict .empty
+      setitem d (mkText "a") (at_ a)
+      setitem d (mkText "b") (at_ b)
+      let gate ← call (← get m "Gate") #[at_ e, .bool fail]
+      let r ← hand (← get m "mixed") #[at_ 0, d, gate]
+      let last ← match r with | .value v | .raised v => reprV v | .refused _ => pure "refused"
+      let parts ← [at_ 0, at_ a, at_ b, at_ e, ← getattr gate "calls", ← getattr gate "seen"].mapM fun v => reprV v
+      if " ".intercalate (parts ++ [last]) != told ns 0 a b e start fail then wrong := wrong + 1
+      runs := runs + 1
+  return s!"{runs} runs, wrong {wrong}"
+
+/-- info: 'LeanPython.VM.Kernel.while_rule' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms while_rule
+/-- info: 'LeanPython.VM.Kernel.does_while' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms does_while
+/-- info: 'LeanPython.VM.Kernel.does_assign_two' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms does_assign_two
+/-- info: 'LeanPython.VM.Kernel.does_is' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms does_is
+/-- info: 'LeanPython.VM.Kernel.does_two' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms does_two
+/-- info: 'LeanPython.VM.Kernel.raises_assign' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms raises_assign
+/-- info: 'LeanPython.VM.Kernel.does_sub' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms does_sub
+/-- info: 'LeanPython.VM.Kernel.weighted_ends' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms weighted_ends
+/-- info: 'LeanPython.VM.Kernel.weighted_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms weighted_call
+/-- info: 'LeanPython.VM.Kernel.mixed_ends' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms mixed_ends
+/-- info: 'LeanPython.VM.Kernel.mixed_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms mixed_call
+/-- info: 'LeanPython.VM.Kernel.mixed_shared' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms mixed_shared
+/-- info: 'LeanPython.VM.Kernel.mixed_apart' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms mixed_apart
+/-- info: 'LeanPython.VM.Kernel.mixed_beside' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms mixed_beside
+/-- info: 'LeanPython.VM.Kernel.mixed_own' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms mixed_own
+end MixedTest
