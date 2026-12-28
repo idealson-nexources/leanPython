@@ -169,7 +169,60 @@ does, which for a recursion needs an induction.
 `callAny`, which an `initialize` puts there, and the record of the class is the one of the interpreter; `LeanPythonTest/Kernel.lean` reads that record and finds each fact true.
 One hypothesis remains, `made`: this function, called with the class and `n`, gives `range(0, n)`. Two things stop the proof there. The function has no name: it is written in place in the
 `initialize` of `Containers.lean`, and `regStatic` (`Obj.lean`) puts it in another one without a name, so no theorem can speak of it. And its arguments are made by `consArr`, which is in C.
-Names for both functions, the same code otherwise, and the law `consArr v a = #[v] ++ a` would remove `made`. The test runs the function on 0, 1, 3, -5 and 10^30.
+The test runs the function on 0, 1, 3, -5 and 10^30.
+
+The edit that removes `made`, to be made with the next change of `Obj.lean` (all that is above it is built again). The code is the same; only the names are new:
+
+```
+-- Obj.lean, before `regStatic`
+/-- `tp_new_wrapper`: `f`, once its first argument is known to be a subclass of `c`. -/
+def checkedNew (c : Value) (f : Fn) : Fn := fun a kw => do
+  if let some s := a[0]? then
+    if ← isSubclassRaw s c then
+      if let .cls r := s then if (← rdCls r).noNew then notSafe c s
+      return ← f a kw
+    if !(s matches .cls _) then typeError s!"{← tpName c}.__new__(X): X is not a type object ({← typeName s})"
+    typeError s!"{← tpName c}.__new__({← tpName s}): {← tpName s} is not a subtype of {← tpName c}"
+  typeError s!"{← tpName c}.__new__(): not enough arguments"
+-- the last lines of `regStatic` become
+  regNewRaw c (checkedNew c f)
+
+-- Containers.lean, before the `initialize`
+/-- `range_new`. -/
+def rangeNew : Fn := fun a kw => do
+  if !kw.isEmpty then typeError "range() takes no keyword arguments"
+  let n (i : Nat) : M Int := index a[i]!
+  match a.size with
+  | 2 => return .range 0 (← n 1) 1
+  | 3 => return .range (← n 1) (← n 2) 1
+  | 4 =>
+    let s ← n 3
+    if s == 0 then valueError "range() arg 3 must not be zero"
+    return .range (← n 1) (← n 2) s
+  | k => typeError s!"range expected at {if k < 2 then "least 1 argument" else "most 3 arguments"}, got {k - 1}"
+-- and in it
+  regStatic rangeT "__new__" rangeNew
+```
+
+`made` is then a theorem. It was proved on copies of these two definitions, outside the repository:
+
+```
+theorem made {c : U} {cd : ClassData} {P : World → Prop} (n : Int) (cons : ∀ v a, consArr v a = #[v] ++ a)
+    (sub : ∀ w, P w → (isSubclassRaw (.cls c) rangeT w).val = true) (sub_keeps : Keeps P (isSubclassRaw (.cls c) rangeT))
+    (cls : ∀ w, P w → (rdCls c w).val = cd) (cls_keeps : Keeps P (rdCls c)) (noNew : cd.noNew = false) :
+    Does P (checkedNew rangeT rangeNew (consArr (.cls c) #[.int n]) #[]) (.range 0 n 1) P := by
+  rw [cons]; unfold checkedNew; simp [-bind_pure_comp]
+  refine does_bind (does_read sub sub_keeps) ?_
+  simp [-bind_pure_comp]
+  refine does_bind (does_read cls cls_keeps) ?_
+  simp [noNew, rangeNew, index, index?, Value.prim, -bind_pure_comp]
+  exact does_pure _
+```
+
+What is left is `newD.fn = checkedNew rangeT rangeNew`, that the record of `range.__new__` holds this function (a fact of the same kind as the others of `Ranges`, except that no test can read
+it: functions have no equality), and `cons`, the law of `consArr`.
+
+`KernelResume.lean` says how a program in Lean hands a call to `callFunc` and goes on: `docs/resume.md`.
 
 The mathematics and the translation by PastaLean are in another repository, which imports these files; nothing here needs Mathlib.
 
