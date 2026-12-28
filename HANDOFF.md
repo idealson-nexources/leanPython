@@ -23,6 +23,7 @@
 | Page | Subject |
 | --- | --- |
 | [docs/priorities.md](docs/priorities.md) | **read first**: the order of the aims, and what may not be done for speed |
+| [docs/kernel.md](docs/kernel.md) | what Lean's kernel knows of the evaluator that runs: the monad, what never ends, theorems, what is still a hypothesis |
 | [docs/language.md](docs/language.md) | tokenizer, compiler, evaluator, bytecode, `.pyc` files, tracing, `tracemalloc` |
 | [docs/runtime.md](docs/runtime.md) | garbage collector, finalizers, threads, fork, signals, locales, sockets |
 | [docs/c-api.md](docs/c-api.md) | C API, embedding, several interpreters, `numba` |

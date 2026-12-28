@@ -283,12 +283,21 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   shown it; `tests/conformance/shared_end.py` does.
 - **A test of `greenlet` that had seemed to fail once in ten runs fails 62 times in 100**: ten runs are too few for a rate. The cause is known, a sound correction is not (`tests/packages/PACKAGES.md`).
 
+## 28 December: the evaluator in the logic
+
+- **The 77 functions of the evaluator have a meaning in Lean's logic** ([docs/kernel.md](docs/kernel.md)): they were `partial def`, of which nothing can be proved. The source of 75 did not change; `dictAnd`, `answered` and `genLeave` were taken
+  out of two others. Theorems about the very functions that run follow, in `VM/Kernel.lean`: arguments from left to right up to the first that raises, `a.append(x)`, `len(b)`.
+- **What never ends is not an exception.** `Res` had one failure; `try` around an endless loop would then have run its handler in the logic, and `tryCatch` would not have been monotone. It has two now, and the code that runs has not changed.
+- **What had seemed too large was one function.** The block of 77 did not end in an hour. Each function alone, with trivial bodies for the others, showed that one was slow (`evalPairs`): tests without recursion between two recursive calls.
+- **Speed**: the 64 programs take 0.9947 of the instructions of `c06f929`, before a new profile.
+
 ## Decisions that still hold
 
 | Decision | Reason |
 | --- | --- |
 | The library is inside the binary | one file to install |
 | Bytecode is not what runs in normal use | the tree is three to five times faster here |
+| Functions of the evaluator end with `partial_fixpoint` | one can prove something of them; the code is the one of `partial def` ([docs/kernel.md](docs/kernel.md)) |
 | `is` compares the address of the object in Lean, as an action | proofs then speak of identity without assuming anything of equal values ([docs/identity.md](docs/identity.md)) |
 | All interpreters of a process share one lock | Lean's heap is common to them |
 | The former engine stays in the repository | asked for by the owner |

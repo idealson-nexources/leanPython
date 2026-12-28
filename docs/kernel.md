@@ -1,7 +1,7 @@
 # The evaluator in the logic
 
 What Lean knows of the functions that run a Python program, and what it does not. Code: `VM/Recur.lean` (order, equations of `M`), `VM/Value.lean` (`Res`, `M`),
-`VM/Eval.lean` (the evaluator). Tests: `LeanPythonTest/Recursion.lean`, `LeanPythonTest/Kernel.lean`.
+`VM/Eval.lean` (the evaluator). Theorems: `VM/Kernel.lean`. Tests: `LeanPythonTest/Recursion.lean`, `LeanPythonTest/Kernel.lean`.
 
 A `partial def` is a name without a meaning in the logic: nothing can be proved of it. The 77 functions of the evaluator, which call each other, are now ordinary definitions
 that end with `partial_fixpoint`. The code that runs is the one that was compiled before; there is no second interpreter for proofs.
@@ -46,6 +46,19 @@ made are not described. A run that is cut by an exception keeps them (`turns`), 
 
 A theorem that only says the first must say so in its statement. A statement `view x w = .ok a w'` says both.
 
+## Proved on the functions that run
+
+| In `VM/Kernel.lean` | |
+|---|---|
+| `quick_const`, `quick_loc`, `quick_unbound` | a constant; a local variable, read once; an unbound one goes on in `evalB`, which raises |
+| `args_ok` | the values of the arguments stand in the order of the source, each evaluated in the world that the one before has left |
+| `args_err` | the first argument that raises ends the call, in the world that it has left; none of those after it runs |
+| `append_eq` | `o.append(x)`: the receiver, then the argument, then `listPush` |
+| `call_one_eq`, `len_list` | `len(x)`: the function, then the argument, then the size that is read |
+| `expr_eq` | an expression as a statement |
+
+The mathematics and the translation by PastaLean are in another repository, which imports this file; nothing here needs Mathlib.
+
 ## What still has no meaning in the logic
 
 * `partial def` that remain and that the evaluator calls: `closeGen`, `stepSub`, `excMatches`, `splitExc`, `importModule`… Their results are unknown constants. A proof that meets
@@ -61,4 +74,5 @@ A theorem that only says the first must say so in its statement. A statement `vi
 * A computation handed to a helper needs a lemma `@[partial_fixpoint_monotone]` for this helper, in `Recur.lean`.
 * No recursive call kept in a closure that is put in a cell.
 * The proof of monotonicity splits every `match`. It gets slow when tests that do not recur stand between two recursive calls: put them in a function of their own (`dictAnd`, `answered`,
-  `genLeave` were made for that). One case took more than 100 s before and one second after.
+  `genLeave` were made for that). `evalPairs` took more than 100 s before and one second after. Try a function alone, with trivial bodies for the 76 others,
+  before the whole block.

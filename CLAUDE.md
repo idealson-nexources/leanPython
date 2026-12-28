@@ -50,7 +50,8 @@ LeanPython/
     Obj.lean         — interpreter state, built-in classes, exceptions, attribute access, calls, class creation, weak references
     Gc.lean, Order.lean — cyclic garbage collector; the order of the finalizers that it runs
     Ops.lean         — operators, protocols (iteration, hashing, comparison), repr/str
-    Eval.lean        — expressions, statements, function calls, generators, imports
+    Recur.lean       — recursion in `M` that the kernel can follow: the order for `partial_fixpoint`, `M.view`; Kernel.lean — theorems about the evaluator that runs (`docs/kernel.md`)
+    Eval.lean        — expressions, statements, function calls, generators, imports; its functions end with `partial_fixpoint`, not `partial`: they have equations
     Bytecode/        — CPython's bytecode: made from the IR for `dis`, and run (`Run.lean`) for code that is traced, monitored or shown with its specialized forms
     Monitor.lean     — `sys.monitoring`
     Capi/            — the C API for extension modules; read `Capi/README.md` before changing it
@@ -110,7 +111,7 @@ HANDOFF.md, PASSATION.md (in French), JOURNAL.md — state of the project, what 
 - No trailing whitespace
 - Follow existing patterns in the codebase
 - Do NOT use `/-! ... -/` module doc comments inside `mutual` blocks (they are commands, not comments; use `-- ...` instead)
-- Use `partial def` for all recursive parser/interpreter functions
+- Use `partial def` for all recursive parser/interpreter functions, but for the evaluator (`VM/Eval.lean`): `partial_fixpoint` there, with the rules at the end of `docs/kernel.md`
 - Structures cannot be in `mutual` blocks; use `inductive Foo where | mk : ...` instead
 - `Std.HashMap` and `Std.HashSet` require `import Std.Data.HashMap` / `import Std.Data.HashSet`; use `{}` for empty (not `.empty`)
 - Lean 4.37: `String.drop` returns `String.Slice`; use `String.ofList (s.toList.drop n)` for `String` result
