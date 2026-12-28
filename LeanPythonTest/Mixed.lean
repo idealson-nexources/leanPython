@@ -1,6 +1,6 @@
 /- The theorems of `KernelMixed.lean`: the shape of the program that they speak of, the program itself against what they say, for each way in which its lists are the same, then their axioms. -/
 import LeanPython.Interpreter.Core
-import LeanPython.VM.KernelMixed
+import LeanPython.VM.KernelMixedModel
 set_option autoImplicit false
 
 namespace MixedTest
@@ -131,4 +131,24 @@ private def told (ns : Array Int) (xs a b e : Nat) (start : Nat → Array Int) (
 #guard_msgs in #print axioms mixed_beside
 /-- info: 'LeanPython.VM.Kernel.mixed_own' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms mixed_own
+/-- info: 'LeanPython.VM.Kernel.opened_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opened_iff
+/-- info: 'LeanPython.VM.Kernel.gated_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms gated_iff
+/-- info: 'LeanPython.VM.Kernel.summed_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms summed_iff
+/-- info: 'LeanPython.VM.Kernel.mixes_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms mixes_iff
+/-- info: 'LeanPython.VM.Kernel.slots_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms slots_iff
+/-- info: 'LeanPython.VM.Kernel.lists_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms lists_iff
+/-- info: 'LeanPython.VM.Kernel.fresh_before' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms fresh_before
+/-- info: 'LeanPython.VM.Kernel.Model.witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.witness
+/-- info: 'LeanPython.VM.Kernel.Model.slots_whole' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.slots_whole
+/-- info: 'LeanPython.VM.Kernel.Model.lists_whole' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.lists_whole
 end MixedTest

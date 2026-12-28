@@ -532,7 +532,7 @@ structure Dicts (r : U) (T : Dict → Prop) (Fit Easy : Value → Prop) (D : Dic
   wait : ∀ d e, Keeps (D d) (pendErr.set e)
 
 /-- The cell holds a dict with these pairs, whose keys are texts and integers, all different. -/
-def Kept (D : Dict → World → Prop) (l : Pairs) (w : World) : Prop := ∃ d, D d w ∧ Cols d ∧ Keyed (pairs d) ∧ pairs d = l
+def Kept {W : Type} (D : Dict → W → Prop) (l : Pairs) (w : W) : Prop := ∃ d, D d w ∧ Cols d ∧ Keyed (pairs d) ∧ pairs d = l
 
 theorem index_small (i : Nat) (h : i < 0x40000000) : i.toUSize < Dict.unsure ∧ i.toUSize.toNat = i := by
   have n : i.toUSize.toNat = i := USize.toNat_ofNat_of_lt_32 (by omega)
