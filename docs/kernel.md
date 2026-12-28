@@ -1,7 +1,8 @@
 # The evaluator in the logic
 
 What Lean knows of the functions that run a Python program, and what it does not. Code: `VM/Recur.lean` (order, equations of `M`), `VM/Value.lean` (`Res`, `M`),
-`VM/Eval.lean` (the evaluator). Theorems: `VM/Kernel.lean`, `VM/KernelExc.lean`. Tests: `LeanPythonTest/Recursion.lean`, `LeanPythonTest/Kernel.lean`.
+`VM/Eval.lean` (the evaluator). Theorems: `VM/Kernel.lean`, `KernelExc.lean`, `KernelInt.lean`, `KernelLoop.lean`,
+each after the one before. Tests: `LeanPythonTest/Recursion.lean`, `LeanPythonTest/Kernel.lean`.
 
 A `partial def` is a name without a meaning in the logic: nothing can be proved of it. The 77 functions of the evaluator, which call each other, are now ordinary definitions
 that end with `partial_fixpoint`. The code that runs is the one that was compiled before; there is no second interpreter for proofs.
@@ -42,7 +43,8 @@ made are not described. A run that is cut by an exception keeps them (`turns`), 
 `M.admissible_view`: a property of all runs of `x` passes to the fixpoint **if it holds of `never`**. So
 
 * "if it returns, it returns `a` and leaves these objects" can be proved by induction on the fixpoint;
-* "it returns" cannot. It is proved by following the equations of a program, step by step, up to its end.
+* "it returns" cannot. It is proved by following the equations of a program up to its end, and for a loop by an ordinary induction on the number of turns that remain (`range_rule`,
+  `list_rule`): `partial_fixpoint` says nothing of the end of a loop, the integer that `rangeLoop` counts down does.
 
 A theorem that only says the first must say so in its statement. A statement `view x w = .ok a w'` says both.
 
@@ -50,16 +52,17 @@ A theorem that only says the first must say so in its statement. A statement `vi
 
 | In `VM/Kernel.lean` | |
 |---|---|
-| `quick_const`, `quick_loc`, `quick_unbound` | a constant; a local variable, read once; an unbound one goes on in `evalB`, which raises |
+| `quick_const`, `quick_loc`, `quick_unbound` | a constant; a local variable, read once; an unbound one goes on in `evalB`, which looks again |
 | `args_ok` | the values of the arguments stand in the order of the source, each evaluated in the world that the one before has left |
 | `args_err` | the first argument that raises ends the call, in the world that it has left; none of those after it runs |
 | `append_eq` | `o.append(x)`: the receiver, then the argument, then `listPush` |
 | `call_one_eq`, `len_list` | `len(x)`: the function, then the argument, then the size that is read |
 | `expr_eq` | an expression as a statement |
 | `body_next`, `body_left`, `body_err`, `body_ret`, `body_ret_err`, `body_end` | `bodyFrom`: a statement of a function runs to its end, returns from within, raises; `return e`; no statement left |
-| `run_ok`, `run_err`, `run_too_deep`, `error_eq` | `runBody` and `bodyError`: the depth, the frame and the position of the caller come back, after a value or an exception; at the limit the body does not run |
+| `run_ok`, `run_err`, `run_too_deep`, `error_eq` | `runBody` and `bodyError`: after a value or an exception the depth, the position and the frame of the caller are written back, in worlds that the statement names; at the limit the body does not run |
+| `depth_ok`, `depth_err` | the depth that is read then is the one of the caller, by the law of the primitive that writes it. Nothing such is proved of the frame and the position |
 | `call_usual`, `call_plain`, `bind_positional`, `bind_defaults` | `callFunc`: the two quick ways in, and what `bindArgs` gives |
-| `call_body`, `call_body_err` | **a call, from what its body does**: the same value or the same exception, the depth of the caller, and what the body made true still is |
+| `call_body`, `call_body_err` | **a call, from what its body does**: the same value or the same exception, the depth of the caller, and what the body made true still is. The body starts in `P` and ends in `P'`: it may change a list |
 | `call_param` | `def f(p0, …, pk): return pi` gives the `i`th argument |
 | `quick_loc_raises`, `call_unbound` | a variable without a value raises `UnboundLocalError`, and so does the call |
 
@@ -73,26 +76,76 @@ A theorem that only says the first must say so in its statement. A statement `vi
 | `try_once`, `write_then_raise` | **what was written before the exception stays, and the clause runs once** |
 | `call_append_caught` | a whole call: `append`, `raise`, `except`, `append`, `return` leaves `l + [x, y]` |
 
+| In `VM/KernelInt.lean` | |
+|---|---|
+| `cond_int`, `value_cmp_quick`, `value_cmp_general`, `compareOp_int` | the six comparisons of integers |
+| `cond_loc_int`, `cond_not`, `cond_and`, `cond_or` | a variable, `not`, `and`, `or` as a condition; the second operand is looked at only if the first does not decide |
+| `if_eq`, `if_err`, `if_skip`, `elif_eq` | the condition once, then the block that it chooses and no other; `elif` is an `if` alone in the `else` |
+| `value_arith`, `assign_arith`, `aug_quick`, `aug_mult`, `binop_int`, `augment_int`, `value_neg` | `+`, `-`, `*` and `-x` on integers |
+| `setInt_in_place`, `setInt_new` | the two ways that a variable takes an integer |
+| `does_loc`, `does_if`, `does_assign`, `does_step`, `does_body`… | `Does A x a B`: a program followed statement by statement (below) |
+| `call_does`, `call_three_ways` | a whole call: `if`, `elif`, `else`, one operation in each |
+
+| In `VM/KernelLoop.lean` | |
+|---|---|
+| `range_end`, `range_goes`, `range_stops` | one turn of `rangeLoop` |
+| `range_rule` | **an invariant `I k`, kept by each turn: the loop ends, after exactly `n` turns, with `I n`**; `n = 0` included |
+| `range_rule_any` | the same for a body that may leave the loop by `break`, `return`, an exception, or never end |
+| `list_rule` | the loop over a list that the body leaves as it is |
+| `does_for_range`, `does_for_break`, `does_for_return`, `does_for_list` | the statement `for`, with its `else` |
+| `call_weighted` | a whole call: `if`, a loop over `range(n)`, an accumulator; the value is `n * abs(x)` for all integers `x` and `n` |
+
+### Which path the compiled code takes, for two integers
+
+| Program | Path | |
+|---|---|---|
+| `if a < b`, `while`, `not`, `and`, `or`, `x if a < b else y`; the six comparisons | quick: `evalCond` compares the integers | `cond_int` |
+| `a < b`, `a > b`, `a == b` as a value | quick: `evalB` | `value_cmp_quick` |
+| `a <= b`, `a >= b`, `a != b` as a value | general: `setPos`, `compareOp` | `value_cmp_general` |
+| `v = a + b`, `-`, `*` | quick: `execB`, then `setInt` | `assign_arith` |
+| `a + b`, `-`, `*` within an expression, after `return`, as an argument | quick: `evalB` | `value_arith` |
+| `v += e`, `v -= e` | quick: `execB`, then `setInt` | `aug_quick` |
+| `v *= e` | general: `setPos`, `augment`, `binop`, `builtinOp`, `primOp`, `intOp`, then `setLoc` | `aug_mult` |
+| `-x` | general: `evalRare`, `setPos`, `unop` | `value_neg` |
+| `for i in range(n)` | `rangeLoop`, which counts; no iterator is made | `does_for_range` |
+| `for x in l` (a list) | `listLoop`, which reads the list again at each turn; no iterator is made | `does_for_list` |
+
+A small and a large integer are the same `Int` in the logic, and take the same path in the evaluator, but for one choice: `slotIntPrim`, in C, writes a small integer over a small one
+that nothing else holds, and says no to all others; then `slotSet` puts a new object. That the runtime adds and compares large integers as `Int` does (GMP) is trusted.
+
 ## How the runtime is spoken of
 
-`says x w` is the outcome of a primitive from the world `w`, `after x w` the world that it leaves. Most primitives are in C, and Lean has no equation for them. Two kinds of
+`says x w` is the outcome of a primitive from the world `w`, `after x w` the world that it leaves. Most primitives are in C, and Lean has no equation for them. Three kinds of
 hypotheses speak of them:
 
 * step by step (`run_ok`, `try_caught`…): "from this world, `attending` answers `false` and leaves that one";
 * with a predicate `P` on worlds (`call_body`, `try_once`…): `Keeps P x` says that `P` stays true when `x` runs. `P` stands for "`fr` runs undisturbed, its variables are…, the list
   `r` holds…". `Steady`, `Leaves`, `Unwinds`, `Handles` and `Lists` gather what is asked of `P`. A signal can come at any time: `P` then is of the worlds from which none comes
-  during the call.
+  during the call;
+* with a predicate on what the variables hold too: `Slots fr P`, where `P σ` says that `fr` runs undisturbed and that its variables hold `σ`. It gathers the laws of the primitives
+  that read and write a variable. A variable may be written over when what it held is `light` (an integer, a text, no value…): the end of an object can run code.
+
+`Does A x a B`: from every world where `A` is true, `x` **ends**, with the value `a`, where `B` is true. It is said of an expression, a statement, a block, a body; `call_does` makes a
+theorem on `callFunc` of one on the body.
+
+**A law must be one that a real machine can keep.** `Lists.push` speaks of a list of fewer than 131,072 items (from there on `listPush` asks for memory, and may be refused it) and of
+values that `Fit` allows; the laws of `Slots` that write, of values that `Fit` allows. Without such a bound, one world where the list holds `l` would give one with a list of any length:
+no `P` of a real memory has that, and the theorems would speak of no run. Whoever uses them shows that each value written fits. `LeanPythonTest/Kernel.lean` checks that a `P` which
+bounds the list, or what the variables hold, still satisfies the laws. Three laws are asked of every world, not only of those where `P` is true: `written` and `taken` (a cell gives back
+what was just written there), and `calm` (what ends a frame leaves the depth as it was). `endFrame` may run finalizers: `calm` then trusts that they end and put the depth back.
 
 That such a `P` exists is a trust in the C code, like its laws (`written`: a cell gives back what was written there); it is not proved.
 
-Not covered: `callFuncS` (generators, a function that is traced…), captured variables, what `bindArgs` makes of keywords and `*args` (a hypothesis of `call_plain`), `finally`, `except*`, `raise … from …`, and the text of an exception
-(`mkExc_class` says its class only). `excMatches` is a `partial def`: that a class matches is a hypothesis.
+Not covered: `callFuncS` (generators, a function that is traced…), captured variables, what `bindArgs` makes of keywords and `*args` (a hypothesis of `call_plain`), `finally`,
+`except*`, `raise … from …`, the text of an exception (`mkExc_class` says its class only) and its context (`raise_exc` says that `setContext`, a `partial def`, is called), `while`, a
+loop over another object than a range or a list, a loop that goes over the variables of a tuple, arithmetic on `bool` and `float`, the other operators.
+That the class of an exception matches (`excMatches`, a `partial def`) and that the call `range(n)` gives the range (through `callHook`) are hypotheses.
 
-The mathematics and the translation by PastaLean are in another repository, which imports this file; nothing here needs Mathlib.
+The mathematics and the translation by PastaLean are in another repository, which imports these files; nothing here needs Mathlib.
 
 ## What still has no meaning in the logic
 
-* `partial def` that remain and that the evaluator calls: `closeGen`, `stepSub`, `excMatches`, `splitExc`, `importModule`… Their results are unknown constants. A proof that meets
+* `partial def` that remain and that the evaluator calls: `closeGen`, `stepSub`, `excMatches`, `setContext`, `splitExc`, `importModule`… Their results are unknown constants. A proof that meets
   one of them stops there; it does not become wrong.
 * functions reached through a cell (`callHook`, `attendHook`, built-in functions kept in values): what the cell holds is a hypothesis on the world.
 * the primitives of `Cell`, in C: `docs/identity.md`. Lean knows no equation for them; what a proof needs of them is a hypothesis in its statement, never an `axiom`.
