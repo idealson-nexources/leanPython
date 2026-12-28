@@ -704,9 +704,9 @@ def argKey (n : String) : BaseIO Value := do
 /-- A call with names that `argName` made: they are forgotten when it is over. -/
 @[inline] def withNames {α : Type} (x : M α) : M α := do
   if ← anyOwn.get then
-    let r ← x.toBaseIO
-    forgetNames
-    match r with | .ok v => return v | .error e => throw e
+    match ← x.result with
+    | .ok v => forgetNames; return v
+    | .error e => forgetNames; throw e
   else x
 /-- For a built-in function that looks for the names it knows: when a key of another class has the text of another name, only one of the two
 arguments would be seen. -/

@@ -80,7 +80,8 @@ example : mkText "été" = .lit "été" := mkText_plain _
 open Lean in
 /-- Definitions that the kernel unfolds although other code runs in their place. -/
 def replaced : Array (Name × String) := #[
-  -- an `Option` whose `none` is the address of an object made for that: `VM/Value.lean`
+  -- a value or no value, and this is the address of an object made for that: `VM/Value.lean`. `never` is true of a computation that does not end only: nobody is left to ask
+  (``Res.never, "encoding"),
   (``Res.ok, "encoding"), (``Res.isErr, "encoding"), (``Res.get, "encoding"), (``Res.fail, "encoding"), (`LeanPython.VM.Res.err, "encoding"),
   -- keeps the digits that were computed: more digits of the same number, cut
   (``Dec.log10Digits, "memory")]

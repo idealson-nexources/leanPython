@@ -1924,17 +1924,16 @@ def importAttr (md : Value) (n : String) : M Value := do
   throw (← mkExcF (excT "ImportError") #[mkText msg] (Dict.ofStrs [("msg", mkText msg), ("name", mkText mn), ("path", path), ("name_from", mkText n)]))
 
 /-- `from … import *` -/
-def starNames (md : Value) (bindTo : String → Value → M Unit) : M Unit := do
+def starNames (md : Value) : M (Array String) := do
   let bad {α : Type} (what : String) (v : Value) : M α := do
     let n ← match ← tryAttr md "__name__" with | some (.str s) | some (.wide s) => pure s | _ => typeError "module __name__ must be a string"
     typeError s!"{if what == "a" then s!"Item in {n}.__all__" else s!"Key in {n}.__dict__"} must be str, not {← typeName v}"
-  let names ← match ← tryAttr md "__all__" with
+  match ← tryAttr md "__all__" with
     | some a => (← match a with | .tuple _ | .list _ => toArr a | _ => byIndex a).mapM fun | .str s | .wide s => pure s | v => bad "a" v
     | none => do
       let some d ← tryAttr md "__dict__" | raise "ImportError" "from-import-* object has no __dict__ and no __all__"
       let ks ← (← toArr (← callMeth d "keys" #[])).mapM fun | .str s | .wide s => pure s | v => bad "k" v
-      pure (ks.filter fun s => !s.startsWith "_")
-  for n in names do bindTo n (← getattr md n)
+      return ks.filter fun s => !s.startsWith "_"
 where
   /-- By `PySequence_GetItem`, until `IndexError`. -/
   byIndex (a : Value) : M (Array Value) := do
@@ -2020,6 +2019,14 @@ initialize codeHook : Cell (Frame → Option U → Except Value Flow → M Next)
 /-- A generator that runs bytecode (its frame, its machine) stops again where it did, since the one that it delegates to has yielded. -/
 initialize stoppedHook : Cell (Frame → U → BaseIO Unit) ← mkCell fun _ _ => pure ()
 
+/-- What is asked of `frameEval`: said in words and not as a function, so that the evaluator hands out no call of itself, which it could have no equation with. -/
+inductive Run where
+  | body (fr : Frame)
+  | makeGen (fd : FuncData) (k : CodeKind) (fr : Frame)
+  /-- A step of the generator `r`. `ran`: it was asked for; `out`: what came out. -/
+  | step (r : U) (inp : Except Value Value) (status : GenStatus) (ran : Cell Bool) (out : Cell (Option Value))
+  | coro (fr : Frame)
+
 /-- Counts the calls of a code object that runs bytecode; gives the same code as a tree once that pays. -/
 initialize treeHook : Cell (Code → BaseIO (Option Code)) ← mkCell fun _ => pure none
 /-- Calls the C function that a function was given in the place of its code (`FuncData.vector`). -/
@@ -2036,8 +2043,8 @@ structure Evaluation where
   sent : Option (Except Value Value) := none
   /-- It has not run yet. -/
   created : Bool := false
-  /-- What the interpreter does by itself; an exception given is raised in the frame; one that has not begun gets no line in the traceback. -/
-  run : Option Value → M Value
+  /-- What the interpreter does by itself (`Evaluation.go`). -/
+  run : Run
 initialize evalHook : Cell (USize → Evaluation → M Value) ← mkCell fun _ _ => raise "NotImplementedError" "evaluation of frames in C"
 @[noinline] def evaluated (e : Evaluation) : M Value := do (← evalHook.get) (← frameEval.get) e
 /-- Another code for this function. If a C function runs in its place, the short way of a call must not be taken. -/
@@ -2046,9 +2053,7 @@ def FuncData.withCode (d : FuncData) (code : Code) : FuncData :=
 
 /-- Errors while a generator advances a construct unwind from `under`. -/
 @[inline] def guarded (fr : Frame) (under : List K) (x : M Next) : M Next := do
-  match ← x.toBaseIO with
-  | .ok n => return n
-  | .error e => caughtAt fr e; return .go under (.error e)
+  x.cases (err := fun e => do caughtAt fr e; return .go under (.error e)) pure
 
 /-- Tell of a generator that goes on. -/
 @[noinline] def stepEnter (fr : @& Frame) (inp : @& Except Value Value) (first : Bool) : M Unit := do
@@ -2062,6 +2067,62 @@ def FuncData.withCode (d : FuncData) (code : Code) : FuncData :=
     if let .done (.error e) := step then mon fr Mon.unwind #[e]
     traceLeave fr (match step with | .yield v .. => v | .done (.ok v) => v | _ => .none) (match step with | .yield .. => "yield" | .done (.error _) => "unwind" | _ => "")
   match ← x.toBaseIO with | _ => pure ()
+
+/-- What a comprehension does with its element. -/
+inductive Leaf where
+  | list (acc : Cell (Array Value)) (e : E)
+  | set (acc : Cell PSet) (e : E)
+  | dict (d : U) (k v : E)
+
+/-- A block that is `yield e` alone, and what becomes of the value sent. -/
+@[inline] def onlyYield (b : Block) : Option (T × E) :=
+  match b with | .mk ss _ _ => if h : ss.size = 1 then match ss[0] with | .yield_ t e => some (t, e) | _ => none else none
+/-- A generator that is in `for x in it: yield e`, not for the first time. -/
+@[inline] def usualFor (stack : List K) : Option (Nat × T × Value × Block × T × E × Block × List K) :=
+  match stack with
+  | .for_ q t it b els false :: ks => match onlyYield b with | some (yt, e) => some (q, t, it, b, yt, e, els, ks) | none => none
+  | _ => none
+
+/-- The class of a new class: the one given, or the most derived of those of its bases. -/
+def metaFor (asked : Option Value) (bs : Array Value) : M Value := do
+  let mut mt ← match asked with
+    | some m => pure m
+    | none => match bs[0]? with
+      | some b => typeOfM b
+      | none => pure typeT
+  if mt matches .cls _ then
+    for b in bs do
+      let m ← typeOfM b
+      if ← isSubclassRaw mt m then pure ()
+      else if ← isSubclassRaw m mt then mt := m
+      else typeError "metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases"
+  return mt
+
+/-- The pattern `[*_]`. -/
+def anyItems (ps : Array P) : Bool := ps.size == 1 && ps[0]! matches .star none
+def onlyStarred : @& E → Bool | .star .. => true | _ => false
+/-- `f(*x)`: position and `x`. -/
+@[inline] def onlyStar (args : Array E) : Option (Nat × E) := if h : args.size = 1 then match args[0] with | .star q x => some (q, x) | _ => none else none
+/-- One more reference to a bound method. -/
+@[inline] def boundMore (f : Value) : M Value := do match f with | .meth .. => oneMore f | _ => return .none
+
+section
+open Lean.Order
+@[partial_fixpoint_monotone] theorem monotone_withNames {γ : Sort _} [PartialOrder γ] {α : Type} (x : γ → M α) (h : monotone x) : monotone fun c => withNames (x c) := by
+  unfold withNames; repeat' first | exact h | monotonicity
+@[partial_fixpoint_monotone] theorem monotone_guarded {γ : Sort _} [PartialOrder γ] (fr : Frame) (under : List K) (x : γ → M Next) (h : monotone x) :
+    monotone fun c => guarded fr under (x c) := M.monotone_cases _ _ _ h (monotone_const _) (monotone_const _)
+@[partial_fixpoint_monotone] theorem monotone_quick {γ : Sort _} [PartialOrder γ] (ev : γ → Frame → E → M Value) (fr : Frame) (e : E) (h : monotone ev) :
+    monotone fun c => quick (ev c) fr e := by
+  unfold quick
+  split
+  · exact monotone_const _
+  · refine monotone_bind _ _ _ (monotone_const _) (monotone_of_monotone_apply _ fun v => ?_)
+    split
+    · exact monotone_apply _ _ (monotone_apply _ _ h)
+    · exact monotone_const _
+  · exact monotone_apply _ _ (monotone_apply _ _ h)
+end
 
 mutual
 
@@ -2384,11 +2445,11 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       setPos p
       return ← callT fr f a k
     -- a tuple or a dictionary of arguments: the bound method stays on the stack
-    let f' ← if packed then (match f with | .meth .. => oneMore f | _ => pure .none) else pure .none
+    let f' ← if packed then boundMore f else pure .none
     -- the keywords found before what is not a tuple is gone through
     let mut early := none
-    let a ← match args with
-      | #[.star q x] => do
+    let a ← match onlyStar args with
+      | some (q, x) => do
         let v ← eval fr x
         setPos q
         match v with
@@ -2498,21 +2559,15 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       let r ← match kind with
         | 0 => do
           let acc ← mkCell (#[] : Array Value)
-          loopComp fr q t src ifs gens 0 do
-            let v ← eval fr elt
-            listPush acc.ref v
+          loopComp fr q t src ifs gens 0 (.list acc elt)
           mkList (← acc.get)
         | 1 => do
           let acc ← mkCell PSet.empty
-          loopComp fr q t src ifs gens 0 do
-            let v ← eval fr elt
-            setPut acc (← hashV v) v
+          loopComp fr q t src ifs gens 0 (.set acc elt)
           newSet (← acc.get)
         | _ => do
           let r ← mkU Dict.empty
-          loopComp fr q t src ifs gens 0 do
-            let k ← eval fr elt
-            dictSetR r k (← eval fr val)
+          loopComp fr q t src ifs gens 0 (.dict r elt val)
           pure (.dict r)
       restore
       return r
@@ -2694,7 +2749,7 @@ partial def evalKw (fr : @& Frame) (p : Nat) (f : Option Value) (kw : Array (Opt
   if !texts then typeError "keywords must be strings"
   return out
 
-partial def loopComp (fr : @& Frame) (p : Nat) (t : @& T) (it : Value) (ifs : Array E) (gens : Array G) (i : Nat) (leaf : M Unit) : M Unit := do
+partial def loopComp (fr : @& Frame) (p : Nat) (t : @& T) (it : Value) (ifs : Array E) (gens : Array G) (i : Nat) (leaf : @& Leaf) : M Unit := do
   setPos p
   if ← tracing.get then traceIn fr p
   match ← nextV it with
@@ -2712,7 +2767,14 @@ partial def loopComp (fr : @& Frame) (p : Nat) (t : @& T) (it : Value) (ifs : Ar
         let v ← eval fr it2
         setPos q
         loopComp fr q t2 (← getIter v) ifs2 gens (i + 1) leaf
-      else leaf
+      else match leaf with
+        | .list acc e => listPush acc.ref (← eval fr e)
+        | .set acc e => do
+          let v ← eval fr e
+          setPut acc (← hashV v) v
+        | .dict d k e => do
+          let k ← eval fr k
+          dictSetR d k (← eval fr e)
     if ← tracing.get then traceLine fr p true
     loopComp fr p t it ifs gens i leaf
 where
@@ -2756,17 +2818,7 @@ partial def buildClass (code : Code) (caps : Array Value) (globals builtins : U)
       | none => bs := bs.push b
   let given := kwv.find "metaclass"
   let kwv := if given.isSome then kwv.filter (·.1 != "metaclass") else kwv
-  let mut mt ← match given with
-    | some m => pure m
-    | none => match bs[0]? with
-      | some b => typeOfM b
-      | none => pure typeT
-  if mt matches .cls _ then
-    for b in bs do
-      let m ← typeOfM b
-      if ← isSubclassRaw mt m then pure ()
-      else if ← isSubclassRaw m mt then mt := m
-      else typeError "metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases"
+  let mt ← metaFor given bs
   let nsv ← match ← (if isCls mt typeT then pure none else tryAttr mt "__prepare__") with
     | some p => callKw p #[mkText name, .tuple bs] kwv
     | none => pure (.dict (← mkU Dict.empty))
@@ -3037,41 +3089,47 @@ partial def execB (fr : @& Frame) (s : @& S) : M Flow := do
     -- a signal that arrived during a call is handled within the statement
     if ← hailed then (← attendHook.get)
     return .next
-  | .assign #[.seq p ts none] (.tuple es) => do
-    if es.size == ts.size && !(← attending) && !(es.any (· matches .star ..)) then
-      let xs ← evalArgs fr es (Array.mkEmpty es.size) 0
-      setPos p
-      assignAll fr ts xs 0
-      return .next
-    let v ← evalRare fr (.tuple es)
-    if ← attending then attendOf v
-    assign fr (.seq p ts none) v
-    return .next
-  | .assign #[.loc i] (.bin p op a b) => do
-    let x ← quick evalB fr a
-    let y ← quick evalB fr b
-    match op, x, y with
-    | .add, .int m, .int n => setInt fr i (m + n)
-    | .sub, .int m, .int n => setInt fr i (m - n)
-    | .mult, .int m, .int n => setInt fr i (m * n)
-    | .add, .float m, .float n => setLoc fr i (.float (m + n))
-    | .sub, .float m, .float n => setLoc fr i (.float (m - n))
-    | .mult, .float m, .float n => setLoc fr i (.float (m * n))
-    | _, _, _ => do
-      setPos p
-      let v ← binop op x y
-      if ← attending then attendOf v
-      setLoc fr i v
-    return .next
   | .assign ts e => do
-    let v ← quick evalB fr e
-    if ← attending then attendOf v
     if h : ts.size = 1 then
-      match ts[0] with
-      | .loc i => setLoc fr i v
-      | t => assign fr t v
-    else assignEach fr ts v 0
-    return .next
+      match ts[0], e with
+      | .seq p ts none, .tuple es => do
+        if es.size == ts.size && !(← attending) && !(es.any (· matches .star ..)) then
+          let xs ← evalArgs fr es (Array.mkEmpty es.size) 0
+          setPos p
+          assignAll fr ts xs 0
+          return .next
+        let v ← evalRare fr (.tuple es)
+        if ← attending then attendOf v
+        assign fr (.seq p ts none) v
+        return .next
+      | .loc i, .bin p op a b => do
+        let x ← quick evalB fr a
+        let y ← quick evalB fr b
+        match op, x, y with
+        | .add, .int m, .int n => setInt fr i (m + n)
+        | .sub, .int m, .int n => setInt fr i (m - n)
+        | .mult, .int m, .int n => setInt fr i (m * n)
+        | .add, .float m, .float n => setLoc fr i (.float (m + n))
+        | .sub, .float m, .float n => setLoc fr i (.float (m - n))
+        | .mult, .float m, .float n => setLoc fr i (.float (m * n))
+        | _, _, _ => do
+          setPos p
+          let v ← binop op x y
+          if ← attending then attendOf v
+          setLoc fr i v
+        return .next
+      | t, e => do
+        let v ← quick evalB fr e
+        if ← attending then attendOf v
+        match t with
+        | .loc i => setLoc fr i v
+        | t => assign fr t v
+        return .next
+    else
+      let v ← quick evalB fr e
+      if ← attending then attendOf v
+      assignEach fr ts v 0
+      return .next
   | .ret e =>
     let v ← quick evalB fr e
     if ← attending then attendOf v
@@ -3106,14 +3164,13 @@ partial def execB (fr : @& Frame) (s : @& S) : M Flow := do
   | .loop c body orelse => do whileLoop fr (← curPos.get) c body orelse
   | .for_ p t it body orelse => do
     let v ← eval fr it
-    let r ← match v with
+    match ← (match v with
       | .range a b s => rangeLoop fr p t body a s (rangeLen a b s)
-      | .list l => if it matches .star .. then forLoop fr p t body v else listLoop fr p t body l 0
-      | .tuple a => if it matches .star .. then forLoop fr p t body v else tupLoop fr p t body a 0
+      | .list l => if onlyStarred it then forLoop fr p t body v else listLoop fr p t body l 0
+      | .tuple a => if onlyStarred it then forLoop fr p t body v else tupLoop fr p t body a 0
       | _ => do
         setPos p
-        forLoop fr p t body (← (if it matches .star .. then pure v else getIter v))
-    match r with
+        forLoop fr p t body (← if onlyStarred it then pure v else getIter v) : M Flow) with
     | .next => execFrom fr orelse 0
     | .brk => return .next
     | f => return f
@@ -3249,7 +3306,7 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
     return .next
   | .importStar m level => do
     let md ← doImport fr m (.tuple #[.lit "*"]) level
-    starNames md fun n v => assign fr (.name n) v
+    for n in ← starNames md do assign fr (.name n) (← getattr md n)
     return .next
   | .match_ e cs => do
     match ← findCase fr (← eval fr e) cs with
@@ -3391,7 +3448,7 @@ partial def matchP (fr : @& Frame) (binds : Cell (Array (T × Value))) (p : @& P
       | .tuple _ | .list _ | .range .. | .mview _ => pure true
       | _ => isSeqMap v 1
     if !isSeq then return false
-    if let #[.star none] := ps then return true
+    if anyItems ps then return true
     let len ← pyLen v
     let part (i j : Nat) : M (Array Value) := do
       match v with
@@ -3472,7 +3529,7 @@ partial def runSeen (fr : @& Frame) : M Value := do
 /-- `runSeen` of a frame of the function `func`, while `Mon.watching` is set. -/
 @[noinline] partial def runOther (fr : @& Frame) (func : Value) : M Value := do
   if (← frameEval.get) != 0 then
-    return ← evaluated { fr, func, run := fun | none => runWatched fr | some e => throw e }
+    return ← evaluated { fr, func, run := .body fr }
   runWatched fr
 
 partial def runWatched (fr : @& Frame) : M Value := do
@@ -3589,7 +3646,7 @@ partial def callFuncS (r : U) (fd : FuncData) (args : Array Value) (kw : Kw) : M
 @[noinline] partial def genOther (r : U) (fd : FuncData) (k : CodeKind) (fr : Frame) : M Value := do
   if (← frameEval.get) == 0 then return ← makeGen fd k fr
   modDict (← frameDict fr) (·.setStr "$func" (.func r))
-  evaluated { fr, func := .func r, run := fun | none => makeGen fd k fr | some e => throw e }
+  evaluated { fr, func := .func r, run := .makeGen fd k fr }
 
 /-- The generator or coroutine that a call returns. -/
 partial def makeGen (fd : FuncData) (k : CodeKind) (fr : Frame) : M Value := do
@@ -3611,8 +3668,9 @@ partial def makeGen (fd : FuncData) (k : CodeKind) (fr : Frame) : M Value := do
 -- Generators
 -- ------------------------------------------------------------
 
-/-- Resume a generator with a value, without taking its state apart: the usual case. Tells if it could do so. -/
-partial def genLight (r : @& U) (inp : Value) : BaseIO Light := do
+/-- Resume a generator with a value, without taking its state apart: the usual case. Tells if it could do so. No exception leaves it, nor `lightGo`, `lightEnd`
+and `delegated`: they are in `M` for the sake of their equations. -/
+partial def genLight (r : @& U) (inp : Value) : M Light := do
   let s ← (r.ref GenState).get
   match s.status with
   | .running | .done => return .no
@@ -3631,7 +3689,7 @@ partial def genLight (r : @& U) (inp : Value) : BaseIO Light := do
   lightGo r kind inp s.frame s.stack s.target s.sub s.pos s.owner
 
 partial def lightGo (r : @& U) (kind : Nat) (inp : Value) (f : Frame) (stack : List K) (target : Option T) (sub : Option Value) (at0 : Nat)
-    (owner : Option Guard) : BaseIO Light := do
+    (owner : Option Guard) : M Light := do
   let d ← depth.get
   let pos ← curPos.get
   let caller ← curFrame.get
@@ -3645,7 +3703,7 @@ partial def lightGo (r : @& U) (kind : Nat) (inp : Value) (f : Frame) (stack : L
   genOuter.set outer
   setPos at0
   -- it stops again where it was: the state, and what is kept for the case it is dropped, are still right
-  let same (v : Value) : BaseIO Light := do
+  let same (v : Value) : M Light := do
     genOuter.set outer2
     depth.set d
     curFrame.set caller
@@ -3656,27 +3714,27 @@ partial def lightGo (r : @& U) (kind : Nat) (inp : Value) (f : Frame) (stack : L
   let clear : BaseIO Unit := do
     if let some o := owner then disarm o; (r.ref GenState).modify ({ · with owner := none })
     park r [] none none at0
-  let on (flow : Next) : BaseIO Step := do
-    match ← (match flow with | .go s f => genRun fr s f | .stop s => pure s : M Step).toBaseIO with
+  let on (flow : Next) : M Step := do
+    match ← (match flow with | .go s f => genRun fr s f | .stop s => pure s : M Step).result with
     | .ok x => return x
     | .error e => caughtAt fr e; return .done (.error e)
-  let stop (step : Step) : BaseIO Light := lightEnd r kind fr caller outer outer2 pos d step
+  let stop (step : Step) : M Light := lightEnd r kind fr caller outer outer2 pos d step
   match sub with
   | some (.gen k g) =>
     let l ← genLight g inp
     if let .yielded v := l then if !(← attending) then return ← same v
-    let res ← (genAfter g inp l).toBaseIO
+    let res ← (genAfter g inp l).result
     setPos at0
     clear
     stop (← on (← delegated fr stack target k g res))
   | some sub => do
     clear
-    match ← (delegate fr stack target sub (.ok inp)).toBaseIO with
+    match ← (delegate fr stack target sub (.ok inp)).result with
     | .ok n => stop (← on n)
     | .error e => caughtAt fr e; stop (.done (.error e))
   | none =>
-    match stack with
-    | .for_ q t it (.mk #[.yield_ yt e] lines x) els false :: ks =>
+    match usualFor stack with
+    | some (q, t, it, body, yt, e, els, ks) =>
       -- the usual `for x in it: yield e`
       let one : M Bool := do
         if let some t := target then assign fr t inp
@@ -3686,22 +3744,22 @@ partial def lightGo (r : @& U) (kind : Nat) (inp : Value) (f : Frame) (stack : L
           if ← tracing.get then stopped fr it
           return false
         | v => assign fr t v; return true
-      one.casesIO (err := fun e => do caughtAt fr e; clear; stop (← on (.go ks (.error e)))) fun more => do
+      one.cases (err := fun e => do caughtAt fr e; clear; stop (← on (.go ks (.error e)))) fun more => do
         if !more then clear; return ← stop (← on (.go (.block els 0 :: ks) (.ok .next)))
         if ← attending then
           clear
-          return ← stop (← on (.go (.block (.mk #[.yield_ yt e] lines x) 0 :: stack) (.ok .next)))
+          return ← stop (← on (.go (.block body 0 :: stack) (.ok .next)))
         setPos at0
-        (eval fr e).casesIO (err := fun e => do caughtAt fr e; clear; stop (← on (.go stack (.error e)))) fun v => do
+        (eval fr e).cases (err := fun e => do caughtAt fr e; clear; stop (← on (.go stack (.error e)))) fun v => do
           if ← attending then clear; stop (.yield v stack target none) else same v
     | _ =>
       clear
-      (do if let some t := target then assign fr t inp : M Unit).casesIO (err := fun e => do caughtAt fr e; stop (← on (.go stack (.error e)))) fun _ => do
+      (do if let some t := target then assign fr t inp : M Unit).cases (err := fun e => do caughtAt fr e; stop (← on (.go stack (.error e)))) fun _ => do
         stop (← on (.go stack (.ok .next)))
 
 /-- What is left of a resumption that has stopped otherwise than it began. The frame is given, not lent: the variables of one that ends are released in
 their order only if nothing else holds it (`dropFrame`). -/
-partial def lightEnd (r : @& U) (kind : Nat) (fr : Frame) (caller : Option Frame) (outer outer2 : Value) (pos d : Nat) (step : Step) : BaseIO Light := do
+partial def lightEnd (r : @& U) (kind : Nat) (fr : Frame) (caller : Option Frame) (outer outer2 : Value) (pos d : Nat) (step : Step) : M Light := do
   let at1 ← curPos.get
   let exc ← curExc.get
   genOuter.set outer2
@@ -3744,7 +3802,7 @@ partial def genNext (r : U) : M Value := do
     | none => return .unbound
 
 /-- What follows a step of the generator that another one delegates to. -/
-partial def delegated (fr : @& Frame) (stack : List K) (t : Option T) (k : Nat) (r : U) (res : Except Value (Option Value)) : BaseIO Next := do
+partial def delegated (fr : @& Frame) (stack : List K) (t : Option T) (k : Nat) (r : U) (res : Except Value (Option Value)) : M Next := do
   match ← (do
     match res with
     | .ok (some y) => return .stop (.yield y stack t (some (.gen k r)))
@@ -3753,7 +3811,7 @@ partial def delegated (fr : @& Frame) (stack : List K) (t : Option T) (k : Nat) 
       if ← tracing.get then if !fr.code.info.coded then traceStop fr (.gen k r) v true
       if let some t := t then assign fr t v
       return .go stack (.ok .next)
-    | .error e => caughtAt fr e; return .go stack (.error e) : M Next).toBaseIO with
+    | .error e => caughtAt fr e; return .go stack (.error e) : M Next).result with
   | .ok n => return n
   | .error e => caughtAt fr e; return .go stack (.error e)
 
@@ -3786,8 +3844,6 @@ partial def genFull (r : U) (inp : Except Value Value) (first : Option (Step × 
 /-- A step of a generator that a C function evaluates (`frameEval`): it goes on where that one asks for it. -/
 partial def genEvaluated (r : U) (inp : Except Value Value) (status : GenStatus) : M (Option Value) := do
   let s ← (r.ref GenState).get
-  let kind := s.frame.code.info.kind
-  let what := match kind with | .coro => "coroutine" | .agen => "async generator" | _ => "generator"
   markPos s.frame s.pos
   let func := ((← rdDict (← frameDict s.frame)).getStr? "$func").getD .unbound
   setStatus r ({ · with status := .running })
@@ -3798,15 +3854,7 @@ partial def genEvaluated (r : U) (inp : Except Value Value) (status : GenStatus)
       if let some o := (← (r.ref GenState).get).owner then disarm o
       let dead ← deadFrame s.frame
       setStatus r fun s => { s with status := .done, stack := [], target := none, sub := none, owner := none, frame := dead, exc := .none }
-  let run (e : Option Value) : M Value := do
-    ran.set true
-    setStatus r ({ · with status })
-    let v ← genRest r (match e, inp with | some e, _ => .error e | none, .ok v => .ok v | none, .error _ => .ok .none) none status kind what
-    out.set v
-    match v with
-    | some v => return v
-    | none => return (← (r.ref GenState).get).ret
-  match ← (evaluated { fr := s.frame, func, sent := some inp, created := status == .created, run }).toBaseIO with
+  match ← (evaluated { fr := s.frame, func, sent := some inp, created := status == .created, run := .step r inp status ran out }).result with
   | .error e => done; throw e
   | .ok v =>
     if !(← ran.get) then
@@ -3977,7 +4025,7 @@ partial def genGo (fr : @& Frame) (ks : List K) (b : Block) (i : Nat) : M Next :
     | .yieldFrom t e aw => (do let v ← eval fr e; setPos p; delegateOf fr v aw : M Value).cases (err := fail (rest ())) fun
         | it@(.gen k g) => do
           let l ← genLight g .none
-          let res ← (genAfter g .none l).toBaseIO
+          let res ← (genAfter g .none l).result
           setPos p
           delegated fr (rest ()) (some t) k g res
         | it => delegate fr (rest ()) (some t) it (.ok .none)
@@ -4126,11 +4174,11 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
             if ← attending then monTo fr Mon.branch q
             assign fr t v
             let again := if first then .for_ q t it body e false :: ks else stack
-            match body with
-            | .mk #[.yield_ t e] lines _ =>
+            match onlyYield body with
+            | some (t, e) =>
               if ← attending then return .go (.block body 0 :: again) (.ok .next)
               -- the usual `for x in it: yield e`
-              let p := lines[0]!
+              let p := (match body with | .mk _ l _ => l[0]!)
               setPos p
               guarded fr again do
                 let v ← eval fr e
@@ -4683,6 +4731,24 @@ def sharedCode (src file : String) (optimize : Nat) : M Code := do
   let code := fr.code
   return .gen 1 (← mkU ({ frame := { fr with back := none }, stack := [.block code.body 0], status := .created, name := code.info.name, qual := code.info.qual } : GenState))
 
+/-- What the interpreter does by itself; an exception given is raised in the frame; one that has not begun gets no line in the traceback. -/
+def Evaluation.go (e : Evaluation) (exc : Option Value) : M Value :=
+  match e.run, exc with
+  | .step r inp status ran out, exc => do
+    ran.set true
+    setStatus r ({ · with status })
+    let kind := e.fr.code.info.kind
+    let what := match kind with | .coro => "coroutine" | .agen => "async generator" | _ => "generator"
+    let v ← genRest r (match exc, inp with | some e, _ => .error e | none, .ok v => .ok v | none, .error _ => .ok .none) none status kind what
+    out.set v
+    match v with
+    | some v => return v
+    | none => return (← (r.ref GenState).get).ret
+  | _, some e => throw e
+  | .body fr, none => runWatched fr
+  | .makeGen fd k fr, none => makeGen fd k fr
+  | .coro fr, none => coroOf fr
+
 /-- Run module-level code in `globals`, with local variables in `ns`. The globals were given as `obj`. -/
 def runModule (code : Code) (globals : U) (ns : Option U := none) (nsObj : Value := .unbound) (caps : Array Value := #[]) (obj : Value := .unbound) : M Value := do
   let main := code.info.tracer && ((← rdDict globals).getStr? "__name__" matches some (.str "__main__"))
@@ -4692,7 +4758,7 @@ def runModule (code : Code) (globals : U) (ns : Option U := none) (nsObj : Value
   let fr : Frame := { locals := ← mkCell locals, globals, ns, nsObj, code, back := ← curFrame.get, callPos := ← curPos.get, builtins := ← builtinsFor globals obj }
   if code.info.kind == .coro then
     if ← Mon.watching.get then if (← frameEval.get) != 0 then
-      return ← evaluated { fr, run := fun | none => coroOf fr | some e => throw e }
+      return ← evaluated { fr, run := .coro fr }
     return ← coroOf fr
   runSeen fr
 

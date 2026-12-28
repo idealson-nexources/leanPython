@@ -544,19 +544,23 @@ theorem text_mkText (s : String) : (mkText s).text? = some s := by unfold mkText
 /-- `elemRefs` for a value, whose cell other values may share. -/
 @[noinline] def valueRefs (a : @& Array Value) (i : USize) : USize := valueRefsPrim a i
 
-/-- Outcome of an `M`, without allocation. Seen from Lean `none` stands for an exception, which is then in `pendErr`.
-At run time it is the value itself, or else the address of an object that is never freed (its reference count is 0). -/
-def Res (α : Type) : Type := Option α
+/-- Outcome of an `M`, without allocation. Seen from Lean: `some (some a)` is a value; `some none` an exception, which is then in `pendErr`; `none` says that the
+computation never ends. This last one is for the logic alone (`VM/Recur.lean`): what never ends gives nothing back, so no program ever holds it.
+At run time an outcome is the value itself, or else the address of an object that is never freed (its reference count is 0). -/
+def Res (α : Type) : Type := Option (Option α)
 namespace Res
 @[extern c inline "({ extern lean_object leanpy_err_; lean_object* o_ = #2; if (o_ == &leanpy_err_) __builtin_unreachable(); o_; })"]
-def ok {α : Type} (a : α) : Res α := some a
+def ok {α : Type} (a : α) : Res α := some (some a)
 @[extern c inline "({ extern lean_object leanpy_err_; #2 == &leanpy_err_; })"]
-def isErr {α : Type} (r : @& Res α) : Bool := Option.isNone r
-@[extern c inline "#2"] def get {α : Type} (r : Res α) (_ : ¬r.isErr) : α := Option.get r (by cases r <;> simp_all [isErr])
+def isErr {α : Type} (r : @& Res α) : Bool := match r with | some (some _) => false | _ => true
+/-- There is no value because the computation never ends. The answer is no whenever there is an outcome to ask about, so the program does not ask. -/
+@[extern c inline "((uint8_t)0)"] def never {α : Type} (r : @& Res α) : Bool := Option.isNone r
+@[extern c inline "#2"] def get {α : Type} (r : Res α) (h : ¬r.isErr) : α :=
+  match r, h with | some (some a), _ => a | some none, h => absurd rfl h | none, h => absurd rfl h
 /-- The exception of one computation as the outcome of another. -/
-@[extern c inline "#3"] def fail {α β : Type} (r : Res α) (_ : r.isErr) : Res β := none
+@[extern c inline "#3"] def fail {α β : Type} (r : Res α) (_ : r.isErr) : Res β := match r with | none => none | some _ => some none
 @[extern c inline "({ extern lean_object leanpy_err_; &leanpy_err_; })"]
-private def err {α : Type} (_ : Unit) : Res α := none
+private def err {α : Type} (_ : Unit) : Res α := some none
 end Res
 attribute [irreducible] Res
 @[extern c inline "({\n%:ifdef __APPLE__\n__asm__(\".comm _leanpy_err_,64,4\");\n%:else\n__asm__(\".comm leanpy_err_,64,16\");\n%:endif\n lean_box(0); })"]
@@ -584,14 +588,21 @@ attribute [irreducible] M
 @[always_inline, inline] protected def pure (a : α) : M α := of (return .ok a)
 @[always_inline, inline] protected def tryCatch (x : M α) (h : Value → M α) : M α := of do
   let r ← x.run
-  if r.isErr then (h (← takeErr)).run else return r
+  if r.isErr then
+    if r.never then return r else (h (← takeErr)).run
+  else return r
+/-- What never ends counts as an exception here, for want of another word in `Except`: a function that asks this of a call of itself has no equation. -/
 @[always_inline, inline] def toBaseIO (x : M α) : BaseIO (Except Value α) := do
   let r ← x.run
   if h : r.isErr then return .error (← takeErr) else return .ok (r.get h)
 /-- Go on with the value or with the exception, without wrapping either. -/
 @[always_inline, inline] def cases (x : M α) (ok : α → M β) (err : Value → M β) : M β := of do
   let r ← x.run
-  if h : r.isErr then (err (← takeErr)).run else (ok (r.get h)).run
+  if h : r.isErr then
+    if r.never then return r.fail h else (err (← takeErr)).run
+  else (ok (r.get h)).run
+/-- The outcome as a value. Unlike `toBaseIO`, it does not end if `x` does not: a function may ask this of a call of itself and have an equation. -/
+@[always_inline, inline] def result (x : M α) : M (Except Value α) := x.cases (fun a => .of (return .ok (.ok a))) fun e => .of (return .ok (.error e))
 /-- The same where no exception can go on. -/
 @[always_inline, inline] def casesIO (x : M α) (ok : α → BaseIO β) (err : Value → BaseIO β) : BaseIO β := do
   let r ← x.run
@@ -606,10 +617,7 @@ end M
 @[always_inline] instance : MonadExceptOf Value M := ⟨fun e => .of (fail e), M.tryCatch⟩
 @[always_inline] instance : MonadLift BaseIO M := ⟨M.lift⟩
 @[always_inline] instance : MonadFinally M where
-  tryFinally' x f := do
-    match ← M.lift x.toBaseIO with
-    | .ok a => return (a, ← f (some a))
-    | .error e => discard <| f none; throw e
+  tryFinally' x f := x.cases (fun a => do return (a, ← f (some a))) fun e => do discard <| f none; throw e
 abbrev Kw := Array (String × Value)
 abbrev Fn := Array Value → Kw → M Value
 

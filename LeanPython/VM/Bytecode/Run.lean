@@ -368,7 +368,7 @@ def intrinsic1 (fr : Frame) (k : Nat) (x : Value) : M Value := do
   match k with
   | 1 => intrinsic .display #[x]
   | 2 => do
-    starNames x fun n v => assign fr (.name n) v
+    for n in ← starNames x do assign fr (.name n) (← getattr x n)
     return .none
   | 3 => do
     let kind := fr.code.info.kind
