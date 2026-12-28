@@ -40,9 +40,9 @@ theorem zipped_push (ks vs : Array Value) (k v : Value) (h : ks.size = vs.size) 
   rw [Array.toList_push, Array.toList_push, List.zip_append (by simpa using h), List.filter_append]
   simp [(there_iff k v).2 there_]
 
-/-- `foldEntries` is a `partial def`: this is its one line, which Lean's logic does not know. -/
-def Folds : Prop := ∀ (d : Dict) (f : Array Value → Entry → Array Value) (a : Array Value) (i : Nat),
-  d.foldEntries f a i = if d.skip i < d.size then d.foldEntries f (f a (d.at! (d.skip i))) (d.skip i + 1) else a
+theorem folds (d : Dict) (f : Array Value → Entry → Array Value) (a : Array Value) (i : Nat) :
+    d.foldEntries f a i = if d.skip i < d.size then d.foldEntries f (f a (d.at! (d.skip i))) (d.skip i + 1) else a := by
+  rw [Dict.foldEntries.eq_def]; simp only [dite_eq_ite]
 
 /-- The places that say where to go on (`dropFirst`) say it rightly: nothing stands between. -/
 def Hinted (d : Dict) : Prop := ∀ i n : Nat, i < d.vals.size → d.vals[i]! = .unbound → d.ks[i]! = .int (.ofNat n) → n ≤ d.vals.size ∧ ∀ j, i ≤ j → j < n → d.vals[j]! = .unbound
@@ -82,7 +82,7 @@ theorem tail_skip (d : Dict) (cols : d.vals.size ≤ d.ks.size) (n i : Nat) (le 
   | zero => rfl
   | succ n ih => rw [ih (by omega) fun j a b => dead j a (by omega), tail_dead d (i + n) cols (by omega) (dead _ (by omega) (by omega))]; rfl
 
-theorem fold_keys (folds : Folds) (d : Dict) (cols : d.vals.size ≤ d.ks.size) (hints : Hinted d) (n i : Nat) (left : d.vals.size - i ≤ n) (le : i ≤ d.vals.size) (a : Array Value) :
+theorem fold_keys (d : Dict) (cols : d.vals.size ≤ d.ks.size) (hints : Hinted d) (n i : Nat) (left : d.vals.size - i ≤ n) (le : i ≤ d.vals.size) (a : Array Value) :
     d.foldEntries (fun a e => a.push e.k) a i = a ++ ((tail d i).map (·.1)).toArray := by
   induction n generalizing i a with
   | zero =>
@@ -155,7 +155,7 @@ theorem rebuild_eq (d : Dict) : (privately LeanPython.VM.Dict.rebuild) d =
     ⟨if d.live == d.vals.size then d.vals else d.vals.filter fun | .unbound => false | _ => true, (privately LeanPython.VM.Dict.tablePrim) d d.live.toUSize 0, d.live, d.slots, d.fwd,
       d.guard, d.foldEntries (fun a e => a.push e.k) (Array.mkEmpty (d.live + d.live / 2 + 2))⟩ := rfl
 /-- A dict made again has the same pairs in the same order, and no erased place. -/
-theorem rebuild_pairs (folds : Folds) (d : Dict) (c : Near d) :
+theorem rebuild_pairs (d : Dict) (c : Near d) :
     pairs ((privately LeanPython.VM.Dict.rebuild) d) = pairs d ∧ ((privately LeanPython.VM.Dict.rebuild) d).live = d.live ∧
     ((privately LeanPython.VM.Dict.rebuild) d).vals.size = ((privately LeanPython.VM.Dict.rebuild) d).ks.size ∧ ((privately LeanPython.VM.Dict.rebuild) d).vals.size = d.live := by
   have cols := c.size
@@ -165,7 +165,7 @@ theorem rebuild_pairs (folds : Folds) (d : Dict) (c : Near d) :
     simp only [Dict.begun, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', decide_eq_false_iff_not] at h
     exact ⟨rfl, rfl, by show d.vals.size = d.ks.size; omega, h.1.symm⟩
   · have ks : d.foldEntries (fun a e => a.push e.k) (Array.mkEmpty (d.live + d.live / 2 + 2)) = ((pairs d).map (·.1)).toArray := by
-      rw [fold_keys folds d cols c.hints _ 0 (Nat.le_refl _) (Nat.zero_le _)]
+      rw [fold_keys d cols c.hints _ 0 (Nat.le_refl _) (Nat.zero_le _)]
       simp [tail, pairs, zipped]
     have vs : (if d.live == d.vals.size then d.vals else d.vals.filter fun | .unbound => false | _ => true) = ((pairs d).map (·.2)).toArray := by
       have f := vals_filter (fun | .unbound => false | _ => true) (fun _ => rfl) d.ks d.vals cols
@@ -195,14 +195,14 @@ theorem push_eq (d : Dict) (h : UInt64) (k v : Value) : ∃ e tab fw, (e = d ∧
     exact either _
 
 /-- **A new key goes last**, whatever was erased before. -/
-theorem push_pairs (folds : Folds) (d : Dict) (c : Cols d) (h : UInt64) (k v : Value) (is : v ≠ .unbound) : pairs (d.push h k v) = pairs d ++ [(k, v)] ∧ Cols (d.push h k v) := by
+theorem push_pairs (d : Dict) (c : Cols d) (h : UInt64) (k v : Value) (is : v ≠ .unbound) : pairs (d.push h k v) = pairs d ++ [(k, v)] ∧ Cols (d.push h k v) := by
   obtain ⟨e, tab, fw, from_, eq⟩ := push_eq d h k v
   have cols := c.size
   have all : pairs e = pairs d ∧ e.live = d.live ∧ e.vals.size = e.ks.size ∧ Hinted e ∧ e.vals.size ≤ 2 * e.live + 8 := by
     rcases from_ with ⟨rfl, whole⟩ | rfl
     · simp only [Dict.begun, decide_eq_false_iff_not] at whole
       exact ⟨rfl, rfl, by omega, c.hints, c.tight⟩
-    · obtain ⟨a, b, f, g⟩ := rebuild_pairs folds d c.toNear
+    · obtain ⟨a, b, f, g⟩ := rebuild_pairs d c.toNear
       exact ⟨a, b, f, hinted_full (pairs_full _ (by omega) (by rw [a, g, c.live])), by omega⟩
   obtain ⟨p, l, s, hints, tight⟩ := all
   rw [eq]
@@ -417,7 +417,7 @@ theorem erase_eq (d : Dict) (i : Nat) : ∃ ks, (ks = d.ks ∧ (∀ n, d.ks[i]! 
   exact which _ fun h n is => by rw [is] at h; simp at h
 
 /-- **A key is erased**: the others keep their values and their order. -/
-theorem erase_pairs (folds : Folds) (d : Dict) (c : Cols d) (k : Value) (i : Nat) (at_ : place d k = some i) : pairs (d.eraseAt i) = drop (pairs d) k ∧ Cols (d.eraseAt i) := by
+theorem erase_pairs (d : Dict) (c : Cols d) (k : Value) (i : Nat) (at_ : place d k = some i) : pairs (d.eraseAt i) = drop (pairs d) k ∧ Cols (d.eraseAt i) := by
   obtain ⟨h, live, is, -, gone, gone'⟩ := place_there d k i at_
   obtain ⟨ks, which, eq⟩ := erase_eq d i
   have size : ks.size = d.ks.size := by rcases which with ⟨rfl, -⟩ | rfl <;> simp
@@ -453,7 +453,7 @@ theorem erase_pairs (folds : Folds) (d : Dict) (c : Cols d) (k : Value) (i : Nat
   have near : Near e := ⟨by rw [ev, ek, size]; simpa using cols, by rw [el, pe]; omega, hints⟩
   show pairs (if e.vals.size > 2 * e.live + 8 then (privately LeanPython.VM.Dict.rebuild) e else e) = _ ∧ Cols (if e.vals.size > 2 * e.live + 8 then (privately LeanPython.VM.Dict.rebuild) e else e)
   split
-  · obtain ⟨p, l, s, t⟩ := rebuild_pairs folds e near
+  · obtain ⟨p, l, s, t⟩ := rebuild_pairs e near
     exact ⟨p.trans pe, ⟨Nat.le_of_eq s, by rw [l, p, near.live], hinted_full (pairs_full _ (Nat.le_of_eq s) (by rw [p, t, near.live]))⟩, by omega⟩
   · exact ⟨pe, near, by omega⟩
 
@@ -487,23 +487,20 @@ theorem set_pairs (d : Dict) (c : Cols d) (k v : Value) (i : Nat) (at_ : place d
 theorem cols_empty : Cols .empty ∧ pairs .empty = [] := ⟨⟨⟨Nat.le_refl _, rfl, fun i _ h => absurd h (Nat.not_lt_zero i)⟩, by decide⟩, rfl⟩
 
 -- ------------------------------------------------------------
--- What is asked of the partial definitions, of the table and of the memory
+-- The first lines of the functions, then what is asked of the table and of the memory
 -- ------------------------------------------------------------
 
 /-- The hash of a key, as the interpreter has it. -/
 def hashOf : Value → UInt64 | .str s | .wide s => hashStr s | .int n => hashInt n | _ => 0
 
-/-- **The first lines of `partial def`s**, copied: Lean's logic has no equation for them. Nothing more is asked of these functions. -/
-structure Lines : Prop where
-  fold : Folds
-  hash : ∀ k, plain k = true → hashV k = pure (hashOf k)
-  fast : ∀ d h s (p : Plain s), Dict.findFast d h (@Value.str s p) = d.findStrU h s  -- one form: the text that `dictGetR` hands to it
-  find : ∃ rest : U → UInt64 → Value → (Value → Value → M Bool) → Dict → M (Option Nat), ∀ r h k eq, Dict.findIn r h k eq = (do
+theorem hashV_eq (k : Value) (p : plain k = true) : hashV k = pure (hashOf k) := by
+  rw [hashV.eq_def]; unfold plain at p; split at p <;> first | rfl | cases p
+theorem find_eq (r : U) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : Dict.findIn r h k eq = (do
     let d ← rdDict r
     let i := d.findFast h k
-    if i < Dict.unsure then return some i.toNat else if i == Dict.nowhere then return none else rest r h k eq d)
-  item : ∀ r k, getitem (.dict r) k = (do match ← dictGetR r k with | some v => return v | none => keyError k)
-  within : ∀ r k, contains (.dict r) k = (do return (← dictGetR r k).isSome)
+    if i < Dict.unsure then return some i.toNat else if i == Dict.nowhere then return none else Dict.findIn.go r h k eq d ((privately LeanPython.VM.Dict.seek) d h Dict.nowhere)) := rfl
+theorem getitem_eq (r : U) (k : Value) : getitem (.dict r) k = (do match ← dictGetR r k with | some v => return v | none => keyError k) := by rw [getitem.eq_def]; rfl
+theorem contains_eq (r : U) (k : Value) : contains (.dict r) k = (do return (← dictGetR r k).isSome) := by rw [contains.eq_def]
 
 /-- `T d`: the bytes of `d.tab`, which only C reads and writes, are the right table of the keys of `d`. Then the search finds the first entry with the key, or none, or answers `unsure`
 (for a text, when an integer has the same hash); a write or a new entry makes a dict of which this is true again. `Fit`: the keys and values that this run may put there. `set` says too
@@ -561,15 +558,14 @@ section
 variable {r : U} {T : Dict → Prop} {Fit Easy : Value → Prop} {D : Dict → World → Prop} {d : Dict} {k : Value}
 
 /-- The search in the cell gives the place of the key, and runs no `__eq__`. -/
-theorem does_find (lines : Lines) (ds : Dicts r T Fit Easy D) (p : Keyed (pairs d)) (pk : plain k = true) : Does (D d) (Dict.findIn r (hashOf k) k eqv) (place d k) (D d) := by
+theorem does_find (ds : Dicts r T Fit Easy D) (p : Keyed (pairs d)) (pk : plain k = true) : Does (D d) (Dict.findIn r (hashOf k) k eqv) (place d k) (D d) := by
   by_cases odd : d.findFast (hashOf k) k = Dict.unsure
   · exact ds.odd d k p pk odd
-  obtain ⟨rest, line⟩ := lines.find
   intro w dw
   have td := ds.right d w dw
   have fast := (ds.tables.find d k td p pk).resolve_left odd
   refine ⟨_, ?_, ds.reads_keeps d w dw⟩
-  rw [line]
+  rw [find_eq]
   simp only [view_bind, says_of (rdDict r) w d (ds.reads d w dw), End.next, fast]
   cases at_ : place d k with
   | none => simp only [nowhere_is, ↓reduceIte, view_pure]
@@ -577,7 +573,7 @@ theorem does_find (lines : Lines) (ds : Dicts r T Fit Easy D) (p : Keyed (pairs 
     obtain ⟨a, b⟩ := index_small i (Nat.lt_trans (place_there d k i at_).1 (ds.tables.small d td))
     simp only [a, b, ↓reduceIte, view_pure]
 
-theorem does_get (lines : Lines) (ds : Dicts r T Fit Easy D) (p : Keyed (pairs d)) (pk : plain k = true) : Does (D d) (dictGetR r k) (look (pairs d) k) (D d) := by
+theorem does_get (ds : Dicts r T Fit Easy D) (p : Keyed (pairs d)) (pk : plain k = true) : Does (D d) (dictGetR r k) (look (pairs d) k) (D d) := by
   have val : ∀ w, D d w → ∀ i, i = d.findFast (hashOf k) k → ∃ t, view (if i < Dict.unsure then pure (some (d.valAt i)) else if i == Dict.nowhere then pure none else
       dictGetR.asked r k (hashOf k)) (after (rdDict r) w) = .ok (look (pairs d) k) t ∧ D d t := by
     intro w dw i is
@@ -610,22 +606,22 @@ theorem does_get (lines : Lines) (ds : Dicts r T Fit Easy D) (p : Keyed (pairs d
   split
   · next s p' =>
     simp only [view_bind, says_of (rdDict r) w d (ds.reads d w dw), End.next]
-    exact val w dw _ (lines.fast d _ _ _).symm
-  · rw [lines.hash k pk]
+    exact val w dw _ rfl
+  · rw [hashV_eq k pk]
     simp only [view_bind, view_pure, says_of (rdDict r) w d (ds.reads d w dw), End.next]
     exact val w dw _ rfl
 
 variable {l : Pairs} {v : Value}
 theorem Kept.keyed {w : World} (h : Kept D l w) : Keyed l := by obtain ⟨d, -, -, p, rfl⟩ := h; exact p
-theorem kept_look (lines : Lines) (ds : Dicts r T Fit Easy D) (pk : plain k = true) : Does (Kept D l) (dictGetR r k) (look l k) (Kept D l) := by
+theorem kept_look (ds : Dicts r T Fit Easy D) (pk : plain k = true) : Does (Kept D l) (dictGetR r k) (look l k) (Kept D l) := by
   rintro w ⟨d, dw, c, p, rfl⟩
-  obtain ⟨t, run, dt⟩ := does_get lines ds p pk w dw
+  obtain ⟨t, run, dt⟩ := does_get ds p pk w dw
   exact ⟨t, run, d, dt, c, p, rfl⟩
 
 /-- **`d[k]`**: the value that `k` has, and nothing changes. -/
-theorem does_getitem (lines : Lines) (ds : Dicts r T Fit Easy D) (pk : plain k = true) (there_ : look l k = some v) : Does (Kept D l) (getitem (.dict r) k) v (Kept D l) := by
-  rw [lines.item]
-  refine does_bind (kept_look lines ds pk) ?_
+theorem does_getitem (ds : Dicts r T Fit Easy D) (pk : plain k = true) (there_ : look l k = some v) : Does (Kept D l) (getitem (.dict r) k) v (Kept D l) := by
+  rw [getitem_eq]
+  refine does_bind (kept_look ds pk) ?_
   rw [there_]; exact does_pure v
 /-- From `w`, `x` raises a `KeyError`, and then `P` is true. -/
 def Misses {α : Type} (x : M α) (P : World → Prop) (w : World) : Prop := ∃ a c t, view x w = .err t ∧ raised t = .obj (excT "KeyError") a (.exc c) ∧ P t
@@ -637,16 +633,16 @@ theorem misses (ds : Dicts r T Fit Easy D) (taken : Waits) {α : Type} (w : Worl
   · exact (taken _ _).trans is
 
 /-- **`KeyError`**: `d[k]` for a key that is not there; the dict is as before. -/
-theorem raises_getitem (lines : Lines) (ds : Dicts r T Fit Easy D) (taken : Waits) (pk : plain k = true) (new : k ∉ keys l) (w : World) (kw : Kept D l w) :
+theorem raises_getitem (ds : Dicts r T Fit Easy D) (taken : Waits) (pk : plain k = true) (new : k ∉ keys l) (w : World) (kw : Kept D l w) :
     Misses (getitem (.dict r) k) (Kept D l) w := by
-  obtain ⟨t, one, kt⟩ := kept_look lines ds pk w kw
+  obtain ⟨t, one, kt⟩ := kept_look ds pk w kw
   obtain ⟨a, c, u, run, rest⟩ := misses ds taken (α := Value) (k := k) t kt
   rw [(look_none kw.keyed pk).2 new] at one
-  exact ⟨a, c, u, by rw [lines.item]; simp only [view_bind, one, End.next, run], rest⟩
+  exact ⟨a, c, u, by rw [getitem_eq]; simp only [view_bind, one, End.next, run], rest⟩
 /-- **`k in d`**. -/
-theorem does_contains (lines : Lines) (ds : Dicts r T Fit Easy D) (pk : plain k = true) : Does (Kept D l) (contains (.dict r) k) (look l k).isSome (Kept D l) := by
-  rw [lines.within]
-  exact does_bind (kept_look lines ds pk) (does_pure _)
+theorem does_contains (ds : Dicts r T Fit Easy D) (pk : plain k = true) : Does (Kept D l) (contains (.dict r) k) (look l k).isSome (Kept D l) := by
+  rw [contains_eq]
+  exact does_bind (kept_look ds pk) (does_pure _)
 /-- **`len(d)`**: the number of pairs, whatever was erased. -/
 theorem does_dict_len (ds : Dicts r T Fit Easy D) (fn : Array Value → Kw → M Value) : Does (Kept D l) (lenOne fn (.dict r)) (.int l.length) (Kept D l) := by
   rintro w ⟨d, dw, c, p, rfl⟩
@@ -654,7 +650,7 @@ theorem does_dict_len (ds : Dicts r T Fit Easy D) (fn : Array Value → Kw → M
   simp only [lenOne, view_bind, says_of (rdDict r) w d (ds.reads d w dw), End.next, view_pure, c.live]
 
 /-- **`d[k] = v`**: the key that is there keeps its place and gets the value; a new one goes last. -/
-theorem does_setitem (lines : Lines) (ds : Dicts r T Fit Easy D) (pk : plain k = true) (is : v ≠ .unbound) (fk : Fit k) (fv : Fit v) (short : l.length < 0x7FFC)
+theorem does_setitem (ds : Dicts r T Fit Easy D) (pk : plain k = true) (is : v ≠ .unbound) (fk : Fit k) (fv : Fit v) (short : l.length < 0x7FFC)
     (easy : ∀ x, look l k = some x → Easy x) :
     Does (Kept D l) (setitem (.dict r) k v) () (Kept D (put l k v)) := by
   refine ends_each (o := .ok ()) ?_
@@ -662,13 +658,13 @@ theorem does_setitem (lines : Lines) (ds : Dicts r T Fit Easy D) (pk : plain k =
   have small : d.vals.size < 0x10000 := by have := c.tight; have := c.live; omega
   have go : Does (D d) (dictSetH r (hashOf k) k v) () (Kept D (put (pairs d) k v)) := by
     unfold dictSetH
-    refine does_bind (does_find lines ds p pk) ?_
+    refine does_bind (does_find ds p pk) ?_
     cases at_ : place d k with
     | none =>
       simp only
       refine does_bind (ds.room d small) fun u du => ?_
       have td := ds.right d u du
-      obtain ⟨a, b⟩ := push_pairs lines.fold d c (hashOf k) k v is
+      obtain ⟨a, b⟩ := push_pairs d c (hashOf k) k v is
       have a := a.trans (put_new ((place_absent d k).1 at_)).symm
       exact ⟨_, view_lift _ _, _, ds.write d _ u du (ds.tables.push d k v td p pk at_ is fk fv small), b, a ▸ keyed_put p pk, a⟩
     | some i =>
@@ -718,19 +714,19 @@ theorem does_setitem (lines : Lines) (ds : Dicts r T Fit Easy D) (pk : plain k =
     simp only
     split
     · cases pk
-    · rw [lines.hash k pk, pure_bind]
+    · rw [hashV_eq k pk, pure_bind]
   rw [eq]
   exact go _ dw
 
 /-- **`del d[k]`**: the key and its value go; the others keep theirs, in their order. -/
-theorem does_delitem (lines : Lines) (ds : Dicts r T Fit Easy D) (pk : plain k = true) (there_ : look l k = some v) (easy : Easy v) :
+theorem does_delitem (ds : Dicts r T Fit Easy D) (pk : plain k = true) (there_ : look l k = some v) (easy : Easy v) :
     Does (Kept D l) (delitem (.dict r) k) () (Kept D (drop l k)) := by
   rintro w ⟨d, dw, c, p, rfl⟩
   have pl : place d k ≠ none := fun h => by rw [(place_absent d k).1 h] at there_; cases there_
   obtain ⟨i, at_⟩ := Option.ne_none_iff_exists'.1 pl
   obtain ⟨h, live, l1, -⟩ := place_there d k i at_
-  obtain ⟨a, b⟩ := erase_pairs lines.fold d c k i at_
-  obtain ⟨t, run, dt⟩ := does_find lines ds p pk w dw
+  obtain ⟨a, b⟩ := erase_pairs d c k i at_
+  obtain ⟨t, run, dt⟩ := does_find ds p pk w dw
   rw [at_] at run
   have small := index_small i (Nat.lt_trans h (ds.tables.small d (ds.right d w dw)))
   have val : d.valAt i.toUSize = v := by
@@ -739,27 +735,27 @@ theorem does_delitem (lines : Lines) (ds : Dicts r T Fit Easy D) (pk : plain k =
   have d3 := ds.write d (·.eraseAt i) _ d2 (ds.tables.erase d k i (ds.right d _ d2) at_)
   refine ⟨after (letEnd v) (after (modDict r (·.eraseAt i)) (after (rdDict r) t)), ?_, _, ds.let_go _ v easy _ d3, b, a ▸ keyed_drop k p, a⟩
   unfold delitem dictDel
-  rw [lines.hash k pk]
+  rw [hashV_eq k pk]
   simp only [view_bind, view_pure, run, End.next, says_of (rdDict r) t d (ds.reads d t dt), view_lift (modDict r _), view_lift (letEnd _), val]
 /-- `del d[k]` for a key that is not there. -/
-theorem raises_delitem (lines : Lines) (ds : Dicts r T Fit Easy D) (taken : Waits) (pk : plain k = true) (new : k ∉ keys l) (w : World) (kw : Kept D l w) :
+theorem raises_delitem (ds : Dicts r T Fit Easy D) (taken : Waits) (pk : plain k = true) (new : k ∉ keys l) (w : World) (kw : Kept D l w) :
     Misses (delitem (.dict r) k) (Kept D l) w := by
   have none_ := (look_none kw.keyed pk).2 new
   obtain ⟨d, dw, c, p, rfl⟩ := kw
-  obtain ⟨t, one, dt⟩ := does_find lines ds p pk w dw
+  obtain ⟨t, one, dt⟩ := does_find ds p pk w dw
   rw [(place_absent d k).2 none_] at one
   obtain ⟨a, x, u, run, rest⟩ := misses ds taken (α := Unit) (k := k) t ⟨d, dt, c, p, rfl⟩
   refine ⟨a, x, u, ?_, rest⟩
   unfold delitem dictDel
-  rw [lines.hash k pk]
+  rw [hashV_eq k pk]
   simp only [view_bind, view_pure, one, End.next, run]
 
 /-- **A key taken out, then written again, goes last**; between the two it is not there. -/
-theorem does_again (lines : Lines) (ds : Dicts r T Fit Easy D) (pk : plain k = true) {x : Value} (there_ : look l k = some x) (easy : Easy x) (is : v ≠ .unbound) (fk : Fit k) (fv : Fit v)
+theorem does_again (ds : Dicts r T Fit Easy D) (pk : plain k = true) {x : Value} (there_ : look l k = some x) (easy : Easy x) (is : v ≠ .unbound) (fk : Fit k) (fv : Fit v)
     (short : l.length < 0x7FFC) (kl : Keyed l) : Does (Kept D l) (do delitem (.dict r) k; setitem (.dict r) k v) () (Kept D (drop l k ++ [(k, v)])) := by
   have gone : look (drop l k) k = none := by rw [look_drop kl pk pk, (same_iff pk pk).2 rfl]; rfl
   rw [← put_drop kl pk]
-  refine does_bind (does_delitem lines ds pk there_ easy) (does_setitem lines ds pk is fk fv ?_ fun y h => by rw [gone] at h; cases h)
+  refine does_bind (does_delitem ds pk there_ easy) (does_setitem ds pk is fk fv ?_ fun y h => by rw [gone] at h; cases h)
   have := drop_length (l := l) (k := k) (by rw [there_]; rfl)
   omega
 

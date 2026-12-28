@@ -1,6 +1,7 @@
 /- Theorems about the evaluator that runs: the expression `f(…)`, a function that calls another one and gives it a list, an exception through two frames, and the call of `range`. After
 `KernelFinally.lean`; nothing of the program imports this file. `docs/kernel.md` says what they rest on. -/
 import LeanPython.VM.KernelFinally
+import LeanPython.VM.Containers
 set_option autoImplicit false
 
 namespace LeanPython.VM.Kernel
@@ -342,6 +343,21 @@ structure Ranges (c : U) (cd : ClassData) (new init : U) (newD initD : NFn) (k :
   owner : isCls newD.owner objectT = false
   owner' : isCls initD.owner objectT = true
   others : ∀ t ∈ [typeT, boolT, intT, strT, floatT, listT, weakT, bytesT], isCls (.cls c) t = false
+  fn : newD.fn = checkedNew rangeT Containers.rangeNew
+  sub : ∀ w, P w → (isSubclassRaw (.cls c) rangeT w).val = true
+  sub_keeps : Keeps P (isSubclassRaw (.cls c) rangeT)
+
+/-- What `range.__new__` holds, called with the class and `n`, gives `range(0, n)`. -/
+theorem range_made {c : U} {cd : ClassData} {new init : U} {newD initD : NFn} {k : Nat} {P : World → Prop} (h : Ranges c cd new init newD initD k P) (n : Int) :
+    Does P (newD.fn (consArr (.cls c) #[.int n]) #[]) (.range 0 n 1) P := by
+  rw [consArr_eq, h.fn]
+  unfold checkedNew
+  simp [-bind_pure_comp]
+  refine does_bind (does_read h.sub h.sub_keeps) ?_
+  simp [-bind_pure_comp]
+  refine does_bind (does_read h.cls h.cls_keeps) ?_
+  simp [h.noNew, Containers.rangeNew, index, index?, Value.prim, -bind_pure_comp]
+  exact does_pure _
 
 theorem objectFn {P : World → Prop} (n name : String) (k : Nat) (r : U) (D : NFn) (val : ∀ w, P w → (rdFn r w).val = D) (keeps : Keeps P (rdFn r)) :
     Does P (liftM (isObjectFn (.bi n k r) name)) (n == name && isCls D.owner objectT) P := by
@@ -350,8 +366,8 @@ theorem objectFn {P : World → Prop} (n name : String) (k : Nat) (r : U) (D : N
   rw [val w pw]
 
 /-- `instantiate`: this function is called, and nothing after it. -/
-theorem range_instantiate {c : U} {cd : ClassData} {new init : U} {newD initD : NFn} {k : Nat} {P : World → Prop} (h : Ranges c cd new init newD initD k P) (n : Int) (v : Value)
-    (made : Does P (newD.fn (consArr (.cls c) #[.int n]) #[]) v P) : Does P (instantiate (.cls c) #[.int n] #[]) v P := by
+theorem range_instantiate {c : U} {cd : ClassData} {new init : U} {newD initD : NFn} {k : Nat} {P : World → Prop} (h : Ranges c cd new init newD initD k P) (n : Int) :
+    Does P (instantiate (.cls c) #[.int n] #[]) (.range 0 n 1) P := by
   have o (t : Value) (m : t ∈ [typeT, boolT, intT, strT, floatT, listT, weakT, bytesT]) : isCls (.cls c) t = false := h.others t m
   have cls : Does P (liftM (rdCls c)) cd P := does_read h.cls h.cls_keeps
   unfold instantiate
@@ -381,10 +397,10 @@ theorem range_instantiate {c : U} {cd : ClassData} {new init : U} {newD initD : 
   refine does_bind (does_read h.room h.room_keeps) ?_
   simp [-bind_pure_comp]
   refine does_bind (does_read h.newD_ h.newD_keeps) ?_
-  exact made
+  exact range_made h n
 
-theorem range_any {c : U} {cd : ClassData} {new init : U} {newD initD : NFn} {k : Nat} {P : World → Prop} (h : Ranges c cd new init newD initD k P) (n : Int) (v : Value)
-    (made : Does P (newD.fn (consArr (.cls c) #[.int n]) #[]) v P) : Does P (callAny (.cls c) #[.int n] #[]) v P := by
+theorem range_any {c : U} {cd : ClassData} {new init : U} {newD initD : NFn} {k : Nat} {P : World → Prop} (h : Ranges c cd new init newD initD k P) (n : Int) :
+    Does P (callAny (.cls c) #[.int n] #[]) (.range 0 n 1) P := by
   have cls : Does P (liftM (rdCls c)) cd P := does_read h.cls h.cls_keeps
   unfold callAny
   simp [-bind_pure_comp]
@@ -392,12 +408,12 @@ theorem range_any {c : U} {cd : ClassData} {new init : U} {newD initD : NFn} {k 
   simp [h.meta_, h.others typeT (by simp), callAny.make, -bind_pure_comp]
   refine does_bind cls ?_
   simp [h.native, -bind_pure_comp]
-  exact range_instantiate h n v made
+  exact range_instantiate h n
 
-/-- `range(n)`, from the name to the function that `range.__new__` holds, whose answer is `made`. -/
+/-- **`range(n)`**, from the name to the function that `range.__new__` holds. -/
 theorem does_range {fr : Frame} {A P : World → Prop} {p : Nat} {f x : E} {c : U} {cd : ClassData} {new init : U} {newD initD : NFn} {k : Nat} (h : Ranges c cd new init newD initD k P)
-    (calls : Calls fr P) (n : Int) (v : Value) (fn : Does A (quick evalB fr f) (.cls c) P) (arg : Does P (quick evalB fr x) (.int n) P)
-    (made : Does P (newD.fn (consArr (.cls c) #[.int n]) #[]) v P) : Does A (eval fr (.call p f #[x])) v P := by
+    (calls : Calls fr P) (n : Int) (fn : Does A (quick evalB fr f) (.cls c) P) (arg : Does P (quick evalB fr x) (.int n) P) :
+    Does A (eval fr (.call p f #[x])) (.range 0 n 1) P := by
   rw [eval.eq_1, evalB.eq_def]
   simp only
   refine does_bind fn ?_
@@ -417,10 +433,10 @@ theorem does_range {fr : Frame} {A P : World → Prop} {p : Nat} {f x : E} {c : 
   refine does_bind (does_read h.room h.room_keeps) ?_
   simp [-bind_pure_comp]
   refine does_bind (does_read h.hook h.hook_keeps) ?_
-  exact range_any h n v made
+  exact range_any h n
 
 /-- **For any integers `x` and `n`**, `weighted(x)` of `KernelLoop.lean`, whose loop is `for i in range(n)`, ends and gives `n * |x|`. The call of `range` is followed too: the name, `callHook`,
-`callAny`, `instantiate`. `made`, what remains: the function that `range.__new__` holds gives the range. -/
+`callAny`, `instantiate`, `range_new`. -/
 theorem call_weighted (r : U) (fr : Frame) (d : Nat) (x n : Int) (c : U) (cd : ClassData) (new init : U) (newD initD : NFn)
     (k : Nat) (Fit : Value → Prop) (P : Vars → World → Prop) (slots : Slots fr Fit P)
     (size : fr.code.info.slotNames.size = 3) (positive : Fit (.int x.natAbs)) (turns : ∀ k : Nat, k < n.toNat → Fit (.int k))
@@ -432,13 +448,12 @@ theorem call_weighted (r : U) (fr : Frame) (d : Nat) (x n : Int) (c : U) (cd : C
       .for_ p3 (.loc 2) (.call p4 (.glob rn p5) #[.const (.int n)]) (.mk #[.aug (.loc 1) .add (.loc 0 nx q3) back] l3 s3) (.mk #[] l4 s4),
       .ret (.loc 1 nt q4)] l0 s0)
     (named : ∀ σ, Named fr rn (.cls c) (P σ)) (calls : ∀ σ, Calls fr (P σ)) (ranges : ∀ σ, Ranges c cd new init newD initD k (P σ))
-    (made : ∀ σ, Does (P σ) (newD.fn (consArr (.cls c) #[.int n]) #[]) (.range 0 n 1) (P σ))
     (w w1 w2 : World) (usual : says (usualCall r #[.int x] #[] tracing.ref Mon.watching.ref) w = .ok true w1)
     (opened : says (openFrame r #[.int x] curFrame.ref curPos.ref) w1 = .ok fr w2) (start : P (.of #[.int x]) w2)
     (deep : Reads depth d w2) (room : d < (recLimit.get (after depth.get w2)).val)
     (written : ∀ w, Reads depth d (after (setPosPrim depth.ref d) w)) (calm : Leaves fr (Reads depth d)) :
     ∃ u, view (callFunc r #[.int x] #[]) w = .ok (.int (n.toNat * x.natAbs)) u ∧ Reads depth d u :=
   weighted_over r fr d x n Fit P slots size positive turns sums p1 p2 p3 q1 q2 q3 q4 back nx nt _ l0 l1 l2 l3 l4 s0 s1 s2 s3 s4 code
-    (fun σ => does_range (ranges σ) (calls σ) n _ (does_glob rfl (named σ)) (does_const _) (made σ)) w w1 w2 usual opened start deep room written calm
+    (fun σ => does_range (ranges σ) (calls σ) n (does_glob rfl (named σ)) (does_const _)) w w1 w2 usual opened start deep room written calm
 
 end LeanPython.VM.Kernel

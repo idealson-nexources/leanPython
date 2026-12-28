@@ -954,9 +954,17 @@ def skip (d : @& Dict) (i : Nat) : Nat :=
     | _ => i
   else d.vals.size
 termination_by d.vals.size - i
-@[specialize] partial def foldEntries {α : Type} (d : Dict) (f : α → Entry → α) (a : α) (i : Nat := 0) : α :=
-  let i := d.skip i
-  if i < d.size then foldEntries d f (f a (d.at! i)) (i + 1) else a
+theorem le_skip (d : Dict) (i : Nat) (h : d.skip i < d.vals.size) : i ≤ d.skip i := by
+  fun_induction skip d i with
+  | case1 i _ _ n _ lt ih => exact Nat.le_trans (Nat.le_of_lt lt) (ih h)
+  | case2 i _ _ n _ lt ih | case3 i _ _ no ih => exact Nat.le_of_succ_le (ih h)
+  | case4 i => exact Nat.le_refl _
+  | case5 i _ => exact absurd h (Nat.lt_irrefl _)
+@[specialize] def foldEntries {α : Type} (d : Dict) (f : α → Entry → α) (a : α) (i : Nat := 0) : α :=
+  let j := d.skip i
+  if h : j < d.size then foldEntries d f (f a (d.at! j)) (j + 1) else a
+termination_by d.size - i
+decreasing_by have := d.le_skip i h; simp only [size] at *; omega
 @[specialize] partial def allKeys (d : Dict) (p : Value → Bool) (i : Nat := 0) : Bool :=
   let i := d.skip i
   if i < d.size then p (d.keyAt i.toUSize) && allKeys d p (i + 1) else true
@@ -1056,7 +1064,7 @@ where
     if entryPrim d i.toUSize == nowhere then n else count (i + 1) (n + 1)
 
 /-- Position of the key `k`, with hash `h`, where no `__eq__` is needed to tell: else `nowhere` or `unsure`, as for `findStrU`. -/
-partial def findFast (d : @& Dict) (h : UInt64) (k : @& Value) : USize :=
+def findFast (d : @& Dict) (h : UInt64) (k : @& Value) : USize :=
   match k with
   | .str s => findStrU d h s  -- one form: the other goes the general way
   | _ => go (d.seek h nowhere)
@@ -1069,6 +1077,7 @@ where
     | some true => p
     | some false => go (d.seek h i)
     | Option.none => unsure
+  partial_fixpoint
 
 partial def find (d : Dict) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Option Nat) :=
   let i := d.findFast h k
@@ -1300,37 +1309,39 @@ where
     let p := (entryPrim d i).toNat
     if (← sameObj (d.keyAt p.toUSize) k).1 then return some p else go (d.seek h i)
 
-/-- Position of the key `k` in the dict of a cell. As in CPython, the search starts again when the `__eq__` of a key changed the dict under it. -/
-partial def findIn (r : U) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Option Nat) := do
-  let d ← (r.ref Dict).get
-  let i := d.findFast h k
-  if i < unsure then return some i.toNat else if i == nowhere then return Option.none else go d (d.seek h nowhere)
-where
-  go (d : Dict) (i : USize) : M (Option Nat) := do
+section
+variable (r : U) (h : UInt64) (k : Value) (eq : Value → Value → M Bool)
+-- `findIn` where the first look does not tell. It stands before it, so that `findIn`, which does not call itself, has an equation.
+mutual
+  private partial def findIn.again : M (Option Nat) := do
+    let d ← (r.ref Dict).get
+    let i := d.findFast h k
+    if i < unsure then return some i.toNat else if i == nowhere then return Option.none else findIn.go d (d.seek h nowhere)
+  partial def findIn.go (d : Dict) (i : USize) : M (Option Nat) := do
     if i == nowhere then return Option.none
     let p := (entryPrim d i).toNat
     let ek := d.ks[p]!
     match keyEqFast ek k with
     | some true => return some p
-    | some false => go d (d.seek h i)
+    | some false => findIn.go d (d.seek h i)
     | Option.none =>
       let same ← eq ek k
       let now ← (r.ref Dict).get
       let there ← if now.width == d.width && p < now.size && (d.width == 0 || (entryPrim now i).toNat == p) then (·.1) <$> sameObj (now.keyAt p.toUSize) ek else pure false
-      if !there then if now.slots.isEmpty then findIn r h k eq else moved now ek same
+      if !there then if now.slots.isEmpty then findIn.again else findIn.moved now ek same
       else if same then return some p
-      else go now (now.seek h i)
+      else findIn.go now (now.seek h i)
   /-- The same, for an `OrderedDict`: a key put elsewhere meanwhile (`move_to_end`) has not left the table of CPython, which goes on. -/
-  moved (now : Dict) (ek : Value) (same : Bool) : M (Option Nat) := do
+  partial def findIn.moved (now : Dict) (ek : Value) (same : Bool) : M (Option Nat) := do
     match ← now.placeOf h ek with
-    | Option.none => findIn r h k eq
-    | some p => if same then return some p else past now (now.seek h nowhere) #[ek]
+    | Option.none => findIn.again
+    | some p => if same then return some p else findIn.past now (now.seek h nowhere) #[ek]
   /-- Search that leaves aside the keys compared already. -/
-  past (d : Dict) (i : USize) (seen : Array Value) : M (Option Nat) := do
+  partial def findIn.past (d : Dict) (i : USize) (seen : Array Value) : M (Option Nat) := do
     if i == nowhere then return Option.none
     let p := (entryPrim d i).toNat
     let ek := d.keyAt p.toUSize
-    if ← seen.anyM fun x => (·.1) <$> sameObj x ek then return ← past d (d.seek h i) seen
+    if ← seen.anyM fun x => (·.1) <$> sameObj x ek then return ← findIn.past d (d.seek h i) seen
     let same ← match keyEqFast ek k with
       | some b => pure b
       | Option.none => eq ek k
@@ -1338,8 +1349,15 @@ where
     if same then
       match ← now.placeOf h ek with
       | some p => return some p
-      | Option.none => findIn r h k eq
-    else past now (now.seek h nowhere) (seen.push ek)
+      | Option.none => findIn.again
+    else findIn.past now (now.seek h nowhere) (seen.push ek)
+end
+/-- Position of the key `k` in the dict of a cell. As in CPython, the search starts again when the `__eq__` of a key changed the dict under it. -/
+def findIn : M (Option Nat) := do
+  let d ← (r.ref Dict).get
+  let i := d.findFast h k
+  if i < unsure then return some i.toNat else if i == nowhere then return Option.none else findIn.go r h k eq d (d.seek h nowhere)
+end
 
 @[noinline] private def askAll (d : Dict) (n : Nm) : M (Option Value) := do d.get? n.h (mkText n.s) (← eqHook.get)
 /-- The value of a name. -/
@@ -2032,9 +2050,10 @@ private opaque padPrim (a : Array Value) (n : @& Nat) : Array Value
 -- writes: a new array, and one that nothing else has
 @[extern c inline "({ lean_object* a_ = #2; size_t n_ = lean_array_size(a_); lean_object* r_ = lean_alloc_array(n_ + 1, n_ + 5); lean_object** p_ = lean_array_cptr(a_); lean_object** q_ = lean_array_cptr(r_); q_[0] = #1; \
   for (size_t i_ = 0; i_ < n_; i_++) q_[i_ + 1] = p_[i_]; if (lean_is_exclusive(a_)) lean_to_array(a_)->m_size = 0; else for (size_t i_ = 0; i_ < n_; i_++) lean_inc(p_[i_]); lean_dec(a_); r_; })"]
-private opaque consPrim (v : Value) (a : Array Value) : Array Value
+private opaque consPrim (v : Value) (a : Array Value) : { r : Array Value // r = #[v] ++ a } := ⟨_, rfl⟩
 /-- `#[v] ++ a`, with room for the variables of a function. -/
-@[noinline] def consArr (v : Value) (a : Array Value) : Array Value := consPrim v a
+@[noinline] def consArr (v : Value) (a : Array Value) : Array Value := (consPrim v a).1
+theorem consArr_eq (v : Value) (a : Array Value) : consArr v a = #[v] ++ a := (consPrim v a).2
 
 -- writes: an array that nothing else has
 @[extern c inline "({ lean_object* a_ = #2; if (lean_is_exclusive(a_)) { size_t n_ = lean_array_size(a_); lean_object** p_ = lean_array_cptr(a_); lean_to_array(a_)->m_size = 0; \

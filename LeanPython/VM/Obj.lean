@@ -632,17 +632,19 @@ def wasFromC : BaseIO Bool := do
 /-- `tp_new_wrapper` of `c`, asked for an instance of `s`, which has no `tp_new`. C code that calls the `tp_new` of `c` does not come through this wrapper. -/
 def notSafe (c s : Value) : M Unit := do
   if (← mine newFromC).isNone then typeError s!"{← tpName c}.__new__({← tpName s}) is not safe, use {← tpName s}.__new__()"
+/-- `tp_new_wrapper`: `f`, once its first argument is known to be a subclass of `c`. -/
+def checkedNew (c : Value) (f : Fn) : Fn := fun a kw => do
+  if let some s := a[0]? then
+    if ← isSubclassRaw s c then
+      if let .cls r := s then if (← rdCls r).noNew then notSafe c s
+      return ← f a kw
+    if !(s matches .cls _) then typeError s!"{← tpName c}.__new__(X): X is not a type object ({← typeName s})"
+    typeError s!"{← tpName c}.__new__({← tpName s}): {← tpName s} is not a subtype of {← tpName c}"
+  typeError s!"{← tpName c}.__new__(): not enough arguments"
 /-- Register a static method, or `__new__`, whose first argument is then a subclass of `c` (`tp_new_wrapper`). -/
 def regStatic (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
   if name != "__new__" then return ← regV c name (← mkObj staticT (.staticm (← mkU (Value.bi name 0 (← mkU ({ fn := f, owner := c } : NFn))))))
-  regNewRaw c fun a kw => do
-    if let some s := a[0]? then
-      if ← isSubclassRaw s c then
-        if let .cls r := s then if (← rdCls r).noNew then notSafe c s
-        return ← f a kw
-      if !(s matches .cls _) then typeError s!"{← tpName c}.__new__(X): X is not a type object ({← typeName s})"
-      typeError s!"{← tpName c}.__new__({← tpName s}): {← tpName s} is not a subtype of {← tpName c}"
-    typeError s!"{← tpName c}.__new__(): not enough arguments"
+  regNewRaw c (checkedNew c f)
 /-- What makes the instances of `c`, in CPython only a part of `tp_new` or `tp_alloc`: `__new__` is that of the base, which comes here for them. -/
 def regMaker (c : Value) (f : Value → Array Value → Kw → M Value) : BaseIO Unit := do
   let v := Value.bi "__new__" 0 (← mkU ({ fn := fun a kw => f a[0]! (a.extract 1 a.size) kw, owner := c } : NFn))

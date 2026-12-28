@@ -155,8 +155,11 @@ theorem try_raises (fr : Frame) (body orelse : Block) (hs : Array H) (w t u : Wo
   simp only [view_cases, run, End.next, some, Bool.false_eq_true, ↓reduceIte, view_bind, view_lift (caughtAt _ _), monHandled, view_lift tracing.get, untraced, view_pure,
     view_lift (enterHandler _), view_try, clause, view_lift (leaveHandler _), view_lift (letEnd _), monReraise, still, rethrow, view_lift (tbDone.set _), view_throw]
 
-/-- `except T:` where `T` is the class of `e`, or one above it: the body of the clause runs, **once**, and those after it are not looked at. `match_`: the answer of `excMatches`,
-which is a `partial def`. -/
+/-- The first test of `except T:`: an instance of `T` itself matches, and nothing else is looked at. -/
+theorem matches_same (k a c : U) : excMatches (.obj (.cls k) a (.exc c)) (.cls k) = pure true := by
+  unfold excMatches; simp
+/-- `except T:` where `T` is the class of `e`, or one above it: the body of the clause runs, **once**, and those after it are not looked at. `match_`: the answer of `excMatches`
+(`matches_same` gives it for the class itself). -/
 theorem clause_hit (fr : Frame) (hs : Array H) (e ty : Value) (i p : Nat) (t : E) (b : Block) (h : i < hs.size) (at_ : hs[i] = .mk p (some t) none b) (w w1 w2 w3 w4 : World)
     (quiet : says attending w = .ok false w1) (type : view (eval fr t) (after (setPos p) w1) = .ok ty w2) (match_ : view (excMatches e ty) w2 = .ok true w3)
     (untraced : says tracing.get w3 = .ok false w4) :

@@ -384,6 +384,10 @@ example {fr : Frame} {Fit : Value → Prop} {P : Vars → World → Prop} (slots
 #guard_msgs in #print axioms range_instantiate
 /-- info: 'LeanPython.VM.Kernel.range_any' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms range_any
+/-- info: 'LeanPython.VM.Kernel.range_made' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms range_made
+/-- info: 'LeanPython.VM.Kernel.matches_same' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms matches_same
 /-- info: 'LeanPython.VM.Kernel.does_range' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms does_range
 
@@ -466,7 +470,7 @@ example {t rows a g : U} {d : Nat} {fr : Frame} {Fit : Value → Prop} {C : Arra
     (record_keeps : Keeps (C ((l.push v).push z)) (rdFn gl)) (held : ∀ u, C ((l.push v).push z) u → R u) :
     ∃ u, view (callFunc t #[.list rows] #[]) w = .ok (.int (l.size + 2)) u ∧ Reads depth d u ∧ R u :=
   call_test code enters owns taken (written d) name short fits target (mutate_returns name' (by omega) fits' taken (written (d + 1)) lent) length record record_keeps held
-/-- What `Ranges` says of the class `range`, asked of the interpreter; then `made`, tried on some integers. -/
+/-- What `Ranges` says of the class `range`, asked of the interpreter; then the function that `range.__new__` holds, tried on some integers (`Ranges.fn` says which one it is). -/
 private def rangeFacts : BaseIO (List Bool) := do
   let .cls c := rangeT | return []
   let cd ← rdCls c

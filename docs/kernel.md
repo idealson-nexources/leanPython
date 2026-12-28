@@ -162,65 +162,14 @@ That such a `P` exists is a trust in the C code, like its laws (`written`: a cel
 Not covered: `callFuncS` (generators, a function that is traced…), captured variables, what `bindArgs` makes of keywords and `*args` (a hypothesis of `call_plain`),
 `except*`, `raise … from …`, the text of an exception (`mkExc_class` says its class only) and its context (`raise_exc` says that `setContext`, a `partial def`, is called), `while`, a
 loop over another object than a range or a list, a loop that goes over the variables of a tuple, arithmetic on `bool` and `float`, the other operators.
-That the class of an exception matches (`excMatches`, a `partial def`) is a hypothesis. A function that calls itself is not covered: the theorems on calls ask for what the called function
+That the class of an exception matches (`excMatches`, which has an equation) is a hypothesis still. A function that calls itself is not covered: the theorems on calls ask for what the called function
 does, which for a recursion needs an induction.
 
 **`range(n)`** is followed from the name to the function that `range.__new__` holds, through `callHook`, `callAny` and `instantiate`. What is asked of the worlds (`Ranges`): `callHook` holds
 `callAny`, which an `initialize` puts there, and the record of the class is the one of the interpreter; `LeanPythonTest/Kernel.lean` reads that record and finds each fact true.
-One hypothesis remains, `made`: this function, called with the class and `n`, gives `range(0, n)`. Two things stop the proof there. The function has no name: it is written in place in the
-`initialize` of `Containers.lean`, and `regStatic` (`Obj.lean`) puts it in another one without a name, so no theorem can speak of it. And its arguments are made by `consArr`, which is in C.
-The test runs the function on 0, 1, 3, -5 and 10^30.
-
-The edit that removes `made`, to be made with the next change of `Obj.lean` (all that is above it is built again). The code is the same; only the names are new:
-
-```
--- Obj.lean, before `regStatic`
-/-- `tp_new_wrapper`: `f`, once its first argument is known to be a subclass of `c`. -/
-def checkedNew (c : Value) (f : Fn) : Fn := fun a kw => do
-  if let some s := a[0]? then
-    if ← isSubclassRaw s c then
-      if let .cls r := s then if (← rdCls r).noNew then notSafe c s
-      return ← f a kw
-    if !(s matches .cls _) then typeError s!"{← tpName c}.__new__(X): X is not a type object ({← typeName s})"
-    typeError s!"{← tpName c}.__new__({← tpName s}): {← tpName s} is not a subtype of {← tpName c}"
-  typeError s!"{← tpName c}.__new__(): not enough arguments"
--- the last lines of `regStatic` become
-  regNewRaw c (checkedNew c f)
-
--- Containers.lean, before the `initialize`
-/-- `range_new`. -/
-def rangeNew : Fn := fun a kw => do
-  if !kw.isEmpty then typeError "range() takes no keyword arguments"
-  let n (i : Nat) : M Int := index a[i]!
-  match a.size with
-  | 2 => return .range 0 (← n 1) 1
-  | 3 => return .range (← n 1) (← n 2) 1
-  | 4 =>
-    let s ← n 3
-    if s == 0 then valueError "range() arg 3 must not be zero"
-    return .range (← n 1) (← n 2) s
-  | k => typeError s!"range expected at {if k < 2 then "least 1 argument" else "most 3 arguments"}, got {k - 1}"
--- and in it
-  regStatic rangeT "__new__" rangeNew
-```
-
-`made` is then a theorem. It was proved on copies of these two definitions, outside the repository:
-
-```
-theorem made {c : U} {cd : ClassData} {P : World → Prop} (n : Int) (cons : ∀ v a, consArr v a = #[v] ++ a)
-    (sub : ∀ w, P w → (isSubclassRaw (.cls c) rangeT w).val = true) (sub_keeps : Keeps P (isSubclassRaw (.cls c) rangeT))
-    (cls : ∀ w, P w → (rdCls c w).val = cd) (cls_keeps : Keeps P (rdCls c)) (noNew : cd.noNew = false) :
-    Does P (checkedNew rangeT rangeNew (consArr (.cls c) #[.int n]) #[]) (.range 0 n 1) P := by
-  rw [cons]; unfold checkedNew; simp [-bind_pure_comp]
-  refine does_bind (does_read sub sub_keeps) ?_
-  simp [-bind_pure_comp]
-  refine does_bind (does_read cls cls_keeps) ?_
-  simp [noNew, rangeNew, index, index?, Value.prim, -bind_pure_comp]
-  exact does_pure _
-```
-
-What is left is `newD.fn = checkedNew rangeT rangeNew`, that the record of `range.__new__` holds this function (a fact of the same kind as the others of `Ranges`, except that no test can read
-it: functions have no equality), and `cons`, the law of `consArr`.
+The function is `checkedNew rangeT Containers.rangeNew` (`Obj.lean`, `Containers.lean`), and `range_made` says that it gives `range(0, n)`: that is proved, no longer asked. What is asked is `Ranges.fn`,
+that the record of `range.__new__` holds this function. It is a fact of the same kind as the others of `Ranges`, except that no test can read it (functions have no equality): the test runs the
+function of the record on 0, 1, 3, -5 and 10^30. What `consArr` gives, which is C, stands in its type.
 
 ## Dicts
 
@@ -229,8 +178,8 @@ it: functions have no equality), and `cons`, the law of `consArr`.
 
 | In `Dict` | |
 |---|---|
-| Lean, with equations | the columns `vals`, `ks`, `live`; `push`, `eraseAt`, `rebuild`, `skip`, the slow branch of `setAt`, `keyEqFast`; `dictGetR`, `dictSetH`, `dictSetR`, `dictDel`, `setitem`, `delitem`, `lenOne` |
-| Lean without equations (`partial def`) | `foldEntries` (used by `rebuild`), `findFast`, `findIn`, `hashV`, `eqv`, `getitem`, `contains` |
+| Lean, with equations | the columns `vals`, `ks`, `live`; `push`, `eraseAt`, `rebuild`, `foldEntries`, `skip`, the slow branch of `setAt`, `keyEqFast`, `findFast`; `findIn` (its first look), `hashV`, `getitem`, `contains`, `dictGetR`, `dictSetH`, `dictSetR`, `dictDel`, `setitem`, `delitem`, `lenOne` |
+| Lean without equations (`partial def`) | `findIn.go`, the search that goes on with `==`; `Dict.find`; `eqv` |
 | C | the bytes of `tab` (hashes and table) and all that reads them; the hash of a text; the writes in place of `setAt` and `modDict`; `hasAt`, `dictGrowth` |
 
 **Proved on the columns**: a new key goes last and nothing else moves (`push_pairs`, through every rebuild); a new value takes the place of the old one (`set_pairs`, no hypothesis on C); an
@@ -248,7 +197,6 @@ erased key goes, the others stay in order (`erase_pairs`); a key taken out and w
 
 What they rest on, each in the statement:
 
-* `Lines`: the first lines of the `partial def`s, copied; nothing on what follows them.
 * `Tables T Fit`: `T d` says that the bytes of `d.tab` are the right table of the keys. Then the search in C finds the place of the key, none, or answers `unsure`. This cannot be proved: Lean does
   not see these bytes. `Fit` is what the run may put in a dict.
 * `Dicts r T Fit Easy D`: the laws of the cell `r` (read, write, `hasAt`, room, `KeyError` made elsewhere). `odd`: after `unsure` (a text and an integer with the same hash) the loop finds the same
@@ -259,21 +207,9 @@ What they rest on, each in the statement:
 **Outside**: a key with its own `__hash__` or `__eq__`. `Keyed` asks `plain` of every key of the dict, and `plain (.obj ..)` is `false`: no instance can meet it. The test shows why: with such a key
 in the dict, `d["a"]` gives a value although no key is `"a"`, and code of Python runs. `True` is outside too, because it is found under `1`.
 
-The edit that removes `Lines.fold`, to be made with the next change of `Value.lean`: `foldEntries` loses `partial` and says why it ends. `folds` was proved on a copy.
-
-```
-theorem Dict.le_skip (d : Dict) (i : Nat) (h : d.skip i < d.vals.size) : i ≤ d.skip i := by
-  fun_induction Dict.skip d i with
-  | case1 i _ _ n _ lt ih => exact Nat.le_trans (Nat.le_of_lt lt) (ih h)
-  | case2 i _ _ n _ lt ih | case3 i _ _ no ih => exact Nat.le_of_succ_le (ih h)
-  | case4 i => exact Nat.le_refl _
-  | case5 i _ => exact absurd h (Nat.lt_irrefl _)
-@[specialize] def foldEntries {α : Type} (d : Dict) (f : α → Entry → α) (a : α) (i : Nat := 0) : α :=
-  let j := d.skip i
-  if h : j < d.size then foldEntries d f (f a (d.at! j)) (j + 1) else a
-termination_by d.size - i
-decreasing_by have := Dict.le_skip d i h; simp only [Dict.size] at *; omega
-```
+Why these three stay `partial`: `findIn` and `find` are in `Value.lean`, before the order of `Recur.lean` that `partial_fixpoint` needs, and their loops follow a table that Lean does not
+see, so no measure decreases. `eqv` calls `richcmp` and `primCmp`, which call it back through `recurse`, `allEntries` and `findIn`: each needs its lemma of monotonicity first. For the keys above
+`keyEqFast` answers, and `eqv` is never called.
 
 `KernelResume.lean` says how a program in Lean hands a call to `callFunc` and goes on: `docs/resume.md`.
 
@@ -281,7 +217,7 @@ The mathematics and the translation by PastaLean are in another repository, whic
 
 ## What still has no meaning in the logic
 
-* `partial def` that remain and that the evaluator calls: `closeGen`, `stepSub`, `excMatches`, `setContext`, `splitExc`, `importModule`… Their results are unknown constants. A proof that meets
+* `partial def` that remain and that the evaluator calls: `closeGen`, `stepSub`, `setContext`, `splitExc`, `importModule`… Their results are unknown constants. A proof that meets
   one of them stops there; it does not become wrong.
 * functions reached through a cell (`callHook`, `attendHook`, built-in functions kept in values): what the cell holds is a hypothesis on the world. The body of a function made in an
   `initialize` cannot even be named.
