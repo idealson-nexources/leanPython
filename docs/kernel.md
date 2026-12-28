@@ -201,8 +201,11 @@ What they rest on, each in the statement:
   not see these bytes. `Fit` is what the run may put in a dict.
 * `Dicts r T Fit Easy D`: the laws of the cell `r` (read, write, `hasAt`, room, `KeyError` made elsewhere). `odd`: after `unsure` (a text and an integer with the same hash) the loop finds the same
   place. `Easy` is for the old value: letting it go runs no `__del__`. The bounds (fewer than 0x7FFC pairs before a write) are there because no memory keeps such laws without end.
-* these hypotheses can be true of no world at all (`D` false everywhere): a user of the theorems must give the world where `D` holds, as for lists. `LeanPythonTest/Dict.lean` tries the parts that a
-  test can see on 16000 states of real dicts (erased places, rebuilds, `popitem` at the front, equal hashes).
+* these laws do not contradict each other (`KernelModel.lean`). `Laws` says them of any machine; `dicts_iff`: of the interpreter, they are `Dicts`, no more and no less;
+  `Model.joint_witness`: there is a machine and a state of it where all hold at once for two dicts with whatever pairs, two names of the first and one of the second, each staying as it is
+  when the other is written. `Easy` is needed there too: the end of an instance empties the dicts. This says nothing of the interpreter, whose operations are in C: that `D` holds in a real world
+  is for the user of the theorems, as for lists.
+* `LeanPythonTest/Dict.lean` tries the parts that a test can see on 16000 states of real dicts (erased places, rebuilds, `popitem` at the front, equal hashes).
 
 **Outside**: a key with its own `__hash__` or `__eq__`. `Keyed` asks `plain` of every key of the dict, and `plain (.obj ..)` is `false`: no instance can meet it. The test shows why: with such a key
 in the dict, `d["a"]` gives a value although no key is `"a"`, and code of Python runs. `True` is outside too, because it is found under `1`.
