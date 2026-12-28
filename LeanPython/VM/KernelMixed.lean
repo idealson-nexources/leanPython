@@ -277,6 +277,20 @@ variable {fr : Frame} {c d dd g wf xs a b : U} {p : Value} {items l l' : Pairs} 
   {D : Vars → Pairs → Heap → Dict → World → Prop} {h h' : Heap} {s : Int} {o : Except Value U} {ka kb : Value}
 
 open Classical in
+/-- `y is b` for two lists, where a list is itself: that two lists are one only if their cells are is proved of the primitive. -/
+theorem same_or {y b : U} {w : World} (one : ((Value.list y).is (.list y) w).val = true) : ((Value.list y).is (.list b) w).val = decide (y = b) := by
+  by_cases e : y = b
+  · subst e; rw [one]; simp
+  · rw [decide_eq_false e]
+    cases q : ((Value.list y).is (.list b) w).val with
+    | false => rfl
+    | true =>
+      refine absurd ?_ e
+      rcases ((Value.list y).isSame (.list b) w).val.2 q with q | ⟨u, a, b⟩
+      · injection q
+      · injection a with a; injection b with b; exact a.trans b.symm
+
+open Classical in
 /-- **The body of `mixed`**, for any function `weighted` that gives an integer and changes nothing, and for any property that ends, by a list or by an exception, whatever it did to its object
 and to the lists meanwhile (`l'`, `h'`):
 ```
@@ -335,17 +349,7 @@ theorem mixed_ends (mix : Mixes fr c d dd p items Known T Fit Easy Put Var len w
     obtain ⟨tag, r, general, len_, record, record_keeps⟩ := (mix.length (five (.list xs) (.dict dd) (.obj (.cls c) d p) (.int s) (.list y)) l' h').named
     have four := does_len (p := p7) (does_glob (p := p8) rfl len_) record record_keeps (item p9 q5 pb at_b rfl) (mix.calls _ _ _) (mix.holds _ _ _ b · rb) (mix.holds_keeps _ _ _ b)
     have five_ := does_is (p := p10) (t := decide (y = b))
-      (var (σ := five (.list xs) (.dict dd) (.obj (.cls c) d p) (.int s) (.list y)) (i := 4) (l := l') (h := h') q6 ny (.list y) rfl (by omega) nofun) (item p11 q7 pb at_b rfl) (fun w kw => by
-        by_cases e : y = b
-        · subst e; rw [mix.same _ _ _ y w rb kw]; simp
-        · rw [decide_eq_false e]
-          cases q : ((Value.list y).is (.list b) w).val with
-          | false => rfl
-          | true =>
-            refine absurd ?_ e
-            rcases ((Value.list y).isSame (.list b) w).val.2 q with q | ⟨u, a, b⟩
-            · injection q
-            · injection a with a; injection b with b; exact a.trans b.symm) (mix.same_keeps _ _ _ y b)
+      (var (σ := five (.list xs) (.dict dd) (.obj (.cls c) d p) (.int s) (.list y)) (i := 4) (l := l') (h := h') q6 ny (.list y) rfl (by omega) nofun) (item p11 q7 pb at_b rfl) (fun w kw => same_or (mix.same _ _ _ y w (known y rfl) kw)) (mix.same_keeps _ _ _ y b)
     refine Ends.then_ (o := .ok _) (does_return (by simp) rfl (st _ _ _) (st _ _ _) (does_two (a := .call p7 _ _) (b := .cmp p10 _ _) nofun nofun (by rw [eval.eq_1]; exact four)
       (by rw [eval.eq_1]; exact five_))) fun t kt => ⟨_, kt⟩
 
@@ -454,4 +458,48 @@ theorem mixed_own {ns : Array Int} (at_ : h a = ns.map Value.int) : (h.last a a 
   refine ⟨two, ?_⟩
   cases bad <;> simp [outcome, two]
 end
+
+-- ------------------------------------------------------------
+-- The same program, translated to Lean, which hands the property to the interpreter
+-- ------------------------------------------------------------
+
+/-- The effects and the reads of `mixed`, for a translation that has the sum already: `append` and `size` are what it does of `l.append(x)` and `len(l)`, `read` how it asks the interpreter for
+`gate.value`. -/
+def handed (total d ka kb : Value) (append : Value → Value → M Unit) (size : Value → M Value) (read : M Answer) : M Value := do
+  append (← getitem d ka) total
+  let y ← (← read).back
+  return .tuple #[← size (← getitem d kb), .bool (← y.is (← getitem d kb))]
+
+/-- What is known where such a translation runs: the dict of the program holds `items`, the instance has the attributes `l`, the lists hold `h`. No frame and no variable here. -/
+structure Around (dd : U) (items : Pairs) (Known : U → Prop) (T : Dict → Prop) (Fit Easy Put : Value → Prop) (V : Pairs → Heap → Dict → World → Prop) : Prop where
+  dict : ∀ l h, Dicts dd T Fit Easy (V l h)
+  push : ∀ l h r v, Known r → (h r).size < 0x20000 → Put v → Does (Kept (V l h) items) (listPush r v) () (Kept (V l (h.grow r v)) items)
+  holds : ∀ l h r w, Known r → Kept (V l h) items w → (rdList r w).val = h r
+  holds_keeps : ∀ l h r, Keeps (Kept (V l h) items) (rdList r)
+  same : ∀ l h r w, Known r → Kept (V l h) items w → ((Value.list r).is (.list r) w).val = true
+  same_keeps : ∀ l h r s, Keeps (Kept (V l h) items) ((Value.list r).is (.list s))
+
+open Classical in
+/-- **The translation ends as `mixed` does** (`mixed_ends`, `mixed_call`): the same `outcome`, the same lists, the same attributes, whichever way the property ends and whatever it did
+(`l'`, `h'`). -/
+theorem handed_ends {dd a b : U} {items l l' : Pairs} {Known : U → Prop} {T : Dict → Prop} {Fit Easy Put : Value → Prop} {V : Pairs → Heap → Dict → World → Prop} {h h' : Heap} {s : Int}
+    {o : Except Value U} {ka kb : Value} {append : Value → Value → M Unit} {size : Value → M Value} {read : M Answer} (at_ : Around dd items Known T Fit Easy Put V)
+    (pa : plain ka = true) (pb : plain kb = true) (at_a : look items ka = some (.list a)) (at_b : look items kb = some (.list b)) (ra : Known a) (rb : Known b)
+    (short : (h a).size < 0x20000) (fits : Put (.int s)) (taken : Waits) (append_ : ∀ r x, append (.list r) x = listPush r x) (size_ : ∀ r, size (.list r) = do return .int (← rdList r).size)
+    (reads : Does (Kept (V l (h.grow a (.int s))) items) read (answer (o.map .list)) (Kept (V l' h') items)) (known : ∀ y, o = .ok y → Known y)
+    (wait : ∀ e, o = .error e → Keeps (Kept (V l' h') items) (pendErr.set e)) :
+    Ends (Kept (V l h) items) (handed (.int s) (.dict dd) ka kb append size read) (outcome h' b o) (Kept (V l' h') items) := by
+  unfold handed
+  refine ends_bind (does_getitem (at_.dict l h) pa at_a) (ends_bind (by rw [append_]; exact at_.push l h a _ ra short fits) (ends_bind reads ?_))
+  have back := ends_back (o := o.map .list) taken (A := Kept (V l' h') items) fun e q => wait e (by cases o <;> cases q; rfl)
+  cases o with
+  | error e =>
+    intro w aw
+    obtain ⟨t, run, is, kt⟩ := back w aw
+    exact ⟨t, by simp only [view_bind, run, End.next], is, kt⟩
+  | ok y =>
+    refine ends_bind back (ends_bind (does_getitem (at_.dict l' h') pb at_b) (ends_bind (B := Kept (V l' h') items) (a := .int (h' b).size) ?_
+      (ends_bind (does_getitem (at_.dict l' h') pb at_b) (ends_bind (a := decide (y = b)) (does_read (fun w kw => ?_) (at_.same_keeps l' h' y b)) (show Does _ _ _ _ from does_pure _)))))
+    · rw [size_]; exact does_bind (does_read (fun w kw => at_.holds l' h' b w rb kw) (at_.holds_keeps l' h' b)) (does_pure _)
+    · exact same_or (at_.same l' h' y w (known y rfl) kw)
 end LeanPython.VM.Kernel

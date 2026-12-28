@@ -50,7 +50,7 @@ LeanPython/
     Obj.lean         — interpreter state, built-in classes, exceptions, attribute access, calls, class creation, weak references
     Gc.lean, Order.lean — cyclic garbage collector; the order of the finalizers that it runs
     Ops.lean         — operators, protocols (iteration, hashing, comparison), repr/str
-    Recur.lean       — recursion in `M` that the kernel can follow: the order for `partial_fixpoint`, `M.view`; Kernel.lean, KernelExc.lean, KernelInt.lean, KernelLoop.lean, KernelFinally.lean, KernelCalls.lean, KernelResume.lean, KernelDict.lean, KernelAttr.lean, KernelModel.lean, KernelMixed.lean, KernelMixedModel.lean — theorems about the evaluator that runs (`docs/kernel.md`)
+    Recur.lean       — recursion in `M` that the kernel can follow: the order for `partial_fixpoint`, `M.view`; Kernel.lean, KernelExc.lean, KernelInt.lean, KernelLoop.lean, KernelFinally.lean, KernelCalls.lean, KernelResume.lean, KernelDict.lean, KernelAttr.lean, KernelModel.lean, KernelMixed.lean, KernelMixedModel.lean, KernelInit.lean — theorems about the evaluator that runs (`docs/kernel.md`)
     Resume.lean      — how a program in Lean hands a call to the interpreter and goes on (`docs/resume.md`)
     Eval.lean        — expressions, statements, function calls, generators, imports; its functions end with `partial_fixpoint`, not `partial`: they have equations
     Bytecode/        — CPython's bytecode: made from the IR for `dis`, and run (`Run.lean`) for code that is traced, monitored or shown with its specialized forms

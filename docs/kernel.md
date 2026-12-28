@@ -230,10 +230,32 @@ see, so no measure decreases. `eqv` calls `richcmp` and `primCmp`, which call it
 
 They rest on `Fields`, besides `Dicts`: what the C code answers for a class with no `__getattribute__` or `__setattr__` of its own that has nothing by the names used, and for a dict where the
 name is there. `LeanPythonTest/Attr.lean` tries them on 2400 states. How `ValueError(…)` is made is not followed (`Throws`). `Inside` says that writing an attribute leaves the list as it is, and
-the other way round; it has no witness of its own, while `Fields` has one.
+the other way round.
 
-**Outside**: a name that is not there yet (`__init__`: the dict takes the keys of its class, `nextIs`, `fill`, `learn`, `shareIn`), `del x.n`, `__slots__`, a class with `__getattr__`, other
-descriptors, an attribute that hides a method.
+A name that is not there yet (`KernelInit.lean`): `does_putAttr_new`, `does_store_new` add the pair at the end, whether the dict began with the keys of its class (`nextIs`, then `fill`) or not
+(`push`, `learn`, `shareIn`). That `nextIs` says true only of the right key is proved (`nextIs_key`), since the comparison of addresses gives equality. `init_ends`, `init_call`:
+`self.cell, self.fail, self.calls = cell, fail, 0; self.seen = None` leaves the four attributes in this order (`fresh`), with which `mixed_call` can begin (`fresh_before`). `Adds` says what is asked
+besides `Fields`; `Model.init_witness`: it holds somewhere, with all that `init_call` asks.
+
+**Outside**: `Gate(cell, fail)` itself. `instantiate` makes the instance (`newObj`), and nothing in the logic says that a new cell is another one than those that are there: this would be a law on
+`mkU`, to be asked as the others are. Outside too: `del x.n`, `__slots__`, a class with `__getattr__`, other descriptors, an attribute that hides a method.
+
+## A whole program: `mixed`
+
+`KernelMixed.lean`: `total = weighted(xs); d["a"].append(total); y = gate.value; return len(d["b"]), y is d["b"]`, where `weighted` is a loop on any list of integers and `value` the getter above.
+
+| | |
+|---|---|
+| `weighted_ends`, `weighted_call` | the loop ends and gives `weight ns ns.size`, the sum of `(k + 1) * ns[k]`; by induction on what is left, for any length |
+| `mixed_ends` | the body, for any `weighted` that gives an integer and changes nothing, and any property that ends, by a list or by an exception, whatever it did (`l'`, `h'`) |
+| `mixed_call` | the whole program from `callFunc`: `a` has the sum more, `e` (the list of the instance) then a 7 more, `calls` is one more, `seen` the length that `e` had; the value is `outcome`: `(len(b), e is b)`, or the exception, with the same state |
+| `mixed_shared`, `mixed_apart`, `mixed_beside`, `mixed_own` | what this says when `a = b = e`, when `e = a` and not `b`, when `e = b` and not `a`, and when the list of the loop is written too |
+| `handed_ends` | the same end for a program in Lean that has the sum already and hands `gate.value` to the interpreter (`handed`) |
+
+What the lists hold is a function of the cell (`Heap`), so nothing is asked of `xs`, `a`, `b` and `e` but what they hold at the start: they may be one list or four. The hypothesis `Opened` says which
+frames open and which laws hold in them. `Any` says each law of any machine, `opened_iff` that for the interpreter they are the same, and `Model.witness` that they hold together, with a
+world to begin with, for any contents within the bounds, any of these arrangements and both ends. As for dicts, this shows that the statement is not empty, not that the interpreter has these laws.
+`LeanPythonTest/Mixed.lean` compares the program, and `handed`, with what the theorems say, for the 15 arrangements.
 
 `KernelResume.lean` says how a program in Lean hands a call to `callFunc` and goes on: `docs/resume.md`.
 

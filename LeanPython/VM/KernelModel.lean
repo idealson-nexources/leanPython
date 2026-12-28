@@ -257,6 +257,7 @@ theorem dict_of (l : Pairs) (is : ∀ x ∈ l, x.2 ≠ .unbound) : ∃ d : Dict,
     obtain ⟨d', c', e', s', no'⟩ := ih (m ++ [x]) _ b (by rw [a, e]) (by simp; omega) (push_fwd d _ _ _ no) fun y h => is y (by simp [h])
     exact ⟨d', c', by simpa using e', by simpa using s', no'⟩
 
+open Classical in
 /-- An instance whose attributes are in the cell `r`, of a class that has nothing by any name. The first look gives up, and a write only tells the place, when `shared`
 says so. -/
 noncomputable def instance_ (r : Nat) : Instance State where
@@ -264,7 +265,7 @@ noncomputable def instance_ (r : Nat) : Instance State where
   sought _ w := (.unbound, w)
   own n w := (if w.shared then .unbound else (look (pairs (w.cells r)) (key n)).getD .unbound, w)
   find n w := ((look (pairs (w.cells r)) (key n)).getD .unbound, w)
-  next e n w := ((place e (key n)).isNone, w)
+  next e n w := (decide (place e (key n) = none ∧ e.vals.size < e.ks.size ∧ e.ks[e.vals.size]! = key n), w)
   put n v w := match place (w.cells r) (key n) with
     | some i => if w.shared then (i.toUSize, w) else ((0 : USize) - 3, w.put r { w.cells r with vals := (w.cells r).vals.set! i v })
     | none => (Dict.nowhere, w)
@@ -283,7 +284,7 @@ theorem attrs (r : Nat) (names : Nat → Nat) (others : Nat → Dict) : Attrs ma
   here _ t := t.2.2
   find e n v w _ h _ l := by simp [instance_, h.1, l]
   find_keeps _ _ _ h := h
-  next e n w _ _ _ p := by simpa [instance_, Option.isSome_iff_ne_none] using p
+  next e n w _ _ _ p := by simp [instance_, p]
   next_keeps _ _ _ h := h
   put e n j v w _ h _ at_ _ is _ := by
     obtain ⟨rfl, t, rest⟩ := h
