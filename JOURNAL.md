@@ -289,7 +289,12 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   out of two others. Theorems about the very functions that run follow, in `VM/Kernel.lean`: arguments from left to right up to the first that raises, `a.append(x)`, `len(b)`.
 - **What never ends is not an exception.** `Res` had one failure; `try` around an endless loop would then have run its handler in the logic, and `tryCatch` would not have been monotone. It has two now, and the code that runs has not changed.
 - **What had seemed too large was one function.** The block of 77 did not end in an hour. Each function alone, with trivial bodies for the others, showed that one was slow (`evalPairs`): tests without recursion between two recursive calls.
-- **Speed**: the 64 programs take 0.9947 of the instructions of `c06f929`, before a new profile.
+- **Speed**: the 64 programs take 0.988 of the instructions of `c06f929` with the new profile (`0e6b00f`); the peak of memory is 2 % higher, and why is not known yet.
+- **Theorems about whole calls** (`VM/Kernel*.lean`), from `callFunc` to the value or the exception: branches, `+ - *`, loops over a range of any length, `raise`, `try … except … finally`, a function that calls another one, dicts
+  whose keys are texts and integers. A law that no memory can keep (a list that grows without end) had been asked for at first; the laws have bounds now.
+- **A program in Lean can hand a call to the interpreter** ([docs/resume.md](docs/resume.md)): the same objects, one run, an exception that comes back as one. A Lean task (`IO.asTask`) that holds a Python object crashes: not to be done.
+- **Functions that dicts, `range` and `except` run on have equations** (`foldEntries`, `findFast`, `findIn`, `hashV`, `getitem`, `contains`, `excMatches`): their code is the same. `eqv` and the slow search of a dict stay `partial`.
+- **`hashlib` and `hmac`** give the errors of CPython for a wrong name of algorithm; the random calls with surrogates had found it.
 
 ## Decisions that still hold
 
