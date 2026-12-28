@@ -120,6 +120,11 @@ variable {γ : Sort _} [PartialOrder γ]
 @[partial_fixpoint_monotone] theorem monotone_withNum (x : BaseIO USize) (f : γ → USize → M β) (hf : monotone f) : monotone fun c => withNum x (f c) :=
   fun c d le w => hf c d le (x w).val (x w).state
 
+/-- For `fixpoint_induct`: a property of all runs of `x` passes to the fixpoint, if it holds of a run that never ends. So what is proved this way says nothing of an end:
+"it returns `a`" is not such a property, "if it returns, it returns `a`" is one. -/
+theorem admissible_view (P : World → End α → Prop) (never : ∀ w, P w .never) : admissible fun x : M α => ∀ w, P w (view x w) := fun c hc h =>
+  admissible_pi_apply (β := fun _ : World => FlatOrder (bot α)) (fun w (r : FlatOrder (bot α)) => P w (Out.view r)) (fun w => admissible_flatOrder _ (never w)) c hc h
+
 theorem ext {x y : M α} (h : ∀ w, raw x w = raw y w) : x = y := funext h
 instance : LawfulMonad M := .mk' M
   (id_map := fun x => ext fun w => by

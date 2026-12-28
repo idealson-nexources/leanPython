@@ -4,6 +4,7 @@ import LeanPython.VM.Tree
 import LeanPython.VM.Monitor
 import LeanPython.VM.Parse
 import LeanPython.VM.Grammar
+import LeanPython.VM.Recur
 set_option autoImplicit false
 
 namespace LeanPython.VM
@@ -2020,7 +2021,7 @@ initialize codeHook : Cell (Frame → Option U → Except Value Flow → M Next)
 initialize stoppedHook : Cell (Frame → U → BaseIO Unit) ← mkCell fun _ _ => pure ()
 
 /-- What is asked of `frameEval`: said in words and not as a function, so that the evaluator hands out no call of itself, which it could have no equation with. -/
-inductive Run where
+inductive GenRun where
   | body (fr : Frame)
   | makeGen (fd : FuncData) (k : CodeKind) (fr : Frame)
   /-- A step of the generator `r`. `ran`: it was asked for; `out`: what came out. -/
@@ -2044,7 +2045,7 @@ structure Evaluation where
   /-- It has not run yet. -/
   created : Bool := false
   /-- What the interpreter does by itself (`Evaluation.go`). -/
-  run : Run
+  run : GenRun
 initialize evalHook : Cell (USize → Evaluation → M Value) ← mkCell fun _ _ => raise "NotImplementedError" "evaluation of frames in C"
 @[noinline] def evaluated (e : Evaluation) : M Value := do (← evalHook.get) (← frameEval.get) e
 /-- Another code for this function. If a C function runs in its place, the short way of a call must not be taken. -/
@@ -2067,6 +2068,62 @@ def FuncData.withCode (d : FuncData) (code : Code) : FuncData :=
     if let .done (.error e) := step then mon fr Mon.unwind #[e]
     traceLeave fr (match step with | .yield v .. => v | .done (.ok v) => v | _ => .none) (match step with | .yield .. => "yield" | .done (.error _) => "unwind" | _ => "")
   match ← x.toBaseIO with | _ => pure ()
+
+/-- `d` with the items of `v`: `**v` in a dict display. -/
+def dictAnd (d : Dict) (v : Value) : M Dict := do
+  let s ← if d.size == 0 then plainDict? v else pure none
+  if let some s := s then return (← rdDict s).copy
+  let r ← mkU d
+  dictUpdate r v (onlyMap := true)
+  rdDict r
+
+/-- Signals are answered where a generator goes on; an exception from there comes in the place of the value. -/
+def answered (inp : Except Value Value) (exc : Value) : M (Except Value Value) := do
+  if ← hailed then match ← (← attendHook.get).toBaseIO with
+    | .ok _ => pure inp
+    | .error e => do setContext e exc; pure (.error e)
+  else pure inp
+/-- The end of one step of the generator `r`, which ran in `fr`: the frame of its caller comes back, and `r` holds what it goes on with. -/
+@[inline] def genLeave (r : U) (kind : CodeKind) (what : String) (status : GenStatus) (inp : Except Value Value) (fr : Frame) (caller : Option Frame) (outer outer2 : Value)
+    (pos d : Nat) (step : Step) : M (Option Value) := do
+  -- what the way out released, the iterator of a loop for example, ends in this frame
+  if step matches .done _ then if ← attending then runPending
+  let seen ← tracing.get
+  if seen then stepLeave fr step
+  let inner ← curExc.get
+  let gpos ← curPos.get
+  curExc.set outer
+  genOuter.set outer2
+  depth.set d
+  curFrame.set caller
+  setPos pos
+  goOn
+  match step with
+  | .yield v stack target sub =>
+    markPos fr gpos
+    let exc := if stack.any (fun | .handler .. | .star .. | .code _ true _ => true | _ => false) then inner else .none
+    let owner ← if needsClose stack || hears sub || kind == .agen && !((← (r.ref GenState).get).finalizer matches .none) || seen then do
+        let st' : GenState := { ← (r.ref GenState).get with status := .suspended, stack, target, sub, exc, pos := gpos, owner := none }
+        some <$> (do mkOwner (← mkU (Value.gen (match kind with | .coro => 1 | .agen => 2 | _ => 0) (← mkU { st' with guard := none }))))
+      else pure none
+    setStatus r fun s => { s with status := .suspended, stack, target, sub, exc, pos := gpos, owner }
+    return some v
+  | .done res =>
+    let dead ← deadFrame fr
+    setStatus r fun s => { s with status := .done, stack := [], frame := dead, exc := .none }
+    match res with
+    | .ok v => setStatus r ({ · with ret := v }); endFrame fr; return none
+    | .error e =>
+      -- a frame that is kept after its end holds the one that called it, that of a generator too (`caughtAt` made it without)
+      keepBack fr caller e
+      let conv ← if status == .created && inp matches .error _ then pure none
+        else if ← isExc e "StopIteration" then pure (some "StopIteration")
+        else if kind == .agen && (← isExc e "StopAsyncIteration") then pure (some "StopAsyncIteration") else pure none
+      if let some n := conv then
+        let x ← mkExc (excT "RuntimeError") #[mkText s!"{what} raised {n}"]
+        if let .exc xr := x.prim then modExc xr ({ · with cause := e, context := e, suppress := true })
+        throw x
+      throw e
 
 /-- What a comprehension does with its element. -/
 inductive Leaf where
@@ -2660,11 +2717,7 @@ partial def evalPairs (p : Nat) (ps : @& Array (Option E × E)) (i : Nat) (d : D
   | none =>
     let v ← eval fr v
     setPos p
-    let s ← if d.size == 0 then plainDict? v else pure none
-    if let some s := s then return ← evalPairs p ps (i + 1) (← rdDict s).copy fr
-    let r ← mkU d
-    dictUpdate r v (onlyMap := true)
-    evalPairs p ps (i + 1) (← rdDict r) fr
+    evalPairs p ps (i + 1) (← dictAnd d v) fr
 
 /-- A display of a set with a star or many items: what stands before the first star is put in once it is known, the rest one by one. -/
 partial def evalSet (fr : @& Frame) (p : Nat) (es : @& Array E) : M Value := do
@@ -3891,12 +3944,7 @@ partial def genRest (r : U) (inp : Except Value Value) (first : Option (Step × 
   | some (_, p, e) => do setPos p; curExc.set e
   | none => setPos st.pos
   -- signals are answered where the generator goes on, after `yield` but not after `yield from`
-  let inp ← if inp matches .ok _ && status matches .suspended && st.sub.isNone then
-      if ← hailed then match ← (← attendHook.get).toBaseIO with
-        | .ok _ => pure inp
-        | .error e => do setContext e st.exc; pure (.error e)
-      else pure inp
-    else pure inp
+  let inp ← if inp matches .ok _ && status matches .suspended && st.sub.isNone then answered inp st.exc else pure inp
   let step ← try
       if !started then if ← tracing.get then stepEnter fr inp (status == .created)
       match first with
@@ -3914,44 +3962,7 @@ partial def genRest (r : U) (inp : Except Value Value) (first : Option (Step × 
           caughtThrown fr e st.exc
           if status == .created then pure (.done (.error e)) else genRun fr st.stack (.error e)
     catch e => caughtAt fr e; pure (.done (.error e))
-  -- what the way out released, the iterator of a loop for example, ends in this frame
-  if step matches .done _ then if ← attending then runPending
-  let seen ← tracing.get
-  if seen then stepLeave fr step
-  let inner ← curExc.get
-  let gpos ← curPos.get
-  curExc.set outer
-  genOuter.set outer2
-  depth.set d
-  curFrame.set caller
-  setPos pos
-  goOn
-  match step with
-  | .yield v stack target sub =>
-    markPos fr gpos
-    let exc := if stack.any (fun | .handler .. | .star .. | .code _ true _ => true | _ => false) then inner else .none
-    let owner ← if needsClose stack || hears sub || kind == .agen && !((← (r.ref GenState).get).finalizer matches .none) || seen then do
-        let st' : GenState := { ← (r.ref GenState).get with status := .suspended, stack, target, sub, exc, pos := gpos, owner := none }
-        some <$> (do mkOwner (← mkU (Value.gen (match kind with | .coro => 1 | .agen => 2 | _ => 0) (← mkU { st' with guard := none }))))
-      else pure none
-    setStatus r fun s => { s with status := .suspended, stack, target, sub, exc, pos := gpos, owner }
-    return some v
-  | .done res =>
-    let dead ← deadFrame fr
-    setStatus r fun s => { s with status := .done, stack := [], frame := dead, exc := .none }
-    match res with
-    | .ok v => setStatus r ({ · with ret := v }); endFrame fr; return none
-    | .error e =>
-      -- a frame that is kept after its end holds the one that called it, that of a generator too (`caughtAt` made it without)
-      keepBack fr caller e
-      let conv ← if status == .created && inp matches .error _ then pure none
-        else if ← isExc e "StopIteration" then pure (some "StopIteration")
-        else if kind == .agen && (← isExc e "StopAsyncIteration") then pure (some "StopAsyncIteration") else pure none
-      if let some n := conv then
-        let x ← mkExc (excT "RuntimeError") #[mkText s!"{what} raised {n}"]
-        if let .exc xr := x.prim then modExc xr ({ · with cause := e, context := e, suppress := true })
-        throw x
-      throw e
+  genLeave r kind what status inp fr caller outer outer2 pos d step
 
 /-- Resume the delegate; on completion continue the generator body. -/
 partial def delegate (fr : @& Frame) (stack : List K) (t : Option T) (sub : Value) (inp : Except Value Value) : M Next := do
