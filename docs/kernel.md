@@ -1,7 +1,7 @@
 # The evaluator in the logic
 
 What Lean knows of the functions that run a Python program, and what it does not. Code: `VM/Recur.lean` (order, equations of `M`), `VM/Value.lean` (`Res`, `M`),
-`VM/Eval.lean` (the evaluator). Theorems: `VM/Kernel.lean`. Tests: `LeanPythonTest/Recursion.lean`, `LeanPythonTest/Kernel.lean`.
+`VM/Eval.lean` (the evaluator). Theorems: `VM/Kernel.lean`, `VM/KernelExc.lean`. Tests: `LeanPythonTest/Recursion.lean`, `LeanPythonTest/Kernel.lean`.
 
 A `partial def` is a name without a meaning in the logic: nothing can be proved of it. The 77 functions of the evaluator, which call each other, are now ordinary definitions
 that end with `partial_fixpoint`. The code that runs is the one that was compiled before; there is no second interpreter for proofs.
@@ -56,6 +56,37 @@ A theorem that only says the first must say so in its statement. A statement `vi
 | `append_eq` | `o.append(x)`: the receiver, then the argument, then `listPush` |
 | `call_one_eq`, `len_list` | `len(x)`: the function, then the argument, then the size that is read |
 | `expr_eq` | an expression as a statement |
+| `body_next`, `body_left`, `body_err`, `body_ret`, `body_ret_err`, `body_end` | `bodyFrom`: a statement of a function runs to its end, returns from within, raises; `return e`; no statement left |
+| `run_ok`, `run_err`, `run_too_deep`, `error_eq` | `runBody` and `bodyError`: the depth, the frame and the position of the caller come back, after a value or an exception; at the limit the body does not run |
+| `call_usual`, `call_plain`, `bind_positional`, `bind_defaults` | `callFunc`: the two quick ways in, and what `bindArgs` gives |
+| `call_body`, `call_body_err` | **a call, from what its body does**: the same value or the same exception, the depth of the caller, and what the body made true still is |
+| `call_param` | `def f(p0, …, pk): return pi` gives the `i`th argument |
+| `quick_loc_raises`, `call_unbound` | a variable without a value raises `UnboundLocalError`, and so does the call |
+
+| In `VM/KernelExc.lean` | |
+|---|---|
+| `block_next`, `block_err`, `block_ret`, `block_end`, `ret_eq` | `execFrom`: the statements of a `try` or of a clause |
+| `raise_exc`, `raise_exc_err`, `raise_again`, `toExc_instance`, `toExc_class` | `raise e`, `raise` |
+| `try_next`, `try_ret`, `try_never` | nothing raised: no clause runs; nor when the body never ends |
+| `try_caught`, `try_passes`, `try_raises` | the body raised: a clause ends it, none takes it, or a clause raises. The clauses begin from the world that the exception has left |
+| `clause_hit`, `clause_miss`, `clause_all`, `clause_named`, `clause_none` | which clause runs |
+| `try_once`, `write_then_raise` | **what was written before the exception stays, and the clause runs once** |
+| `call_append_caught` | a whole call: `append`, `raise`, `except`, `append`, `return` leaves `l + [x, y]` |
+
+## How the runtime is spoken of
+
+`says x w` is the outcome of a primitive from the world `w`, `after x w` the world that it leaves. Most primitives are in C, and Lean has no equation for them. Two kinds of
+hypotheses speak of them:
+
+* step by step (`run_ok`, `try_caught`…): "from this world, `attending` answers `false` and leaves that one";
+* with a predicate `P` on worlds (`call_body`, `try_once`…): `Keeps P x` says that `P` stays true when `x` runs. `P` stands for "`fr` runs undisturbed, its variables are…, the list
+  `r` holds…". `Steady`, `Leaves`, `Unwinds`, `Handles` and `Lists` gather what is asked of `P`. A signal can come at any time: `P` then is of the worlds from which none comes
+  during the call.
+
+That such a `P` exists is a trust in the C code, like its laws (`written`: a cell gives back what was written there); it is not proved.
+
+Not covered: `callFuncS` (generators, a function that is traced…), captured variables, what `bindArgs` makes of keywords and `*args` (a hypothesis of `call_plain`), `finally`, `except*`, `raise … from …`, and the text of an exception
+(`mkExc_class` says its class only). `excMatches` is a `partial def`: that a class matches is a hypothesis.
 
 The mathematics and the translation by PastaLean are in another repository, which imports this file; nothing here needs Mathlib.
 
