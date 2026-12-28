@@ -53,8 +53,9 @@ def utf8Name (enc : String) : Nat × Bool :=
   | "utf_32_be" | "utf_32be" => (4, true)
   | _ => (0, false)
 
-/-- Built-in error handler: replacement (text or bytes) and position to go on from; `none` when it raises. -/
-def stdHandler (h : String) (k : EKind) (enc : String) (cs : Array Nat) (b : ByteArray) (s e : Nat) : BaseIO (Option (Value × Nat)) := do
+/-- Built-in error handler: replacement (text or bytes) and position to go on from; `none` when it raises.
+`whole`: `surrogateescape` takes all the characters to encode or none; a codec that knows it by itself (`own` below) takes those at the start. -/
+def stdHandler (h : String) (k : EKind) (enc : String) (cs : Array Nat) (b : ByteArray) (s e : Nat) (whole : Bool := true) : BaseIO (Option (Value × Nat)) := do
   let part := if k == .dec then #[] else cs.extract s e
   match h with
   | "ignore" => return some (.lit "", e)
@@ -97,8 +98,9 @@ def stdHandler (h : String) (k : EKind) (enc : String) (cs : Array Nat) (b : Byt
     return none
   | "surrogateescape" =>
     if k == .enc then
-      let part := part.takeWhile fun c => 0xDC80 ≤ c && c ≤ 0xDCFF
-      if part.isEmpty then return none
+      let kept := part.takeWhile fun c => 0xDC80 ≤ c && c ≤ 0xDCFF
+      if kept.isEmpty || whole && kept.size < part.size then return none
+      let part := kept
       return some (.bytes ⟨part.map fun c => (c - 0xDC00).toUInt8⟩, s + part.size)
     if k == .dec then
       let mut out := ""
@@ -143,7 +145,7 @@ def handleErr (st : Cell ErrState) (h : String) (k : EKind) (enc : String) (cs :
     (own : List String := []) : M (Value × Nat × ByteArray) := do
   if own.contains h then
     if h == "strict" then codecErr k enc src s e why
-    if let some (v, p) ← stdHandler h k enc cs b s e then return (v, p, b)
+    if let some (v, p) ← stdHandler h k enc cs b s e (whole := false) then return (v, p, b)
   let mut f := (← st.get).handler
   if f matches .unbound then
     -- at the start of the interpreter nothing is registered yet
