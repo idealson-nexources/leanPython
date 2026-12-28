@@ -38,6 +38,19 @@ def init1 (t : Value) (f : Value → Value → M Unit) : BaseIO Unit := do
     f a[0]! (a[1]?.getD .unbound)
     return .none
 
+/-- `range_new`. -/
+def rangeNew : Fn := fun a kw => do
+  if !kw.isEmpty then typeError "range() takes no keyword arguments"
+  let n (i : Nat) : M Int := index a[i]!
+  match a.size with
+  | 2 => return .range 0 (← n 1) 1
+  | 3 => return .range (← n 1) (← n 2) 1
+  | 4 =>
+    let s ← n 3
+    if s == 0 then valueError "range() arg 3 must not be zero"
+    return .range (← n 1) (← n 2) s
+  | k => typeError s!"range expected at {if k < 2 then "least 1 argument" else "most 3 arguments"}, got {k - 1}"
+
 def initSeqs : BaseIO Unit := do
   newAny listT (mkList #[])
   init1 listT fun l v => do
@@ -180,17 +193,7 @@ def initSeqs : BaseIO Unit := do
   -- range
   setFlags rangeT (final := true)
   setFlags sliceT (final := true)
-  regStatic rangeT "__new__" fun a kw => do
-    if !kw.isEmpty then typeError "range() takes no keyword arguments"
-    let n (i : Nat) : M Int := index a[i]!
-    match a.size with
-    | 2 => return .range 0 (← n 1) 1
-    | 3 => return .range (← n 1) (← n 2) 1
-    | 4 =>
-      let s ← n 3
-      if s == 0 then valueError "range() arg 3 must not be zero"
-      return .range (← n 1) (← n 2) s
-    | k => typeError s!"range expected at {if k < 2 then "least 1 argument" else "most 3 arguments"}, got {k - 1}"
+  regStatic rangeT "__new__" rangeNew
   let part (i : Nat) (v : Value) : M Value := match v with
     | .range a b c => return .int (if i == 0 then a else if i == 1 then b else c)
     | .slice a b c => return if i == 0 then a else if i == 1 then b else c

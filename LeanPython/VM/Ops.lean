@@ -2,6 +2,7 @@
 import LeanPython.VM.Obj
 import LeanPython.VM.Buffer
 import LeanPython.VM.Timsort
+import LeanPython.VM.Recur
 set_option autoImplicit false
 
 namespace LeanPython.VM
@@ -1386,22 +1387,28 @@ partial def eqv (a b : @& Value) : M Bool := do
     if let .float _ := a then if let .float _ := b then return false
     truthy (← richcmp .eq a b)
 
-partial def hashItems (a : @& Array Value) (i : Nat) (acc : UInt64) : M UInt64 := do
+end
+
+mutual
+
+def hashItems (a : @& Array Value) (i : Nat) (acc : UInt64) : M UInt64 := do
   if h : i < a.size then
     match a[i] with
     | .str s => hashItems a (i + 1) (tupleStep acc (hashStr s))  -- one form: the other goes the general way
     | .int n => hashItems a (i + 1) (tupleStep acc (hashInt n))
     | v => hashItems a (i + 1) (tupleStep acc (← hashV v))
   else return tupleEnd acc a.size
+partial_fixpoint
 /-- `weakref.__hash__`: the hash of the object, asked once and kept in `WeakData.hash`, as it must not change; it outlives the object. -/
-partial def hashWeak (w : U) : M UInt64 := do
+def hashWeak (w : U) : M UInt64 := do
   let d ← (w.ref WeakData).get
   if let some h := d.hash then return h
   let some x ← weakGet d | typeError "weak object has gone away"
   let h ← hashV x
   (w.ref WeakData).modify ({ · with hash := some h })
   return h
-partial def hashV (v : @& Value) : M UInt64 := do
+partial_fixpoint
+def hashV (v : @& Value) : M UInt64 := do
   match v with
   | .str s | .wide s => return hashStr s
   | .int n => return hashInt n
@@ -1457,6 +1464,7 @@ partial def hashV (v : @& Value) : M UInt64 := do
   | .mproxy v => askRoom; hashV v
   | .gen _ r => return ofInt ((← genAddr r) / 16)
   | _ => ident
+partial_fixpoint
 where
   /-- By the identity. -/
   ofId (v : Value) : BaseIO UInt64 := do match v with
@@ -1483,6 +1491,10 @@ where
     match v.handle? with
     | some r => return (r.addr.toUInt64 >>> 4)
     | none => typeError s!"unhashable type: '{← typeName v}'"
+
+end
+
+mutual
 
 partial def setOf (a : @& Array Value) : M PSet := do
   let mut s := PSet.empty
@@ -2345,7 +2357,7 @@ def sameAsDict (c : Value) (n : Nm) : BaseIO Bool := do
   | .bi _ _ f => match ← mroStr d n.h n.s with | .bi _ _ g => return f.addr == g.addr | _ => return false
   | _ => return false
 
-partial def getitem (o i : @& Value) : M Value := do
+def getitem (o i : @& Value) : M Value := do
   match o with
   | .list r => match i with
     | .slice x y z => withSlice x y z fun x y z => do
@@ -2409,6 +2421,7 @@ partial def getitem (o i : @& Value) : M Value := do
       | none => keyError i
     else general
   | _ => general
+partial_fixpoint
 where
   general : M Value := do
     match ← special o "__getitem__" with
@@ -2599,7 +2612,7 @@ partial def listFind (r : @& U) (x : @& Value) (i : Nat) : M (Option Nat) := do
   if ← itemEq a x i then return some i
   listFind r x (i + 1)
 
-partial def contains (o x : @& Value) : M Bool := do
+def contains (o x : @& Value) : M Bool := do
   match o with
   | .mproxy v => contains v x
   | .list r => return (← listFind r x 0).isSome
@@ -2651,6 +2664,7 @@ partial def contains (o x : @& Value) : M Bool := do
     match ← special o "__contains__" with
     | some f => truthy (← call f #[o, x])
     | none => if ← isNoneSlot o "__contains__" then typeError s!"'{← typeName o}' object is not a container" else iterHas
+partial_fixpoint
 where
   iterHas : M Bool := do
     let it ← iterOr o (return s!"argument of type '{← typeName o}' is not iterable")

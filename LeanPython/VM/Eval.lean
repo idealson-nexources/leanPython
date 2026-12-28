@@ -1144,7 +1144,7 @@ def toExc (v : Value) (what : String := "exceptions must derive from BaseExcepti
   | _ => typeError what
 
 /-- Does exception `e` match the evaluated `except` clause? -/
-partial def excMatches (e t : Value) : M Bool := do
+def excMatches (e t : Value) : M Bool := do
   if let .cls r := t then
     if let .obj (.cls k) _ (.exc _) := e then if k.addr == r.addr then return true
   check t
@@ -1162,6 +1162,7 @@ where
     match t.prim with
     | .tuple ts => ts.anyM go
     | _ => isSubclassRaw (typeOf e) t
+  partial_fixpoint
 
 def enterCtx (m : @& Value) : M (Value × Value) := do
   let some en ← special m "__enter__" | typeError s!"'{← typeName m}' object does not support the context manager protocol"

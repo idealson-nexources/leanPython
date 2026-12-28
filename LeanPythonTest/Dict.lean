@@ -41,7 +41,7 @@ private def colsOk (d : Dict) : Bool := d.vals.size ≤ d.ks.size && d.live == (
   (List.range d.vals.size).all fun i => if !(d.vals[i]! matches .unbound) then true else match d.ks[i]! with
     | .int (.ofNat n) => n ≤ d.vals.size && (List.range n).all fun j => j < i || (d.vals[j]! matches .unbound)
     | _ => true
-/-- What `Lines`, `Tables` and `Dicts` ask of the dict in `r`, for the key `k`. -/
+/-- What `Tables` and `Dicts` ask of, and what the theorems say of, the dict in `r`, for the key `k`. -/
 private def lawsOk (r : U) (k : Value) : M Bool := do
   let d ← rdDict r
   let h := hashOf k
@@ -126,6 +126,16 @@ example (b : Bool) (v : Value) (l : Pairs) : ¬Keyed ((.bool b, v) :: l) := fun 
 /-- `d = {1: x, 2: y}; del d[1]; d[1] = z`: 2 comes first. -/
 example (x y z : Value) : put (drop [(.int 1, x), (.int 2, y)] (.int 1)) (.int 1) z = [(.int 2, y), (.int 1, z)] := by simp [put, drop, same, keyEqFast]
 
+/-- info: 'LeanPython.VM.Kernel.folds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms folds
+/-- info: 'LeanPython.VM.Kernel.hashV_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms hashV_eq
+/-- info: 'LeanPython.VM.Kernel.find_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms find_eq
+/-- info: 'LeanPython.VM.Kernel.getitem_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms getitem_eq
+/-- info: 'LeanPython.VM.Kernel.contains_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms contains_eq
 /-- info: 'LeanPython.VM.Kernel.there_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms there_iff
 /-- info: 'LeanPython.VM.Kernel.there_not' depends on axioms: [propext, Classical.choice, Quot.sound] -/
