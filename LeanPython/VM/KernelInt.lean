@@ -227,12 +227,12 @@ theorem does_arith {A B C : World → Prop} {p : Nat} {op : BinOp} {a b : E} {x 
     (right : Does B (quick evalB fr b) (.int y) C) : Does A (evalB fr (.bin p op a b)) (.int (intArith op x y)) C := by
   intro w aw; obtain ⟨t, one, bt⟩ := left w aw; obtain ⟨u, two, cu⟩ := right t bt
   exact ⟨u, value_arith fr p op a b x y w t u three one two, cu⟩
-theorem does_neg {A B : World → Prop} {p : Nat} {e : E} {x : Int} (steady : Steady fr B) (val : Does A (eval fr e) (.int x) B) :
+theorem does_neg {A B : World → Prop} {p : Nat} {e : E} {x : Int} (steady : Still fr B) (val : Does A (eval fr e) (.int x) B) :
     Does A (evalB fr (.un p .uSub e)) (.int (-x)) B := by
   intro w aw; obtain ⟨t, one, bt⟩ := val w aw
   exact ⟨_, value_neg fr p e x w t one, steady.pos_keeps p _ bt⟩
 /-- An `if`: whoever proves something of it has the block that the condition chooses to follow, and no other. -/
-theorem does_if {A B C : World → Prop} {c : E} {a b : Block} {t : Bool} {f : Flow} (steady : Steady fr A) (test : Does A (evalCond fr c) t B)
+theorem does_if {A B C : World → Prop} {c : E} {a b : Block} {t : Bool} {f : Flow} (steady : Still fr A) (test : Does A (evalCond fr c) t B)
     (run : Does B (execFrom fr (if t then a else b) 0) f C) : Does A (execB fr (.ite c a b)) f C := by
   intro w aw; obtain ⟨t1, one, b1⟩ := test _ (steady.quiet_keeps _ aw); obtain ⟨u, two, cu⟩ := run t1 b1
   exact ⟨u, (if_eq fr c a b t w _ t1 (says_of attending _ _ (steady.quiet _ aw)) one).trans two, cu⟩
@@ -240,25 +240,25 @@ theorem does_assign_arith {A B C D : World → Prop} {i p : Nat} {op : BinOp} {a
     (right : Does B (quick evalB fr b) (.int y) C) (put : Does C (setInt fr i (intArith op x y)) () D) : Does A (execB fr (.assign #[.loc i] (.bin p op a b))) .next D := by
   intro w aw; obtain ⟨t, one, bt⟩ := left w aw; obtain ⟨u, two, cu⟩ := right t bt; obtain ⟨v, three', dv⟩ := put u cu
   exact ⟨v, assign_arith fr i p op a b x y w t u v three one two three', dv⟩
-theorem does_assign {A B C : World → Prop} {i : Nat} {e : E} {v : Value} (other : ∀ p op a b, e ≠ .bin p op a b) (steady : Steady fr B) (val : Does A (quick evalB fr e) v B)
+theorem does_assign {A B C : World → Prop} {i : Nat} {e : E} {v : Value} (other : ∀ p op a b, e ≠ .bin p op a b) (steady : Still fr B) (val : Does A (quick evalB fr e) v B)
     (put : Does B (setLoc fr i v) () C) : Does A (execB fr (.assign #[.loc i] e)) .next C := by
   intro w aw; obtain ⟨t, one, bt⟩ := val w aw; obtain ⟨u, two, cu⟩ := put _ (steady.quiet_keeps _ bt)
   refine ⟨u, ?_, cu⟩
   rw [assign_eq fr i e v w t _ other one (says_of attending _ _ (steady.quiet _ bt)), view_bind, two]
   exact view_pure ..
-theorem does_ret {A B : World → Prop} {e : E} {v : Value} (steady : Steady fr B) (val : Does A (quick evalB fr e) v B) : Does A (execB fr (.ret e)) (.ret v) B := by
+theorem does_ret {A B : World → Prop} {e : E} {v : Value} (steady : Still fr B) (val : Does A (quick evalB fr e) v B) : Does A (execB fr (.ret e)) (.ret v) B := by
   intro w aw; obtain ⟨t, one, bt⟩ := val w aw
   exact ⟨_, ret_eq fr e w t _ v one (says_of attending _ _ (steady.quiet _ bt)), steady.quiet_keeps _ bt⟩
 
 /-- A block: one statement, then the others. -/
-theorem does_step {A B C : World → Prop} {ss : Array S} {lines : Array Nat} {susp : Bool} {i : Nat} {f : Flow} (h : i < ss.size) (steady : Steady fr A)
+theorem does_step {A B C : World → Prop} {ss : Array S} {lines : Array Nat} {susp : Bool} {i : Nat} {f : Flow} (h : i < ss.size) (steady : Still fr A)
     (one : Does A (execB fr ss[i]) .next B) (rest : Does B (execFrom fr (.mk ss lines susp) (i + 1)) f C) : Does A (execFrom fr (.mk ss lines susp) i) f C := by
   intro w aw; obtain ⟨t, run, bt⟩ := one _ (steady.pos_keeps lines[i]! _ (steady.quiet_keeps _ aw)); obtain ⟨u, more, cu⟩ := rest t bt
   exact ⟨u, (block_next fr ss lines susp i h w _ t (says_of attending _ _ (steady.quiet _ aw)) run).trans more, cu⟩
 theorem does_end {A : World → Prop} {ss : Array S} {lines : Array Nat} {susp : Bool} {i : Nat} (h : ¬i < ss.size) : Does A (execFrom fr (.mk ss lines susp) i) .next A := fun w aw =>
   ⟨w, block_end fr ss lines susp i h w, aw⟩
 /-- A block of one statement ends as it does. -/
-theorem does_only {A B : World → Prop} {s : S} {lines : Array Nat} {susp : Bool} {f : Flow} (steady : Steady fr A) (goes : ∀ l, f ≠ .jump l) (one : Does A (execB fr s) f B) :
+theorem does_only {A B : World → Prop} {s : S} {lines : Array Nat} {susp : Bool} {f : Flow} (steady : Still fr A) (goes : ∀ l, f ≠ .jump l) (one : Does A (execB fr s) f B) :
     Does A (execFrom fr (.mk #[s] lines susp) 0) f B := by
   intro w aw; obtain ⟨t, run, bt⟩ := one _ (steady.pos_keeps lines[0]! _ (steady.quiet_keeps _ aw))
   refine ⟨t, ?_, bt⟩
@@ -266,12 +266,12 @@ theorem does_only {A B : World → Prop} {s : S} {lines : Array Nat} {susp : Boo
   simp only [List.getElem_toArray, List.getElem_cons_zero, run, End.next]
   cases f <;> first | rfl | exact absurd rfl (goes _) | exact block_end fr _ lines susp 1 (by simp) t
 /-- The body of a function: one statement, then the others. -/
-theorem does_body {A B C : World → Prop} {ss : Array S} {lines : Array Nat} {susp : Bool} {i : Nat} {v : Value} (h : i < ss.size) (steady : Steady fr A) (other : ∀ e, ss[i] ≠ .ret e)
+theorem does_body {A B C : World → Prop} {ss : Array S} {lines : Array Nat} {susp : Bool} {i : Nat} {v : Value} (h : i < ss.size) (steady : Still fr A) (other : ∀ e, ss[i] ≠ .ret e)
     (one : Does A (execB fr ss[i]) .next B) (rest : Does B (bodyFrom fr (.mk ss lines susp) (i + 1)) v C) : Does A (bodyFrom fr (.mk ss lines susp) i) v C := by
   intro w aw; obtain ⟨t, run, bt⟩ := one _ (steady.pos_keeps lines[i]! _ (steady.quiet_keeps _ aw)); obtain ⟨u, more, cu⟩ := rest t bt
   exact ⟨u, (body_next fr ss lines susp i h w _ t other (says_of attending _ _ (steady.quiet _ aw)) run).trans more, cu⟩
-theorem does_return {A B : World → Prop} {ss : Array S} {lines : Array Nat} {susp : Bool} {i : Nat} {e : E} {v : Value} (h : i < ss.size) (at_ : ss[i] = .ret e) (before : Steady fr A)
-    (then_ : Steady fr B) (val : Does A (quick evalB fr e) v B) : Does A (bodyFrom fr (.mk ss lines susp) i) v B := by
+theorem does_return {A B : World → Prop} {ss : Array S} {lines : Array Nat} {susp : Bool} {i : Nat} {e : E} {v : Value} (h : i < ss.size) (at_ : ss[i] = .ret e) (before : Still fr A)
+    (then_ : Still fr B) (val : Does A (quick evalB fr e) v B) : Does A (bodyFrom fr (.mk ss lines susp) i) v B := by
   intro w aw; obtain ⟨t, run, bt⟩ := val _ (before.pos_keeps lines[i]! _ (before.quiet_keeps _ aw))
   exact ⟨_, body_ret fr ss lines susp i h e at_ w _ t _ v (says_of attending _ _ (before.quiet _ aw)) run (says_of attending _ _ (then_.quiet _ bt)), then_.quiet_keeps _ bt⟩
 include slots
@@ -321,7 +321,7 @@ theorem call_three_ways (r : U) (fr : Frame) (d : Nat) (a b : Int) (Fit : Value 
     (written : ∀ w, Reads depth d (after (setPosPrim depth.ref d) w)) (calm : Leaves fr (Reads depth d)) :
     ∃ u, view (callFunc r #[.int a, .int b] #[]) w = .ok (.int (if a < b then a + b else if a = b then a * b else a - b)) u ∧ Reads depth d u := by
   let σ : Vars := .of #[.int a, .int b]
-  have st (σ) := slots.steady σ
+  have st (σ) := (slots.steady σ).toStill
   have get0 (q : Nat) : Does (P σ) (quick evalB fr (.loc 0 na q)) (.int a) (P σ) := does_loc slots (by omega) (by simp [σ, Vars.of])
   have get1 (q : Nat) : Does (P σ) (quick evalB fr (.loc 1 nb q)) (.int b) (P σ) := does_loc slots (by omega) (by simp [σ, Vars.of])
   have way {p : Nat} (op : BinOp) (three : threeOps op = true) (q q' : Nat) (l : Array Nat) (s : Bool) (fits : Fit (.int (intArith op a b))) :
@@ -342,6 +342,6 @@ theorem call_three_ways (r : U) (fr : Frame) (d : Nat) (a b : Int) (Fit : Value 
   have body : Does (P σ) (bodyFrom fr fr.code.body 0) (.int v) (P (σ.set 2 (.int v))) := by
     rw [code]
     exact does_body (by simp) (st σ) (fun e h => by cases h) choice (does_return (by simp) rfl (st _) (st _) (does_loc slots (by omega) (by simp [Vars.set])))
-  exact call_does r _ #[] fr d _ (P σ) _ (st _) (st _) w w1 w2 usual opened start deep room body written calm
+  exact call_does r _ #[] fr d _ (P σ) _ (slots.steady _) (slots.steady _) w w1 w2 usual opened start deep room body written calm
 
 end LeanPython.VM.Kernel
