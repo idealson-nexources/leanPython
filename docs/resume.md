@@ -12,12 +12,16 @@ The boundary is **the call of a whole function**. Nothing is resumed in the midd
 |---|---|
 | `refusal` | may this thread run Python now? It only reads |
 | `hand f args : M Answer` | `call f args`, the function that the interpreter uses, once. `Answer` is `value v`, `raised e` or `refused why` |
+| `handRead o n : M Answer` | `o.n`, by `fetch`, the function that the evaluator uses, once: a property, another descriptor or a `__getattr__` runs Python. The same `Answer` |
 | `Answer.back : M Value` | goes on with an answer: the value, or the same exception, again on its way |
 | `enter f args code : M Answer` | begins `code` from Lean in place of the call `f(*args)` that it was translated from |
 
 There is no second interpreter and no copy of the state. `code` is a computation in `M`, the monad of the interpreter: it runs in the same memory, with the same `Value`s. `hand` is
 `callKw` of `Obj.lean`, which looks at the stack that is left and, for a function written in Python, calls what `funcHook` holds: `callFunc`. `callFunc` does the rest, as for any call:
 arguments, frame, depth, body, traceback.
+
+Both are `handOver`: an operation of the interpreter, run once, its exception taken. `handRead` stands where Python reads the attribute, and as often: a property may answer something else each
+time. Storing in a list or a dict with an ordinary key runs no Python but `__del__`: `setitem` does it, and nothing is handed over.
 
 `code` reads and writes with the operations of the interpreter too: `rdList`, `listPush`…
 
@@ -82,6 +86,8 @@ In `KernelResume.lean`, about these very definitions:
 |---|---|
 | `hand_eq` | for any `f`: the outcome of `hand` is that of **one** `call`, with the exception taken; a call that never ends gives no answer |
 | `hand_refused`, `enter_refused` | a refusal leaves the world as `refusal` leaves it, and runs nothing |
+| `handRead_eq`, `handRead_refused` | the same for reading an attribute: one `fetch`. `attr_eq`: `x.n` in a program is that `fetch`, after a first look that found nothing |
+| `ends_property`, `does_handRead`, `ends_handRead` | the class has a property (`Property`): its getter is called once with this very object, and the reading ends as it does, by the value or the exception (`Through`: not an `AttributeError`). `value_read` (`KernelAttr.lean`) is a whole one, both ends |
 | `does_hand` | a function written in Python: what is known of `callFunc` with these values is known of `hand` |
 | `does_enter` | where nothing refuses and nobody watches, `enter` is `code` |
 | `ends_back` | an answer goes on as it came: the value, or the same exception |
@@ -98,4 +104,5 @@ what was put there. `Shares`: the law of `listPush`, with its bounds, and that `
 The laws do not say what `refusal` looks at (`Hands` asks for its answer): that it sees a missing turn and a waiting exception is tested, not proved.
 
 Not covered by `does_hand`: what is not a function object (a bound method, a class). `hand` calls them, the tests run a bound method, and `hand_eq` holds; what `call` does with them is not
-followed. A property is a call that `getattr` makes, not `call`: nothing hands it over yet.
+followed. Nor is what `handRead` does with a `__getattr__`, a `__getattribute__` or another
+descriptor: `handRead_eq` holds, and the tests run a `__getattr__`.

@@ -1,6 +1,6 @@
 /- The theorems of `KernelDict.lean`: what they ask of the interpreter, tried on dicts that it makes, then their axioms. -/
 import LeanPython.Interpreter.Core
-import LeanPython.VM.KernelDict
+import LeanPython.VM.KernelModel
 set_option autoImplicit false
 
 namespace DictTest
@@ -258,4 +258,12 @@ example (x y z : Value) : put (drop [(.int 1, x), (.int 2, y)] (.int 1)) (.int 1
 #guard_msgs in #print axioms del_sub_eq
 /-- info: 'LeanPython.VM.Kernel.in_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms in_eq
+/-- info: 'LeanPython.VM.Kernel.dicts_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms dicts_iff
+/-- info: 'LeanPython.VM.Kernel.Model.laws' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.laws
+/-- info: 'LeanPython.VM.Kernel.Model.dict_of' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.dict_of
+/-- info: 'LeanPython.VM.Kernel.Model.joint_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.joint_witness
 end DictTest

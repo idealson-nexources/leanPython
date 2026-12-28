@@ -14,6 +14,7 @@ import LeanPythonTest.Recursion
 import LeanPythonTest.Kernel
 import LeanPythonTest.Resume
 import LeanPythonTest.Dict
+import LeanPythonTest.Attr
 import LeanPythonTest.Logic
 -- LeanSpec e2e tests are too slow for #eval (they use the interpreter at
 -- elaboration time). They are tested via `lake exe leanPython` in CI instead.
