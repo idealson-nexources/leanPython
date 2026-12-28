@@ -531,6 +531,17 @@ where
       for x in ← toArr ns do s := s ++ "\n" ++ (← strV x)
     return s
 
+/-- `len(x)`, called without an array for the argument. `fn` answers for what is not built in. A name of its own: theorems speak of it (`docs/kernel.md`). -/
+def lenOne (fn : Array Value → Kw → M Value) (x : Value) : M Value := do
+  match x with
+  | .list r => return .int (← rdList r).size
+  | .dict r => return .int (← rdDict r).live
+  | .tuple a => return .int a.size
+  | .str s => return .int s.length
+  | .wide s => return .int (lenP s)
+  | .set r | .fset r => return .int (← rdSet r).used
+  | _ => fn #[x] #[]
+
 /-- `input` with editing, set by the `readline` module: files, prompt; `none` when they are not the terminal. -/
 initialize editHook : Cell (Option (Value → Value → Option Value → M (Option Value))) ← mkCell none
 
@@ -674,15 +685,7 @@ def initBuiltins : BaseIO Unit := do
   -- what these do not know goes the usual way: code of Python that they would call sees the references that the array holds
   let quick (n : String) (f : NFn → NFn) : BaseIO Unit := do
     if let some (.bi _ _ r) := (← rdDict builtinsD).getStr? n then (r.ref NFn).modify f
-  quick "len" fun d => { d with one := some fun x => do
-    match x with
-    | .list r => return .int (← rdList r).size
-    | .dict r => return .int (← rdDict r).live
-    | .tuple a => return .int a.size
-    | .str s => return .int s.length
-    | .wide s => return .int (lenP s)
-    | .set r | .fset r => return .int (← rdSet r).used
-    | _ => d.fn #[x] #[] }
+  quick "len" fun d => { d with one := some (lenOne d.fn) }
   quick "isinstance" fun d => { d with two := some fun x c => do
     if let .cls r := c then if (← rdCls r).mcls matches .unbound then return .bool (← isInstance x c)
     d.fn #[x, c] #[] }
