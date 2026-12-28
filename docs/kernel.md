@@ -222,6 +222,59 @@ theorem made {c : U} {cd : ClassData} {P : World → Prop} (n : Int) (cons : ∀
 What is left is `newD.fn = checkedNew rangeT rangeNew`, that the record of `range.__new__` holds this function (a fact of the same kind as the others of `Ranges`, except that no test can read
 it: functions have no equality), and `cons`, the law of `consArr`.
 
+## Dicts
+
+`KernelDict.lean` speaks of `Dict` itself (`VM/Value.lean`) and of the functions that run for `d[k]`, `d[k] = v`, `del d[k]`, `k in d` and `len(d)`. The keys are texts and integers
+(`plain`): their hash and their `==` run no code of Python. `pairs d` is what a program sees: the keys and values in order, without the erased places.
+
+| In `Dict` | |
+|---|---|
+| Lean, with equations | the columns `vals`, `ks`, `live`; `push`, `eraseAt`, `rebuild`, `skip`, the slow branch of `setAt`, `keyEqFast`; `dictGetR`, `dictSetH`, `dictSetR`, `dictDel`, `setitem`, `delitem`, `lenOne` |
+| Lean without equations (`partial def`) | `foldEntries` (used by `rebuild`), `findFast`, `findIn`, `hashV`, `eqv`, `getitem`, `contains` |
+| C | the bytes of `tab` (hashes and table) and all that reads them; the hash of a text; the writes in place of `setAt` and `modDict`; `hasAt`, `dictGrowth` |
+
+**Proved on the columns**: a new key goes last and nothing else moves (`push_pairs`, through every rebuild); a new value takes the place of the old one (`set_pairs`, no hypothesis on C); an
+erased key goes, the others stay in order (`erase_pairs`); a key taken out and written again goes last (`put_drop`). `Cols`, what they keep true, holds for the empty dict (`cols_empty`).
+
+**Proved in the evaluator**, in worlds `Kept D l` where the cell holds a dict with the pairs `l`:
+
+| | |
+|---|---|
+| `does_getitem`, `does_contains`, `does_dict_len` | the value of the key, whether it is there, the number of pairs; the dict is as before |
+| `raises_getitem`, `raises_delitem` | a key that is not there: an exception of the class `KeyError`, and the dict is as before |
+| `does_setitem`, `does_delitem` | the pairs become `put l k v`, `drop l k`; `look_put`, `look_drop`, `keys_put`, `keys_drop` say what this is for the other keys and for the order |
+| `does_again` | `del d[k]` then `d[k] = v`: `drop l k ++ [(k, v)]` |
+| `sub_eq`, `assign_sub_eq`, `del_sub_eq`, `in_eq` | the same written in a program: the dict, the key and the position, then these functions |
+
+What they rest on, each in the statement:
+
+* `Lines`: the first lines of the `partial def`s, copied; nothing on what follows them.
+* `Tables T Fit`: `T d` says that the bytes of `d.tab` are the right table of the keys. Then the search in C finds the place of the key, none, or answers `unsure`. This cannot be proved: Lean does
+  not see these bytes. `Fit` is what the run may put in a dict.
+* `Dicts r T Fit Easy D`: the laws of the cell `r` (read, write, `hasAt`, room, `KeyError` made elsewhere). `odd`: after `unsure` (a text and an integer with the same hash) the loop finds the same
+  place. `Easy` is for the old value: letting it go runs no `__del__`. The bounds (fewer than 0x7FFC pairs before a write) are there because no memory keeps such laws without end.
+* these hypotheses can be true of no world at all (`D` false everywhere): a user of the theorems must give the world where `D` holds, as for lists. `LeanPythonTest/Dict.lean` tries the parts that a
+  test can see on 16000 states of real dicts (erased places, rebuilds, `popitem` at the front, equal hashes).
+
+**Outside**: a key with its own `__hash__` or `__eq__`. `Keyed` asks `plain` of every key of the dict, and `plain (.obj ..)` is `false`: no instance can meet it. The test shows why: with such a key
+in the dict, `d["a"]` gives a value although no key is `"a"`, and code of Python runs. `True` is outside too, because it is found under `1`.
+
+The edit that removes `Lines.fold`, to be made with the next change of `Value.lean`: `foldEntries` loses `partial` and says why it ends. `folds` was proved on a copy.
+
+```
+theorem Dict.le_skip (d : Dict) (i : Nat) (h : d.skip i < d.vals.size) : i ≤ d.skip i := by
+  fun_induction Dict.skip d i with
+  | case1 i _ _ n _ lt ih => exact Nat.le_trans (Nat.le_of_lt lt) (ih h)
+  | case2 i _ _ n _ lt ih | case3 i _ _ no ih => exact Nat.le_of_succ_le (ih h)
+  | case4 i => exact Nat.le_refl _
+  | case5 i _ => exact absurd h (Nat.lt_irrefl _)
+@[specialize] def foldEntries {α : Type} (d : Dict) (f : α → Entry → α) (a : α) (i : Nat := 0) : α :=
+  let j := d.skip i
+  if h : j < d.size then foldEntries d f (f a (d.at! j)) (j + 1) else a
+termination_by d.size - i
+decreasing_by have := Dict.le_skip d i h; simp only [Dict.size] at *; omega
+```
+
 `KernelResume.lean` says how a program in Lean hands a call to `callFunc` and goes on: `docs/resume.md`.
 
 The mathematics and the translation by PastaLean are in another repository, which imports these files; nothing here needs Mathlib.
