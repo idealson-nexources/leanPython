@@ -201,7 +201,8 @@ What they rest on, each in the statement:
   not see these bytes. `Fit` is what the run may put in a dict.
 * `Dicts r T Fit Easy D`: the laws of the cell `r` (read, write, `hasAt`, room, `KeyError` made elsewhere). `odd`: after `unsure` (a text and an integer with the same hash) the loop finds the same
   place. `Easy` is for the old value: letting it go runs no `__del__`. The bounds (fewer than 0x7FFC pairs before a write) are there because no memory keeps such laws without end.
-* these laws do not contradict each other (`KernelModel.lean`). `Laws` says them of any machine; `dicts_iff`: of the interpreter, they are `Dicts`, no more and no less;
+* these laws do not contradict each other (`KernelModel.lean`). `Laws` says them of any machine; `dicts_iff`: of the interpreter, they are `Dicts`, no more and no less
+  (`Attrs`, `fields_iff`: the same for `Fields`, below);
   `Model.joint_witness`: there is a machine and a state of it where all hold at once for two dicts with whatever pairs, two names of the first and one of the second, each staying as it is
   when the other is written. `Easy` is needed there too: the end of an instance empties the dicts. This says nothing of the interpreter, whose operations are in C: that `D` holds in a real world
   is for the user of the theorems, as for lists.
@@ -213,6 +214,26 @@ in the dict, `d["a"]` gives a value although no key is `"a"`, and code of Python
 Why these three stay `partial`: `findIn` and `find` are in `Value.lean`, before the order of `Recur.lean` that `partial_fixpoint` needs, and their loops follow a table that Lean does not
 see, so no measure decreases. `eqv` calls `richcmp` and `primCmp`, which call it back through `recurse`, `allEntries` and `findIn`: each needs its lemma of monotonicity first. For the keys above
 `keyEqFast` answers, and `eqv` is never called.
+
+## Attributes of an instance
+
+`KernelAttr.lean`: an instance of an ordinary class has its attributes in a dict, and what a program sees of them are the pairs of that dict (`Kept`). In the evaluator that runs:
+
+| | |
+|---|---|
+| `does_attr`, `does_fetch` | `x.n` is the value that the name has; nothing changes |
+| `does_store`, `does_assign_attr` | `x.n = e`, for a name that is there: `put l (key n) v`, in place or by a write in the cell |
+| `does_aug_attr` | `x.n += e` on integers: the object is evaluated once, then read, then `e`, then the write |
+| `ends_method` | `x.m(…)`: the function of the class, whose first argument is the object itself; it ends as the function does |
+| `ends_attr` | `x.n` where the class has a property: its getter, once, with the object; the same end |
+| `value_ends`, `value_call`, `value_read` | the getter `self.calls += 1; self.seen = len(self.cell); self.cell.append(7); if self.fail: raise …; return self.cell`, whole: by the value (the list itself) or by the exception, the attributes are `counted` and the list has a 7 more; the same read from Lean by `handRead` |
+
+They rest on `Fields`, besides `Dicts`: what the C code answers for a class with no `__getattribute__` or `__setattr__` of its own that has nothing by the names used, and for a dict where the
+name is there. `LeanPythonTest/Attr.lean` tries them on 2400 states. How `ValueError(…)` is made is not followed (`Throws`). `Inside` says that writing an attribute leaves the list as it is, and
+the other way round; it has no witness of its own, while `Fields` has one.
+
+**Outside**: a name that is not there yet (`__init__`: the dict takes the keys of its class, `nextIs`, `fill`, `learn`, `shareIn`), `del x.n`, `__slots__`, a class with `__getattr__`, other
+descriptors, an attribute that hides a method.
 
 `KernelResume.lean` says how a program in Lean hands a call to `callFunc` and goes on: `docs/resume.md`.
 

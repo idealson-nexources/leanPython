@@ -87,7 +87,7 @@ In `KernelResume.lean`, about these very definitions:
 | `hand_eq` | for any `f`: the outcome of `hand` is that of **one** `call`, with the exception taken; a call that never ends gives no answer |
 | `hand_refused`, `enter_refused` | a refusal leaves the world as `refusal` leaves it, and runs nothing |
 | `handRead_eq`, `handRead_refused` | the same for reading an attribute: one `fetch`. `attr_eq`: `x.n` in a program is that `fetch`, after a first look that found nothing |
-| `ends_property`, `does_handRead`, `ends_handRead` | the class has a property (`Property`): its getter is called once with this very object, and the reading ends as it does, by the value or the exception (`Through`: not an `AttributeError`) |
+| `ends_property`, `does_handRead`, `ends_handRead` | the class has a property (`Property`): its getter is called once with this very object, and the reading ends as it does, by the value or the exception (`Through`: not an `AttributeError`). `value_read` (`KernelAttr.lean`) is a whole one, both ends |
 | `does_hand` | a function written in Python: what is known of `callFunc` with these values is known of `hand` |
 | `does_enter` | where nothing refuses and nobody watches, `enter` is `code` |
 | `ends_back` | an answer goes on as it came: the value, or the same exception |

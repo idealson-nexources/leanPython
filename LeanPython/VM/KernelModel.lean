@@ -1,7 +1,7 @@
-/- The laws that `KernelDict.lean` asks of C and of the memory do not contradict each other: the same laws, said of any machine (`Memory`), are those of `Dicts` for the interpreter
-(`dicts_iff`), and there is a machine where they all hold together, with two names of one dict and another dict beside it (`joint_witness`). Nothing of the program imports this file.
+/- The laws that `KernelDict.lean` and `KernelAttr.lean` ask of C and of the memory do not contradict each other: the same laws, said of any machine (`Memory`), are those of `Dicts` and `Fields` for the
+interpreter (`dicts_iff`, `fields_iff`), and there is a machine where they all hold together, with two names of one dict and another dict beside it (`joint_witness`). Nothing of the program imports this file.
 `docs/kernel.md`. -/
-import LeanPython.VM.KernelDict
+import LeanPython.VM.KernelAttr
 set_option autoImplicit false
 namespace LeanPython.VM.Kernel
 
@@ -88,17 +88,64 @@ theorem dicts_iff (r : U) (T : Dict → Prop) (Fit Easy : Value → Prop) (D : D
             odd := fun e k p pk u w dw => (d.odd e k p pk u w dw).imp fun t h => ⟨(loop ..).1 h.1, h.2⟩
             room := fun e s w dw => (d.room e s w dw).imp fun t h => ⟨(room ..).1 h.1, h.2⟩ }
 
+/-- What `Fields` speaks of besides, for one instance: the class (its kind, what it has by a name), the instance (`own`), its dict. -/
+structure Instance (W : Type) where
+  kind : W → UInt8 × W
+  sought : Nm → W → Value × W
+  own : Nm → W → Value × W
+  find : Nm → W → Value × W
+  next : Dict → Nm → W → Bool × W
+  put : Nm → Value → W → USize × W
+  more : W → W
+  held : Value → W → W
+
+/-- The fields of `Fields`, in their order, for any machine. -/
+structure Attrs {W R : Type} (m : Memory W R) (i : Instance W) (r : R) (N : Nm → Prop) (T : Dict → Prop) (Fit Easy : Value → Prop) (D : Dict → W → Prop) : Prop where
+  dict : Laws m r T Fit Easy D
+  kind : ∃ k, (k &&& 1 == 1) = false ∧ (k &&& 2 == 0) = false ∧ (k &&& 4 != 0) = false ∧ ∀ e w, D e w → (i.kind w).1 = k
+  kind_keeps : ∀ e w, D e w → D e (i.kind w).2
+  bare : ∀ e (n : Nm) w, N n → D e w → (i.sought n w).1 = .unbound
+  bare_keeps : ∀ e n w, D e w → D e (i.sought n w).2
+  own : ∀ e (n : Nm) v w, N n → D e w → Keyed (pairs e) → look (pairs e) (key n) = some v → (i.own n w).1 = v ∨ (i.own n w).1 = .unbound
+  own_keeps : ∀ e n w, D e w → D e (i.own n w).2
+  here : ∀ e, T e → e.fwd = none
+  find : ∀ e (n : Nm) v w, N n → D e w → Keyed (pairs e) → look (pairs e) (key n) = some v → (i.find n w).1 = v
+  find_keeps : ∀ e n w, D e w → D e (i.find n w).2
+  next : ∀ e (n : Nm) w, N n → D e w → Keyed (pairs e) → place e (key n) ≠ none → (i.next e n w).1 = false
+  next_keeps : ∀ e n w, D e w → D e (i.next e n w).2
+  put : ∀ e (n : Nm) j v w, N n → D e w → Keyed (pairs e) → place e (key n) = some j → Easy (e.vals[j]!) → v ≠ .unbound → Fit v →
+    ((i.put n v w).1 = (0 : USize) - 3 ∧ D { e with vals := e.vals.set! j v } (i.put n v w).2) ∨ ((i.put n v w).1 = j.toUSize ∧ D e (i.put n v w).2)
+  more_keeps : ∀ e w, D e w → D e (i.more w)
+  held_keeps : ∀ e v w, D e w → D e (i.held v w)
+
+/-- The instance `.obj (.cls c) d p` in the interpreter. -/
+def instanceOf (c d : U) (p : Value) : Instance World where
+  kind w := ((clsKind c w).val, after (clsKind c) w)
+  sought n w := ((mroStr c n.h n.s w).val, after (mroStr c n.h n.s) w)
+  own n w := ((ownStr (.obj (.cls c) d p) n.h n.s w).val, after (ownStr (.obj (.cls c) d p) n.h n.s) w)
+  find n w := ((dictStr d n.h n.s w).val, after (dictStr d n.h n.s) w)
+  next e n w := ((e.nextIs n.h n.s w).val, after (e.nextIs n.h n.s) w)
+  put n v w := (((privately LeanPython.VM.putAt) d n.h n.s v w).val, after ((privately LeanPython.VM.putAt) d n.h n.s v) w)
+  more := after (oneMore (.obj (.cls c) d p))
+  held v := after (held v)
+
+theorem fields_iff (c d : U) (p : Value) (N : Nm → Prop) (T : Dict → Prop) (Fit Easy : Value → Prop) (D : Dict → World → Prop) :
+    Fields c d p N T Fit Easy D ↔ Attrs interpreter (instanceOf c d p) d N T Fit Easy D :=
+  ⟨fun f => ⟨(dicts_iff ..).1 f.dict, f.kind, f.kind_keeps, f.bare, f.bare_keeps, f.own, f.own_keeps, f.here, f.find, f.find_keeps, f.next, f.next_keeps, f.put, f.more_keeps, f.held_keeps⟩,
+    fun f => ⟨(dicts_iff ..).2 f.dict, f.kind, f.kind_keeps, f.bare, f.bare_keeps, f.own, f.own_keeps, f.here, f.find, f.find_keeps, f.next, f.next_keeps, f.put, f.more_keeps, f.held_keeps⟩⟩
+
 -- ------------------------------------------------------------
 -- A machine where they hold
 -- ------------------------------------------------------------
 
 namespace Model
 
-/-- Cells that hold dicts, names of cells, and the exception that waits. -/
+/-- Cells that hold dicts, names of cells, the exception that waits, and whether something else has the values of the dicts: they are not written in place then. -/
 structure State where
   cells : Nat → Dict
   names : Nat → Nat
   pending : Value
+  shared : Bool
 
 def State.put (w : State) (r : Nat) (d : Dict) : State := { w with cells := fun u => if u = r then d else w.cells u }
 
@@ -124,7 +171,7 @@ noncomputable def machine : Memory State Nat where
   take w := (w.pending, { w with pending := .none })
 
 /-- Its tables are as good as the columns; a limit on their size, as in any memory. -/
-def Right (d : Dict) : Prop := Cols d ∧ d.vals.size ≤ 0x10000
+def Right (d : Dict) : Prop := Cols d ∧ d.vals.size ≤ 0x10000 ∧ d.fwd = none
 def Easy : Value → Prop | .obj .. => False | _ => True
 /-- The cell `r` holds `d`; the names are `names`, and every other cell holds what `others` says. -/
 def Holds (r : Nat) (names : Nat → Nat) (others : Nat → Dict) (d : Dict) (w : State) : Prop := w.cells r = d ∧ Right d ∧ w.names = names ∧ ∀ u, u ≠ r → w.cells u = others u
@@ -151,8 +198,23 @@ theorem erase_size (d : Dict) (i : Nat) : (d.eraseAt i).vals.size ≤ d.vals.siz
   · exact Nat.le_trans (rebuild_size _) (by simp)
   · simp
 
+theorem rebuild_fwd (d : Dict) : ((privately LeanPython.VM.Dict.rebuild) d).fwd = d.fwd := by
+  show (if d.live == d.vals.size && !d.begun then _ else _ : Dict).fwd = _
+  split <;> rfl
+theorem push_fwd (d : Dict) (h : UInt64) (k v : Value) (no : d.fwd = none) : (d.push h k v).fwd = none := by
+  have either (b : Bool) : (if b = true then (privately LeanPython.VM.Dict.rebuild) d else d).fwd = none := by cases b <;> simp [rebuild_fwd, no]
+  show (if (if _ then (privately LeanPython.VM.Dict.rebuild) d else d : Dict).fwd.isSome then _ else (if _ then (privately LeanPython.VM.Dict.rebuild) d else d : Dict).fwd) = none
+  rw [either]; rfl
+theorem erase_fwd (d : Dict) (i : Nat) (no : d.fwd = none) : (d.eraseAt i).fwd = none := by
+  obtain ⟨ks, -, eq⟩ := erase_eq d i
+  rw [eq]
+  simp only
+  split
+  · rw [rebuild_fwd]; exact no
+  · exact no
+
 theorem laws (r : Nat) (names : Nat → Nat) (others : Nat → Dict) : Laws machine r Right (fun _ => True) Easy (Holds r names others) where
-  small d t := by have := t.2; omega
+  small d t := by have := t.2.1; omega
   find d k _ _ pk := by
     unfold plain at pk
     simp only [machine]
@@ -161,9 +223,9 @@ theorem laws (r : Nat) (names : Nat → Nat) (others : Nat → Dict) : Laws mach
     · split
       · exact .inl rfl
       · exact .inr rfl
-  push d k v t _ _ _ is _ _ s := ⟨(push_pairs d t.1 _ k v is).2, Nat.le_trans (push_size d _ k v) s⟩
+  push d k v t _ _ _ is _ _ s := ⟨(push_pairs d t.1 _ k v is).2, Nat.le_trans (push_size d _ k v) s, push_fwd d _ k v t.2.2⟩
   set d k v i t at_ is _ := ⟨rfl, (set_pairs d t.1 k v i at_ is).2, by have := t.2; simpa using this⟩
-  erase d k i t at_ := ⟨(erase_pairs d t.1 k i at_).2, Nat.le_trans (erase_size d i) t.2⟩
+  erase d k i t at_ := ⟨(erase_pairs d t.1 k i at_).2, Nat.le_trans (erase_size d i) t.2.1, erase_fwd d i t.2.2⟩
   right d w h := h.2.1
   reads d w h := h.1
   reads_keeps d w h := h
@@ -182,33 +244,71 @@ theorem laws (r : Nat) (names : Nat → Nat) (others : Nat → Dict) : Laws mach
   wait _ _ _ h := h
 
 /-- There is a dict for all pairs. -/
-theorem dict_of (l : Pairs) (is : ∀ x ∈ l, x.2 ≠ .unbound) : ∃ d : Dict, Cols d ∧ pairs d = l ∧ d.vals.size ≤ l.length := by
-  suffices h : ∀ (l m : Pairs) (d : Dict), Cols d → pairs d = m → d.vals.size ≤ m.length → (∀ x ∈ l, x.2 ≠ .unbound) → ∃ d : Dict, Cols d ∧ pairs d = m ++ l ∧ d.vals.size ≤ (m ++ l).length by
-    simpa using h l [] Dict.empty cols_empty.1 cols_empty.2 (by simp [Dict.empty]) is
+theorem dict_of (l : Pairs) (is : ∀ x ∈ l, x.2 ≠ .unbound) : ∃ d : Dict, Cols d ∧ pairs d = l ∧ d.vals.size ≤ l.length ∧ d.fwd = none := by
+  suffices h : ∀ (l m : Pairs) (d : Dict), Cols d → pairs d = m → d.vals.size ≤ m.length → d.fwd = none → (∀ x ∈ l, x.2 ≠ .unbound) → ∃ d : Dict, Cols d ∧ pairs d = m ++ l ∧ d.vals.size ≤ (m ++ l).length ∧ d.fwd = none by
+    simpa using h l [] Dict.empty cols_empty.1 cols_empty.2 (by simp [Dict.empty]) rfl is
   intro l
   induction l with
-  | nil => intro m d c e s _; exact ⟨d, c, by simpa using e, by simpa using s⟩
+  | nil => intro m d c e s no _; exact ⟨d, c, by simpa using e, by simpa using s, no⟩
   | cons x l ih =>
-    intro m d c e s is
+    intro m d c e s no is
     obtain ⟨a, b⟩ := push_pairs d c (hashOf x.1) x.1 x.2 (is x (by simp))
     have := push_size d (hashOf x.1) x.1 x.2
-    obtain ⟨d', c', e', s'⟩ := ih (m ++ [x]) _ b (by rw [a, e]) (by simp; omega) fun y h => is y (by simp [h])
-    exact ⟨d', c', by simpa using e', by simpa using s'⟩
+    obtain ⟨d', c', e', s', no'⟩ := ih (m ++ [x]) _ b (by rw [a, e]) (by simp; omega) (push_fwd d _ _ _ no) fun y h => is y (by simp [h])
+    exact ⟨d', c', by simpa using e', by simpa using s', no'⟩
 
-/-- **All the laws hold together**, for two dicts at once with whatever pairs, in one state of the world where `x` and `y` are names of the first and `z` of the second: `Laws` for each, the
-other one staying as it is; what `Kept` says of each; and `Waits`. -/
+/-- An instance whose attributes are in the cell `r`, of a class that has nothing by any name. The first look gives up, and a write only tells the place, when `shared`
+says so. -/
+noncomputable def instance_ (r : Nat) : Instance State where
+  kind w := (2, w)
+  sought _ w := (.unbound, w)
+  own n w := (if w.shared then .unbound else (look (pairs (w.cells r)) (key n)).getD .unbound, w)
+  find n w := ((look (pairs (w.cells r)) (key n)).getD .unbound, w)
+  next e n w := ((place e (key n)).isNone, w)
+  put n v w := match place (w.cells r) (key n) with
+    | some i => if w.shared then (i.toUSize, w) else ((0 : USize) - 3, w.put r { w.cells r with vals := (w.cells r).vals.set! i v })
+    | none => (Dict.nowhere, w)
+  more w := w
+  held _ w := w
+
+/-- **The laws of attributes hold there too**, whatever the names, whether the dict is written in place or not. -/
+theorem attrs (r : Nat) (names : Nat → Nat) (others : Nat → Dict) : Attrs machine (instance_ r) r (fun _ => True) Right (fun _ => True) Easy (Holds r names others) where
+  dict := laws r names others
+  kind := ⟨2, by decide, by decide, by decide, fun _ _ _ => rfl⟩
+  kind_keeps _ _ h := h
+  bare _ _ _ _ _ := rfl
+  bare_keeps _ _ _ h := h
+  own e n v w _ h _ l := by simp only [instance_, h.1, l]; split <;> simp
+  own_keeps _ _ _ h := h
+  here _ t := t.2.2
+  find e n v w _ h _ l := by simp [instance_, h.1, l]
+  find_keeps _ _ _ h := h
+  next e n w _ _ _ p := by simpa [instance_, Option.isSome_iff_ne_none] using p
+  next_keeps _ _ _ h := h
+  put e n j v w _ h _ at_ _ is _ := by
+    obtain ⟨rfl, t, rest⟩ := h
+    simp only [instance_, at_]
+    by_cases s : w.shared = true
+    · rw [ite_eq_left s]; exact .inr ⟨rfl, rfl, t, rest⟩
+    · rw [ite_eq_right s]
+      exact .inl ⟨rfl, by simp [State.put], ⟨(set_pairs _ t.1 _ v j at_ is).2, by simpa using t.2⟩, rest.1, fun u ne => by simpa [State.put, ne] using rest.2 u ne⟩
+  more_keeps _ _ h := h
+  held_keeps _ _ _ h := h
+
+/-- **All the laws hold together**, for two dicts at once with whatever pairs, in one state of the world where `x` and `y` are names of the first and `z` of the second: `Attrs`, with `Laws`, for
+each, the other one staying as it is; what `Kept` says of each; and `Waits`. -/
 theorem joint_witness (l m : Pairs) (pl : Keyed l) (pm : Keyed m) (vl : ∀ x ∈ l, x.2 ≠ .unbound) (vm : ∀ x ∈ m, x.2 ≠ .unbound) (sl : l.length ≤ 0x10000) (sm : m.length ≤ 0x10000)
     (x y z : Nat) (xz : x ≠ z) (yz : y ≠ z) :
     ∃ (w : State) (r u : Nat) (D E : Dict → State → Prop), w.names x = r ∧ w.names y = r ∧ w.names z = u ∧ r ≠ u ∧
-      Laws machine r Right (fun _ => True) Easy D ∧ Laws machine u Right (fun _ => True) Easy E ∧
+      Attrs machine (instance_ r) r (fun _ => True) Right (fun _ => True) Easy D ∧ Attrs machine (instance_ u) u (fun _ => True) Right (fun _ => True) Easy E ∧
       (∃ d, D d w ∧ Cols d ∧ Keyed (pairs d) ∧ pairs d = l) ∧ (∃ d, E d w ∧ Cols d ∧ Keyed (pairs d) ∧ pairs d = m) ∧
       (∀ d t, D d t → pairs (t.cells u) = m ∧ t.names = w.names) ∧ (∀ d t, E d t → pairs (t.cells r) = l ∧ t.names = w.names) ∧ ∀ e w, (machine.take (machine.wait e w)).1 = e := by
-  obtain ⟨d, cd, ed, sd⟩ := dict_of l vl
-  obtain ⟨e, ce, ee, se⟩ := dict_of m vm
-  let w : State := { cells := fun u => if u = 0 then d else e, names := fun n => if n = z then 1 else 0, pending := .none }
-  refine ⟨w, 0, 1, Holds 0 w.names w.cells, Holds 1 w.names w.cells, by simp [w, xz], by simp [w, yz], by simp [w], by decide, laws .., laws .., ?_, ?_, ?_, ?_, fun _ _ => rfl⟩
-  · exact ⟨d, ⟨by simp [w], ⟨cd, by omega⟩, rfl, fun _ _ => rfl⟩, cd, ed ▸ pl, ed⟩
-  · exact ⟨e, ⟨by simp [w], ⟨ce, by omega⟩, rfl, fun _ _ => rfl⟩, ce, ee ▸ pm, ee⟩
+  obtain ⟨d, cd, ed, sd, nd⟩ := dict_of l vl
+  obtain ⟨e, ce, ee, se, ne⟩ := dict_of m vm
+  let w : State := { cells := fun u => if u = 0 then d else e, names := fun n => if n = z then 1 else 0, pending := .none, shared := true }
+  refine ⟨w, 0, 1, Holds 0 w.names w.cells, Holds 1 w.names w.cells, by simp [w, xz], by simp [w, yz], by simp [w], by decide, attrs .., attrs .., ?_, ?_, ?_, ?_, fun _ _ => rfl⟩
+  · exact ⟨d, ⟨by simp [w], ⟨cd, by omega, nd⟩, rfl, fun _ _ => rfl⟩, cd, ed ▸ pl, ed⟩
+  · exact ⟨e, ⟨by simp [w], ⟨ce, by omega, ne⟩, rfl, fun _ _ => rfl⟩, ce, ee ▸ pm, ee⟩
   · exact fun _ t h => ⟨by rw [h.2.2.2 1 (by decide)]; simpa [w] using ee, h.2.2.1⟩
   · exact fun _ t h => ⟨by rw [h.2.2.2 0 (by decide)]; simpa [w] using ed, h.2.2.1⟩
 end Model
