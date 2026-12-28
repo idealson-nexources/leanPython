@@ -29,6 +29,17 @@ class Gate:
         count(a)
         self.cell.append(8)
         return a
+class Door:
+    def __init__(self, cell, error): self.cell, self.error, self.calls, self.seen = cell, error, 0, None
+    @property
+    def value(self):
+        self.calls += 1
+        self.seen = len(self.cell)
+        self.cell.append(7)
+        if self.error: raise self.error
+        return self.cell
+class Asked(Door):
+    def __getattr__(self, name): return ('asked', name, self.calls)
 def drive(around):
     a = [1]
     print('before')
@@ -105,6 +116,50 @@ private def told : Answer → M String
   discard <| hand (← get d "gives") #[copy]
   return s!"{one}; a copy: {← text copy} and the list {← text l}"
 
+-- a property: `x.append(5); y = door.value; x.append(9)` in Lean. The getter runs once, sees the first write, and gives the list itself; a field is read, and nothing is run
+/-- info: "value [1, 5, 7], the same list true, [1, 5, 7, 9], calls 1, seen 2; a field: value [1, 5, 7, 9], calls 1" -/
+#guard_msgs in #eval withPython fun d => do
+  let l ← mkList #[.int 1]
+  let .list a := l | return "no list"
+  let door ← call (← get d "Door") #[l, .none]
+  listPush a (.int 5)
+  let r ← handRead door "value"
+  let one ← told r
+  let same := match r with | .value (.list b) => a.addr == b.addr | _ => false
+  listPush a (.int 9)
+  let one := s!"{one}, the same list {same}, {← text l}, calls {← text (← getattr door "calls")}, seen {← text (← getattr door "seen")}"
+  return s!"{one}; a field: {← told (← handRead door "cell")}, calls {← text (← getattr door "calls")}"
+-- it raises: the same object, what the getter wrote is there, nothing waits; `back` puts the exception on its way again. An `AttributeError` goes to `__getattr__` if the class has one
+/-- info: "raised ValueError('late'), the same true, [1, 7], calls 1, nothing waits true, again true; AttributeError: value ('asked', 'value', 1), without __getattr__ true, no such name true" -/
+#guard_msgs in #eval withPython fun d => do
+  let l ← mkList #[.int 1]
+  let kept ← get d "kept"
+  let door ← call (← get d "Door") #[l, kept]
+  let r ← handRead door "value"
+  let same ← match r with | .raised e => isSame d e kept | _ => pure false
+  let quiet := (← pendErr.get) matches .none
+  let again ← try discard <| r.back; pure false catch e => isSame d e kept
+  let one := s!"{← told r}, the same {same}, {← text l}, calls {← text (← getattr door "calls")}, nothing waits {quiet}, again {again}"
+  let missing ← mkExc (excT "AttributeError") #[mkText "own"]
+  let r ← handRead (← call (← get d "Asked") #[l, missing]) "value"
+  let r' ← handRead (← call (← get d "Door") #[l, missing]) "value"
+  let bare ← match r' with | .raised e => isSame d e missing | _ => pure false
+  let none_ ← match ← handRead door "nothing" with | .raised e => isExc e "AttributeError" | _ => pure false
+  return s!"{one}; AttributeError: {← told r}, without __getattr__ {bare}, no such name {none_}"
+-- what `Property` asks of the class, asked of the interpreter; refused while an exception waits, and the getter has not run
+/-- info: "[true, true, true, true], refused LeanPython.VM.Resume.Refusal.pending, calls 0" -/
+#guard_msgs in #eval withPython fun d => do
+  let door ← call (← get d "Door") #[← mkList #[], .none]
+  let .obj (.cls c) _ _ := door | return "no instance"
+  let k ← clsKind c
+  let n : Nm := "value"
+  let .obj ac _ (.prop pr) ← mroStr c n.h n.s | return "no property"
+  let facts := [k &&& 1 != 1, k &&& 8 == 0, exactly ac propT, (← (pr.ref PropData).get).get matches .func _]
+  pendErr.set (← get d "kept")
+  let r ← handRead door "value"
+  discard takeErr
+  return s!"{facts}, {← told r}, calls {← text (← getattr door "calls")}"
+
 -- refused: from a thread that has not the turn, and while an exception waits. Nothing is run, neither the function nor the Lean program
 /-- info: "refused LeanPython.VM.Resume.Refusal.turn, begun 0, refused LeanPython.VM.Resume.Refusal.pending, still there true, [1], calls 0" -/
 #guard_msgs in #eval withPython fun d => do
@@ -163,6 +218,22 @@ example {g a : U} {d : Nat} {Fit : Value → Prop} {C : Array Value → World �
   simpa [Int.add_assoc] using h
 /-- info: 'LeanPython.VM.Kernel.hand_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms hand_eq
+/-- info: 'LeanPython.VM.Kernel.handOver_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms handOver_eq
+/-- info: 'LeanPython.VM.Kernel.handOver_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms handOver_refused
+/-- info: 'LeanPython.VM.Kernel.handRead_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms handRead_eq
+/-- info: 'LeanPython.VM.Kernel.handRead_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms handRead_refused
+/-- info: 'LeanPython.VM.Kernel.attr_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms attr_eq
+/-- info: 'LeanPython.VM.Kernel.ends_property' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ends_property
+/-- info: 'LeanPython.VM.Kernel.does_handRead' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms does_handRead
+/-- info: 'LeanPython.VM.Kernel.ends_handRead' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ends_handRead
 /-- info: 'LeanPython.VM.Kernel.hand_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms hand_refused
 /-- info: 'LeanPython.VM.Kernel.enter_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/

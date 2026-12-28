@@ -27,11 +27,16 @@ inductive Answer where
   if (← pendErr.get) matches .none then return none
   return some .pending
 
-/-- Call `f` with these very values, as the interpreter does (`call`), once; the exception, if there is one, is taken from `pendErr`. What was read before the call is of before:
-the call may have written in any object that a Python program reaches. -/
-def hand (f : Value) (args : Array Value) : M Answer := do
+/-- Run `act`, an operation of the interpreter that may run Python, once; the exception, if there is one, is taken from `pendErr`. What was read before it is of before: it may have
+written in any object that a Python program reaches. -/
+@[inline] def handOver (act : M Value) : M Answer := do
   if let some why ← refusal then return .refused why
-  (call f args).cases (fun v => return .value v) fun e => return .raised e
+  act.cases (fun v => return .value v) fun e => return .raised e
+/-- Call `f` with these very values, as the interpreter does (`call`). -/
+def hand (f : Value) (args : Array Value) : M Answer := handOver (call f args)
+/-- Read `o.name`, as the evaluator does (`fetch`): the class may have a property or another descriptor there, a `__getattr__` or a `__getattribute__`, which run Python. The program
+`code` must be at the place where Python reads the attribute, and read it as often. -/
+def handRead (o : Value) (name : Nm) : M Answer := handOver (fetch o name)
 
 /-- Go on with an answer: the exception is again on its way, the same object. A refusal raises too: a translated program that has begun has no other way out, and `enter` lets none begin
 where a call would be refused. -/
