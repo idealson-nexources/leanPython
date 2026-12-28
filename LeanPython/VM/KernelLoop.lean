@@ -40,7 +40,7 @@ theorem range_stops (fr : Frame) (p i : Nat) (body : Block) (x step : Int) (n : 
 turn, `x + k * step`. Each turn either goes on, and leads to `I (k + 1)`, or stops the loop with an outcome of which `Q` is true. Then the loop has made its `n` turns and `I n` is
 true, or it has stopped with an outcome of which `Q` is true. If `Q` refuses `never`, the body ends each time, and so does the loop; if it allows it, this is partial correctness.
 By induction on `n`: `n = 0` is a loop whose body does not run. -/
-theorem range_rule_any (fr : Frame) (p i : Nat) (body : Block) (step : Int) (Q : End Flow → Prop) (n : Nat) : ∀ (x : Int) (I J : Nat → World → Prop), (∀ k, k ≤ n → Steady fr (I k)) →
+theorem range_rule_any (fr : Frame) (p i : Nat) (body : Block) (step : Int) (Q : End Flow → Prop) (n : Nat) : ∀ (x : Int) (I J : Nat → World → Prop), (∀ k, k ≤ n → Still fr (I k)) →
     (∀ k, k < n → Does (I k) (setInt fr i (x + k * step)) () (J k)) →
     (∀ k, k < n → ∀ s, J k s → (∃ f t, view (execFrom fr body 0) s = .ok f t ∧ (f = .next ∨ f = .cont) ∧ I (k + 1) t) ∨
       (∃ r, view (execFrom fr body 0) s = r ∧ Stops r ∧ Q r)) →
@@ -67,7 +67,7 @@ theorem range_rule_any (fr : Frame) (p i : Nat) (body : Block) (step : Int) (Q :
 
 /-- **The rule of `for i in range(…)` with an invariant.** The body, in each turn, ends without leaving the loop (`continue` included) and leads from `J k` to `I (k + 1)`: then the
 loop **ends**, after exactly `n` turns, with `I n`. -/
-theorem range_rule {fr : Frame} {p i : Nat} {body : Block} {x step : Int} {n : Nat} {I J : Nat → World → Prop} (steady : ∀ k, k ≤ n → Steady fr (I k))
+theorem range_rule {fr : Frame} {p i : Nat} {body : Block} {x step : Int} {n : Nat} {I J : Nat → World → Prop} (steady : ∀ k, k ≤ n → Still fr (I k))
     (bind : ∀ k, k < n → Does (I k) (setInt fr i (x + k * step)) () (J k)) (turn : ∀ k, k < n → Does (J k) (execFrom fr body 0) .next (I (k + 1))) :
     Does (I 0) (rangeLoop fr p (.loc i) body x step n) .next (I n) := fun w iw =>
   (range_rule_any fr p i body step (fun _ => False) n x I J steady bind (fun k h s js => by
@@ -105,7 +105,7 @@ theorem does_for_return {fr : Frame} {A B C : World → Prop} {p : Nat} {t : T} 
 
 /-- **The rule of a loop over a list.** No iterator is made either: `listLoop` reads the list again at each turn, so `held` asks that it still is `xs` (a body that appends to it
 is not of this rule, and may never end). The loop ends after `xs.size` turns. By induction on what is left. -/
-theorem list_rule {fr : Frame} {p i : Nat} {body : Block} {l : U} {xs : Array Value} {I J : Nat → World → Prop} (steady : ∀ k, k ≤ xs.size → Steady fr (I k))
+theorem list_rule {fr : Frame} {p i : Nat} {body : Block} {l : U} {xs : Array Value} {I J : Nat → World → Prop} (steady : ∀ k, k ≤ xs.size → Still fr (I k))
     (held : ∀ k s, I k s → (rdList l s).val = xs) (held_keeps : ∀ k, Keeps (I k) (rdList l))
     (bind : ∀ k (h : k < xs.size), Does (I k) (setLoc fr i xs[k]) () (J k)) (turn : ∀ k, k < xs.size → Does (J k) (execFrom fr body 0) .next (I (k + 1))) :
     ∀ (m k : Nat), k + m = xs.size → Does (I k) (listLoop fr p (.loc i) body l k) .next (I xs.size) := by
@@ -158,9 +158,9 @@ def weighted(x):
     return total
 ```
 where `n` is a constant (3 in `tests/extensions/weighted.py` of leanpythonproofs): `weighted(x)` **ends**, gives `n * |x|`, 0 if `n` is not positive, and the depth is that of the
-caller. The loop is never unrolled: before the turn `k`, `total` is `k * |x|`, and `i` is what the turn before has left. `iter`: `range(n)`, a class found by its name and called
-through a cell (`callHook`), gives the range. `positive`, `turns`, `sums`: the values that the variables take are among those that the run may hold (`Slots`). -/
-theorem call_weighted (r : U) (fr : Frame) (d : Nat) (x n : Int) (Fit : Value → Prop) (P : Vars → World → Prop) (slots : Slots fr Fit P)
+caller. The loop is never unrolled: before the turn `k`, `total` is `k * |x|`, and `i` is what the turn before has left. `iter`: `range(n)` gives the range
+(`call_weighted`, in `KernelCalls.lean`, follows that call too). `positive`, `turns`, `sums`: the values that the variables take are among those that the run may hold (`Slots`). -/
+theorem weighted_over (r : U) (fr : Frame) (d : Nat) (x n : Int) (Fit : Value → Prop) (P : Vars → World → Prop) (slots : Slots fr Fit P)
     (size : fr.code.info.slotNames.size = 3) (positive : Fit (.int x.natAbs)) (turns : ∀ k : Nat, k < n.toNat → Fit (.int k))
     (sums : ∀ k : Nat, k ≤ n.toNat → Fit (.int (k * x.natAbs)))
     (p1 p2 p3 q1 q2 q3 q4 back : Nat) (nx nt : String) (it : E) (l0 l1 l2 l3 l4 : Array Nat) (s0 s1 s2 s3 s4 : Bool)
@@ -175,7 +175,7 @@ theorem call_weighted (r : U) (fr : Frame) (d : Nat) (x n : Int) (Fit : Value �
     (deep : Reads depth d w2) (room : d < (recLimit.get (after depth.get w2)).val)
     (written : ∀ w, Reads depth d (after (setPosPrim depth.ref d) w)) (calm : Leaves fr (Reads depth d)) :
     ∃ u, view (callFunc r #[.int x] #[]) w = .ok (.int (n.toNat * x.natAbs)) u ∧ Reads depth d u := by
-  have st (σ) := slots.steady σ
+  have st (σ) := (slots.steady σ).toStill
   -- the three variables
   let at_ (a b c : Value) : Vars := fun | 0 => a | 1 => b | 2 => c | _ => .unbound
   have set0 (a b c v) : (at_ a b c).set 0 v = at_ v b c := by funext j; rcases j with _ | _ | _ | j <;> rfl
@@ -221,6 +221,6 @@ theorem call_weighted (r : U) (fr : Frame) (d : Nat) (x n : Int) (Fit : Value �
       rw [zero]
       exact does_setLoc slots _ (by omega) rfl (by simpa using sums 0 (by omega))
     · exact does_for_range (iter _) (by rw [rangeLen_one]; exact loop) (does_end (by simp))
-  exact call_does r _ #[] fr d _ _ _ (st _) (st _) w w1 w2 usual opened start deep room body written calm
+  exact call_does r _ #[] fr d _ _ _ (slots.steady _) (slots.steady _) w w1 w2 usual opened start deep room body written calm
 
 end LeanPython.VM.Kernel
