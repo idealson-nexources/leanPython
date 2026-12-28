@@ -181,16 +181,21 @@ structure Mac where
   mac : Hash.Mac
   deriving Inhabited
 
+def unsupported {α : Type} (m : String) : M α := do throw (← call unsupT #[mkText m])
+/-- What `PyUnicode_AsUTF8` refuses. -/
+def cName (s : String) : M Unit := do if hasSurr s then discard <| encUtf8 s "strict"
+
 /-- `digestmod` argument: a name, or a constructor of this module. -/
 def modName (v : Value) : M String := do
   let n ← match v.prim with
-    | .str s | .wide s => pure s
+    -- C reads it up to its first NUL
+    | .str s | .wide s => do cName s; pure (s.takeWhile fun (c : Char) => c.toNat != 0).toString
     | _ => match v with
       | .bi n _ _ => if n.startsWith "openssl_" then pure (n.drop 8).toString else throw (← call unsupT #[mkText s!"Unsupported digestmod {← reprV v}"])
       | _ => throw (← call unsupT #[mkText s!"Unsupported digestmod {← reprV v}"])
   match algOf n with
   | some a => return a
-  | none => throw (← call unsupT #[mkText s!"Unsupported digestmod {n}"])
+  | none => unsupported "[digital envelope routines] unsupported"
 
 -- ============================================================
 -- Keys from passwords: with OpenSSL if the system has it, which is several times faster, else with `Hash.lean`
@@ -220,7 +225,6 @@ def sslFail {α : Type} (other : String) (fail : String → M α := valueError) 
       | none => pure why
   fail msg
 
-def unsupported {α : Type} (m : String) : M α := do throw (← call unsupT #[mkText m])
 /-- `PyLong_AsLong`. -/
 def cLong (v : Value) : M Int := do
   let n ← index v
@@ -321,12 +325,13 @@ initialize do
     ← fnS "_hashlib" "new" "name, string=b'', *, usedforsecurity=True" fun a => do
       let some n := a[0]!.prim.text? | typeError "name must be a string"
       if hasSurr n then if (points n).any isSurrN then typeError "name must be a string"
-      let some alg := algOf n | valueError s!"unsupported hash type {n}"
+      if n.any (fun (c : Char) => c.toNat == 0) then typeError "name must be a string"
+      let some alg := algOf n | unsupported "[digital envelope routines] unsupported"
       mk alg a[1]!,
     ← fnS "_hashlib" "get_fips_mode" "" fun _ => return .int 0,
     ← fnS "_hashlib" "hmac_new" "key, msg=b'', digestmod=None" fun a => do
       let key ← bytesArg a[0]!
-      if a[2]! matches .unbound | .none then typeError "Missing required parameter 'digestmod'."
+      if a[2]! matches .unbound then typeError "Missing required parameter 'digestmod'."
       let alg ← modName a[2]!
       let text ← if a[1]! matches .unbound | .none then pure ByteArray.empty else input a[1]!
       mkInst hmacT ({ alg, mac := (Hash.Mac.init (fresh alg).ctx key).update text } : Mac),
@@ -337,6 +342,7 @@ initialize do
     ← fnS "_hashlib" "pbkdf2_hmac" "hash_name, password, salt, iterations, dklen=None" fun a => do
       if a[0]! matches .none then typeError "pbkdf2_hmac() argument 'hash_name' must be str, not None"
       let some n := a[0]!.prim.text? | typeError s!"pbkdf2_hmac() argument 'hash_name' must be str, not {← typeName a[0]!}"
+      cName n
       if n.any (fun (c : Char) => c.toNat == 0) then valueError "embedded null character"
       withBytes a[1]! fun pw => withBytes a[2]! fun salt => do
         let it ← cLong a[3]!

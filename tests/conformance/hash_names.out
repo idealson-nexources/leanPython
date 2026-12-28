@@ -1,0 +1,88 @@
+hashlib.new 'nope' ValueError 'unsupported hash type nope'
+hashlib.new 'a\x00b' TypeError 'name must be a string'
+hashlib.new 'sha256\x00' TypeError 'name must be a string'
+hashlib.new 'sha256\x00x' TypeError 'name must be a string'
+hashlib.new '\x00' TypeError 'name must be a string'
+hashlib.new '' ValueError 'unsupported hash type '
+hashlib.new '\ud800' TypeError 'name must be a string'
+hashlib.new 'sha256\ud800' TypeError 'name must be a string'
+hashlib.new '\U0010f800' ValueError 'unsupported hash type \U0010f800'
+hashlib.new 3 TypeError 'name must be a string'
+hashlib.new None TypeError 'name must be a string'
+_hashlib.new 'nope' UnsupportedDigestmodError '[digital envelope routines] unsupported'
+_hashlib.new 'a\x00b' TypeError 'name must be a string'
+_hashlib.new 'sha256\x00' TypeError 'name must be a string'
+_hashlib.new 'sha256\x00x' TypeError 'name must be a string'
+_hashlib.new '\x00' TypeError 'name must be a string'
+_hashlib.new '' UnsupportedDigestmodError '[digital envelope routines] unsupported'
+_hashlib.new '\ud800' TypeError 'name must be a string'
+_hashlib.new 'sha256\ud800' TypeError 'name must be a string'
+_hashlib.new '\U0010f800' UnsupportedDigestmodError '[digital envelope routines] unsupported'
+_hashlib.new 3 TypeError 'name must be a string'
+_hashlib.new None TypeError 'name must be a string'
+hmac_new 'nope' UnsupportedDigestmodError '[digital envelope routines] unsupported'
+hmac_new 'a\x00b' UnsupportedDigestmodError '[digital envelope routines] unsupported'
+hmac_new 'sha256\x00' HMAC hmac-sha256
+hmac_new 'sha256\x00x' HMAC hmac-sha256
+hmac_new '\x00' UnsupportedDigestmodError '[digital envelope routines] unsupported'
+hmac_new '' UnsupportedDigestmodError '[digital envelope routines] unsupported'
+hmac_new '\ud800' UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed"
+hmac_new 'sha256\ud800' UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 6: surrogates not allowed"
+hmac_new '\U0010f800' UnsupportedDigestmodError '[digital envelope routines] unsupported'
+hmac_new 3 UnsupportedDigestmodError 'Unsupported digestmod 3'
+hmac_new None UnsupportedDigestmodError 'Unsupported digestmod None'
+hmac.new 'nope' ValueError 'unsupported hash type nope'
+hmac.new 'a\x00b' TypeError 'name must be a string'
+hmac.new 'sha256\x00' HMAC hmac-sha256
+hmac.new 'sha256\x00x' HMAC hmac-sha256
+hmac.new '\x00' TypeError 'name must be a string'
+hmac.new '' TypeError "Missing required argument 'digestmod'."
+hmac.new '\ud800' UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed"
+hmac.new 'sha256\ud800' UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 6: surrogates not allowed"
+hmac.new '\U0010f800' ValueError 'unsupported hash type \U0010f800'
+hmac.new 3 AttributeError "'int' object has no attribute 'new'"
+hmac.new None TypeError "Missing required argument 'digestmod'."
+hmac.digest 'nope' ValueError 'unsupported hash type nope'
+hmac.digest 'a\x00b' TypeError 'name must be a string'
+hmac.digest 'sha256\x00' bytes b60090e3052297aeb5a080889ce2fc4bca957e756faeb4df7d31800ca1e771ec
+hmac.digest 'sha256\x00x' bytes b60090e3052297aeb5a080889ce2fc4bca957e756faeb4df7d31800ca1e771ec
+hmac.digest '\x00' TypeError 'name must be a string'
+hmac.digest '' ValueError 'unsupported hash type '
+hmac.digest '\ud800' UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed"
+hmac.digest 'sha256\ud800' UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 6: surrogates not allowed"
+hmac.digest '\U0010f800' ValueError 'unsupported hash type \U0010f800'
+hmac.digest 3 AttributeError "'int' object has no attribute 'new'"
+hmac.digest None AttributeError "'NoneType' object has no attribute 'new'"
+hmac_digest 'nope' UnsupportedDigestmodError '[digital envelope routines] unsupported'
+hmac_digest 'a\x00b' UnsupportedDigestmodError '[digital envelope routines] unsupported'
+hmac_digest 'sha256\x00' bytes b60090e3052297aeb5a080889ce2fc4bca957e756faeb4df7d31800ca1e771ec
+hmac_digest 'sha256\x00x' bytes b60090e3052297aeb5a080889ce2fc4bca957e756faeb4df7d31800ca1e771ec
+hmac_digest '\x00' UnsupportedDigestmodError '[digital envelope routines] unsupported'
+hmac_digest '' UnsupportedDigestmodError '[digital envelope routines] unsupported'
+hmac_digest '\ud800' UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed"
+hmac_digest 'sha256\ud800' UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 6: surrogates not allowed"
+hmac_digest '\U0010f800' UnsupportedDigestmodError '[digital envelope routines] unsupported'
+hmac_digest 3 UnsupportedDigestmodError 'Unsupported digestmod 3'
+hmac_digest None UnsupportedDigestmodError 'Unsupported digestmod None'
+pbkdf2_hmac 'nope' UnsupportedDigestmodError '[digital envelope routines] unsupported'
+pbkdf2_hmac 'a\x00b' ValueError 'embedded null character'
+pbkdf2_hmac 'sha256\x00' ValueError 'embedded null character'
+pbkdf2_hmac 'sha256\x00x' ValueError 'embedded null character'
+pbkdf2_hmac '\x00' ValueError 'embedded null character'
+pbkdf2_hmac '' UnsupportedDigestmodError '[digital envelope routines] unsupported'
+pbkdf2_hmac '\ud800' UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed"
+pbkdf2_hmac 'sha256\ud800' UnicodeEncodeError "'utf-8' codec can't encode character '\\ud800' in position 6: surrogates not allowed"
+pbkdf2_hmac '\U0010f800' UnsupportedDigestmodError '[digital envelope routines] unsupported'
+pbkdf2_hmac 3 TypeError "pbkdf2_hmac() argument 'hash_name' must be str, not int"
+pbkdf2_hmac None TypeError "pbkdf2_hmac() argument 'hash_name' must be str, not None"
+openssl constructor 'nope' bytes 772b71c8a2997e768be01d9711e4a4f34a24ef33
+openssl constructor 'a\x00b' UnsupportedDigestmodError 'Unsupported digestmod <built-in function len>'
+openssl constructor 'sha256\x00' UnsupportedDigestmodError 'Unsupported digestmod <built-in function len>'
+openssl constructor 'sha256\x00x' UnsupportedDigestmodError 'Unsupported digestmod <built-in function len>'
+openssl constructor '\x00' UnsupportedDigestmodError 'Unsupported digestmod <built-in function len>'
+openssl constructor '' UnsupportedDigestmodError 'Unsupported digestmod <built-in function len>'
+openssl constructor '\ud800' UnsupportedDigestmodError 'Unsupported digestmod <built-in function len>'
+openssl constructor 'sha256\ud800' UnsupportedDigestmodError 'Unsupported digestmod <built-in function len>'
+openssl constructor '\U0010f800' UnsupportedDigestmodError 'Unsupported digestmod <built-in function len>'
+openssl constructor 3 UnsupportedDigestmodError 'Unsupported digestmod <built-in function len>'
+openssl constructor None UnsupportedDigestmodError 'Unsupported digestmod <built-in function len>'
