@@ -1,5 +1,5 @@
 /- Theorems about the evaluator that runs: what a constant, a variable, the arguments of a call, `list.append` and `len` do, and a call of a function, from `callFunc` to
-its value or its exception (exceptions and `try`: `KernelExc.lean`). Nothing of the program imports this file.
+its value or its exception (exceptions and `try`: `KernelExc.lean`; integers and `if`: `KernelInt.lean`; loops: `KernelLoop.lean`). Nothing of the program imports this file.
 `docs/kernel.md` says what they rest on. -/
 import LeanPython.VM.Builtins
 set_option autoImplicit false
@@ -341,15 +341,16 @@ structure Unwinds (fr : Frame) (e : Value) (P : World → Prop) : Prop where
   take : Keeps P takeErr
   caught : Keeps P (caughtAt fr e)
 
-/-- **A call, from `callFunc` to the exception**: if the body raises `e`, which `Q` tells something of, so does the call; the depth is that of the caller, and what the body has
+/-- **A call, from `callFunc` to the exception**: if the body, begun in `P`, raises `e`, which `Q` tells something of, in `P'`, so does the
+call; the depth is that of the caller, and what the body has
 made true still is. `taken`: `pendErr` gives back what was put there. -/
-theorem call_body_err (r : U) (args : Array Value) (kw : Kw) (fr : Frame) (d : Nat) (P R : World → Prop) (Q : Value → Prop) (steady : Steady fr P)
-    (unwinds : ∀ e, Q e → Unwinds fr e P)
+theorem call_body_err (r : U) (args : Array Value) (kw : Kw) (fr : Frame) (d : Nat) (P P' R : World → Prop) (Q : Value → Prop)
+    (steady : Steady fr P) (steady' : Steady fr P') (unwinds : ∀ e, Q e → Unwinds fr e P')
     (w w1 w2 : World) (usual : says (usualCall r args kw tracing.ref Mon.watching.ref) w = .ok true w1)
     (opened : says (openFrame r args curFrame.ref curPos.ref) w1 = .ok fr w2) (start : P w2)
     (deep : Reads depth d w2) (room : d < (recLimit.get (after depth.get w2)).val)
-    (body : ∀ s, P s → ∃ e t, view (bodyFrom fr fr.code.body 0) s = .err (after (pendErr.set e) t) ∧ Q e ∧ P t ∧ R t)
-    (taken : ∀ e w, (takeErr (after (pendErr.set e) w)).val = e) (alone : ∀ w, P w → (traceErr.get (thrown fr d w)).val = none)
+    (body : ∀ s, P s → ∃ e t, view (bodyFrom fr fr.code.body 0) s = .err (after (pendErr.set e) t) ∧ Q e ∧ P' t ∧ R t)
+    (taken : ∀ e w, (takeErr (after (pendErr.set e) w)).val = e) (alone : ∀ w, P' w → (traceErr.get (thrown fr d w)).val = none)
     (written : ∀ w, Reads depth d (after (depth.set d) w)) (calm : Leaves fr (Reads depth d))
     (still : Keeps R tracing.get) (back : Keeps R (depth.set d)) (kept : Leaves fr R) (unwound : ∀ e, Q e → Unwinds fr e R) :
     ∃ e u, view (callFunc r args kw) w = .err (after (pendErr.set e) u) ∧ Q e ∧ Reads depth d (after (pendErr.set e) u) ∧ R (after (pendErr.set e) u) := by
@@ -357,14 +358,14 @@ theorem call_body_err (r : U) (args : Array Value) (kw : Kw) (fr : Frame) (d : N
   obtain ⟨e, t, run, qe, pt, rt⟩ := body _ (steady.untraced_keeps _ p5)
   have pc := (unwinds e qe).caught _ ((unwinds e qe).take _ ((unwinds e qe).wait _ pt))
   have rc := (unwound e qe).caught _ ((unwound e qe).take _ ((unwound e qe).wait _ rt))
-  have ph := steady.plain_keeps _ pc
+  have ph := steady'.plain_keeps _ pc
   have all := run_err fr d _ w2 _ _ _ (says_of depth.get _ _ deep) (says_of recLimit.get _ _ rfl) room
     (value_err fr _ _ _ (says_of tracing.get _ _ (steady.untraced _ p5)) run)
-  have last := says_of traceErr.get _ _ (alone _ (steady.untraced_keeps _ ph))
+  have last := says_of traceErr.get _ _ (alone _ (steady'.untraced_keeps _ ph))
   refine ⟨e, _, ?_, qe, depth_err fr d e _ _ last written calm,
     kept.wait e _ (kept.other _ (kept.go _ (kept.back _ (kept.pos _ (back _ (still _ (kept.look _ rc)))))))⟩
   rw [call_usual r args kw fr w w1 w2 usual opened, all, taken,
-    error_eq fr d _ _ _ _ _ (says_of (hasFrameObj fr) _ _ (steady.plain _ pc)) (says_of tracing.get _ _ (steady.untraced _ ph)) last]
+    error_eq fr d _ _ _ _ _ (says_of (hasFrameObj fr) _ _ (steady'.plain _ pc)) (says_of tracing.get _ _ (steady'.untraced _ ph)) last]
   rfl
 
 theorem keeps_true {α : Type} (x : BaseIO α) : Keeps (fun _ => True) x := fun _ _ => trivial
@@ -397,7 +398,7 @@ theorem call_unbound (r : U) (args : Array Value) (fr : Frame) (i p : Nat) (n : 
     (own : fr.code.info.caps.any (·.2 == i) = false)
     (ss : Array S) (any : 0 < ss.size) (first : ss[0] = .ret (.loc i n p)) (code : fr.code.body = .mk ss lines susp)
     (P : World → Prop) (steady : Steady fr P)
-    (unwinds : ∀ e, (∃ a x, e = .obj (excT "UnboundLocalError") a (.exc x)) → Unwinds fr e P) (made : ∀ c a, Keeps P (mkExc c a))
+    (unwinds : ∀ e, (∃ a x, e = .obj (excT "UnboundLocalError") a (.exc x)) → Unwinds fr e P) (made : Keeps P (mkExc (excT "UnboundLocalError") #[mkText (unboundText fr i n)]))
     (empty : ∀ w, P w → ∃ t, view (rawLoc fr i) w = .ok .unbound t ∧ P t)
     (w w1 w2 : World) (usual : says (usualCall r args #[] tracing.ref Mon.watching.ref) w = .ok true w1)
     (opened : says (openFrame r args curFrame.ref curPos.ref) w1 = .ok fr w2) (start : P w2)
@@ -405,7 +406,7 @@ theorem call_unbound (r : U) (args : Array Value) (fr : Frame) (i p : Nat) (n : 
     (taken : ∀ e w, (takeErr (after (pendErr.set e) w)).val = e) (alone : ∀ w, P w → (traceErr.get (thrown fr d w)).val = none)
     (written : ∀ w, Reads depth d (after (depth.set d) w)) (calm : Leaves fr (Reads depth d)) :
     ∃ e u, view (callFunc r args #[]) w = .err (after (pendErr.set e) u) ∧ (∃ a x, e = .obj (excT "UnboundLocalError") a (.exc x)) ∧ Reads depth d (after (pendErr.set e) u) := by
-  obtain ⟨e, u, run, is, deep', _⟩ := call_body_err r args #[] fr d P (fun _ => True) (fun e => ∃ a x, e = .obj (excT "UnboundLocalError") a (.exc x)) steady unwinds
+  obtain ⟨e, u, run, is, deep', _⟩ := call_body_err r args #[] fr d P P (fun _ => True) (fun e => ∃ a x, e = .obj (excT "UnboundLocalError") a (.exc x)) steady steady unwinds
     w w1 w2 usual opened start deep room (fun s ps => by
       obtain ⟨t, read, pt⟩ := empty _ (steady.pos_keeps lines[0]! _ (steady.quiet_keeps _ ps))
       obtain ⟨u, again, pu⟩ := empty _ pt
@@ -413,7 +414,7 @@ theorem call_unbound (r : U) (args : Array Value) (fr : Frame) (i p : Nat) (n : 
       rw [raise_eq] at loc
       rw [code]
       exact ⟨_, _, body_ret_err fr ss lines susp 0 any (.loc i n p) first _ _ _ (says_of attending _ _ (steady.quiet _ ps)) loc, mkExc_class _ _ _,
-        made _ _ _ (steady.pos_keeps p _ pu), trivial⟩)
+        made _ (steady.pos_keeps p _ pu), trivial⟩)
     taken alone written calm (keeps_true _) (keeps_true _) (leaves_true fr) (fun e _ => unwinds_true fr e)
   exact ⟨e, u, run, is, deep'⟩
 

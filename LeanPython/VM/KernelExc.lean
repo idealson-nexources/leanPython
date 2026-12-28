@@ -60,7 +60,8 @@ theorem toExc_class (c : U) (what : String) (w w1 w2 w3 : World) (e : Value) (is
     (made : view (call (.cls c) #[]) w1 = .ok e w2) (good : says (isSubclassRaw (typeOf e) baseExcT) w2 = .ok true w3) : view (toExc (.cls c) what) w = .ok e w3 := by
   simp only [toExc, view_bind, is, made, good, End.next, Bool.not_true, Bool.false_eq_true, ↓reduceIte, view_pure]
 
-/-- `raise e`: the exception `x` made from the value of `e` is raised, the one being handled is its context, and what `e` did stays done. -/
+/-- `raise e`: the exception `x` made from the value of `e` is raised, `setContext` has been called with the one being handled, and what `e`
+did stays done. -/
 theorem raise_exc (fr : Frame) (e : E) (p : Nat) (v x c : Value) (w w1 w2 w3 w4 : World) (place : says curPos.get w = .ok p w1) (val : view (eval fr e) w1 = .ok v w2)
     (exc : view (toExc v) (after (setPos p) w2) = .ok x w3) (handled : says curExc.get w3 = .ok c w4) :
     view (execB fr (.raise (some e) none)) w = .err (after (pendErr.set x) (after (setContext x c) w4)) := by
@@ -234,25 +235,29 @@ theorem write_then_raise (fr : Frame) (s : S) (e : E) (v x : Value) (lines : Arr
   exact block_err fr #[s, .raise (some e) none] lines susp 1 (by simp) _ _ _ (says_of attending _ _ (then_.quiet _ r1))
     (raise_exc fr e _ v x _ _ _ _ _ _ (says_of curPos.get _ _ rfl) two three (says_of curExc.get _ _ rfl))
 
-/-- `P l`: the frame `fr` runs undisturbed, and the list `r` holds `l`. What the primitives do to that, and `push`, the law of `listPush`. -/
-structure Lists (fr : Frame) (r : U) (P : Array Value → World → Prop) : Prop where
+/-- `P l`: the frame `fr` runs undisturbed, and the list `r` holds `l`. What the primitives do to that, and `push`, the law of `listPush` on a list of fewer than 131,072 items:
+from that size on, `listPush` asks for memory and may be refused it. `Fit`: the values that this run may put there. Without these two bounds, one world where the list holds `l` would
+give one with a list of any length, and no real memory has such a `P`. -/
+structure Lists (fr : Frame) (r : U) (Fit : Value → Prop) (P : Array Value → World → Prop) : Prop where
   steady : ∀ l, Steady fr (P l)
   closed : ∀ l w, P l w → (listOpen.get w).val = false
   closed_keeps : ∀ l, Keeps (P l) listOpen.get
   calm : ∀ l w, P l w → (hailed w).val = false
   calm_keeps : ∀ l, Keeps (P l) hailed
   let_go : ∀ l, Keeps (P l) (letEnd .none)
-  push : ∀ l v w, P l w → ∃ t, view (listPush r v) w = .ok () t ∧ P (l.push v) t
+  push : ∀ l v w, l.size < 0x20000 → Fit v → P l w → ∃ t, view (listPush r v) w = .ok () t ∧ P (l.push v) t
 
 /-- `o.append(e)` as a statement: one element more, at the end. -/
-theorem append_stmt (fr : Frame) (r : U) (P : Array Value → World → Prop) (lists : Lists fr r P) (p q : Nat) (o e : E) (n : Nm) (v : Value) (l : Array Value) (name : n.h = appendH)
+theorem append_stmt (fr : Frame) (r : U) (Fit : Value → Prop) (P : Array Value → World → Prop) (lists : Lists fr r Fit P) (p q : Nat) (o e : E) (n : Nm)
+    (v : Value) (l : Array Value) (name : n.h = appendH)
+    (short : l.size < 0x20000) (fits : Fit v)
     (recv : ∀ w, P l w → ∃ t, view (quick evalB fr o) w = .ok (.list r) t ∧ P l t) (arg : ∀ w, P l w → ∃ t, view (quick evalB fr e) w = .ok v t ∧ P l t) (w : World) (start : P l w) :
     ∃ t, view (execB fr (.expr (.meth p q o n #[e]))) w = .ok .next t ∧ P (l.push v) t := by
   obtain ⟨w1, one, p1⟩ := recv w start
   have p2 := (lists.steady l).pos_keeps q _ p1
   have p3 := (lists.steady l).quiet_keeps _ p2
   obtain ⟨w4, two, p4⟩ := arg _ (lists.closed_keeps l _ p3)
-  obtain ⟨w5, three, p5⟩ := lists.push l v w4 p4
+  obtain ⟨w5, three, p5⟩ := lists.push l v w4 short fits p4
   have p6 := lists.let_go _ _ p5
   refine ⟨_, expr_eq fr _ w w5 _ .none ?_ (says_of hailed _ _ (lists.calm _ _ p6)), lists.calm_keeps _ _ p6⟩
   rw [eval.eq_1, append_eq fr p q o e n w w1 _ _ w4 r v name one (says_of attending _ _ ((lists.steady l).quiet _ p2)) (says_of listOpen.get _ _ (lists.closed l _ p3)) two, three]
@@ -268,13 +273,14 @@ def f(…):
         a.append(y)
         return z
 ```
-`f(…)` gives the value of `z`, the depth is that of the caller, and the list `a`, which held `l`, holds `l + [x, y]`: the write made before the exception is there, and the clause
-has run once. `z` is a constant. The clauses after the first, `else` and an empty `finally` can be anything. -/
-theorem call_append_caught (r : U) (args : Array Value) (fr : Frame) (d : Nat) (a : U) (P : Array Value → World → Prop) (lists : Lists fr a P) (l : Array Value)
+`f(…)` gives the value of `z`, the depth is that of the caller, and the list `a`, which held `l` (at most 131,070 items), holds `l + [x, y]`: the write made before the exception
+is there, and the clause has run once. `z` is a constant. The clauses after the first, `else` and an empty `finally` can be anything. -/
+theorem call_append_caught (r : U) (args : Array Value) (fr : Frame) (d : Nat) (a : U) (Fit : Value → Prop) (P : Array Value → World → Prop) (lists : Lists fr a Fit P)
+    (l : Array Value) (short : l.size + 1 < 0x20000)
     (p1 q1 p2 q2 p : Nat) (o1 o2 ex ey e c : E) (n1 n2 : Nm) (x y v exc z : Value) (hs : Array H) (orelse fin : Block) (l0 l1 l2 : Array Nat) (s0 s1 s2 : Bool)
     (code : fr.code.body = .mk #[.try_ (.mk #[.expr (.meth p1 q1 o1 n1 #[ex]), .raise (some e) none] l1 s1) hs orelse fin false] l0 s0)
     (any : 0 < hs.size) (first : hs[0] = .mk p (some c) none (.mk #[.expr (.meth p2 q2 o2 n2 #[ey]), .ret (.const z)] l2 s2)) (bare : fin.size = 0)
-    (name1 : n1.h = appendH) (name2 : n2.h = appendH)
+    (name1 : n1.h = appendH) (name2 : n2.h = appendH) (fits1 : Fit x) (fits2 : Fit y)
     -- the expressions: their values, and that they leave the list alone
     (recv1 : ∀ m w, P m w → ∃ t, view (quick evalB fr o1) w = .ok (.list a) t ∧ P m t) (recv2 : ∀ m w, P m w → ∃ t, view (quick evalB fr o2) w = .ok (.list a) t ∧ P m t)
     (arg1 : ∀ m w, P m w → ∃ t, view (quick evalB fr ex) w = .ok x t ∧ P m t) (arg2 : ∀ m w, P m w → ∃ t, view (quick evalB fr ey) w = .ok y t ∧ P m t)
@@ -293,13 +299,13 @@ theorem call_append_caught (r : U) (args : Array Value) (fr : Frame) (d : Nat) (
   refine call_body r args #[] fr d z (P l) (P ((l.push x).push y)) _ (lists.steady l) (lists.steady _) w w1 w2 usual opened start deep room (fun s ps => ?_) written calm (still _) (back _) (kept _)
   have first_ := (lists.steady l).pos_keeps l0[0]! _ ((lists.steady l).quiet_keeps _ ps)
   obtain ⟨t, body, pt⟩ := write_then_raise fr (.expr (.meth p1 q1 o1 n1 #[ex])) e v exc l1 s1 (P l) (P (l.push x)) (lists.steady l) (lists.steady _) (handles _).wait
-    (linked _) (place _) (handled _) (append_stmt fr a P lists p1 q1 o1 ex n1 x l name1 (recv1 l) (arg1 l)) (val _) (is _) _ first_
+    (linked _) (place _) (handled _) (append_stmt fr a Fit P lists p1 q1 o1 ex n1 x l name1 (by omega) fits1 (recv1 l) (arg1 l)) (val _) (is _) _ first_
   obtain ⟨u, run, pu⟩ := try_once fr _ orelse _ hs p c (.ret z) (P (l.push x)) (P ((l.push x).push y)) any first (lists.steady _) _ _
     (by rw [raised, taken]; exact handles _) (by rw [raised, taken]; exact handles _) body pt
     (by rw [raised, taken]; exact type _) (fun s ps => by
       have st := lists.steady (l.push x)
       have st' := lists.steady ((l.push x).push y)
-      obtain ⟨t, one, pt⟩ := append_stmt fr a P lists p2 q2 o2 ey n2 y _ name2 (recv2 _) (arg2 _) _ (st.pos_keeps l2[0]! _ (st.quiet_keeps _ ps))
+      obtain ⟨t, one, pt⟩ := append_stmt fr a Fit P lists p2 q2 o2 ey n2 y _ name2 (by simpa using short) fits2 (recv2 _) (arg2 _) _ (st.pos_keeps l2[0]! _ (st.quiet_keeps _ ps))
       have p3 := st'.pos_keeps l2[1]! _ (st'.quiet_keeps _ pt)
       refine ⟨_, ?_, st'.quiet_keeps _ p3⟩
       rw [execBlock.eq_1, block_next fr #[.expr (.meth p2 q2 o2 n2 #[ey]), .ret (.const z)] l2 s2 0 (by simp) s _ t (says_of attending _ _ (st.quiet _ ps)) one]
