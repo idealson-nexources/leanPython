@@ -2,7 +2,7 @@
 
 What Lean knows of the functions that run a Python program, and what it does not. Code: `VM/Recur.lean` (order, equations of `M`), `VM/Value.lean` (`Res`, `M`),
 `VM/Eval.lean` (the evaluator). Theorems: `VM/Kernel.lean`, `KernelExc.lean`, `KernelInt.lean`, `KernelLoop.lean`,
-each after the one before. Tests: `LeanPythonTest/Recursion.lean`, `LeanPythonTest/Kernel.lean`.
+`KernelFinally.lean`, `KernelCalls.lean`, each after the one before. Tests: `LeanPythonTest/Recursion.lean`, `LeanPythonTest/Kernel.lean`.
 
 A `partial def` is a name without a meaning in the logic: nothing can be proved of it. The 77 functions of the evaluator, which call each other, are now ordinary definitions
 that end with `partial_fixpoint`. The code that runs is the one that was compiled before; there is no second interpreter for proofs.
@@ -63,6 +63,7 @@ A theorem that only says the first must say so in its statement. A statement `vi
 | `depth_ok`, `depth_err` | the depth that is read then is the one of the caller, by the law of the primitive that writes it. Nothing such is proved of the frame and the position |
 | `call_usual`, `call_plain`, `bind_positional`, `bind_defaults` | `callFunc`: the two quick ways in, and what `bindArgs` gives |
 | `call_body`, `call_body_err` | **a call, from what its body does**: the same value or the same exception, the depth of the caller, and what the body made true still is. The body starts in `P` and ends in `P'`: it may change a list |
+| `call_in`, `call_in_err` | the same, for a body that has to know its own depth, because it calls another function |
 | `call_param` | `def f(p0, …, pk): return pi` gives the `i`th argument |
 | `quick_loc_raises`, `call_unbound` | a variable without a value raises `UnboundLocalError`, and so does the call |
 
@@ -73,6 +74,7 @@ A theorem that only says the first must say so in its statement. A statement `vi
 | `try_next`, `try_ret`, `try_never` | nothing raised: no clause runs; nor when the body never ends |
 | `try_caught`, `try_passes`, `try_raises` | the body raised: a clause ends it, none takes it, or a clause raises. The clauses begin from the world that the exception has left |
 | `clause_hit`, `clause_miss`, `clause_all`, `clause_named`, `clause_none` | which clause runs |
+| `append_stmt`, `append_after`, `append_arg_err` | `o.append(e)` as a statement; `e` may change the list before the append; when `e` raises nothing is appended |
 | `try_once`, `write_then_raise` | **what was written before the exception stays, and the clause runs once** |
 | `call_append_caught` | a whole call: `append`, `raise`, `except`, `append`, `return` leaves `l + [x, y]` |
 
@@ -93,7 +95,24 @@ A theorem that only says the first must say so in its statement. A statement `vi
 | `range_rule_any` | the same for a body that may leave the loop by `break`, `return`, an exception, or never end |
 | `list_rule` | the loop over a list that the body leaves as it is |
 | `does_for_range`, `does_for_break`, `does_for_return`, `does_for_list` | the statement `for`, with its `else` |
-| `call_weighted` | a whole call: `if`, a loop over `range(n)`, an accumulator; the value is `n * abs(x)` for all integers `x` and `n` |
+| `weighted_over` | a whole call: `if`, a loop over a range, an accumulator; the value is `n * abs(x)` for all integers `x` and `n` |
+
+| In `VM/KernelFinally.lean` | |
+|---|---|
+| `finally_left`, `finally_passes`, `finally_drops`, `finally_replaces`, `finally_never` | one theorem for each way out: after a value; after an exception, when the block runs to its end, leaves by `return`, `break`, `continue`, or raises; what never ends |
+| `finally_runs` | **on every way out the block runs once, from what stands before it, and its writes are there**; the statement ends as what stands before `finally`, or as the block if this one leaves or raises |
+| `try_left`, `try_through`, `try_bare`, `try_clause` | the ways out of the body, `else` and the clauses: `return`, their end, an exception that no clause takes, a clause that ends or raises |
+| `call_finally_return`, `call_finally_raise` | whole calls: `return` in the body, `raise` in the handler; the list has the write of the body and that of `finally` |
+
+| In `VM/KernelCalls.lean` | |
+|---|---|
+| `call_expr`, `call_arg_err` | `f(…)`: the function, the arguments from left to right, then `callFunc` on these very values; an argument that raises |
+| `glob_found`, `item_eq`, `does_len` | a global or built-in name, `o[i]`, `len(o)` for a list |
+| `ends_enter` | a call, from what its body does, by a value or an exception, as `Does` or `Raises` |
+| `call_test`, `call_test_raises` | **a function that calls another one**: `rows[0].append(mutate(rows[0]))`, `return len(rows[0])`: the list itself is passed, both appends are there, in that order; an exception goes through both frames, and the append of the caller is not made |
+| `mutate_returns`, `mutate_raises` | the function that is called: one append, then `return` or `raise` |
+| `call_twice` | the second call sees what the first has done |
+| `range_instantiate`, `range_any`, `does_range`, `call_weighted` | the call `range(n)`, and `weighted_over` with it |
 
 ### Which path the compiled code takes, for two integers
 
@@ -126,7 +145,11 @@ hypotheses speak of them:
   that read and write a variable. A variable may be written over when what it held is `light` (an integer, a text, no value…): the end of an object can run code.
 
 `Does A x a B`: from every world where `A` is true, `x` **ends**, with the value `a`, where `B` is true. It is said of an expression, a statement, a block, a body; `call_does` makes a
-theorem on `callFunc` of one on the body.
+theorem on `callFunc` of one on the body. `Raises A x e B` is the same for the exception `e`, and `Ends A x o B` for either.
+
+A function that calls another one has to know its depth, to say that there is room for one more. `Steady`, which lets the depth be written, cannot say it: `Still` is `Steady` without
+what a call writes, and what follows a program asks only for `Still`. `Enters` gathers what a call needs from `callFunc` to the body and back; its `R` is what the caller had, and
+has again. `Lent` adds that the first variable of the frame is the list of the caller, and `Owns` says what the caller has.
 
 **A law must be one that a real machine can keep.** `Lists.push` speaks of a list of fewer than 131,072 items (from there on `listPush` asks for memory, and may be refused it) and of
 values that `Fit` allows; the laws of `Slots` that write, of values that `Fit` allows. Without such a bound, one world where the list holds `l` would give one with a list of any length:
@@ -136,10 +159,17 @@ what was just written there), and `calm` (what ends a frame leaves the depth as 
 
 That such a `P` exists is a trust in the C code, like its laws (`written`: a cell gives back what was written there); it is not proved.
 
-Not covered: `callFuncS` (generators, a function that is traced…), captured variables, what `bindArgs` makes of keywords and `*args` (a hypothesis of `call_plain`), `finally`,
+Not covered: `callFuncS` (generators, a function that is traced…), captured variables, what `bindArgs` makes of keywords and `*args` (a hypothesis of `call_plain`),
 `except*`, `raise … from …`, the text of an exception (`mkExc_class` says its class only) and its context (`raise_exc` says that `setContext`, a `partial def`, is called), `while`, a
 loop over another object than a range or a list, a loop that goes over the variables of a tuple, arithmetic on `bool` and `float`, the other operators.
-That the class of an exception matches (`excMatches`, a `partial def`) and that the call `range(n)` gives the range (through `callHook`) are hypotheses.
+That the class of an exception matches (`excMatches`, a `partial def`) is a hypothesis. A function that calls itself is not covered: the theorems on calls ask for what the called function
+does, which for a recursion needs an induction.
+
+**`range(n)`** is followed from the name to the function that `range.__new__` holds, through `callHook`, `callAny` and `instantiate`. What is asked of the worlds (`Ranges`): `callHook` holds
+`callAny`, which an `initialize` puts there, and the record of the class is the one of the interpreter; `LeanPythonTest/Kernel.lean` reads that record and finds each fact true.
+One hypothesis remains, `made`: this function, called with the class and `n`, gives `range(0, n)`. Two things stop the proof there. The function has no name: it is written in place in the
+`initialize` of `Containers.lean`, and `regStatic` (`Obj.lean`) puts it in another one without a name, so no theorem can speak of it. And its arguments are made by `consArr`, which is in C.
+Names for both functions, the same code otherwise, and the law `consArr v a = #[v] ++ a` would remove `made`. The test runs the function on 0, 1, 3, -5 and 10^30.
 
 The mathematics and the translation by PastaLean are in another repository, which imports these files; nothing here needs Mathlib.
 
@@ -147,7 +177,8 @@ The mathematics and the translation by PastaLean are in another repository, whic
 
 * `partial def` that remain and that the evaluator calls: `closeGen`, `stepSub`, `excMatches`, `setContext`, `splitExc`, `importModule`… Their results are unknown constants. A proof that meets
   one of them stops there; it does not become wrong.
-* functions reached through a cell (`callHook`, `attendHook`, built-in functions kept in values): what the cell holds is a hypothesis on the world.
+* functions reached through a cell (`callHook`, `attendHook`, built-in functions kept in values): what the cell holds is a hypothesis on the world. The body of a function made in an
+  `initialize` cannot even be named.
 * the primitives of `Cell`, in C: `docs/identity.md`. Lean knows no equation for them; what a proof needs of them is a hypothesis in its statement, never an `axiom`.
 * that the compiled code does what the definitions say: the compiler of Lean, the C compiler and the `@[extern]` functions are trusted (`LeanPythonTest/Logic.lean` lists those that
   replace a definition).

@@ -1,5 +1,7 @@
-import LeanPython.VM.KernelLoop
--- The theorems of `VM/Kernel.lean`, `KernelExc.lean`, `KernelInt.lean` and `KernelLoop.lean` are about the functions that run, not about a model, and rest on the axioms of Lean only (`docs/kernel.md`)
+import LeanPython.VM.KernelCalls
+import LeanPython.VM.Containers
+-- The theorems of `VM/Kernel.lean`, `KernelExc.lean`, `KernelInt.lean`, `KernelLoop.lean`, `KernelFinally.lean` and
+-- `KernelCalls.lean` are about the functions that run, not about a model, and rest on the axioms of Lean only (`docs/kernel.md`)
 set_option autoImplicit false
 namespace KernelTest
 open LeanPython.VM LeanPython.VM.M LeanPython.VM.Kernel
@@ -13,12 +15,13 @@ example (fr : Frame) (w : World) : view (evalArgs fr #[.const (.int 1), .const (
 example {fr : Frame} {r : U} {Fit : Value → Prop} {P : Array Value → World → Prop} (lists : Lists fr r Fit P) :
     Lists fr r Fit fun l w => l.size ≤ 0x20000 ∧ P l w := by
   have both (l : Array Value) {α : Type} {x : BaseIO α} (k : Keeps (P l) x) : Keeps (fun w => l.size ≤ 0x20000 ∧ P l w) x := fun w h => ⟨h.1, k w h.2⟩
-  refine ⟨fun l => ?_, fun l w h => lists.closed l w h.2, fun l => both l (lists.closed_keeps l), fun l w h => lists.calm l w h.2, fun l => both l (lists.calm_keeps l),
-    fun l => both l (lists.let_go l), fun l v w small fit h => ?_⟩
-  · obtain ⟨a, b, c, d, e, f, g, h, i, j, k⟩ := lists.steady l
-    exact ⟨fun w h => a w h.2, fun w h => b w h.2, fun w h => c w h.2, both l d, both l e, both l f, both l g, both l h, fun n => both l (i n), both l j, fun n => both l (k n)⟩
-  · obtain ⟨t, run, pt⟩ := lists.push l v w small fit h.2
-    exact ⟨t, run, by simp; omega, pt⟩
+  have steady (l : Array Value) : Steady fr fun w => l.size ≤ 0x20000 ∧ P l w := by
+    obtain ⟨⟨a, b, c, d, e, f, k⟩, g, h, i, j⟩ := lists.steady l
+    exact ⟨⟨fun w h => a w h.2, fun w h => b w h.2, fun w h => c w h.2, both l d, both l e, both l f, fun n => both l (k n)⟩, both l g, both l h, fun n => both l (i n), both l j⟩
+  refine ⟨⟨fun l => (steady l).toStill, fun l w h => lists.closed l w h.2, fun l => both l (lists.closed_keeps l), fun l w h => lists.calm l w h.2,
+    fun l => both l (lists.calm_keeps l), fun l => both l (lists.let_go l), fun l v w small fit h => ?_⟩, steady⟩
+  obtain ⟨t, run, pt⟩ := lists.push l v w small fit h.2
+  exact ⟨t, run, by simp; omega, pt⟩
 /-- Nor those of the variables: what fits and what was there at the start are enough. -/
 example {fr : Frame} {Fit : Value → Prop} {P : Vars → World → Prop} (slots : Slots fr Fit P) (σ₀ : Vars) :
     Slots fr Fit fun σ w => (∀ i, Fit (σ i) ∨ σ i = σ₀ i) ∧ P σ w := by
@@ -29,8 +32,8 @@ example {fr : Frame} {Fit : Value → Prop} {P : Vars → World → Prop} (slots
     · exact h j
   refine ⟨fun σ => ?_, fun σ => both σ (slots.place σ), fun σ i w small h => slots.read σ i w small h.2, fun σ i => both σ (slots.read_keeps σ i),
     fun σ i v w small old fit h => ⟨set fit h.1, slots.put σ i v w small old fit h.2⟩, fun σ i n w small fit h => ⟨?_, slots.int σ i n w small fit h.2⟩⟩
-  · obtain ⟨a, b, c, d, e, f, g, h, i, j, k⟩ := slots.steady σ
-    exact ⟨fun w h => a w h.2, fun w h => b w h.2, fun w h => c w h.2, both σ d, both σ e, both σ f, both σ g, both σ h, fun n => both σ (i n), both σ j, fun n => both σ (k n)⟩
+  · obtain ⟨⟨a, b, c, d, e, f, k⟩, g, h, i, j⟩ := slots.steady σ
+    exact ⟨⟨fun w h => a w h.2, fun w h => b w h.2, fun w h => c w h.2, both σ d, both σ e, both σ f, fun n => both σ (k n)⟩, both σ g, both σ h, fun n => both σ (i n), both σ j⟩
   · split
     · exact set fit h.1
     · exact h.1
@@ -285,6 +288,104 @@ example {fr : Frame} {Fit : Value → Prop} {P : Vars → World → Prop} (slots
 #guard_msgs in #print axioms does_for_list
 /-- info: 'LeanPython.VM.Kernel.call_weighted' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms call_weighted
+/-- info: 'LeanPython.VM.Kernel.call_in' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms call_in
+/-- info: 'LeanPython.VM.Kernel.call_in_err' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms call_in_err
+/-- info: 'LeanPython.VM.Kernel.view_try' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms view_try
+/-- info: 'LeanPython.VM.Kernel.append_after' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms append_after
+/-- info: 'LeanPython.VM.Kernel.append_arg_err' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms append_arg_err
+/-- info: 'LeanPython.VM.Kernel.weighted_over' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms weighted_over
+/-- info: 'LeanPython.VM.Kernel.finally_left' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms finally_left
+/-- info: 'LeanPython.VM.Kernel.finally_passes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms finally_passes
+/-- info: 'LeanPython.VM.Kernel.finally_drops' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms finally_drops
+/-- info: 'LeanPython.VM.Kernel.finally_replaces' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms finally_replaces
+/-- info: 'LeanPython.VM.Kernel.finally_never' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms finally_never
+/-- info: 'LeanPython.VM.Kernel.ends_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ends_step
+/-- info: 'LeanPython.VM.Kernel.ends_here' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ends_here
+/-- info: 'LeanPython.VM.Kernel.ends_block' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ends_block
+/-- info: 'LeanPython.VM.Kernel.body_ends' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms body_ends
+/-- info: 'LeanPython.VM.Kernel.raises_raise' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms raises_raise
+/-- info: 'LeanPython.VM.Kernel.try_left' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms try_left
+/-- info: 'LeanPython.VM.Kernel.try_through' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms try_through
+/-- info: 'LeanPython.VM.Kernel.try_bare' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms try_bare
+/-- info: 'LeanPython.VM.Kernel.try_clause' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms try_clause
+/-- info: 'LeanPython.VM.Kernel.finally_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms finally_runs
+/-- info: 'LeanPython.VM.Kernel.call_finally_return' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms call_finally_return
+/-- info: 'LeanPython.VM.Kernel.call_finally_raise' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms call_finally_raise
+/-- info: 'LeanPython.VM.Kernel.call_expr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms call_expr
+/-- info: 'LeanPython.VM.Kernel.call_arg_err' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms call_arg_err
+/-- info: 'LeanPython.VM.Kernel.glob_found' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms glob_found
+/-- info: 'LeanPython.VM.Kernel.item_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms item_eq
+/-- info: 'LeanPython.VM.Kernel.ends_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ends_call
+/-- info: 'LeanPython.VM.Kernel.does_glob' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms does_glob
+/-- info: 'LeanPython.VM.Kernel.does_item' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms does_item
+/-- info: 'LeanPython.VM.Kernel.does_len' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms does_len
+/-- info: 'LeanPython.VM.Kernel.does_expr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms does_expr
+/-- info: 'LeanPython.VM.Kernel.ends_enter' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ends_enter
+/-- info: 'LeanPython.VM.Kernel.ends_each' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ends_each
+/-- info: 'LeanPython.VM.Kernel.Ends.then_' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Ends.then_
+/-- info: 'LeanPython.VM.Kernel.does_var' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms does_var
+/-- info: 'LeanPython.VM.Kernel.mutate_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms mutate_returns
+/-- info: 'LeanPython.VM.Kernel.mutate_raises' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms mutate_raises
+/-- info: 'LeanPython.VM.Kernel.Owns.first' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Owns.first
+/-- info: 'LeanPython.VM.Kernel.call_test' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms call_test
+/-- info: 'LeanPython.VM.Kernel.call_test_raises' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms call_test_raises
+/-- info: 'LeanPython.VM.Kernel.call_twice' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms call_twice
+/-- info: 'LeanPython.VM.Kernel.does_bind' depends on axioms: [propext, Classical.choice] -/
+#guard_msgs in #print axioms does_bind
+/-- info: 'LeanPython.VM.Kernel.does_pure' depends on axioms: [propext, Classical.choice] -/
+#guard_msgs in #print axioms does_pure
+/-- info: 'LeanPython.VM.Kernel.does_read' depends on axioms: [Classical.choice] -/
+#guard_msgs in #print axioms does_read
+/-- info: 'LeanPython.VM.Kernel.objectFn' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms objectFn
+/-- info: 'LeanPython.VM.Kernel.range_instantiate' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms range_instantiate
+/-- info: 'LeanPython.VM.Kernel.range_any' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms range_any
+/-- info: 'LeanPython.VM.Kernel.does_range' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms does_range
 
 -- The compiler gives the bodies that the theorems on whole calls speak of
 /-- The body of the function that `src` defines. -/
@@ -319,6 +420,69 @@ private def src := "def f(a, x, y, e):\n    try:\n        a.append(x)\n        r
       .ite (.cmp _ (.loc 0 _ _) #[(.eq, .loc 1 _ _)]) (.mk #[.assign #[.loc 2] (.bin _ .mult (.loc 0 _ _) (.loc 1 _ _))] _ _)
         (.mk #[.assign #[.loc 2] (.bin _ .sub (.loc 0 _ _) (.loc 1 _ _))] _ _)] _ _)), some (.ret (.loc 2 _ _)) => return s!"as in call_three_ways, statements {ss.size}"
   | _, _ => return "other"
+/-- info: "return: as in call_finally_return; raise in the handler: as in call_finally_raise" -/
+#guard_msgs in #eval do
+  let some (.mk one _ _) ← fnBody "def f(a, x, y):\n    try:\n        a.append(x)\n        return 3\n    finally:\n        a.append(y)\n" | return "none"
+  let some (.mk two _ _) ← fnBody "def f(a, x, y, e, e2):\n    try:\n        a.append(x)\n        raise e\n    except ValueError:\n        raise e2\n    finally:\n        a.append(y)\n" | return "none"
+  let fst := match one with
+    | #[.try_ (.mk #[.expr (.meth _ _ (.loc 0 _ _) _ #[.loc 1 _ _]), .ret (.const (.int 3))] _ _) #[] _ (.mk #[.expr (.meth _ _ (.loc 0 _ _) _ #[.loc 2 _ _])] _ _) false] =>
+      "as in call_finally_return"
+    | _ => "other"
+  let snd := match two with
+    | #[.try_ (.mk #[.expr (.meth _ _ (.loc 0 _ _) _ #[.loc 1 _ _]), .raise (some (.loc 3 _ _)) none] _ _) #[.mk _ (some (.glob _ _)) none (.mk #[.raise (some (.loc 4 _ _)) none] _ _)] _
+        (.mk #[.expr (.meth _ _ (.loc 0 _ _) _ #[.loc 2 _ _])] _ _) false] => "as in call_finally_raise"
+    | _ => "other"
+  return s!"return: {fst}; raise in the handler: {snd}"
+/-- info: "as in call_test, mutate, len, true; as in mutate_returns true; as in mutate_raises true; as in call_twice" -/
+#guard_msgs in #eval do
+  let some (.mk test _ _) ← fnBody "def test(rows: list[list[int]]) -> int:\n    rows[0].append(mutate(rows[0]))\n    return len(rows[0])\n" | return "none"
+  let some (.mk gives _ _) ← fnBody "def mutate(a: list[int]) -> int:\n    a.append(7)\n    return 9\n" | return "none"
+  let some (.mk raises _ _) ← fnBody "def mutate(a, e):\n    a.append(7)\n    raise e\n" | return "none"
+  let some (.mk twice _ _) ← fnBody "def twice(a):\n    mutate(a)\n    return mutate(a)\n" | return "none"
+  let a := match test with
+    | #[.expr (.meth _ _ (.sub _ (.loc 0 _ _) (.const (.int 0))) app #[.call _ (.glob fn _) #[.sub _ (.loc 0 _ _) (.const (.int 0))]]),
+        .ret (.call _ (.glob len _) #[.sub _ (.loc 0 _ _) (.const (.int 0))])] => s!"as in call_test, {fn.s}, {len.s}, {app.h == appendH}"
+    | _ => "other"
+  let b := match gives with
+    | #[.expr (.meth _ _ (.loc 0 _ _) n #[.const (.int 7)]), .ret (.const (.int 9))] => s!"as in mutate_returns {n.h == appendH}"
+    | _ => "other"
+  let c := match raises with
+    | #[.expr (.meth _ _ (.loc 0 _ _) n #[.const (.int 7)]), .raise (some (.loc 1 _ _)) none] => s!"as in mutate_raises {n.h == appendH}"
+    | _ => "other"
+  let d := match twice with
+    | #[.expr (.call _ (.glob f _) #[.loc 0 _ _]), .ret (.call _ (.glob g _) #[.loc 0 _ _])] => if f.s == g.s then "as in call_twice" else "other"
+    | _ => "other"
+  return s!"{a}; {b}; {c}; {d}"
+/-- The functions that `mutate_returns` and `mutate_raises` speak of are ones that `call_test` and `call_test_raises` may call, one deeper. -/
+example {t rows a g : U} {d : Nat} {fr : Frame} {Fit : Value → Prop} {C : Array Value → World → Prop} {R : World → Prop} {l : Array Value} {v z : Value}
+    {p1 p2 p3 p4 p5 p6 p7 p8 p9 q1 q2 q3 p q q0 : Nat} {na nr tag : String} {app fn len n : Nm} {lines lines' : Array Nat} {susp susp' : Bool} {gl : U}
+    {general : Array Value → Kw → M Value} {w : World} (code : fr.code.body = .mk #[
+      .expr (.meth p1 p2 (.sub p3 (.loc 0 nr q1) (.const (.int 0))) app #[.call p4 (.glob fn p5) #[.sub p6 (.loc 0 nr q2) (.const (.int 0))]]),
+      .ret (.call p7 (.glob len p8) #[.sub p9 (.loc 0 nr q3) (.const (.int 0))])] lines susp)
+    (enters : Enters t #[.list rows] d fr (C l) (C ((l.push v).push z)) R w) (owns : Owns fr rows a Fit C) (taken : Waits) (written : ∀ d, Depths d)
+    (name : app.h = appendH) (name' : n.h = appendH) (short : l.size + 1 < 0x20000) (fits : Fit z) (fits' : Fit v) (target : Named fr fn (.func g) (C l))
+    (lent : ∀ w, C l w → ∃ fr K R, Lent g a (d + 1) Fit C (.mk #[.expr (.meth p q (.loc 0 na q0) n #[.const v]), .ret (.const z)] lines' susp') l (l.push v) fr K R w)
+    (length : Named fr len (.bi tag 0 gl) (C ((l.push v).push z))) (record : ∀ w, C ((l.push v).push z) w → (rdFn gl w).val.one = some (lenOne general))
+    (record_keeps : Keeps (C ((l.push v).push z)) (rdFn gl)) (held : ∀ u, C ((l.push v).push z) u → R u) :
+    ∃ u, view (callFunc t #[.list rows] #[]) w = .ok (.int (l.size + 2)) u ∧ Reads depth d u ∧ R u :=
+  call_test code enters owns taken (written d) name short fits target (mutate_returns name' (by omega) fits' taken (written (d + 1)) lent) length record record_keeps held
+/-- What `Ranges` says of the class `range`, asked of the interpreter; then `made`, tried on some integers. -/
+private def rangeFacts : BaseIO (List Bool) := do
+  let .cls c := rangeT | return []
+  let cd ← rdCls c
+  let some (.bi "__new__" 0 new) ← lookupMro rangeT "__new__" | return []
+  let some (.bi "__init__" _ init) ← lookupMro rangeT "__init__" | return []
+  let some (.bi _ 0 gl) := (← lookupMro rangeT "__new__") | return []
+  let newD ← rdFn new
+  let mut made := gl.addr == new.addr
+  for n in [0, 1, 3, -5, 10 ^ 30] do
+    match ← (newD.fn (consArr rangeT #[.int n]) #[]).toBaseIO with
+    | .ok (.range 0 m 1) => made := made && m == n
+    | _ => made := false
+  return [cd.mcls matches .unbound, !cd.native, !cd.noNew, cd.tpNew matches .unbound, !cd.mixed, cd.builtin, !newD.keeps, !isCls newD.owner objectT, isCls (← rdFn init).owner objectT,
+    [typeT, boolT, intT, strT, floatT, listT, weakT, bytesT].all (!isCls rangeT ·), made]
+/-- info: [true, true, true, true, true, true, true, true, true, true, true] -/
+#guard_msgs in #eval rangeFacts
 /-- info: "as in call_weighted, statements 4, over range, 3" -/
 #guard_msgs in #eval do
   let some (.mk ss _ _) ← fnBody "def weighted(x: int) -> int:\n    if x < 0:\n        x = -x\n    total = 0\n    for i in range(3):\n        total += x\n    return total\n" | return "none"
