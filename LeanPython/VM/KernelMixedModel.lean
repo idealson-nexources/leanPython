@@ -758,8 +758,8 @@ end Model
 
 /-- An instance as `Gate.__init__` leaves it: `mixed_call` can begin with it, and `Model.witness` has a world for it. -/
 abbrev fresh (calls seen cell fail : Nm) (e : U) (b : Bool) : Pairs := [(key cell, .list e), (key fail, .bool b), (key calls, .int 0), (key seen, .none)]
-theorem fresh_before {N : Nm → Prop} {calls seen cell fail : Nm} (names : Names N calls seen cell fail) (e : U) (b : Bool) :
-    Before (fresh calls seen cell fail e b) (fun _ => True) Model.Easy calls seen cell fail e 0 b := by
+theorem fresh_before {N : Nm → Prop} {calls seen cell fail : Nm} (names : Names N calls seen cell fail) (e : U) (b : Bool) {Easy : Value → Prop} (none_ : Easy .none) (zero : Easy (.int 0)) :
+    Before (fresh calls seen cell fail e b) (fun _ => True) Easy calls seen cell fail e 0 b := by
   have once := names.once
   simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or, List.nodup_nil, not_false_eq_true, and_true] at once
   obtain ⟨⟨n1, n2, n3⟩, ⟨n4, n5⟩, n6⟩ := once
@@ -769,8 +769,8 @@ theorem fresh_before {N : Nm → Prop} {calls seen cell fail : Nm} (names : Name
   exact {
     keyed := ⟨by simp [keys, plain_key], by simp [keys, n6, Ne.symm n2, Ne.symm n3, Ne.symm n4, Ne.symm n5, n1]⟩
     calls_ := by simp [look, eq, ne (Ne.symm n2), ne (Ne.symm n3)]
-    seen_ := ⟨.none, by simp [look, eq, ne (Ne.symm n4), ne (Ne.symm n5), ne n1], trivial⟩
+    seen_ := ⟨.none, by simp [look, eq, ne (Ne.symm n4), ne (Ne.symm n5), ne n1], none_⟩
     cell_ := by simp [look, eq]
     fail_ := by simp [look, eq, ne n6]
-    easy := trivial, fits := trivial, fits' := fun _ => trivial }
+    easy := zero, fits := trivial, fits' := fun _ => trivial }
 end LeanPython.VM.Kernel
