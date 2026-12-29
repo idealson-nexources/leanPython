@@ -8,7 +8,7 @@ open Resume M
 
 open Lean Elab Term Meta in
 /-- `privately`, for a definition of another file. -/
-elab "within " m:ident n:ident : term => do
+local elab "within " m:ident n:ident : term => do
   mkConstWithFreshMVarLevels (mkPrivateNameCore m.getId n.getId)
 
 /-- The primitives around an exception, as steps of a world. -/
