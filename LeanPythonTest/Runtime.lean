@@ -73,6 +73,35 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
   let #[.func f, .func g] ← rdList made | return "no pair"
   return s!"{told}, len {← l.is l}, again {← (Value.func f).is (.func g)} {← (← rdFunc f).code.self.is (← rdFunc g).code.self}"
 
+-- `ends`: a list that a dict alone holds, one that a name holds too, a dict, a tuple of these, are let go of by the writes `d[k] = 0` and `del d[k]`, while an instance with `__del__` lives, so that `letEnd`
+-- looks into what goes: no code runs, no alert is given, and what the names hold is as it was. The instance itself is not `Quiet`: when `d` lets it go, the alert is given.
+/-- info: "one false, two false, dict false, tuple false, del false; kept [1, 2] {'k': [3]} {'one': 0, 'two': 0, 'dict': 0, 'tuple': 0}, loud true" -/
+#guard_msgs in #eval withPython (program := "class D:\n    def __del__(self): pass\nxs = [1, 2]\nys = {'k': [3]}\nd = {'one': [4, [5]], 'two': xs, 'dict': {'a': [6]}, 'tuple': (xs, ys, [7]), 'del': [xs, [8]], 'loud': D()}\n") fun m => do
+  let .dict d ← get m "d" | return "no dict"
+  let mut seen := []
+  for n in ["one", "two", "dict", "tuple"] do
+    setitem (.dict d) (mkText n) (.int 0)
+    seen := seen ++ [s!"{n} {← attending}"]
+  delitem (.dict d) (mkText "del")
+  seen := seen ++ [s!"del {← attending}"]
+  let xs ← reprV (← get m "xs")
+  let ys ← reprV (← get m "ys")
+  delitem (.dict d) (mkText "loud")
+  return s!"{", ".intercalate seen}; kept {xs} {ys} {← reprV (.dict d)}, loud {← attending}"
+
+-- `raise_`, `args_`: the `KeyError` of `d[k]` is another one each time, with the key alone for argument, and no attribute of its own; `SystemExit`, made in the same way, has one (`excInitFields`)
+/-- info: "KeyError #['k'] 0 true, KeyError #['k'] 0 true, same false; d {'a': [1]}; SystemExit 1" -/
+#guard_msgs in #eval withPython (program := "d = {'a': [1]}\n") fun m => do
+  let d ← get m "d"
+  let one : M Value := do try getitem d (mkText "k") catch e => return e
+  let show_ (e : Value) : M String := do
+    let .obj (.cls c) _ (.exc x) := e | return "no exception"
+    return s!"{(← rdCls c).name} {← (← excArgs e).mapM reprV} {(← rdExc x).fields.live} {match excT "KeyError" with | .cls k => k.raw == c.raw | _ => false}"
+  let a ← one
+  let b ← one
+  let .obj _ _ (.exc x) ← mkExc (excT "SystemExit") #[.int 3] | return "no exit"
+  return s!"{← show_ a}, {← show_ b}, same {← a.is b}; d {← reprV d}; SystemExit {(← rdExc x).fields.live}"
+
 -- `Module`: the five functions are of positional parameters only (`Usual`), with these numbers of parameters and variables, and see the same globals and built-in names; a name of theirs is
 -- found where `Finds` says; the class has a property at `value` and nothing at the names of the attributes
 /-- info: "run 2 7, mixed 3 5, weighted 1 3, __init__ 3 3, getter 1 1; ValueError True, len True, True" -/
@@ -401,6 +430,22 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
 #guard_msgs in #print axioms Model.ground
 /-- info: 'LeanPython.VM.Kernel.never_quiet' does not depend on any axioms -/
 #guard_msgs in #print axioms never_quiet
+/-- info: 'LeanPython.VM.Kernel.told_make' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_make
+/-- info: 'LeanPython.VM.Kernel.told_throw' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_throw
+/-- info: 'LeanPython.VM.Kernel.told_args' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_args
+/-- info: 'LeanPython.VM.Kernel.told_ends' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_ends
+/-- info: 'LeanPython.VM.Kernel.told_dicts' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_dicts
+/-- info: 'LeanPython.VM.Kernel.told_misses' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_misses
+/-- info: 'LeanPython.VM.Kernel.has_empty' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms has_empty
+/-- info: 'LeanPython.VM.Kernel.Model.aside_exc' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.aside_exc
 /-- info: 'LeanPython.VM.Kernel.Model.stands' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Model.stands
 /-- info: 'LeanPython.VM.Kernel.Model.old_quiet_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/

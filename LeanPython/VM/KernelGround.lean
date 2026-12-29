@@ -23,7 +23,8 @@ structure Base (W : Type) where
   data : U → Step W ExcData
   /-- The object of a traceback: the frame, the position, the traceback that it is put before. -/
   trace : Frame → Nat → Value → Step W Value
-  new : ExcData → W → W
+  /-- A new cell with what it holds of an exception. -/
+  new : ExcData → Step W U
   exc : U → (ExcData → ExcData) → W → W
   same : Value → Value → W → W
   holds : Value → W → W
@@ -47,7 +48,7 @@ noncomputable def base : Base World where
   mark fr p := after (markPos fr p)
   data r := act (rdExc r)
   trace fr p t := act (do mkObj tracebackT (.opq (← mkU ({ frame := fr, pos := p, next := t } : TbData))))
-  new x := after (mkU x)
+  new x := act (mkU x)
   exc r f := after (modExc r f)
   same a b := after (a.is b)
   holds e := after (heldHere e)
@@ -102,7 +103,17 @@ structure Any.Ground {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → 
   sub : ∀ (L : Life) ve w, X.mild ve → A L w → (b.sub (.cls ve) baseExcT w).1 = true
   sub_keeps : ∀ (L : Life) x y, Stays (A L) (b.sub x y).next
   let_go : ∀ (L : Life) ve e, X.mild ve → L.Met ve e → Stays (A L) (k.letGo e)
-  exc_aside : ∀ (L : Life) (x : ExcData), Stays (A L) (b.new x)
+  exc_aside : ∀ (L : Life) (x : ExcData), Stays (A L) (b.new x).next
+  /-- **The cell of an exception that the interpreter raises**, whose attributes (`errno`, `code`…) are made of its arguments by `excInitFields`, `n` being the name of its class: a new one, which holds the arguments. `Core.exc_` says it of
+  the one that `__new__` makes, without these attributes. -/
+  raise_new : ∀ (L : Life) n a w, A L w → ¬L.isLive (b.new { args := a, fields := excInitFields n a } w).1
+  raise_ : ∀ (L : Life) n a w, A L w → (∀ v ∈ a, X.quiet L.isList L.isDict v) → A (L.exc (b.new { args := a, fields := excInitFields n a } w).1 a) (b.new { args := a, fields := excInitFields n a } w).2
+  /-- What the cell of an exception that is told holds: the arguments that are told. -/
+  args_ : ∀ (L : Life) x a w, L.excs x = some a → A L w → (b.data x w).1.args = a
+  /-- **The end of a value that is told, wherever it stood** (`letEnd`): what a write in a dict or `del` let go of. It runs no code, and what else is told stays: somebody else holds it, or nobody can read it any more. -/
+  ends : ∀ (L : Life) v, X.quiet L.isList L.isDict v → Stays (A L) (m.mem.letGo v)
+  /-- A table without keys is right. -/
+  empty : T .empty
   -- the bundles of a cell and of an instance, but for what is proved here: `nextIs`
   dicts : ∀ (L : Life) r, L.isDict r → Laws m.mem r (X.good T L.isList L.isDict) (X.quiet L.isList L.isDict) Easy fun e => A (L.cell r e)
   adds : (∀ (L : Life) e h s, Stays (A L) (k.next e h s).next) → ∀ (L : Life) c d p ci, X.classes c = some ci → ci.Simple → L.isDict d → Adds m (i c d p) (learn c d) (share d) d ci.free (X.good T L.isList L.isDict) (X.quiet L.isList L.isDict) Easy fun e => A (L.cell d e)
@@ -407,6 +418,58 @@ theorem runtime_of : Runtime X T Easy A where
   drops L M _ _ mild met under_ := drops_iff.1 (ground_drops G L M mild met under_)
 end
 
+section
+variable {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (G : Ground X T Easy A) {s : Stock} {F : Frame → Option Vars} {d : Nat}
+include G
+omit G in
+theorem has_empty {c : U → Dict} (o : ∀ u, s.isDict u → Any.Has (c u) (s.dicts u)) (r : U) : ∀ u, s.isDict u ∨ u = r → Any.Has (under c r .empty u) (under s.dicts r [] u) := fun u hu => by
+  by_cases q : u = r
+  · have p : pairs Dict.empty = [] := by simp [pairs, zipped, Dict.empty]
+    rw [q, under_same, under_same]; exact ⟨cols_empty.1, by rw [p]; exact keyed_nil, p⟩
+  · rw [under_other _ _ q, under_other _ _ q]; exact o u (hu.resolve_right q)
+/-- **What `mkExc` makes**: a new exception, told with its arguments; what lived is as it was. -/
+theorem told_make (more : 0 < s.left) (ve : U) {args : Array Value} (fits : ∀ v ∈ args, X.quiet s.isList s.isDict v) (w : World) (h : Any.Told A s F d w) :
+    Thrown (fun s => Any.Told A s F d) s ve args (mkExc (.cls ve) args w).val (after (mkExc (.cls ve) args) w) := by
+  obtain ⟨c, a, o⟩ := h
+  have a1 := G.tick _ _ more (G.read _ (ve.ref ClassData) w a)
+  have right : X.good T s.isList s.isDict .empty := ⟨G.empty, by simp [Dict.empty], by simp [Dict.empty]⟩
+  have new := G.dict_new ((s.less 1).life c F d) .empty _ a1 right
+  have a2 := G.dict_ ((s.less 1).life c F d) .empty _ a1 right
+  have new' := G.raise_new _ (rdCls ve w).val.name args _ a2
+  have a3 := G.raise_ _ (rdCls ve w).val.name args _ a2 fun v m => (fits v m).mono (fun _ q => q) fun _ => .inl
+  exact ⟨_, _, rfl, new, fun q => new' (q.elim .inl fun q => q.elim (fun q => .inr (.inl (.inl q))) fun q => .inr (.inr q)), ⟨w, c, a, o⟩, _, a3, has_empty o _⟩
+/-- **An exception that the interpreter raises itself**, of a class that `excT` finds. -/
+theorem told_throw {α : Type} (more : 0 < s.left) (ve : U) {args : Array Value} (fits : ∀ v ∈ args, X.quiet s.isList s.isDict v) :
+    Raised (Any.Told A s F d) (do throw (← mkExc (.cls ve) args) : M α) fun e t => Thrown (fun s => Any.Told A s F d) s ve args e t := by
+  intro w h
+  obtain ⟨a, x, is, na, nx, old, c, t, o⟩ := told_make G more ve fits w h
+  refine ⟨after (pendErr.set (mkExc (.cls ve) args w).val) (after (mkExc (.cls ve) args) w), by simp only [view_bind, view_lift, End.next, view_throw], ?_⟩
+  have e : raised (after (pendErr.set (mkExc (.cls ve) args w).val) (after (mkExc (.cls ve) args) w)) = (mkExc (.cls ve) args w).val := G.taken _ _
+  exact ⟨a, x, e.trans is, na, nx, old, c, G.waits _ _ _ t, o⟩
+/-- What the program reads of an exception that is told (`e.args`): the arguments that are told. -/
+theorem told_args {ve a x : U} {args : Array Value} (is : s.excs x = some args) (w : World) (h : Any.Told A s F d w) :
+    (excArgs (.obj (.cls ve) a (.exc x)) w).val = args ∧ Any.Told A s F d (after (excArgs (.obj (.cls ve) a (.exc x))) w) := by
+  obtain ⟨c, h, o⟩ := h
+  exact ⟨G.args_ (s.life c F d) x args w is h, c, G.read _ (x.ref ExcData) w h, o⟩
+/-- The end of a value that is told. -/
+theorem told_ends {v : Value} (q : X.quiet s.isList s.isDict v) : Keeps (Any.Told A s F d) (letEnd v) := fun w ⟨c, h, o⟩ => ⟨c, G.ends _ v q w h, o⟩
+/-- **The laws of a dict that is told, where any value that is told may be let go of**: a list, a dict, not only a number or a text. -/
+theorem told_dicts {r : U} (is : s.isDict r) : Dicts r (X.good T s.isList s.isDict) (X.quiet s.isList s.isDict) (X.quiet s.isList s.isDict) (Any.Raw A s F d r) :=
+  (dicts_iff ..).2 (let R := runtime_of G; { Any.raw_dicts R is with let_go := fun _ v q w ⟨c, h, o⟩ => ⟨c, G.ends _ v q w h, o⟩, easy := .small rfl })
+/-- **`d[k]` for a key that is not there**: a new `KeyError` whose argument is the key; the dict is as before. -/
+theorem told_misses {ve r : U} {k : Value} (key_ : excT "KeyError" = .cls ve) (more : 0 < s.left) (is : s.isDict r) (pk : plain k = true) (new : k ∉ keys (s.dicts r)) :
+    Raised (Any.Told A s F d) (getitem (.dict r) k) fun e t => Thrown (fun s => Any.Told A s F d) s ve #[k] e t := by
+  have same : Any.Told A s F d = Kept (Any.Raw A s F d r) (s.dicts r) := by rw [Any.kept_raw is, Any.under_self]
+  intro w h
+  rw [same] at h
+  obtain ⟨t, one, kt⟩ := kept_look (told_dicts G is) pk w h
+  rw [(look_none h.keyed pk).2 new] at one
+  rw [← same] at kt
+  obtain ⟨u, run, new⟩ := told_throw (α := Value) G more ve (args := #[k]) (fun v m => by rw [Array.mem_singleton.1 m]; exact .small (light_plain pk)) t kt
+  have e : (keyError k : M Value) = (do throw (← mkExc (.cls ve) #[k])) := by unfold keyError; rw [key_]
+  exact ⟨u, by rw [getitem_eq, view_bind, one]; simp only [End.next]; rw [e]; exact run, new⟩
+end
+
 namespace Model
 /-- The primitives of the machine `running`. Its exceptions have no traceback and no context: nothing told is in the cells that the writes of these touch. A frame ends, and an exception is no longer handled, as there. -/
 noncomputable def idle (X : Facts) (names : Nat → U) (ve : U) (args : Array Value) : Base Store where
@@ -418,9 +481,9 @@ noncomputable def idle (X : Facts) (names : Nat → U) (ve : U) (args : Array Va
   outer w := (.none, w)
   seen _ := id
   mark _ _ := id
-  data _ w := ({}, w)
+  data x w := ({ args := (w.excs x).getD #[] }, w)
   trace _ _ _ w := (.none, w)
-  new _ := id
+  new x w := makes X names |>.cellE x.args w
   exc _ _ := id
   same _ _ := id
   holds _ := id
@@ -429,6 +492,19 @@ noncomputable def idle (X : Facts) (names : Nat → U) (ve : U) (args : Array Va
   keys _ _ := id
   text _ _ := id
   shapes _ := id
+
+/-- A cell of an exception of which nothing is told, whatever it holds. -/
+theorem aside_exc (names : Nat → U) (apart : ∀ i j, names i = names j → i = j) (X : Facts) (a : Array Value) (L : Life) : Stays (Tells X names L) ((makes X names).cellE a).next := fun w h => by
+  have free : ¬L.isLive (names w.made) := fun q => by obtain ⟨i, lt, e⟩ := h.1.2.2.1 _ q; have := apart _ _ e; omega
+  have n1 : ¬L.isList (names w.made) := fun q => free (.inl q)
+  have n2 : ¬L.isDict (names w.made) := fun q => free (.inr (.inl q))
+  have n3 : L.excs (names w.made) = none := Classical.not_not.1 fun q => free (.inr (.inr q))
+  refine ⟨⟨h.1.1, h.1.2.1, fun u q => ?_, h.1.2.2.2.1, fun u b is => ?_⟩, ?_⟩
+  · obtain ⟨i, lt, e⟩ := h.1.2.2.1 u q; exact ⟨i, Nat.lt_succ_of_lt lt, e⟩
+  · have ne : u ≠ names w.made := fun e => by rw [e, n3] at is; cases is
+    exact (under_other _ _ ne).trans (h.1.2.2.2.2 u b is)
+  · exact h.2.more apart rfl rfl rfl rfl (Nat.lt_succ_self _) (fun u ne => ⟨rfl, rfl, under_other _ _ ne⟩) (fun u => ⟨.inl, fun q => q.elim id fun q => absurd q.1 n1⟩)
+      (fun u => ⟨.inl, fun q => q.elim id fun q => absurd q.1 n2⟩) (fun u => ⟨.inl, fun q => q.elim id fun q => absurd n3 q.1⟩) (fun q => absurd q n1) (fun q => absurd q n2) (fun q => absurd n3 q) rfl rfl
 
 /-- **All the laws of `Ground` hold together**, whatever the facts are. No generator runs there. -/
 theorem ground (names : Nat → U) (apart : ∀ i j, names i = names j → i = j) (X : Facts) (ve : U) (args : Array Value) :
@@ -448,7 +524,10 @@ theorem ground (names : Nat → U) (apart : ∀ i j, names i = names j → i = j
     exc_traced := fun _ _ _ _ _ _ _ _ h => h, exc_linked := fun _ _ _ _ _ _ h => h, is_keeps := fun _ _ _ _ h => h, holds_one := fun _ _ _ h => h
     cut := fun _ _ _ _ _ _ h => h, sub := fun _ _ _ _ _ => rfl, sub_keeps := fun _ _ _ _ h => h
     let_go := fun L ve e mild met w h => by show Tells X names L (w.ends X (· = e)); rw [h.2.alone (h.2.met mild met)]; exact h
-    exc_aside := fun _ _ _ h => h, dicts := R.dicts, adds := fun _ => R.adds
+    exc_aside := fun L x w h => aside_exc names apart X x.args L w h
+    raise_new := fun L _ a w h => R.exc_new L a w h, raise_ := fun L _ a w h q => R.exc_ L a w h q, args_ := fun L x a w is h => by show ((w.excs x).getD #[]) = a; rw [h.1.2.2.2.2 x a is]; rfl
+    ends := fun L v q w h => by show Tells X names L (w.ends X (· = v)); rw [h.2.alone (h.2.quiet q)]; exact h
+    empty := ⟨cols_empty.1, by simp [Dict.empty], rfl⟩, dicts := R.dicts, adds := fun _ => R.adds
     begin_ := fun L => (R.shows L).begin_, more_keeps := fun _ _ _ h => h, held_keeps := fun _ _ _ h => h, keys_keeps := fun _ _ _ _ h => h, text_keeps := fun _ _ _ _ h => h
     fill := fun L => (R.shows L).fill, odd := fun L d v _ ke p un w h => ⟨w, rfl, h⟩ }
 /-- **And those of `Stands` with them**: the same machine, the same worlds. -/

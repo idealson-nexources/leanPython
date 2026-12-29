@@ -340,6 +340,10 @@ too, gives a number and touches nothing: whatever it finds, the rest is proved.
 `Stands` is asked beside them by a program in Lean that stands for a function of Python, and looks first whether each name still gives what it gave: that a function, its code object and a built-in
 function are themselves for `is`, and that a function has the code that `Facts` says. Of two objects it says nothing. `Model.stands`: it holds together with `Any.Ground`, on the same machine and in the same worlds.
 
+From `Ground` too, about the worlds of `Any.Told`: `told_make` and `told_throw`, an exception that the interpreter raises itself is a new one with its arguments (`Thrown`); `told_misses`, so is the `KeyError` of
+`d[k]` for a key that is not there, and the dict is as before; `told_args`, what `e.args` gives; `told_ends` and `told_dicts`, a dict that is told may let go of any value that is told, a list for example, where
+`Any.raw_dicts` lets go of numbers and texts only.
+
 What is told of an exception is its class, its arguments and its attributes, which are a dict that is told; not its context nor its traceback.
 
 `fail = false` asks nothing of it. The laws are not proved of the interpreter, but for those that are equations; `LeanPythonTest/Runtime.lean` tries some.
@@ -427,6 +431,10 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Any.Ground` | `is_keeps` `holds_one` `sub_keeps` `more_keeps` `held_keeps` `keys_keeps` `text_keeps` | C | reads, and counts of references |
 | `Any.Ground` | `sub` | start | a class of `Facts.mild` is one of exceptions |
 | `Any.Ground` | `let_go` | C | `letGoPrim`, as in `Handles` |
+| `Any.Ground` | `ends` | C | `letEnd` of a value that is `Quiet`: no code runs, and what is told stays |
+| `Any.Ground` | `raise_new` `raise_` | C | `mkCell`, as `exc_new` and `exc_`, for an exception that the interpreter raises itself: its own attributes come from its arguments (`excInitFields`) |
+| `Any.Ground` | `args_` | C | `rdExc`: the cell of an exception gives the arguments that were written |
+| `Any.Ground` | `empty` | start | `T` holds of the table of no key |
 | `Any.Ground` | `cut` | missing | the loop of `setContext` that cuts a cycle of contexts: `partial`, **no equation**. It runs where something besides the caller holds the exception that is raised (`heldHere`). Asked from what is handled only, as it is called |
 | `Any.Ground` | `begin_` `fill` `odd` | missing | as in `Shows` |
 | `Any.Ground` | `dicts` `adds` | part | `Dicts`, `Adds`, this one **given** that `nextIs` leaves what is told, which is proved |
