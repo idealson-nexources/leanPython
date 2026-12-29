@@ -792,7 +792,7 @@ theorem told_lost {ve : U} {cn : String} {P : World → Prop} {fr : Frame} {q : 
     Raised P (quick evalB fr (.attr q o n)) fun e t => Thrown (fun s => Any.Told A s F d) s ve #[mkText s!"'{cn}' object has no attribute '{n.s}'"] e t := fun w h => by
   obtain ⟨t, run, k⟩ := obj w h
   have own : (ownStr (.obj (.cls c) r .unbound) n.h n.s t).val = .unbound := by
-    obtain ⟨c', a, o⟩ := k; exact G.own _ c r .unbound n t is (by have := (o r is).2.2; rw [show pairs (c' r) = _ from this]; exact none_) a
+    obtain ⟨c', a, o⟩ := k; exact G.own _ c r .unbound n t is (o r is).2.1 (by have := (o r is).2.2; rw [show pairs (c' r) = _ from this]; exact none_) a
   have k1 : Any.Told A s F d (after (setPos q) (after (ownStr (.obj (.cls c) r .unbound) n.h n.s) t)) := (Any.held_calls (runtime_of G) on).pos_keeps q _ (Any.held_keeps (fun L => G.own_keeps L c r .unbound n) t k)
   have k2 : Any.Told A s F d (after (clsKind c) _) := Any.held_keeps (fun L => G.kind_keeps L c r .unbound) _ k1
   have k3 : Any.Told A s F d (after (mroStr c n.h n.s) _) := Any.held_keeps (fun L => G.sought_keeps L c r .unbound n) _ k2
