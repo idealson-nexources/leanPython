@@ -201,7 +201,7 @@ structure Enters (r : U) (args : Array Value) (d : Nat) (fr : F) (K K' R : W →
   still' : Still m fr K'
   ended : ∀ t, K' t → (m.frameObj fr (m.deepen d t)).1 = false
   alone : ∀ t, K' t → (m.traceErr (m.goOn (m.back fr (m.callPos fr (m.depth d t))))).1 = none
-  calm : Leaves m fr (Deep m d)
+  calm : Leaves m fr fun w => Deep m d w ∧ R w
   look : Stays R m.attending.next
   traced : Stays R m.tracing.next
   back : Stays R (m.deepen d)
@@ -212,6 +212,7 @@ structure Quits (fr : F) (d : Nat) (e : Value) (E Q : W → Prop) : Prop extends
   alone : ∀ t, E t → (m.traceErr (m.goOn (m.back fr (m.callPos fr (m.depth d t))))).1 = none
   traced : Stays Q m.tracing.next
   back : Stays Q (m.depth d)
+  calm : Leaves m fr fun w => Deep m d w ∧ Q w
   kept : Leaves m fr Q
   held : ∀ t, E t → Q t
 structure Inside (i : Instance W) (rd : R) (fr : F) (obj : Value) (a : U) (N : Nm → Prop) (T : Dict → Prop) (Fit Easy Put : Value → Prop) (S : Dict → Array Value → W → Prop) : Prop where
@@ -343,8 +344,8 @@ theorem throws_iff {ex : LeanPython.VM.E} : Throws fr ex P E ↔ Any.Throws pyth
     fun h => ⟨h.made.imp fun Y q => ⟨fun w k => (q.1 w k).imp fun _ => .imp fun _ z => ⟨(a ..).1 z.1, z.2⟩, q.2.1, fun v w k => (q.2.2 v w k).imp fun _ => .imp fun _ z => ⟨(b ..).1 z.1, z.2⟩⟩,
       fun e => unwinds_iff.2 (h.unwinds e), h.linked, h.handled⟩⟩
 theorem quits_iff {d0 : Nat} : Quits fr d0 x P Q ↔ Any.Quits python fr d0 x P Q :=
-  ⟨fun h => ⟨unwinds_iff.1 h.toUnwinds, still_iff.1 h.still, h.alone, h.traced, h.back, leaves_iff.1 h.kept, h.held⟩,
-    fun h => ⟨unwinds_iff.2 h.toUnwinds, still_iff.2 h.still, h.alone, h.traced, h.back, leaves_iff.2 h.kept, h.held⟩⟩
+  ⟨fun h => ⟨unwinds_iff.1 h.toUnwinds, still_iff.1 h.still, h.alone, h.traced, h.back, leaves_iff.1 h.calm, leaves_iff.1 h.kept, h.held⟩,
+    fun h => ⟨unwinds_iff.2 h.toUnwinds, still_iff.2 h.still, h.alone, h.traced, h.back, leaves_iff.2 h.calm, leaves_iff.2 h.kept, h.held⟩⟩
 theorem says_iff {α : Type} (x : BaseIO α) (w t : World) (a : α) : says x w = .ok a t ↔ (x w).val = a ∧ after x w = t := by
   rw [says, M.view_lift]; exact ⟨fun h => by injection h with a b; exact ⟨a, b⟩, fun ⟨a, b⟩ => by rw [a, ← b]⟩
 theorem enters_iff {args : Array Value} {d0 : Nat} {w : World} : Enters r args d0 fr K K' Q w ↔ Any.Enters python r args d0 fr K K' Q w := by
@@ -615,7 +616,7 @@ theorem enters_whole {r : U} {args : Array Value} {d f : Nat} {K K' Q : Whole �
   still' := still_whole ..
   ended _ _ := rfl
   alone _ _ := rfl
-  calm := leaves_whole _ _ fun _ _ h => h
+  calm := leaves_whole _ _ fun e _ h => ⟨h.1, wait e _ h.2⟩
   look _ h := h
   traced _ h := h
   back w h := free w d h
@@ -685,6 +686,7 @@ theorem gated_whole {n wn len : Nm} {wf g d e : U} {c p : Value} {x : Nat → Va
       handled := fun _ _ h => h }
     quits := fun _ v => { unwinds v with
       still := still_whole .., alone := fun _ _ => rfl, traced := fun _ h => h, back := fun w h => ⟨h.1, ⟨deep _ w d0 h.2.1.1, h.2.1.2⟩, h.2.2⟩
+      calm := leaves_whole _ _ fun _ w h => ⟨h.1, h.2.1, ⟨mem _ w _ h.2.2.1.1, h.2.2.1.2⟩, h.2.2.2⟩
       kept := leaves_whole _ _ fun _ w h => ⟨h.1, ⟨mem _ w _ h.2.1.1, h.2.1.2⟩, h.2.2⟩
       held := fun t h => ⟨h.1, left _ t h.2⟩ }
     held := left z
@@ -803,7 +805,8 @@ theorem witness (f xs a e dd g wf d : U) (c p : Value) (x : Nat → Value) (item
     passes := fun _ v => ⟨take v, fun _ _ => rfl, fun _ h => h, wait v⟩
     quits := fun _ v => {
       wait := wait v, take := take v, caught := fun _ h => h
-      still := still_whole .., alone := fun _ _ => rfl, traced := fun _ h => h, back := fun _ h => h, kept := leaves_whole _ _ fun _ _ h => h
+      still := still_whole .., alone := fun _ _ => rfl, traced := fun _ h => h, back := fun _ h => h
+      calm := leaves_whole _ _ fun _ _ h => h, kept := leaves_whole _ _ fun _ _ h => h
       held := fun t h => ⟨h.1, by have k := h.2; rw [isD] at k; exact ⟨⟨k.1.2.1.2, k.1.2.2⟩, k.2⟩⟩ }
     held := fun t σ k => by rw [isD] at k; exact ⟨⟨k.1.2.1.2, k.1.2.2⟩, k.2⟩
     again := fun t dt k => by rw [isV]; exact ⟨⟨dt, k.1⟩, k.2⟩

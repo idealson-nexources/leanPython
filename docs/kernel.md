@@ -234,7 +234,7 @@ see, so no measure decreases. `eqv` calls `richcmp` and `primCmp`, which call it
 | `value_ends`, `value_call`, `value_read` | the getter `self.calls += 1; self.seen = len(self.cell); self.cell.append(7); if self.fail: raise …; return self.cell`, whole: by the value (the list itself) or by some exception, new or not, of which `E` tells, the attributes are `counted` and the list has a 7 more; the same read from Lean by `handRead` |
 
 They rest on `Fields`, besides `Dicts`: what the C code answers for a class with no `__getattribute__` or `__setattr__` of its own that has nothing by the names used, and for a dict where the
-name is there. `LeanPythonTest/Attr.lean` tries them on 2400 states. How `ValueError(…)` is made is not followed (`Throws`: some exception, which the world decides). `Inside` says that writing an attribute leaves the list as it is, and
+name is there. `LeanPythonTest/Attr.lean` tries them on 2400 states. `Throws` says of `ValueError(…)`: some exception, which the world decides (`raising_of` proves it). `Inside` says that writing an attribute leaves the list as it is, and
 the other way round.
 
 A name that is not there yet (`KernelInit.lean`): `does_putAttr_new`, `does_store_new` add the pair at the end, whether the dict began with the keys of its class (`nextIs`, then `fill`) or not
@@ -319,6 +319,7 @@ before and leaves as it is, `Module` what this holds for the reference program.
 | `told_rows`, `told_twice`, `left_right_call` | the same for lists that hold lists: `f(rows)` whose body is that of `left_right`, called |
 | `Model.runtime` | a machine where all the laws of `Runtime` hold at once, whatever `Facts` says: so all the bundles that follow from them hold together too, there |
 | `Model.raising`, `Model.old_refused` | this machine makes another exception at each `raise`, as `Any.Raising` says; and **there the law with one exception for all worlds is false**, wherever something is told of a world |
+| `raising_of`, `run_call_error` | `ValueError("…")` through `callAny`, `instantiate` and `newObj`; and `run_call` where the exception is made by such a call: nothing is asked of `raise` |
 | `Model.run_model` | a module as `Module` says, on this machine, and a world to begin with |
 
 Both models ask for cells enough (`names`, all different): the logic does not know that `U` has two elements.
@@ -326,6 +327,12 @@ Both models ask for cells enough (`names`, all different): the logic does not kn
 `fail = true` rests on `Any.Raising`: `raise ValueError(…)` makes an exception that is new against the cells told of, and which one it is, each world says. Before, `Throws`, `Raising`, `Gated`, `Opened`
 and `Runner` named **one** exception for all the worlds of a predicate that stays true after `raise`: no interpreter that makes a new object each time can do that (`Model.old_refused`). The laws on what is
 done with an exception (`unwinds`, `through`, `linked`, `handles`) speak of those only whose cells are none of the lists and dicts told of; they spoke of all, one that has a told dict as its attributes too.
+
+`Any.Raising` is a theorem now for a class that only keeps its arguments (`Facts.Keeps`): `instantiate` calls neither its `__new__` nor its `__init__`, it makes the two cells itself.
+
+`Any.Runtime` has two parts. `Any.Core` is assumed. The rest are theorems for the interpreter (`KernelGround.lean`, `runtime_of`), from `Any.Ground`: one law for each read or write that `caughtAt`,
+`setContext`, `enterHandler`, `endFrame` and the others are made of, whatever context or traceback the exception has already. What stops there is `setContext.cut` and `looseFrame`, loops that are `partial`.
+`Model.ground`: the laws of `Any.Ground` hold together too, on the same machine.
 
 What is told of an exception is its class and its arguments, not its context, its traceback or its attributes. Its attributes' cell is not one of `Life`: that a cell made later is another one is not said.
 
@@ -348,43 +355,60 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 
 | bundle | fields | kind | what it is |
 |---|---|---|---|
-| `Runtime` | `body` `size` | domain | true of the interpreter by definition (`rfl`): they tie `Machine` to the code of a frame |
-| `Runtime` | `calls` `untraced_keeps` `quiet_keeps` | start | nothing traces, no signal waits, no program holds a frame, the stack is not short; that a read of a cell leaves this is a law of C code |
-| `Runtime` | `usual` `usual_keeps` `open_` `enter` `leaves` | C | `usualPrim`, `openPrim`, `enterPrim`, `leavePrim`, `dropFramePrim`: **the primitives that stop the proof of the frames** |
-| `Runtime` | `forget` | domain | what is not told any more may be anything: a property of the `A` that is chosen |
-| `Runtime` | `thrown` `calm` | missing | `goOn`, `endFrame`: definitions over primitives, not followed |
-| `Runtime` | `alone` | start | no exception of a trace function waits (`traceErr`) |
-| `Runtime` | `deep` `deep_keeps` `deepen` `depth` `written` `limit_keeps` | C | a cell gives what was written, and a write in one leaves the others |
-| `Runtime` | `limit` | start | `sys.getrecursionlimit()` |
-| `Runtime` | `locals` | C | `slotGetPrim`, `slotSetPrim`, `slotIntPrim` |
-| `Runtime` | `glob` `built` `record` `prop` `sought` `kind` `own` | start | what the module and the classes hold (`Facts`), or what an instance holds, read by `dictStrPrim`, `attrPrim`, `clsKindPrim`: that they read right is a law of C code |
-| `Runtime` | `glob_keeps` `built_keeps` `record_keeps` `prop_keeps` `sought_keeps` `kind_keeps` `own_keeps` `holds` `holds_keeps` `same` `same_keeps` | C | reads |
-| `Runtime` | `grows` | C | `Grows` |
-| `Runtime` | `tick` | missing | `Gc.tick` 0: the collector, in Lean, is not followed; it would have to change nothing that is told |
-| `Runtime` | `list_new` `list_` `dict_new` `dict_` | C | `mkCell`: the new cell is none of those that live. References are identities without end in the logic: an address used again is not seen |
-| `Runtime` | `tables` | C | `Tables` |
-| `Runtime` | `bare` | domain | no dict that is told has pairs elsewhere (`fwd`), as a dict that C code of an extension looks at |
-| `Runtime` | `dicts` `adds` `shows` `classes` `hands` `handles` `unwinds` `through` | part | `Dicts`, `Adds`, `Shows`, `Classes`, `Hands`, `Handles`, `Unwinds`, `Through`: the last three of an exception whose cells are no list and no dict that is told (`Apart`), `handles`, which ends it, of one that nothing speaks of (`New`) |
-| `Runtime` | `is_exc` | missing | `toExc` of an instance of an exception class is this instance: one read of C (`isSubclassRaw`) |
-| `Runtime` | `unsaid` | domain | as `forget`, of an exception |
-| `Runtime` | `easy` | domain | which values are light: their end runs nothing |
-| `Runtime` | `taken` `handled` | C | a cell gives what was written |
-| `Runtime` | `linked` | missing | `setContext`: nothing to do where no exception is handled (`context_none`); its loop `cut` is `partial` |
+| `Core` | `body` `size` | domain | true of the interpreter by definition (`rfl`): they tie `Machine` to the code of a frame |
+| `Core` | `calls` `untraced_keeps` `quiet_keeps` | start | nothing traces, no signal waits, no program holds a frame, the stack is not short; that a read of a cell leaves this is a law of C code |
+| `Core` | `usual` `usual_keeps` `open_` `enter` | C | `usualPrim`, `openPrim`, `enterPrim`: **the primitives that stop the proof of the frames** |
+| `Core` | `forget` | domain | what is not told any more may be anything: a property of the `A` that is chosen |
+| `Core` | `alone` | start | no exception of a trace function waits (`traceErr`) |
+| `Core` | `deep` `deep_keeps` `deepen` `depth` `written` `limit_keeps` | C | a cell gives what was written, and a write in one leaves the others |
+| `Core` | `limit` | start | `sys.getrecursionlimit()` |
+| `Core` | `locals` | C | `slotGetPrim`, `slotSetPrim`, `slotIntPrim` |
+| `Core` | `glob` `built` `record` `prop` `sought` `kind` `own` | start | what the module and the classes hold (`Facts`), or what an instance holds, read by `dictStrPrim`, `attrPrim`, `clsKindPrim`: that they read right is a law of C code |
+| `Core` | `glob_keeps` `built_keeps` `record_keeps` `prop_keeps` `sought_keeps` `kind_keeps` `own_keeps` `holds` `holds_keeps` `same` `same_keeps` | C | reads |
+| `Core` | `grows` | C | `Grows` |
+| `Core` | `tick` | missing | `Gc.tick` 0: the collector, in Lean, is not followed; it would have to change nothing that is told |
+| `Core` | `list_new` `list_` `dict_new` `dict_` | C | `mkCell`: the new cell is none of those that live. References are identities without end in the logic: an address used again is not seen |
+| `Core` | `tables` | C | `Tables` |
+| `Core` | `bare` | domain | no dict that is told has pairs elsewhere (`fwd`), as a dict that C code of an extension looks at |
+| `Core` | `classes` `keeping` `hands` `through` | part | `Classes`, `Keeping`, `Hands`, `Through` |
+| `Core` | `exc_new` `exc_` `aside` | C | `mkCell`, as `list_new`: the cell of an exception, and that of its attributes, of which nothing is told |
+| `Core` | `unsaid` | domain | as `forget`, of an exception |
+| `Core` | `easy` | domain | which values are light: their end runs nothing |
+| `Core` | `taken` `handled` | C | a cell gives what was written |
+| `Runtime` | `extends Core` | part |  |
+| `Runtime` | `leaves` `thrown` `unwinds` `linked` `is_exc` `handles` `shows` `dicts` `adds` | proved | `runtime_of`, from `Any.Ground`: `caughtAt`, `setContext`, `toExc`, `enterHandler`, `leaveHandler`, `goOn`, `endFrame`, `Dict.begin`, `Dict.finish`, `nextIs`, `mkExc` are followed. `unwinds`, `linked`, `is_exc` speak of an exception whose cells are no list and no dict that is told (`Apart`), `handles`, which ends it, of one that nothing speaks of (`New`) |
+| `Any.Ground` | `extends Any.Core` | part |  |
+| `Any.Ground` | `quiet` `untraced` `unwatched` | start | no signal waits, nothing traces, no `sys.monitoring` |
+| `Any.Ground` | `read` `pos` `back` `handling` `seen` `waits` `taken_keeps` `other` `shape` `entry` `exc_aside` | C | a cell of the interpreter that is read, written or made leaves what is told |
+| `Any.Ground` | `look` `leave` `dropped` | C | `hasFrameObj`, `leavePrim`, `dropFramePrim`: the frame that ends is `.clean`, that is, no variable has a finalizer to run |
+| `Any.Ground` | `mark` | C | `markPos`: the position stands in the frame, beyond the variables |
+| `Any.Ground` | `exc_write` | C | `modExc`: a write in the cell of an exception that leaves its arguments |
+| `Any.Ground` | `is_keeps` `holds_one` `sub_keeps` `more_keeps` `held_keeps` `keys_keeps` `text_keeps` | C | reads, and counts of references |
+| `Any.Ground` | `sub` | start | a class of `Facts.mild` is one of exceptions |
+| `Any.Ground` | `let_go` | C | `letGoPrim`, as in `Handles` |
+| `Any.Ground` | `cut` | missing | the loop of `setContext` that cuts a cycle of contexts: `partial`, **no equation**. It runs where something besides the caller holds the exception that is raised (`heldHere`) |
+| `Any.Ground` | `loose` | missing | `looseFrame`, the frame of a generator without the generator: `partial`, **no equation**. It runs for the frames of generators only |
+| `Any.Ground` | `begin_` `fill` `odd` | missing | as in `Shows` |
+| `Any.Ground` | `dicts` `adds` | part | `Dicts`, `Adds`, **given** that `make` and `nextIs` leave what is told, which is proved |
 | `Facts` | `funcs` `names` `records` `classes` `props` `limit` | start | tables of what is told |
 | `Facts` | `mild` | domain | the classes of the exceptions that the run may raise |
-| `ClassFacts` | `kind` `has` `new_` `init` | start | tables of what is told |
+| `ClassFacts` | `kind` `has` `new_` `init` `keeps` | start | tables of what is told |
 | `Module` | `run_` `mixed_` `weighted_` `init_` `getter_` | start | the code that the compiler gave (`LeanPythonTest` reads it), and the module of the function |
 | `Module` | `class_` `simple` `new_` `property_` `gate_` `mix_` `error_` `weigh_` `len_` | start | `LeanPythonTest/Runtime.lean` reads them in the interpreter |
 | `Module` | `names` `other` `append_` `keys` | domain | the names are different ones, and their hashes are right; decidable for given names |
-| `Any.Raising` | `=` | missing | `ValueError(…)` makes **a new exception, another one in each world**, with these arguments, and leaves what is told as it was (`callAny`, `instantiate`, `newObj` have equations, not followed; `LeanPythonTest/Runtime.lean` tries it 200 times). It is asked where `fail` is true only |
+| `Any.Raising` | `=` | proved | `raising_of`, for a class called by its name with one constant, where `Facts.Keeps` says that the class only keeps its arguments: `ValueError(…)` makes **a new exception, another one in each world**, with these arguments, and leaves what is told as it was |
+| `Errors` | `exc_new` `exc_` `aside` | C | as in `Core` |
+| `Keeping` | `hook` `cls` `new_` `init_` `newD_` `initD_` `keeps` `owner` `others` | start | the record of the class, its `__new__` and its `__init__`, found by `lookupMro`: those of `BaseException`. True of `ValueError`, `KeyError`, `TypeError`…, not of `StopIteration`, `ImportError`, `OSError` (`LeanPythonTest/Runtime.lean`) |
+| `Keeping` | `first` | start | this `__init__` is the one that the interpreter kept when it started (`excInit`), compared by `samePtr` |
+| `Keeping` | `hook_keeps` `cls_keeps` `new_keeps` `init_keeps` `newD_keeps` `initD_keeps` `first_keeps` | C | reads |
 | `Leaves` | `look` `pos` `leave` `back` `wait` `other` | C | writes in cells and in the frame that ends |
-| `Leaves` | `drop` `go` | missing | `endFrame`, `goOn`: definitions over primitives; that no finalizer runs is a choice of domain |
+| `Leaves` | `drop` `go` | proved | `ground_leaves`: `endFrame`, `goOn`; that no finalizer runs is a choice of domain (`dropped` of `Any.Ground`) |
 | `Still` | `quiet` `untraced` `plain` | start | nothing traces, no signal waits, no program holds the frame |
 | `Still` | `quiet_keeps` `untraced_keeps` `plain_keeps` `pos_keeps` | C | reads, and the write of the place |
 | `Steady` | `extends Still` | part |  |
 | `Steady` | `deep_keeps` `limit_keeps` `depth_keeps` `enter_keeps` | C | reads and writes of cells that `P` does not speak of |
 | `Unwinds` | `wait` `take` | C | `pendErr`, a cell |
-| `Unwinds` | `caught` | missing | `caughtAt` writes the traceback: a definition over cells |
+| `Unwinds` | `caught` | proved | `ground_caught`: `caughtAt` writes the traceback |
 | `Named` | `there` | start | the module or the built-in names have it |
 | `Named` | `keeps` `keeps'` | C | `dictStrPrim` |
 | `Calls` | `extends Still` | part |  |
@@ -395,12 +419,12 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Enters` | `still` `still'` | part | `Still` |
 | `Enters` | `ended` `look` `traced` `back` `back'` | C |  |
 | `Enters` | `alone` | start | `traceErr` is empty |
-| `Enters` | `calm` `kept` | part | `Leaves` |
+| `Enters` | `calm` `kept` | part | `Leaves`; `calm` of the depth and of `R` together (`held_calm`) |
 | `Quits` | `extends Unwinds` | part |  |
 | `Quits` | `still` | part | `Still` |
 | `Quits` | `alone` | start | `traceErr` is empty |
 | `Quits` | `traced` `back` | C |  |
-| `Quits` | `kept` | part | `Leaves` |
+| `Quits` | `calm` `kept` | part | `Leaves` |
 | `Quits` | `held` | domain | what is told of the exception in the frame is told of it after |
 | `Lent` | `extends Enters` | part |  |
 | `Lent` | `code` | start | the body of the function |
@@ -428,12 +452,12 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Dicts` | `room` | C | there is memory for one more |
 | `Dicts` | `let_go` | C | the end of a light value runs nothing (`letGoPrim`) |
 | `Dicts` | `easy` | domain | `None` is light |
-| `Dicts` | `make` | missing | `mkExc`: a new exception changes nothing that is told |
+| `Dicts` | `make` | proved | `ground_make`: `mkExc`, a new exception, changes nothing that is told |
 | `Dicts` | `wait` | C | `pendErr`, a cell |
 | `Handles` | `extends Unwinds` | part |  |
-| `Handles` | `enter` `leave` | missing | `enterHandler`, `leaveHandler`: definitions over cells |
+| `Handles` | `enter` `leave` | proved | `ground_enter`, `ground_leave`: `enterHandler`, `leaveHandler` |
 | `Handles` | `let_go` | C | `letGoPrim`; that no finalizer runs is a choice of domain |
-| `Drops` | `leave` | missing | as in `Handles` |
+| `Drops` | `leave` | proved | as in `Handles` |
 | `Drops` | `let_go` | C | as in `Handles` |
 | `Grows` | `still` | part | `Still` |
 | `Grows` | `closed` `calm` | start | nobody has replaced `list.append`, no signal waits |
@@ -442,7 +466,7 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Lists` | `extends Grows` | part |  |
 | `Lists` | `steady` | part | `Steady` |
 | `Passes` | `extends Handles` | part |  |
-| `Passes` | `mark` | missing | `leftAt`: a definition over cells |
+| `Passes` | `mark` | proved | `ground_passes`: `leftAt` is `markPos` |
 | `Passes` | `done` | C | `tbDone`, a cell |
 | `Waits` | `=` | C | `pendErr` gives what was put there |
 | `Depths` | `=` | C | `depth` gives what was put there |
@@ -453,8 +477,9 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Fields` | `dict` | part | `Dicts` |
 | `Fields` | `kind` `bare` | start | an ordinary class that has nothing by these names |
 | `Fields` | `kind_keeps` `bare_keeps` `own` `own_keeps` `find` `find_keeps` `put` `more_keeps` `held_keeps` | C | `clsKindPrim`, `attrPrim`, `dictStrPrim`, `putAtPrim` |
-| `Fields` | `here` | domain | as `bare` of `Runtime` |
-| `Fields` | `next` `next_keeps` | missing | `nextIs` is a definition: `nextIs_key` has the other half |
+| `Fields` | `here` | domain | as `bare` of `Core` |
+| `Fields` | `next` | missing | `nextIs` is a definition: `nextIs_key` has the other half |
+| `Fields` | `next_keeps` | proved | `ground_next` |
 | `Adds` | `extends Fields` | part |  |
 | `Adds` | `hash` | domain | the hash that the compiler put with a name |
 | `Adds` | `name` | domain |  |
@@ -479,8 +504,8 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Inside` | `place` `var_keeps` `holds_keeps` | C | reads |
 | `Length` | `named` | start | `len` is the built-in function |
 | `Throws` | `unwinds` | part | `Unwinds` |
-| `Throws` | `made` | missing | as `Any.Raising`: some exception, which the world decides |
-| `Throws` | `linked` | missing | `setContext`, as in `Runtime` |
+| `Throws` | `made` | proved | as `Any.Raising`: some exception, which the world decides |
+| `Throws` | `linked` | proved | `ground_linked`: `setContext`, but for `cut` of `Any.Ground` |
 | `Throws` | `handled` | C | a read |
 | `Gated` | `extends Enters` | part |  |
 | `Gated` | `code` | start | the body of the function |
@@ -540,10 +565,11 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Asks` | `hands` | part | `Hands` |
 | `Asks` | `gated` | part | `Gated` |
 | `Asks` | `passes` | part | `Through` |
-| `News` | `tick` | missing | as in `Runtime` |
+| `News` | `tick` | missing | as in `Core` |
 | `News` | `list_new` `list_` `dict_new` `dict_` | C | `mkCell` |
 | `Shows` | `tables` | part | `Tables` |
-| `Shows` | `begin_` `begin_keeps` `finish_keeps` `next_keeps` | missing | `Dict.begin`, `Dict.finish`, `nextIs`: definitions over cells |
+| `Shows` | `begin_` | missing | the shape that `Dict.begin` finds in `Dict.shapes` is right: an invariant of that cell |
+| `Shows` | `begin_keeps` `finish_keeps` `next_keeps` | proved | `ground_begin`, `ground_finish` (of a dict that is right: it said so of any, which `begin_` contradicts), `ground_next` |
 | `Shows` | `more_keeps` `held_keeps` | C | they count references |
 | `Shows` | `fill` | missing | as in `Adds` |
 | `Shows` | `odd` | missing | the loop of `Dict.find` after an unsure look is `partial`; the rest of `find` is proved (`Shows.find`) |
@@ -560,7 +586,7 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Runner` | `classes` | part | `Classes` |
 | `Runner` | `gate_` `mixed_` `value_` | part | `Named` |
 | `Runner` | `handles` | part | `Handles`, of any new exception of the class |
-| `Runner` | `forget` | domain | as `unsaid` of `Runtime` |
+| `Runner` | `forget` | domain | as `unsaid` of `Core` |
 | `Runner` | `fits` `puts` | domain | which values variables and dicts may have; `Runtime` allows all |
 | `Fills` | `=` | proved | `fills_call`, from `Inits`; in `run_call`, from `Runtime` |
 | `Mixing` | `=` | proved | `mixing_call`, from `Opened`; in `run_call`, from `Runtime` |

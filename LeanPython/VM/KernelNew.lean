@@ -102,7 +102,8 @@ structure Shows (T : Dict → Prop) (Fit : Value → Prop) (P : World → Prop) 
   tables : Tables T Fit
   begin_ : ∀ h n w, P w → T (Dict.begin h n w).val
   begin_keeps : ∀ h n, Keeps P (Dict.begin h n)
-  finish_keeps : ∀ d h n, Keeps P (Dict.finish d h n)
+  /-- Of a right dict: the next one takes its keys, without a look at them. -/
+  finish_keeps : ∀ d h n, T d → Keeps P (Dict.finish d h n)
   more_keeps : ∀ k, Keeps P (oneMore k)
   held_keeps : ∀ k, Keeps P (held k)
   next_keeps : ∀ (d : Dict) h s, Keeps P (d.nextIs h s)
@@ -241,7 +242,7 @@ theorem makes_two {p : Nat} {k1 k2 : String} {h1 : Plain k1} {h2 : Plain k2} {e1
     simp only [view_bind, const_eval, r3, End.next, view_lift (setPos p), r4]
     rw [evalPairs.eq_def]
     simp only [List.getElem?_toArray, List.getElem?_cons_succ, List.getElem?_nil, view_pure]
-  obtain ⟨v, s', u, r5, h5, p5⟩ := makes_newDict news d2 t2 c2 k_2 _ (shows.finish_keeps d2 h n _ p4)
+  obtain ⟨v, s', u, r5, h5, p5⟩ := makes_newDict news d2 t2 c2 k_2 _ (shows.finish_keeps d2 h n t2 _ p4)
   refine ⟨v, s', u, ?_, by simpa [b2, b1, b0] using h5, p5⟩
   simp only [view_bind, view_lift (Dict.begin h n), pairs_, End.next, view_lift (Dict.finish d2 h n)]
   simpa only [view_bind, view_pure] using r5
@@ -375,6 +376,130 @@ theorem makes_instance {x y : Value} {s2 : U → Stock} (news : News T P) (k : �
   refine makes_then run ?_
   simp [instantiate.finish, -bind_pure_comp]
   exact fun w pw => ⟨_, _, w, view_pure _ w, ⟨d, rfl, new, rfl⟩, pw⟩
+end
+
+-- ------------------------------------------------------------
+-- `ValueError("…")`, for an exception that only keeps its arguments
+-- ------------------------------------------------------------
+
+/-- **The cell of a new exception.** `mkU` gives one that is none of those that live, and holds the arguments. `aside`: a new cell of which nothing is said changes nothing of what is said. -/
+structure Errors (P : Stock → World → Prop) : Prop where
+  exc_new : ∀ s (a : Array Value) w, P s w → ¬s.live (mkU ({ args := a } : ExcData) w).val
+  exc_ : ∀ s (a : Array Value) w, P s w → P (s.exc (mkU ({ args := a } : ExcData) w).val a) (after (mkU ({ args := a } : ExcData)) w)
+  aside : ∀ s (d : Dict), Keeps (P s) (mkU d)
+/-- The classes for which `instantiate` has a way of its own. -/
+abbrev Shortcuts : List Value := [typeT, boolT, intT, strT, floatT, listT, weakT, bytesT]
+/-- What the interpreter finds of `c`, a class of exceptions whose `__new__` and `__init__` are those of `BaseException`: its record, `__new__` (the record `q`) and `__init__` (`g`). `first`:
+`instantiate` compares the function of this `__init__` with the one that it kept when the interpreter started (`excInit`). -/
+structure Keeping (c g q : U) (gD qD : NFn) (T : Dict → Prop) (P : World → Prop) : Prop where
+  hook : ∀ w, P w → (callHook.get w).val = callAny
+  hook_keeps : Keeps P callHook.get
+  cls : ∀ w, P w → Ordinary T (rdCls c w).val
+  cls_keeps : Keeps P (rdCls c)
+  new_ : ∀ w, P w → (lookupMro (.cls c) "__new__" w).val = some (.bi "__new__" 0 q)
+  new_keeps : Keeps P (lookupMro (.cls c) "__new__")
+  init_ : ∀ w, P w → (lookupMro (.cls c) "__init__" w).val = some (.bi "__init__" 2 g)
+  init_keeps : Keeps P (lookupMro (.cls c) "__init__")
+  newD_ : ∀ w, P w → (rdFn q w).val = qD
+  newD_keeps : Keeps P (rdFn q)
+  initD_ : ∀ w, P w → (rdFn g w).val = gD
+  initD_keeps : Keeps P (rdFn g)
+  first : ∀ w, P w → (samePtr gD.fn (excInit.get w).val (after excInit.get w)).val = true
+  first_keeps : Keeps P (do samePtr gD.fn (← excInit.get))
+  keeps : qD.keeps = true
+  owner : isCls qD.owner objectT = false
+  others : ∀ t ∈ Shortcuts, isCls (.cls c) t = false
+
+section
+variable {fr : Frame} {T : Dict → Prop} {P : Stock → World → Prop} {s : Stock} {c g q : U} {gD qD : NFn}
+
+/-- The dict that `attrsFrom` puts in the new cell. -/
+abbrev first_ (t : Dict) : Dict := if t.ks.isEmpty then t else t.like t.ks.size
+/-- `newObj` for an exception whose cell is made: its attributes are a new dict, of which nothing is said. -/
+theorem makes_error_obj (news : News T P) (errors : Errors P) (k : Keeping c g q gD qD T (P s)) (x : Value) :
+    Makes P s (newObj (.cls c) x) fun v s' => ∃ a, v = .obj (.cls c) a x ∧ ¬s.live a ∧ s' = s := by
+  have attrs : Makes P s (liftM (newAttrsOf c)) fun d s' => ¬s.live d ∧ s' = s := by
+    intro w pw
+    have p1 := k.cls_keeps _ (news.tick s w pw)
+    have cd := k.cls _ (news.tick s w pw)
+    obtain ⟨-, cols, ke⟩ := cd.first
+    refine ⟨_, _, _, ?_, ⟨news.dict_new s _ _ p1 cd.keys_ cols ke, rfl⟩, errors.aside s (first_ (rdCls c (after (Gc.tick 0) w)).val.keys) _ p1⟩
+    rw [view_lift]
+    simp only [newAttrs_eq]; rfl
+  unfold newObj
+  refine makes_from k.cls k.cls_keeps fun cd k' => ?_
+  simp [k'.nslots, k'.hasDel, -bind_pure_comp]
+  refine makes_bind attrs fun d s' ⟨new, e⟩ => ?_
+  exact fun w pw => ⟨_, s', w, view_pure _ w, ⟨d, rfl, new, e⟩, pw⟩
+
+/-- `convQuick` is for `int`, `float` and `str`. -/
+theorem convQuick_none (o : ∀ t ∈ Shortcuts, isCls (.cls c) t = false) (v : Value) : convQuick (.cls c) v = none := by
+  have i := o intT (by simp); have f := o floatT (by simp); have t := o strT (by simp)
+  unfold convQuick; split <;> simp [i, f, t]
+
+/-- **`ValueError(v)`**, from the call to the object: neither `__new__` nor `__init__` is called, a new cell has the arguments, and what lived is as it was. -/
+theorem makes_error (news : News T P) (errors : Errors P) (k : ∀ s, Keeping c g q gD qD T (P s)) (calls : ∀ s, Calls fr (P s)) (v : Value) :
+    Makes P s (callV fr (.cls c) #[v]) fun e s' => ∃ a x, e = .obj (.cls c) a (.exc x) ∧ ¬s.live a ∧ ¬s.live x ∧ s' = s.exc x #[v] := by
+  have k0 := k s
+  have o (t : Value) (m : t ∈ Shortcuts) : isCls (.cls c) t = false := k0.others t m
+  have quiet : Does (P s) (liftM attending) false (P s) := does_read (calls s).quiet (calls s).quiet_keeps
+  have low : Does (P s) (liftM stackLow) false (P s) := does_read (calls s).room (calls s).room_keeps
+  rw [callV.eq_def]
+  refine makes_then quiet ?_
+  simp [-bind_pure_comp]
+  refine makes_then low ?_
+  simp [-bind_pure_comp]
+  unfold callKw
+  refine makes_then low ?_
+  simp [-bind_pure_comp]
+  refine makes_then (does_read k0.hook k0.hook_keeps) ?_
+  unfold callAny
+  simp [-bind_pure_comp]
+  refine makes_from k0.cls k0.cls_keeps fun _ k1 => ?_
+  simp [k1.meta_, o typeT (by simp), callAny.make, -bind_pure_comp]
+  refine makes_from k0.cls k0.cls_keeps fun _ k1 => ?_
+  simp [k1.native, -bind_pure_comp]
+  unfold instantiate
+  simp [convQuick_none k0.others, o, -bind_pure_comp]
+  refine makes_then (does_read k0.new_ k0.new_keeps) ?_
+  simp [-bind_pure_comp]
+  refine makes_then (objectFn _ _ _ _ _ k0.newD_ k0.newD_keeps) ?_
+  simp [k0.owner, -bind_pure_comp]
+  refine makes_from k0.cls k0.cls_keeps fun _ k1 => ?_
+  simp [k1.noNew, k1.tpNew, -bind_pure_comp]
+  refine makes_then (does_read k0.init_ k0.init_keeps) ?_
+  simp [-bind_pure_comp]
+  refine makes_then (does_read k0.newD_ k0.newD_keeps) ?_
+  simp [k0.keeps, -bind_pure_comp]
+  refine makes_then (does_read k0.initD_ k0.initD_keeps) ?_
+  have rest : Makes P s (do newObj (.cls c) (.exc (← mkU ({ args := #[v] } : ExcData)))) fun e s' => ∃ a x, e = .obj (.cls c) a (.exc x) ∧ ¬s.live a ∧ ¬s.live x ∧ s' = s.exc x #[v] := by
+    refine makes_bind (Φ := fun x s' => ¬s.live x ∧ s' = s.exc x #[v]) (fun w pw => ⟨_, _, _, view_lift _ w, ⟨errors.exc_new s _ w pw, rfl⟩, errors.exc_ s _ w pw⟩) fun x s' ⟨nx, e⟩ => ?_
+    subst e
+    exact makes_weak (makes_error_obj news errors (k _) (.exc x)) fun e s' ⟨a, is, na, e'⟩ => ⟨a, x, is, fun q => na ((s.live_exc ..).2 (.inl q)), nx, e'⟩
+  intro w pw
+  obtain ⟨e, s', t, run, h, pt⟩ := rest _ (k0.first_keeps w pw)
+  refine ⟨e, s', t, ?_, h, pt⟩
+  simp only [view_bind, view_lift, End.next, k0.first w pw, ↓reduceIte]
+  simp only [view_bind, view_lift, End.next] at run
+  exact run
+
+/-- **`ValueError("…")` in a program**, a name and a constant: a new exception, `Thrown`. -/
+theorem makes_raised (news : News T P) (errors : Errors P) (k : ∀ s, Keeping c g q gD qD T (P s)) (calls : ∀ s, Calls fr (P s)) {n : Nm} {p p' : Nat} (named : Named fr n (.cls c) (P s)) (v : Value) (w : World)
+    (pw : P s w) : ∃ e t, view (eval fr (.call p (.glob n p') #[.const v])) w = .ok e t ∧ Thrown P s c #[v] e t := by
+  have o (t : Value) (m : t ∈ Shortcuts) : isCls (.cls c) t = false := (k s).others t m
+  have all : Makes P s (eval fr (.call p (.glob n p') #[.const v])) fun e s' => ∃ a x, e = .obj (.cls c) a (.exc x) ∧ ¬s.live a ∧ ¬s.live x ∧ s' = s.exc x #[v] := by
+    rw [eval.eq_1, evalB.eq_def]
+    simp only
+    refine makes_then (does_glob rfl named) ?_
+    simp [o, -bind_pure_comp]
+    refine makes_then (does_read ((calls s).empty _ _) ((calls s).empty_keeps _ _)) ?_
+    rw [callArgs.eq_1]
+    refine makes_then (a := #[v]) (s' := s) (fun w pw => ⟨w, ?_, pw⟩) ?_
+    · rw [args_ok (l := [.const v]) (.cons (quick_const fr v w) (.nil _)) 0 #[] rfl]; rfl
+    refine makes_then (a := ()) (s' := s) (fun w pw => ⟨_, view_lift (setPos p) w, (calls s).pos_keeps p w pw⟩) ?_
+    exact makes_error news errors k calls v
+  obtain ⟨e, s', t, run, ⟨a, x, is, na, nx, e'⟩, pt⟩ := all w pw
+  exact ⟨e, t, run, a, x, is, na, nx, by rw [← e']; exact pt⟩
 end
 
 -- ------------------------------------------------------------

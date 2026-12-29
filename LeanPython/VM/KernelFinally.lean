@@ -464,7 +464,7 @@ theorem call_finally_raise (r : U) (args : Array Value) (fr : Frame) (d : Nat) (
     ((lists.still l).untraced_keeps _ p5)
   have pc := (passes2 _ is _).caught _ ((passes2 _ is _).take _ pt)
   obtain ⟨u, run, deep', ru⟩ := call_in_err r args #[] fr d _ (P l) _ _ (lists.still l) (lists.still _) w w1 w2 usual opened deep room t p5 (by rw [code]; exact run) rfl pc (held _ _ pc)
-    (alone _) written calm (look _) (back _) (kept _)
+    (alone _) written (calm.both (kept _)) (look _) (back _) (kept _).look
   exact ⟨_, run, by rw [raised, taken]; exact is, deep', ru⟩
 
 end LeanPython.VM.Kernel

@@ -10,6 +10,7 @@ structure Shop (W : Type) where
   tick : W → W
   cell : Array Value → Step W U
   cellD : Dict → Step W U
+  cellE : Array Value → Step W U
   begin_ : UInt64 → Nat → Step W Dict
   finish : Dict → UInt64 → Nat → W → W
   more : Value → W → W
@@ -20,6 +21,7 @@ structure Shop (W : Type) where
   cls : U → Step W ClassData
   new_ : U → Step W (Option Value)
   init_ : U → Step W (Option Value)
+  first : Fn → Step W Bool
   isObject : Value → Bool
   isType : Value → Bool
   enter : Value → W → W
@@ -36,6 +38,7 @@ noncomputable def shop : Shop World where
   tick := after (Gc.tick 0)
   cell a := act (mkU a)
   cellD d := act (mkU d)
+  cellE a := act (mkU ({ args := a } : ExcData))
   begin_ h n := act (Dict.begin h n)
   finish d h n := after (Dict.finish d h n)
   more v := after (oneMore v)
@@ -46,6 +49,7 @@ noncomputable def shop : Shop World where
   cls c := act (rdCls c)
   new_ c := act (lookupMro (.cls c) "__new__")
   init_ c := act (lookupMro (.cls c) "__init__")
+  first f := act (do samePtr f (← excInit.get))
   isObject c := isCls c objectT
   isType c := isCls c typeT
   enter e := after (enterHandler e)
@@ -61,6 +65,10 @@ structure News (T : Dict → Prop) (P : Stock → W → Prop) : Prop where
   list_ : ∀ s a w, P s w → P (s.list (k.cell a w).1 a) (k.cell a w).2
   dict_new : ∀ s d w, P s w → T d → Cols d → Keyed (pairs d) → ¬s.live (k.cellD d w).1
   dict_ : ∀ s d w, P s w → T d → Cols d → Keyed (pairs d) → P (s.dict (k.cellD d w).1 (pairs d)) (k.cellD d w).2
+structure Errors (P : Stock → W → Prop) : Prop where
+  exc_new : ∀ s a w, P s w → ¬s.live (k.cellE a w).1
+  exc_ : ∀ s a w, P s w → P (s.exc (k.cellE a w).1 a) (k.cellE a w).2
+  aside : ∀ s d, Stays (P s) (k.cellD d).next
 structure Tables (T : Dict → Prop) (Fit : Value → Prop) : Prop where
   small : ∀ d, T d → d.vals.size < 0x40000000
   find : ∀ d k, T d → Keyed (pairs d) → plain k = true →
@@ -72,7 +80,7 @@ structure Shows (T : Dict → Prop) (Fit : Value → Prop) (P : W → Prop) : Pr
   tables : Tables m T Fit
   begin_ : ∀ h n w, P w → T (k.begin_ h n w).1
   begin_keeps : ∀ h n, Stays P (k.begin_ h n).next
-  finish_keeps : ∀ d h n, Stays P (k.finish d h n)
+  finish_keeps : ∀ d h n, T d → Stays P (k.finish d h n)
   more_keeps : ∀ v, Stays P (k.more v)
   held_keeps : ∀ v, Stays P (k.held v)
   next_keeps : ∀ d h s, Stays P (k.next d h s).next
@@ -91,6 +99,24 @@ structure Classes (c f q : U) (qD : NFn) (T : Dict → Prop) (P : W → Prop) : 
   newD_keeps : Stays P (m.rdFn q).next
   owner : k.isObject qD.owner = true
   others : k.isType (.cls c) = false
+structure Keeping (c g q : U) (gD qD : NFn) (T : Dict → Prop) (P : W → Prop) : Prop where
+  hook : ∀ w, P w → (k.hook w).1 = callAny
+  hook_keeps : Stays P k.hook.next
+  cls : ∀ w, P w → Ordinary T (k.cls c w).1
+  cls_keeps : Stays P (k.cls c).next
+  new_ : ∀ w, P w → (k.new_ c w).1 = some (.bi "__new__" 0 q)
+  new_keeps : Stays P (k.new_ c).next
+  init_ : ∀ w, P w → (k.init_ c w).1 = some (.bi "__init__" 2 g)
+  init_keeps : Stays P (k.init_ c).next
+  newD_ : ∀ w, P w → (m.rdFn q w).1 = qD
+  newD_keeps : Stays P (m.rdFn q).next
+  initD_ : ∀ w, P w → (m.rdFn g w).1 = gD
+  initD_keeps : Stays P (m.rdFn g).next
+  first : ∀ w, P w → (k.first gD.fn w).1 = true
+  first_keeps : Stays P (k.first gD.fn).next
+  keeps : qD.keeps = true
+  owner : k.isObject qD.owner = false
+  others : ∀ t ∈ Shortcuts, isCls (.cls c) t = false
 structure Handles (fr : F) (e : Value) (P : W → Prop) : Prop extends Unwinds m fr e P where
   enter : Stays P (k.enter e)
   leave : ∀ saved, Stays P (k.leave saved)
@@ -159,6 +185,8 @@ theorem shows_iff {P : World → Prop} : Shows T Put P ↔ Any.Shows python shop
     fun h => ⟨tables_iff.2 h.tables, h.begin_, h.begin_keeps, h.finish_keeps, h.more_keeps, h.held_keeps, h.next_keeps, h.fill,
       fun d k t ke p o w pw => (h.odd d k t ke p o w pw).imp fun _ q => ⟨(one ..).1 q.1, q.2⟩⟩⟩
 theorem classes_iff {P : World → Prop} : Classes c f q qD T P ↔ Any.Classes python shop c f q qD T P := by constructor <;> (intro h; cases h; constructor <;> assumption)
+theorem errors_iff : Errors P ↔ Any.Errors shop P := ⟨fun h => ⟨h.exc_new, h.exc_, h.aside⟩, fun h => ⟨h.exc_new, h.exc_, h.aside⟩⟩
+theorem keeping_iff {q : U} {gD : NFn} {P : World → Prop} : Keeping c f q gD qD T P ↔ Any.Keeping python shop c f q gD qD T P := by constructor <;> (intro h; cases h; constructor <;> assumption)
 theorem handles_iff {P : World → Prop} : Handles fr x P ↔ Any.Handles python shop fr x P :=
   ⟨fun h => ⟨unwinds_iff.1 h.toUnwinds, h.enter, h.leave, h.let_go⟩, fun h => ⟨unwinds_iff.2 h.toUnwinds, h.enter, h.leave, h.let_go⟩⟩
 /-- **What `run_ends` asks of the interpreter is what `Any` says of the machine `python`, `shop`.** -/
@@ -265,6 +293,7 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
     tick := id
     cell := fun a w => (cells w.1.depth, { w.1 with depth := w.1.depth + 1, lists := w.1.lists.at (cells w.1.depth) a }, w.2)
     cellD := fun d w => (cells w.1.depth, { w.1 with depth := w.1.depth + 1 }, under w.2.1 (cells w.1.depth) (pairs d), w.2.2)
+    cellE := fun a w => (cells w.1.depth, { w.1 with depth := w.1.depth + 1 }, w.2.1, under w.2.2 (cells w.1.depth) (some a))
     begin_ := fun _ _ w => (.empty, w)
     finish := fun _ _ _ => id, more := fun _ => id, held := fun _ => id
     next := fun _ _ _ w => (false, w)
@@ -273,6 +302,7 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
     cls := fun _ w => (cd, w)
     new_ := fun _ w => (some (.bi "__new__" 0 f), w)
     init_ := fun _ w => (some (.func f), w)
+    first := fun _ w => (true, w)
     isObject := fun _ => true, isType := fun _ => false
     enter := fun _ => id, leave := fun _ => id, letGo := fun _ => id
     call := fun _ a w => match a.toList with
@@ -321,7 +351,7 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
           · exact h }
       fits := fun _ _ => trivial
       calls := fun _ => ⟨still _, fun _ _ _ _ => rfl, fun _ _ _ h => h, fun _ _ => rfl, fun _ h => h⟩
-      shows := fun s => ⟨tables, fun _ _ _ _ => empty_, fun _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ _ _ h => h,
+      shows := fun s => ⟨tables, fun _ _ _ _ => empty_, fun _ _ _ h => h, fun _ _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ _ _ h => h,
         fun _ _ _ _ _ _ _ _ _ h => (nomatch h), fun _ _ _ _ _ _ w h => ⟨w, rfl, h⟩⟩
       puts := ⟨fun _ => trivial, fun _ _ => trivial⟩
       classes := fun s => ⟨fun _ _ => rfl, fun _ h => h, fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty_⟩, fun _ h => h, fun _ _ => rfl, fun _ h => h, fun _ _ => rfl, fun _ h => h,

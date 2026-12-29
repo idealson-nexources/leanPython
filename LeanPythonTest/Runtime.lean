@@ -1,7 +1,7 @@
-/- The theorems of `KernelRuntime.lean`: what `Module` says of the reference program, read in the interpreter; what the laws of `Any.Runtime` say of frames, of the depth and of new cells, tried;
+/- The theorems of `KernelRuntime.lean` and `KernelGround.lean`: what `Module` says of the reference program, read in the interpreter; what the laws of `Any.Runtime` say of frames, of the depth and of new cells, tried;
 then the axioms. -/
 import LeanPython.Interpreter.Core
-import LeanPython.VM.KernelRuntime
+import LeanPython.VM.KernelGround
 set_option autoImplicit false
 
 namespace RuntimeTest
@@ -159,6 +159,48 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
   let cells := (made.map fun (_, a, x) => [a.addr, x.addr]).toList.flatten.eraseDups
   return s!"wrong {wrong}, {cells.length} cells"
 
+-- `Keeping`, that is `ClassFacts.keeps`: the facts of the start for `ValueError("…")`. They are true of the classes that only keep their arguments; not of those whose `__init__` or `__new__` is another
+/-- info: "ValueError true, KeyError true, TypeError true, ZeroDivisionError true, StopIteration false, OSError false, ImportError false" -/
+#guard_msgs in #eval withPython fun _ => do
+  let mut told : List String := []
+  for n in ["ValueError", "KeyError", "TypeError", "ZeroDivisionError", "StopIteration", "OSError", "ImportError"] do
+    let some v := (← rdDict builtinsD).getStr? n | return "no class"
+    let .cls c := v | return "no class"
+    let d ← rdCls c
+    let some (.bi _ nk q) ← lookupMro v "__new__" | return "no __new__"
+    let some (.bi _ ik g) ← lookupMro v "__init__" | return "no __init__"
+    let qD ← rdFn q
+    let first ← do samePtr (← rdFn g).fn (← excInit.get)
+    let plain := d.mcls matches .unbound && !d.native && !d.noNew && d.tpNew matches .unbound && !d.hasDel && d.nslots == 0 && !d.abstract && !d.hadNew && d.keys.vals.isEmpty && d.keys.live == 0
+    told := told ++ [s!"{n} {plain && nk == 0 && ik == 2 && first && qD.keeps && !isCls qD.owner objectT && Shortcuts.all fun t => !isCls v t}"]
+  return ", ".intercalate told
+
+-- `ground_caught`, `ground_linked`: the traceback and the context are written, also in an exception that has a context already, and round a cycle of contexts; arguments and variables stay
+/-- info: "wrong 0" -/
+#guard_msgs in #eval withPython fun m => do
+  let .func r ← get m "weighted" | return "no function"
+  let fr ← openFrame r #[.int 5] curFrame.ref curPos.ref
+  let mut wrong := 0
+  let mut all : Array Value := #[]
+  for k in [0:6] do all := all.push (← eval fr (.call 0 (.glob "ValueError" 0) #[.const (.int k)]))
+  for k in [0:40] do
+    let e := all[k % 6]!
+    let c := all[(k * k + 1) % 6]!
+    let .obj _ _ (.exc x) := e | return "no exception"
+    setContext e c
+    if !(← e.is c) && !(← (contextOf (← rdExc x)).is c) then wrong := wrong + 1
+    let old := (← rdExc x).tb
+    caughtAt fr e
+    if (← rdExc x).tb matches .none || (← (← rdExc x).tb.is old) then wrong := wrong + 1
+    leaveHandler (← enterHandler e)
+    if !(← (← toExc e).is e) then wrong := wrong + 1
+    for j in [0:6] do
+      let .obj _ _ (.exc y) := all[j]! | return "no exception"
+      let #[.int n] := (← rdExc y).args | return "other arguments"
+      if n != j then wrong := wrong + 1
+    unless (← slotGetPrim fr.locals.ref 0) matches .int 5 do wrong := wrong + 1
+  return s!"wrong {wrong}"
+
 /-- info: 'LeanPython.VM.Kernel.Any.held_enters' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Any.held_enters
 /-- info: 'LeanPython.VM.Kernel.Any.held_inits' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -211,6 +253,46 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
 #guard_msgs in #print axioms mixed_told
 /-- info: 'LeanPython.VM.Kernel.Model.raising' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Model.raising
+/-- info: 'LeanPython.VM.Kernel.makes_error' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms makes_error
+/-- info: 'LeanPython.VM.Kernel.makes_raised' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms makes_raised
+/-- info: 'LeanPython.VM.Kernel.Any.held_errors' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.held_errors
+/-- info: 'LeanPython.VM.Kernel.Any.held_keeping' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.held_keeping
+/-- info: 'LeanPython.VM.Kernel.raising_of' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms raising_of
+/-- info: 'LeanPython.VM.Kernel.run_call_error' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms run_call_error
+/-- info: 'LeanPython.VM.Kernel.Any.held_calm' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.held_calm
+/-- info: 'LeanPython.VM.Kernel.Leaves.both' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Leaves.both
+/-- info: 'LeanPython.VM.Kernel.ground_caught' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ground_caught
+/-- info: 'LeanPython.VM.Kernel.ground_linked' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ground_linked
+/-- info: 'LeanPython.VM.Kernel.ground_is_exc' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ground_is_exc
+/-- info: 'LeanPython.VM.Kernel.ground_enter' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ground_enter
+/-- info: 'LeanPython.VM.Kernel.ground_leave' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ground_leave
+/-- info: 'LeanPython.VM.Kernel.ground_leaves' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ground_leaves
+/-- info: 'LeanPython.VM.Kernel.ground_passes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ground_passes
+/-- info: 'LeanPython.VM.Kernel.ground_begin' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ground_begin
+/-- info: 'LeanPython.VM.Kernel.ground_finish' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ground_finish
+/-- info: 'LeanPython.VM.Kernel.ground_next' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ground_next
+/-- info: 'LeanPython.VM.Kernel.runtime_of' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms runtime_of
+/-- info: 'LeanPython.VM.Kernel.Model.ground' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.ground
 /-- info: 'LeanPython.VM.Kernel.Model.old_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Model.old_refused
 end RuntimeTest

@@ -138,7 +138,7 @@ structure Enters (r : U) (args : Array Value) (d : Nat) (fr : Frame) (K K' R : W
   still' : Still fr K'
   ended : ∀ t, K' t → (hasFrameObj fr (after (setPosPrim depth.ref d) t)).val = false
   alone : ∀ t, K' t → (traceErr.get (thrown fr d t)).val = none
-  calm : Leaves fr (Reads depth d)
+  calm : Leaves fr fun w => Reads depth d w ∧ R w
   look : Keeps R attending
   traced : Keeps R tracing.get
   back : Keeps R (setPosPrim depth.ref d)
@@ -157,14 +157,14 @@ theorem ends_enter {r : U} {args : Array Value} {d : Nat} {fr : Frame} {K K' R :
   | ok v =>
     rintro _ rfl
     obtain ⟨u, run, deep', ru⟩ := call_in r args #[] fr d v K K' R enters.still enters.still' _ w1 w2 usual opened deep room start
-      (fun s ks => by obtain ⟨t, run, kt⟩ := body s ks; exact ⟨t, run, kt, held t kt⟩) enters.ended written.1 enters.calm enters.look enters.back enters.kept
+      (fun s ks => by obtain ⟨t, run, kt⟩ := body s ks; exact ⟨t, run, kt, held t kt⟩) enters.ended written.1 enters.look enters.back enters.calm
     exact ⟨u, run, deep', ru⟩
   | error e =>
     rintro _ rfl
     obtain ⟨t, run, is, kt⟩ := body _ (enters.still.untraced_keeps _ start)
     have kc := (unwinds e rfl).caught _ ((unwinds e rfl).take _ kt)
     obtain ⟨u, run, deep', ru⟩ := call_in_err r args #[] fr d e K K' R enters.still enters.still' _ w1 w2 usual opened deep room t start run is kc (held _ kc)
-      enters.alone written.2 enters.calm enters.traced enters.back' enters.kept
+      enters.alone written.2 enters.calm enters.traced enters.back' enters.kept.look
     exact ⟨_, run, taken _ _, deep', ru⟩
 
 /-- The frame `fr` is left by the exception `e`, from the worlds of `E` to those of `R`, which are of the caller too. `Enters` says it of a value; here both may tell something of `e`. -/
@@ -173,6 +173,7 @@ structure Quits (fr : Frame) (d : Nat) (e : Value) (E R : World → Prop) : Prop
   alone : ∀ t, E t → (traceErr.get (thrown fr d t)).val = none
   traced : Keeps R tracing.get
   back : Keeps R (depth.set d)
+  calm : Leaves fr fun w => Reads depth d w ∧ R w
   kept : Leaves fr R
   held : ∀ t, E t → R t
 /-- From `Enters`, for what is known of `e` once and for all. -/
@@ -180,6 +181,10 @@ theorem Enters.quits {r : U} {args : Array Value} {d : Nat} {fr : Frame} {K K' R
     (unwinds : q → Unwinds fr e K') (held : ∀ t, K' t → R t) : Quits fr d e (fun t => q ∧ K' t) fun t => q ∧ R t :=
   { Unwinds.told unwinds with
     still := enters.still'.told q, alone := fun t k => enters.alone t k.2, traced := .told fun _ => enters.traced, back := .told fun _ => enters.back'
+    calm := let l := enters.calm; ⟨fun _ k => ⟨(l.look _ ⟨k.1, k.2.2⟩).1, k.2.1, (l.look _ ⟨k.1, k.2.2⟩).2⟩, fun _ k => ⟨(l.pos _ ⟨k.1, k.2.2⟩).1, k.2.1, (l.pos _ ⟨k.1, k.2.2⟩).2⟩,
+      fun _ k => ⟨(l.leave _ ⟨k.1, k.2.2⟩).1, k.2.1, (l.leave _ ⟨k.1, k.2.2⟩).2⟩, fun _ k => ⟨(l.drop _ ⟨k.1, k.2.2⟩).1, k.2.1, (l.drop _ ⟨k.1, k.2.2⟩).2⟩,
+      fun _ k => ⟨(l.back _ ⟨k.1, k.2.2⟩).1, k.2.1, (l.back _ ⟨k.1, k.2.2⟩).2⟩, fun _ k => ⟨(l.go _ ⟨k.1, k.2.2⟩).1, k.2.1, (l.go _ ⟨k.1, k.2.2⟩).2⟩,
+      fun _ k => ⟨(l.other _ ⟨k.1, k.2.2⟩).1, k.2.1, (l.other _ ⟨k.1, k.2.2⟩).2⟩, fun e _ k => ⟨(l.wait e _ ⟨k.1, k.2.2⟩).1, k.2.1, (l.wait e _ ⟨k.1, k.2.2⟩).2⟩⟩
     kept := let l := enters.kept; ⟨.told fun _ => l.look, .told fun _ => l.pos, .told fun _ => l.leave, .told fun _ => l.drop, .told fun _ => l.back, .told fun _ => l.go, .told fun _ => l.other,
       fun e => .told fun _ => l.wait e⟩
     held := fun t k => ⟨k.1, held t k.2⟩ }
@@ -195,8 +200,8 @@ theorem goes_enter {r : U} {args : Array Value} {d : Nat} {fr : Frame} {K K' R :
     obtain ⟨t, run, kt⟩ := body _ (enters.still.untraced_keeps _ start)
     have q := quits rfl (raised t)
     have kc := q.caught _ (q.take _ kt)
-    obtain ⟨u, run, deep', ru⟩ := call_in_err r args #[] fr d _ K _ _ enters.still q.still _ w1 w2 usual opened deep room t start run rfl kc (q.held _ kc) q.alone written.2 enters.calm q.traced
-      q.back q.kept
+    obtain ⟨u, run, deep', ru⟩ := call_in_err r args #[] fr d _ K _ _ enters.still q.still _ w1 w2 usual opened deep room t start run rfl kc (q.held _ kc) q.alone written.2 q.calm q.traced
+      q.back q.kept.look
     exact ⟨_, run, by rw [raised, taken]; exact ⟨deep', ru⟩⟩
 theorem raised_each {α : Type} {A : World → Prop} {x : M α} {E : Value → World → Prop} (each : ∀ w, A w → Raised (· = w) x E) : Raised A x E := fun w aw => each w aw w rfl
 theorem goes_each {α : Type} {A B : World → Prop} {x : M α} {o : Option α} {E : Value → World → Prop} (each : ∀ w, A w → Goes (· = w) x o B E) : Goes A x o B E := by
