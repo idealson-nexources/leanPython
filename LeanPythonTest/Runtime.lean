@@ -271,6 +271,12 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
 #guard_msgs in #print axioms Leaves.both
 /-- info: 'LeanPython.VM.Kernel.ground_caught' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms ground_caught
+/-- info: 'LeanPython.VM.Kernel.ground_loose' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ground_loose
+/-- info: 'LeanPython.VM.Kernel.ground_held' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ground_held
+/-- info: 'LeanPython.VM.Kernel.Safe.toBaseIO' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Safe.toBaseIO
 /-- info: 'LeanPython.VM.Kernel.ground_linked' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms ground_linked
 /-- info: 'LeanPython.VM.Kernel.ground_is_exc' depends on axioms: [propext, Classical.choice, Quot.sound] -/

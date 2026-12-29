@@ -331,7 +331,8 @@ done with an exception (`unwinds`, `through`, `linked`, `handles`) speak of thos
 `Any.Raising` is a theorem now for a class that only keeps its arguments (`Facts.Keeps`): `instantiate` calls neither its `__new__` nor its `__init__`, it makes the two cells itself.
 
 `Any.Runtime` has two parts. `Any.Core` is assumed. The rest are theorems for the interpreter (`KernelGround.lean`, `runtime_of`), from `Any.Ground`: one law for each read or write that `caughtAt`,
-`setContext`, `enterHandler`, `endFrame` and the others are made of, whatever context or traceback the exception has already. What stops there is `setContext.cut` and `looseFrame`, loops that are `partial`.
+`setContext`, `enterHandler`, `endFrame` and the others are made of, whatever context or traceback the exception has already. What stops there is `setContext.cut`, a loop that is `partial`. The search in `looseFrame`, `partial`
+too, gives a number and touches nothing: whatever it finds, the rest is proved.
 `Model.ground`: the laws of `Any.Ground` hold together too, on the same machine.
 
 What is told of an exception is its class and its arguments, not its context, its traceback or its attributes. Its attributes' cell is not one of `Life`: that a cell made later is another one is not said.
@@ -366,7 +367,7 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Core` | `glob` `built` `record` `prop` `sought` `kind` `own` | start | what the module and the classes hold (`Facts`), or what an instance holds, read by `dictStrPrim`, `attrPrim`, `clsKindPrim`: that they read right is a law of C code |
 | `Core` | `glob_keeps` `built_keeps` `record_keeps` `prop_keeps` `sought_keeps` `kind_keeps` `own_keeps` `holds` `holds_keeps` `same` `same_keeps` | C | reads |
 | `Core` | `grows` | C | `Grows` |
-| `Core` | `tick` | missing | `Gc.tick` 0: the collector, in Lean, is not followed; it would have to change nothing that is told |
+| `Core` | `tick` | missing | `Gc.tick` 0: `tickPrim`, C, which counts, and each 1024th time writes `due` and `attention`, two cells of the interpreter. It does not collect: `runPending` does, between two statements. But then `attending` is true, and `quiet` of the same worlds says that it is false: **with the collector on, both hold for less than 1024 objects at a time only** |
 | `Core` | `list_new` `list_` `dict_new` `dict_` | C | `mkCell`: the new cell is none of those that live. References are identities without end in the logic: an address used again is not seen |
 | `Core` | `tables` | C | `Tables` |
 | `Core` | `bare` | domain | no dict that is told has pairs elsewhere (`fwd`), as a dict that C code of an extension looks at |
@@ -387,7 +388,9 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Any.Ground` | `sub` | start | a class of `Facts.mild` is one of exceptions |
 | `Any.Ground` | `let_go` | C | `letGoPrim`, as in `Handles` |
 | `Any.Ground` | `cut` | missing | the loop of `setContext` that cuts a cycle of contexts: `partial`, **no equation**. It runs where something besides the caller holds the exception that is raised (`heldHere`) |
-| `Any.Ground` | `loose` | missing | `looseFrame`, the frame of a generator without the generator: `partial`, **no equation**. It runs for the frames of generators only |
+| `Any.Ground` | `key` `guard` `revived` `ref` `refs` | C | a guard, and a weak reference in its table (`weakTab`), are made: what `looseFrame` does for the frame of a generator (`ground_loose`) |
+| `Any.Ground` | `gen` | C | a write in the cell of a generator, which is no list and no dict: a fact of the types, which `U` does not say |
+| `Any.Ground` | `parked` | C | what `otherFrames` holds, run: it reads the frames of the threads that wait |
 | `Any.Ground` | `begin_` `fill` `odd` | missing | as in `Shows` |
 | `Any.Ground` | `dicts` `adds` | part | `Dicts`, `Adds`, **given** that `make` and `nextIs` leave what is told, which is proved |
 | `Facts` | `funcs` `names` `records` `classes` `props` `limit` | start | tables of what is told |
@@ -616,7 +619,8 @@ A field `∀ w, P w → (x w).val = v` names `v` before the world. It cannot hol
 
 * `partial def` that remain and that the evaluator calls: `closeGen`, `stepSub`, `splitExc`, `importModule`… Their results are unknown constants. A proof that meets
   one of them stops there; it does not become wrong. Only what calls itself is unknown: `Dict.find` and `setContext`, `partial` as they are, have equations, and the loops inside them
-  (`find.from_`, `setContext.cut`) have none. `partial_fixpoint` for `from_` would need the order of `Recur.lean` before `Value.lean`: a new file for `M` under both, and every module compiled again.
+  (`find.from_`, `setContext.cut`) have none. `cut` alone can have one, in the order that Lean has for `BaseIO` (`MonadTail`); but that order does not tell what never ends from an outcome, so that a proof must also
+  say that the walk ends, and any new command in `Eval.lean` makes the compiler order the locals of what follows otherwise: the C is not the same letter for letter. `partial_fixpoint` for `from_` would need the order of `Recur.lean` before `Value.lean`: a new file for `M` under both, and every module compiled again.
 * values made by an `initialize`: `excTypes`, so what `excT "ValueError"` is; it is a fact on the start, like what `callHook` holds. The call of an exception class, through `callAny` and
   `instantiate`, has equations.
 * functions reached through a cell (`callHook`, `attendHook`, built-in functions kept in values): what the cell holds is a hypothesis on the world. The body of a function made in an
