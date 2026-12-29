@@ -138,8 +138,6 @@ structure Facts where
   mild : U → Prop
   /-- The other classes whose instances end without running any code: no `__del__`, nor a weak reference with a callback to one of them. -/
   tame : U → Prop
-  /-- What the generators around this run handle (`genOuter`): `None`, for a program that no generator runs. -/
-  outer : Value := .none
 /-- What the program may put in a variable, a list, a dict; the dicts that it may make. -/
 def Facts.quiet (X : Facts) : Kinds Value := Quiet X.tame
 def Facts.good (X : Facts) (T : Dict → Prop) : Kinds Dict := fun l d => Good T (X.quiet l d)
@@ -1158,8 +1156,8 @@ noncomputable def makes (X : Facts) (names : Nat → U) : Shop Store where
   first _ w := (true, w)
   isObject c := isCls c objectT
   isType _ := false
-  enter e w := (if w.handled = X.outer then .unbound else w.handled, { w.ends X (· = w.handled) with handled := e })
-  leave v w := { w.ends X (· = w.handled) with handled := match v with | .unbound => X.outer | v => v }
+  enter e w := (if w.handled = .none then .unbound else w.handled, { w.ends X (· = w.handled) with handled := e })
+  leave v w := { w.ends X (· = w.handled) with handled := match v with | .unbound => .none | v => v }
   letGo v w := w.ends X (· = v)
   call _ _ _ := none
 
@@ -1333,8 +1331,8 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
   have back {L M : Life} {e : Value} (same : L.handled = M.handled) (sv : M.Saved X M.handled) (w) (h : Tells X names L w) (u) (q : Tells X names (M.catch_ e) u) :
       Tells X names M ((makes X names).leave ((makes X names).enter e w).1 u) := by
     have at_ : w.handled = M.handled := h.2.1.2.2.1.trans same
-    have is : (match ((makes X names).enter e w).1 with | .unbound => X.outer | v => v) = M.handled := by
-      show (match (if w.handled = X.outer then Value.unbound else w.handled) with | .unbound => X.outer | v => v) = M.handled
+    have is : (match ((makes X names).enter e w).1 with | .unbound => .none | v => v) = M.handled := by
+      show (match (if w.handled = .none then Value.unbound else w.handled) with | .unbound => .none | v => v) = M.handled
       rw [at_]
       split
       · next i => split at i

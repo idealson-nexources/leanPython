@@ -73,7 +73,8 @@ structure Any.Ground {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → 
   back : ∀ (L : Life) fr, L.frames fr ≠ none → Stays (A L) (b.back fr.back)
   /-- Not any value: the one that was handled is let go of when the next one is written. -/
   handling : ∀ (L : Life) v w, L.Saved X v → A L w → A (L.catch_ v) (b.handling v w)
-  outer : ∀ (L : Life) w, A L w → (b.outer w).1 = X.outer
+  /-- No generator that handles an exception is around this run. -/
+  outer : ∀ (L : Life) w, A L w → (b.outer w).1 = .none
   outer_keeps : ∀ (L : Life), Stays (A L) b.outer.next
   seen : ∀ (L : Life) t, Stays (A L) (b.seen t)
   /-- **`pendErr` holds nothing in the worlds that are told** (`Hands.clear`): the write alone leaves them, the write and the reading that takes it lead back. -/
@@ -94,8 +95,6 @@ structure Any.Ground {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → 
   unsave : ∀ (L : Life) p w, A (L.save p) w → A L w
   exc_traced : ∀ (L : Life) x t c, L.excs x ≠ none → L.Ends X t → L.Ends X c → Stays (A L) (b.exc x fun d => { d with tb := t, context := c })
   exc_linked : ∀ (L : Life) x c, L.excs x ≠ none → L.Ends X c → Stays (A L) (b.exc x fun d => { d with context := c })
-  /-- An exception is what the generators around handle only if it is this very one. -/
-  is_true : ∀ (L : Life) v w, L.Saved X v → (m.is v X.outer w).1 = true → v = X.outer
   is_keeps : ∀ (L : Life) x y, Stays (A L) (b.same x y)
   holds_one : ∀ (L : Life) e, Stays (A L) (b.holds e)
   /-- The chain of contexts is followed from its beginning, with the second walker there too: from elsewhere this walk may have no end. -/
@@ -274,11 +273,15 @@ theorem ground_is_exc {ve : U} {e : Value} (mild : X.mild ve) (is : L.Met ve e) 
   refine does_bind (does_read (fun w h => G.sub L ve w mild h) (G.sub_keeps L _ _)) ?_
   simp only [↓reduceIte]
   exact does_pure _
-/-- **`enterHandler`**: the exception is handled from here on, and what was handled before is given back, or `unbound` in its place where it is what the generators around handle. -/
+omit G in
+/-- **Only `None` is `None`**: proved of the code of `is`, whatever its primitives in C answer. Of two exceptions it is not so: `is` compares the attributes alone, and says nothing of the class or of the cell of the exception. -/
+theorem is_none {v : Value} {w : World} (yes : (v.is .none w).val = true) : v = .none := by
+  have one (r : { r : Bool // r = true → OneObject v .none }) (t : r.1 = true) : v = .none := (r.2 t).elim id fun ⟨_, _, n⟩ => nomatch n
+  exact one (v.isSame .none w).val yes
+/-- **`enterHandler`**: the exception is handled from here on, and what was handled before is given back, or `unbound` in its place where nothing was. -/
 theorem ground_enter {ve : U} {e : Value} (mild : X.mild ve) (is : L.Met ve e) (w : World) (h : A L w) :
-    A (L.catch_ e) (after (enterHandler e) w) ∧ ((enterHandler e w).val = L.handled ∨ (enterHandler e w).val = .unbound ∧ L.handled = X.outer) := by
-  have saved := G.saved L w h
-  have all : Gives (A L) (enterHandler e) fun v u => A (L.catch_ e) u ∧ (v = L.handled ∨ v = .unbound ∧ L.handled = X.outer) := by
+    A (L.catch_ e) (after (enterHandler e) w) ∧ ((enterHandler e w).val = L.handled ∨ (enterHandler e w).val = .unbound ∧ L.handled = .none) := by
+  have all : Gives (A L) (enterHandler e) fun v u => A (L.catch_ e) u ∧ (v = L.handled ∨ v = .unbound ∧ L.handled = .none) := by
     unfold enterHandler
     refine .bind_is (G.quiet_keeps L) (G.quiet L) ?_
     simp only [Bool.false_eq_true, ↓reduceIte]
@@ -287,10 +290,10 @@ theorem ground_enter {ve : U} {e : Value} (mild : X.mild ve) (is : L.Met ve e) (
     refine .bind_is (G.read _ _) (fun w h => G.outer _ w h) ?_
     refine .is (G.is_keeps _ _ _) fun w b yes h => ?_
     cases b with
-    | true => exact ⟨h, .inr ⟨rfl, G.is_true L _ w saved yes⟩⟩
+    | true => exact ⟨h, .inr ⟨rfl, is_none yes⟩⟩
     | false => exact ⟨h, .inl rfl⟩
   exact all w h
-theorem ground_leave {M : Life} {e s : Value} (saved : M.Saved X M.handled) (is : s = M.handled ∨ s = .unbound ∧ M.handled = X.outer) : Leads (A (M.catch_ e)) (leaveHandler s) (A M) := by
+theorem ground_leave {M : Life} {e s : Value} (saved : M.Saved X M.handled) (is : s = M.handled ∨ s = .unbound ∧ M.handled = .none) : Leads (A (M.catch_ e)) (leaveHandler s) (A M) := by
   have put : Leads (A (M.catch_ e)) (curExc.set M.handled) (A M) := fun w h => G.handling (M.catch_ e) M.handled w saved h
   refine Gives.leads ?_
   unfold leaveHandler
@@ -401,7 +404,7 @@ noncomputable def idle (X : Facts) (names : Nat → U) (ve : U) (args : Array Va
   back _ := id
   dropped fr w := (.clean, (running X names ve args).drop fr w)
   handling e w := { w.ends X (· = w.handled) with handled := e }
-  outer w := (X.outer, w)
+  outer w := (.none, w)
   seen _ := id
   mark _ _ := id
   data _ w := ({}, w)
@@ -431,7 +434,7 @@ theorem ground (names : Nat → U) (apart : ∀ i j, names i = names j → i = j
     mark := fun _ _ _ _ _ h => h, data := fun L x w _ h => ⟨h.1, h.2.save fun v q => by rcases q with rfl | rfl <;> exact .small rfl⟩
     trace := fun L fr p t w _ _ _ h => ⟨⟨⟨h.1.1.1, h.1.1.2.1, h.1.1.2.2.1, by have := h.1.1.2.2.2; show L.left - 1 + w.ticks < 1024; omega⟩, h.1.2⟩, h.2.save fun v q => q ▸ .small rfl⟩
     unsave := fun _ _ _ h => ⟨h.1, h.2.less rfl h.2.1.2.2.2 (fun _ q => q) (fun _ q => q) (fun _ q => q) (fun _ _ q => q) fun _ => .inl⟩
-    exc_traced := fun _ _ _ _ _ _ _ _ h => h, exc_linked := fun _ _ _ _ _ _ h => h, is_true := fun _ _ _ _ e => by classical exact of_decide_eq_true e, is_keeps := fun _ _ _ _ h => h, holds_one := fun _ _ _ h => h
+    exc_traced := fun _ _ _ _ _ _ _ _ h => h, exc_linked := fun _ _ _ _ _ _ h => h, is_keeps := fun _ _ _ _ h => h, holds_one := fun _ _ _ h => h
     cut := fun _ _ _ _ _ _ h => h, sub := fun _ _ _ _ _ => rfl, sub_keeps := fun _ _ _ _ h => h
     let_go := fun L ve e mild met w h => by show Tells X names L (w.ends X (· = e)); rw [h.2.alone (h.2.met mild met)]; exact h
     exc_aside := fun _ _ _ h => h, dicts := R.dicts, adds := fun _ => R.adds

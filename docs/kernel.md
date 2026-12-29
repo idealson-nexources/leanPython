@@ -356,10 +356,11 @@ A law of `Any.Core` or `Any.Ground` is asked of **every** world of `A L`: also o
 | `cut` from any exception, with the second walker anywhere | it never ends, where the walker is not on the way | from what is handled, the walker there too, as `setContext` calls it |
 | a generator gets a guard, then none (`gen`, `guard`) | the end of the guard gives the alert | these laws are gone. `settled`: the frames that are told are no generator's, nor called by one that runs, so `keptFrame` gives them back (`kept_same`) |
 | what a dict holds is told (`right`), then an exception is forgotten (`unsaid`) that another dict held | the dict holds what nobody tells | `unsaid` asks that the dicts hold what stays told; `Thrown` says that there was a world before the exception |
+| an exception is what the generators around handle (`outer`, any value), then `enter` and `leave` | `is` compares the attributes alone: another exception with the same ones is taken for it, and `leave` puts back the wrong one | `outer` is `None`. That `is` says yes of `None` alone is no hypothesis any more: `is_none`, proved |
 
 **`Quiet`, the values that may go in**: `None`, booleans, numbers, texts; lists and dicts that are told; tuples of quiet values; an instance of a class of `Facts.tame` whose attributes are a dict that is told. A dict that is told holds quiet values,
 and its keys are texts and numbers (`Good`, `good_tables`). **Programs that this leaves out**: those that put anything else in a variable, a list or a dict: an instance of a class with `__del__` or of one of which nothing is told, a function, a class,
-a bound method, a file, a generator, a set, a variable that a function captures, an exception (`except … as exc`); and calls made by a generator that runs. The values of the module are read (`glob`, `built`), not put anywhere.
+a bound method, a file, a generator, a set, a variable that a function captures, an exception (`except … as exc`); and calls made by a generator that runs (nothing is said of `yield f()`), or that was resumed where an exception is handled. The values of the module are read (`glob`, `built`), not put anywhere.
 
 The machine of `Model` has the same parts now, so that it would have refused the old laws: an exception that waits, which `refusal` reads; variables that are cells; instances whose end gives the alert, and what holds one, however deep (`Loud`);
 the exception that is handled; the counter. `Model.Calm.quiet`: the end of a quiet value runs no code there. Its exceptions have no traceback and no context: of these two it refuses nothing.
@@ -412,7 +413,8 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Runtime` | `leaves` `thrown` `unwinds` `linked` `is_exc` `handles` `drops` `shows` `dicts` `adds` | proved | `runtime_of`, from `Any.Ground`: `caughtAt`, `setContext`, `toExc`, `enterHandler`, `leaveHandler`, `goOn`, `endFrame`, `Dict.begin`, `Dict.finish`, `nextIs`, `mkExc` are followed. The first ones speak of frames and of exceptions that are told |
 | `Any.Ground` | `extends Any.Core` | part |  |
 | `Any.Ground` | `quiet` `untraced` `unwatched` | start | no signal waits, nothing traces, no `sys.monitoring`, and the next alert of the count is still to come: `L.left` says how far, 0 included |
-| `Any.Ground` | `read` `pos` `back` `handling` `outer` `outer_keeps` `seen` `waits` `other` `shape` `exc_aside` | C | a cell of the interpreter that is read, written or made leaves what is told, but for what `handling` writes, which is told; `waits`: written, then taken; `outer`: `genOuter` holds what `Facts` says |
+| `Any.Ground` | `outer` | domain | `genOuter` holds `None`: the run is in no generator that was resumed where an exception is handled |
+| `Any.Ground` | `read` `pos` `back` `handling` `outer_keeps` `seen` `waits` `other` `shape` `exc_aside` | C | a cell of the interpreter that is read, written or made leaves what is told, but for what `handling` writes, which is told; `waits`: written, then taken |
 | `Any.Ground` | `look` `leave` `dropped` | C | `hasFrameObj`, `leavePrim`, `dropFramePrim`: a frame that is told ends `.clean`, since its variables are `Quiet` |
 | `Any.Ground` | `settled` | domain | the frames that are told are no generator's, nor called by one that runs |
 | `Any.Ground` | `mark` | C | `markPos`: the position stands in the frame, beyond the variables |
@@ -420,7 +422,6 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Any.Ground` | `trace` | C | `mkObj` of a traceback: one object |
 | `Any.Ground` | `unsave` | domain | what is told of the end of a value may be left unsaid |
 | `Any.Ground` | `is_keeps` `holds_one` `sub_keeps` `more_keeps` `held_keeps` `keys_keeps` `text_keeps` | C | reads, and counts of references |
-| `Any.Ground` | `is_true` | C | `Value.is` says yes of an exception and of what the generators handle only if they are one |
 | `Any.Ground` | `sub` | start | a class of `Facts.mild` is one of exceptions |
 | `Any.Ground` | `let_go` | C | `letGoPrim`, as in `Handles` |
 | `Any.Ground` | `cut` | missing | the loop of `setContext` that cuts a cycle of contexts: `partial`, **no equation**. It runs where something besides the caller holds the exception that is raised (`heldHere`). Asked from what is handled only, as it is called |
@@ -429,7 +430,6 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Facts` | `funcs` `names` `records` `classes` `props` `limit` | start | tables of what is told |
 | `Facts` | `mild` | domain | the classes of the exceptions that the run may raise |
 | `Facts` | `tame` | domain | the classes whose instances end without running code: no `__del__`, no weak reference with a callback |
-| `Facts` | `outer` | start | what the generators around the run handle: `None` without any |
 | `ClassFacts` | `kind` `has` `new_` `init` `keeps` | start | tables of what is told |
 | `Module` | `run_` `mixed_` `weighted_` `init_` `getter_` | start | the code that the compiler gave (`LeanPythonTest` reads it), and the module of the function |
 | `Module` | `class_` `simple` `new_` `property_` `gate_` `mix_` `error_` `weigh_` `len_` | start | `LeanPythonTest/Runtime.lean` reads them in the interpreter |
