@@ -1646,7 +1646,14 @@ def initCode : BaseIO Unit := do
       if status == .created && k == 1 then warnUnawaited g
       -- as in CPython 3.12, the variables of one that had not ended stay
       if status != .done then return .none
-    f.locals.modify fun l => (Array.replicate f.code.info.slotNames.size Value.unbound) ++ l.extract f.code.info.slotNames.size l.size
+    let n := f.code.info.slotNames.size
+    let l ← f.locals.get
+    f.locals.set ((Array.replicate n Value.unbound) ++ l.extract n l.size)
+    -- the trace function first
+    let u ← frameDict f
+    let trace := (← rdDict u).getStr? "f_trace"
+    modDict u fun d => if trace.isSome then d.setStr "f_trace" .none else d
+    endAll (trace.toArray ++ l.extract 0 n)
     return .none
   reg frameT "__repr__" fun a _ => do
     let f ← frameOf a[0]!

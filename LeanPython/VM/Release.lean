@@ -20,6 +20,9 @@ initialize weakTab : Cell (Std.HashMap USize (Array U)) ← mkCell {}
 /-- Weak references with a callback whose container went after an object had ended: they live until the callbacks are called, as they do in CPython if the object
 stands before them in the order of its end. -/
 initialize heldRefs : Cell (Array Value) ← mkCell #[]
+/-- The types `frame` and `traceback` by address, which `Obj.lean` makes. -/
+initialize frameClass : Cell USize ← mkCell 0
+initialize tracebackClass : Cell USize ← mkCell 0
 
 @[extern c inline "((uint8_t)(!lean_is_scalar(#2) && lean_is_exclusive(#2)))"] private opaque arrAlonePrim {α : Type} (a : @& Array α) : BaseIO Bool
 @[extern c inline "((uint8_t)lean_is_exclusive(#1))"] private opaque cellAlonePrim (u : @& U) : BaseIO Bool
@@ -83,7 +86,7 @@ private partial def dict (d : Dict) : BaseIO Unit := do
   if ks.any (parts ·) then
     if (← arrAlonePrim ks) && (← arrAlonePrim vals) then return ← pairs ks vals 0
   firstLast vals
-/-- What a traceback holds: the innermost frame goes first. -/
+/-- What a traceback holds: the innermost frame goes first. Each has a frame object in CPython (`frame_dealloc`). -/
 private partial def trace (v : Value) (frames : Array Frame) : BaseIO Unit := do
   if let .obj _ _ (.opq u) := v then
     if ← cellAlonePrim u then
@@ -95,8 +98,21 @@ private partial def outer (frames : Array Frame) : BaseIO Unit := do
   if h : 0 < frames.size then
     let f := frames[frames.size - 1]
     let frames := frames.pop
-    variables f
+    kept f
     outer frames
+/-- The frame of a frame object. Its namespace goes before its variables: that of a class body, or the dict that `f_locals` gave. At the end of a call it goes after them. -/
+private partial def kept (f : Frame) : BaseIO Unit := do
+  if !(← cellAlonePrim f.locals.ref) then return
+  let ⟨locals, globals, ns, code, back, callPos, nsObj, builtins, gen⟩ := f
+  if let some u := ns then apart (.dict u)
+  apart nsObj
+  let i := code.info.slotNames.size
+  if let .dict u := (← locals.get)[i]?.getD .unbound then
+    if let some d := (← (u.ref Dict).get).getStr? "f_locals" then
+      (u.ref Dict).modify (·.setStr "f_locals" .none)
+      apart d
+  variables ⟨locals, globals, none, code, none, callPos, .unbound, builtins, gen⟩
+  if let some f := back then kept f
 private partial def variables (f : Frame) : BaseIO Unit := do
   if let .more f ← dropFrame f then variables f
 private partial def apart (v : Value) : BaseIO Unit := do
@@ -135,6 +151,10 @@ private partial def within (v : Value) : BaseIO Unit := do
   | .obj c d (.weak p) =>
     if ← cellAlonePrim d then
       if ← ended p then heldRefs.modify (·.push (.obj c d (.weak p)))
+  | .obj (.cls c) _ (.opq u) => do
+    if c.raw == (← tracebackClass.get) then trace v #[]
+    else if c.raw == (← frameClass.get) then
+      if ← cellAlonePrim u then kept (← (u.ref Frame).take)
   | .obj _ d p =>
     if ← cellAlonePrim d then
       let x ← (d.ref Dict).last
@@ -182,8 +202,20 @@ private partial def hidesInObj (d : @& U) (n : USize) : BaseIO Bool := do
 private partial def hidesInFrames (tb : @& Value) (n : USize) : BaseIO Bool := do
   let .obj _ _ (.opq u) := tb | return false
   let d ← (u.ref TbData).get
-  if ← hidesAny (← d.frame.locals.get) n then return true
+  if ← hidesInFrame d.frame n then return true
   hidesInFrames d.next n
+/-- A frame whose `f_locals` was read holds its values twice: yes. -/
+private partial def hidesInFrame (f : @& Frame) (n : USize) : BaseIO Bool := do
+  let a ← f.locals.get
+  if let .dict u := a[f.code.info.slotNames.size]?.getD .unbound then
+    if ((← (u.ref Dict).get).getStr? "f_locals").isSome then return true
+  if let some u := f.ns then if ← hidesInDict u n then return true
+  if ← hidesAny #[f.nsObj] n then return true
+  if ← hidesAny a n then return true
+  -- the frame that called it, if it has ended too
+  let some b := f.back | return false
+  if n == 0 then return true
+  if ← cellAlonePrim b.locals.ref then hidesInFrame b (n - 1) else return false
 private partial def hides (v : @& Value) (n : USize) : BaseIO Bool := do
   if n == 0 then return true
   let n := n - 1
@@ -198,10 +230,15 @@ private partial def hides (v : @& Value) (n : USize) : BaseIO Bool := do
     if !(← cellAlonePrim r) then return false
     let s ← (r.ref GenState).get
     if s.sub.isSome || !(s.exc matches .none) then return true
-    hidesAny (← s.frame.locals.get) n
-  | .obj _ d p =>
+    hidesInFrame s.frame n
+  | .obj c d p =>
     match p with
     | .unbound => hidesInObj d n
+    | .opq u =>
+      let .cls c := c | hidesInObj d n
+      if c.raw == (← tracebackClass.get) then hidesInFrames v n
+      else if c.raw == (← frameClass.get) then if ← cellAlonePrim u then hidesInFrame (← (u.ref Frame).get) n else return false
+      else hidesInObj d n
     | .owned .. => return true
     | .weak _ => if ← cellAlonePrim d then return (← (d.ref Dict).get).slots.size > 0 else return false
     | .exc e =>
@@ -222,5 +259,13 @@ end
 /-- `v` goes. Does something for tuples, lists, dicts, instances, bound methods, cells and generators that nothing else holds. That is asked first: `letEnd` comes here
 with values that others hold too, which do not end, and to look into one of them would take as long as it is big, each time. -/
 @[export lp_let_go] def endOf (v : Value) : BaseIO Unit := do if ← alonePrim v then if ← hides v 32 then apart v
+
+/-- The variables that `frame.clear()` takes, from the first to the last. -/
+def endAll (a : Array Value) : BaseIO Unit := do
+  let mut a := a
+  for i in [0:a.size] do
+    let v := a[i]!
+    a := a.set! i .unbound
+    endOf v
 
 end LeanPython.VM
