@@ -294,6 +294,9 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   whose keys are texts and integers. A law that no memory can keep (a list that grows without end) had been asked for at first; the laws have bounds now.
 - **A program in Lean can hand a call to the interpreter** ([docs/resume.md](docs/resume.md)): the same objects, one run, an exception that comes back as one. A Lean task (`IO.asTask`) that holds a Python object crashes: not to be done.
 - **Functions that dicts, `range` and `except` run on have equations** (`foldEntries`, `findFast`, `findIn`, `hashV`, `getitem`, `contains`, `excMatches`): their code is the same. `eqv` and the slow search of a dict stay `partial`.
+- **The reference program of the campaign**, `mixed(xs, d, gate)` (`VM/KernelMixed.lean`): a loop, a write in a list that a dict holds under two names, a property that writes and raises. Proved from its call for any integers and any sharing of the lists.
+- **The gate had not built the tests in Lean**: a process that has ended and that nobody has waited for answers to `kill -0`, so the script took the end of one build for the end of the next. A false `#guard` is seen again.
+- **`surrogateescape`** refuses a run of characters that holds another one, as CPython's handler does; only the codecs that know it by themselves take the beginning.
 - **`hashlib` and `hmac`** give the errors of CPython for a wrong name of algorithm; the random calls with surrogates had found it.
 
 ## Decisions that still hold
