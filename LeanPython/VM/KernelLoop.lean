@@ -157,7 +157,7 @@ def weighted(x):
         total += x
     return total
 ```
-where `n` is a constant (3 in `tests/extensions/weighted.py` of leanpythonproofs): `weighted(x)` **ends**, gives `n * |x|`, 0 if `n` is not positive, and the depth is that of the
+where `n` is a constant: `weighted(x)` **ends**, gives `n * |x|`, 0 if `n` is not positive, and the depth is that of the
 caller. The loop is never unrolled: before the turn `k`, `total` is `k * |x|`, and `i` is what the turn before has left. `iter`: `range(n)` gives the range
 (`call_weighted`, in `KernelCalls.lean`, follows that call too). `positive`, `turns`, `sums`: the values that the variables take are among those that the run may hold (`Slots`). -/
 theorem weighted_over (r : U) (fr : Frame) (d : Nat) (x n : Int) (Fit : Value → Prop) (P : Vars → World → Prop) (slots : Slots fr Fit P)

@@ -6,7 +6,7 @@ set_option autoImplicit false
 namespace MixedTest
 open LeanPython.VM LeanPython.VM.Kernel LeanPython.VM.Resume LeanPython.Interpreter
 
--- `tests/mixed/reference.py` of leanpythonproofs
+-- the program
 private def program := "def weighted(xs: list[int]) -> int:
     i, acc = 0, 0
     while i < len(xs):
@@ -204,4 +204,8 @@ private def told (ns : Array Int) (xs a b e : Nat) (start : Nat → Array Int) (
 #guard_msgs in #print axioms inits_iff
 /-- info: 'LeanPython.VM.Kernel.Model.init_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Model.init_witness
+/-- info: 'LeanPython.VM.Kernel.handed_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms handed_call
+/-- info: 'LeanPython.VM.Kernel.asks_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms asks_iff
 end MixedTest

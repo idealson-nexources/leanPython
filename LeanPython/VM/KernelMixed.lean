@@ -502,4 +502,34 @@ theorem handed_ends {dd a b : U} {items l l' : Pairs} {Known : U → Prop} {T : 
       (ends_bind (does_getitem (at_.dict l' h') pb at_b) (ends_bind (a := decide (y = b)) (does_read (fun w kw => ?_) (at_.same_keeps l' h' y b)) (show Does _ _ _ _ from does_pure _)))))
     · rw [size_]; exact does_bind (does_read (fun w kw => at_.holds l' h' b w rb kw) (at_.holds_keeps l' h' b)) (does_pure _)
     · exact same_or (at_.same l' h' y w (known y rfl) kw)
+
+/-- What is known besides where the translation runs, at the depth `d0`, so that `gate.value` can be asked of the interpreter: the property, that the thread may run Python, the frame that the
+getter opens **from these very worlds**, and that its exception goes through. `l` are the attributes, `h` the lists once the sum is there. -/
+structure Asks (dd c d g e : U) (d0 : Nat) (p : Value) (n : Nm) (items l l1 l2 : Pairs) (h : Heap) (Known : U → Prop) (N : Nm → Prop) (T TI : Dict → Prop)
+    (Fit Easy FitI EasyI Put PutI : Value → Prop) (len : Nm) (get : Block) (exc : LeanPython.VM.E) (x : Value) (fail : Bool) (V : Pairs → Heap → Dict → World → Prop) : Prop
+    extends Around dd items Known T Fit Easy Put V where
+  prop : Property c n g (Kept (V l h) items)
+  hands : Hands (Kept (V l h) items)
+  gated : ∀ w, Kept (V l h) items w → ∃ fr S R, Gated g d0 c d e p N TI FitI EasyI PutI (fun l m => Kept (V l (h.at e m)) items) get len exc x fail l l1 l2 (h e) ((h e).push (.int 7)) fr S R w
+  passes : fail = true → Through x (Kept (V l2 (h.grow e (.int 7))) items)
+
+/-- **The translation, with its call to the interpreter**: `mixed_call`, word for word, for the program in Lean. `note` is what it writes for itself before it asks (a counter). -/
+theorem handed_call {dd c d g a b e : U} {d0 : Nat} {p : Value} {n : Nm} {items l : Pairs} {Known : U → Prop} {N : Nm → Prop} {T TI : Dict → Prop} {Fit Easy FitI EasyI Put PutI : Value → Prop}
+    {V : Pairs → Heap → Dict → World → Prop} {h : Heap} {s k : Int} {ka kb x : Value} {bad : Bool} {calls noted cell fail len app : Nm} {exc : LeanPython.VM.E}
+    {append : Value → Value → M Unit} {size : Value → M Value} {note : BaseIO Unit} (names : Names N calls noted cell fail) (has : Before l FitI EasyI calls noted cell fail e k bad)
+    (pa : plain ka = true) (pb : plain kb = true) (at_a : look items ka = some (.list a)) (at_b : look items kb = some (.list b)) (ra : Known a) (rb : Known b) (re : Known e)
+    (name : app.h = appendH) (short : (h a).size < 0x20000) (short' : (h.grow a (.int s) e).size < 0x20000) (fits : Put (.int s)) (seven : PutI (.int 7)) (taken : Waits) (written : Depths d0)
+    (append_ : ∀ r x, append (.list r) x = listPush r x) (size_ : ∀ r, size (.list r) = do return .int (← rdList r).size) (notes : Keeps (Kept (V l (h.grow a (.int s))) items) note)
+    {g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 r1 r2 r3 r4 r5 r6 back : Nat} {self : String} {m0 m1 m2 : Array Nat} {t0 t1 t2 : Bool}
+    (asks : Asks dd c d g e d0 p n items l (put l (key calls) (.int (k + 1))) (counted l calls noted k (h.grow a (.int s) e)) (h.grow a (.int s)) Known N T TI Fit Easy FitI EasyI Put PutI len
+      (getBody calls noted cell fail len app exc g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 r1 r2 r3 r4 r5 r6 back self m0 m1 m2 t0 t1 t2) exc x bad V) :
+    Ends (Kept (V l h) items) (handed (.int s) (.dict dd) ka kb append size do note; handRead (.obj (.cls c) d p) n) (outcome ((h.grow a (.int s)).grow e (.int 7)) b (if bad then .error x else .ok e))
+      (Kept (V (counted l calls noted k (h.grow a (.int s) e)) ((h.grow a (.int s)).grow e (.int 7))) items) := by
+  have value := value_call (g := g) (d0 := d0) names has name short' seven taken written (fun t kt => asks.gated t (by rw [Heap.at_self] at kt; exact kt))
+  simp only [Heap.at_self] at value
+  have read := value_read asks.prop asks.hands taken value asks.passes
+  refine handed_ends asks.toAround pa pb at_a at_b ra rb short fits taken append_ size_ (does_bind (does_read (a := ()) (fun _ _ => rfl) notes) (?_ : Does _ (handRead _ n) _ _)) (fun y q => ?_) (fun y q => ?_)
+  · cases bad <;> exact read
+  · cases bad <;> cases q; exact re
+  · cases bad <;> cases q; exact (asks.passes rfl).wait
 end LeanPython.VM.Kernel

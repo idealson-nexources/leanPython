@@ -275,6 +275,13 @@ structure Around {W F R : Type} (m : Machine W F R) (rdd : R) (items : Pairs) (K
   holds_keeps : ∀ l h r, Stays (Kept (V l h) items) (m.rdList r).next
   same : ∀ l h r w, Known r → Kept (V l h) items w → (m.is (.list r) (.list r) w).1 = true
   same_keeps : ∀ l h r s, Stays (Kept (V l h) items) (m.is (.list r) (.list s)).next
+structure Asks {W F R : Type} (m : Machine W F R) (i : Instance W) (rdd rd : R) (g e : U) (d0 : Nat) (obj : Value) (n : Nm) (items l l1 l2 : Pairs) (h : Heap) (Known : U → Prop)
+    (N : Nm → Prop) (T TI : Dict → Prop) (Fit Easy FitI EasyI Put PutI : Value → Prop) (len : Nm) (get : Block) (exc : LeanPython.VM.E) (x : Value) (fail : Bool)
+    (V : Pairs → Heap → Dict → W → Prop) : Prop extends Around m rdd items Known T Fit Easy Put V where
+  prop : Property m i n g (Kept (V l h) items)
+  hands : Hands m (Kept (V l h) items)
+  gated : ∀ w, Kept (V l h) items w → ∃ fr S Q, Gated m i rd g d0 obj e N TI FitI EasyI PutI (fun l k => Kept (V l (h.at e k)) items) get len exc x fail l l1 l2 (h e) ((h e).push (.int 7)) fr S Q w
+  passes : fail = true → Through m x (Kept (V l2 (h.grow e (.int 7))) items)
 end Any
 
 -- ------------------------------------------------------------
@@ -367,6 +374,12 @@ theorem around_iff {dd : U} {items : Pairs} {Known : U → Prop} {T : Dict → P
     Around dd items Known T Fit Easy Put V ↔ Any.Around python dd items Known T Fit Easy Put V :=
   ⟨fun h => ⟨fun l k => (dicts_iff ..).1 (h.dict l k), fun l k r v a b c w q => (h.push l k r v a b c w q).imp fun _ z => ⟨(push_iff ..).2 z.1, z.2⟩, h.holds, h.holds_keeps, h.same, h.same_keeps⟩,
     fun h => ⟨fun l k => (dicts_iff ..).2 (h.dict l k), fun l k r v a b c w q => (h.push l k r v a b c w q).imp fun _ z => ⟨(push_iff ..).1 z.1, z.2⟩, h.holds, h.holds_keeps, h.same, h.same_keeps⟩⟩
+theorem asks_iff {dd e : U} {d0 : Nat} {items l l1 l2 : Pairs} {h : Heap} {Known : U → Prop} {TI : Dict → Prop} {FitI EasyI PutI : Value → Prop} {len : Nm} {get : Block}
+    {exc : LeanPython.VM.E} {b : Bool} {V : Pairs → Heap → Dict → World → Prop} :
+    Asks dd c d g e d0 p n items l l1 l2 h Known N T TI Fit Easy FitI EasyI Put PutI len get exc x b V ↔
+      Any.Asks python (instanceOf c d p) dd d g e d0 (.obj (.cls c) d p) n items l l1 l2 h Known N T TI Fit Easy FitI EasyI Put PutI len get exc x b V :=
+  ⟨fun h => ⟨around_iff.1 h.toAround, property_iff.1 h.prop, hands_iff.1 h.hands, fun w k => (h.gated w k).imp fun _ => .imp fun _ => .imp fun _ => gated_iff.1, fun q => through_iff.1 (h.passes q)⟩,
+    fun h => ⟨around_iff.2 h.toAround, property_iff.2 h.prop, hands_iff.2 h.hands, fun w k => (h.gated w k).imp fun _ => .imp fun _ => .imp fun _ => gated_iff.2, fun q => through_iff.2 (h.passes q)⟩⟩
 end
 
 -- ------------------------------------------------------------
@@ -603,15 +616,55 @@ theorem both1 (A : Whole → Prop) (items l : Pairs) (w : Whole) : Kept (Kind 1 
   · rintro ⟨aw, one, two⟩
     exact ⟨_, ⟨w.mem.cells, ⟨aw, one⟩, rfl, two.1, rfl, fun _ _ => rfl⟩, two.2⟩
 
+/-- The getter opens its frame from any worlds `C` where the lists and the two dicts are told, and of the rest only what a call leaves alone (`G`). -/
+theorem gated_whole {n wn len : Nm} {wf g d e : U} {c p x : Value} {bodies : Nat → Block} {exc : LeanPython.VM.E} {bad : Bool} {items l l1 l2 : Pairs} {h1 : Heap} {d0 : Nat}
+    (ne : key len ≠ key wn) (G : Whole → Prop) (free : ∀ w d t v h, G w → G { w with mem := t, depth := d, vars := fun j => if j = 2 then v else w.vars j, lists := h })
+    {C : Pairs → Array Value → Whole → Prop} (isC : ∀ l k w, C l k w ↔ (w.depth = d0 ∧ G w ∧ w.lists = h1.at e k) ∧ Has (w.mem.cells 0) items ∧ Has (w.mem.cells 1) l)
+    (w : Whole) (k : C l (h1 e) w) : ∃ fr S Q, Any.Gated (whole wn wf g x bodies) (gate n (.obj .none d (.prop g))) 1 g d0 (.obj c d p) e (fun j => key j ≠ key n) Right (fun _ => True) Easy
+      (fun _ => True) C (bodies 2) len exc x bad l l1 l2 (h1 e) ((h1 e).push (.int 7)) fr S Q w := by
+  have eta (v : Nat → Vars) : (fun j => if j = 2 then v 2 else v j) = v := by funext j; split <;> simp_all
+  have deep (w : Whole) (d : Nat) (q : G w) : G { w with depth := d } := by have := free w d w.mem (w.vars 2) w.lists q; simpa only [eta] using this
+  have mem (w : Whole) (t : State) (q : G w) : G { w with mem := t } := by have := free w w.depth t (w.vars 2) w.lists q; simpa only [eta] using this
+  have lists (w : Whole) (h : Heap) (q : G w) : G { w with lists := h } := by have := free w w.depth w.mem (w.vars 2) h q; simpa only [eta] using this
+  rw [isC] at k
+  let S (u : Dict) (k : Array Value) : Whole → Prop := Kind 1 (fun o w => ((w.depth = d0 + 1 ∧ w.vars 2 = Vars.of #[.obj c d p] ∧ G w) ∧ w.lists = h1.at e k) ∧ Has (o 0) items) u
+  have isS (l k w) : Kept (S · k) l w ↔ ((w.depth = d0 + 1 ∧ w.vars 2 = Vars.of #[.obj c d p] ∧ G w) ∧ w.lists = h1.at e k) ∧ Has (w.mem.cells 0) items ∧ Has (w.mem.cells 1) l := both1 ..
+  have aside (k) : Aside fun o w => ((w.depth = d0 + 1 ∧ w.vars 2 = Vars.of #[.obj c d p] ∧ G w) ∧ w.lists = h1.at e k) ∧ Has (o 0) items := fun _ w t q => ⟨⟨⟨q.1.1.1, q.1.1.2.1, mem w t q.1.1.2.2⟩, q.1.2⟩, q.2⟩
+  have waits (l k) (x : Value) : Stays (Kept (S · k) l) (dicts.wait x) := fun w q => by rw [isS] at q ⊢; exact ⟨⟨⟨q.1.1.1, q.1.1.2.1, mem w _ q.1.1.2.2⟩, q.1.2⟩, q.2⟩
+  refine ⟨2, S, fun t => (G t ∧ t.lists = h1.at e ((h1 e).push (.int 7))) ∧ Has (t.mem.cells 0) items ∧ Has (t.mem.cells 1) l2, ?_⟩
+  exact {
+    toEnters := enters_whole k.1.1 rfl (by rw [isS]; exact ⟨⟨⟨rfl, rfl, free w (d0 + 1) w.mem (Vars.of #[.obj c d p]) w.lists k.1.2.1⟩, k.1.2.2⟩, k.2⟩) (fun w d h => ⟨⟨deep w d h.1.1, h.1.2⟩, h.2⟩)
+      fun _ w h => ⟨⟨mem w _ h.1.1, h.1.2⟩, h.2⟩
+    code := rfl
+    inside := {
+      fields := fun k => attrs_whole n _ _ (aside k)
+      grows := fun l => grows_whole (h := h1) (fun w => (w.depth = d0 + 1 ∧ w.vars 2 = Vars.of #[.obj c d p] ∧ G w) ∧
+        Has (w.mem.cells 0) items ∧ Has (w.mem.cells 1) l) (fun k w => by rw [isS]; simp only [and_left_comm, and_assoc]) fun w h q => ⟨⟨q.1.1, q.1.2.1, lists w h q.1.2.2⟩, q.2⟩
+      calls := fun _ _ => calls_whole ..
+      place := fun _ _ _ h => h
+      var := fun l k w q => by rw [isS] at q; exact congrFun q.1.1.2.1 0
+      var_keeps := fun _ _ _ h => h
+      holds := fun l k w q => by rw [isS] at q; exact (congrFun q.1.2 e).trans (Heap.at_same ..)
+      holds_keeps := fun _ _ _ h => h }
+    length := length_whole _ _ _ ne
+    throws := fun _ => {
+      toUnwinds := ⟨waits l2 _ x, waits l2 _ .none, fun _ h => h⟩
+      val := ⟨x, fun w k => ⟨w, rfl, k⟩, fun w k => ⟨w, rfl, k⟩⟩
+      linked := fun _ _ h => h
+      handled := fun _ h => h }
+    held := fun t k => by rw [isS] at k; exact ⟨⟨k.1.1.2.2, k.1.2⟩, k.2⟩
+    again := fun t dt k => by rw [isC]; exact ⟨⟨dt, k.1⟩, k.2⟩ }
+
 /-- **All that `mixed_call` asks holds together**: `Dicts`, `Fields`, `Locals`, `Grows`, `Inside`, `Gated`, `Summed`, `Mixes`, `Opened`, and
-`Around`, which `handed_ends` asks, for the same worlds, for any lists `xs`, `a`, `b` and `e`, be they one or four,
+`Asks`, which `handed_call` asks (the interpreter called from the worlds `V`, where no frame of `mixed` is), for the same machine, for any lists `xs`, `a`, `b` and `e`, be they one or four,
 any content, any dict whose keys are texts and integers, any attributes, both ends. `V l h` is not empty: there is a world where `mixed` can be called, `w0`. -/
 theorem witness (f xs a e dd g wf d : U) (c p x : Value) (items l l1 l2 : Pairs) (h : Heap) (ns : Array Int) (d0 : Nat) (n len wn : Nm) (exc : LeanPython.VM.E) (bodies : Nat → Block) (fail : Bool)
     (holds : h xs = ns.map Value.int) (ki : Keyed items) (kl : Keyed l) (vi : ∀ x ∈ items, x.2 ≠ .unbound) (vl : ∀ x ∈ l, x.2 ≠ .unbound) (si : items.length ≤ 0x10000)
     (sl : l.length ≤ 0x10000) (ne : key len ≠ key wn) (none_ : look l (key n) = none) :
     ∃ (m : Machine Whole Nat Nat) (i : Instance Whole) (V : Pairs → Heap → Dict → Whole → Prop) (w0 : Whole), Kept (V l h) items w0 ∧ (∀ e w, (m.mem.take (m.mem.wait e w)).1 = e) ∧
       (∀ d w, Any.Deep m d (m.deepen d w) ∧ Any.Deep m d (m.depth d w)) ∧ m.body = bodies ∧
-      Any.Around m 0 items (fun _ => True) Right (fun _ => True) Easy (fun _ => True) V ∧ ∀ w, Kept (V l h) items w → ∃ fr D Q, Any.Opened m i 1 0 f d0 (fun l h => Kept (V l h) items) fr dd g wf xs a e (.obj c d p) n items l l1 l2 h ns (fun _ => True) (fun j => key j ≠ key n) Right Right
+      Any.Asks m i 0 1 g e d0 (.obj c d p) n items l l1 l2 (h.grow a (.int (weight ns ns.size))) (fun _ => True) (fun j => key j ≠ key n) Right Right (fun _ => True) Easy
+        (fun _ => True) Easy (fun _ => True) (fun _ => True) len (bodies 2) exc x fail V ∧ ∀ w, Kept (V l h) items w → ∃ fr D Q, Any.Opened m i 1 0 f d0 (fun l h => Kept (V l h) items) fr dd g wf xs a e (.obj c d p) n items l l1 l2 h ns (fun _ => True) (fun j => key j ≠ key n) Right Right
         (fun _ => True) Easy (fun _ => True) Easy (fun _ => True) (fun _ => True) (fun _ => True) len wn (bodies 0) (bodies 1) (bodies 2) exc x fail D Q w := by
   obtain ⟨di, ci, ei, zi, fi⟩ := dict_of items vi
   obtain ⟨dl, cl, el, zl, fl⟩ := dict_of l vl
@@ -624,9 +677,20 @@ theorem witness (f xs a e dd g wf d : U) (c p x : Value) (items l l1 l2 : Pairs)
   have isD (σ l h w) : Kept (D σ l h) items w ↔ (w.depth = d0 + 1 ∧ w.vars 0 = σ ∧ w.lists = h) ∧ Has (w.mem.cells 0) items ∧ Has (w.mem.cells 1) l := both0 ..
   let m := whole wn wf g x bodies
   let i := gate n (.obj .none d (.prop g))
+  have prop (P : Whole → Prop) : Any.Property m i n g P := {
+    look := ⟨2, .none, d, g, { get := .func g }, by decide, by decide, rfl, rfl, fun _ _ => rfl, fun _ _ => by simp [i, gate], fun _ _ => rfl, fun _ h => h⟩
+    kind_keeps := fun _ h => h
+    found_keeps := fun _ h => by simpa [i, gate, Step.next] using h }
   refine ⟨m, i, V, ⟨⟨fun u => if u = 0 then di else dl, id, .none, false⟩, d0, fun _ => Vars.of #[], h⟩, ?_, fun _ _ => rfl, fun _ _ => ⟨rfl, rfl⟩, rfl, ?_, fun w vw => ?_⟩
   · rw [isV]; exact ⟨⟨rfl, rfl⟩, ⟨⟨ci, by simp; omega, fi⟩, ci, by simpa [ei] using ki, ei⟩, ⟨⟨cl, by simp; omega, fl⟩, cl, by simpa [el] using kl, el⟩⟩
   · exact {
+      prop := prop _
+      hands := hands_whole _
+      gated := fun w k => gated_whole (items := items) ne (fun _ => True) (fun _ _ _ _ _ h => h) (isC := fun l k w => by rw [isV]; simp) w (by rw [Heap.at_self]; exact k)
+      passes := fun _ => by
+        have wait (x : Value) : Stays (Kept (V l2 (h1.grow e (.int 7))) items) (dicts.wait x) := fun _ h => by rw [isV] at h ⊢; exact h
+        have take : Stays (Kept (V l2 (h1.grow e (.int 7))) items) (Step.next dicts.take) := fun _ h => by rw [isV] at h ⊢; exact h
+        exact ⟨take, fun _ _ => rfl, fun _ h => h, wait x⟩
       dict := fun l h => laws_whole 0 _ fun _ _ _ h => h
       push := fun l h r v _ small _ w k => by
         rw [isV] at k
@@ -676,43 +740,14 @@ theorem witness (f xs a e dd g wf d : U) (c p x : Value) (items l l1 l2 : Pairs)
         held := fun _ k => k.2
         again := fun t dt k => by rw [isD]; exact ⟨⟨dt, k.1, k.2.1⟩, k.2.2⟩ }
     reader := {
-      prop := {
-        look := ⟨2, .none, d, g, { get := .func g }, by decide, by decide, rfl, rfl, fun _ _ => rfl, fun _ _ => by simp [i, gate], fun _ _ => rfl, fun _ h => h⟩
-        kind_keeps := fun _ h => h
-        found_keeps := fun _ h => by simpa [i, gate, Step.next] using h }
+      prop := prop _
       hands := hands_whole _
       own := fun w k => by
         rw [isD] at k
         simp [i, gate, lift, instance_, k.2.2.2.2.2, none_]
       own_keeps := fun _ h => h }
-    gated := fun w k => by
-      rw [isD] at k
-      let S (u : Dict) (k : Array Value) : Whole → Prop := Kind 1 (fun o w => (w.depth = d0 + 2 ∧ w.vars 2 = Vars.of #[obj] ∧ w.vars 0 = five (.list xs) (.dict dd) obj (.int s) .unbound ∧
-        w.lists = h1.at e k) ∧ Has (o 0) items) u
-      have isS (l k w) : Kept (S · k) l w ↔ (w.depth = d0 + 2 ∧ w.vars 2 = Vars.of #[obj] ∧ w.vars 0 = five (.list xs) (.dict dd) obj (.int s) .unbound ∧ w.lists = h1.at e k) ∧
-        Has (w.mem.cells 0) items ∧ Has (w.mem.cells 1) l := both1 ..
-      refine ⟨2, S, fun t => (t.vars 0 = five (.list xs) (.dict dd) obj (.int s) .unbound ∧ t.lists = h1.at e ((h1 e).push (.int 7))) ∧ Has (t.mem.cells 0) items ∧ Has (t.mem.cells 1) l2, ?_⟩
-      exact {
-        toEnters := enters_whole k.1.1 rfl (by rw [isS]; exact ⟨⟨rfl, rfl, k.1.2.1, by rw [Heap.at_self]; exact k.1.2.2⟩, k.2⟩) (fun _ _ h => h) fun _ _ h => h
-        code := rfl
-        inside := {
-          fields := fun k => attrs_whole n _ _ fun _ _ _ h => h
-          grows := fun l => grows_whole (h := h1) (fun w => (w.depth = d0 + 2 ∧ w.vars 2 = Vars.of #[obj] ∧ w.vars 0 = five (.list xs) (.dict dd) obj (.int s) .unbound) ∧
-            Has (w.mem.cells 0) items ∧ Has (w.mem.cells 1) l) (fun k w => by rw [isS]; simp only [and_left_comm, and_assoc]) fun _ _ h => h
-          calls := fun _ _ => calls_whole ..
-          place := fun _ _ _ h => h
-          var := fun l k w q => by rw [isS] at q; exact congrFun q.1.2.1 0
-          var_keeps := fun _ _ _ h => h
-          holds := fun l k w q => by rw [isS] at q; exact (congrFun q.1.2.2.2 e).trans (Heap.at_same ..)
-          holds_keeps := fun _ _ _ h => h }
-        length := length_whole _ _ _ ne
-        throws := fun _ => {
-          toUnwinds := ⟨fun _ h => by rw [isS] at h ⊢; exact h, fun _ h => by rw [isS] at h ⊢; exact h, fun _ h => h⟩
-          val := ⟨x, fun w k => ⟨w, rfl, k⟩, fun w k => ⟨w, rfl, k⟩⟩
-          linked := fun _ _ h => h
-          handled := fun _ h => h }
-        held := fun t k => by rw [isS] at k; exact ⟨⟨k.1.2.2.1, k.1.2.2.2⟩, k.2⟩
-        again := fun t dt k => by rw [isD]; exact ⟨⟨dt, k.1.1, k.1.2⟩, k.2⟩ }
+    gated := fun w k => gated_whole (items := items) ne (fun t => t.vars 0 = five (.list xs) (.dict dd) obj (.int s) .unbound) (fun _ _ _ _ _ h => h) (isC := fun l k w => by rw [isD]) w
+      (by rw [Heap.at_self]; exact k)
     passes := fun _ σ => by
       have wait (x : Value) : Stays (Kept (D σ l2 (h1.grow e (.int 7))) items) (dicts.wait x) := fun _ h => by rw [isD] at h ⊢; exact h
       have take : Stays (Kept (D σ l2 (h1.grow e (.int 7))) items) (Step.next dicts.take) := fun _ h => by rw [isD] at h ⊢; exact h

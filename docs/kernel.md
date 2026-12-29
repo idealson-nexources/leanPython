@@ -237,8 +237,7 @@ A name that is not there yet (`KernelInit.lean`): `does_putAttr_new`, `does_stor
 `self.cell, self.fail, self.calls = cell, fail, 0; self.seen = None` leaves the four attributes in this order (`fresh`), with which `mixed_call` can begin (`fresh_before`). `Adds` says what is asked
 besides `Fields`; `Model.init_witness`: it holds somewhere, with all that `init_call` asks.
 
-**Outside**: `Gate(cell, fail)` itself. `instantiate` makes the instance (`newObj`), and nothing in the logic says that a new cell is another one than those that are there: this would be a law on
-`mkU`, to be asked as the others are. Outside too: `del x.n`, `__slots__`, a class with `__getattr__`, other descriptors, an attribute that hides a method.
+**Outside**: `del x.n`, `__slots__`, a class with `__getattr__`, other descriptors, an attribute that hides a method.
 
 ## A whole program: `mixed`
 
@@ -250,12 +249,48 @@ besides `Fields`; `Model.init_witness`: it holds somewhere, with all that `init_
 | `mixed_ends` | the body, for any `weighted` that gives an integer and changes nothing, and any property that ends, by a list or by an exception, whatever it did (`l'`, `h'`) |
 | `mixed_call` | the whole program from `callFunc`: `a` has the sum more, `e` (the list of the instance) then a 7 more, `calls` is one more, `seen` the length that `e` had; the value is `outcome`: `(len(b), e is b)`, or the exception, with the same state |
 | `mixed_shared`, `mixed_apart`, `mixed_beside`, `mixed_own` | what this says when `a = b = e`, when `e = a` and not `b`, when `e = b` and not `a`, and when the list of the loop is written too |
-| `handed_ends` | the same end for a program in Lean that has the sum already and hands `gate.value` to the interpreter (`handed`) |
+| `handed_ends`, `handed_call` | the same end for a program in Lean that has the sum already and hands `gate.value` to the interpreter (`handed`); in the second the getter runs, and what is asked of the worlds where the translation runs is `Asks` |
 
 What the lists hold is a function of the cell (`Heap`), so nothing is asked of `xs`, `a`, `b` and `e` but what they hold at the start: they may be one list or four. The hypothesis `Opened` says which
-frames open and which laws hold in them. `Any` says each law of any machine, `opened_iff` that for the interpreter they are the same, and `Model.witness` that they hold together, with a
+frames open and which laws hold in them. `Any` says each law of any machine, `opened_iff` and `asks_iff` that for the interpreter they are the same, and `Model.witness` that they hold together, with a
 world to begin with, for any contents within the bounds, any of these arrangements and both ends. As for dicts, this shows that the statement is not empty, not that the interpreter has these laws.
 `LeanPythonTest/Mixed.lean` compares the program, and `handed`, with what the theorems say, for the 15 arrangements.
+
+## New cells
+
+`KernelNew.lean`. What is told of a memory is a `Stock`: the variables of a frame, what the lists and the dicts hold, by their names, and which cells live. `News` is the law of a new cell, on `mkU`: it is
+**none of those that live**, it holds what it was given, and the others are as they were (`Stock.list_old`, `Stock.dict_old`). Which one it is, the memory chooses: so `Makes P s x Φ` says that `x` ends
+by some value, with some stock, of which `Φ` is true.
+
+| | |
+|---|---|
+| `makes_ints`, `makes_two` | `[2, -1, 4]`, `{"a": x, "b": y}` in a program: a new list, a new dict with these pairs in this order |
+| `makes_newObj`, `makes_instance` | `C(x, y)`, from `callV` to `callAny`, `instantiate`, `newObj` and `__init__`: a new instance, whose dict is new and empty when `__init__` gets it (`Classes`: what is asked of the class) |
+| `fills_call`, `mixing_call` | what `init_call` and `mixed_call` say, in these words; the frames of the calls are asked of the stocks where the call is made, and of the lists that live only |
+| `run_ends` | the body of `run(shared, fail)`, which makes two lists, the instance, the list and the dict of the call, calls `mixed` in a `try` with `except ValueError`, and gives `(out, raised, a, b)`: for each of the four cases, with nothing asked of the lists, since they are new |
+
+`live` is about names, not addresses: a cell that ended gives its address to a new one, and then nothing in the program can compare the two. `KernelNewModel.lean`: the same laws for any machine
+(`runner_iff`, `fills_iff`, `mixing_iff`), and `Model.run_witness`, a machine where all that `run_ends` asks is true, **if** there are as many cells as integers: the logic does not know that `U` has two
+elements. `LeanPythonTest/Run.lean`: the shape of the code, `Classes` field by field, 3000 cells that live together, and `run`.
+
+**Outside**: the call of `run` itself (`run_ends` begins in its frame), `except … as exc`, `exc.args`, `print`, `assert`, other displays (`[*a]`, `{**d}`, sets, more than two keys), other ways to
+make an instance (`__new__`, `__slots__`, `__del__`, a metaclass). `Dict.find`, a `partial def`, is asked to find (`Shows.find`).
+
+## Lists that hold lists
+
+`KernelRows.lean`. The heap says what each cell holds, and a list may hold any list, itself included: a graph is a heap, and nothing is unrolled.
+
+| | |
+|---|---|
+| `does_at`, `out_at` | `rows[i]` for any integer: the element itself (`spot` says which), or `IndexError` |
+| `row_append` | `rows[i].append(v)`: the cell at this place has one more, every other cell is as it was; `v` may be a list, the same one too |
+| `left_right`, `row_other` | `rows[i].append(v); return rows[j]`: the write is seen at `j` exactly when the two places have the same cell, whatever they hold |
+| `own_cycle`, `two_cycle` | after `a.append(a)`, after `a.append(b); b.append(a)` |
+| `makes_apart`, `makes_twice` | `[[], []]` makes two inner cells, which are not the same; `[[]] * 2` makes one, twice |
+| `held_iff`, `Model.held_witness` | the laws of `left_right` for any machine, and one where they hold, for any heap |
+
+**Outside**: `del rows[i]`, `rows[i] = x`, slices, an index beyond 64 bits (another message), comparison and `repr` of a cycle. `makes_twice` asks that a list that lives holds what the stock says; no
+witness joins this with `News` yet.
 
 `KernelResume.lean` says how a program in Lean hands a call to `callFunc` and goes on: `docs/resume.md`.
 
