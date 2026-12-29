@@ -1183,17 +1183,20 @@ def initFuncs : BaseIO Unit := do
     match a[0]!, ← dictOf? a[0]! with
     | .obj .., some d => return mkText (← reprV (.module d))
     | v, _ => return mkText (← reprV v)
+  -- a real module is looked up by `getattr?`; the instances of its subclasses ask here
+  if let .cls r := moduleT then modCls r ({ · with hasGetattribute := true })
   reg moduleT "__getattribute__" fun a _ => do
     let n ← strArg a[1]! "attribute name"
+    let some d ← dictOf? a[0]! | noAttr a[0]! n
     let r ← match a[0]! with
       | .obj .. => do
-        match ← objAttr a[0]! n with
+        -- an `AttributeError`, that of a property for instance, is forgotten
+        match ← tryCatch (objAttr a[0]! n) fun e => do if ← isExc e "AttributeError" then pure none else throw e with
         | some x => pure (some x)
-        | none =>
-          let some d ← dictOf? a[0]! | pure none
-          match ← askStr d "__getattr__" with | .unbound => pure none | g => some <$> call g #[mkText n]
+        | none => match ← askStr d "__getattr__" with | .unbound => pure none | g => some <$> call g #[mkText n]
       | v => getattr? v n
-    match r with | some v => return v | none => noAttr a[0]! n
+    -- the lookup that asked says of what object and of what name
+    match r with | some v => return v | none => attrError (← notInModule d n)
   reg moduleT "__dir__" fun a _ => do
     let x ← getattr a[0]! "__dict__"
     let .dict d := x.prim | typeError "<module>.__dict__ is not a dictionary"

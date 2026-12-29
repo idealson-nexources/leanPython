@@ -1,0 +1,60 @@
+module x AttributeError module 'm' has no attribute 'x' x True
+module getattr -> default
+module hasattr -> False
+module object AttributeError 'module' object has no attribute 'x' x True
+module module AttributeError module 'm' has no attribute 'x' None False
+module del AttributeError 'module' object has no attribute 'x' None False
+module nameless AttributeError module has no attribute 'x' x True
+module odd AttributeError module has no attribute 'x' x True
+module call AttributeError module 'm' has no attribute 'x' x True
+module __getattr__ -> ('hook', 'x')
+module __getattr__ 3 TypeError 'int' object is not callable 0 True
+Sub x AttributeError module 'm' has no attribute 'x' x True
+Sub getattr -> default
+Sub hasattr -> False
+Sub object AttributeError 'Sub' object has no attribute 'x' x True
+Sub module AttributeError module 'm' has no attribute 'x' None False
+Sub del AttributeError 'Sub' object has no attribute 'x' None False
+Sub nameless AttributeError module has no attribute 'x' x True
+Sub odd AttributeError module has no attribute 'x' x True
+Sub call AttributeError module 'm' has no attribute 'x' x True
+Sub __getattr__ -> ('hook', 'x')
+Sub __getattr__ 3 TypeError 'int' object is not callable 0 True
+Slotted x AttributeError module 'm' has no attribute 'x' x True
+Slotted getattr -> default
+Slotted hasattr -> False
+Slotted object AttributeError 'Slotted' object has no attribute 'x' x True
+Slotted module AttributeError module 'm' has no attribute 'x' None False
+Slotted del AttributeError 'Slotted' object has no attribute 'x' None False
+Slotted nameless AttributeError module has no attribute 'x' x True
+Slotted odd AttributeError module has no attribute 'x' x True
+Slotted call AttributeError module 'm' has no attribute 'x' x True
+Slotted __getattr__ -> ('hook', 'x')
+Slotted __getattr__ 3 TypeError 'int' object is not callable 0 True
+Hook x AttributeError module 'm' has no attribute 'x' x True
+Hook getattr -> default
+Hook hasattr -> False
+Hook object AttributeError 'Hook' object has no attribute 'x' x True
+Hook module AttributeError module 'm' has no attribute 'x' None False
+Hook del AttributeError 'Hook' object has no attribute 'x' None False
+Hook nameless AttributeError module has no attribute 'x' x True
+Hook odd AttributeError module has no attribute 'x' x True
+Hook call AttributeError module 'm' has no attribute 'x' x True
+Hook __getattr__ -> ('hook', 'x')
+Hook __getattr__ 3 TypeError 'int' object is not callable 0 True
+Late x AttributeError mine x x True
+Late getattr -> default
+Late hasattr -> False
+Late object AttributeError 'Late' object has no attribute 'x' x True
+Late module AttributeError module 'm' has no attribute 'x' None False
+Late del AttributeError 'Late' object has no attribute 'x' None False
+Late nameless AttributeError mine x x True
+Late odd AttributeError mine x x True
+Late call AttributeError mine x x True
+Late __getattr__ -> ('hook', 'x')
+Late __getattr__ 3 TypeError 'int' object is not callable 0 True
+broken AttributeError module 'm' has no attribute 'broken' broken True
+place AttributeError module 'm' has no attribute 'place' place True
+super AttributeError 'super' object has no attribute 'x' x True
+initializing AttributeError partially initialized module 'm' has no attribute 'x' (most likely due to a circular import) x True
+from ImportError cannot import name 'missing' from 'modsub_made' (unknown location) modsub_made True
