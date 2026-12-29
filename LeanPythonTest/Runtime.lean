@@ -1,0 +1,170 @@
+/- The theorems of `KernelRuntime.lean`: what `Module` says of the reference program, read in the interpreter; what the laws of `Any.Runtime` say of frames, of the depth and of new cells, tried;
+then the axioms. -/
+import LeanPython.Interpreter.Core
+import LeanPython.VM.KernelRuntime
+set_option autoImplicit false
+
+namespace RuntimeTest
+open LeanPython.VM LeanPython.VM.Kernel LeanPython.VM.Resume LeanPython.Interpreter
+
+-- the program
+private def program := "def weighted(xs: list[int]) -> int:
+    i, acc = 0, 0
+    while i < len(xs):
+        acc += (i + 1) * xs[i]
+        i += 1
+    return acc
+class Gate:
+    def __init__(self, cell, fail):
+        self.cell, self.fail, self.calls = cell, fail, 0
+        self.seen = None
+    @property
+    def value(self):
+        self.calls += 1
+        self.seen = len(self.cell)
+        self.cell.append(7)
+        if self.fail:
+            raise ValueError('after callback')
+        return self.cell
+def mixed(xs, d, gate):
+    total = weighted(xs)
+    d['a'].append(total)
+    y = gate.value
+    return len(d['b']), y is d['b']
+def run(shared, fail):
+    a = [1]
+    b = a if shared else [1]
+    gate = Gate(a, fail)
+    raised = False
+    try:
+        out = mixed([2, -1, 4], {'a': a, 'b': b}, gate)
+    except ValueError:
+        raised = True
+        out = None
+    return out, raised, a, b
+"
+private def withPython (act : U → M String) : BaseIO String := do
+  hosted.set true
+  hereIsMain
+  config.set { argv := #[""] }
+  let r ← (do
+    start (← libPath)
+    runSource program "t.py" none
+    let some (.module d) := (← rdDict sysModules).getStr? "__main__" | return "no __main__"
+    act d : M String).toBaseIO
+  let r ← match r with
+    | .ok s => pure s
+    | .error e => match ← (formatExc.headline e).toBaseIO with | .ok m => pure m | .error _ => pure "exception"
+  discard <| finish.toBaseIO
+  return r
+private def get (d : U) (n : String) : M Value := getattr (.module d) n
+
+
+-- `Module`: the five functions are of positional parameters only (`Usual`), with these numbers of parameters and variables, and see the same globals and built-in names; a name of theirs is
+-- found where `Finds` says; the class has a property at `value` and nothing at the names of the attributes
+/-- info: "run 2 7, mixed 3 5, weighted 1 3, __init__ 3 3, getter 1 1; ValueError True, len True, True" -/
+#guard_msgs in #eval withPython fun m => do
+  let g ← get m "Gate"
+  let some (.obj _ _ (.prop pr)) ← lookupMro g "value" | return "no property"
+  let some init_ ← lookupMro g "__init__" | return "no __init__"
+  let mut told : List String := []
+  let mut builtins : List USize := []
+  for (n, f) in [("run", ← get m "run"), ("mixed", ← get m "mixed"), ("weighted", ← get m "weighted"), ("__init__", init_), ("getter", (← (pr.ref PropData).get).get)] do
+    let .func r := f | return s!"{n} is no function"
+    let fd ← rdFunc r
+    let i := fd.code.info
+    if !(i.simple && i.kind == .plain && !i.useNs && !i.coded && !i.tracer) then return s!"{n} is not usual"
+    if fd.globals.addr != m.addr then return s!"{n} has other globals"
+    builtins := fd.builtins.addr :: builtins
+    told := told ++ [s!"{n} {i.npos} {i.slotNames.size}"]
+  if builtins.eraseDups.length != 1 then return "other built-in names"
+  let .func r ← get m "run" | return "no function"
+  let bu := (← rdFunc r).builtins
+  let named (n : Nm) (p : Value → M Bool) : M String := do
+    let some v := (← rdDict bu).getStr? n | return "no"
+    return if !((← rdDict m).getStr? n).isSome && (← p v) then "True" else "False"
+  let mut free := true
+  for n in ["calls", "seen", "cell", "fail"] do if (← lookupMro g n).isSome then free := false
+  return s!"{", ".intercalate told}; ValueError {← named "ValueError" fun v => pure (v matches .cls _)}, len {← named "len" fun v => do
+    let .bi _ 0 r := v | return false
+    return (← rdFn r).one.isSome}, {if free then "True" else "False"}"
+
+-- the laws of frames and of the depth: a frame that is opened has the code, the globals and the variables told, whatever number of frames live, and writing in one leaves the others;
+-- after a call, by a value or by an exception, the depth is what it was
+/-- info: "wrong 0" -/
+#guard_msgs in #eval withPython fun m => do
+  let .func r ← get m "weighted" | return "no function"
+  let fd ← rdFunc r
+  let mut wrong := 0
+  let mut frames : Array Frame := #[]
+  for k in [0:200] do
+    if !(← usualCall r #[.int k] #[] tracing.ref Mon.watching.ref) then wrong := wrong + 1
+    let fr ← openFrame r #[.int k] curFrame.ref curPos.ref
+    if fr.code.info.slotNames.size != 3 || fr.globals.addr != fd.globals.addr || fr.builtins.addr != fd.builtins.addr then wrong := wrong + 1
+    slotSet fr.locals.ref 1 (.int (k + 1))
+    frames := frames.push fr
+  let mut k : Int := 0
+  for fr in frames do
+    unless (← slotGetPrim fr.locals.ref 0) matches .int _ do wrong := wrong + 1
+    if (← reprV (← slotGetPrim fr.locals.ref 0)) != toString k || (← reprV (← slotGetPrim fr.locals.ref 1)) != toString (k + 1) then wrong := wrong + 1
+    unless (← slotGetPrim fr.locals.ref 2) matches .unbound do wrong := wrong + 1
+    k := k + 1
+  let run ← get m "run"
+  let before ← depth.get
+  for bad in [false, true] do
+    discard <| call run #[.bool false, .bool bad]
+    if (← depth.get) != before then wrong := wrong + 1
+  return s!"wrong {wrong}"
+
+-- `Shows.odd`: with an integer that has the hash of a text, the first look is unsure or right, and `find` finds the place either way
+/-- info: "wrong 0" -/
+#guard_msgs in #eval withPython fun _ => do
+  let mut wrong := 0
+  let words := (List.range 200).map fun k => s!"w{k}"
+  for w in words do
+    let k := mkText w
+    let h ← hashV k
+    let n : Value := .int h.toInt64.toInt
+    let l ← mkList #[]
+    let d ← dictSet (← dictSet .empty n l) k (.int 1)
+    if (← d.find (← hashV n) n eqv) != some 0 || (← d.find h k eqv) != some 1 then wrong := wrong + 1
+    if (← (← dictSet .empty n l).find h k eqv).isSome then wrong := wrong + 1
+  return s!"wrong {wrong}"
+
+/-- info: 'LeanPython.VM.Kernel.Any.held_enters' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.held_enters
+/-- info: 'LeanPython.VM.Kernel.Any.held_inits' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.held_inits
+/-- info: 'LeanPython.VM.Kernel.Any.held_gated' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.held_gated
+/-- info: 'LeanPython.VM.Kernel.Any.held_summed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.held_summed
+/-- info: 'LeanPython.VM.Kernel.Any.held_opened' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.held_opened
+/-- info: 'LeanPython.VM.Kernel.Any.held_news' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.held_news
+/-- info: 'LeanPython.VM.Kernel.Any.held_shows' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.held_shows
+/-- info: 'LeanPython.VM.Kernel.Any.held_classes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.held_classes
+/-- info: 'LeanPython.VM.Kernel.call_in_at' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms call_in_at
+/-- info: 'LeanPython.VM.Kernel.makes_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms makes_call
+/-- info: 'LeanPython.VM.Kernel.run_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms run_call
+/-- info: 'LeanPython.VM.Kernel.told_rows' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_rows
+/-- info: 'LeanPython.VM.Kernel.told_twice' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_twice
+/-- info: 'LeanPython.VM.Kernel.left_right_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms left_right_call
+/-- info: 'LeanPython.VM.Kernel.Shows.find' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Shows.find
+/-- info: 'LeanPython.VM.Kernel.context_none' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms context_none
+/-- info: 'LeanPython.VM.Kernel.Model.runtime' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.runtime
+/-- info: 'LeanPython.VM.Kernel.Model.run_model' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.run_model
+end RuntimeTest

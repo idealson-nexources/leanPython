@@ -11,6 +11,7 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
 - `./test_cpython.sh [name ...]` — run CPython 3.12.16's own tests, e.g. `./test_cpython.sh test_dict`
 - `tests/capi/run.sh` — extension modules written for our tests, compiled with CPython's headers, against CPython's output
 - `python3 tests/reads.py`, `tests/writes.py`, `tests/cells.py`, `tests/turns.py` — checks of the source: reads made too early, writes that the collector would not hear of, global cells and whose they are (interpreter, thread, all), who may give the turn (the GIL)
+- `python3 tests/hypotheses.py` — the table of `docs/kernel.md` that says of each hypothesis of the theorems what kind it is, against the sources
 - `python3 tests/texts.py` — places that look at a text and forget one of its two forms (`docs/texts.md`)
 - `python3 tests/random_texts/compare.py CPYTHON LEANPYTHON [first last]` — random calls with surrogates and private characters, against CPython
 - `python3 tests/early.py` — what C may call before Lean has started, in a program that embeds, touches no value of Lean (after `lake build libpython`)
@@ -50,7 +51,7 @@ LeanPython/
     Obj.lean         — interpreter state, built-in classes, exceptions, attribute access, calls, class creation, weak references
     Gc.lean, Order.lean — cyclic garbage collector; the order of the finalizers that it runs
     Ops.lean         — operators, protocols (iteration, hashing, comparison), repr/str
-    Recur.lean       — recursion in `M` that the kernel can follow: the order for `partial_fixpoint`, `M.view`; Kernel.lean, KernelExc.lean, KernelInt.lean, KernelLoop.lean, KernelFinally.lean, KernelCalls.lean, KernelResume.lean, KernelDict.lean, KernelAttr.lean, KernelModel.lean, KernelMixed.lean, KernelMixedModel.lean, KernelInit.lean, KernelNew.lean, KernelNewModel.lean, KernelRows.lean — theorems about the evaluator that runs (`docs/kernel.md`)
+    Recur.lean       — recursion in `M` that the kernel can follow: the order for `partial_fixpoint`, `M.view`; Kernel.lean, KernelExc.lean, KernelInt.lean, KernelLoop.lean, KernelFinally.lean, KernelCalls.lean, KernelResume.lean, KernelDict.lean, KernelAttr.lean, KernelModel.lean, KernelMixed.lean, KernelMixedModel.lean, KernelInit.lean, KernelNew.lean, KernelNewModel.lean, KernelRows.lean, KernelRuntime.lean — theorems about the evaluator that runs (`docs/kernel.md`)
     Resume.lean      — how a program in Lean hands a call to the interpreter and goes on (`docs/resume.md`)
     Eval.lean        — expressions, statements, function calls, generators, imports; its functions end with `partial_fixpoint`, not `partial`: they have equations
     Bytecode/        — CPython's bytecode: made from the IR for `dis`, and run (`Run.lean`) for code that is traced, monitored or shown with its specialized forms
