@@ -142,7 +142,7 @@ structure Facts where
   limit : Nat
   /-- The classes of the exceptions of this run: exceptions, no `AttributeError`, and the end of an instance runs no code of the program. -/
   mild : U → Prop
-  /-- The other classes whose instances end without running any code: no `__del__`, nor a weak reference with a callback to one of them. -/
+  /-- The other classes whose instances end without running any code: no `__del__`, and no weak reference to one of them, with a callback or without: its end gives the alert. -/
   tame : U → Prop
   /-- The programs in Lean that run in the frame of a function (`Any.Hosts`): the end of one lets go of nothing whose end runs code. -/
   hosts : (Frame → VM.M Value) → Prop := fun _ => False

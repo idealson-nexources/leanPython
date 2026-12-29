@@ -452,7 +452,7 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Core` | `unhost` | domain | as `forget`, of that cell and of the frame that runs |
 | `Facts` | `hosts` | domain | programs in Lean that hold alone nothing whose end runs code: a closure is not looked into, so it is said of it where the theorem is used |
 | `Facts` | `mild` | domain | the classes of the exceptions that the run may raise |
-| `Facts` | `tame` | domain | the classes whose instances end without running code: no `__del__`, no weak reference with a callback |
+| `Facts` | `tame` | domain | the classes whose instances end without running code: no `__del__`, no weak reference to one of them, with a callback or without |
 | `ClassFacts` | `kind` `has` `new_` `init` `keeps` | start | tables of what is told |
 | `Module` | `run_` `mixed_` `weighted_` `init_` `getter_` | start | the code that the compiler gave (`LeanPythonTest` reads it), and the module of the function |
 | `Module` | `class_` `simple` `new_` `property_` `gate_` `mix_` `error_` `weigh_` `len_` | start | `LeanPythonTest/Runtime.lean` reads them in the interpreter |
