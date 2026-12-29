@@ -203,24 +203,25 @@ theorem clause_none (fr : Frame) (hs : Array H) (e : Value) (i p : Nat) (h : ¬i
 structure Drops (e : Value) (P : World → Prop) : Prop where
   leave : ∀ saved, Keeps P (leaveHandler saved)
   let_go : Keeps P (letEnd e)
-/-- What the interpreter does between the exception `e` and the body of the clause that takes it, and after that body: `P` stays true. -/
-structure Handles (fr : Frame) (e : Value) (P : World → Prop) : Prop extends Unwinds fr e P where
-  enter : Keeps P (enterHandler e)
-  leave : ∀ saved, Keeps P (leaveHandler saved)
-  let_go : Keeps P (letEnd e)
-theorem Handles.drops {fr : Frame} {e : Value} {P : World → Prop} (h : Handles fr e P) : Drops e P := ⟨h.leave, h.let_go⟩
+/-- What the interpreter does between the exception `e` and the body of the clause that takes it, and after that body: from `P` to `Q` by the object that the traceback gets
+(`Unwinds`), and `Q` stays true. -/
+structure Handles (fr : Frame) (e : Value) (P Q : World → Prop) : Prop extends Unwinds fr e P Q where
+  enter : Keeps Q (enterHandler e)
+  leave : ∀ saved, Keeps Q (leaveHandler saved)
+  let_go : Keeps Q (letEnd e)
+theorem Handles.drops {fr : Frame} {e : Value} {P Q : World → Prop} (h : Handles fr e P Q) : Drops e Q := ⟨h.leave, h.let_go⟩
 
 /-- **What was written before the exception stays, and the clause runs once.** The body raised in `t`, where `R` is true (a list has one more element…); the first clause takes
-the exception, and its body leads from `R` to `R'`. Then the `try` ends as the clause does, and `R'` is true at its end. With `R' = R`: nothing is undone. With `R` and `R'` that
+the exception, with a traceback (`R1`), and its body leads from `R1` to `R'`. Then the `try` ends as the clause does, and `R'` is true at its end. With `R` and `R'` that
 count the runs of the clause (`n` and `n + 1`): it has run neither zero times nor twice. The other clauses can be anything. -/
-theorem try_once (fr : Frame) (body orelse b : Block) (hs : Array H) (p : Nat) (c : E) (f : Flow) (R R' : World → Prop) (any : 0 < hs.size) (first : hs[0] = .mk p (some c) none b)
-    (steady : Still fr R)
-    (w t : World) (handles : Handles fr (raised t) R) (ends : Handles fr (raised t) R') (run : view (execBlock fr body) w = .err t) (there : R t)
-    (type : ∀ s, R s → ∃ ty t1 t2, view (eval fr c) s = .ok ty t1 ∧ view (excMatches (raised t) ty) t1 = .ok true t2 ∧ R t2)
-    (clause : ∀ s, R s → ∃ u, view (execBlock fr b) s = .ok f u ∧ R' u) :
+theorem try_once (fr : Frame) (body orelse b : Block) (hs : Array H) (p : Nat) (c : E) (f : Flow) (R R1 R' : World → Prop) (any : 0 < hs.size) (first : hs[0] = .mk p (some c) none b)
+    (steady : Still fr R1)
+    (w t : World) (handles : Handles fr (raised t) R R1) (ends : Drops (raised t) R') (run : view (execBlock fr body) w = .err t) (there : R t)
+    (type : ∀ s, R1 s → ∃ ty t1 t2, view (eval fr c) s = .ok ty t1 ∧ view (excMatches (raised t) ty) t1 = .ok true t2 ∧ R1 t2)
+    (clause : ∀ s, R1 s → ∃ u, view (execBlock fr b) s = .ok f u ∧ R' u) :
     ∃ u, view (execTry fr body hs orelse false) w = .ok f u ∧ R' u := by
   have r1 := handles.caught _ (handles.take _ there)
-  have r2 : R (handling fr t) := handles.enter _ (steady.untraced_keeps _ r1)
+  have r2 : R1 (handling fr t) := handles.enter _ (steady.untraced_keeps _ r1)
   obtain ⟨ty, t1, t2, val, match_, r3⟩ := type _ (steady.pos_keeps p _ (steady.quiet_keeps _ r2))
   obtain ⟨u, last, ru⟩ := clause _ (steady.untraced_keeps _ r3)
   refine ⟨_, try_caught fr body orelse hs w t u f run ?_ (steady.untraced _ r1) ?_, ends.let_go _ (ends.leave _ _ ru)⟩
@@ -233,10 +234,10 @@ worlds of `A` at once would be false of it. -/
 def Yields {α : Type} (A : World → Prop) (x : M α) (B : α → World → Prop) : Prop := ∀ w, A w → ∃ a t, view x w = .ok a t ∧ B a t
 
 /-- `raise ex` in the worlds of `K`: `ex` has a value, `toExc` makes an exception of it, and `E x` is true of this exception `x` where it is raised. **Which one it is depends on the world**:
-`ValueError("…")` makes a new object each time. `E` tells what is known of it (that it is new, its class, its text) besides what the world still is, and the raising changes none of that. -/
+`ValueError("…")` makes a new object each time. `E` tells what is known of it (that it is new, its class, its text) besides what the world is after it (one object more was made), and the raising changes none of that. -/
 structure Throws (fr : Frame) (ex : E) (K : World → Prop) (E : Value → World → Prop) : Prop where
   made : ∃ Y : Value → World → Prop, Yields K (eval fr ex) Y ∧ (∀ v p, Keeps (Y v) (setPos p)) ∧ ∀ v, Yields (Y v) (toExc v) E
-  unwinds : ∀ x, Unwinds fr x (E x)
+  wait : ∀ x, Keeps (E x) (pendErr.set x)
   linked : ∀ x c, Keeps (E x) (setContext x c)
   handled : ∀ x, Keeps (E x) curExc.get
 
@@ -247,7 +248,7 @@ theorem throws_raise {fr : Frame} {e : E} {K : World → Prop} {E : Value → Wo
   obtain ⟨v, t2, two, y2⟩ := val _ (place _ kw)
   obtain ⟨x, t3, three, x3⟩ := exc v _ (back v (curPos.get w).val _ y2)
   exact ⟨x, _, raise_exc fr e _ v x _ _ _ _ _ _ (says_of curPos.get _ _ rfl) two three (says_of curExc.get _ _ rfl),
-    (throws.unwinds x).wait _ (throws.linked x (curExc.get t3).val _ (throws.handled x _ x3))⟩
+    throws.wait x _ (throws.linked x (curExc.get t3).val _ (throws.handled x _ x3))⟩
 
 /-- A statement, then `raise e`: the block ends with an exception of which `E` tells, and what the statement wrote is there. -/
 theorem write_then_raise (fr : Frame) (s : S) (e : E) (lines : Array Nat) (susp : Bool) (P R : World → Prop) (E : Value → World → Prop) (before : Still fr P) (then_ : Still fr R)
@@ -318,45 +319,47 @@ def f(…):
         return z
 ```
 `f(…)` gives the value of `z`, the depth is that of the caller, and the list `a`, which held `l` (at most 131,070 items), holds `l + [x, y]`: the write made before the exception
-is there, and the clause has run once. `X`: what is known of the exception, whichever it is. `z` is a constant. The clauses after the first, `else` and an empty `finally` can be anything. -/
-theorem call_append_caught (r : U) (args : Array Value) (fr : Frame) (d : Nat) (a : U) (Fit : Value → Prop) (P : Array Value → World → Prop) (lists : Lists fr a Fit P)
+is there, and the clause has run once. `P n m`: the list holds `m`, and **at least `n` more objects can be made before something is due**: the exception is one, its traceback another; hence
+`P 2` at the start. `X`: what is known of the exception, whichever it is. `z` is a constant. The clauses after the first, `else` and an empty `finally` can be anything. -/
+theorem call_append_caught (r : U) (args : Array Value) (fr : Frame) (d : Nat) (a : U) (Fit : Value → Prop) (P : Nat → Array Value → World → Prop) (lists : ∀ n, Lists fr a Fit (P n))
     (l : Array Value) (short : l.size + 1 < 0x20000)
     (p1 q1 p2 q2 p : Nat) (o1 o2 ex ey e c : E) (n1 n2 : Nm) (x y z : Value) (X : Value → Prop) (hs : Array H) (orelse fin : Block) (l0 l1 l2 : Array Nat) (s0 s1 s2 : Bool)
     (code : fr.code.body = .mk #[.try_ (.mk #[.expr (.meth p1 q1 o1 n1 #[ex]), .raise (some e) none] l1 s1) hs orelse fin false] l0 s0)
     (any : 0 < hs.size) (first : hs[0] = .mk p (some c) none (.mk #[.expr (.meth p2 q2 o2 n2 #[ey]), .ret (.const z)] l2 s2)) (bare : fin.size = 0)
     (name1 : n1.h = appendH) (name2 : n2.h = appendH) (fits1 : Fit x) (fits2 : Fit y)
     -- the expressions: their values, and that they leave the list alone
-    (recv1 : ∀ m w, P m w → ∃ t, view (quick evalB fr o1) w = .ok (.list a) t ∧ P m t) (recv2 : ∀ m w, P m w → ∃ t, view (quick evalB fr o2) w = .ok (.list a) t ∧ P m t)
-    (arg1 : ∀ m w, P m w → ∃ t, view (quick evalB fr ex) w = .ok x t ∧ P m t) (arg2 : ∀ m w, P m w → ∃ t, view (quick evalB fr ey) w = .ok y t ∧ P m t)
-    (type : ∀ exc, X exc → ∀ m w, P m w → ∃ ty t1 t2, view (eval fr c) w = .ok ty t1 ∧ view (excMatches exc ty) t1 = .ok true t2 ∧ P m t2)
+    (recv1 : ∀ n m w, P n m w → ∃ t, view (quick evalB fr o1) w = .ok (.list a) t ∧ P n m t) (recv2 : ∀ n m w, P n m w → ∃ t, view (quick evalB fr o2) w = .ok (.list a) t ∧ P n m t)
+    (arg1 : ∀ n m w, P n m w → ∃ t, view (quick evalB fr ex) w = .ok x t ∧ P n m t) (arg2 : ∀ n m w, P n m w → ∃ t, view (quick evalB fr ey) w = .ok y t ∧ P n m t)
+    (type : ∀ exc, X exc → ∀ n m w, P n m w → ∃ ty t1 t2, view (eval fr c) w = .ok ty t1 ∧ view (excMatches exc ty) t1 = .ok true t2 ∧ P n m t2)
     -- the runtime: exceptions
-    (throws : ∀ m, Throws fr e (P m) fun exc t => X exc ∧ P m t) (handles : ∀ exc, X exc → ∀ m, Handles fr exc (P m)) (place : ∀ m, Keeps (P m) curPos.get)
+    (throws : ∀ n m, Throws fr e (P (n + 1) m) fun exc t => X exc ∧ P n m t) (handles : ∀ exc, X exc → ∀ n m, Handles fr exc (P (n + 1) m) (P n m))
+    (place : ∀ n m, Keeps (P n m) curPos.get)
     (taken : ∀ e w, (takeErr (after (pendErr.set e) w)).val = e)
     -- the call
     (w w1 w2 : World) (usual : says (usualCall r args #[] tracing.ref Mon.watching.ref) w = .ok true w1)
-    (opened : says (openFrame r args curFrame.ref curPos.ref) w1 = .ok fr w2) (start : P l w2)
+    (opened : says (openFrame r args curFrame.ref curPos.ref) w1 = .ok fr w2) (start : P 2 l w2)
     (deep : Reads depth d w2) (room : d < (recLimit.get (after depth.get w2)).val)
-    (written : ∀ w, Reads depth d (after (setPosPrim depth.ref d) w)) (calm : Leaves fr (Reads depth d)) (R : Array Value → World → Prop) (held : ∀ m w, P m w → R m w)
-    (still : ∀ m, Keeps (R m) attending) (back : ∀ m, Keeps (R m) (setPosPrim depth.ref d)) (kept : ∀ m, Leaves fr (R m)) :
+    (written : ∀ w, Reads depth d (after (setPosPrim depth.ref d) w)) (R : Array Value → World → Prop) (calm : ∀ m, Leaves fr fun w => Reads depth d w ∧ R m w)
+    (held : ∀ n m w, P n m w → R m w) (still : ∀ m, Keeps (R m) attending) (back : ∀ m, Keeps (R m) (setPosPrim depth.ref d)) :
     ∃ u, view (callFunc r args #[]) w = .ok z u ∧ Reads depth d u ∧ R ((l.push x).push y) u := by
-  refine call_body r args #[] fr d z (P l) (P ((l.push x).push y)) _ (lists.steady l) (lists.steady _) w w1 w2 usual opened start deep room (fun s ps => ?_) written calm (still _) (back _) (kept _)
-  have first_ := (lists.steady l).pos_keeps l0[0]! _ ((lists.steady l).quiet_keeps _ ps)
-  obtain ⟨exc, t, body, is, pt⟩ := write_then_raise fr (.expr (.meth p1 q1 o1 n1 #[ex])) e l1 s1 (P l) (P (l.push x)) _ (lists.still l) (lists.still _) (place _)
-    (append_stmt fr a Fit P lists.toGrows p1 q1 o1 ex n1 x l name1 (by omega) fits1 (recv1 l) (arg1 l)) (throws _) _ first_
-  obtain ⟨u, run, pu⟩ := try_once fr _ orelse _ hs p c (.ret z) (P (l.push x)) (P ((l.push x).push y)) any first (lists.still _) _ _
-    (by rw [raised, taken]; exact handles _ is _) (by rw [raised, taken]; exact handles _ is _) body pt
-    (by rw [raised, taken]; exact type _ is _) (fun s ps => by
-      have st := lists.steady (l.push x)
-      have st' := lists.steady ((l.push x).push y)
-      obtain ⟨t, one, pt⟩ := append_stmt fr a Fit P lists.toGrows p2 q2 o2 ey n2 y _ name2 (by simpa using short) fits2 (recv2 _) (arg2 _) _ (st.pos_keeps l2[0]! _ (st.quiet_keeps _ ps))
+  refine call_body r args #[] fr d z (P 2 l) (P 0 ((l.push x).push y)) _ ((lists 2).steady l) ((lists 0).steady _) w w1 w2 usual opened start deep room (fun s ps => ?_) written (calm _) (still _) (back _)
+  have first_ := ((lists 2).steady l).pos_keeps l0[0]! _ (((lists 2).steady l).quiet_keeps _ ps)
+  obtain ⟨exc, t, body, is, pt⟩ := write_then_raise fr (.expr (.meth p1 q1 o1 n1 #[ex])) e l1 s1 (P 2 l) (P 2 (l.push x)) _ ((lists 2).still l) ((lists 2).still _) (place 2 _)
+    (append_stmt fr a Fit (P 2) (lists 2).toGrows p1 q1 o1 ex n1 x l name1 (by omega) fits1 (recv1 2 l) (arg1 2 l)) (throws 1 _) _ first_
+  obtain ⟨u, run, pu⟩ := try_once fr _ orelse _ hs p c (.ret z) (P 1 (l.push x)) (P 0 (l.push x)) (P 0 ((l.push x).push y)) any first ((lists 0).still _) _ _
+    (by rw [raised, taken]; exact handles _ is 0 _) (by rw [raised, taken]; exact (handles _ is 0 _).drops) body pt
+    (by rw [raised, taken]; exact type _ is 0 _) (fun s ps => by
+      have st := (lists 0).steady (l.push x)
+      have st' := (lists 0).steady ((l.push x).push y)
+      obtain ⟨t, one, pt⟩ := append_stmt fr a Fit (P 0) (lists 0).toGrows p2 q2 o2 ey n2 y _ name2 (by simpa using short) fits2 (recv2 _ _) (arg2 _ _) _ (st.pos_keeps l2[0]! _ (st.quiet_keeps _ ps))
       have p3 := st'.pos_keeps l2[1]! _ (st'.quiet_keeps _ pt)
       refine ⟨_, ?_, st'.quiet_keeps _ p3⟩
       rw [execBlock.eq_1, block_next fr #[.expr (.meth p2 q2 o2 n2 #[ey]), .ret (.const z)] l2 s2 0 (by simp) s _ t (says_of attending _ _ (st.quiet _ ps)) one]
       exact block_ret fr #[.expr (.meth p2 q2 o2 n2 #[ey]), .ret (.const z)] l2 s2 1 (by simp) _ _ _ z (says_of attending _ _ (st'.quiet _ pt))
         (ret_eq fr _ _ _ _ z (quick_const fr z _) (says_of attending _ _ (st'.quiet _ p3))))
-  refine ⟨u, ?_, pu, held _ _ pu⟩
+  refine ⟨u, ?_, pu, held _ _ _ pu⟩
   rw [code]
-  exact body_left fr _ l0 s0 0 (by simp) s _ u z (by simp) (says_of attending _ _ ((lists.steady l).quiet _ ps)) (by
+  exact body_left fr _ l0 s0 0 (by simp) s _ u z (by simp) (says_of attending _ _ (((lists 2).steady l).quiet _ ps)) (by
     show view (execB fr (.try_ _ hs orelse fin false)) _ = _
     rw [try_eq fr _ orelse fin hs false bare]; exact run)
 

@@ -293,11 +293,11 @@ theorem call_does (r : U) (args : Array Value) (kw : Kw) (fr : Frame) (d : Nat) 
     (w w1 w2 : World) (usual : says (usualCall r args kw tracing.ref Mon.watching.ref) w = .ok true w1)
     (opened : says (openFrame r args curFrame.ref curPos.ref) w1 = .ok fr w2) (start : P w2)
     (deep : Reads depth d w2) (room : d < (recLimit.get (after depth.get w2)).val) (body : Does P (bodyFrom fr fr.code.body 0) v P')
-    (written : ∀ w, Reads depth d (after (setPosPrim depth.ref d) w)) (calm : Leaves fr (Reads depth d)) :
-    ∃ u, view (callFunc r args kw) w = .ok v u ∧ Reads depth d u := by
-  obtain ⟨u, run, deep', _⟩ := call_body r args kw fr d v P P' (fun _ => True) steady steady' w w1 w2 usual opened start deep room
-    (fun s ps => by obtain ⟨t, run, pt⟩ := body s ps; exact ⟨t, run, pt, trivial⟩) written calm (keeps_true _) (keeps_true _) (leaves_true fr)
-  exact ⟨u, run, deep'⟩
+    (written : ∀ w, Reads depth d (after (setPosPrim depth.ref d) w)) {R : World → Prop} (held : ∀ w, P' w → R w)
+    (look : Keeps R attending) (back : Keeps R (setPosPrim depth.ref d)) (calm : Leaves fr fun w => Reads depth d w ∧ R w) :
+    ∃ u, view (callFunc r args kw) w = .ok v u ∧ Reads depth d u ∧ R u :=
+  call_body r args kw fr d v P P' R steady steady' w w1 w2 usual opened start deep room
+    (fun s ps => by obtain ⟨t, run, pt⟩ := body s ps; exact ⟨t, run, pt, held t pt⟩) written calm look back
 
 /-- **A whole call with three ways.** For
 ```
@@ -322,8 +322,9 @@ theorem call_three_ways (r : U) (fr : Frame) (d : Nat) (a b : Int) (Fit : Value 
     (w w1 w2 : World) (usual : says (usualCall r #[.int a, .int b] #[] tracing.ref Mon.watching.ref) w = .ok true w1)
     (opened : says (openFrame r #[.int a, .int b] curFrame.ref curPos.ref) w1 = .ok fr w2) (start : P (.of #[.int a, .int b]) w2)
     (deep : Reads depth d w2) (room : d < (recLimit.get (after depth.get w2)).val)
-    (written : ∀ w, Reads depth d (after (setPosPrim depth.ref d) w)) (calm : Leaves fr (Reads depth d)) :
-    ∃ u, view (callFunc r #[.int a, .int b] #[]) w = .ok (.int (if a < b then a + b else if a = b then a * b else a - b)) u ∧ Reads depth d u := by
+    (written : ∀ w, Reads depth d (after (setPosPrim depth.ref d) w)) {R : World → Prop} (held : ∀ σ w, P σ w → R w)
+    (look : Keeps R attending) (back : Keeps R (setPosPrim depth.ref d)) (calm : Leaves fr fun w => Reads depth d w ∧ R w) :
+    ∃ u, view (callFunc r #[.int a, .int b] #[]) w = .ok (.int (if a < b then a + b else if a = b then a * b else a - b)) u ∧ Reads depth d u ∧ R u := by
   let σ : Vars := .of #[.int a, .int b]
   have st (σ) := (slots.steady σ).toStill
   have get0 (q : Nat) : Does (P σ) (quick evalB fr (.loc 0 na q)) (.int a) (P σ) := does_loc slots.toLocals (by omega) (by simp [σ, Vars.of])
@@ -346,6 +347,6 @@ theorem call_three_ways (r : U) (fr : Frame) (d : Nat) (a b : Int) (Fit : Value 
   have body : Does (P σ) (bodyFrom fr fr.code.body 0) (.int v) (P (σ.set 2 (.int v))) := by
     rw [code]
     exact does_body (by simp) (st σ) (fun e h => by cases h) choice (does_return (by simp) rfl (st _) (st _) (does_loc slots.toLocals (by omega) (by simp [Vars.set])))
-  exact call_does r _ #[] fr d _ (P σ) _ (slots.steady _) (slots.steady _) w w1 w2 usual opened start deep room body written calm
+  exact call_does r _ #[] fr d _ (P σ) _ (slots.steady _) (slots.steady _) w w1 w2 usual opened start deep room body written (held _) look back calm
 
 end LeanPython.VM.Kernel

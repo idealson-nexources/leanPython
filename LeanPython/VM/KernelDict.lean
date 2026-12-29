@@ -528,8 +528,6 @@ structure Dicts (r : U) (T : Dict → Prop) (Fit Easy : Value → Prop) (D : Dic
   order_keeps : ∀ d, Keeps (D d) orderly
   let_go : ∀ d v, Easy v → Keeps (D d) (letEnd v)
   easy : Easy .unbound
-  make : ∀ d k, Keeps (D d) (mkExc (excT "KeyError") #[k])
-  wait : ∀ d e, Keeps (D d) (pendErr.set e)
 
 /-- The cell holds a dict with these pairs, whose keys are texts and integers, all different. -/
 def Kept {W : Type} (D : Dict → W → Prop) (l : Pairs) (w : W) : Prop := ∃ d, D d w ∧ Cols d ∧ Keyed (pairs d) ∧ pairs d = l
@@ -625,18 +623,21 @@ theorem does_getitem (ds : Dicts r T Fit Easy D) (pk : plain k = true) (there_ :
   rw [there_]; exact does_pure v
 /-- From `w`, `x` raises a `KeyError`, and then `P` is true. -/
 def Misses {α : Type} (x : M α) (P : World → Prop) (w : World) : Prop := ∃ a c t, view x w = .err t ∧ raised t = .obj (excT "KeyError") a (.exc c) ∧ P t
-theorem misses (ds : Dicts r T Fit Easy D) (taken : Waits) {α : Type} (w : World) (dw : Kept D l w) : Misses (keyError k : M α) (Kept D l) w := by
+/-- `D'`: the worlds of `D` once the exception is made, which is one object more. -/
+theorem misses {D' : Dict → World → Prop} (make : ∀ d, Leads (D d) (mkExc (excT "KeyError") #[k]) (D' d)) (wait : ∀ d e, Keeps (D' d) (pendErr.set e)) (taken : Waits)
+    {α : Type} (w : World) (dw : Kept D l w) : Misses (keyError k : M α) (Kept D' l) w := by
   obtain ⟨d, dw, rest⟩ := dw
   obtain ⟨a, x, is⟩ := mkExc_class (excT "KeyError") #[k] w
-  refine ⟨a, x, _, ?_, ?_, d, ds.wait d (mkExc (excT "KeyError") #[k] w).val _ (ds.make d k w dw), rest⟩
+  refine ⟨a, x, _, ?_, ?_, d, wait d (mkExc (excT "KeyError") #[k] w).val _ (make d w dw), rest⟩
   · unfold keyError; simp only [view_bind, view_lift, End.next, view_throw]
   · exact (taken _ _).trans is
 
 /-- **`KeyError`**: `d[k]` for a key that is not there; the dict is as before. -/
-theorem raises_getitem (ds : Dicts r T Fit Easy D) (taken : Waits) (pk : plain k = true) (new : k ∉ keys l) (w : World) (kw : Kept D l w) :
-    Misses (getitem (.dict r) k) (Kept D l) w := by
+theorem raises_getitem {D' : Dict → World → Prop} (ds : Dicts r T Fit Easy D) (make : ∀ d, Leads (D d) (mkExc (excT "KeyError") #[k]) (D' d))
+    (wait : ∀ d e, Keeps (D' d) (pendErr.set e)) (taken : Waits) (pk : plain k = true) (new : k ∉ keys l) (w : World) (kw : Kept D l w) :
+    Misses (getitem (.dict r) k) (Kept D' l) w := by
   obtain ⟨t, one, kt⟩ := kept_look ds pk w kw
-  obtain ⟨a, c, u, run, rest⟩ := misses ds taken (α := Value) (k := k) t kt
+  obtain ⟨a, c, u, run, rest⟩ := misses make wait taken (α := Value) t kt
   rw [(look_none kw.keyed pk).2 new] at one
   exact ⟨a, c, u, by rw [getitem_eq]; simp only [view_bind, one, End.next, run], rest⟩
 /-- **`k in d`**. -/
@@ -738,13 +739,14 @@ theorem does_delitem (ds : Dicts r T Fit Easy D) (pk : plain k = true) (there_ :
   rw [hashV_eq k pk]
   simp only [view_bind, view_pure, run, End.next, says_of (rdDict r) t d (ds.reads d t dt), view_lift (modDict r _), view_lift (letEnd _), val]
 /-- `del d[k]` for a key that is not there. -/
-theorem raises_delitem (ds : Dicts r T Fit Easy D) (taken : Waits) (pk : plain k = true) (new : k ∉ keys l) (w : World) (kw : Kept D l w) :
-    Misses (delitem (.dict r) k) (Kept D l) w := by
+theorem raises_delitem {D' : Dict → World → Prop} (ds : Dicts r T Fit Easy D) (make : ∀ d, Leads (D d) (mkExc (excT "KeyError") #[k]) (D' d))
+    (wait : ∀ d e, Keeps (D' d) (pendErr.set e)) (taken : Waits) (pk : plain k = true) (new : k ∉ keys l) (w : World) (kw : Kept D l w) :
+    Misses (delitem (.dict r) k) (Kept D' l) w := by
   have none_ := (look_none kw.keyed pk).2 new
   obtain ⟨d, dw, c, p, rfl⟩ := kw
   obtain ⟨t, one, dt⟩ := does_find ds p pk w dw
   rw [(place_absent d k).2 none_] at one
-  obtain ⟨a, x, u, run, rest⟩ := misses ds taken (α := Unit) (k := k) t ⟨d, dt, c, p, rfl⟩
+  obtain ⟨a, x, u, run, rest⟩ := misses make wait taken (α := Unit) t ⟨d, dt, c, p, rfl⟩
   refine ⟨a, x, u, ?_, rest⟩
   unfold delitem dictDel
   rw [hashV_eq k pk]

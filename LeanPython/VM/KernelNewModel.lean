@@ -60,14 +60,14 @@ noncomputable def shop : Shop World where
 namespace Any
 variable {W F R : Type} (m : Machine W F R) (k : Shop W)
 structure News (T : Dict → Prop) (P : Stock → W → Prop) : Prop where
-  tick : ∀ s, Stays (P s) k.tick
+  tick : ∀ s : Stock, 0 < s.left → ∀ w, P s w → P (s.less 1) (k.tick w)
   list_new : ∀ s a w, P s w → ¬s.live (k.cell a w).1
-  list_ : ∀ s a w, P s w → P (s.list (k.cell a w).1 a) (k.cell a w).2
+  list_ : ∀ (s : Stock) a w, P (s.less 1) w → P (s.list (k.cell a w).1 a) (k.cell a w).2
   dict_new : ∀ s d w, P s w → T d → Cols d → Keyed (pairs d) → ¬s.live (k.cellD d w).1
-  dict_ : ∀ s d w, P s w → T d → Cols d → Keyed (pairs d) → P (s.dict (k.cellD d w).1 (pairs d)) (k.cellD d w).2
+  dict_ : ∀ (s : Stock) d w, P (s.less 1) w → T d → Cols d → Keyed (pairs d) → P (s.dict (k.cellD d w).1 (pairs d)) (k.cellD d w).2
 structure Errors (P : Stock → W → Prop) : Prop where
   exc_new : ∀ s a w, P s w → ¬s.live (k.cellE a w).1
-  exc_ : ∀ s a w, P s w → P (s.exc (k.cellE a w).1 a) (k.cellE a w).2
+  exc_ : ∀ s a w, P s w → P (s.said (k.cellE a w).1 a) (k.cellE a w).2
   aside : ∀ s d, Stays (P s) (k.cellD d).next
 structure Tables (T : Dict → Prop) (Fit : Value → Prop) : Prop where
   small : ∀ d, T d → d.vals.size < 0x40000000
@@ -117,10 +117,10 @@ structure Keeping (c g q : U) (gD qD : NFn) (T : Dict → Prop) (P : W → Prop)
   keeps : qD.keeps = true
   owner : k.isObject qD.owner = false
   others : ∀ t ∈ Shortcuts, isCls (.cls c) t = false
-structure Handles (fr : F) (e : Value) (P : W → Prop) : Prop extends Unwinds m fr e P where
-  enter : Stays P (k.enter e)
-  leave : ∀ saved, Stays P (k.leave saved)
-  let_go : Stays P (k.letGo e)
+structure Handles (fr : F) (e : Value) (P Q : W → Prop) : Prop extends Unwinds m fr e P Q where
+  enter : Stays Q (k.enter e)
+  leave : ∀ saved, Stays Q (k.leave saved)
+  let_go : Stays Q (k.letGo e)
 structure Runner (fr : F) (P : Stock → W → Prop) (T : Dict → Prop) (Fit Put : Value → Prop) (c f q g ve : U) (qD : NFn) (gate mix value : Nm) : Prop where
   size : m.size fr = 7
   news : News k T P
@@ -133,8 +133,8 @@ structure Runner (fr : F) (P : Stock → W → Prop) (T : Dict → Prop) (Fit Pu
   gate_ : ∀ s, Named m fr gate (.cls c) (P s)
   mixed_ : ∀ s, Named m fr mix (.func g) (P s)
   value_ : ∀ s, Named m fr value (.cls ve) (P s)
-  handles : ∀ s e, Fresh s ve e → Handles m k fr e (P s)
-  forget : ∀ s x args w, ¬s.live x → P (s.exc x args) w → P s w
+  handles : ∀ (s : Stock) e, 0 < s.left → Fresh s ve e → Handles m k fr e (P s) (P (s.less 1))
+  forget : ∀ (s : Stock) x args w, ¬s.live x → P (s.exc x args) w → P (s.less 1) w
 /-- `Ends`. -/
 def Ends (P : W → Prop) (f : U) (a : Array Value) (o : Except Value Value) (Q : W → Prop) : Prop := ∀ w, P w → ∃ t, k.call f a w = some (o, t) ∧ Q t
 /-- `Goes`. -/
@@ -144,9 +144,9 @@ def Fills (P : Stock → W → Prop) (c f : U) (calls noted cell fail : Nm) (bad
   Ends k (P s) f #[.obj (.cls c) d .unbound, .list a, .bool bad] (.ok .none) (P (s.now s.lists d (fresh calls noted cell fail a bad)))
 def Mixing (P : Stock → W → Prop) (c g : U) (calls noted cell fail : Nm) (bad : Bool) (ve : U) (args : Array Value) (ka kb : Value) : Prop := ∀ (s : Stock) (xs dd d a b : U),
   s.isList xs → s.isDict dd → s.isDict d → s.isList a → s.isList b → s.lists xs = #[.int 2, .int (-1), .int 4] → s.dicts dd = [(ka, .list a), (kb, .list b)] → s.dicts d = fresh calls noted cell fail a bad →
-  (s.lists a).size < 0x10000 →
+  (s.lists a).size < 0x10000 → (if bad then 3 else 0) ≤ s.left →
   let t := s.now ((s.lists.grow a (.int 12)).grow a (.int 7)) d (counted (fresh calls noted cell fail a bad) calls noted 0 (s.lists.grow a (.int 12) a))
-  Goes k (P s) g #[.list xs, .dict dd, .obj (.cls c) d .unbound] (outcome ((s.lists.grow a (.int 12)).grow a (.int 7)) b (if bad then none else some a)) (P t) (Thrown P t ve args)
+  Goes k (P s) g #[.list xs, .dict dd, .obj (.cls c) d .unbound] (outcome ((s.lists.grow a (.int 12)).grow a (.int 7)) b (if bad then none else some a)) (P t) (Thrown P (t.less 2) ve args)
 end Any
 
 section
@@ -187,19 +187,19 @@ theorem shows_iff {P : World → Prop} : Shows T Put P ↔ Any.Shows python shop
 theorem classes_iff {P : World → Prop} : Classes c f q qD T P ↔ Any.Classes python shop c f q qD T P := by constructor <;> (intro h; cases h; constructor <;> assumption)
 theorem errors_iff : Errors P ↔ Any.Errors shop P := ⟨fun h => ⟨h.exc_new, h.exc_, h.aside⟩, fun h => ⟨h.exc_new, h.exc_, h.aside⟩⟩
 theorem keeping_iff {q : U} {gD : NFn} {P : World → Prop} : Keeping c f q gD qD T P ↔ Any.Keeping python shop c f q gD qD T P := by constructor <;> (intro h; cases h; constructor <;> assumption)
-theorem handles_iff {P : World → Prop} : Handles fr x P ↔ Any.Handles python shop fr x P :=
+theorem handles_iff {P Q : World → Prop} : Handles fr x P Q ↔ Any.Handles python shop fr x P Q :=
   ⟨fun h => ⟨unwinds_iff.1 h.toUnwinds, h.enter, h.leave, h.let_go⟩, fun h => ⟨unwinds_iff.2 h.toUnwinds, h.enter, h.leave, h.let_go⟩⟩
 /-- **What `run_ends` asks of the interpreter is what `Any` says of the machine `python`, `shop`.** -/
 theorem runner_iff : Runner fr P T Fit Put c f q g ve qD gate mix value ↔ Any.Runner python shop fr P T Fit Put c f q g ve qD gate mix value :=
   ⟨fun h => ⟨h.size, news_iff.1 h.news, fun s => locals_iff.1 (h.locals s), h.fits, fun s => calls_iff.1 (h.calls s), fun s => shows_iff.1 (h.shows s), h.puts, fun s => classes_iff.1 (h.classes s),
-      fun s => named_iff.1 (h.gate_ s), fun s => named_iff.1 (h.mixed_ s), fun s => named_iff.1 (h.value_ s), fun s e q => handles_iff.1 (h.handles s e q), h.forget⟩,
+      fun s => named_iff.1 (h.gate_ s), fun s => named_iff.1 (h.mixed_ s), fun s => named_iff.1 (h.value_ s), fun s e o q => handles_iff.1 (h.handles s e o q), h.forget⟩,
     fun h => ⟨h.size, news_iff.2 h.news, fun s => locals_iff.2 (h.locals s), h.fits, fun s => calls_iff.2 (h.calls s), fun s => shows_iff.2 (h.shows s), h.puts, fun s => classes_iff.2 (h.classes s),
-      fun s => named_iff.2 (h.gate_ s), fun s => named_iff.2 (h.mixed_ s), fun s => named_iff.2 (h.value_ s), fun s e q => handles_iff.2 (h.handles s e q), h.forget⟩⟩
+      fun s => named_iff.2 (h.gate_ s), fun s => named_iff.2 (h.mixed_ s), fun s => named_iff.2 (h.value_ s), fun s e o q => handles_iff.2 (h.handles s e o q), h.forget⟩⟩
 theorem fills_iff : Fills P c f calls noted cell fail bad ↔ Any.Fills shop P c f calls noted cell fail bad :=
   ⟨fun h s d a x y z => (ends_iff (o := .ok .none)).1 (h s d a x y z), fun h s d a x y z => (ends_iff (o := .ok .none)).2 (h s d a x y z)⟩
 theorem mixing_iff : Mixing P c g calls noted cell fail bad ve args ka kb ↔ Any.Mixing shop P c g calls noted cell fail bad ve args ka kb :=
-  ⟨fun h s xs dd d a b x1 x2 x3 x4 x5 x6 x7 x8 x9 => goes_iff.1 (h s xs dd d a b x1 x2 x3 x4 x5 x6 x7 x8 x9),
-    fun h s xs dd d a b x1 x2 x3 x4 x5 x6 x7 x8 x9 => goes_iff.2 (h s xs dd d a b x1 x2 x3 x4 x5 x6 x7 x8 x9)⟩
+  ⟨fun h s xs dd d a b x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 => goes_iff.1 (h s xs dd d a b x1 x2 x3 x4 x5 x6 x7 x8 x9 x10),
+    fun h s xs dd d a b x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 => goes_iff.2 (h s xs dd d a b x1 x2 x3 x4 x5 x6 x7 x8 x9 x10)⟩
 end
 
 -- ------------------------------------------------------------
@@ -222,7 +222,6 @@ def Memory.beside (m : Memory W R) : Memory (W × X) R where
   has r i v := both (m.has r i v)
   order := both m.order
   letGo v w := (m.letGo v w.1, w.2)
-  make k w := (m.make k w.1, w.2)
   wait e w := (m.wait e w.1, w.2)
   take := both m.take
 def Machine.beside (m : Machine W F R) : Machine (W × X) F R where
@@ -272,25 +271,36 @@ def Machine.beside (m : Machine W F R) : Machine (W × X) F R where
   size := m.size
 end
 
+/-- **No world is quiet for ever.** If an operation, done again and again, comes to be looked at (`attending`) from wherever it begins, as `Gc.tick` does after 1024 times at most, then a `P` whose worlds are
+quiet and that the operation keeps is of no world at all: the theorems that ask for such a `P` would say nothing. Hence `Stock.left`. -/
+theorem never_quiet {W : Type} (attending : W → Bool) (tick : W → W) (due : ∀ w, ∃ n, attending (Nat.repeat tick n w) = true) (P : W → Prop) (quiet : ∀ w, P w → attending w = false)
+    (keeps : ∀ w, P w → P (tick w)) (w : W) : ¬P w := fun pw => by
+  obtain ⟨n, at_⟩ := due w
+  have all : ∀ n, P (Nat.repeat tick n w) := fun n => by induction n with | zero => exact pw | succ n ih => exact keeps _ ih
+  rw [quiet _ (all n)] at at_; exact nomatch at_
+
 namespace Model
 /-- What `mixed` finds in the dict that it gets. -/
 def held2 : Pairs → Option (U × U) | [(_, .list a), (_, .list b)] => some (a, b) | _ => none
 
 /-- **All that `run_ends` asks holds together**, if there are cells enough (`cells`, all different: the kernel knows of `U` only that it is not empty): there are a machine, a memory with nothing in
-it, and the two calls, `Gate.__init__` and `mixed`, that do what `init_call` and `mixed_call` say. The number of the cells made is the `depth` of `Whole`.
+it, and the two calls, `Gate.__init__` and `mixed`, that do what `init_call` and `mixed_call` say. The number of the cells made is the `depth` of `Whole`; **the machine counts the objects** (`made`), and from
+the 1024th on it looks up from the program: 1023 can be made here, and no `P` that is quiet is kept by `tick` (`never_quiet`).
 **`mixed` raises a new exception at each call**, in two cells more, and the arguments of the earlier ones stay. -/
 theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → i = j) (c f g ve : U) (gate mix value calls noted cell fail : Nm) (args : Array Value) (ka kb : Value) (bad shared : Bool)
     (ne : key mix ≠ key gate) (ne' : key value ≠ key gate) (ne'' : key value ≠ key mix) :
-    ∃ (W : Type) (m : Machine W Nat Nat) (k : Shop W) (P : Stock → W → Prop) (s : Stock) (q : U) (qD : NFn) (w0 : W), P s w0 ∧ s.vars = Vars.of #[.bool shared, .bool bad] ∧
+    ∃ (W : Type) (m : Machine W Nat Nat) (k : Shop W) (P : Stock → W → Prop) (s : Stock) (q : U) (qD : NFn) (w0 : W), P s w0 ∧ s.vars = Vars.of #[.bool shared, .bool bad] ∧ runCost shared bad ≤ s.left ∧
+      (∀ w, ∃ n, (m.attending (Nat.repeat k.tick n w)).1 = true) ∧
       (∀ e w, (m.mem.take (m.mem.wait e w)).1 = e) ∧
       Any.Runner m k 0 P Right (fun _ => True) (fun _ => True) c f q g ve qD gate mix value ∧ Any.Fills k P c f calls noted cell fail bad ∧ Any.Mixing k P c g calls noted cell fail bad ve args ka kb := by
   classical
   let old := (whole gate f g (fun _ => .none) fun _ => .mk #[] #[] false)
   let m : Machine (Whole × (U → Pairs) × (U → Option (Array Value))) Nat Nat := { old.beside ((U → Pairs) × (U → Option (Array Value))) with
+    attending := fun w => (decide (1024 ≤ w.1.made), w), caught := fun _ _ w => ({ w.1 with made := w.1.made + 1 }, w.2)
     glob := fun _ n w => (if key n = key gate then .cls c else if key n = key mix then .func g else .cls ve, w), size := fun _ => 7 }
   let cd : ClassData := { name := "", bases := #[], mro := #[], ns := c, mcls := .unbound }
   let k : Shop (Whole × (U → Pairs) × (U → Option (Array Value))) := {
-    tick := id
+    tick := fun w => ({ w.1 with made := w.1.made + 1 }, w.2)
     cell := fun a w => (cells w.1.depth, { w.1 with depth := w.1.depth + 1, lists := w.1.lists.at (cells w.1.depth) a }, w.2)
     cellD := fun d w => (cells w.1.depth, { w.1 with depth := w.1.depth + 1 }, under w.2.1 (cells w.1.depth) (pairs d), w.2.2)
     cellE := fun a w => (cells w.1.depth, { w.1 with depth := w.1.depth + 1 }, w.2.1, under w.2.2 (cells w.1.depth) (some a))
@@ -312,11 +322,11 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
         let l := under w.2.1 d (counted (fresh calls noted cell fail a bad) calls noted 0 (h a))
         match outcome (h.grow a (.int 7)) b (if bad then none else some a) with
         | some v => (.ok v, { w.1 with lists := h.grow a (.int 7) }, l, w.2.2)
-        | none => (.error (.obj (.cls ve) (cells w.1.depth) (.exc (cells (w.1.depth + 1)))), { w.1 with lists := h.grow a (.int 7), depth := w.1.depth + 2 }, l,
+        | none => (.error (.obj (.cls ve) (cells w.1.depth) (.exc (cells (w.1.depth + 1)))), { w.1 with lists := h.grow a (.int 7), depth := w.1.depth + 2, made := w.1.made + 3 }, l,
             under w.2.2 (cells (w.1.depth + 1)) (some args))
       | _ => none }
   let P (s : Stock) (w : Whole × (U → Pairs) × (U → Option (Array Value))) : Prop := w.1.vars 0 = s.vars ∧ w.1.lists = s.lists ∧ w.2.1 = s.dicts ∧ (∀ u, s.live u → ∃ i, i < w.1.depth ∧ u = cells i) ∧
-    ∀ u a, s.excs u = some a → w.2.2 u = some a
+    (∀ u a, s.excs u = some a → w.2.2 u = some a) ∧ s.left + w.1.made < 1024
   have free (s w) (p : P s w) : ¬s.live (cells w.1.depth) := fun h => by
     obtain ⟨i, lt, e⟩ := p.2.2.2.1 _ h; have := apart _ _ e; omega
   have more (s : Stock) (w) (p : P s w) (u) (h : s.live u ∨ u = cells w.1.depth) : ∃ i, i < w.1.depth + 1 ∧ u = cells i := by
@@ -327,14 +337,21 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
   have tables : Any.Tables m Right fun _ => True :=
     have b := laws 0 id fun _ => .empty
     ⟨b.small, b.find, b.push, b.set, b.erase⟩
-  refine ⟨_, m, k, P, ⟨Vars.of #[.bool shared, .bool bad], fun _ => #[], fun _ => [], fun _ => False, fun _ => False, fun _ => none⟩, f,
+  refine ⟨_, m, k, P, ⟨Vars.of #[.bool shared, .bool bad], fun _ => #[], fun _ => [], fun _ => False, fun _ => False, fun _ => none, 1023⟩, f,
     { fn := fun _ _ => pure .none, one := some (lenOne fun _ _ => pure .none) },
-    (⟨⟨fun _ => .empty, id, .none, false⟩, 0, fun _ => Vars.of #[.bool shared, .bool bad], fun _ => #[], 0⟩, fun _ => [], fun _ => none), ⟨rfl, rfl, rfl, fun _ h => h.elim False.elim (·.elim False.elim fun h => absurd rfl h), fun _ _ h => nomatch h⟩, rfl, fun _ _ => rfl, ?_, ?_, ?_⟩
-  · have still (P) : Any.Still m 0 P := ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ h => h, fun _ h => h, fun _ h => h, fun _ _ h => h⟩
+    (⟨⟨fun _ => .empty, id, .none, false⟩, 0, fun _ => Vars.of #[.bool shared, .bool bad], fun _ => #[], 0⟩, fun _ => [], fun _ => none), ⟨rfl, rfl, rfl, fun _ h => h.elim False.elim (·.elim False.elim fun h => absurd rfl h), fun _ _ h => (nomatch h), Nat.lt_succ_self 1023⟩, rfl, by cases shared <;> cases bad <;> decide,
+    fun w => ⟨1024, ?_⟩, fun _ _ => rfl, ?_, ?_, ?_⟩
+  · have all (n : Nat) : (Nat.repeat k.tick n w).1.made = w.1.made + n := by
+      induction n with
+      | zero => rfl
+      | succ n ih => show (Nat.repeat k.tick n w).1.made + 1 = _; rw [ih]; rfl
+    show decide (1024 ≤ (Nat.repeat k.tick 1024 w).1.made) = true
+    rw [all]; exact decide_eq_true (by omega)
+  · have still (s) : Any.Still m 0 (P s) := ⟨fun w h => decide_eq_false (by have := h.2.2.2.2.2; omega), fun _ _ => rfl, fun _ _ => rfl, fun _ h => h, fun _ h => h, fun _ h => h, fun _ _ h => h⟩
     exact {
       size := rfl
-      news := ⟨fun _ _ h => h, fun s _ w p => free s w p, fun s a w p => ⟨p.1, by show w.1.lists.at _ _ = _; rw [p.2.1]; rfl, p.2.2.1, fun u h => more s w p u ((Stock.live_list ..).1 h), p.2.2.2.2⟩, fun s _ w p _ _ _ => free s w p,
-        fun s d w p _ _ _ => ⟨p.1, p.2.1, by show under w.2.1 _ _ = _; rw [p.2.2.1]; rfl, fun u h => more s w p u ((Stock.live_dict ..).1 h), p.2.2.2.2⟩⟩
+      news := ⟨fun s o w h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, by have := h.2.2.2.2.2; show s.left - 1 + (w.1.made + 1) < 1024; omega⟩, fun s _ w p => free s w p, fun s a w p => ⟨p.1, by show w.1.lists.at _ _ = _; rw [p.2.1]; rfl, p.2.2.1, fun u h => more (s.less 1) w p u ((s.live_list ..).1 h), p.2.2.2.2⟩, fun s _ w p _ _ _ => free s w p,
+        fun s d w p _ _ _ => ⟨p.1, p.2.1, by show under w.2.1 _ _ = _; rw [p.2.2.1]; rfl, fun u h => more (s.less 1) w p u ((s.live_dict ..).1 h), p.2.2.2.2⟩⟩
       locals := fun s => {
         still := fun _ => still _
         place := fun _ _ h => h
@@ -359,12 +376,12 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
       gate_ := fun _ => ⟨fun _ _ => .inl (by simp [m]), fun _ h => h, fun _ h => h⟩
       mixed_ := fun _ => ⟨fun _ _ => .inl (by simp [m, ne]), fun _ h => h, fun _ h => h⟩
       value_ := fun _ => ⟨fun _ _ => .inl (by simp [m, ne', ne'']), fun _ h => h, fun _ h => h⟩
-      handles := fun _ _ _ => ⟨⟨fun _ h => h, fun _ h => h, fun _ h => h⟩, fun _ h => h, fun _ _ h => h, fun _ h => h⟩
-      forget := fun s x a w no p => ⟨p.1, p.2.1, p.2.2.1, fun u h => p.2.2.2.1 u ((Stock.live_exc ..).2 (.inl h)), fun u b h => p.2.2.2.2 u b (by
-        show under s.excs x (some a) u = _; rw [under_other _ _ fun e => no (.inr (.inr (by rw [← e, h]; nofun)))]; exact h)⟩ }
+      handles := fun s _ o _ => ⟨⟨fun _ h => h, fun w h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, by have := h.2.2.2.2.2; show s.left - 1 + (w.1.made + 1) < 1024; omega⟩⟩, fun _ h => h, fun _ _ h => h, fun _ h => h⟩
+      forget := fun s x a w no p => ⟨p.1, p.2.1, p.2.2.1, fun u h => p.2.2.2.1 u ((Stock.live_exc ..).2 (.inl h)), fun u b h => p.2.2.2.2.1 u b (by
+        show under s.excs x (some a) u = _; have h : s.excs u = some b := h; rw [under_other _ _ fun e => no (.inr (.inr (by rw [← e, h]; nofun)))]; exact h), p.2.2.2.2.2⟩ }
   · intro s d a _ _ _ w p
     exact ⟨_, rfl, p.1, p.2.1, by show under w.2.1 _ _ = _; rw [p.2.2.1]; rfl, p.2.2.2⟩
-  · intro s xs dd d a b _ _ _ _ _ _ two _ _ _ w p
+  · intro s xs dd d a b _ _ _ _ _ _ two _ _ enough _ w p
     have dead (n : Nat) : ¬s.live (cells (w.1.depth + n)) := fun h => by obtain ⟨i, lt, e⟩ := p.2.2.2.1 _ h; have := apart _ _ e; omega
     cases bad with
     | false =>
@@ -372,14 +389,15 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
         p.1, rfl, by show under w.2.1 _ _ = _; rw [p.2.2.1]; rfl, p.2.2.2⟩
       simp [k, p.2.2.1, two, held2, p.2.1, outcome]
     | true =>
-      refine ⟨_, ({ w.1 with lists := (s.lists.grow a (.int 12)).grow a (.int 7), depth := w.1.depth + 2 }, under w.2.1 d (counted (fresh calls noted cell fail a true) calls noted 0 (s.lists.grow a (.int 12) a)),
-        under w.2.2 (cells (w.1.depth + 1)) (some args)), ?_, cells w.1.depth, cells (w.1.depth + 1), rfl, dead 0, dead 1, p.1, rfl, by show under w.2.1 _ _ = _; rw [p.2.2.1]; rfl, fun u h => ?_, fun u b h => ?_⟩
+      refine ⟨_, ({ w.1 with lists := (s.lists.grow a (.int 12)).grow a (.int 7), depth := w.1.depth + 2, made := w.1.made + 3 }, under w.2.1 d (counted (fresh calls noted cell fail a true) calls noted 0 (s.lists.grow a (.int 12) a)),
+        under w.2.2 (cells (w.1.depth + 1)) (some args)), ?_, cells w.1.depth, cells (w.1.depth + 1), rfl, dead 0, dead 1, p.1, rfl, by show under w.2.1 _ _ = _; rw [p.2.2.1]; rfl, fun u h => ?_, fun u b h => ?_, ?_⟩
       · simp [k, p.2.2.1, two, held2, p.2.1, outcome]
       · rcases (Stock.live_exc ..).1 h with h | rfl
         · obtain ⟨i, lt, e⟩ := p.2.2.2.1 u h; exact ⟨i, Nat.lt_add_right 2 lt, e⟩
         · exact ⟨_, Nat.lt_succ_self _, rfl⟩
       · by_cases e : u = cells (w.1.depth + 1)
         · subst e; exact (under_same ..).trans ((under_same ..).symm.trans h)
-        · exact (under_other _ _ e).trans (p.2.2.2.2 u b ((under_other _ _ e).symm.trans h))
+        · exact (under_other _ _ e).trans (p.2.2.2.2.1 u b ((under_other _ _ e).symm.trans h))
+      · have := p.2.2.2.2.2; simp at enough; show s.left - 2 - 1 + (w.1.made + 3) < 1024; omega
 end Model
 end LeanPython.VM.Kernel

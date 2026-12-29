@@ -107,9 +107,9 @@ structure Any.Ground {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → 
   sub_keeps : ∀ (L : Life) x y, Stays (A L) (b.sub x y).next
   let_go : ∀ (L : Life) ve e, X.mild ve → L.New ve e → Stays (A L) (k.letGo e)
   exc_aside : ∀ (L : Life) (x : ExcData), Stays (A L) (b.new x)
-  -- the bundles of a cell and of an instance, but for what is proved here: `mkExc` (a `KeyError`) and `nextIs`
-  dicts : (∀ (L : Life) x, Stays (A L) (m.mem.make x)) → ∀ (L : Life) r, L.isDict r → Laws m.mem r T (fun _ => True) Easy fun e => A (L.cell r e)
-  adds : (∀ (L : Life) x, Stays (A L) (m.mem.make x)) → (∀ (L : Life) e h s, Stays (A L) (k.next e h s).next) → ∀ (L : Life) c d p ci, X.classes c = some ci → ci.Simple → L.isDict d → Adds m (i c d p) (learn c d) (share d) d ci.free T (fun _ => True) Easy fun e => A (L.cell d e)
+  -- the bundles of a cell and of an instance, but for what is proved here: `nextIs`
+  dicts : ∀ (L : Life) r, L.isDict r → Laws m.mem r T (fun _ => True) Easy fun e => A (L.cell r e)
+  adds : (∀ (L : Life) e h s, Stays (A L) (k.next e h s).next) → ∀ (L : Life) c d p ci, X.classes c = some ci → ci.Simple → L.isDict d → Adds m (i c d p) (learn c d) (share d) d ci.free T (fun _ => True) Easy fun e => A (L.cell d e)
   -- the displays of dicts
   begin_ : ∀ (L : Life) h n w, A L w → T (k.begin_ h n w).1
   more_keeps : ∀ (L : Life) v, Stays (A L) (k.more v)
@@ -134,6 +134,10 @@ theorem Keeps.bind {x : BaseIO α} {f : α → BaseIO β} (one : Keeps P x) (mor
 /-- Where the value is known. -/
 theorem Keeps.bind_is {x : BaseIO α} {f : α → BaseIO β} {a : α} (one : Keeps P x) (val : ∀ w, P w → (x w).val = a) (more : Keeps P (f a)) : Keeps P (x >>= f) := fun w h => by
   have := more _ (one w h); rw [← val w h] at this; exact this
+theorem Leads.bind {Q R : World → Prop} {x : BaseIO α} {f : α → BaseIO β} (one : Leads P x Q) (more : ∀ a, Leads Q (f a) R) : Leads P (x >>= f) R := fun w h => more _ _ (one w h)
+theorem Leads.ite {Q : World → Prop} {c : Prop} [Decidable c] {x y : BaseIO α} (one : Leads P x Q) (two : Leads P y Q) : Leads P (if c then x else y) Q := by split <;> assumption
+/-- What keeps the first world, then what leads to the second. -/
+theorem Leads.past {Q : World → Prop} {x : BaseIO α} {f : α → BaseIO β} (one : Keeps P x) (more : ∀ a, Leads P (f a) Q) : Leads P (x >>= f) Q := fun w h => more _ _ (one w h)
 theorem Keeps.forIn {γ : Type} (l : List γ) {f : γ → β → BaseIO (ForInStep β)} (each : ∀ x b, Keeps P (f x b)) (b : β) : Keeps P (forIn l b f) := by
   induction l generalizing b with
   | nil => exact .pure _
@@ -233,31 +237,36 @@ theorem ground_kept (fr : Frame) : Keeps (A L) (keptFrame fr) := by
   unfold keptFrame
   exact .ite (.bind (ground_loose G L _) fun _ => .pure _) (.ite (.bind (caller _) fun _ => .pure _) (.pure _))
 
-theorem ground_attrs (c : U) : Keeps (A L) (newAttrsOf c) := by
+variable (more : 0 < L.left)
+include more
+/-- An instance is one object, its attributes. -/
+theorem ground_attrs (c : U) : Leads (A L) (newAttrsOf c) (A (L.less 1)) := by
   unfold newAttrsOf
-  exact .bind (G.tick L) fun _ => .bind (G.read L _) fun _ => .bind (x := mkCell _) (G.aside L _) fun _ => .pure _
-theorem ground_newAttrs : Keeps (A L) newAttrs := by
+  refine .bind (fun w h => G.tick L w more h) fun _ => ?_
+  exact Keeps.bind (G.read _ _) fun _ => .bind (x := mkCell _) (G.aside _ _) fun _ => .pure _
+theorem ground_newAttrs : Leads (A L) newAttrs (A (L.less 1)) := by
   unfold newAttrs
-  exact .bind (G.tick L) fun _ => G.aside L _
-theorem ground_obj (c x : Value) : Keeps (A L) (mkObj c x) := by
+  exact .bind (fun w h => G.tick L w more h) fun _ => G.aside _ _
+theorem ground_obj (c x : Value) : Leads (A L) (mkObj c x) (A (L.less 1)) := by
   unfold mkObj
   split
-  · exact .bind (ground_attrs G L _) fun _ => .pure _
-  · exact .bind (ground_newAttrs G L) fun _ => .pure _
+  · exact .bind (ground_attrs G L more _) fun _ => Keeps.pure _
+  · exact .bind (ground_newAttrs G L more) fun _ => Keeps.pure _
 
 /-- **`caughtAt`**: the frame and the position in the traceback of the exception, and the exception that was handled in its context, change nothing that is told: neither its arguments nor another
-exception, nor a variable of the frame, whose position stands beyond them. -/
-theorem ground_caught (fr : Frame) {ve : U} {e : Value} (is : L.Apart ve e) : Keeps (A L) (caughtAt fr e) := by
+exception, nor a variable of the frame, whose position stands beyond them. **The traceback is one object**, or none after a `finally` that raises again: `less` says one for both. -/
+theorem ground_caught (fr : Frame) {ve : U} {e : Value} (is : L.Apart ve e) : Leads (A L) (caughtAt fr e) (A (L.less 1)) := by
   obtain ⟨a, x, rfl, -, nx⟩ := is
   unfold caughtAt
-  refine .bind (G.read L _) fun _ => .ite (.bind (G.seen L _) fun _ => .pure _) ?_
+  refine .past (G.read L _) fun _ => .ite (.past (G.seen L _) fun _ => fun w h => G.less L 1 w h) ?_
   simp only [Value.prim]
-  refine .bind (G.read L _) fun _ => .bind (G.read L _) fun _ => .bind (G.mark L _ _) fun _ => .bind (G.read L _) fun _ => .bind (G.is_keeps L _ _) fun _ => ?_
-  refine .bind (ground_kept G L _) fun _ => .bind (G.entry L _) fun _ => .bind (ground_obj G L _ _) fun _ => .bind (G.exc_write L x _ nx fun _ => rfl) fun _ => ?_
-  refine .bind_is (G.untraced_keeps L) (G.untraced L) ?_
+  refine .past (G.read L _) fun _ => .past (G.read L _) fun _ => .past (G.mark L _ _) fun _ => .past (G.read L _) fun _ => .past (G.is_keeps L _ _) fun _ => ?_
+  refine .past (ground_kept G L _) fun _ => .past (G.entry L _) fun _ => .bind (ground_obj G L more _ _) fun _ => Keeps.bind (G.exc_write _ x _ nx fun _ => rfl) fun _ => ?_
+  refine .bind_is (G.untraced_keeps _) (G.untraced _) ?_
   simp only [Bool.false_eq_true, ↓reduceIte]
   exact .pure _
-/-- **`setContext`**: the same, but for `cut`. -/
+omit more
+/-- **`setContext`**: the same, but for `cut`, and no object is made. -/
 theorem ground_linked {ve : U} {e : Value} (mild : X.mild ve) (is : L.Apart ve e) (c : Value) : Keeps (A L) (setContext e c) := by
   have cut := fun o s b => G.cut L ve e o s b mild is
   obtain ⟨a, x, rfl, -, nx⟩ := is
@@ -303,15 +312,15 @@ theorem ground_leaves (fr : Frame) (no : L.frames fr = none) : Leaves fr (A L) w
   other := G.other L
   wait := G.waits L
 /-- What passes on through a `finally`. -/
-theorem ground_passes (fr : Frame) {ve : U} {e : Value} (mild : X.mild ve) (new : L.New ve e) : Passes fr e (A L) where
-  wait := G.waits L _
+theorem ground_passes (more : 0 < L.left) (fr : Frame) {ve : U} {e : Value} (mild : X.mild ve) (new : L.New ve e) : Passes fr e (A L) (A (L.less 1)) where
   take := G.taken_keeps L
-  caught := ground_caught G L fr new.apart
-  enter := ground_enter G L _
-  leave := ground_leave G L
-  let_go := G.let_go L _ _ mild new
-  mark := G.mark L fr
-  done := G.seen L true
+  caught := ground_caught G L more fr new.apart
+  wait := G.waits _ _
+  enter := ground_enter G _ _
+  leave := ground_leave G _
+  let_go := G.let_go _ _ _ mild new
+  mark := G.mark _ fr
+  done := G.seen _ true
 theorem ground_begin (h : UInt64) (n : Nat) : Keeps (A L) (Dict.begin h n) := by
   unfold Dict.begin; exact .bind (G.read L _) fun _ => .pure _
 theorem ground_finish (d : Dict) (h : UInt64) (n : Nat) (right : T d) : Keeps (A L) (Dict.finish d h n) := by
@@ -330,14 +339,14 @@ theorem ground_next (d : Dict) (h : UInt64) (s : String) : Keeps (A L) (d.nextIs
     · exact .bind (G.text_keeps L _ _) fun _ => .ite (.pure _) (.pure _)
     · exact .pure _
   · exact .pure _
-/-- **`mkExc`**: a new exception, as the `KeyError` of `d[k]`, changes nothing that is told. -/
-theorem ground_make (c : Value) (args : Array Value) : Keeps (A L) (mkExc c args) := by
-  have made (f : Dict) : Keeps (A L) (mkExcF c args f) := by
+/-- **`mkExc`**: a new exception, as the `KeyError` of `d[k]`, changes nothing that is told, and is one object. -/
+theorem ground_make (more : 0 < L.left) (c : Value) (args : Array Value) : Leads (A L) (mkExc c args) (A (L.less 1)) := by
+  have made (f : Dict) : Leads (A L) (mkExcF c args f) (A (L.less 1)) := by
     unfold mkExcF
-    exact .bind (ground_newAttrs G L) fun _ => .bind (G.exc_aside L _) fun _ => .pure _
+    exact .bind (ground_newAttrs G L more) fun _ => Keeps.bind (G.exc_aside _ _) fun _ => .pure _
   unfold mkExc
   split
-  · exact .bind (G.read L _) fun _ => made _
+  · exact .past (G.read L _) fun _ => made _
   · exact made _
 end
 
@@ -347,8 +356,8 @@ include G
 /-- **The laws of `Any.Runtime`, from those of the primitives.** -/
 theorem runtime_of : Runtime X T Easy A where
   toCore := G.toCore
-  dicts := G.dicts fun L _ => ground_make G L _ _
-  adds := G.adds (fun L _ => ground_make G L _ _) fun L e h s => ground_next G L e h s
+  dicts := G.dicts
+  adds := G.adds fun L e h s => ground_next G L e h s
   leaves L fr no := leaves_iff.1 (ground_leaves G L fr no)
   thrown L fr := fun w h => ground_go G L _ (G.back L _ _ (G.pos L _ w h))
   shows L := {
@@ -361,12 +370,12 @@ theorem runtime_of : Runtime X T Easy A where
     next_keeps := ground_next G L
     fill := fun d s h v w a t ke p q is _ small => G.fill L d s h v w a t ke p q is small
     odd := G.odd L }
-  unwinds L fr _ _ _ is := ⟨G.waits L _, G.taken_keeps L, ground_caught G L fr is⟩
+  unwinds L fr _ _ more _ is := ⟨G.taken_keeps L, ground_caught G L more fr is⟩
   linked L _ _ c mild is := ground_linked G L mild is c
   is_exc L _ _ w mild is h := by
     obtain ⟨t, run, h⟩ := ground_is_exc G L mild is w h
     exact ⟨t, by rw [← got_iff] at run; simp only [python]; exact run, h⟩
-  handles L fr _ _ mild new := ⟨⟨G.waits L _, G.taken_keeps L, ground_caught G L fr new.apart⟩, ground_enter G L _, ground_leave G L, G.let_go L _ _ mild new⟩
+  handles L fr _ _ more mild new := ⟨⟨G.taken_keeps L, ground_caught G L more fr new.apart⟩, ground_enter G _ _, ground_leave G _, G.let_go _ _ _ mild new⟩
 end
 
 namespace Model
@@ -402,12 +411,12 @@ theorem ground (names : Nat → U) (apart : ∀ i j, names i = names j → i = j
     Any.Ground (running X names ve args) (makes X names) (member X) (fun _ _ w => (false, w)) (fun _ => id) idle X Right Easy (Tells names) :=
   let R := runtime names apart X ve args
   { R.toCore with
-    read := fun _ _ _ _ _ h => h, quiet := fun _ _ _ => rfl, untraced := fun _ _ _ => rfl, unwatched := fun _ _ _ => rfl
+    read := fun _ _ _ _ _ h => h, quiet := fun L w h => decide_eq_false (by have := h.1.2.2.2; omega), untraced := fun _ _ _ => rfl, unwatched := fun _ _ _ => rfl
     pos := fun _ _ _ h => h, back := fun _ _ _ h => h, handling := fun _ _ _ h => h, seen := fun _ _ _ h => h, waits := fun _ _ _ h => h, taken_keeps := fun _ _ h => h, other := fun _ _ h => h
     shape := fun _ _ _ _ _ _ h => h, look := fun _ _ _ h => h, leave := fun _ _ _ h => h, dropped := fun _ _ _ _ h => ⟨rfl, h⟩
     mark := fun _ _ _ _ h => h, key := fun _ _ h => h, guard := fun _ _ _ h => h, revived := fun _ _ _ h => h, parked := fun _ _ h => h
     gen := fun _ _ _ _ h => h, ref := fun _ _ _ h => h, refs := fun _ _ _ h => h, entry := fun _ _ _ h => h, exc_write := fun _ _ _ _ _ _ h => h, is_keeps := fun _ _ _ _ h => h, holds_one := fun _ _ _ h => h
-    cut := fun _ _ _ _ _ _ _ _ _ h => h, sub := fun _ _ _ _ _ => rfl, sub_keeps := fun _ _ _ _ h => h, let_go := fun _ _ _ _ _ _ h => h, exc_aside := fun _ _ _ h => h, dicts := fun _ => R.dicts, adds := fun _ _ => R.adds
+    cut := fun _ _ _ _ _ _ _ _ _ h => h, sub := fun _ _ _ _ _ => rfl, sub_keeps := fun _ _ _ _ h => h, let_go := fun _ _ _ _ _ _ h => h, exc_aside := fun _ _ _ h => h, dicts := R.dicts, adds := fun _ => R.adds
     begin_ := fun L => (R.shows L).begin_, more_keeps := fun _ _ _ h => h, held_keeps := fun _ _ _ h => h, keys_keeps := fun _ _ _ _ h => h, text_keeps := fun _ _ _ _ h => h
     fill := fun L d s h v w a t ke p q is small => (R.shows L).fill d s h v w a t ke p q is trivial small, odd := fun L => (R.shows L).odd }
 end Model

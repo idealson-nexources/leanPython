@@ -203,7 +203,7 @@ theorem weighted_call {g xs : U} {d0 : Nat} {ns : Array Int} {C : World → Prop
     Does C (callFunc g #[.list xs] #[]) (.int (weight ns ns.size)) C := by
   refine ends_each (o := .ok (Value.int (weight ns ns.size))) fun w cw => ?_
   obtain ⟨fr, Fit, K, R, h⟩ := summed w cw
-  refine (ends_enter (o := .ok (Value.int (weight ns ns.size))) h.toEnters taken written (fun _ => nofun) ?_ h.held).then_ fun u hu => h.again u hu.1 hu.2
+  refine (ends_enter (o := .ok (Value.int (weight ns ns.size))) h.toEnters taken written (fun _ h => h) ?_ h.held).then_ fun u hu => h.again u hu.1 hu.2
   rw [h.code]
   exact weighted_ends h.locals h.size h.calls h.length h.holds h.holds_keeps h.turns h.sums
 

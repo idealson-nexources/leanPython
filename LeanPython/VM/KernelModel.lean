@@ -18,7 +18,6 @@ structure Memory (W R : Type) where
   has : R → Nat → Value → W → Bool × W
   order : W → Bool × W
   letGo : Value → W → W
-  make : Value → W → W
   wait : Value → W → W
   take : W → Value × W
 
@@ -41,8 +40,6 @@ structure Laws {W R : Type} (m : Memory W R) (r : R) (T : Dict → Prop) (Fit Ea
   order_keeps : ∀ d w, D d w → D d (m.order w).2
   let_go : ∀ d v, Easy v → ∀ w, D d w → D d (m.letGo v w)
   easy : Easy .unbound
-  make : ∀ d k w, D d w → D d (m.make k w)
-  wait : ∀ d e w, D d w → D d (m.wait e w)
 
 /-- The value that a computation ends with, and the world after it; `none` if it raises or never ends. -/
 def got {α : Type} : End α → Option (α × World) | .ok a t => some (a, t) | _ => none
@@ -61,7 +58,6 @@ def interpreter : Memory World U where
   has r i v w := ((hasAt r i v w).val, after (hasAt r i v) w)
   order w := ((orderly w).val, after orderly w)
   letGo v := after (letEnd v)
-  make k := after (mkExc (excT "KeyError") #[k])
   wait e := after (pendErr.set e)
   take w := ((takeErr w).val, after takeErr w)
 
@@ -78,13 +74,11 @@ theorem dicts_iff (r : U) (T : Dict → Prop) (Fit Easy : Value → Prop) (D : D
   · intro d
     exact { small := d.tables.small, find := d.tables.find, push := d.tables.push, set := d.tables.set, erase := d.tables.erase, right := d.right, reads := d.reads
             reads_keeps := d.reads_keeps, write := d.write, has := d.has, has_keeps := d.has_keeps, order_keeps := d.order_keeps, let_go := d.let_go, easy := d.easy
-            make := d.make, wait := d.wait
             odd := fun e k p pk u w dw => (d.odd e k p pk u w dw).imp fun t h => ⟨(loop ..).2 h.1, h.2⟩
             room := fun e s w dw => (d.room e s w dw).imp fun t h => ⟨(room ..).2 h.1, h.2⟩ }
   · intro d
     exact { tables := ⟨d.small, d.find, d.push, d.set, d.erase⟩, right := d.right, reads := d.reads
             reads_keeps := d.reads_keeps, write := d.write, has := d.has, has_keeps := d.has_keeps, order_keeps := d.order_keeps, let_go := d.let_go, easy := d.easy
-            make := d.make, wait := d.wait
             odd := fun e k p pk u w dw => (d.odd e k p pk u w dw).imp fun t h => ⟨(loop ..).1 h.1, h.2⟩
             room := fun e s w dw => (d.room e s w dw).imp fun t h => ⟨(room ..).1 h.1, h.2⟩ }
 
@@ -166,7 +160,6 @@ noncomputable def machine : Memory State Nat where
   has r i v w := (decide (i < (w.cells r).vals.size ∧ (w.cells r).vals[i]! = v), w)
   order w := (true, w)
   letGo v w := match v with | .obj .. => { w with cells := fun _ => Dict.empty } | _ => w
-  make _ w := w
   wait e w := { w with pending := e }
   take w := (w.pending, { w with pending := .none })
 
@@ -240,8 +233,6 @@ theorem laws (r : Nat) (names : Nat → Nat) (others : Nat → Dict) : Laws mach
     · exact e.elim
     · exact h
   easy := trivial
-  make _ _ _ h := h
-  wait _ _ _ h := h
 
 /-- There is a dict for all pairs. -/
 theorem dict_of (l : Pairs) (is : ∀ x ∈ l, x.2 ≠ .unbound) : ∃ d : Dict, Cols d ∧ pairs d = l ∧ d.vals.size ≤ l.length ∧ d.fwd = none := by

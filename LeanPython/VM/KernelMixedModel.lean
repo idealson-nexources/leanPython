@@ -184,13 +184,12 @@ structure Through (e : Value) (B : W → Prop) : Prop where
   other : ∀ w, B w → (m.noAttr e w).1 = false
   other_keeps : Stays B (m.noAttr e).next
   wait : Stays B (m.mem.wait e)
-structure Unwinds (fr : F) (e : Value) (P : W → Prop) : Prop where
-  wait : Stays P (m.mem.wait e)
+structure Unwinds (fr : F) (e : Value) (P Q : W → Prop) : Prop where
   take : Stays P (Step.next m.mem.take)
-  caught : Stays P (m.caught fr e)
+  caught : ∀ w, P w → Q (m.caught fr e w)
 structure Throws (fr : F) (ex : LeanPython.VM.E) (K : W → Prop) (E : Value → W → Prop) : Prop where
   made : ∃ Y : Value → W → Prop, (∀ w, K w → ∃ v t, m.eval fr ex w = some (v, t) ∧ Y v t) ∧ (∀ v p, Stays (Y v) (m.setPos p)) ∧ ∀ v w, Y v w → ∃ e t, m.toExc v w = some (e, t) ∧ E e t
-  unwinds : ∀ e, Unwinds m fr e (E e)
+  wait : ∀ e, Stays (E e) (m.mem.wait e)
   linked : ∀ e c, Stays (E e) (m.context e c)
   handled : ∀ e, Stays (E e) m.handled.next
 abbrev Deep (d : Nat) (w : W) : Prop := (m.deep w).1 = d
@@ -207,14 +206,12 @@ structure Enters (r : U) (args : Array Value) (d : Nat) (fr : F) (K K' R : W →
   back : Stays R (m.deepen d)
   back' : Stays R (m.depth d)
   kept : Leaves m fr R
-structure Quits (fr : F) (d : Nat) (e : Value) (E Q : W → Prop) : Prop extends Unwinds m fr e E where
-  still : Still m fr E
-  alone : ∀ t, E t → (m.traceErr (m.goOn (m.back fr (m.callPos fr (m.depth d t))))).1 = none
+structure Quits (fr : F) (d : Nat) (e : Value) (E Q : W → Prop) : Prop where
+  unwinds : ∃ K, Unwinds m fr e E K ∧ Still m fr K ∧ (∀ t, K t → (m.traceErr (m.goOn (m.back fr (m.callPos fr (m.depth d t))))).1 = none) ∧ ∀ t, K t → Q t
   traced : Stays Q m.tracing.next
   back : Stays Q (m.depth d)
   calm : Leaves m fr fun w => Deep m d w ∧ Q w
   kept : Leaves m fr Q
-  held : ∀ t, E t → Q t
 structure Inside (i : Instance W) (rd : R) (fr : F) (obj : Value) (a : U) (N : Nm → Prop) (T : Dict → Prop) (Fit Easy Put : Value → Prop) (S : Dict → Array Value → W → Prop) : Prop where
   fields : ∀ k, Attrs m.mem i rd N T Fit Easy (S · k)
   grows : ∀ l, Grows m fr a Put fun k => Kept (S · k) l
@@ -335,17 +332,17 @@ theorem hands_iff : Hands P ↔ Any.Hands python P := by fields
 theorem reader_iff : Reader c d p n g P ↔ Any.Reader python (instanceOf c d p) n g P :=
   ⟨fun h => ⟨property_iff.1 h.prop, hands_iff.1 h.hands, h.own, h.own_keeps⟩, fun h => ⟨property_iff.2 h.prop, hands_iff.2 h.hands, h.own, h.own_keeps⟩⟩
 theorem through_iff : Through x P ↔ Any.Through python x P := by fields
-theorem unwinds_iff : Unwinds fr x P ↔ Any.Unwinds python fr x P := by fields
+theorem unwinds_iff : Unwinds fr x P Q ↔ Any.Unwinds python fr x P Q := by fields
 theorem throws_iff {ex : LeanPython.VM.E} : Throws fr ex P E ↔ Any.Throws python fr ex P E := by
   have a (w t : World) (v : Value) : python.eval fr ex w = some (v, t) ↔ M.view (LeanPython.VM.eval fr ex) w = .ok v t := by rw [← got_iff]; simp only [python]
   have b (v e : Value) (w t : World) : python.toExc v w = some (e, t) ↔ M.view (LeanPython.VM.toExc v) w = .ok e t := by rw [← got_iff]; simp only [python]
   exact ⟨fun h => ⟨h.made.imp fun Y q => ⟨fun w k => (q.1 w k).imp fun _ => .imp fun _ z => ⟨(a ..).2 z.1, z.2⟩, q.2.1, fun v w k => (q.2.2 v w k).imp fun _ => .imp fun _ z => ⟨(b ..).2 z.1, z.2⟩⟩,
-      fun e => unwinds_iff.1 (h.unwinds e), h.linked, h.handled⟩,
+      h.wait, h.linked, h.handled⟩,
     fun h => ⟨h.made.imp fun Y q => ⟨fun w k => (q.1 w k).imp fun _ => .imp fun _ z => ⟨(a ..).1 z.1, z.2⟩, q.2.1, fun v w k => (q.2.2 v w k).imp fun _ => .imp fun _ z => ⟨(b ..).1 z.1, z.2⟩⟩,
-      fun e => unwinds_iff.2 (h.unwinds e), h.linked, h.handled⟩⟩
+      h.wait, h.linked, h.handled⟩⟩
 theorem quits_iff {d0 : Nat} : Quits fr d0 x P Q ↔ Any.Quits python fr d0 x P Q :=
-  ⟨fun h => ⟨unwinds_iff.1 h.toUnwinds, still_iff.1 h.still, h.alone, h.traced, h.back, leaves_iff.1 h.calm, leaves_iff.1 h.kept, h.held⟩,
-    fun h => ⟨unwinds_iff.2 h.toUnwinds, still_iff.2 h.still, h.alone, h.traced, h.back, leaves_iff.2 h.calm, leaves_iff.2 h.kept, h.held⟩⟩
+  ⟨fun h => ⟨h.unwinds.imp fun _ => And.imp unwinds_iff.1 (And.imp_left still_iff.1), h.traced, h.back, leaves_iff.1 h.calm, leaves_iff.1 h.kept⟩,
+    fun h => ⟨h.unwinds.imp fun _ => And.imp unwinds_iff.2 (And.imp_left still_iff.2), h.traced, h.back, leaves_iff.2 h.calm, leaves_iff.2 h.kept⟩⟩
 theorem says_iff {α : Type} (x : BaseIO α) (w t : World) (a : α) : says x w = .ok a t ↔ (x w).val = a ∧ after x w = t := by
   rw [says, M.view_lift]; exact ⟨fun h => by injection h with a b; exact ⟨a, b⟩, fun ⟨a, b⟩ => by rw [a, ← b]⟩
 theorem enters_iff {args : Array Value} {d0 : Nat} {w : World} : Enters r args d0 fr K K' Q w ↔ Any.Enters python r args d0 fr K K' Q w := by
@@ -434,7 +431,6 @@ noncomputable def dicts : Memory Whole Nat where
   has r i v := lift (machine.has r i v)
   order := lift machine.order
   letGo v := lift' (machine.letGo v)
-  make k := lift' (machine.make k)
   wait e := lift' (machine.wait e)
   take := lift machine.take
 
@@ -462,9 +458,7 @@ theorem laws_whole (r : Nat) (Q : (Nat → Dict) → Whole → Prop) (aside : As
           has := fun e i v w ⟨o, _, h⟩ => (base w o).has e i v _ h
           has_keeps := fun e i v w ⟨o, q, h⟩ => keep (e := e) q ((base w o).has_keeps e i v _ h)
           order_keeps := fun e w ⟨o, q, h⟩ => keep (e := e) q ((base w o).order_keeps e _ h)
-          let_go := fun e v z w ⟨o, q, h⟩ => keep (e := e) q ((base w o).let_go e v z _ h)
-          make := fun e k w ⟨o, q, h⟩ => keep (e := e) q ((base w o).make e k _ h)
-          wait := fun e x w ⟨o, q, h⟩ => keep (e := e) q ((base w o).wait e x _ h) }
+          let_go := fun e v z w ⟨o, q, h⟩ => keep (e := e) q ((base w o).let_go e v z _ h) }
 
 open Classical in
 /-- The instance, whose attributes are in the cell 1. Its class has something by the name `n` only: `prop`. -/
@@ -661,7 +655,7 @@ theorem gated_whole {n wn len : Nm} {wf g d e : U} {c p : Value} {x : Nat → Va
   let Q (i : Nat) (t : Whole) : Prop := (G i t ∧ t.lists = h1.at e ((h1 e).push (.int 7))) ∧ Has (t.mem.cells 0) items ∧ Has (t.mem.cells 1) l2
   have left (i t) (k : Kept (S i · ((h1 e).push (.int 7))) l2 t) : Q i t := by rw [isS] at k; exact ⟨⟨k.1.1.2.2, k.1.2⟩, k.2⟩
   let E (v : Value) (t : Whole) : Prop := v = x z ∧ Kept (S (z + 1) · ((h1 e).push (.int 7))) l2 t
-  have unwinds (v : Value) : Any.Unwinds (whole wn wf g x bodies) 2 v (E v) := ⟨fun w q => ⟨q.1, waits _ l2 _ v w q.2⟩, fun w q => ⟨q.1, waits _ l2 _ .none w q.2⟩, fun _ h => h⟩
+  have unwinds (v : Value) : Any.Unwinds (whole wn wf g x bodies) 2 v (E v) (E v) := ⟨fun w q => ⟨q.1, waits _ l2 _ .none w q.2⟩, fun _ h => h⟩
   refine ⟨2, S z, Q z, E, fun v t => v = x z ∧ Q (z + 1) t, ?_⟩
   exact {
     toEnters := enters_whole k.1.1 rfl (by rw [isS]; exact ⟨⟨⟨rfl, rfl, free z w (d0 + 1) w.mem (Vars.of #[.obj c d p]) w.lists k.1.2.1⟩, k.1.2.2⟩, k.2⟩) (fun w d h => ⟨⟨deep z w d h.1.1, h.1.2⟩, h.2⟩)
@@ -681,14 +675,13 @@ theorem gated_whole {n wn len : Nm} {wf g d e : U} {c p : Value} {x : Nat → Va
     throws := fun _ => {
       made := ⟨E, fun w k => ⟨_, _, rfl, by rw [isS] at k; rw [tells w k.1.1.2.2], by
         rw [isS] at k ⊢; exact ⟨⟨⟨k.1.1.1, k.1.1.2.1, more w k.1.1.2.2⟩, k.1.2⟩, k.2⟩⟩, fun _ _ _ h => h, fun v w k => ⟨v, w, rfl, k⟩⟩
-      unwinds := unwinds
+      wait := fun v w q => ⟨q.1, waits _ l2 _ v w q.2⟩
       linked := fun _ _ _ h => h
       handled := fun _ _ h => h }
-    quits := fun _ v => { unwinds v with
-      still := still_whole .., alone := fun _ _ => rfl, traced := fun _ h => h, back := fun w h => ⟨h.1, ⟨deep _ w d0 h.2.1.1, h.2.1.2⟩, h.2.2⟩
+    quits := fun _ v => {
+      unwinds := ⟨E v, unwinds v, still_whole .., fun _ _ => rfl, fun t h => ⟨h.1, left _ t h.2⟩⟩, traced := fun _ h => h, back := fun w h => ⟨h.1, ⟨deep _ w d0 h.2.1.1, h.2.1.2⟩, h.2.2⟩
       calm := leaves_whole _ _ fun _ w h => ⟨h.1, h.2.1, ⟨mem _ w _ h.2.2.1.1, h.2.2.1.2⟩, h.2.2.2⟩
-      kept := leaves_whole _ _ fun _ w h => ⟨h.1, ⟨mem _ w _ h.2.1.1, h.2.1.2⟩, h.2.2⟩
-      held := fun t h => ⟨h.1, left _ t h.2⟩ }
+      kept := leaves_whole _ _ fun _ w h => ⟨h.1, ⟨mem _ w _ h.2.1.1, h.2.1.2⟩, h.2.2⟩ }
     held := left z
     again := fun t dt k => by rw [isC]; exact ⟨⟨dt, k.1⟩, k.2⟩
     again' := fun _ _ t dt k => by obtain ⟨rfl, k⟩ := k; exact isX t dt k.1.1 k.1.2 k.2.1 k.2.2 }
@@ -804,10 +797,8 @@ theorem witness (f xs a e dd g wf d : U) (c p : Value) (x : Nat → Value) (item
       (isC := fun l k w => by rw [isD]) (isX := fun t dt mt lt a b => ⟨rfl, by rw [isD]; exact ⟨⟨dt, mt, lt⟩, a, b⟩⟩) w (by rw [Heap.at_self]; exact k)
     passes := fun _ v => ⟨take v, fun _ _ => rfl, fun _ h => h, wait v⟩
     quits := fun _ v => {
-      wait := wait v, take := take v, caught := fun _ h => h
-      still := still_whole .., alone := fun _ _ => rfl, traced := fun _ h => h, back := fun _ h => h
-      calm := leaves_whole _ _ fun _ _ h => h, kept := leaves_whole _ _ fun _ _ h => h
-      held := fun t h => ⟨h.1, by have k := h.2; rw [isD] at k; exact ⟨⟨k.1.2.1.2, k.1.2.2⟩, k.2⟩⟩ }
+      unwinds := ⟨E v, ⟨take v, fun _ h => h⟩, still_whole .., fun _ _ => rfl, fun t h => ⟨h.1, by have k := h.2; rw [isD] at k; exact ⟨⟨k.1.2.1.2, k.1.2.2⟩, k.2⟩⟩⟩, traced := fun _ h => h, back := fun _ h => h
+      calm := leaves_whole _ _ fun _ _ h => h, kept := leaves_whole _ _ fun _ _ h => h }
     held := fun t σ k => by rw [isD] at k; exact ⟨⟨k.1.2.1.2, k.1.2.2⟩, k.2⟩
     again := fun t dt k => by rw [isV]; exact ⟨⟨dt, k.1⟩, k.2⟩
     again' := fun _ v t dt k => ⟨k.1, by rw [isV]; exact ⟨⟨dt, k.2.1⟩, k.2.2⟩⟩ }

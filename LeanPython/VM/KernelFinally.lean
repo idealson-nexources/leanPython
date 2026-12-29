@@ -92,22 +92,23 @@ theorem raises_iff {α : Type} {A B : World → Prop} {x : M α} {e : Value} : R
 /-- `pendErr` gives back what was just put there. -/
 abbrev Waits : Prop := ∀ e w, (takeErr (after (pendErr.set e) w)).val = e
 
-/-- What `raise`, the end of a clause and the end of `finally` do with `e` besides: `P` stays true. -/
-structure Passes (fr : Frame) (e : Value) (P : World → Prop) : Prop extends Handles fr e P where
-  mark : ∀ p, Keeps P (leftAt fr p)
-  done : Keeps P (tbDone.set true)
+/-- What `raise`, the end of a clause and the end of `finally` do with `e` besides, once it has its traceback: `Q` stays true. -/
+structure Passes (fr : Frame) (e : Value) (P Q : World → Prop) : Prop extends Handles fr e P Q where
+  mark : ∀ p, Keeps Q (leftAt fr p)
+  done : Keeps Q (tbDone.set true)
+  wait : Keeps Q (pendErr.set e)
 
 /-- What is known of an exception once and for all (its class, that it is new) goes beside what the worlds are: `fun e t => X e ∧ P t` is an `E`, by these four. -/
 theorem Keeps.told {α : Type} {P : World → Prop} {x : BaseIO α} {q : Prop} (h : q → Keeps P x) : Keeps (fun t => q ∧ P t) x := fun w k => ⟨k.1, h k.1 w k.2⟩
 theorem Still.told {fr : Frame} {P : World → Prop} (s : Still fr P) (q : Prop) : Still fr fun t => q ∧ P t :=
   ⟨fun w h => s.quiet w h.2, fun w h => s.untraced w h.2, fun w h => s.plain w h.2, .told fun _ => s.quiet_keeps, .told fun _ => s.untraced_keeps, .told fun _ => s.plain_keeps,
     fun p => .told fun _ => s.pos_keeps p⟩
-theorem Unwinds.told {fr : Frame} {e : Value} {P : World → Prop} {q : Prop} (h : q → Unwinds fr e P) : Unwinds fr e fun t => q ∧ P t :=
-  ⟨.told fun k => (h k).wait, .told fun k => (h k).take, .told fun k => (h k).caught⟩
-theorem Passes.told {fr : Frame} {e : Value} {P : World → Prop} {q : Prop} (h : q → Passes fr e P) : Passes fr e fun t => q ∧ P t :=
+theorem Unwinds.told {fr : Frame} {e : Value} {P Q : World → Prop} {q : Prop} (h : q → Unwinds fr e P Q) : Unwinds fr e (fun t => q ∧ P t) fun t => q ∧ Q t :=
+  ⟨.told fun k => (h k).take, fun w k => ⟨k.1, (h k.1).caught w k.2⟩⟩
+theorem Passes.told {fr : Frame} {e : Value} {P Q : World → Prop} {q : Prop} (h : q → Passes fr e P Q) : Passes fr e (fun t => q ∧ P t) fun t => q ∧ Q t :=
   { Unwinds.told fun k => (h k).toUnwinds with
     enter := .told fun k => (h k).enter, leave := fun s => .told fun k => (h k).leave s, let_go := .told fun k => (h k).let_go, mark := fun p => .told fun k => (h k).mark p,
-    done := .told fun k => (h k).done }
+    done := .told fun k => (h k).done, wait := .told fun k => (h k).wait }
 theorem Drops.told {e : Value} {P : World → Prop} (h : Drops e P) (q : Prop) : Drops e fun t => q ∧ P t := ⟨fun s => .told fun _ => h.leave s, .told fun _ => h.let_go⟩
 
 section
@@ -201,24 +202,25 @@ theorem raised_raise {e : E} {E : Value → World → Prop} (taken : Waits) (pla
   exact ⟨_, run, by rw [raised, taken]; exact xt⟩
 
 /-- The body raises, and there is no clause. -/
-theorem raised_bare {body orelse : Block} {star : Bool} {E : Value → World → Prop} (taken : Waits) (unwinds : ∀ e, Unwinds fr e (E e)) (run : Raised A (execBlock fr body) E) :
+theorem raised_bare {body orelse : Block} {star : Bool} {E : Value → World → Prop} (taken : Waits) (take : ∀ e, Keeps (E e) takeErr) (wait : ∀ e, Keeps (E e) (pendErr.set e)) (run : Raised A (execBlock fr body) E) :
     Raised A (execTry fr body #[] orelse star) E := by
   intro w aw; obtain ⟨t, one, bt⟩ := run w aw
-  refine ⟨after (pendErr.set (raised t)) (after takeErr t), ?_, by rw [raised, taken]; exact (unwinds _).wait _ ((unwinds _).take _ bt)⟩
+  refine ⟨after (pendErr.set (raised t)) (after takeErr t), ?_, by rw [raised, taken]; exact wait _ _ (take _ _ bt)⟩
   rw [execTry.eq_1]
   simp only [view_cases, one, End.next, Array.isEmpty_empty, ↓reduceIte, view_bind, view_throw]
-/-- It raises, the first clause takes the exception, whichever it is, and the body of the clause says: it may end, leave, or raise another one, of which `G` tells. -/
-theorem goes_clause {body orelse b : Block} {hs : Array H} {p : Nat} {c : E} {o : Option Flow} {E G : Value → World → Prop} (taken : Waits) (any : 0 < hs.size)
-    (first : hs[0] = .mk p (some c) none b) (still : ∀ e, Still fr (E e)) (still' : ∀ e, Still fr (G e)) (into : ∀ e, Handles fr e (E e))
-    (out : ∀ e t, E e t → Drops e C ∧ ∀ e2, Drops e (G e2)) (then_ : ∀ e, Passes fr e (G e)) (run : Raised A (execBlock fr body) E)
-    (type : ∀ e s, E e s → ∃ ty t1 t2, view (eval fr c) s = .ok ty t1 ∧ view (excMatches e ty) t1 = .ok true t2 ∧ E e t2) (clause : ∀ e, Goes (E e) (execBlock fr b) o C G) :
-    Goes A (execTry fr body hs orelse false) o C G := by
+/-- It raises, the first clause takes the exception, whichever it is, and the body of the clause says: it may end, leave, or raise another one, of which `G` tells. `E1`, `G1`: the same, once the
+exception has its traceback, which is one object more. -/
+theorem goes_clause {body orelse b : Block} {hs : Array H} {p : Nat} {c : E} {o : Option Flow} {E E1 G G1 : Value → World → Prop} (taken : Waits) (any : 0 < hs.size)
+    (first : hs[0] = .mk p (some c) none b) (still : ∀ e, Still fr (E1 e)) (still' : ∀ e, Still fr (G1 e)) (into : ∀ e, Handles fr e (E e) (E1 e))
+    (out : ∀ e t, E e t → Drops e C ∧ ∀ e2, Drops e (G1 e2)) (then_ : ∀ e, Passes fr e (G e) (G1 e)) (run : Raised A (execBlock fr body) E)
+    (type : ∀ e s, E1 e s → ∃ ty t1 t2, view (eval fr c) s = .ok ty t1 ∧ view (excMatches e ty) t1 = .ok true t2 ∧ E1 e t2) (clause : ∀ e, Goes (E1 e) (execBlock fr b) o C G) :
+    Goes A (execTry fr body hs orelse false) o C G1 := by
   have nonempty : hs.isEmpty = false := by rw [Array.isEmpty_eq_false_iff]; intro e; simp [e] at any
-  have go (w) (aw : A w) : ∃ t t3, view (execBlock fr body) w = .err t ∧ E (raised t) t ∧ (tracing.get (after (caughtAt fr (raised t)) (after takeErr t))).val = false ∧ E (raised t) t3 ∧
+  have go (w) (aw : A w) : ∃ t t3, view (execBlock fr body) w = .err t ∧ E (raised t) t ∧ (tracing.get (after (caughtAt fr (raised t)) (after takeErr t))).val = false ∧ E1 (raised t) t3 ∧
       view (execTry.handle fr hs (raised t) 0) (handling fr t) = (view (execBlock fr b) t3).next .err fun f u => .ok (.ok f) u := by
     obtain ⟨t, one, bt⟩ := run w aw
     have r1 := (into _).caught _ ((into _).take _ bt)
-    have r2 : E (raised t) (handling fr t) := (into _).enter _ ((still _).untraced_keeps _ r1)
+    have r2 : E1 (raised t) (handling fr t) := (into _).enter _ ((still _).untraced_keeps _ r1)
     obtain ⟨ty, t1, t2, val, match_, r3⟩ := type _ _ ((still _).pos_keeps p _ ((still _).quiet_keeps _ r2))
     exact ⟨t, _, one, bt, (still _).untraced _ r1, (still _).untraced_keeps _ r3,
       clause_hit fr hs (raised t) ty 0 p c b any first _ _ _ _ _ (says_of attending _ _ ((still _).quiet _ r2)) val match_ (says_of tracing.get _ _ ((still _).untraced _ r3))⟩
@@ -237,14 +239,14 @@ theorem goes_clause {body orelse b : Block} {hs : Array H} {p : Nat} {c : E} {o 
       by rw [raised, taken]; exact on.wait _ (on.done _ ((still' _).untraced_keeps _ c1))⟩
 
 /-- **`finally`, after an exception that the world decides**, of which `E` tells: the block runs once, from there, with that exception handled. If it runs to its end, that very exception goes
-on, and `G` tells of it; if it leaves (`g`), the exception is dropped; if it raises, the other one goes on. `o` is how the block ends. -/
-theorem raised_finally {body orelse fin : Block} {hs : Array H} {star : Bool} {o : Option Flow} {E G : Value → World → Prop} (taken : Waits) (some_ : (fin.size == 0) = false)
-    (still : ∀ e, Still fr (E e)) (still' : ∀ e, Still fr (G e)) (into : ∀ e, Handles fr e (E e)) (passes : ∀ e, Passes fr e (G e))
-    (out : ∀ e t, E e t → Drops e C ∧ ∀ e2, Drops e (G e2)) (first : Raised A (execTry fr body hs orelse star) E)
-    (block : match o with | some .next => ∀ e, Does (E e) (execBlock fr fin) .next (G e) | o => ∀ e, Goes (E e) (execBlock fr fin) o C G) :
-    Goes A (execB fr (.try_ body hs orelse fin star)) (match o with | some .next => none | o => o) C G := by
+on, and `G` tells of it; if it leaves (`g`), the exception is dropped; if it raises, the other one goes on. `o` is how the block ends. `E1`, `G1`: as in `goes_clause`. -/
+theorem raised_finally {body orelse fin : Block} {hs : Array H} {star : Bool} {o : Option Flow} {E E1 G G1 : Value → World → Prop} (taken : Waits) (some_ : (fin.size == 0) = false)
+    (still : ∀ e, Still fr (E1 e)) (still' : ∀ e, Still fr (G1 e)) (into : ∀ e, Handles fr e (E e) (E1 e)) (passes : ∀ e, Passes fr e (G e) (G1 e))
+    (out : ∀ e t, E e t → Drops e C ∧ ∀ e2, Drops e (G1 e2)) (first : Raised A (execTry fr body hs orelse star) E)
+    (block : match o with | some .next => ∀ e, Does (E1 e) (execBlock fr fin) .next (G1 e) | o => ∀ e, Goes (E1 e) (execBlock fr fin) o C G) :
+    Goes A (execB fr (.try_ body hs orelse fin star)) (match o with | some .next => none | o => o) C G1 := by
   have start : ∀ w, A w → ∃ t, view (execTry fr body hs orelse star) w = .err t ∧ E (raised t) t ∧ (tracing.get (after (caughtAt fr (raised t)) (after takeErr t))).val = false ∧
-      E (raised t) (handling fr t) := by
+      E1 (raised t) (handling fr t) := by
     intro w aw; obtain ⟨t, one, bt⟩ := first w aw
     have r1 := (into _).caught _ ((into _).take _ bt)
     exact ⟨t, one, bt, (still _).untraced _ r1, (into _).enter _ ((still _).untraced_keeps _ r1)⟩
@@ -256,7 +258,7 @@ theorem raised_finally {body orelse fin : Block} {hs : Array H} {star : Bool} {o
       have c1 := (passes _).leave (outer fr t) _ cu
       exact ⟨_, finally_passes fr body orelse fin hs star w t u some_ one no two ((still' _).untraced _ c1),
         by rw [raised, taken]; exact (passes _).wait _ ((passes _).done _ ((passes _).mark _ _ ((still' _).untraced_keeps _ c1)))⟩
-    · have all (block : ∀ e, Does (E e) (execBlock fr fin) g C) : Does A (execB fr (.try_ body hs orelse fin star)) g C := by
+    · have all (block : ∀ e, Does (E1 e) (execBlock fr fin) g C) : Does A (execB fr (.try_ body hs orelse fin star)) g C := by
         intro w aw; obtain ⟨t, one, et, no, bt⟩ := start w aw; obtain ⟨u, two, cu⟩ := block _ _ bt
         exact ⟨_, finally_drops fr body orelse fin hs star w t u some_ one no g on two, (out _ _ et).1.let_go _ ((out _ _ et).1.leave _ _ cu)⟩
       cases g <;> first | exact absurd rfl on | exact all block
@@ -298,27 +300,29 @@ theorem try_through {body orelse : Block} {hs : Array H} {star : Bool} {o : Exce
   | ok f => intro w aw; obtain ⟨t, one, bt⟩ := run w aw; obtain ⟨u, two, cu⟩ := more t bt; exact ⟨u, (try_next fr body orelse hs star w t one).trans two, cu⟩
   | error e => intro w aw; obtain ⟨t, one, bt⟩ := run w aw; obtain ⟨u, two, cu⟩ := more t bt; exact ⟨u, (try_next fr body orelse hs star w t one).trans two, cu⟩
 /-- It raises, and there is no clause (`try … finally`). -/
-theorem try_bare {body orelse : Block} {star : Bool} {e : Value} (taken : Waits) (unwinds : Unwinds fr e B) (run : Raises A (execBlock fr body) e B) :
+theorem try_bare {body orelse : Block} {star : Bool} {e : Value} (taken : Waits) (take : Keeps B takeErr) (wait : Keeps B (pendErr.set e)) (run : Raises A (execBlock fr body) e B) :
     Raises A (execTry fr body #[] orelse star) e B := by
   intro w aw; obtain ⟨t, one, is, bt⟩ := run w aw
-  refine ⟨after (pendErr.set (raised t)) (after takeErr t), ?_, by rw [raised, taken, is], is ▸ unwinds.wait _ (unwinds.take _ bt)⟩
+  refine ⟨after (pendErr.set (raised t)) (after takeErr t), ?_, by rw [raised, taken, is], is ▸ wait _ (take _ bt)⟩
   rw [execTry.eq_1]
   simp only [view_cases, one, End.next, Array.isEmpty_empty, ↓reduceIte, view_bind, view_throw]
-/-- It raises, the first clause takes it, and the body of the clause says: it may end, leave, or **raise** `e2`. -/
-theorem try_clause {body orelse b : Block} {hs : Array H} {p : Nat} {c : E} {e : Value} {o : Except Value Flow} (taken : Waits) (any : 0 < hs.size)
-    (first : hs[0] = .mk p (some c) none b) (still : Still fr B) (still' : Still fr C) (into : Handles fr e B) (out : Handles fr e C)
-    (then_ : ∀ e2, o = .error e2 → Passes fr e2 C) (run : Raises A (execBlock fr body) e B)
-    (type : ∀ s, B s → ∃ ty t1 t2, view (eval fr c) s = .ok ty t1 ∧ view (excMatches e ty) t1 = .ok true t2 ∧ B t2) (clause : Ends B (execBlock fr b) o C) :
-    Ends A (execTry fr body hs orelse false) o C := by
+/-- It raises, the first clause takes it, and the body of the clause says: it may end, leave, or **raise** `e2`. `B1`, `C1`: `B` and `C` with a traceback
+made, one object more; `less`: what is true after that is so without it. -/
+theorem try_clause {body orelse b : Block} {hs : Array H} {p : Nat} {c : E} {e : Value} {o : Except Value Flow} (taken : Waits) {B1 C1 : World → Prop} (any : 0 < hs.size)
+    (first : hs[0] = .mk p (some c) none b) (still : Still fr B1) (still' : Still fr C1) (into : Handles fr e B B1) (out : Drops e C1) (less : ∀ w, C w → C1 w)
+    (then_ : ∀ e2, o = .error e2 → Passes fr e2 C C1) (run : Raises A (execBlock fr body) e B)
+    (type : ∀ s, B1 s → ∃ ty t1 t2, view (eval fr c) s = .ok ty t1 ∧ view (excMatches e ty) t1 = .ok true t2 ∧ B1 t2) (clause : Ends B1 (execBlock fr b) o C) :
+    Ends A (execTry fr body hs orelse false) o C1 := by
   have nonempty : hs.isEmpty = false := by rw [Array.isEmpty_eq_false_iff]; intro e; simp [e] at any
   cases o with
   | ok f =>
     intro w aw; obtain ⟨t, one, rfl, bt⟩ := run w aw
-    exact try_once fr body orelse b hs p c f B C any first still w t into out one bt type clause
+    exact try_once fr body orelse b hs p c f B B1 C1 any first still w t into out one bt type fun s bs => by
+      obtain ⟨u, last, cu⟩ := clause s bs; exact ⟨u, last, less u cu⟩
   | error e2 =>
     intro w aw; obtain ⟨t, one, rfl, bt⟩ := run w aw
     have r1 := into.caught _ (into.take _ bt)
-    have r2 : B (handling fr t) := into.enter _ (still.untraced_keeps _ r1)
+    have r2 : B1 (handling fr t) := into.enter _ (still.untraced_keeps _ r1)
     obtain ⟨ty, t1, t2, val, match_, r3⟩ := type _ (still.pos_keeps p _ (still.quiet_keeps _ r2))
     obtain ⟨u, last, rfl, cu⟩ := clause _ (still.untraced_keeps _ r3)
     have on := then_ _ rfl
@@ -332,29 +336,30 @@ def after_finally (o last : Except Value Flow) : Except Value Flow := match last
 
 /-- **`try … finally`, on every way out.** What stands before `finally` (the body, the clauses, `else`) leads from `A` to `B` and ends by `o`: its end, `return`, `break`, `continue`, or an
 exception, from the body or from a clause. Then the block of `finally` runs **once, from `B`**: what was written before is there. It leads to `C`, which is true at the end of the statement.
-With `B` and `C` that count its runs (`n` and `n + 1`): it has run neither zero times nor twice. -/
-theorem finally_runs {body orelse fin : Block} {hs : Array H} {star : Bool} {o last : Except Value Flow} (taken : Waits) (some : (fin.size == 0) = false) (goes : ∀ l, o ≠ .ok (.jump l))
-    (still : Still fr B) (still' : Still fr C) (into : ∀ e, o = .error e → Handles fr e B) (out : ∀ e, (o = .error e ∨ last = .error e) → Passes fr e C)
-    (first : Ends A (execTry fr body hs orelse star) o B) (block : Ends B (execBlock fr fin) last C) :
-    Ends A (execB fr (.try_ body hs orelse fin star)) (after_finally o last) C := by
+With `B` and `C` that count its runs (`n` and `n + 1`): it has run neither zero times nor twice. `B1`, `C1`: as in `try_clause`. -/
+theorem finally_runs {body orelse fin : Block} {hs : Array H} {star : Bool} {o last : Except Value Flow} (taken : Waits) (some : (fin.size == 0) = false) {B1 C1 : World → Prop} (goes : ∀ l, o ≠ .ok (.jump l))
+    (still : Still fr B1) (still' : Still fr C1) (less : ∀ w, B w → B1 w) (less' : ∀ w, C w → C1 w) (into : ∀ e, o = .error e → Handles fr e B B1)
+    (out : ∀ e, (o = .error e ∨ last = .error e) → Passes fr e C C1)
+    (first : Ends A (execTry fr body hs orelse star) o B) (block : Ends B1 (execBlock fr fin) last C) :
+    Ends A (execB fr (.try_ body hs orelse fin star)) (after_finally o last) C1 := by
   cases o with
   | ok f =>
     have goes' : ∀ l, f ≠ .jump l := fun l h => goes l (h ▸ rfl)
     cases last with
     | ok g =>
-      have all : ∀ w, A w → ∃ u, view (execB fr (.try_ body hs orelse fin star)) w = .ok (match g with | .next => f | g => g) u ∧ C u := by
-        intro w aw; obtain ⟨t, one, bt⟩ := first w aw; obtain ⟨u, two, cu⟩ := block t bt
-        refine ⟨u, ?_, cu⟩
+      have all : ∀ w, A w → ∃ u, view (execB fr (.try_ body hs orelse fin star)) w = .ok (match g with | .next => f | g => g) u ∧ C1 u := by
+        intro w aw; obtain ⟨t, one, bt⟩ := first w aw; obtain ⟨u, two, cu⟩ := block t (less t bt)
+        refine ⟨u, ?_, less' u cu⟩
         rw [finally_left fr body orelse fin hs star f w t some goes' one, two]; cases g <;> rfl
       cases g <;> exact all
     | error e =>
-      intro w aw; obtain ⟨t, one, bt⟩ := first w aw; obtain ⟨u, two, cu⟩ := block t bt
-      exact ⟨u, by rw [finally_left fr body orelse fin hs star f w t some goes' one, two]; rfl, cu⟩
+      intro w aw; obtain ⟨t, one, bt⟩ := first w aw; obtain ⟨u, two, cu⟩ := block t (less t bt)
+      exact ⟨u, by rw [finally_left fr body orelse fin hs star f w t some goes' one, two]; rfl, cu.1, less' u cu.2⟩
   | error e =>
     have h := into e rfl
     have h' := out e (.inl rfl)
     have start : ∀ w, A w → ∃ t, view (execTry fr body hs orelse star) w = .err t ∧ raised t = e ∧ (tracing.get (after (caughtAt fr (raised t)) (after takeErr t))).val = false ∧
-        B (handling fr t) := by
+        B1 (handling fr t) := by
       intro w aw; obtain ⟨t, one, rfl, bt⟩ := first w aw
       have r1 := h.caught _ (h.take _ bt)
       exact ⟨t, one, rfl, still.untraced _ r1, h.enter _ (still.untraced_keeps _ r1)⟩
@@ -363,12 +368,12 @@ theorem finally_runs {body orelse fin : Block} {hs : Array H} {star : Bool} {o l
       by_cases on : g = .next
       · subst on
         intro w aw; obtain ⟨t, one, rfl, no, bt⟩ := start w aw; obtain ⟨u, two, cu⟩ := block _ bt
-        have c1 := h'.leave (outer fr t) _ cu
+        have c1 := h'.leave (outer fr t) _ (less' _ cu)
         exact ⟨_, finally_passes fr body orelse fin hs star w t u some one no two (still'.untraced _ c1), taken _ _,
           h'.wait _ (h'.done _ (h'.mark _ _ (still'.untraced_keeps _ c1)))⟩
-      · have all : Does A (execB fr (.try_ body hs orelse fin star)) g C := by
+      · have all : Does A (execB fr (.try_ body hs orelse fin star)) g C1 := by
           intro w aw; obtain ⟨t, one, rfl, no, bt⟩ := start w aw; obtain ⟨u, two, cu⟩ := block _ bt
-          exact ⟨_, finally_drops fr body orelse fin hs star w t u some one no g on two, h'.let_go _ (h'.leave _ _ cu)⟩
+          exact ⟨_, finally_drops fr body orelse fin hs star w t u some one no g on two, h'.let_go _ (h'.leave _ _ (less' _ cu))⟩
         cases g <;> first | exact absurd rfl on | exact all
     | error e2 =>
       intro w aw; obtain ⟨t, one, rfl, no, bt⟩ := start w aw; obtain ⟨u, two, rfl, cu⟩ := block _ bt
@@ -401,17 +406,17 @@ theorem call_finally_return (r : U) (args : Array Value) (fr : Frame) (d : Nat) 
     (w w1 w2 : World) (usual : says (usualCall r args #[] tracing.ref Mon.watching.ref) w = .ok true w1)
     (opened : says (openFrame r args curFrame.ref curPos.ref) w1 = .ok fr w2) (start : P l w2)
     (deep : Reads depth d w2) (room : d < (recLimit.get (after depth.get w2)).val)
-    (written : ∀ w, Reads depth d (after (setPosPrim depth.ref d) w)) (calm : Leaves fr (Reads depth d)) (R : Array Value → World → Prop) (held : ∀ m w, P m w → R m w)
-    (look : ∀ m, Keeps (R m) attending) (back : ∀ m, Keeps (R m) (setPosPrim depth.ref d)) (kept : ∀ m, Leaves fr (R m)) :
+    (written : ∀ w, Reads depth d (after (setPosPrim depth.ref d) w)) (R : Array Value → World → Prop) (calm : ∀ m, Leaves fr fun w => Reads depth d w ∧ R m w)
+    (held : ∀ m w, P m w → R m w) (look : ∀ m, Keeps (R m) attending) (back : ∀ m, Keeps (R m) (setPosPrim depth.ref d)) :
     ∃ u, view (callFunc r args #[]) w = .ok z u ∧ Reads depth d u ∧ R ((l.push x).push y) u := by
-  refine call_body r args #[] fr d z (P l) (P ((l.push x).push y)) _ (lists.steady l) (lists.steady _) w w1 w2 usual opened start deep room (fun s ps => ?_) written calm (look _) (back _) (kept _)
+  refine call_body r args #[] fr d z (P l) (P ((l.push x).push y)) _ (lists.steady l) (lists.steady _) w w1 w2 usual opened start deep room (fun s ps => ?_) written (calm _) (look _) (back _)
   have body : Does (P l) (execBlock fr (.mk #[.expr (.meth p1 q1 o1 n1 #[ex]), .ret (.const z)] l1 s1)) (.ret z) (P (l.push x)) :=
     ends_block (o := .ok (.ret z)) (ends_step (by simp) (lists.still l) (append_stmt fr a Fit P lists.toGrows p1 q1 o1 ex n1 x l name1 (by omega) fits1 (recv1 l) (arg1 l))
       (ends_here (by simp) (lists.still _) (by simp) (by simp) (does_ret (lists.still _) (does_const z))))
   have last : Does (P (l.push x)) (execBlock fr (.mk #[.expr (.meth p2 q2 o2 n2 #[ey])] l2 s2)) .next (P ((l.push x).push y)) :=
     ends_block (o := .ok .next) (does_only (lists.still _) (by simp)
       (append_stmt fr a Fit P lists.toGrows p2 q2 o2 ey n2 y _ name2 (by simpa using short) fits2 (recv2 _) (arg2 _)))
-  have all := finally_runs (o := .ok (.ret z)) (last := .ok .next) (hs := #[]) (star := false) (orelse := orelse) taken rfl (by simp) (lists.still _) (lists.still _) (by simp) (by simp)
+  have all := finally_runs (o := .ok (.ret z)) (last := .ok .next) (hs := #[]) (star := false) (orelse := orelse) taken rfl (by simp) (lists.still _) (lists.still _) (fun _ h => h) (fun _ h => h) (by simp) (by simp)
     (try_left (by simp) body) last
   rw [code]
   obtain ⟨u, run, pu⟩ := body_ends (ss := #[.try_ _ #[] orelse _ false]) (lines := l0) (susp := s0) (i := 0) (o := .ok z) (by simp) (lists.still l) (fun _ => nofun) all s ps
@@ -428,43 +433,53 @@ def f(…):
     finally:
         a.append(y)
 ```
-`f(…)` raises an exception of `e2`, of which `X2` is true, and the list `a`, which held `l`, holds `l + [x, y]`: the write made before the first exception is there, the block of `finally` has run, once, after it. -/
-theorem call_finally_raise (r : U) (args : Array Value) (fr : Frame) (d : Nat) (a : U) (Fit : Value → Prop) (P : Array Value → World → Prop) (lists : Lists fr a Fit P)
+`f(…)` raises an exception of `e2`, of which `X2` is true, and the list `a`, which held `l`, holds `l + [x, y]`: the write made before the first exception is there, the block of `finally` has run, once, after it. `P n m`: as in
+`call_append_caught`. `P 6` at the start: two exceptions, and the frame is asked four times to put itself in a traceback (`caughtAt`): by the clause, for the exception that leaves it, by `finally`, and by
+the end of the call. (The last two find it there and make nothing: `tbDone`, of which `P` says nothing; the interpreter makes four objects.) -/
+theorem call_finally_raise (r : U) (args : Array Value) (fr : Frame) (d : Nat) (a : U) (Fit : Value → Prop) (P : Nat → Array Value → World → Prop) (lists : ∀ n, Lists fr a Fit (P n))
     (l : Array Value) (short : l.size + 1 < 0x20000)
     (p1 q1 p2 q2 p : Nat) (o1 o2 ex ey e1 e2 c : E) (n1 n2 : Nm) (x y : Value) (X1 X2 : Value → Prop) (hs : Array H) (orelse : Block) (l0 l1 l2 l3 : Array Nat) (s0 s1 s2 s3 : Bool)
     (code : fr.code.body = .mk #[.try_ (.mk #[.expr (.meth p1 q1 o1 n1 #[ex]), .raise (some e1) none] l1 s1) hs orelse (.mk #[.expr (.meth p2 q2 o2 n2 #[ey])] l2 s2) false] l0 s0)
     (any : 0 < hs.size) (first : hs[0] = .mk p (some c) none (.mk #[.raise (some e2) none] l3 s3))
     (name1 : n1.h = appendH) (name2 : n2.h = appendH) (fits1 : Fit x) (fits2 : Fit y)
-    (recv1 : ∀ m, Does (P m) (quick evalB fr o1) (.list a) (P m)) (recv2 : ∀ m, Does (P m) (quick evalB fr o2) (.list a) (P m))
-    (arg1 : ∀ m, Does (P m) (quick evalB fr ex) x (P m)) (arg2 : ∀ m, Does (P m) (quick evalB fr ey) y (P m))
-    (type : ∀ exc, X1 exc → ∀ m w, P m w → ∃ ty t1 t2, view (eval fr c) w = .ok ty t1 ∧ view (excMatches exc ty) t1 = .ok true t2 ∧ P m t2)
-    (throws1 : ∀ m, Throws fr e1 (P m) fun exc t => X1 exc ∧ P m t) (throws2 : ∀ m, Throws fr e2 (P m) fun exc t => X2 exc ∧ P m t)
-    (passes1 : ∀ exc, X1 exc → ∀ m, Passes fr exc (P m)) (passes2 : ∀ exc, X2 exc → ∀ m, Passes fr exc (P m)) (place : ∀ m, Keeps (P m) curPos.get) (taken : Waits)
+    (recv1 : ∀ n m, Does (P n m) (quick evalB fr o1) (.list a) (P n m)) (recv2 : ∀ n m, Does (P n m) (quick evalB fr o2) (.list a) (P n m))
+    (arg1 : ∀ n m, Does (P n m) (quick evalB fr ex) x (P n m)) (arg2 : ∀ n m, Does (P n m) (quick evalB fr ey) y (P n m))
+    (type : ∀ exc, X1 exc → ∀ n m w, P n m w → ∃ ty t1 t2, view (eval fr c) w = .ok ty t1 ∧ view (excMatches exc ty) t1 = .ok true t2 ∧ P n m t2)
+    (throws1 : ∀ n m, Throws fr e1 (P (n + 1) m) fun exc t => X1 exc ∧ P n m t) (throws2 : ∀ n m, Throws fr e2 (P (n + 1) m) fun exc t => X2 exc ∧ P n m t)
+    (passes1 : ∀ exc, X1 exc → ∀ n m, Passes fr exc (P (n + 1) m) (P n m)) (passes2 : ∀ exc, X2 exc → ∀ n m, Passes fr exc (P (n + 1) m) (P n m)) (place : ∀ n m, Keeps (P n m) curPos.get) (taken : Waits)
     (w w1 w2 : World) (usual : says (usualCall r args #[] tracing.ref Mon.watching.ref) w = .ok true w1)
-    (opened : says (openFrame r args curFrame.ref curPos.ref) w1 = .ok fr w2) (start : P l w2)
-    (deep : Reads depth d w2) (room : d < (recLimit.get (after depth.get w2)).val) (alone : ∀ m w, P m w → (traceErr.get (thrown fr d w)).val = none)
-    (written : ∀ w, Reads depth d (after (depth.set d) w)) (calm : Leaves fr (Reads depth d)) (R : Array Value → World → Prop) (held : ∀ m w, P m w → R m w)
-    (look : ∀ m, Keeps (R m) tracing.get) (back : ∀ m, Keeps (R m) (depth.set d)) (kept : ∀ m, Leaves fr (R m)) :
+    (opened : says (openFrame r args curFrame.ref curPos.ref) w1 = .ok fr w2) (start : P 6 l w2)
+    (deep : Reads depth d w2) (room : d < (recLimit.get (after depth.get w2)).val) (alone : ∀ m w, P 0 m w → (traceErr.get (thrown fr d w)).val = none)
+    (written : ∀ w, Reads depth d (after (depth.set d) w)) (R : Array Value → World → Prop) (calm : ∀ m, Leaves fr fun w => Reads depth d w ∧ R m w)
+    (held : ∀ m w, P 0 m w → R m w) (look : ∀ m, Keeps (R m) tracing.get) (back : ∀ m, Keeps (R m) (depth.set d)) (seen : ∀ m, Keeps (R m) (hasFrameObj fr)) :
     ∃ u, view (callFunc r args #[]) w = .err u ∧ X2 (raised u) ∧ Reads depth d u ∧ R ((l.push x).push y) u := by
-  have body : Raised (P l) (execBlock fr (.mk #[.expr (.meth p1 q1 o1 n1 #[ex]), .raise (some e1) none] l1 s1)) fun e t => X1 e ∧ P (l.push x) t :=
-    goes_block (o := none) (B := P l) (goes_step (ss := #[.expr (.meth p1 q1 o1 n1 #[ex]), .raise (some e1) none]) (i := 0) (by simp) (lists.still l) (append_stmt fr a Fit P lists.toGrows p1 q1 o1 ex n1 x l name1 (by omega) fits1 (recv1 l) (arg1 l))
-      (goes_here (o := none) (ss := #[.expr (.meth p1 q1 o1 n1 #[ex]), .raise (some e1) none]) (i := 1) (B := P l) (by simp) (lists.still _) (by simp) (by simp) (raised_raise taken (place _) (throws1 _))))
-  have clause (e) : Raised (fun t => X1 e ∧ P (l.push x) t) (execBlock fr (.mk #[.raise (some e2) none] l3 s3)) fun e t => X2 e ∧ P (l.push x) t := fun w k =>
-    goes_block (o := none) (B := P l) (goes_here (o := none) (ss := #[.raise (some e2) none]) (i := 0) (B := P l) (by simp) (lists.still _) (by simp) (by simp) (raised_raise taken (place _) (throws2 _))) w k.2
-  have last (e) : Does (fun t => X2 e ∧ P (l.push x) t) (execBlock fr (.mk #[.expr (.meth p2 q2 o2 n2 #[ey])] l2 s2)) .next fun t => X2 e ∧ P ((l.push x).push y) t := fun w k => by
-    obtain ⟨t, run, pt⟩ := ends_block (o := .ok .next) (does_only (lists.still _) (by simp)
-      (append_stmt fr a Fit P lists.toGrows p2 q2 o2 ey n2 y _ name2 (by simpa using short) fits2 (recv2 _) (arg2 _))) w k.2
+  have body : Raised (P 6 l) (execBlock fr (.mk #[.expr (.meth p1 q1 o1 n1 #[ex]), .raise (some e1) none] l1 s1)) fun e t => X1 e ∧ P 5 (l.push x) t :=
+    goes_block (o := none) (B := P 0 l) (goes_step (ss := #[.expr (.meth p1 q1 o1 n1 #[ex]), .raise (some e1) none]) (i := 0) (by simp) ((lists _).still l)
+      (append_stmt fr a Fit _ (lists 6).toGrows p1 q1 o1 ex n1 x l name1 (by omega) fits1 (recv1 _ l) (arg1 _ l))
+      (goes_here (o := none) (ss := #[.expr (.meth p1 q1 o1 n1 #[ex]), .raise (some e1) none]) (i := 1) (B := P 0 l) (by simp) ((lists _).still _) (by simp) (by simp)
+        (raised_raise taken (place _ _) (throws1 5 _))))
+  have clause (e) : Raised (fun t => X1 e ∧ P 4 (l.push x) t) (execBlock fr (.mk #[.raise (some e2) none] l3 s3)) fun e t => X2 e ∧ P 3 (l.push x) t := fun w k =>
+    goes_block (o := none) (B := P 0 l) (goes_here (o := none) (ss := #[.raise (some e2) none]) (i := 0) (B := P 0 l) (by simp) ((lists _).still _) (by simp) (by simp)
+      (raised_raise taken (place _ _) (throws2 3 _))) w k.2
+  have last (e) : Does (fun t => X2 e ∧ P 1 (l.push x) t) (execBlock fr (.mk #[.expr (.meth p2 q2 o2 n2 #[ey])] l2 s2)) .next fun t => X2 e ∧ P 1 ((l.push x).push y) t := fun w k => by
+    obtain ⟨t, run, pt⟩ := ends_block (o := .ok .next) (does_only ((lists _).still _) (by simp)
+      (append_stmt fr a Fit _ (lists 1).toGrows p2 q2 o2 ey n2 y _ name2 (by simpa using short) fits2 (recv2 _ _) (arg2 _ _))) w k.2
     exact ⟨t, run, k.1, pt⟩
-  have all := raised_finally (o := some .next) (C := P ((l.push x).push y)) (orelse := orelse) (star := false) taken rfl (fun e => (lists.still _).told (X2 e)) (fun e => (lists.still _).told (X2 e)) (fun e => (Passes.told fun k => passes2 e k _).toHandles)
-    (fun e => .told fun k => passes2 e k _) (fun e t k => ⟨(passes2 e k.1 _).toHandles.drops, fun e2 => (passes2 e k.1 _).toHandles.drops.told (X2 e2)⟩)
-    (goes_clause (o := none) (C := P l) taken any first (fun e => (lists.still _).told (X1 e)) (fun e => (lists.still _).told (X2 e)) (fun e => (Passes.told fun k => passes1 e k _).toHandles) (fun e t k => ⟨(passes1 e k.1 _).toHandles.drops, fun e2 => (passes1 e k.1 _).toHandles.drops.told (X2 e2)⟩)
-      (fun e => .told fun k => passes2 e k _) body (fun e s k => by obtain ⟨ty, t1, t2, a, b, c⟩ := type e k.1 _ s k.2; exact ⟨ty, t1, t2, a, b, k.1, c⟩) clause) last
-  have p5 := (lists.steady l).enter_keeps _ ((lists.steady l).depth_keeps (d + 1) _ ((lists.steady l).limit_keeps _ ((lists.steady l).deep_keeps _ start)))
-  obtain ⟨t, run, is, pt⟩ := body_goes (ss := #[.try_ _ hs orelse _ false]) (lines := l0) (susp := s0) (i := 0) (o := none) (by simp) (lists.still l) (fun _ => nofun) all _
-    ((lists.still l).untraced_keeps _ p5)
-  have pc := (passes2 _ is _).caught _ ((passes2 _ is _).take _ pt)
-  obtain ⟨u, run, deep', ru⟩ := call_in_err r args #[] fr d _ (P l) _ _ (lists.still l) (lists.still _) w w1 w2 usual opened deep room t p5 (by rw [code]; exact run) rfl pc (held _ _ pc)
-    (alone _) written (calm.both (kept _)) (look _) (back _) (kept _).look
+  have told2 (n m e) : Passes fr e (fun t => X2 e ∧ P (n + 1) m t) fun t => X2 e ∧ P n m t := .told fun k => passes2 e k n m
+  have told1 (n m e) : Passes fr e (fun t => X1 e ∧ P (n + 1) m t) fun t => X1 e ∧ P n m t := .told fun k => passes1 e k n m
+  have all := raised_finally (o := some .next) (C := P 0 ((l.push x).push y)) (orelse := orelse) (star := false) taken rfl (fun e => ((lists 1).still _).told (X2 e))
+    (fun e => ((lists 1).still _).told (X2 e)) (fun e => (told2 1 _ e).toHandles) (told2 1 _)
+    (fun e t k => ⟨(passes2 e k.1 0 _).toHandles.drops, fun e2 => (passes2 e k.1 1 _).toHandles.drops.told (X2 e2)⟩)
+    (goes_clause (o := none) (C := P 0 l) taken any first (fun e => ((lists 4).still _).told (X1 e)) (fun e => ((lists 2).still _).told (X2 e)) (fun e => (told1 4 _ e).toHandles)
+      (fun e t k => ⟨(passes1 e k.1 0 _).toHandles.drops, fun e2 => (passes1 e k.1 2 _).toHandles.drops.told (X2 e2)⟩) (told2 2 _) body
+      (fun e s k => by obtain ⟨ty, t1, t2, a, b, c⟩ := type e k.1 _ _ s k.2; exact ⟨ty, t1, t2, a, b, k.1, c⟩) clause) last
+  have st := (lists 6).steady l
+  have p5 := st.enter_keeps _ (st.depth_keeps (d + 1) _ (st.limit_keeps _ (st.deep_keeps _ start)))
+  obtain ⟨t, run, is, pt⟩ := body_goes (ss := #[.try_ _ hs orelse _ false]) (lines := l0) (susp := s0) (i := 0) (o := none) (by simp) st.toStill (fun _ => nofun) all _
+    (st.untraced_keeps _ p5)
+  have pc := (passes2 _ is 0 _).caught _ ((passes2 _ is 0 _).take _ pt)
+  obtain ⟨u, run, deep', ru⟩ := call_in_err r args #[] fr d _ (P 6 l) _ _ st.toStill ((lists 0).still _) w w1 w2 usual opened deep room t p5 (by rw [code]; exact run) rfl pc (held _ _ pc)
+    (alone _) written (calm _) (look _) (back _) (seen _)
   exact ⟨_, run, by rw [raised, taken]; exact is, deep', ru⟩
 
 end LeanPython.VM.Kernel

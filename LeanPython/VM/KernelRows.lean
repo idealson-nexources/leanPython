@@ -145,29 +145,29 @@ end
 section
 variable {fr : Frame} {T : Dict → Prop} {P : Stock → World → Prop} {s : Stock}
 
-theorem makes_empty (news : News T P) : Makes P s (eval fr (.list #[])) fun v s' => ∃ r, v = .list r ∧ ¬s.live r ∧ s' = s.list r #[] := by
-  rw [eval.eq_1]; exact makes_ints (fr := fr) [] news
+theorem makes_empty (news : News T P) (more : 0 < s.left) : Makes P s (eval fr (.list #[])) fun v s' => ∃ r, v = .list r ∧ ¬s.live r ∧ s' = s.list r #[] := by
+  rw [eval.eq_1]; exact makes_ints (fr := fr) [] news more
 
 /-- **`[[], []]`**: three new cells; the two inner ones are not the same. -/
-theorem makes_apart (news : News T P) : Makes P s (quick evalB fr (.list #[.list #[], .list #[]])) fun v s' =>
+theorem makes_apart (news : News T P) (more : 3 ≤ s.left) : Makes P s (quick evalB fr (.list #[.list #[], .list #[]])) fun v s' =>
     ∃ r a b, v = .list r ∧ ¬s.live r ∧ ¬s.live a ∧ ¬s.live b ∧ a ≠ b ∧ r ≠ a ∧ r ≠ b ∧ s' = ((s.list a #[]).list b #[]).list r #[.list a, .list b] := by
   show Makes P s (evalB fr _) _
   rw [evalB.eq_def]; simp only; rw [evalRare.eq_def]; simp only
   refine makes_bind (Φ := fun xs s' => ∃ a b, xs = #[.list a, .list b] ∧ ¬s.live a ∧ ¬s.live b ∧ a ≠ b ∧ s' = (s.list a #[]).list b #[]) ?_ ?_
   · intro w pw
-    obtain ⟨_, _, t, one, ⟨a, rfl, na, rfl⟩, pt⟩ := makes_empty (fr := fr) news w pw
-    obtain ⟨_, _, u, two, ⟨b, rfl, nb, rfl⟩, pu⟩ := makes_empty (fr := fr) news t pt
+    obtain ⟨_, _, t, one, ⟨a, rfl, na, rfl⟩, pt⟩ := makes_empty (fr := fr) news (by omega) w pw
+    obtain ⟨_, _, u, two, ⟨b, rfl, nb, rfl⟩, pu⟩ := makes_empty (fr := fr) news (by show 0 < s.left - 1; omega) t pt
     refine ⟨_, _, u, ?_, ⟨a, b, rfl, na, fun l => nb ((Stock.live_list ..).2 (.inl l)), fun e => nb ((Stock.live_list ..).2 (.inr e.symm)), rfl⟩, pu⟩
     rw [evalStar.eq_def]
     simp only [List.forIn_toArray, List.forIn_cons, List.forIn_nil, view_bind, one, two, End.next, view_pure]
     rfl
   · rintro _ _ ⟨a, b, rfl, na, nb, ne, rfl⟩
-    refine makes_weak (makes_list news _) ?_
+    refine makes_weak (makes_list news (by show 0 < s.left - 1 - 1; omega) _) ?_
     rintro _ _ ⟨r, rfl, nr, rfl⟩
     exact ⟨r, a, b, rfl, fun l => nr ((Stock.live_list ..).2 (.inl ((Stock.live_list ..).2 (.inl l)))), na, nb, ne, fun e => nr ((Stock.live_list ..).2 (.inl ((Stock.live_list ..).2 (.inr e)))), fun e => nr ((Stock.live_list ..).2 (.inr e)), rfl⟩
 
 /-- **`[[]] * 2`**: the inner list is one cell, twice. (The first list of one element is a cell of its own, `m`.) -/
-theorem makes_twice {p : Nat} (news : News T P) (calls : ∀ s, Calls fr (P s)) (holds : ∀ s r w, P s w → s.isList r → (rdList r w).val = s.lists r) (holds_keeps : ∀ s r, Keeps (P s) (rdList r)) :
+theorem makes_twice {p : Nat} (news : News T P) (more : 3 ≤ s.left) (calls : ∀ s, Calls fr (P s)) (holds : ∀ s r w, P s w → s.isList r → (rdList r w).val = s.lists r) (holds_keeps : ∀ s r, Keeps (P s) (rdList r)) :
     Makes P s (quick evalB fr (.bin p .mult (.list #[.list #[]]) (.const (.int 2)))) fun v s' =>
     ∃ r m a, v = .list r ∧ ¬s.live r ∧ ¬s.live a ∧ ¬s.live m ∧ r ≠ a ∧ s' = ((s.list a #[]).list m #[.list a]).list r #[.list a, .list a] := by
   have inner : Makes P s (quick evalB fr (.list #[.list #[]])) fun v s' => ∃ m a, v = .list m ∧ ¬s.live a ∧ ¬s.live m ∧ s' = (s.list a #[]).list m #[.list a] := by
@@ -175,13 +175,13 @@ theorem makes_twice {p : Nat} (news : News T P) (calls : ∀ s, Calls fr (P s)) 
     rw [evalB.eq_def]; simp only; rw [evalRare.eq_def]; simp only
     refine makes_bind (Φ := fun xs s' => ∃ a, xs = #[.list a] ∧ ¬s.live a ∧ s' = s.list a #[]) ?_ ?_
     · intro w pw
-      obtain ⟨_, _, t, one, ⟨a, rfl, na, rfl⟩, pt⟩ := makes_empty (fr := fr) news w pw
+      obtain ⟨_, _, t, one, ⟨a, rfl, na, rfl⟩, pt⟩ := makes_empty (fr := fr) news (by omega) w pw
       refine ⟨_, _, t, ?_, ⟨a, rfl, na, rfl⟩, pt⟩
       rw [evalStar.eq_def]
       simp only [List.forIn_toArray, List.forIn_cons, List.forIn_nil, view_bind, one, End.next, view_pure]
       rfl
     · rintro _ _ ⟨a, rfl, na, rfl⟩
-      refine makes_weak (makes_list news _) ?_
+      refine makes_weak (makes_list news (by show 0 < s.left - 1; omega) _) ?_
       rintro _ _ ⟨m, rfl, nm, rfl⟩
       exact ⟨m, a, rfl, na, fun l => nm ((Stock.live_list ..).2 (.inl l)), rfl⟩
   intro w pw
@@ -190,7 +190,7 @@ theorem makes_twice {p : Nat} (news : News T P) (calls : ∀ s, Calls fr (P s)) 
   have live : ((s.list a #[]).list m #[.list a]).isList m := Or.inr rfl
   have held (z) (pz : P ((s.list a #[]).list m #[.list a]) z) : (rdList m z).val = #[.list a] := (holds _ m z pz live).trans (Heap.at_same ..)
   have pt3 := holds_keeps _ m _ (holds_keeps _ m _ pt2)
-  obtain ⟨_, s2, u, two, ⟨r, rfl, nr, rfl⟩, pu⟩ := makes_list news #[.list a, .list a] _ pt3
+  obtain ⟨_, s2, u, two, ⟨r, rfl, nr, rfl⟩, pu⟩ := makes_list news (by show 0 < s.left - 1 - 1; omega) #[.list a, .list a] _ pt3
   refine ⟨.list r, _, after attending u, ?_, ⟨r, m, a, rfl, fun l => nr ((Stock.live_list ..).2 (.inl ((Stock.live_list ..).2 (.inl l)))), na, nm, fun e => nr ((Stock.live_list ..).2 (.inl ((Stock.live_list ..).2 (.inr e)))), rfl⟩, (calls _).quiet_keeps _ pu⟩
   have two' : view (liftM (mkList (if (#[Value.list a].size == 1) = true then Array.replicate (Int.toNat 2) #[Value.list a][0]! else repArr #[Value.list a] 2)) : M Value)
       (after (rdList m) (after (rdList m) (after (setPos p) t))) = .ok (.list r) u := two

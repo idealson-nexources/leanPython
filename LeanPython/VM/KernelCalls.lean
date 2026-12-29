@@ -148,59 +148,59 @@ structure Enters (r : U) (args : Array Value) (d : Nat) (fr : Frame) (K K' R : W
 /-- What was just written in the depth is there. -/
 abbrev Depths (d : Nat) : Prop := (∀ w, Reads depth d (after (setPosPrim depth.ref d) w)) ∧ ∀ w, Reads depth d (after (depth.set d) w)
 
-/-- **A call, from what its body does**: by a value or by an exception, it ends as the body does, at the depth of the caller. -/
-theorem ends_enter {r : U} {args : Array Value} {d : Nat} {fr : Frame} {K K' R : World → Prop} {w : World} {o : Except Value Value} (enters : Enters r args d fr K K' R w)
-    (taken : Waits) (written : Depths d) (unwinds : ∀ e, o = .error e → Unwinds fr e K') (body : Ends K (bodyFrom fr fr.code.body 0) o K') (held : ∀ t, K' t → R t) :
+/-- **A call, from what its body does**: by a value or by an exception, it ends as the body does, at the depth of the caller. `K1` is true where the body ends, `K'` where the call does: the same, but
+for the object that a traceback makes. -/
+theorem ends_enter {r : U} {args : Array Value} {d : Nat} {fr : Frame} {K K1 K' R : World → Prop} {w : World} {o : Except Value Value} (enters : Enters r args d fr K K' R w)
+    (taken : Waits) (written : Depths d) (unwinds : match o with | .ok _ => ∀ t, K1 t → K' t | .error e => Unwinds fr e K1 K') (body : Ends K (bodyFrom fr fr.code.body 0) o K1) (held : ∀ t, K' t → R t) :
     Ends (· = w) (callFunc r args #[]) o fun u => Reads depth d u ∧ R u := by
   obtain ⟨w1, w2, usual, opened, deep, room, start⟩ := enters.opened
   cases o with
   | ok v =>
     rintro _ rfl
     obtain ⟨u, run, deep', ru⟩ := call_in r args #[] fr d v K K' R enters.still enters.still' _ w1 w2 usual opened deep room start
-      (fun s ks => by obtain ⟨t, run, kt⟩ := body s ks; exact ⟨t, run, kt, held t kt⟩) enters.ended written.1 enters.look enters.back enters.calm
+      (fun s ks => by obtain ⟨t, run, kt⟩ := body s ks; exact ⟨t, run, unwinds t kt, held t (unwinds t kt)⟩) enters.ended written.1 enters.look enters.back enters.calm
     exact ⟨u, run, deep', ru⟩
   | error e =>
     rintro _ rfl
     obtain ⟨t, run, is, kt⟩ := body _ (enters.still.untraced_keeps _ start)
-    have kc := (unwinds e rfl).caught _ ((unwinds e rfl).take _ kt)
+    have kc := unwinds.caught _ (unwinds.take _ kt)
     obtain ⟨u, run, deep', ru⟩ := call_in_err r args #[] fr d e K K' R enters.still enters.still' _ w1 w2 usual opened deep room t start run is kc (held _ kc)
       enters.alone written.2 enters.calm enters.traced enters.back' enters.kept.look
     exact ⟨_, run, taken _ _, deep', ru⟩
 
-/-- The frame `fr` is left by the exception `e`, from the worlds of `E` to those of `R`, which are of the caller too. `Enters` says it of a value; here both may tell something of `e`. -/
-structure Quits (fr : Frame) (d : Nat) (e : Value) (E R : World → Prop) : Prop extends Unwinds fr e E where
-  still : Still fr E
-  alone : ∀ t, E t → (traceErr.get (thrown fr d t)).val = none
+/-- The frame `fr` is left by the exception `e`, from the worlds of `E` to those of `R`, which are of the caller too. `Enters` says it of a value; here both may tell something of `e`.
+`unwinds`: once `e` has its traceback, which is an object more, the worlds are those of some `K`, where the frame still runs undisturbed, and which are of the caller too. -/
+structure Quits (fr : Frame) (d : Nat) (e : Value) (E R : World → Prop) : Prop where
+  unwinds : ∃ K, Unwinds fr e E K ∧ Still fr K ∧ (∀ t, K t → (traceErr.get (thrown fr d t)).val = none) ∧ ∀ t, K t → R t
   traced : Keeps R tracing.get
   back : Keeps R (depth.set d)
   calm : Leaves fr fun w => Reads depth d w ∧ R w
   kept : Leaves fr R
-  held : ∀ t, E t → R t
-/-- From `Enters`, for what is known of `e` once and for all. -/
-theorem Enters.quits {r : U} {args : Array Value} {d : Nat} {fr : Frame} {K K' R : World → Prop} {w : World} (enters : Enters r args d fr K K' R w) {e : Value} {q : Prop}
-    (unwinds : q → Unwinds fr e K') (held : ∀ t, K' t → R t) : Quits fr d e (fun t => q ∧ K' t) fun t => q ∧ R t :=
-  { Unwinds.told unwinds with
-    still := enters.still'.told q, alone := fun t k => enters.alone t k.2, traced := .told fun _ => enters.traced, back := .told fun _ => enters.back'
+/-- From `Enters`, for what is known of `e` once and for all. `E`: the worlds where the body has raised it; with its traceback, those of `K'`. -/
+theorem Enters.quits {r : U} {args : Array Value} {d : Nat} {fr : Frame} {K K' R E : World → Prop} {w : World} (enters : Enters r args d fr K K' R w) {e : Value} {q : Prop}
+    (unwinds : q → Unwinds fr e E K') (held : ∀ t, K' t → R t) : Quits fr d e (fun t => q ∧ E t) fun t => q ∧ R t :=
+  { unwinds := ⟨_, .told unwinds, enters.still'.told q, fun t k => enters.alone t k.2, fun t k => ⟨k.1, held t k.2⟩⟩
+    traced := .told fun _ => enters.traced, back := .told fun _ => enters.back'
     calm := let l := enters.calm; ⟨fun _ k => ⟨(l.look _ ⟨k.1, k.2.2⟩).1, k.2.1, (l.look _ ⟨k.1, k.2.2⟩).2⟩, fun _ k => ⟨(l.pos _ ⟨k.1, k.2.2⟩).1, k.2.1, (l.pos _ ⟨k.1, k.2.2⟩).2⟩,
       fun _ k => ⟨(l.leave _ ⟨k.1, k.2.2⟩).1, k.2.1, (l.leave _ ⟨k.1, k.2.2⟩).2⟩, fun _ k => ⟨(l.drop _ ⟨k.1, k.2.2⟩).1, k.2.1, (l.drop _ ⟨k.1, k.2.2⟩).2⟩,
       fun _ k => ⟨(l.back _ ⟨k.1, k.2.2⟩).1, k.2.1, (l.back _ ⟨k.1, k.2.2⟩).2⟩, fun _ k => ⟨(l.go _ ⟨k.1, k.2.2⟩).1, k.2.1, (l.go _ ⟨k.1, k.2.2⟩).2⟩,
       fun _ k => ⟨(l.other _ ⟨k.1, k.2.2⟩).1, k.2.1, (l.other _ ⟨k.1, k.2.2⟩).2⟩, fun e _ k => ⟨(l.wait e _ ⟨k.1, k.2.2⟩).1, k.2.1, (l.wait e _ ⟨k.1, k.2.2⟩).2⟩⟩
     kept := let l := enters.kept; ⟨.told fun _ => l.look, .told fun _ => l.pos, .told fun _ => l.leave, .told fun _ => l.drop, .told fun _ => l.back, .told fun _ => l.go, .told fun _ => l.other,
-      fun e => .told fun _ => l.wait e⟩
-    held := fun t k => ⟨k.1, held t k.2⟩ }
+      fun e => .told fun _ => l.wait e⟩ }
 /-- **A call, from what its body does**, when an exception that it raises is one that the world decides (`E` where the body ends, `RE` where the call does). -/
 theorem goes_enter {r : U} {args : Array Value} {d : Nat} {fr : Frame} {K K' R : World → Prop} {w : World} {o : Option Value} {E RE : Value → World → Prop} (enters : Enters r args d fr K K' R w)
     (taken : Waits) (written : Depths d) (quits : o = none → ∀ e, Quits fr d e (E e) (RE e)) (body : Goes K (bodyFrom fr fr.code.body 0) o K' E) (held : ∀ t, K' t → R t) :
     Goes (· = w) (callFunc r args #[]) o (fun u => Reads depth d u ∧ R u) fun e u => Reads depth d u ∧ RE e u := by
   cases o with
-  | some v => exact ends_enter (o := .ok v) enters taken written (fun _ => nofun) body held
+  | some v => exact ends_enter (o := .ok v) enters taken written (fun _ h => h) body held
   | none =>
     obtain ⟨w1, w2, usual, opened, deep, room, start⟩ := enters.opened
     rintro _ rfl
     obtain ⟨t, run, kt⟩ := body _ (enters.still.untraced_keeps _ start)
     have q := quits rfl (raised t)
-    have kc := q.caught _ (q.take _ kt)
-    obtain ⟨u, run, deep', ru⟩ := call_in_err r args #[] fr d _ K _ _ enters.still q.still _ w1 w2 usual opened deep room t start run rfl kc (q.held _ kc) q.alone written.2 q.calm q.traced
+    obtain ⟨_, unwinds, still, alone, held⟩ := q.unwinds
+    have kc := unwinds.caught _ (unwinds.take _ kt)
+    obtain ⟨u, run, deep', ru⟩ := call_in_err r args #[] fr d _ K _ _ enters.still still _ w1 w2 usual opened deep room t start run rfl kc (held _ kc) alone written.2 q.calm q.traced
       q.back q.kept.look
     exact ⟨_, run, by rw [raised, taken]; exact ⟨deep', ru⟩⟩
 theorem raised_each {α : Type} {A : World → Prop} {x : M α} {E : Value → World → Prop} (each : ∀ w, A w → Raised (· = w) x E) : Raised A x E := fun w aw => each w aw w rfl
@@ -241,22 +241,22 @@ theorem mutate_returns {r a : U} {d : Nat} {Fit : Value → Prop} {C : Array Val
     Does (C l) (callFunc r #[.list a] #[]) z (C (l.push v)) := by
   refine ends_each (o := .ok z) fun w cw => ?_
   obtain ⟨fr, K, R, h⟩ := lent w cw
-  refine (ends_enter (o := .ok z) h.toEnters taken written (fun _ => nofun) ?_ h.held).then_ fun u hu => h.again u hu.1 hu.2
+  refine (ends_enter (o := .ok z) h.toEnters taken written (fun _ h => h) ?_ h.held).then_ fun u hu => h.again u hu.1 hu.2
   rw [h.code]
   exact does_body (by simp) (h.grows.still _) (fun _ => nofun)
     (append_stmt fr a Fit K h.grows p q _ _ n v l name short fits (does_var nofun (h.var _) (h.var_keeps _)) (does_const v))
     (does_return (by simp) rfl (h.grows.still _) (h.grows.still _) (does_const z))
 
-/-- `def mutate(a): a.append(v); raise e`: the same, and an exception, of which `X` is true. -/
-theorem mutate_raises {r a : U} {d : Nat} {Fit : Value → Prop} {C : Array Value → World → Prop} {l : Array Value} {v : Value} {X : Value → Prop} {e : E} {p q q0 : Nat} {na : String} {n : Nm}
+/-- `def mutate(a): a.append(v); raise e`: the same, and an exception, of which `E` tells where it is raised, `RE` where the call ends, and `X` in the worlds of the caller. -/
+theorem mutate_raises {r a : U} {d : Nat} {Fit : Value → Prop} {C : Array Value → World → Prop} {l : Array Value} {v : Value} {X : Value → World → Prop} {e : LeanPython.VM.E} {p q q0 : Nat} {na : String} {n : Nm}
     {lines : Array Nat} {susp : Bool} (name : n.h = appendH) (short : l.size < 0x20000) (fits : Fit v) (taken : Waits) (written : Depths d)
-    (lent : ∀ w, C l w → ∃ fr K R, Lent r a d Fit C (.mk #[.expr (.meth p q (.loc 0 na q0) n #[.const v]), .raise (some e) none] lines susp) l (l.push v) fr K R w ∧
-      Throws fr e (K (l.push v)) (fun exc t => X exc ∧ K (l.push v) t) ∧ (∀ exc, X exc → Unwinds fr exc (K (l.push v))) ∧ Keeps (K (l.push v)) curPos.get) :
-    Raised (C l) (callFunc r #[.list a] #[]) fun exc t => X exc ∧ C (l.push v) t := by
+    (lent : ∀ w, C l w → ∃ (fr : Frame) (K : Array Value → World → Prop) (R : World → Prop) (E RE : Value → World → Prop), Lent r a d Fit C (.mk #[.expr (.meth p q (.loc 0 na q0) n #[.const v]), .raise (some e) none] lines susp) l (l.push v) fr K R w ∧
+      Throws fr e (K (l.push v)) E ∧ (∀ exc, Quits fr d exc (E exc) (RE exc)) ∧ Keeps (K (l.push v)) curPos.get ∧ ∀ exc t, Reads depth d t → RE exc t → X exc t) :
+    Raised (C l) (callFunc r #[.list a] #[]) X := by
   refine raised_each fun w cw => ?_
-  obtain ⟨fr, K, R, h, throws, unwinds, place⟩ := lent w cw
-  refine (show Raised (· = w) _ fun e u => Reads depth d u ∧ X e ∧ R u from
-    goes_enter (o := none) h.toEnters taken written (fun _ e => h.toEnters.quits (unwinds e) h.held) ?_ h.held).then_ fun e u hu => ⟨hu.2.1, h.again u hu.1 hu.2.2⟩
+  obtain ⟨fr, K, R, E, RE, h, throws, quits, place, again⟩ := lent w cw
+  refine (show Raised (· = w) _ fun e u => Reads depth d u ∧ RE e u from
+    goes_enter (o := none) h.toEnters taken written (fun _ => quits) ?_ h.held).then_ fun e u hu => again e u hu.1 hu.2
   rw [h.code]
   exact goes_after (by simp) (h.grows.still l) (fun _ => nofun)
     (append_stmt fr a Fit K h.grows p q (.loc 0 na q0) (.const v) n v l name short fits (does_var (v := .list a) nofun (h.var _) (h.var_keeps _)) (does_const v))
@@ -305,7 +305,7 @@ theorem call_test {t rows a g : U} {d : Nat} {fr : Frame} {Fit : Value → Prop}
   have arg : Does (C l) (quick evalB fr (.call p4 (.glob fn p5) #[.sub p6 (.loc 0 nr q2) (.const (.int 0))])) z (C (l.push v)) :=
     ends_call (o := .ok z) (owns.calls _) (owns.calls _) (does_glob rfl target) (owns.first l p6 q2 nr) callee
   have size : (((l.push v).push z).size : Int) = l.size + 2 := by simp; omega
-  refine ends_enter (o := .ok (.int (l.size + 2))) enters taken written (fun _ => nofun) ?_ held w rfl
+  refine ends_enter (o := .ok (.int (l.size + 2))) enters taken written (fun _ h => h) ?_ held w rfl
   rw [code]
   refine does_body (by simp) (owns.still _) (fun _ => nofun)
     (append_after fr a Fit C owns.toGrows p1 p2 _ _ app z l (l.push v) name (by simpa using short) fits (owns.first l p3 q1 nr) arg)
@@ -343,7 +343,7 @@ theorem call_twice {t a g : U} {d : Nat} {fr : Frame} {Fit : Value → Prop} {C 
     ∃ u, view (callFunc t #[.list a] #[]) w = .ok z u ∧ Reads depth d u ∧ R u := by
   have one (m : Array Value) (p p' q : Nat) (h : m.size < 0x20000) : Does (C m) (quick evalB fr (.call p (.glob fn p') #[.loc 0 na q])) z (C (m.push v)) :=
     ends_call (o := .ok z) (calls _) (calls _) (does_glob rfl (target m)) (does_var (v := .list a) nofun (var m) (var_keeps m)) (callee m h)
-  refine ends_enter (o := .ok z) enters taken written (fun _ => nofun) ?_ held w rfl
+  refine ends_enter (o := .ok z) enters taken written (fun _ h => h) ?_ held w rfl
   rw [code]
   exact does_body (by simp) (grows.still _) (fun _ => nofun)
     (does_expr (by rw [eval.eq_1]; exact one l p1 p2 q1 (by omega)) let_go (grows.calm _) (grows.calm_keeps _))
@@ -498,9 +498,10 @@ theorem call_weighted (r : U) (fr : Frame) (d : Nat) (x n : Int) (c : U) (cd : C
     (w w1 w2 : World) (usual : says (usualCall r #[.int x] #[] tracing.ref Mon.watching.ref) w = .ok true w1)
     (opened : says (openFrame r #[.int x] curFrame.ref curPos.ref) w1 = .ok fr w2) (start : P (.of #[.int x]) w2)
     (deep : Reads depth d w2) (room : d < (recLimit.get (after depth.get w2)).val)
-    (written : ∀ w, Reads depth d (after (setPosPrim depth.ref d) w)) (calm : Leaves fr (Reads depth d)) :
-    ∃ u, view (callFunc r #[.int x] #[]) w = .ok (.int (n.toNat * x.natAbs)) u ∧ Reads depth d u :=
+    (written : ∀ w, Reads depth d (after (setPosPrim depth.ref d) w)) {R : World → Prop} (held : ∀ σ w, P σ w → R w)
+    (look : Keeps R attending) (home : Keeps R (setPosPrim depth.ref d)) (calm : Leaves fr fun w => Reads depth d w ∧ R w) :
+    ∃ u, view (callFunc r #[.int x] #[]) w = .ok (.int (n.toNat * x.natAbs)) u ∧ Reads depth d u ∧ R u :=
   weighted_over r fr d x n Fit P slots size positive turns sums p1 p2 p3 q1 q2 q3 q4 back nx nt _ l0 l1 l2 l3 l4 s0 s1 s2 s3 s4 code
-    (fun σ => does_range (ranges σ) (calls σ) n (does_glob rfl (named σ)) (does_const _)) w w1 w2 usual opened start deep room written calm
+    (fun σ => does_range (ranges σ) (calls σ) n (does_glob rfl (named σ)) (does_const _)) w w1 w2 usual opened start deep room written held look home calm
 
 end LeanPython.VM.Kernel

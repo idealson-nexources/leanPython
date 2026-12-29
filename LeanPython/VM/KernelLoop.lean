@@ -173,8 +173,9 @@ theorem weighted_over (r : U) (fr : Frame) (d : Nat) (x n : Int) (Fit : Value �
     (w w1 w2 : World) (usual : says (usualCall r #[.int x] #[] tracing.ref Mon.watching.ref) w = .ok true w1)
     (opened : says (openFrame r #[.int x] curFrame.ref curPos.ref) w1 = .ok fr w2) (start : P (.of #[.int x]) w2)
     (deep : Reads depth d w2) (room : d < (recLimit.get (after depth.get w2)).val)
-    (written : ∀ w, Reads depth d (after (setPosPrim depth.ref d) w)) (calm : Leaves fr (Reads depth d)) :
-    ∃ u, view (callFunc r #[.int x] #[]) w = .ok (.int (n.toNat * x.natAbs)) u ∧ Reads depth d u := by
+    (written : ∀ w, Reads depth d (after (setPosPrim depth.ref d) w)) {R : World → Prop} (held : ∀ σ w, P σ w → R w)
+    (look : Keeps R attending) (home : Keeps R (setPosPrim depth.ref d)) (calm : Leaves fr fun w => Reads depth d w ∧ R w) :
+    ∃ u, view (callFunc r #[.int x] #[]) w = .ok (.int (n.toNat * x.natAbs)) u ∧ Reads depth d u ∧ R u := by
   have st (σ) := (slots.steady σ).toStill
   -- the three variables
   let at_ (a b c : Value) : Vars := fun | 0 => a | 1 => b | 2 => c | _ => .unbound
@@ -221,6 +222,6 @@ theorem weighted_over (r : U) (fr : Frame) (d : Nat) (x n : Int) (Fit : Value �
       rw [zero]
       exact does_setLoc slots.toLocals _ (by omega) rfl (by simpa using sums 0 (by omega))
     · exact does_for_range (iter _) (by rw [rangeLen_one]; exact loop) (does_end (by simp))
-  exact call_does r _ #[] fr d _ _ _ (slots.steady _) (slots.steady _) w w1 w2 usual opened start deep room body written calm
+  exact call_does r _ #[] fr d _ _ _ (slots.steady _) (slots.steady _) w w1 w2 usual opened start deep room body written (held _) look home calm
 
 end LeanPython.VM.Kernel

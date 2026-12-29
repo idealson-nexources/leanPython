@@ -237,7 +237,7 @@ theorem init_call {f : U} {d0 : Nat} {C : Pairs → World → Prop} {e : U} {b :
     Ends (C []) (callFunc f #[.obj (.cls c) d p, .list e, .bool b] #[]) (.ok .none) (C (fresh calls seen cell fail e b)) := by
   refine ends_each fun w cw => ?_
   obtain ⟨fr, S, R, h⟩ := inits w cw
-  refine (ends_enter h.toEnters taken written (fun _ q => by cases q) ?_ h.held).then_ fun u hu => h.again u hu.1 hu.2
+  refine (ends_enter h.toEnters taken written (fun _ q => q) ?_ h.held).then_ fun u hu => h.again u hu.1 hu.2
   rw [h.code]; exact init_ends h.making names fits fits' zero none_
 end
 
