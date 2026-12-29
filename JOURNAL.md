@@ -298,6 +298,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **The gate had not built the tests in Lean**: a process that has ended and that nobody has waited for answers to `kill -0`, so the script took the end of one build for the end of the next. A false `#guard` is seen again.
 - **`surrogateescape`** refuses a run of characters that holds another one, as CPython's handler does; only the codecs that know it by themselves take the beginning.
 - **`hashlib` and `hmac`** give the errors of CPython for a wrong name of algorithm; the random calls with surrogates had found it.
+- **Odoo on the version of the end, `0e6b00f`**: every test as with `b25a4ef` but one that changes by chance (Community 4,993 of 4,994 with CPython's result, Enterprise 2,928 of 2,930), no crash; the server takes 3.1 times CPython's time and 487 MB, 8 % less time than `b25a4ef`. The slowdown of `e281e6d` is gone (`docs/odoo.md`).
 
 ## Decisions that still hold
 

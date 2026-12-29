@@ -16,6 +16,7 @@ The 24 groups of tests are done to the end, each with one version of ours. Not d
 | `tests-82c36f9.txt`, `evented-82c36f9.txt` | ten groups and the evented server once more, on 26 December: 4,992 of 4,994 tests alike |
 | `drive-82c36f9.txt` | `../drive.sh` on the same database (`cpy`), four runs in turn of CPython 3.12.3, `e30da26` and `82c36f9`, the first to fill the caches: processor time, memory and addresses after each phase |
 | `tests-b25a4ef.txt`, `evented-b25a4ef.txt`, `drive-b25a4ef.txt`, `enterprise/tests-b25a4ef.txt` | the last check, 26 December: the same for `b25a4ef`, and 12 groups of Enterprise (names, results and durations only) |
+| `tests-0e6b00f.txt`, `evented-0e6b00f.txt`, `drive-0e6b00f.txt`, `enterprise/tests-0e6b00f.txt` | the same for the version of the end, `0e6b00f`, 28 and 29 December |
 | `profile-46ead32.txt` | the server's time by function (`perf`): alone, with what the allocator does for it, and with all it calls |
 | `packages.txt` | the versions that pip installed for CPython |
 | `evented-INTERPRETER.txt` | the evented server. `lp`, the frozen version, stopped after 14,404 connections (`RecursionError`); its processes were then killed by hand, which gives the last three lines |

@@ -1,0 +1,31 @@
+base: 767 tests, 1 differ; 92 s, 198 s (2.2 times)
+    base.tests.test_ir_attachment:TestIrAttachment.test_17_text_file_index_memory_optimization
+        cpy: ok
+        0e6b00f: FAIL
+test_http: 222 tests, 0 differ; 71 s, 152 s (2.1 times)
+test_base: 1490 tests, 0 differ; 146 s, 342 s (2.3 times)
+web: 140 tests, 0 differ; 146 s, 218 s (1.5 times)
+mail: 507 tests, 0 differ; 806 s, 1173 s (1.5 times)
+test_mail: 635 tests, 0 differ; 296 s, 884 s (3.0 times)
+product: 164 tests, 0 differ; 84 s, 218 s (2.6 times)
+crm: 138 tests, 0 differ; 113 s, 407 s (3.6 times)
+hr_holidays: 475 tests, 0 differ; 217 s, 920 s (4.2 times)
+website: 456 tests, 0 differ; 1515 s, 2671 s (1.8 times)
+4993 of 4994 tests alike
+
+Against b25a4ef: 4,993 of 4,994 alike; test_cloc_user_space passed then and fails now, as with CPython.
+test_cloc_user_space alone, twice each, in turn: CPython FAIL, FAIL; 0e6b00f ok, FAIL; b25a4ef FAIL, FAIL
+
+The durations above were taken on different days. The two versions in turn on the same day, seconds:
+run 1 b25a4ef crm: code 1, 361 s, 140 tests, 5 fail, 0 error, 0 skipped, 2 other errors
+run 1 0e6b00f crm: code 1, 351 s, 140 tests, 5 fail, 0 error, 0 skipped, 2 other errors
+run 1 b25a4ef product: code 0, 180 s, 166 tests, 0 fail, 0 error, 0 skipped, 0 other errors
+run 1 0e6b00f product: code 0, 173 s, 166 tests, 0 fail, 0 error, 0 skipped, 0 other errors
+run 1 b25a4ef test_mail: code 1, 761 s, 637 tests, 2 fail, 0 error, 1 skipped, 0 other errors
+run 1 0e6b00f test_mail: code 1, 733 s, 637 tests, 2 fail, 0 error, 1 skipped, 0 other errors
+run 2 b25a4ef crm: code 1, 370 s, 140 tests, 5 fail, 0 error, 0 skipped, 2 other errors
+run 2 0e6b00f crm: code 1, 330 s, 140 tests, 5 fail, 0 error, 0 skipped, 2 other errors
+run 2 b25a4ef product: code 0, 176 s, 166 tests, 0 fail, 0 error, 0 skipped, 0 other errors
+run 2 0e6b00f product: code 0, 177 s, 166 tests, 0 fail, 0 error, 0 skipped, 0 other errors
+run 2 b25a4ef test_mail: code 1, 792 s, 637 tests, 2 fail, 0 error, 1 skipped, 0 other errors
+run 2 0e6b00f test_mail: code 1, 753 s, 637 tests, 2 fail, 0 error, 1 skipped, 0 other errors
