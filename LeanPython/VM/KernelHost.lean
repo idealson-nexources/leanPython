@@ -5,26 +5,39 @@ set_option autoImplicit false
 namespace LeanPython.VM.Kernel
 open M
 
-/-- The function in Lean that such a frame calls: `body`, which is given the frame. The frame cannot be there when the function is made: its code holds the function. -/
-def hosted (body : Frame → M Value) : NFn where
+/-- The program that waits in the cell `c`, taken out of it. -/
+def takeBody (c : U) : BaseIO (Option (Frame → M Value)) := do
+  let b ← (c.ref (Option (Frame → M Value))).get
+  (c.ref (Option (Frame → M Value))).set none
+  return b
+/-- The function in Lean that such a frame calls: the program that waits in `c`, which is given the frame. The frame cannot be there when the function is made: its code holds the function. The code would hold as well what the
+program holds, arguments among others, until the variables have ended: so the program leaves its cell when it begins. -/
+def hosted (c : U) : NFn where
   fn _ _ := do
     let some fr ← curFrame.get | raise "SystemError" "no frame"
+    let some body ← takeBody c | raise "SystemError" "begun twice"
     body fr
 /-- **`body` in the frame of a call of `whole`** with these arguments. `name`, `p`, `q`: what the block says of the function in Lean, and the positions. -/
 def hosting (whole : U) (args : Array Value) (name : String) (p q : Nat) (body : Frame → M Value) : M Value := do
-  let u ← mkU (hosted body)
+  let c ← mkU (some body)
+  let u ← mkU (hosted c)
   let fr ← openFrame whole args curFrame.ref curPos.ref
   let fr := { fr with code := hostCode name u p q fr.code }
   finished fr (← VM.runBody fr)
 
-/-- **A function in Lean that the run itself makes.** `native` makes the cell that holds it. What it gives when it is called stands nowhere here: `told_hosting` asks it of the program. -/
-structure Any.Hosts {W : Type} (m : Machine W Frame U) (native : NFn → Step W U) (current : Step W (Option Frame)) (X : Facts) (A : Life → W → Prop) : Prop where
-  native_ : ∀ (L : Life) x w, X.hosts x → A L w → A { L with host := some ((native x w).1, x) } (native x w).2
+/-- **A program in Lean that waits for its frame, and the function that the frame calls.** `wait` makes the cell of the program, `taken` takes it out, `native` makes the cell of the function. What the program gives stands nowhere here:
+`told_hosting` asks it of the program. -/
+structure Any.Hosts {W : Type} (m : Machine W Frame U) (wait : (Frame → M Value) → Step W U) (taken : U → Step W (Option (Frame → M Value))) (native : U → Step W U) (current : Step W (Option Frame)) (X : Facts)
+    (A : Life → W → Prop) : Prop where
+  wait_ : ∀ (L : Life) b w, X.hosts b → A L w → A { L with begun := some ((wait b w).1, b) } (wait b w).2
+  taken_is : ∀ (L : Life) c b w, L.begun = some (c, b) → A L w → (taken c w).1 = some b
+  taken_ : ∀ (L : Life) c b w, L.begun = some (c, b) → A L w → A { L with begun := none } (taken c w).2
+  native_ : ∀ (L : Life) c w, A L w → A { L with host := some ((native c w).1, hosted c) } (native c w).2
   native_is : ∀ (L : Life) u x w, L.host = some (u, x) → A L w → (m.rdFn u w).1 = x
   current_is : ∀ (L : Life) fr w, L.now = some fr → A L w → (current w).1 = some fr
   current_keeps : ∀ (L : Life), Stays (A L) current.next
 /-- The laws, of the interpreter. -/
-abbrev Hosts (X : Facts) (A : Life → World → Prop) : Prop := Any.Hosts python (fun x => act (mkU x)) (act curFrame.get) X A
+abbrev Hosts (X : Facts) (A : Life → World → Prop) : Prop := Any.Hosts python (fun b => act (mkU (some b))) (fun c => act (takeBody c)) (fun c => act (mkU (hosted c))) (act curFrame.get) X A
 
 /-- A frame that runs, from the world where it was opened to that of the caller, by a value: `call_in` without the call. -/
 theorem frame_in {fr : Frame} {d : Nat} {v : Value} {P P' R : World → Prop} (still : Still fr P) (still' : Still fr P') {w t : World} (deep : Reads depth d w) (room : d < (recLimit.get (after depth.get w)).val)
@@ -67,14 +80,14 @@ theorem call_native {fr : Frame} {n : String} {u : U} {p : Nat} {x : NFn} {P Q :
   rw [callV.eq_def]
   simp only [view_bind, says_of attending _ _ (calls.quiet _ p2), says_of stackLow _ _ (calls.room _ p3), says_of (rdFn u) _ _ (is _ p4), End.next, Bool.false_eq_true, ↓reduceIte, Array.append_empty]
 
-/-- The worlds of `Any.Told` where the cell of a function in Lean is told too, and the frame that runs. -/
-def Any.Lodged {W : Type} (A : Life → W → Prop) (s : Stock) (F : Frame → Option Vars) (d : Nat) (h : U × NFn) (fr : Frame) (w : W) : Prop :=
-  ∃ c : U → Dict, A { s.life c F d with host := some h, now := some fr } w ∧ ∀ u, s.isDict u → Any.Has (c u) (s.dicts u)
+/-- The worlds of `Any.Told` where the cell of a function in Lean is told too, that of the program which waits, and the frame that runs. -/
+def Any.Lodged {W : Type} (A : Life → W → Prop) (s : Stock) (F : Frame → Option Vars) (d : Nat) (h : U × NFn) (b : U × (Frame → M Value)) (fr : Frame) (w : W) : Prop :=
+  ∃ c : U → Dict, A { s.life c F d with host := some h, begun := some b, now := some fr } w ∧ ∀ u, s.isDict u → Any.Has (c u) (s.dicts u)
 
 section
-variable {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (G : Ground X T Easy A) (H : Hosts X A) {s t : Stock} {F : Frame → Option Vars} {d : Nat} {fr : Frame} {h : U × NFn}
+variable {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (G : Ground X T Easy A) (H : Hosts X A) {s t : Stock} {F : Frame → Option Vars} {d : Nat} {fr : Frame} {h : U × NFn} {b : U × (Frame → M Value)}
 include G
-theorem lodged_calls (on : F fr ≠ none) : Calls fr (Any.Lodged A s F d h fr) := calls_iff.2 {
+theorem lodged_calls (on : F fr ≠ none) : Calls fr (Any.Lodged A s F d h b fr) := calls_iff.2 {
   quiet := fun w ⟨_, a, _⟩ => (G.calls _ fr on).quiet w a
   untraced := fun w ⟨_, a, _⟩ => (G.calls _ fr on).untraced w a
   plain := fun w ⟨_, a, _⟩ => (G.calls _ fr on).plain w a
@@ -91,48 +104,52 @@ include H
 its frames and its depth again. What `body` does with the variables of that frame is said by `σ`: they end with it. An exception costs one object more, its traceback, as that of a call does.
 `mine`: no value whose end runs code is held by the closure `body` alone. -/
 theorem told_hosting {whole : U} {fd : FuncData} {args : Array Value} {name : String} {p q : Nat} {body : Frame → M Value} {o : Option Value} {σ : Vars} {ve : U} {given : Array Value} (fn : X.funcs whole = some fd)
-    (usual : Usual fd.code.info args.size) (fits : ∀ v ∈ args, X.quiet s.isList s.isDict v) (mine : X.hosts (hosted body)) (room : d < X.limit) (throws : o = none → 2 ≤ t.left ∧ X.mild ve)
+    (usual : Usual fd.code.info args.size) (fits : ∀ v ∈ args, X.quiet s.isList s.isDict v) (mine : X.hosts body) (room : d < X.limit) (throws : o = none → 2 ≤ t.left ∧ X.mild ve)
     (runs : ∀ fr, F fr = none → fr.code.info = fd.code.info → fr.globals = fd.globals → fr.builtins = fd.builtins → Goes (Any.Told A s (opened F fr (Vars.of args)) (d + 1)) (body fr) o (Any.Told A t (opened F fr σ) (d + 1))
       fun e u => Thrown (fun s => Any.Told A s (opened F fr σ) (d + 1)) t ve given e u) :
     Goes (Any.Told A s F d) (hosting whole args name p q body) o (Any.Told A t F d) fun e u => Thrown (fun s => Any.Told A s F d) (t.less 1) ve given e u := by
   have R := runtime_of G
   refine goes_each fun w hw => ?_
   obtain ⟨c, a, o'⟩ := hw
-  have a1 := H.native_ _ _ w mine a
+  have a0 := H.wait_ _ _ w mine a
+  have a1 := H.native_ _ (mkU (some body) w).val _ a0
+  let w0 := after (mkU (some body)) w
+  let h := hosted (mkU (some body) w).val
   obtain ⟨no, code, gl, bu, a2⟩ := G.hosted _ whole fd _ args _ fn usual (.host name p q rfl) fits a1
   have start : view (hosting whole args name p q body) w = view (do
-      finished { (openFrame whole args curFrame.ref curPos.ref (after (mkU (hosted body)) w)).val with code := hostCode name (mkU (hosted body) w).val p q fd.code }
-        (← VM.runBody { (openFrame whole args curFrame.ref curPos.ref (after (mkU (hosted body)) w)).val with code := hostCode name (mkU (hosted body) w).val p q fd.code }) : M Value)
-        (after (openFrame whole args curFrame.ref curPos.ref) (after (mkU (hosted body)) w)) := by
-    have code : (openFrame whole args curFrame.ref curPos.ref (after (mkU (hosted body)) w)).val.code = fd.code := code
+      finished { (openFrame whole args curFrame.ref curPos.ref (after (mkU h) w0)).val with code := hostCode name (mkU h w0).val p q fd.code }
+        (← VM.runBody { (openFrame whole args curFrame.ref curPos.ref (after (mkU h) w0)).val with code := hostCode name (mkU h w0).val p q fd.code }) : M Value)
+        (after (openFrame whole args curFrame.ref curPos.ref) (after (mkU h) w0)) := by
+    have code : (openFrame whole args curFrame.ref curPos.ref (after (mkU h) w0)).val.code = fd.code := code
     unfold hosting
-    rw [view_bind, view_lift]; simp only [End.next]; rw [view_bind, view_lift]; simp only [End.next]; rw [code]
-  generalize hfr : ({ (openFrame whole args curFrame.ref curPos.ref (after (mkU (hosted body)) w)).val with code := hostCode name (mkU (hosted body) w).val p q fd.code } : Frame) = fr at start
-  generalize hw1 : after (openFrame whole args curFrame.ref curPos.ref) (after (mkU (hosted body)) w) = w1 at start
+    rw [view_bind, view_lift]; simp only [End.next]; rw [view_bind, view_lift]; simp only [End.next]; rw [view_bind, view_lift]; simp only [End.next]; rw [code]
+  generalize hfr : ({ (openFrame whole args curFrame.ref curPos.ref (after (mkU h) w0)).val with code := hostCode name (mkU h w0).val p q fd.code } : Frame) = fr at start
+  generalize hw1 : after (openFrame whole args curFrame.ref curPos.ref) (after (mkU h) w0) = w1 at start
   have free : F fr = none := by rw [← hfr]; exact no
-  have fc : fr.code = hostCode name (mkU (hosted body) w).val p q fd.code := by rw [← hfr]
+  have fc : fr.code = hostCode name (mkU h w0).val p q fd.code := by rw [← hfr]
   have gl : fr.globals = fd.globals := by rw [← hfr]; exact gl
   have bu : fr.builtins = fd.builtins := by rw [← hfr]; exact bu
-  have a2 : A { s.life c (opened F fr (Vars.of args)) d with host := some ((mkU (hosted body) w).val, hosted body) } w1 := by rw [← hfr, ← hw1]; exact a2
-  generalize (mkU (hosted body) w).val = u at fc a2
+  have a2 : A { s.life c (opened F fr (Vars.of args)) d with host := some ((mkU h w0).val, h), begun := some ((mkU (some body) w).val, body) } w1 := by rw [← hfr, ← hw1]; exact a2
+  generalize (mkU h w0).val = u at fc a2
   have on (τ) : opened F fr τ fr ≠ none := Any.on_ F fr τ
-  have calls := lodged_calls G (s := s) (d := d + 1) (h := (u, hosted body)) (on (Vars.of args))
+  have calls := lodged_calls G (s := s) (d := d + 1) (h := (u, h)) (b := ((mkU (some body) w).val, body)) (on (Vars.of args))
   have written : Depths d := ⟨fun w => (G.written d w).1, fun w => (G.written d w).2⟩
   have deep : Reads depth d w1 := G.deep _ _ a2
   have a3 := G.deep_keeps _ _ a2
   have lim : (recLimit.get (after depth.get w1)).val = X.limit := G.limit _ _ a3
-  have k : Any.Lodged A s (opened F fr (Vars.of args)) (d + 1) (u, hosted body) fr (entered fr d (after recLimit.get (after depth.get w1))) :=
+  have k : Any.Lodged A s (opened F fr (Vars.of args)) (d + 1) (u, h) ((mkU (some body) w).val, body) fr (entered fr d (after recLimit.get (after depth.get w1))) :=
     ⟨c, G.enter _ _ _ (on _) (G.deepen _ (d + 1) _ (G.limit_keeps _ _ a3)), o'⟩
   have k1 := calls.untraced_keeps _ k
   have k2 := calls.pos_keeps (#[q] : Array Nat)[0]! _ (calls.quiet_keeps _ k1)
-  obtain ⟨z, tz, call⟩ := call_native (n := name) (p := p) (x := hosted body) (Q := Any.Lodged A s (opened F fr (Vars.of args)) (d + 1) (u, hosted body) fr) calls (fun w ⟨_, a, _⟩ => H.native_is _ u _ w rfl a)
+  obtain ⟨z, tz, call⟩ := call_native (n := name) (p := p) (x := h) (Q := Any.Lodged A s (opened F fr (Vars.of args)) (d + 1) (u, h) ((mkU (some body) w).val, body) fr) calls (fun w ⟨_, a, _⟩ => H.native_is _ u _ w rfl a)
     (fun w ⟨c, a, o⟩ => ⟨c, G.record_keeps _ u w a, o⟩) k2
-  have to : view ((hosted body).fn #[] #[]) z = view (body fr) (after curFrame.get z) := by
+  have to : view (h.fn #[] #[]) z = view (body fr) (after (takeBody (mkU (some body) w).val) (after curFrame.get z)) := by
     obtain ⟨_, a, _⟩ := tz
-    simp only [hosted, view_bind, says_of curFrame.get z (some fr) (H.current_is _ fr z rfl a), End.next]
-  replace tz : Any.Told A s (opened F fr (Vars.of args)) (d + 1) (after curFrame.get z) := by
+    simp only [h, hosted, view_bind, says_of curFrame.get z (some fr) (H.current_is _ fr z rfl a), says_of (takeBody (mkU (some body) w).val) (after curFrame.get z) (some body) (H.taken_is _ _ _ _ rfl (H.current_keeps _ _ a)),
+      End.next]
+  replace tz : Any.Told A s (opened F fr (Vars.of args)) (d + 1) (after (takeBody (mkU (some body) w).val) (after curFrame.get z)) := by
     obtain ⟨c, a, o⟩ := tz
-    exact ⟨c, G.unhost _ _ (H.current_keeps _ _ a), o⟩
+    exact ⟨c, G.unhost _ _ (H.taken_ _ _ _ _ rfl (H.current_keeps _ _ a)), o⟩
   replace call := call.trans to
   have block : fr.code.body = .mk #[.ret (.call p (.const (.bi name 0 u)) #[])] #[q] false := by rw [fc]; rfl
   have pos : 0 < (#[.ret (.call p (.const (.bi name 0 u)) #[])] : Array S).size := Nat.one_pos
@@ -164,11 +181,24 @@ theorem told_hosting {whole : U} {fd : FuncData} {args : Array Value} {name : St
 end
 
 namespace Model
-/-- The cell of a function in Lean: one, `spare`, which holds the last one made. -/
-noncomputable def lodge (spare : U) (x : NFn) : Step Store U := fun w => (spare, { w with native := some (spare, x) })
+/-- The cell of a function in Lean: one, `spare`, which holds the last one made. The program that waits has the same name: another part of the store. -/
+noncomputable def lodge (spare c : U) : Step Store U := fun w => (spare, { w with native := some (spare, hosted c) })
+noncomputable def waits (spare : U) (b : Frame → M Value) : Step Store U := fun w => (spare, { w with begun := some (spare, b) })
+open Classical in
+noncomputable def begins (c : U) : Step Store (Option (Frame → M Value)) := fun w => (w.begun.bind fun h => if h.1 = c then some h.2 else none, { w with begun := none })
 /-- **The laws of `Hosts` hold with those of `Ground`** (`Model.ground`): the same machine, the same worlds, if one cell is that of no record of the module. -/
-theorem hosts (names : Nat → U) (X : Facts) (ve : U) (args : Array Value) (spare : U) (free : X.records spare = none) : Any.Hosts (running X names ve args) (lodge spare) (fun w => (w.current, w)) X (Tells X names) where
-  native_ L x w _ h := by
+theorem hosts (names : Nat → U) (X : Facts) (ve : U) (args : Array Value) (spare : U) (free : X.records spare = none) :
+    Any.Hosts (running X names ve args) (waits spare) begins (lodge spare) (fun w => (w.current, w)) X (Tells X names) where
+  wait_ L b w _ h := by
+    obtain ⟨n, p, il, id, ix, k, q, g, f, safe, host, now, _⟩ := h
+    exact ⟨n, p, il, id, ix, k, q, g, f, safe, host, now, fun _ e => e⟩
+  taken_is L c b w is h := by
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, begun⟩ := h
+    simp only [begins, begun _ is, Option.bind_some, ↓reduceIte]
+  taken_ L c b w _ h := by
+    obtain ⟨n, p, il, id, ix, k, q, g, f, safe, host, now, _⟩ := h
+    exact ⟨n, p, il, id, ix, k, q, g, f, safe, host, now, nofun⟩
+  native_ L c w h := by
     obtain ⟨n, p, il, id, ix, k, q, g, f, safe, host⟩ := h
     exact ⟨n, p, il, id, ix, k, q, g, f, safe, fun _ e => ⟨e, by cases e; exact free⟩, host.2⟩
   native_is L u x w is h := by
@@ -176,7 +206,7 @@ theorem hosts (names : Nat → U) (X : Facts) (ve : U) (args : Array Value) (spa
     obtain ⟨a, b⟩ := host _ is
     simp only [running, a, b, Option.getD_none, ↓reduceIte]
   current_is L fr w is h := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, now⟩ := h
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, now, _⟩ := h
     exact now _ is
   current_keeps L w h := h
 end Model

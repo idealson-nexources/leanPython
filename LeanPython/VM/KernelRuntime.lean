@@ -24,6 +24,8 @@ structure Life where
   safe : Value → Prop := fun _ => False
   /-- A cell that holds a function in Lean, made during the run (`Any.Hosts`), and that function: the last one made, or none. -/
   host : Option (U × NFn) := none
+  /-- A cell that holds a program in Lean which has not begun (`Any.Hosts`), and that program. -/
+  begun : Option (U × (Frame → VM.M Value)) := none
   /-- The frame that runs, if it is told (`Any.Hosts`). `none`: nothing is said. -/
   now : Option Frame := none
 
@@ -142,8 +144,8 @@ structure Facts where
   mild : U → Prop
   /-- The other classes whose instances end without running any code: no `__del__`, nor a weak reference with a callback to one of them. -/
   tame : U → Prop
-  /-- The functions in Lean that the run itself makes (`Any.Hosts`): the end of one lets go of nothing whose end runs code. -/
-  hosts : NFn → Prop := fun _ => False
+  /-- The programs in Lean that run in the frame of a function (`Any.Hosts`): the end of one lets go of nothing whose end runs code. -/
+  hosts : (Frame → VM.M Value) → Prop := fun _ => False
 /-- What the program may put in a variable, a list, a dict; the dicts that it may make. -/
 def Facts.quiet (X : Facts) : Kinds Value := Quiet X.tame
 def Facts.good (X : Facts) (T : Dict → Prop) : Kinds Dict := fun l d => Good T (X.quiet l d)
@@ -197,7 +199,7 @@ structure Core {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → U → 
     (m.opened r args w).1.code = fd.code ∧ (m.opened r args w).1.globals = fd.globals ∧ (m.opened r args w).1.builtins = fd.builtins ∧ A (L.frame { (m.opened r args w).1 with code := c } (Vars.of args)) (m.opened r args w).2
   enter : ∀ (L : Life) fr w, L.frames fr ≠ none → A L w → A { L with now := some fr } (m.enter fr w)
   /-- Less is told. -/
-  unhost : ∀ (L : Life) w, A L w → A { L with host := none, now := none } w
+  unhost : ∀ (L : Life) w, A L w → A { L with host := none, begun := none, now := none } w
   forget : ∀ (L : Life) fr w, A L w → A { L with frames := closed L.frames fr } w
   alone : ∀ (L : Life) w, A L w → (m.traceErr w).1 = none
   -- the depth
@@ -1032,6 +1034,8 @@ structure Store where
   alert : Bool
   /-- The function in Lean that was made last, and its cell. -/
   native : Option (U × NFn) := none
+  /-- The program that waits in a cell (`Model.lodge`). -/
+  begun : Option (U × (Frame → VM.M Value)) := none
   /-- The frame that was entered last. -/
   current : Option Frame := none
 
@@ -1199,7 +1203,7 @@ def Counts (X : Facts) (names : Nat → U) (L : Life) (w : Store) : Prop := (w.l
 /-- Nothing waits, nobody has given the alert, and what is told holds only quiet values: what these hold is told, or was: so a world of which less is told stays one. -/
 def Peace (X : Facts) (names : Nat → U) (L : Life) (w : Store) : Prop := (w.pending = .none ∧ w.alert = false ∧ w.handled = L.handled ∧ L.Saved X L.handled) ∧
   ∃ il id ix : U → Prop, Calm X w.lists w.cells w.excs il id ix ∧ ((∀ u, L.isList u → il u) ∧ (∀ u, L.isDict u → id u) ∧ ∀ u, L.excs u ≠ none → ix u) ∧
-    (∀ u, il u ∨ id u ∨ ix u → ∃ i, i < w.made ∧ u = names i) ∧ (∀ fr σ, L.frames fr = some σ → ∀ i, X.quiet il id (σ i)) ∧ (∀ v, L.safe v → X.quiet il id v) ∧ (∀ h, L.host = some h → w.native = some h ∧ X.records h.1 = none) ∧ ∀ fr, L.now = some fr → w.current = some fr
+    (∀ u, il u ∨ id u ∨ ix u → ∃ i, i < w.made ∧ u = names i) ∧ (∀ fr σ, L.frames fr = some σ → ∀ i, X.quiet il id (σ i)) ∧ (∀ v, L.safe v → X.quiet il id v) ∧ (∀ h, L.host = some h → w.native = some h ∧ X.records h.1 = none) ∧ (∀ fr, L.now = some fr → w.current = some fr) ∧ ∀ h, L.begun = some h → w.begun = some h
 /-- `L` tells the truth of `w`. -/
 def Tells (X : Facts) (names : Nat → U) (L : Life) (w : Store) : Prop := Counts X names L w ∧ Peace X names L w
 
@@ -1249,7 +1253,8 @@ theorem Peace.more (h : Peace X names L w) (apart : ∀ i j, names i = names j �
     (x : ∀ u, M.excs u ≠ none ↔ L.excs u ≠ none ∨ M.excs (names w.made) ≠ none ∧ u = names w.made)
     (cl : M.isList (names w.made) → ∀ v ∈ w'.lists (names w.made), X.quiet L.isList L.isDict v) (cd : M.isDict (names w.made) → ∀ v ∈ (w'.cells (names w.made)).vals, X.quiet L.isList L.isDict v)
     (cx : M.excs (names w.made) ≠ none → ∀ a, w'.excs (names w.made) = some a → ∀ v ∈ a, X.quiet L.isList L.isDict v)
-    (fr : M.frames = L.frames) (sf : M.safe = L.safe) (hm : (M.host, M.now) = (L.host, L.now) := by rfl) (nw : (w'.native, w'.current) = (w.native, w.current) := by rfl) : Peace X names M w' := by
+    (fr : M.frames = L.frames) (sf : M.safe = L.safe) (hm : (M.host, M.now, M.begun) = (L.host, L.now, L.begun) := by rfl)
+    (nw : (w'.native, w'.current, w'.begun) = (w.native, w.current, w.begun) := by rfl) : Peace X names M w' := by
   obtain ⟨⟨h1, h2, h3, h4⟩, il, id, ix, k, ⟨a, b, c⟩, given, frames, safe, host⟩ := h
   have none_ : ¬(il (names w.made) ∨ id (names w.made) ∨ ix (names w.made)) := fun q => by obtain ⟨i, lt, e⟩ := given _ q; have := apart _ _ e; omega
   have up {v : Value} (q : X.quiet il id v) : X.quiet (fun u => il u ∨ M.isList u) (fun u => id u ∨ M.isDict u) v := q.mono (fun _ => .inl) fun _ => .inl
@@ -1257,7 +1262,7 @@ theorem Peace.more (h : Peace X names L w) (apart : ∀ i j, names i = names j �
   have old {u : U} {S R : U → Prop} {Z : Prop} (q : S u ∨ (R u ∨ Z ∧ u = names w.made)) (to : R u → S u) : S u ∨ Z ∧ u = names w.made := q.elim .inl fun q => q.imp_left to
   refine ⟨⟨p.trans h1, q.trans h2, r.trans (h3.trans hh.symm), ?_⟩, fun u => il u ∨ M.isList u, fun u => id u ∨ M.isDict u, fun u => ix u ∨ M.excs u ≠ none, ⟨?_, ?_, ?_⟩,
     ⟨fun _ => .inr, fun _ => .inr, fun _ => .inr⟩, ?_, by rw [fr]; exact fun f σ e i => up (frames f σ e i), by rw [sf]; exact fun v s => up (safe v s), by
-      rw [Prod.mk.injEq] at hm nw; rw [hm.1, hm.2, nw.1, nw.2]; exact host⟩
+      rw [Prod.mk.injEq, Prod.mk.injEq] at hm nw; rw [hm.1, hm.2.1, hm.2.2, nw.1, nw.2.1, nw.2.2]; exact host⟩
   · rw [hh]; exact h4.under (fun u q => (d u).2 (.inl q)) fun u q => (x u).2 (.inl q)
   · intro u q v m
     rcases old (R := L.isList) (q.imp_right (l u).1) (a u) with q | ⟨z, rfl⟩
@@ -1285,19 +1290,20 @@ theorem Peace.more (h : Peace X names L w) (apart : ∀ i j, names i = names j �
 /-- Less is told. -/
 theorem Peace.less (h : Peace X names L w) {M : Life} (hh : M.handled = L.handled) (s : M.Saved X M.handled) (l : ∀ u, M.isList u → L.isList u) (d : ∀ u, M.isDict u → L.isDict u)
     (x : ∀ u, M.excs u ≠ none → L.excs u ≠ none) (fr : ∀ f σ, M.frames f = some σ → L.frames f = some σ) (sf : ∀ v, M.safe v → L.safe v)
-    (hm : ∀ h, M.host = some h → L.host = some h := by exact fun _ q => q) (nn : ∀ fr, M.now = some fr → L.now = some fr := by exact fun _ q => q) : Peace X names M w := by
+    (hm : ∀ h, M.host = some h → L.host = some h := by exact fun _ q => q) (nn : ∀ fr, M.now = some fr → L.now = some fr := by exact fun _ q => q)
+    (nb : ∀ h, M.begun = some h → L.begun = some h := by exact fun _ q => q) : Peace X names M w := by
   obtain ⟨⟨h1, h2, h3, h4⟩, il, id, ix, k, ⟨a, b, c⟩, given, frames, safe, host⟩ := h
-  exact ⟨⟨h1, h2, h3.trans hh.symm, s⟩, il, id, ix, k, ⟨fun u q => a u (l u q), fun u q => b u (d u q), fun u q => c u (x u q)⟩, given, fun f σ e => frames f σ (fr f σ e), fun v s => safe v (sf v s), fun u q => host.1 u (hm u q), fun u q => host.2 u (nn u q)⟩
+  exact ⟨⟨h1, h2, h3.trans hh.symm, s⟩, il, id, ix, k, ⟨fun u q => a u (l u q), fun u q => b u (d u q), fun u q => c u (x u q)⟩, given, fun f σ e => frames f σ (fr f σ e), fun v s => safe v (sf v s), fun u q => host.1 u (hm u q), fun u q => host.2.1 u (nn u q), fun u q => host.2.2 u (nb u q)⟩
 /-- More values are told whose end runs no code. -/
 theorem Peace.save (h : Peace X names L w) {p : Value → Prop} (q : ∀ v, p v → X.quiet L.isList L.isDict v) : Peace X names (L.save p) w :=
   ⟨h.1, h.2.imp fun _ => .imp fun _ => .imp fun _ z => ⟨z.1, z.2.1, z.2.2.1, z.2.2.2.1, ⟨fun v s => s.elim (z.2.2.2.2.1 v) fun s => (q v s).mono z.2.1.1 z.2.1.2.1, z.2.2.2.2.2⟩⟩⟩
 /-- A frame that is told holds other quiet values, or it is a new one. -/
 theorem Peace.frame (h : Peace X names L w) (fr : Frame) {σ : Vars} (q : ∀ i, X.quiet L.isList L.isDict (σ i)) (w' : Store) (e : w'.lists = w.lists ∧ w'.cells = w.cells ∧ w'.excs = w.excs ∧ w'.made = w.made ∧
-    w'.pending = w.pending ∧ w'.alert = w.alert ∧ w'.handled = w.handled) (nw : (w'.native, w'.current) = (w.native, w.current) := by rfl) : Peace X names (L.frame fr σ) w' := by
+    w'.pending = w.pending ∧ w'.alert = w.alert ∧ w'.handled = w.handled) (nw : (w'.native, w'.current, w'.begun) = (w.native, w.current, w.begun) := by rfl) : Peace X names (L.frame fr σ) w' := by
   obtain ⟨p, il, id, ix, k, ⟨a, b, c⟩, given, frames, safe⟩ := h
   obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := e
   refine ⟨by rw [e5, e6, e7]; exact p, il, id, ix, by rw [e1, e2, e3]; exact k, ⟨a, b, c⟩, by rw [e4]; exact given, fun f τ is i => ?_, safe.1, by
-    rw [Prod.mk.injEq] at nw; rw [nw.1, nw.2]; exact safe.2⟩
+    rw [Prod.mk.injEq, Prod.mk.injEq] at nw; rw [nw.1, nw.2.1, nw.2.2]; exact safe.2⟩
   have is : opened L.frames fr σ f = some τ := is
   by_cases s : f = fr
   · subst s; rw [opened_same] at is; injection is with is; exact is ▸ (q i).mono a b
@@ -1411,9 +1417,9 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
         · rw [Array.getElem?_eq_getElem l]; exact fits _ (Array.getElem_mem l)
         · rw [Array.getElem?_eq_none (Nat.le_of_not_lt l)]; exact .small rfl
     enter := fun L fr w _ h => by
-      obtain ⟨n, p, il, id, ix, k, q, g, f, safe, host, _⟩ := h
-      exact ⟨n, p, il, id, ix, k, q, g, f, safe, host, fun _ e => e⟩
-    unhost := fun L w h => ⟨h.1, h.2.less rfl h.2.1.2.2.2 (fun _ q => q) (fun _ q => q) (fun _ q => q) (fun _ _ q => q) (fun _ q => q) nofun nofun⟩
+      obtain ⟨n, p, il, id, ix, k, q, g, f, safe, host, _, begun⟩ := h
+      exact ⟨n, p, il, id, ix, k, q, g, f, safe, host, fun _ e => e, begun⟩
+    unhost := fun L w h => ⟨h.1, h.2.less rfl h.2.1.2.2.2 (fun _ q => q) (fun _ q => q) (fun _ q => q) (fun _ _ q => q) (fun _ q => q) nofun nofun nofun⟩
     forget := fun L fr w h => by
       have less (g σ) (q : (closed L.frames fr) g = some σ) : L.frames g = some σ := by
         by_cases e : g = fr
@@ -1790,7 +1796,7 @@ theorem run_model (names : Nat → U) (apart : ∀ i j, names i = names j → i 
     runtime names apart X _ args, raising names apart X _ _ _ args small exc,
     ⟨fun _ => .empty, ⟨⟨⟨rfl, fun _ _ => rfl, rfl, Nat.lt_succ_self 1023⟩, fun _ _ h => (nomatch h), fun _ h => h.elim False.elim (·.elim False.elim fun h => absurd rfl h), fun _ h => h.elim, fun _ _ h => nomatch h⟩,
       ⟨rfl, rfl, rfl, .inl rfl⟩, fun _ => False, fun _ => False, fun _ => False, ⟨fun _ h => h.elim, fun _ h => h.elim, fun _ _ h => h.elim⟩, ⟨fun _ h => h, fun _ h => h, fun _ h => absurd rfl h⟩, fun _ h => h.elim False.elim (·.elim False.elim False.elim),
-      fun _ _ h => (nomatch h), fun _ h => h.elim, (fun _ h => nomatch h), fun _ h => nomatch h⟩, fun _ h => h.elim⟩, rfl⟩
+      fun _ _ h => (nomatch h), fun _ h => h.elim, (fun _ h => nomatch h), nofun, nofun⟩, fun _ h => h.elim⟩, rfl⟩
   exact {
     run_ := func_is (b := bR) (by simp [X]) ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩
     mixed_ := func_is (b := bM) (by simp [X, ne]) ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩
