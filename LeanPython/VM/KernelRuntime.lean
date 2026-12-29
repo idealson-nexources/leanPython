@@ -673,4 +673,332 @@ theorem run_call {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Li
       (put (fresh calls noted cell fail a1 bad) (key calls) (.int (0 + 1))) (counted (fresh calls noted cell fail a1 bad) calls noted 0 (s.lists.grow a1 (.int 12) a1)) w hw
     rw [e1, e2, e3, code, code', code''] at h; exact ⟨fr, D, Q, opened_iff.2 h⟩
   exact run_ends (runner_iff.2 runner) taken M.keys fills mixing rfl
+
+-- ------------------------------------------------------------
+-- The laws hold together
+-- ------------------------------------------------------------
+
+namespace Model
+/-- A world: what the lists, the dicts and the variables of the frames are, how many cells and frames were made, the depth, and the exception that waits. -/
+structure Store where
+  lists : Heap
+  cells : U → Dict
+  vars : Frame → Vars
+  made : Nat
+  frames : Nat
+  depth : Nat
+  pending : Value
+
+namespace Store
+noncomputable def cell (w : Store) (r : U) (d : Dict) : Store := { w with cells := under w.cells r d }
+noncomputable def var (w : Store) (fr : Frame) (σ : Vars) : Store := by classical exact { w with vars := fun f => if f = fr then σ else w.vars f }
+end Store
+
+open Classical in
+noncomputable def storage : Memory Store U where
+  find := machine.find
+  push := Dict.push
+  set d i v := { d with vals := d.vals.set! i v }
+  erase := Dict.eraseAt
+  read r w := (w.cells r, w)
+  modify r f w := w.cell r (f (w.cells r))
+  loop r _ k w := some (place (w.cells r) k, w)
+  room r w := if (w.cells r).vals.size < 0x20000 then some w else none
+  has r i v w := (decide (i < (w.cells r).vals.size ∧ (w.cells r).vals[i]! = v), w)
+  order w := (true, w)
+  letGo v w := match v with | .obj .. => { w with cells := fun _ => Dict.empty } | _ => w
+  make _ w := w
+  wait e w := { w with pending := e }
+  take w := (w.pending, { w with pending := .none })
+
+open Classical in
+/-- A machine that finds what `X` says. The frame that a call opens has a number, the count of the frames, so it is none of those before. A variable whose value is no light one is not written over
+in peace: every list is emptied then, as a finalizer may. A frame that ends has no variables left. -/
+noncomputable def running (X : Facts) (x : Value) : Machine Store Frame U where
+  mem := storage
+  attending w := (false, w)
+  tracing w := (false, w)
+  stackLow w := (false, w)
+  listOpen w := (false, w)
+  hailed w := (false, w)
+  frameObj _ w := (false, w)
+  setPos _ w := w
+  getPos w := (0, w)
+  args _ _ w := (#[], w)
+  get f i w := (w.vars f i, w)
+  set f i v w := if light (w.vars f i) then w.var f ((w.vars f).set i v) else { w with lists := fun _ => #[] }
+  setInt f i n w := if number (w.vars f i) then (true, w.var f ((w.vars f).set i (.int n))) else (false, w)
+  rdList r w := (w.lists r, w)
+  push r v w := if (w.lists r).size < 0x20000 then some { w with lists := w.lists.grow r v } else none
+  glob f n w := ((X.names f.globals n).getD .unbound, w)
+  built f n w := ((X.names f.builtins n).getD .unbound, w)
+  rdFn r w := ((X.records r).getD { fn := fun _ _ => pure .none }, w)
+  is a b w := (decide (a = b), w)
+  refusal w := (none, w)
+  hook w := (callFunc, w)
+  isProp := (exactly · propT)
+  rdProp r w := ((X.props r).getD {}, w)
+  noAttr _ w := (false, w)
+  caught _ _ w := w
+  context _ _ w := w
+  handled w := (.none, w)
+  eval _ _ w := some (x, w)
+  toExc v w := some (v, w)
+  usual _ _ w := (true, w)
+  opened r a w := match X.funcs r with
+    | some fd =>
+      let fr : Frame := { locals := Classical.choice inferInstance, globals := fd.globals, ns := none, code := fd.code, builtins := fd.builtins, callPos := w.frames }
+      (fr, { w.var fr (Vars.of a) with frames := w.frames + 1 })
+    | none => (Classical.choice inferInstance, w)
+  deep w := (w.depth, w)
+  limit w := (X.limit, w)
+  deepen d w := { w with depth := d }
+  depth d w := { w with depth := d }
+  enter _ w := w
+  leave _ w := w
+  drop f w := w.var f fun _ => .unbound
+  back _ w := w
+  callPos _ w := w
+  goOn w := w
+  traceErr w := (none, w)
+  body f := f.code.body
+  size f := f.code.info.slotNames.size
+
+open Classical in
+/-- The instance whose attributes are in the cell `d`. -/
+noncomputable def member (X : Facts) (c d : U) (_ : Value) : Instance Store where
+  kind w := (((X.classes c).map (·.kind)).getD 0, w)
+  sought n w := (((X.classes c).bind (·.has n)).getD .unbound, w)
+  own n w := ((look (pairs (w.cells d)) (key n)).getD .unbound, w)
+  find n w := ((look (pairs (w.cells d)) (key n)).getD .unbound, w)
+  next e n w := (decide (place e (key n) = none ∧ e.vals.size < e.ks.size ∧ e.ks[e.vals.size]! = key n), w)
+  put n v w := match place (w.cells d) (key n) with
+    | some i => ((0 : USize) - 3, w.cell d { w.cells d with vals := (w.cells d).vals.set! i v })
+    | none => (Dict.nowhere, w)
+  more w := w
+  held _ w := w
+
+/-- New cells are taken from `names`, in turn. -/
+noncomputable def makes (X : Facts) (names : Nat → U) : Shop Store where
+  tick := id
+  cell a w := (names w.made, { w with made := w.made + 1, lists := w.lists.at (names w.made) a })
+  cellD d w := (names w.made, { w.cell (names w.made) d with made := w.made + 1 })
+  begin_ _ _ w := (.empty, w)
+  finish _ _ _ := id
+  more _ := id
+  held _ := id
+  next _ _ _ w := (false, w)
+  find d v w := some (place d v, w)
+  hook w := (callAny, w)
+  cls _ w := ({ name := "", bases := #[], mro := #[], ns := names 0, mcls := .unbound }, w)
+  new_ c w := ((X.classes c).map fun ci => .bi "__new__" 0 ci.new_, w)
+  init_ c w := ((X.classes c).map fun ci => .func ci.init, w)
+  isObject c := isCls c objectT
+  isType _ := false
+  enter _ := id
+  leave _ := id
+  letGo _ := id
+  call _ _ _ := none
+
+/-- `L` tells the truth of `w`: every told frame has a number that was given, every told cell a name that was given, and the tables of the dicts are right. -/
+def Tells (names : Nat → U) (L : Life) (w : Store) : Prop := (w.lists = L.lists ∧ w.cells = L.cells ∧ w.depth = L.depth) ∧ (∀ fr σ, L.frames fr = some σ → w.vars fr = σ ∧ fr.callPos < w.frames) ∧
+  (∀ u, L.isLive u → ∃ i, i < w.made ∧ u = names i) ∧ ∀ u, L.isDict u → Right (L.cells u)
+
+/-- **All the laws of `Runtime` hold together**, whatever the facts are, if there are cells enough (`names`, all different: the kernel knows of `U` only that it is not empty). -/
+theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = j) (X : Facts) (x : Value) :
+    Any.Runtime (running X x) (makes X names) (member X) (fun _ _ w => (false, w)) (fun _ => id) X Right Easy (Tells names) := by
+  classical
+  have b0 := laws 0 id fun _ => Dict.empty
+  have empty_ : Right .empty := ⟨cols_empty.1, by simp [Dict.empty], rfl⟩
+  have tables : Any.Tables (running X x) Right fun _ => True := ⟨b0.small, b0.find, b0.push, b0.set, b0.erase⟩
+  have still (fr P) : Any.Still (running X x) fr P := ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ h => h, fun _ h => h, fun _ h => h, fun _ _ h => h⟩
+  have calls (fr P) : Any.Calls (running X x) fr P := ⟨still _ _, fun _ _ _ _ => rfl, fun _ _ _ h => h, fun _ _ => rfl, fun _ h => h⟩
+  have wait (L : Life) (e : Value) : Stays (Tells names L) (storage.wait e) := fun _ h => h
+  have take (L : Life) : Stays (Tells names L) (Step.next storage.take) := fun _ h => h
+  have free (L : Life) (w) (h : Tells names L w) : ¬L.isLive (names w.made) := fun q => by
+    obtain ⟨i, lt, e⟩ := h.2.2.1 _ q; have := apart _ _ e; omega
+  -- a write in a dict that is told
+  have write (L : Life) (r : U) (e f : Dict) (w) (h : Tells names (L.cell r e) w) (t : Right f) : Tells names (L.cell r f) (w.cell r f) := by
+    obtain ⟨⟨a, b, c⟩, d, g, i⟩ := h
+    refine ⟨⟨a, by show under w.cells r f = under L.cells r f; rw [b]; exact Any.under_under .., c⟩, d, g, fun u hu => ?_⟩
+    by_cases q : u = r
+    · subst q; simp only [Life.cell, under_same]; exact t
+    · have := i u hu; simp only [Life.cell, under_other _ _ q] at this ⊢; exact this
+  have there (L : Life) (r : U) (e : Dict) (w) (h : Tells names (L.cell r e) w) : w.cells r = e := by rw [h.1.2.1]; simp only [Life.cell, under_same]
+  have right (L : Life) (r : U) (is : L.isDict r) (e : Dict) (w) (h : Tells names (L.cell r e) w) : Right e := by have := h.2.2.2 r is; simpa only [Life.cell, under_same] using this
+  have dicts (L : Life) (r : U) (is : L.isDict r) : Laws storage r Right (fun _ => True) Easy fun e => Tells names (L.cell r e) := {
+    small := b0.small, find := b0.find, push := b0.push, set := b0.set, erase := b0.erase, easy := trivial
+    right := right L r is
+    reads := there L r
+    reads_keeps := fun _ _ h => h
+    write := fun e f w h t => by have q := there L r e w h; show Tells names _ (w.cell r (f (w.cells r))); rw [q]; exact write L r e _ w h t
+    odd := fun e v _ _ _ w h => ⟨w, by simp [storage, there L r e w h], h⟩
+    room := fun e s w h => ⟨w, by simp only [storage, there L r e w h]; rw [ite_eq_left (by omega)], h⟩
+    has := fun e j v w h _ q => by simp only [storage, decide_eq_true_eq, there L r e w h] at q; exact q.2
+    has_keeps := fun _ _ _ _ h => h
+    order_keeps := fun _ _ h => h
+    let_go := fun e v z w h => by
+      simp only [storage]; split
+      · exact z.elim
+      · exact h
+    make := fun _ _ _ h => h
+    wait := fun _ _ _ h => h }
+  exact {
+    body := fun _ => rfl
+    size := fun _ => rfl
+    calls := fun _ _ _ => calls _ _
+    quiet_keeps := fun _ _ h => h
+    untraced_keeps := fun _ _ h => h
+    usual := fun _ _ _ _ _ _ _ _ => rfl
+    usual_keeps := fun _ _ _ _ h => h
+    open_ := fun L r fd args w fn _ h => by
+      simp only [running, fn]
+      let fr : Frame := { locals := Classical.choice inferInstance, globals := fd.globals, ns := none, code := fd.code, builtins := fd.builtins, callPos := w.frames }
+      have new : L.frames fr = none := by
+        cases q : L.frames fr with
+        | none => rfl
+        | some σ => exact absurd (h.2.1 fr σ q).2 (Nat.lt_irrefl _)
+      refine ⟨new, trivial, trivial, trivial, h.1, fun g σ q => ?_, h.2.2⟩
+      show (if g = fr then Vars.of args else w.vars g) = σ ∧ g.callPos < w.frames + 1
+      by_cases e : g = fr
+      · subst e
+        have : opened L.frames fr (Vars.of args) fr = some σ := q
+        rw [opened_same] at this; injection this with this
+        exact ⟨by rw [ite_eq_left rfl]; exact this, Nat.lt_succ_self _⟩
+      · have : opened L.frames fr (Vars.of args) g = some σ := q
+        rw [opened_other _ _ e] at this
+        exact ⟨by rw [ite_eq_right e]; exact (h.2.1 g σ this).1, Nat.lt_succ_of_lt (h.2.1 g σ this).2⟩
+    enter := fun _ _ _ h => h
+    forget := fun L fr w h => ⟨h.1, fun g σ q => by
+      by_cases e : g = fr
+      · subst e; simp [closed] at q
+      · exact h.2.1 g σ (by simpa [closed, e] using q), h.2.2⟩
+    leaves := fun L fr no => ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun w h => ⟨h.1, fun g σ q => by
+      have ne : g ≠ fr := fun e => by rw [e, no] at q; cases q
+      exact ⟨by show (if g = fr then _ else w.vars g) = σ; rw [ite_eq_right ne]; exact (h.2.1 g σ q).1, (h.2.1 g σ q).2⟩, h.2.2⟩, fun _ h => h, fun _ h => h, fun _ h => h, wait L⟩
+    thrown := fun _ _ _ h => h
+    alone := fun _ _ _ => rfl
+    deep := fun _ _ h => h.1.2.2
+    deep_keeps := fun _ _ h => h
+    limit := fun _ _ _ => rfl
+    limit_keeps := fun _ _ h => h
+    deepen := fun _ _ _ h => ⟨⟨h.1.1, h.1.2.1, rfl⟩, h.2⟩
+    depth := fun _ _ _ h => ⟨⟨h.1.1, h.1.2.1, rfl⟩, h.2⟩
+    calm := fun _ _ => ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun _ h => h, fun _ h => h, fun _ h => h, fun _ h => h, fun _ _ h => h⟩
+    written := fun _ _ => ⟨rfl, rfl⟩
+    locals := fun L fr on => by
+      have var (σ τ : Vars) (w) (h : Tells names (L.frame fr σ) w) : Tells names (L.frame fr τ) (w.var fr τ) := ⟨h.1, fun g ρ q => by
+        show (if g = fr then τ else w.vars g) = ρ ∧ _
+        by_cases e : g = fr
+        · subst e
+          have : opened L.frames g τ g = some ρ := q
+          rw [opened_same] at this; injection this with this
+          exact ⟨by rw [ite_eq_left rfl]; exact this, (h.2.1 g σ (opened_same ..)).2⟩
+        · have : opened L.frames fr τ g = some ρ := q
+          rw [opened_other _ _ e] at this
+          have := h.2.1 g ρ (by show opened L.frames fr σ g = _; rw [opened_other _ _ e]; exact this)
+          exact ⟨by rw [ite_eq_right e]; exact this.1, this.2⟩, h.2.2⟩
+      have is (σ : Vars) (w) (h : Tells names (L.frame fr σ) w) : w.vars fr = σ := (h.2.1 fr σ (opened_same ..)).1
+      exact {
+        still := fun _ => still _ _
+        place := fun _ _ h => h
+        read := fun σ j w _ h => congrFun (is σ w h) j
+        read_keeps := fun _ _ _ h => h
+        put := fun σ j v w _ old _ h => by
+          simp only [running, is σ w h, old, ↓reduceIte]; exact var σ _ w h
+        int := fun σ j n w _ _ h => by
+          simp only [running, is σ w h]
+          by_cases q : number (σ j) = true
+          · simp only [q, ↓reduceIte]; exact var σ _ w h
+          · simp only [q, Bool.false_eq_true, ↓reduceIte]; exact h }
+    glob := fun _ _ _ _ _ f _ => by simp [running, f]
+    glob_keeps := fun _ _ _ _ h => h
+    built := fun _ _ _ _ _ f _ => by simp [running, f]
+    built_keeps := fun _ _ _ _ h => h
+    record := fun _ _ _ _ f _ => by simp [running, f]
+    record_keeps := fun _ _ _ h => h
+    grows := fun L fr r _ _ => {
+      still := fun _ => still _ _
+      closed := fun _ _ _ => rfl
+      closed_keeps := fun _ _ h => h
+      calm := fun _ _ _ => rfl
+      calm_keeps := fun _ _ h => h
+      let_go := fun _ _ h => h
+      push := fun l v w small _ h => by
+        have at_ : w.lists r = l := by rw [h.1.1]; exact Heap.at_same ..
+        refine ⟨{ w with lists := w.lists.grow r v }, by simp only [running, at_, ite_eq_left small], ⟨?_, h.1.2⟩, h.2⟩
+        show w.lists.grow r v = L.lists.at r (l.push v)
+        rw [Heap.grow, at_, h.1.1]; exact Heap.at_at .. }
+    holds := fun _ r _ _ h => congrFun h.1.1 r
+    holds_keeps := fun _ _ _ h => h
+    same := fun _ _ _ _ _ => by simp [running]
+    same_keeps := fun _ _ _ _ h => h
+    tick := fun _ _ h => h
+    list_new := fun L _ w h => free L w h
+    list_ := fun L a w h => ⟨⟨by show w.lists.at _ _ = _; rw [h.1.1]; rfl, h.1.2⟩, h.2.1, fun u q => by
+      rcases q with (q | rfl) | q
+      · obtain ⟨j, lt, e⟩ := h.2.2.1 u (.inl q); exact ⟨j, Nat.lt_succ_of_lt lt, e⟩
+      · exact ⟨_, Nat.lt_succ_self _, rfl⟩
+      · obtain ⟨j, lt, e⟩ := h.2.2.1 u (.inr q); exact ⟨j, Nat.lt_succ_of_lt lt, e⟩, h.2.2.2⟩
+    dict_new := fun L _ w h _ => free L w h
+    dict_ := fun L d w h t => ⟨⟨h.1.1, by show under w.cells _ _ = _; rw [h.1.2.1]; rfl, h.1.2.2⟩, h.2.1, fun u q => by
+      rcases q with q | (q | rfl)
+      · obtain ⟨j, lt, e⟩ := h.2.2.1 u (.inl q); exact ⟨j, Nat.lt_succ_of_lt lt, e⟩
+      · obtain ⟨j, lt, e⟩ := h.2.2.1 u (.inr q); exact ⟨j, Nat.lt_succ_of_lt lt, e⟩
+      · exact ⟨_, Nat.lt_succ_self _, rfl⟩, fun u q => by
+      by_cases e : u = names w.made
+      · subst e; simp only [Life.cell, makes, under_same]; exact t
+      · simp only [Life.cell, makes, under_other _ _ e]; exact h.2.2.2 u (q.resolve_right e)⟩
+    tables := tables
+    bare := fun _ t => t.2.2
+    dicts := dicts
+    easy := fun v h => by cases v <;> first | trivial | cases h
+    adds := fun L c d p ci cls simple is => {
+      dict := dicts L d is
+      kind := ⟨ci.kind, simple.1, simple.2.1, simple.2.2.1, fun _ _ _ => by simp [member, cls]⟩
+      kind_keeps := fun _ _ h => h
+      bare := fun _ n _ h _ => by simp [member, cls, h.2]
+      bare_keeps := fun _ _ _ h => h
+      own := fun e n v w _ h _ l => .inl (by simp [member, there L d e w h, l])
+      own_keeps := fun _ _ _ h => h
+      here := fun _ t => t.2.2
+      find := fun e n v w _ h _ l => by simp [member, there L d e w h, l]
+      find_keeps := fun _ _ _ h => h
+      next := fun _ _ _ _ _ _ q => by simp [member, q]
+      next_keeps := fun _ _ _ h => h
+      put := fun e n j v w _ h _ at_ _ is' _ => by
+        have q := there L d e w h
+        simp only [member, q, at_]
+        have t := right L d is e w h
+        exact .inl ⟨trivial, write L d e _ w h ⟨(set_pairs _ t.1 _ v j at_ is').2, by simpa using t.2⟩⟩
+      more_keeps := fun _ _ h => h
+      held_keeps := fun _ _ _ h => h
+      hash := fun _ h => h.1
+      name := fun _ _ => trivial
+      fill := fun e n v w _ h _ _ next is' _ small => by
+        simp only [member, decide_eq_true_eq] at next
+        exact fill_right (right L d is e w h) next.2 is' small
+      none_ := fun e n v w _ h _ pl => by simp [member, there L d e w h, pl]
+      none_keeps := fun e n v _ pl w h => by simpa [member, there L d e w h, pl] using h
+      learn_keeps := fun _ _ h => h
+      share_keeps := fun _ _ h => h }
+    shows := fun _ => ⟨tables, fun _ _ _ _ => empty_, fun _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ _ _ h => h,
+      fun _ _ _ _ _ _ _ _ _ h => (nomatch h), fun _ _ _ _ _ w h => ⟨w, rfl, h⟩⟩
+    classes := fun _ c ci qD cls _ rec owner => ⟨fun _ _ => rfl, fun _ h => h, fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty_⟩, fun _ h => h, fun _ _ => by simp [makes, cls], fun _ h => h,
+      fun _ _ => by simp [makes, cls], fun _ h => h, fun _ _ => by simp [running, rec], fun _ h => h, owner, rfl⟩
+    kind := fun _ _ _ _ _ _ cls _ => by simp [member, cls]
+    kind_keeps := fun _ _ _ _ _ h => h
+    sought := fun _ _ _ _ _ _ _ _ cls has _ => by simp [member, cls, has]
+    sought_keeps := fun _ _ _ _ _ _ h => h
+    own := fun _ _ _ _ _ _ _ no h => by simp [member, h.1.2.1, no]
+    own_keeps := fun _ _ _ _ _ _ h => h
+    prop := fun _ _ _ _ f _ => by simp [running, f]
+    prop_keeps := fun _ _ _ h => h
+    hands := fun _ => ⟨fun _ _ => rfl, fun _ h => h, fun _ _ => rfl, fun _ h => h, fun _ _ => rfl, fun _ h => h⟩
+    taken := fun _ _ => rfl
+    handles := fun L _ e _ => ⟨⟨wait L e, take L, fun _ h => h⟩, fun _ h => h, fun _ _ h => h, fun _ h => h⟩
+    through := fun L e _ => ⟨take L, fun _ _ => rfl, fun _ h => h, wait L e⟩
+    linked := fun _ _ _ _ _ h => h
+    handled := fun _ _ h => h }
+end Model
 end LeanPython.VM.Kernel
