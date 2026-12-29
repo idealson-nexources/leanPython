@@ -306,7 +306,8 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
   without that word no world has it (`Model.old_write_refused`).
 - **`range`, once for a whole run** (`VM/KernelRanged.lean`): `Ranges` follows from `Ground` and five values that are read. **All these laws hold together on one machine** (`Model.joint`); the model that was there had no built-in class, so no `range`. A loop that writes in the
   list that it walks through, for any list of integers (`double_call`).
-- **`list.pop`** (`VM/KernelPop.lean`): the function that is registered, taken out of the compiled module. The way from the statement to it has no theorem yet.
+- **`list.pop`** (`VM/KernelPop.lean`): the function that is registered, taken out of the compiled module. The way from `xs.pop()` in a function to it is followed too (`VM/KernelMethod.lean`): the value, or the `IndexError`. What two functions in C do with an array of arguments is asked, not proved (`Arrays`).
+- **A function in a variable**: the laws let one in if something else holds it for the whole run (`Facts.kept`). Of a function that the variable alone holds it is false: its defaults and what it captures end with it, and may run a program (`tests/conformance/function_argument.py`).
 - The interpreter is as it was. `tests/conformance/list_index_write.py` found no difference with CPython.
 
 ## Decisions that still hold

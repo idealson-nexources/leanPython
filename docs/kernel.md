@@ -330,7 +330,16 @@ The former one has no `range`: every class that it knows is one written in Pytho
 
 `KernelPop.lean`: `listPop` is the function that `Containers.lean` registers for `list.pop`: the term is taken out of the compiled module, no copy is made. `does_pop`, `out_pop_empty`, `out_pop_far`, and `told_pop`, `told_unpopped` in the worlds
 that are told: the very item, one item less, "pop from empty list" and "pop index out of range". `Model.shortens`: the laws (`Any.Cuts`) hold with the others.
-**Not proved: the way from `xs.pop()` in a program to this function** (`callNat`, the search of the method, `bindSig`): the test takes it, no theorem does. For an item that is not the last, what `arrErase` does, which is C, is asked (`mid_`).
+For an item that is not the last, what `arrErase` does, which is C, is asked (`mid_`).
+
+`KernelMethod.lean`, **the way from `xs.m(…)` to the function**: `list_method` follows `evalB`, `callNat` (the method is found in the class, by `Ground`'s law of `mroStr`), the arguments, `callV` (the record), `bindSig` and `holding`, for a method in C of `list` of which all
+parameters are by position, but for `append`, which has its own way. `methodFn` is what `regS` registers (`registers`, by definition). `last_call`, `take_call`: `def last(xs): return xs.pop()` and `def take(xs, i): return xs.pop(i)`, from `callFunc`: the very item and
+the shorter list, or a new `IndexError` and the memory as it was, for any `i` of 64 bits and for a bool. Besides `Ground` and `Cuts` they ask what is read where the run starts (`Facts.ListMethod`, `Signed`), the empty instruction at the end of `holding` (`Holds`), and
+`Arrays`: `restArr` and `padArr` are `opaque`, so that `restArr #[v] = #[]` **has no proof**; it is an hypothesis, tried on arrays that somebody else holds and on others. (`consArr` has the same C and a type that says what it gives.) `Model.holds`, `Model.list_method_facts`.
+Not proved: `pop` with a wider integer (`OverflowError`), with `__index__`, with a wrong number of arguments; a method of another type than `list`.
+
+**A function given as an argument** (`apply_call`: `def apply(xs, i, f): xs[i] = f(xs[i]); return xs`; `apply_twice` with a function whose body is followed too). `f` may change the memory, `xs` too: the place that is written is that of `i` in the list as `f` leaves it.
+The function has to be one that something else keeps (`Facts.kept`, below).
 
 ## The calls, from the laws of the runtime
 
@@ -408,11 +417,17 @@ A law of `Any.Core` or `Any.Ground` is asked of **every** world of `A L`: also o
 | an exception is what the generators around handle (`outer`, any value), then `enter` and `leave` | `is` compares the attributes alone: another exception with the same ones is taken for it, and `leave` puts back the wrong one | `outer` is `None`. That `is` says yes of `None` alone is no hypothesis any more: `is_none`, proved |
 | an integer that has the hash of a name goes in the dict of an instance (`o.__dict__[i] = 1`; `Keyed` lets it), then C looks for the name (`find`, `put`, `none_`, `lost`, `spot`, `puts`) | it gives up: `.dummy`, `Dict.unsure`; the search is made again in Lean, and is right | the laws let it give up, and the theorems follow the search in Lean (`does_askAt`, `does_askStr`, `does_putRare`). Nothing more is asked of a program. `Model.odd_told`: such dicts are among the worlds of the machine; `Model.old_lost_refused` |
 
-**`Quiet`, the values that may go in**: `None`, booleans, numbers, texts; lists and dicts that are told; tuples of quiet values; an instance of a class of `Facts.tame` whose attributes are a dict that is told. A dict that is told holds quiet values,
-and its keys are texts and numbers (`Good`, `good_tables`). **Programs that this leaves out**: those that put anything else in a variable, a list or a dict: an instance of a class with `__del__` or of one of which nothing is told, a function, a class,
+**`Quiet`, the values that may go in**: `None`, booleans, numbers, texts; lists and dicts that are told; tuples of quiet values; an instance of a class of `Facts.tame` whose attributes are a dict that is told; a function in Python that something else keeps for the whole run (`Facts.kept`). A dict that is told holds quiet values,
+and its keys are texts and numbers (`Good`, `good_tables`). **Programs that this leaves out**: those that put anything else in a variable, a list or a dict: an instance of a class with `__del__` or of one of which nothing is told, a function that nothing else keeps, a class,
 a bound method, a file, a generator, a set, a variable that a function captures, an exception (`except … as exc`); and calls made by a generator that runs (nothing is said of `yield f()`), or that was resumed where an exception is handled. The values of the module are read (`glob`, `built`), not put anywhere.
 
-The machine of `Model` has the same parts now, so that it would have refused the old laws: an exception that waits, which `refusal` reads; variables that are cells; instances whose end gives the alert, and what holds one, however deep (`Loud`);
+**Why `kept`.** When a variable lets go of a function, C takes one from the count of its cell. If a name of the module (that the run does not write), an attribute of a class or the caller holds it too, nothing else happens: no other code runs, whatever the function holds. If the variable
+was the last to hold it, the function ends, and with it its defaults, what it captures and its attributes, whose `__del__` may write in any list; the callbacks of its weak references are called. `Facts.funcs` does not exclude this: it says what the cell holds, not who holds the cell. So
+the case is asked of `kept`, which says it of no function unless the user of the theorem does. The smallest program for which it is false (`tests/conformance/function_argument.py`, and `ListWrites.lean`): `def forget(f): f = None; return seen[:]`, called with `lambda v, x=Loud(seen): v`,
+gives a list that the `__del__` of `Loud` has written in; the same function with a name in the module gives `[]`. `Model.lone_function_refused`: with any function in `Quiet`, no world of the machine has a frame told. **Not said**: a function made in the run, whose end would run no code
+because it holds only quiet values (`lambda v: v * 2` written in the call): it would need its cell, its defaults and its captured variables to be told, as those of a list are.
+
+The machine of `Model` has the same parts now, so that it would have refused the old laws: an exception that waits, which `refusal` reads; variables that are cells; instances whose end gives the alert, and what holds one, however deep, and functions that nothing else keeps (`Loud`);
 the exception that is handled; the counter. `Model.Calm.quiet`: the end of a quiet value runs no code there. Its exceptions have no traceback and no context: of these two it refuses nothing.
 
 Read and left as they are, assumed of the runs that `A` speaks of: `attention` is written by nobody else (a signal, a thread, `alert`, the C API, the collector's `refsWait`); the globals, the built-in names, the records of the classes and of the properties are not written over
@@ -504,9 +519,14 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Any.Cuts` | `got` | C | `Cell.get` after `rdList`: the same items. Before `rdList`, code in C may have changed them in place |
 | `Any.Cuts` | `last_` | C | `Cell.modify` with `Array.pop` |
 | `Any.Cuts` | `mid_` | C | `Cell.modify` with `arrErase`, one move in C: what stood after the item is one place nearer |
+| `Any.Holds` | `keep_` `waits` | C | the end of `holding`: an instruction of no effect that names the value; an exception that waits stays too |
+| `Arrays` | `rest` `pad` | C | `restArr`, `padArr`: an array without its first item, an array filled with `unbound`. `opaque`, so without proof |
+| `Facts.ListMethod` | `cls` `found` `record` | start | the class `list` has the method, and its record holds the function that `regS` puts there: read of the running interpreter by a test, but for the function itself, which no test compares |
+| `Signed` | `least_` `npos` `names` | missing | what `parseSig` reads in one text that stands in the source: a calculation without memory, which the kernel does not finish (`String.splitOn`) and a test does |
 | `Pops` | `holds` `holds_keeps` `got` `got_keeps` `last` `mid` | proved | `told_pops`, from `Ground` and `Cuts` |
 | `Core` | `unhost` | domain | as `forget`, of that cell and of the frame that runs |
 | `Facts` | `hosts` | domain | programs in Lean that hold alone nothing whose end runs code: a closure is not looked into, so it is said of it where the theorem is used, **of that closure and not of all**: of one that alone holds an instance with `__del__` it is false (`Model.old_wait_program_refused`) |
+| `Facts` | `kept` | domain | the functions in Python that something else than what is told holds for the whole run, so that a variable may let go of one. False of a function that only the variable holds |
 | `Facts` | `mild` | domain | the classes of the exceptions that the run may raise |
 | `Facts` | `tame` | domain | the classes whose instances end without running code: no `__del__`, no weak reference to one of them, with a callback or without |
 | `ClassFacts` | `kind` `has` `new_` `init` `keeps` `name` `ordinary` | start | tables of what is told |

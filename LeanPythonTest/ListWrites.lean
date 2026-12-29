@@ -1,7 +1,7 @@
-/- The theorems of `KernelListSet.lean`, `KernelRanged.lean` and `KernelPop.lean`: the shape of the code; each law tried on the real operations, with small random lists; altered laws, of which an example is found that refutes them; then the
+/- The theorems of `KernelListSet.lean`, `KernelRanged.lean`, `KernelPop.lean` and `KernelMethod.lean`: the shape of the code; each law tried on the real operations, with small random lists; altered laws, of which an example is found that refutes them; then the
 axioms. -/
 import LeanPython.Interpreter.Core
-import LeanPython.VM.KernelPop
+import LeanPython.VM.KernelMethod
 set_option autoImplicit false
 
 namespace ListWritesTest
@@ -29,6 +29,39 @@ class Index:
     def __index__(self):
         self.xs.append(0)
         return self.n
+def last(xs):
+    return xs.pop()
+def take(xs, i):
+    return xs.pop(i)
+def apply(xs, i, f):
+    xs[i] = f(xs[i])
+    return xs
+def twice(v):
+    return v * 2
+def forget(f):
+    f = None
+    return seen[:]
+seen = []
+def lone():
+    return forget(lambda v, x=Loud(seen): v)
+def kept():
+    global named
+    named = lambda v, x=Loud(seen): v
+    return forget(named)
+def closed(o):
+    return lambda v: o
+def captured():
+    return forget(closed(Loud(seen)))
+def grow(xs):
+    def f(v):
+        xs.append(7)
+        return -v
+    return f
+def shrink(xs):
+    def f(v):
+        xs.pop(0)
+        return -v
+    return f
 "
 private def withPython (act : U → M String) : BaseIO String := do
   hosted.set true
@@ -67,6 +100,50 @@ private def next (seed : Nat) : Nat := (seed * 1103515245 + 12345) % 2147483648
       if r.s == "range" && l.s == "len" then "double" else "? names"
     | _ => "?"
   return s!"{one} {two} {three}"
+
+/-- info: "last take apply twice" -/
+#guard_msgs in #eval withPython fun m => do
+  let body (n : String) : M Block := do match ← get m n with | .func r => return (← rdFunc r).code.body | _ => return .mk #[] #[] false
+  let one := match ← body "last" with | .mk #[.ret (.meth _ _ (.loc 0 _ _) n #[])] _ _ => if n.s == "pop" && n.h != appendH then "last" else "? name" | _ => "?"
+  let two := match ← body "take" with | .mk #[.ret (.meth _ _ (.loc 0 _ _) n #[.loc 1 _ _])] _ _ => if n.s == "pop" && n.h != appendH then "take" else "? name" | _ => "?"
+  let three := if (← body "apply") matches .mk #[.assign #[.sub _ (.loc 0 _ _) (.loc 1 _ _)] (.call _ (.loc 2 _ _) #[.sub _ (.loc 0 _ _) (.loc 1 _ _)]), .ret (.loc 0 _ _)] _ _ then "apply" else "?"
+  let four := if (← body "twice") matches .mk #[.ret (.bin _ .mult (.loc 0 _ _) (.const (.int 2)))] _ _ then "twice" else "?"
+  return s!"{one} {two} {three} {four}"
+
+-- `apply_twice`, for every length to 5 and every index in the list
+/-- info: "wrong 0 of 30" -/
+#guard_msgs in #eval withPython fun m => do
+  let (f, g) := (← get m "apply", ← get m "twice")
+  let mut (wrong, all) := (0, 0)
+  for n in [0:6] do
+    for j in [0:2 * n] do
+      all := all + 1
+      let i : Int := (j : Int) - n
+      let xs ← mkList ((Array.range n).map fun (k : Nat) => .int (k + 3))
+      let same ← (← call f #[xs, .int i, g]).is xs
+      let k := (spot i n).getD 99
+      let good := (← rdList (← cell xs)).size == n && ((← rdList (← cell xs)).mapIdx fun p v => match v with | .int x => x == ((p : Int) + 3) * (if p == k then 2 else 1) | _ => false).all id
+      if !(same && good) then wrong := wrong + 1
+  return s!"wrong {wrong} of {all}"
+
+-- `apply_call`, where the function changes the list: the place that is written is that of the index in the list **after** the call. "The place that was read" is refuted
+/-- info: "[1, 2, -2] [2, -2] as after, not as before; [1, -2, 3, 7]" -/
+#guard_msgs in #eval withPython fun m => do
+  let f ← get m "apply"
+  let go (how : String) (l : Array Value) (i : Int) : M String := do
+    let xs ← mkList l
+    reprV (← call f #[xs, .int i, ← call (← get m how) #[xs]])
+  let a ← go "grow" #[.int 1, .int 2] (-1)
+  let b ← go "shrink" #[.int 1, .int 2, .int 2] (-1)
+  return s!"{a} {b} as after, not as before; {← go "grow" #[.int 1, .int 2, .int 3] 1}"
+
+-- `Facts.kept` cannot be left out: a function that only a variable holds ends with it, and so do its defaults and what it captures, whose `__del__` may write in a list; the same function, kept by a name of the module, does not. As CPython does
+/-- info: "kept: [], lone: [0], captured: [0, 0]" -/
+#guard_msgs in #eval withPython fun m => do
+  let run (n : String) : M String := do reprV (← call (← get m n) #[])
+  let a ← run "kept"
+  let b ← run "lone"
+  return s!"kept: {a}, lone: {b}, captured: {← run "captured"}"
 
 -- `store_call`: every length to 5, every index from -8 to 7, and three that no word holds: the very object that was given is there, the others stay, and out of the list nothing changes
 /-- info: "wrong 0, out 84" -/
@@ -216,6 +293,54 @@ private def next (seed : Nat) : Nat := (seed * 1103515245 + 12345) % 2147483648
         | _, _ => wrong := wrong + 1
   return s!"wrong {wrong}, out {out} of {all}"
 
+-- `last_call` and `take_call`: the calls themselves, every length to 5, no index, every one from -8 to 7 and two of 64 bits, a bool
+/-- info: "wrong 0, out 82 of 126" -/
+#guard_msgs in #eval withPython fun m => do
+  let (f, g) := (← get m "last", ← get m "take")
+  let mut (wrong, out, all) := (0, 0, 0)
+  for n in [0:6] do
+    for x in (#[.unbound, .bool false, .bool true, .int (2 ^ 63 - 1), .int (-2 ^ 63)] : Array Value) ++ (Array.range 16).map fun (j : Nat) => .int ((j : Int) - 8) do
+      all := all + 1
+      let xs ← mkList (← (Array.range n).mapM fun _ => mkList #[])
+      let r ← cell xs
+      let before ← rdList r
+      let i : Int := match x with | .int i => i | .bool b => if b then 1 else 0 | _ => -1
+      match spot i n, ← if x matches .unbound then hand f #[xs] else hand g #[xs, x] with
+      | some k, .value v => if !((← v.is before[k]!) && (← alike (← rdList r) (before.eraseIdxIfInBounds k))) then wrong := wrong + 1
+      | none, .raised e =>
+        out := out + 1
+        if (← formatExc.headline e) != "IndexError: " ++ (if n == 0 then "pop from empty list" else "pop index out of range") || !(← alike (← rdList r) before) then wrong := wrong + 1
+      | _, _ => wrong := wrong + 1
+  return s!"wrong {wrong}, out {out} of {all}"
+
+-- `Facts.ListMethod` but for `fn`, which is a function (`registers` says what is put there), and `Signed`: what a program finds as `list.pop`
+/-- info: "class, found, own; least 0, npos 1, names 1" -/
+#guard_msgs in #eval withPython fun _ => do
+  let .cls c := listT | return "no class"
+  let n : Nm := "pop"
+  let .bi _ 1 r ← mroStr c n.h n.s | return "not found"
+  let nf ← rdFn r
+  let g := parseSig popSig
+  return s!"class, found, {if isCls listT nf.owner then "own" else "?"}; least {g.least}, npos {g.npos}, names {g.names.size}"
+
+-- `Arrays`: `restArr` and `padArr`, on arrays that nobody else holds and on others, which must stay as they were
+/-- info: "wrong 0" -/
+#guard_msgs in #eval withPython fun _ => do
+  let mut wrong := 0
+  for shared in [false, true] do
+    for n in [0:7] do
+      for more in [0:7] do
+        let a ← (Array.range n).mapM fun _ => mkList #[]
+        let v ← mkList #[]
+        let whole := #[v] ++ a
+        let got := restArr (if shared then whole else #[v] ++ a)
+        if !(← alike got a) then wrong := wrong + 1
+        if shared then if !(← alike whole (#[v] ++ a)) then wrong := wrong + 1
+        let got := padArr (if shared then a else a.map id) more
+        if got.size != Nat.max n more || !(← alike (got.extract 0 n) a) || !((got.extract n got.size).all (· matches .unbound)) then wrong := wrong + 1
+        if shared then if a.size != n then wrong := wrong + 1
+  return s!"wrong {wrong}"
+
 /-- info: 'LeanPython.VM.Kernel.does_setitem_list' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms does_setitem_list
 /-- info: 'LeanPython.VM.Kernel.out_setitem_list' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -242,4 +367,20 @@ private def next (seed : Nat) : Nat := (seed * 1103515245 + 12345) % 2147483648
 #guard_msgs in #print axioms told_unpopped
 /-- info: 'LeanPython.VM.Kernel.Model.shortens' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Model.shortens
+/-- info: 'LeanPython.VM.Kernel.Model.ground' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.ground
+/-- info: 'LeanPython.VM.Kernel.Model.lone_function_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.lone_function_refused
+/-- info: 'LeanPython.VM.Kernel.apply_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms apply_call
+/-- info: 'LeanPython.VM.Kernel.apply_twice' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms apply_twice
+/-- info: 'LeanPython.VM.Kernel.last_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms last_call
+/-- info: 'LeanPython.VM.Kernel.take_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms take_call
+/-- info: 'LeanPython.VM.Kernel.Model.holds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.holds
+/-- info: 'LeanPython.VM.Kernel.Model.list_method_facts' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.list_method_facts
 end ListWritesTest
