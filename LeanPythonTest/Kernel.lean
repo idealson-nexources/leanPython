@@ -173,6 +173,8 @@ example {fr : Frame} {Fit : Value → Prop} {P : Vars → World → Prop} (slots
 #guard_msgs in #print axioms clause_named
 /-- info: 'LeanPython.VM.Kernel.clause_none' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms clause_none
+/-- info: 'LeanPython.VM.Kernel.throws_raise' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms throws_raise
 /-- info: 'LeanPython.VM.Kernel.try_once' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms try_once
 /-- info: 'LeanPython.VM.Kernel.write_then_raise' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -321,6 +323,28 @@ example {fr : Frame} {Fit : Value → Prop} {P : Vars → World → Prop} (slots
 #guard_msgs in #print axioms body_ends
 /-- info: 'LeanPython.VM.Kernel.raises_raise' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms raises_raise
+/-- info: 'LeanPython.VM.Kernel.goes_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms goes_step
+/-- info: 'LeanPython.VM.Kernel.goes_here' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms goes_here
+/-- info: 'LeanPython.VM.Kernel.goes_block' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms goes_block
+/-- info: 'LeanPython.VM.Kernel.body_goes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms body_goes
+/-- info: 'LeanPython.VM.Kernel.goes_after' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms goes_after
+/-- info: 'LeanPython.VM.Kernel.raised_raise' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms raised_raise
+/-- info: 'LeanPython.VM.Kernel.raised_bare' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms raised_bare
+/-- info: 'LeanPython.VM.Kernel.goes_clause' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms goes_clause
+/-- info: 'LeanPython.VM.Kernel.goes_finally' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms goes_finally
+/-- info: 'LeanPython.VM.Kernel.raised_finally' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms raised_finally
+/-- info: 'LeanPython.VM.Kernel.Passes.told' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Passes.told
 /-- info: 'LeanPython.VM.Kernel.try_left' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms try_left
 /-- info: 'LeanPython.VM.Kernel.try_through' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -345,6 +369,8 @@ example {fr : Frame} {Fit : Value → Prop} {P : Vars → World → Prop} (slots
 #guard_msgs in #print axioms item_eq
 /-- info: 'LeanPython.VM.Kernel.ends_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms ends_call
+/-- info: 'LeanPython.VM.Kernel.goes_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms goes_call
 /-- info: 'LeanPython.VM.Kernel.does_glob' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms does_glob
 /-- info: 'LeanPython.VM.Kernel.does_item' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -355,6 +381,12 @@ example {fr : Frame} {Fit : Value → Prop} {P : Vars → World → Prop} (slots
 #guard_msgs in #print axioms does_expr
 /-- info: 'LeanPython.VM.Kernel.ends_enter' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms ends_enter
+/-- info: 'LeanPython.VM.Kernel.Enters.quits' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Enters.quits
+/-- info: 'LeanPython.VM.Kernel.goes_enter' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms goes_enter
+/-- info: 'LeanPython.VM.Kernel.goes_each' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms goes_each
 /-- info: 'LeanPython.VM.Kernel.ends_each' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms ends_each
 /-- info: 'LeanPython.VM.Kernel.Ends.then_' depends on axioms: [propext, Classical.choice, Quot.sound] -/

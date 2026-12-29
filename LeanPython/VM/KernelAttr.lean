@@ -185,45 +185,71 @@ theorem does_aug_attr (fs : Fields c d p N T Fit Easy D) (nn : N n) {op : BinOp}
   simp only [view_bind, view_lift curPos.get, End.next, one, view_lift (setPos _), view_lift (oneMore _), two, view_lift (held _), four, augment_int op a b _ three, five, view_pure]
 end
 
+theorem attr_reaches {A B : World → Prop} {fr : Frame} {q : Nat} {ob : LeanPython.VM.E} (obj : Does A (quick evalB fr ob) (.obj (.cls c) d p) B)
+    (own : ∀ w, B w → (ownStr (.obj (.cls c) d p) n.h n.s w).val = .unbound) (own_keeps : Keeps B (ownStr (.obj (.cls c) d p) n.h n.s)) (pos : ∀ q, Keeps B (setPos q)) (w : World) (aw : A w) :
+    ∃ t, B t ∧ view (eval fr (.attr q ob n)) w = view (fetch (.obj (.cls c) d p) n) t := by
+  obtain ⟨t, one, bt⟩ := obj w aw
+  exact ⟨_, pos q _ (own_keeps _ bt), attr_eq fr q ob n _ w t one (own t bt)⟩
 /-- **A property, in a program**: `x.n`, where the instance has nothing that comes first, calls the getter with the object, once, and ends as it does. -/
 theorem ends_attr {A B C : World → Prop} {fr : Frame} {q : Nat} {ob : LeanPython.VM.E} {g : U} {o : Except Value Value} (obj : Does A (quick evalB fr ob) (.obj (.cls c) d p) B)
     (own : ∀ w, B w → (ownStr (.obj (.cls c) d p) n.h n.s w).val = .unbound) (own_keeps : Keeps B (ownStr (.obj (.cls c) d p) n.h n.s)) (pos : ∀ q, Keeps B (setPos q))
     (prop : Property c n g B) (hands : Hands B) (taken : Waits) (callee : Ends B (callFunc g #[.obj (.cls c) d p] #[]) o C) (passes : ∀ e, o = .error e → Through e C) :
     Ends A (eval fr (.attr q ob n)) o C := by
   have read := ends_property (n := n) prop hands taken callee passes
-  have eq (w : World) (aw : A w) : ∃ t, B t ∧ view (eval fr (.attr q ob n)) w = view (fetch (.obj (.cls c) d p) n) t := by
-    obtain ⟨t, one, bt⟩ := obj w aw
-    exact ⟨_, pos q _ (own_keeps _ bt), attr_eq fr q ob n _ w t one (own t bt)⟩
+  have eq := attr_reaches (q := q) obj own own_keeps pos
   cases o with
   | ok v => intro w aw; obtain ⟨t, bt, e⟩ := eq w aw; rw [e]; exact read t bt
   | error x => intro w aw; obtain ⟨t, bt, e⟩ := eq w aw; rw [e]; exact read t bt
+/-- The same, for an exception that the world decides. -/
+theorem goes_attr {A B C : World → Prop} {fr : Frame} {q : Nat} {ob : LeanPython.VM.E} {g : U} {o : Option Value} {E : Value → World → Prop} (obj : Does A (quick evalB fr ob) (.obj (.cls c) d p) B)
+    (own : ∀ w, B w → (ownStr (.obj (.cls c) d p) n.h n.s w).val = .unbound) (own_keeps : Keeps B (ownStr (.obj (.cls c) d p) n.h n.s)) (pos : ∀ q, Keeps B (setPos q))
+    (prop : Property c n g B) (hands : Hands B) (taken : Waits) (callee : Goes B (callFunc g #[.obj (.cls c) d p] #[]) o C E) (passes : o = none → ∀ e, Through e (E e)) :
+    Goes A (eval fr (.attr q ob n)) o C E := by
+  have read := goes_property (n := n) prop hands taken callee passes
+  have eq := attr_reaches (q := q) obj own own_keeps pos
+  cases o with
+  | some v => intro w aw; obtain ⟨t, bt, e⟩ := eq w aw; rw [e]; exact read t bt
+  | none => intro w aw; obtain ⟨t, bt, e⟩ := eq w aw; rw [e]; exact read t bt
 
+theorem method_reaches {A B C : World → Prop} {fr : Frame} {q r : Nat} {ob : LeanPython.VM.E} {args : Array LeanPython.VM.E} {all : Array Value} {g : U}
+    (calls : Calls fr B) (calls' : Calls fr C) (obj : Does A (quick evalB fr ob) (.obj (.cls c) d p) B) (found : ∀ w, B w → (methStr (.obj (.cls c) d p) n.h n.s w).val = .func g)
+    (found_keeps : Keeps B (methStr (.obj (.cls c) d p) n.h n.s)) (rest : Does B (evalArgs fr args #[.obj (.cls c) d p] 0) all C) (w : World) (aw : A w) :
+    ∃ t, C t ∧ view (quick evalB fr (.meth q r ob n args)) w = view (callFunc g all #[]) t := by
+  obtain ⟨t, one, bt⟩ := obj w aw
+  have b1 := calls.pos_keeps r _ bt
+  have b2 := calls.quiet_keeps _ b1
+  have b3 := found_keeps _ b2
+  obtain ⟨u, two, cu⟩ := rest _ (calls.empty_keeps (.func g) (args.size + 5) _ b3)
+  have c1 := calls'.pos_keeps q _ cu
+  have c2 := calls'.quiet_keeps _ c1
+  refine ⟨_, calls'.room_keeps _ c2, ?_⟩
+  show view (evalB fr (.meth q r ob n args)) w = _
+  rw [evalB.eq_def]
+  simp only [view_bind, one, End.next, view_lift (setPos r), says_of attending _ _ (calls.quiet _ b1), Bool.false_eq_true, ↓reduceIte, says_of (methStr _ n.h n.s) _ _ (found _ b2),
+    says_of (argArr _ _) _ _ (calls.empty _ _ _ b3)]
+  rw [callArgs.eq_1]
+  simp only [view_bind, show (#[] : Array Value).push (.obj (.cls c) d p) = #[.obj (.cls c) d p] from rfl, two, End.next, view_lift (setPos q)]
+  rw [callV.eq_def]
+  simp only [view_bind, says_of attending _ _ (calls'.quiet _ c1), End.next, Bool.false_eq_true, ↓reduceIte, says_of stackLow _ _ (calls'.room _ c2)]
+  rw [callFunc.eq_1]
 /-- **`x.m(…)`**, a function of the class, under a name that the instance has not: the object, then the arguments, then the call, whose first argument is **the object itself**. -/
 theorem ends_method {A B C F : World → Prop} {fr : Frame} {q r : Nat} {ob : LeanPython.VM.E} {args : Array LeanPython.VM.E} {all : Array Value} {g : U} {o : Except Value Value}
     (calls : Calls fr B) (calls' : Calls fr C) (obj : Does A (quick evalB fr ob) (.obj (.cls c) d p) B) (found : ∀ w, B w → (methStr (.obj (.cls c) d p) n.h n.s w).val = .func g)
     (found_keeps : Keeps B (methStr (.obj (.cls c) d p) n.h n.s)) (rest : Does B (evalArgs fr args #[.obj (.cls c) d p] 0) all C) (callee : Ends C (callFunc g all #[]) o F) :
     Ends A (quick evalB fr (.meth q r ob n args)) o F := by
-  have eq (w : World) (aw : A w) : ∃ t, C t ∧ view (quick evalB fr (.meth q r ob n args)) w = view (callFunc g all #[]) t := by
-    obtain ⟨t, one, bt⟩ := obj w aw
-    have b1 := calls.pos_keeps r _ bt
-    have b2 := calls.quiet_keeps _ b1
-    have b3 := found_keeps _ b2
-    obtain ⟨u, two, cu⟩ := rest _ (calls.empty_keeps (.func g) (args.size + 5) _ b3)
-    have c1 := calls'.pos_keeps q _ cu
-    have c2 := calls'.quiet_keeps _ c1
-    refine ⟨_, calls'.room_keeps _ c2, ?_⟩
-    show view (evalB fr (.meth q r ob n args)) w = _
-    rw [evalB.eq_def]
-    simp only [view_bind, one, End.next, view_lift (setPos r), says_of attending _ _ (calls.quiet _ b1), Bool.false_eq_true, ↓reduceIte, says_of (methStr _ n.h n.s) _ _ (found _ b2),
-      says_of (argArr _ _) _ _ (calls.empty _ _ _ b3)]
-    rw [callArgs.eq_1]
-    simp only [view_bind, show (#[] : Array Value).push (.obj (.cls c) d p) = #[.obj (.cls c) d p] from rfl, two, End.next, view_lift (setPos q)]
-    rw [callV.eq_def]
-    simp only [view_bind, says_of attending _ _ (calls'.quiet _ c1), End.next, Bool.false_eq_true, ↓reduceIte, says_of stackLow _ _ (calls'.room _ c2)]
-    rw [callFunc.eq_1]
+  have eq := method_reaches (q := q) (r := r) calls calls' obj found found_keeps rest
   cases o with
   | ok v => intro w aw; obtain ⟨t, ct, e⟩ := eq w aw; rw [e]; exact callee t ct
   | error x => intro w aw; obtain ⟨t, ct, e⟩ := eq w aw; rw [e]; exact callee t ct
+/-- The same, for an exception that the world decides. -/
+theorem goes_method {A B C F : World → Prop} {fr : Frame} {q r : Nat} {ob : LeanPython.VM.E} {args : Array LeanPython.VM.E} {all : Array Value} {g : U} {o : Option Value} {E : Value → World → Prop}
+    (calls : Calls fr B) (calls' : Calls fr C) (obj : Does A (quick evalB fr ob) (.obj (.cls c) d p) B) (found : ∀ w, B w → (methStr (.obj (.cls c) d p) n.h n.s w).val = .func g)
+    (found_keeps : Keeps B (methStr (.obj (.cls c) d p) n.h n.s)) (rest : Does B (evalArgs fr args #[.obj (.cls c) d p] 0) all C) (callee : Goes C (callFunc g all #[]) o F E) :
+    Goes A (quick evalB fr (.meth q r ob n args)) o F E := by
+  have eq := method_reaches (q := q) (r := r) calls calls' obj found found_keeps rest
+  cases o with
+  | some v => intro w aw; obtain ⟨t, ct, e⟩ := eq w aw; rw [e]; exact callee t ct
+  | none => intro w aw; obtain ⟨t, ct, e⟩ := eq w aw; rw [e]; exact callee t ct
 end
 
 -- ------------------------------------------------------------
@@ -261,12 +287,6 @@ structure Before (l : Pairs) (Fit Easy : Value → Prop) (calls seen cell fail :
 /-- And after it: one call more, and the length that the list had. -/
 abbrev counted (l : Pairs) (calls seen : Nm) (k : Int) (m : Array Value) : Pairs := put (put l (key calls) (.int (k + 1))) (key seen) (.int m.size)
 
-/-- `raise ex`, where `ex` has the value `v`, made the exception `e`, in the worlds of `K`: neither changes what `K` tells. How `ValueError(…)` is made is not followed. -/
-structure Throws (fr : Frame) (ex : LeanPython.VM.E) (e : Value) (K : World → Prop) : Prop extends Unwinds fr e K where
-  val : ∃ v, Does K (eval fr ex) v K ∧ Does K (toExc v) e K
-  linked : ∀ c, Keeps K (setContext e c)
-  handled : Keeps K curExc.get
-
 /-- `len`, a built-in name with its own record. -/
 structure Length (fr : Frame) (n : Nm) (K : World → Prop) : Prop where
   named : ∃ tag r general, Named fr n (.bi tag 0 r) K ∧ (∀ w, K w → (rdFn r w).val.one = some (lenOne general)) ∧ Keeps K (rdFn r)
@@ -283,7 +303,7 @@ theorem ends_after {fr : Frame} {A B C : World → Prop} {ss : Array S} {lines :
 section
 variable {fr : Frame} {c d a : U} {p : Value} {N : Nm → Prop} {T : Dict → Prop} {Fit Easy Put : Value → Prop} {D : Dict → Array Value → World → Prop} {l : Pairs} {m : Array Value}
   {calls seen cell fail len app : Nm} {k : Int} {b : Bool} {self : String} {p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 q1 q2 q3 q4 q5 q6 back : Nat} {lines lines' lines0 : Array Nat}
-  {susp susp' susp0 : Bool} {ex : LeanPython.VM.E} {e : Value}
+  {susp susp' susp0 : Bool} {ex : LeanPython.VM.E} {E : Value → World → Prop}
 
 /-- **The body of a getter that writes twice**:
 ```
@@ -293,15 +313,15 @@ self.cell.append(7)
 if self.fail: raise ex
 return self.cell
 ```
-It gives the list that the object holds, itself, or raises; either way the attributes are `counted` and the list has a 7 more. -/
+It gives the list that the object holds, itself, the attributes are `counted` and the list has a 7 more; or it raises from there an exception, which the world decides and `E` tells of. -/
 theorem value_ends (inside : Inside fr c d a p N T Fit Easy Put D) (names : Names N calls seen cell fail) (has : Before l Fit Easy calls seen cell fail a k b) (name : app.h = appendH)
     (short : m.size < 0x20000) (seven : Put (.int 7)) (taken : Waits) (length : Length fr len (Kept (D · m) (put l (key calls) (.int (k + 1)))))
-    (throws : b = true → Throws fr ex e (Kept (D · (m.push (.int 7))) (counted l calls seen k m))) :
-    Ends (Kept (D · m) l) (bodyFrom fr (.mk #[.aug (.attr p1 (.loc 0 self q1) calls) .add (.const (.int 1)) back,
+    (throws : b = true → Throws fr ex (Kept (D · (m.push (.int 7))) (counted l calls seen k m)) E) :
+    Goes (Kept (D · m) l) (bodyFrom fr (.mk #[.aug (.attr p1 (.loc 0 self q1) calls) .add (.const (.int 1)) back,
       .assign #[.attr p2 (.loc 0 self q2) seen] (.call p3 (.glob len p4) #[.attr p5 (.loc 0 self q3) cell]),
       .expr (.meth p6 p7 (.attr p8 (.loc 0 self q4) cell) app #[.const (.int 7)]),
       .ite (.attr p9 (.loc 0 self q5) fail) (.mk #[.raise (some ex) none] lines' susp') (.mk #[] lines0 susp0),
-      .ret (.attr p10 (.loc 0 self q6) cell)] lines susp) 0) (if b then .error e else .ok (.list a)) (Kept (D · (m.push (.int 7))) (counted l calls seen k m)) := by
+      .ret (.attr p10 (.loc 0 self q6) cell)] lines susp) 0) (if b then none else some (.list a)) (Kept (D · (m.push (.int 7))) (counted l calls seen k m)) E := by
   obtain ⟨tag, r, general, len_, record, record_keeps⟩ := length.named
   obtain ⟨x, seen_, light_⟩ := has.seen_
   have once := names.once
@@ -332,55 +352,53 @@ theorem value_ends (inside : Inside fr c d a p N T Fit Easy Put D) (names : Name
     refine ⟨t, ?_, kt⟩
     rw [evalCond.eq_def]
     simp only [view_bind, run, End.next, truthy, view_pure]
-  refine ends_after (by simp) (still l m) (fun _ => nofun) one (ends_after (by simp) (still _ m) (fun _ => nofun) two (ends_after (by simp) (still _ m) (fun _ => nofun) three ?_))
+  refine goes_after (by simp) (still l m) (fun _ => nofun) one (goes_after (by simp) (still _ m) (fun _ => nofun) two (goes_after (by simp) (still _ m) (fun _ => nofun) three ?_))
   cases b with
   | false =>
     refine does_body (by simp) (still ..) (fun _ => nofun) (does_if (still ..) test (does_end (by simp))) (does_return (by simp) rfl (still ..) (still ..) ?_)
     exact field p10 q6 cell names.cell_ nofun cell2
   | true =>
-    have th := throws rfl
-    obtain ⟨v, val, exc⟩ := th.val
-    refine body_ends (o := .error e) (by simp) (still ..) (fun _ => nofun) ?_
+    refine body_goes (o := none) (by simp) (still ..) (fun _ => nofun) ?_
     intro w kw
     obtain ⟨t, run, kt⟩ := test _ ((still ..).quiet_keeps _ kw)
-    obtain ⟨u, more, is, ku⟩ := ends_here (o := .error e) (ss := #[.raise (some ex) none]) (lines := lines') (susp := susp') (i := 0) (by simp) (still ..) nofun (fun _ => nofun)
-      (raises_raise taken (inside.place _ _) val (still ..).pos_keeps exc th.handled th.linked th.wait) t kt
-    exact ⟨u, (if_eq fr _ _ _ true w _ t (says_of attending _ _ ((still ..).quiet _ kw)) run).trans more, is, ku⟩
+    obtain ⟨u, more, ku⟩ := goes_here (o := none) (B := Kept (D · m) l) (ss := #[.raise (some ex) none]) (lines := lines') (susp := susp') (i := 0) (by simp) (still ..) nofun (fun _ => nofun)
+      (raised_raise taken (inside.place _ _) (throws rfl)) t kt
+    exact ⟨u, (if_eq fr _ _ _ true w _ t (says_of attending _ _ ((still ..).quiet _ kw)) run).trans more, ku⟩
 
 /-- `C l m` is of the worlds where whoever reads the property runs: the attributes of the instance are `l`, and the list `a`, which one of them holds, holds `m`. From such a world the getter
-`g`, called with the instance, opens the frame `fr`, in the worlds `Inside`, whose body is the one of `value_ends`; after it, the reader has its worlds again. -/
+`g`, called with the instance, opens the frame `fr`, in the worlds `Inside`, whose body is the one of `value_ends`; after it, the reader has its worlds again. If the getter raises (`b`), `E` tells of
+the exception where its body ends, `RE` where the call does, and `X` is what the reader knows of it, and of its worlds. -/
 structure Gated (g : U) (d0 : Nat) (c d a : U) (p : Value) (N : Nm → Prop) (T : Dict → Prop) (Fit Easy Put : Value → Prop) (C : Pairs → Array Value → World → Prop)
-    (body : Block) (len : Nm) (ex : LeanPython.VM.E) (e : Value) (b : Bool) (l l1 l2 : Pairs) (m m' : Array Value) (fr : Frame) (D : Dict → Array Value → World → Prop)
-    (R : World → Prop) (w : World) : Prop extends Enters g #[.obj (.cls c) d p] d0 fr (Kept (D · m) l) (Kept (D · m') l2) R w where
+    (body : Block) (len : Nm) (ex : LeanPython.VM.E) (X : Value → World → Prop) (b : Bool) (l l1 l2 : Pairs) (m m' : Array Value) (fr : Frame) (D : Dict → Array Value → World → Prop)
+    (R : World → Prop) (E RE : Value → World → Prop) (w : World) : Prop extends Enters g #[.obj (.cls c) d p] d0 fr (Kept (D · m) l) (Kept (D · m') l2) R w where
   code : fr.code.body = body
   inside : Inside fr c d a p N T Fit Easy Put D
   length : Length fr len (Kept (D · m) l1)
-  throws : b = true → Throws fr ex e (Kept (D · m') l2)
+  throws : b = true → Throws fr ex (Kept (D · m') l2) E
+  quits : b = true → ∀ e, Quits fr d0 e (E e) (RE e)
   held : ∀ t, Kept (D · m') l2 t → R t
   again : ∀ t, Reads depth d0 t → R t → C l2 m' t
+  again' : b = true → ∀ e t, Reads depth d0 t → RE e t → X e t
 
 /-- **The call of the getter**, with the instance alone: by the value, the list itself, or by the exception. No argument is a list, and the list has changed. -/
-theorem value_call {g : U} {d0 : Nat} {C : Pairs → Array Value → World → Prop} (names : Names N calls seen cell fail) (has : Before l Fit Easy calls seen cell fail a k b)
+theorem value_call {g : U} {d0 : Nat} {C : Pairs → Array Value → World → Prop} {X : Value → World → Prop} (names : Names N calls seen cell fail) (has : Before l Fit Easy calls seen cell fail a k b)
     (name : app.h = appendH) (short : m.size < 0x20000) (seven : Put (.int 7)) (taken : Waits) (written : Depths d0)
-    (gated : ∀ w, C l m w → ∃ fr D R, Gated g d0 c d a p N T Fit Easy Put C (.mk #[.aug (.attr p1 (.loc 0 self q1) calls) .add (.const (.int 1)) back,
+    (gated : ∀ w, C l m w → ∃ fr D R E RE, Gated g d0 c d a p N T Fit Easy Put C (.mk #[.aug (.attr p1 (.loc 0 self q1) calls) .add (.const (.int 1)) back,
       .assign #[.attr p2 (.loc 0 self q2) seen] (.call p3 (.glob len p4) #[.attr p5 (.loc 0 self q3) cell]),
       .expr (.meth p6 p7 (.attr p8 (.loc 0 self q4) cell) app #[.const (.int 7)]),
       .ite (.attr p9 (.loc 0 self q5) fail) (.mk #[.raise (some ex) none] lines' susp') (.mk #[] lines0 susp0),
-      .ret (.attr p10 (.loc 0 self q6) cell)] lines susp) len ex e b l (put l (key calls) (.int (k + 1))) (counted l calls seen k m) m (m.push (.int 7)) fr D R w) :
-    Ends (C l m) (callFunc g #[.obj (.cls c) d p] #[]) (if b then .error e else .ok (.list a)) (C (counted l calls seen k m) (m.push (.int 7))) := by
-  refine ends_each fun w cw => ?_
-  obtain ⟨fr, D, R, h⟩ := gated w cw
-  refine (ends_enter h.toEnters taken written (fun x q => ?_) ?_ h.held).then_ fun u hu => h.again u hu.1 hu.2
-  · cases b with
-    | false => cases q
-    | true => cases q; exact (h.throws rfl).toUnwinds
-  · rw [h.code]; exact value_ends h.inside names has name short seven taken h.length h.throws
+      .ret (.attr p10 (.loc 0 self q6) cell)] lines susp) len ex X b l (put l (key calls) (.int (k + 1))) (counted l calls seen k m) m (m.push (.int 7)) fr D R E RE w) :
+    Goes (C l m) (callFunc g #[.obj (.cls c) d p] #[]) (if b then none else some (.list a)) (C (counted l calls seen k m) (m.push (.int 7))) X := by
+  refine goes_each fun w cw => ?_
+  obtain ⟨fr, D, R, E, RE, h⟩ := gated w cw
+  have yes (q : (if b then none else some (Value.list a)) = none) : b = true := by cases b <;> first | rfl | cases q
+  refine (goes_enter h.toEnters taken written (fun q => h.quits (yes q)) (by rw [h.code]; exact value_ends h.inside names has name short seven taken h.length h.throws) h.held).then_
+    (fun _ _ u hu => h.again u hu.1 hu.2) fun q e u hu => h.again' (yes q) e u hu.1 hu.2
 
 /-- **`gate.value`, both ends, from a program in Lean**: `handRead` answers with the list itself or with the exception itself, once the getter has written in both objects. -/
-theorem value_read {n : Nm} {g : U} {C C' : World → Prop} (prop : Property c n g C) (hands : Hands C) (taken : Waits)
-    (call : Ends C (callFunc g #[.obj (.cls c) d p] #[]) (if b then .error e else .ok (.list a)) C') (passes : b = true → Through e C') :
-    Does C (handRead (.obj (.cls c) d p) n) (if b then .raised e else .value (.list a)) C' := by
-  have := does_handRead prop hands taken call fun x q => by cases b with | false => cases q | true => cases q; exact passes rfl
-  cases b <;> exact this
+theorem value_read {n : Nm} {g : U} {C C' : World → Prop} {X : Value → World → Prop} (prop : Property c n g C) (hands : Hands C) (taken : Waits)
+    (call : Goes C (callFunc g #[.obj (.cls c) d p] #[]) (if b then none else some (.list a)) C' X) (passes : b = true → ∀ e, Through e (X e)) :
+    Yields C (handRead (.obj (.cls c) d p) n) (Answered (if b then none else some (.list a)) C' X) :=
+  goes_handRead prop hands taken call fun q => passes (by cases b <;> first | rfl | cases q)
 end
 end LeanPython.VM.Kernel

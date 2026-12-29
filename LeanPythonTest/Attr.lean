@@ -134,6 +134,10 @@ private def lawsOk (gate : Value) (names : List Nm) : M Bool := do
 #guard_msgs in #print axioms ends_attr
 /-- info: 'LeanPython.VM.Kernel.ends_method' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms ends_method
+/-- info: 'LeanPython.VM.Kernel.goes_attr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms goes_attr
+/-- info: 'LeanPython.VM.Kernel.goes_method' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms goes_method
 /-- info: 'LeanPython.VM.Kernel.value_ends' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms value_ends
 /-- info: 'LeanPython.VM.Kernel.value_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/

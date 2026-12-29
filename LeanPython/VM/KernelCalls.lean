@@ -73,20 +73,30 @@ structure Calls (fr : Frame) (P : World → Prop) : Prop extends Still fr P wher
 section
 variable {fr : Frame} {A B C D : World → Prop}
 
-/-- `f(x)`, whatever `f` does: the function, the argument, then the call from the world that the argument has left. -/
+/-- `f(x)`: the function, the argument, then the call from the world that the argument has left. -/
+theorem call_reaches {p : Nat} {f x : E} {r : U} {v : Value} (before : Calls fr B) (then_ : Calls fr C) (fn : Does A (quick evalB fr f) (.func r) B) (arg : Does B (quick evalB fr x) v C) :
+    ∀ w, A w → ∃ s, C s ∧ view (quick evalB fr (.call p f #[x])) w = view (callFunc r #[v] #[]) s := by
+  intro w aw
+  obtain ⟨w1, one, b1⟩ := fn w aw
+  obtain ⟨w3, two, c3⟩ := arg _ (before.empty_keeps (.func r) 5 _ b1)
+  have c4 := then_.pos_keeps p _ c3
+  have c5 := then_.quiet_keeps _ c4
+  exact ⟨_, then_.room_keeps _ c5, call_expr fr p f #[x] r [v] w w1 _ w3 _ _ one (says_of _ _ _ (before.empty _ _ _ b1)) (.cons two (.nil _))
+    (says_of attending _ _ (then_.quiet _ c4)) (says_of stackLow _ _ (then_.room _ c5))⟩
+/-- Whatever `f` does, `f(x)` does. -/
 theorem ends_call {p : Nat} {f x : E} {r : U} {v : Value} {o : Except Value Value} (before : Calls fr B) (then_ : Calls fr C) (fn : Does A (quick evalB fr f) (.func r) B)
     (arg : Does B (quick evalB fr x) v C) (callee : Ends C (callFunc r #[v] #[]) o D) : Ends A (quick evalB fr (.call p f #[x])) o D := by
-  have all : ∀ w, A w → ∃ s, C s ∧ view (quick evalB fr (.call p f #[x])) w = view (callFunc r #[v] #[]) s := by
-    intro w aw
-    obtain ⟨w1, one, b1⟩ := fn w aw
-    obtain ⟨w3, two, c3⟩ := arg _ (before.empty_keeps (.func r) 5 _ b1)
-    have c4 := then_.pos_keeps p _ c3
-    have c5 := then_.quiet_keeps _ c4
-    exact ⟨_, then_.room_keeps _ c5, call_expr fr p f #[x] r [v] w w1 _ w3 _ _ one (says_of _ _ _ (before.empty _ _ _ b1)) (.cons two (.nil _))
-      (says_of attending _ _ (then_.quiet _ c4)) (says_of stackLow _ _ (then_.room _ c5))⟩
+  have all := call_reaches (p := p) before then_ fn arg
   cases o with
   | ok z => intro w aw; obtain ⟨s, cs, eq⟩ := all w aw; obtain ⟨u, run, du⟩ := callee s cs; exact ⟨u, eq.trans run, du⟩
   | error e => intro w aw; obtain ⟨s, cs, eq⟩ := all w aw; obtain ⟨u, run, du⟩ := callee s cs; exact ⟨u, eq.trans run, du⟩
+/-- The same, for an exception that the world decides. -/
+theorem goes_call {p : Nat} {f x : E} {r : U} {v : Value} {o : Option Value} {E : Value → World → Prop} (before : Calls fr B) (then_ : Calls fr C) (fn : Does A (quick evalB fr f) (.func r) B)
+    (arg : Does B (quick evalB fr x) v C) (callee : Goes C (callFunc r #[v] #[]) o D E) : Goes A (quick evalB fr (.call p f #[x])) o D E := by
+  cases o with
+  | some z => exact ends_call (o := .ok z) before then_ fn arg callee
+  | none =>
+    intro w aw; obtain ⟨s, cs, eq⟩ := call_reaches before then_ fn arg w aw; obtain ⟨u, run, du⟩ := callee s cs; exact ⟨u, eq.trans run, du⟩
 
 theorem does_glob {n : Nm} {p : Nat} {v : Value} (is : callable v = true) (named : Named fr n v A) : Does A (quick evalB fr (.glob n p)) v A := glob_found fr n p v is A named
 theorem does_item {p k : Nat} {o i : E} {r : U} {v : Value} (list : Does A (quick evalB fr o) (.list r) B) (index : Does B (quick evalB fr i) (.int k) C)
@@ -157,6 +167,43 @@ theorem ends_enter {r : U} {args : Array Value} {d : Nat} {fr : Frame} {K K' R :
       enters.alone written.2 enters.calm enters.traced enters.back' enters.kept
     exact ⟨_, run, taken _ _, deep', ru⟩
 
+/-- The frame `fr` is left by the exception `e`, from the worlds of `E` to those of `R`, which are of the caller too. `Enters` says it of a value; here both may tell something of `e`. -/
+structure Quits (fr : Frame) (d : Nat) (e : Value) (E R : World → Prop) : Prop extends Unwinds fr e E where
+  still : Still fr E
+  alone : ∀ t, E t → (traceErr.get (thrown fr d t)).val = none
+  traced : Keeps R tracing.get
+  back : Keeps R (depth.set d)
+  kept : Leaves fr R
+  held : ∀ t, E t → R t
+/-- From `Enters`, for what is known of `e` once and for all. -/
+theorem Enters.quits {r : U} {args : Array Value} {d : Nat} {fr : Frame} {K K' R : World → Prop} {w : World} (enters : Enters r args d fr K K' R w) {e : Value} {q : Prop}
+    (unwinds : q → Unwinds fr e K') (held : ∀ t, K' t → R t) : Quits fr d e (fun t => q ∧ K' t) fun t => q ∧ R t :=
+  { Unwinds.told unwinds with
+    still := enters.still'.told q, alone := fun t k => enters.alone t k.2, traced := .told fun _ => enters.traced, back := .told fun _ => enters.back'
+    kept := let l := enters.kept; ⟨.told fun _ => l.look, .told fun _ => l.pos, .told fun _ => l.leave, .told fun _ => l.drop, .told fun _ => l.back, .told fun _ => l.go, .told fun _ => l.other,
+      fun e => .told fun _ => l.wait e⟩
+    held := fun t k => ⟨k.1, held t k.2⟩ }
+/-- **A call, from what its body does**, when an exception that it raises is one that the world decides (`E` where the body ends, `RE` where the call does). -/
+theorem goes_enter {r : U} {args : Array Value} {d : Nat} {fr : Frame} {K K' R : World → Prop} {w : World} {o : Option Value} {E RE : Value → World → Prop} (enters : Enters r args d fr K K' R w)
+    (taken : Waits) (written : Depths d) (quits : o = none → ∀ e, Quits fr d e (E e) (RE e)) (body : Goes K (bodyFrom fr fr.code.body 0) o K' E) (held : ∀ t, K' t → R t) :
+    Goes (· = w) (callFunc r args #[]) o (fun u => Reads depth d u ∧ R u) fun e u => Reads depth d u ∧ RE e u := by
+  cases o with
+  | some v => exact ends_enter (o := .ok v) enters taken written (fun _ => nofun) body held
+  | none =>
+    obtain ⟨w1, w2, usual, opened, deep, room, start⟩ := enters.opened
+    rintro _ rfl
+    obtain ⟨t, run, kt⟩ := body _ (enters.still.untraced_keeps _ start)
+    have q := quits rfl (raised t)
+    have kc := q.caught _ (q.take _ kt)
+    obtain ⟨u, run, deep', ru⟩ := call_in_err r args #[] fr d _ K _ _ enters.still q.still _ w1 w2 usual opened deep room t start run rfl kc (q.held _ kc) q.alone written.2 enters.calm q.traced
+      q.back q.kept
+    exact ⟨_, run, by rw [raised, taken]; exact ⟨deep', ru⟩⟩
+theorem raised_each {α : Type} {A : World → Prop} {x : M α} {E : Value → World → Prop} (each : ∀ w, A w → Raised (· = w) x E) : Raised A x E := fun w aw => each w aw w rfl
+theorem goes_each {α : Type} {A B : World → Prop} {x : M α} {o : Option α} {E : Value → World → Prop} (each : ∀ w, A w → Goes (· = w) x o B E) : Goes A x o B E := by
+  cases o with
+  | some a => exact fun w aw => each w aw w rfl
+  | none => exact raised_each each
+
 /-- `Ends` from each world is `Ends` from all of them. -/
 theorem ends_each {α : Type} {A B : World → Prop} {x : M α} {o : Except Value α} (each : ∀ w, A w → Ends (· = w) x o B) : Ends A x o B := by
   cases o with
@@ -195,25 +242,20 @@ theorem mutate_returns {r a : U} {d : Nat} {Fit : Value → Prop} {C : Array Val
     (append_stmt fr a Fit K h.grows p q _ _ n v l name short fits (does_var nofun (h.var _) (h.var_keeps _)) (does_const v))
     (does_return (by simp) rfl (h.grows.still _) (h.grows.still _) (does_const z))
 
-/-- `def mutate(a): a.append(v); raise e`: the same, and the exception. -/
-theorem mutate_raises {r a : U} {d : Nat} {Fit : Value → Prop} {C : Array Value → World → Prop} {l : Array Value} {v v1 exc : Value} {e : E} {p q q0 : Nat} {na : String} {n : Nm}
+/-- `def mutate(a): a.append(v); raise e`: the same, and an exception, of which `X` is true. -/
+theorem mutate_raises {r a : U} {d : Nat} {Fit : Value → Prop} {C : Array Value → World → Prop} {l : Array Value} {v : Value} {X : Value → Prop} {e : E} {p q q0 : Nat} {na : String} {n : Nm}
     {lines : Array Nat} {susp : Bool} (name : n.h = appendH) (short : l.size < 0x20000) (fits : Fit v) (taken : Waits) (written : Depths d)
     (lent : ∀ w, C l w → ∃ fr K R, Lent r a d Fit C (.mk #[.expr (.meth p q (.loc 0 na q0) n #[.const v]), .raise (some e) none] lines susp) l (l.push v) fr K R w ∧
-      Does (K (l.push v)) (eval fr e) v1 (K (l.push v)) ∧ Does (K (l.push v)) (toExc v1) exc (K (l.push v)) ∧ Unwinds fr exc (K (l.push v)) ∧
-      (∀ c, Keeps (K (l.push v)) (setContext exc c)) ∧ Keeps (K (l.push v)) curPos.get ∧ Keeps (K (l.push v)) curExc.get) :
-    Raises (C l) (callFunc r #[.list a] #[]) exc (C (l.push v)) := by
-  refine ends_each (o := .error exc) fun w cw => ?_
-  obtain ⟨fr, K, R, h, val, is, unwinds, linked, place, handled⟩ := lent w cw
-  refine (ends_enter (o := .error exc) h.toEnters taken written (fun e h => by cases h; exact unwinds) ?_ h.held).then_ fun u hu => h.again u hu.1 hu.2
+      Throws fr e (K (l.push v)) (fun exc t => X exc ∧ K (l.push v) t) ∧ (∀ exc, X exc → Unwinds fr exc (K (l.push v))) ∧ Keeps (K (l.push v)) curPos.get) :
+    Raised (C l) (callFunc r #[.list a] #[]) fun exc t => X exc ∧ C (l.push v) t := by
+  refine raised_each fun w cw => ?_
+  obtain ⟨fr, K, R, h, throws, unwinds, place⟩ := lent w cw
+  refine (show Raised (· = w) _ fun e u => Reads depth d u ∧ X e ∧ R u from
+    goes_enter (o := none) h.toEnters taken written (fun _ e => h.toEnters.quits (unwinds e) h.held) ?_ h.held).then_ fun e u hu => ⟨hu.2.1, h.again u hu.1 hu.2.2⟩
   rw [h.code]
-  intro s ks
-  have s0 := h.grows.still l
-  obtain ⟨t, one, kt⟩ := append_stmt fr a Fit K h.grows p q (.loc 0 na q0) (.const v) n v l name short fits (does_var (v := .list a) nofun (h.var _) (h.var_keeps _)) (does_const v) _
-    (s0.pos_keeps lines[0]! _ (s0.quiet_keeps _ ks))
-  obtain ⟨u, two, eq, ku⟩ := body_ends (o := .error exc) (ss := #[.expr (.meth p q (.loc 0 na q0) n #[.const v]), .raise (some e) none]) (lines := lines) (susp := susp) (i := 1)
-    (by simp) (h.grows.still _) (fun _ => nofun) (raises_raise taken place val (h.grows.still _).pos_keeps is handled linked unwinds.wait) t kt
-  exact ⟨u, (body_next fr #[.expr (.meth p q (.loc 0 na q0) n #[.const v]), .raise (some e) none] lines susp 0 (by simp) s _ t (fun _ => nofun)
-    (says_of attending _ _ (s0.quiet _ ks)) one).trans two, eq, ku⟩
+  exact goes_after (by simp) (h.grows.still l) (fun _ => nofun)
+    (append_stmt fr a Fit K h.grows p q (.loc 0 na q0) (.const v) n v l name short fits (does_var (v := .list a) nofun (h.var _) (h.var_keeps _)) (does_const v))
+    (body_goes (o := none) (by simp) (h.grows.still _) (fun _ => nofun) (raised_raise taken place throws))
 
 -- ------------------------------------------------------------
 -- `rows[0].append(mutate(rows[0]))`
@@ -266,24 +308,24 @@ theorem call_test {t rows a g : U} {d : Nat} {fr : Frame} {Fit : Value → Prop}
   rw [← size]
   exact does_len (does_glob rfl length) record record_keeps (owns.first _ p9 q3 nr) (owns.calls _) (owns.holds _) (owns.holds_keeps _)
 
-/-- **An exception through two frames.** The same program, with a `mutate` that appends `v` and raises `e` (`mutate_raises` is one): `test` raises `e`, at the depth of its caller; the list
+/-- **An exception through two frames.** The same program, with a `mutate` that appends `v` and raises (`mutate_raises` is one): `test` raises that exception, at the depth of its caller; the list
 holds `l + [v]`. The append of `test` is not made, though its list was evaluated, and `len` is not called. -/
-theorem call_test_raises {t rows a g : U} {d : Nat} {fr : Frame} {Fit : Value → Prop} {C : Array Value → World → Prop} {R : World → Prop} {l : Array Value} {v e : Value}
+theorem call_test_raises {t rows a g : U} {d : Nat} {fr : Frame} {Fit : Value → Prop} {C : Array Value → World → Prop} {R : World → Prop} {l : Array Value} {v : Value} {E RE : Value → World → Prop}
     {p1 p2 p3 p4 p5 p6 q1 q2 : Nat} {nr : String} {app fn : Nm} {lines : Array Nat} {susp : Bool} {last : S} {w : World}
     (code : fr.code.body = .mk #[
       .expr (.meth p1 p2 (.sub p3 (.loc 0 nr q1) (.const (.int 0))) app #[.call p4 (.glob fn p5) #[.sub p6 (.loc 0 nr q2) (.const (.int 0))]]), last] lines susp)
     (enters : Enters t #[.list rows] d fr (C l) (C (l.push v)) R w) (owns : Owns fr rows a Fit C) (taken : Waits) (written : Depths d) (name : app.h = appendH)
     (target : Named fr fn (.func g) (C l))
-    (callee : Raises (C l) (callFunc g #[.list a] #[]) e (C (l.push v))) (unwinds : Unwinds fr e (C (l.push v))) (held : ∀ u, C (l.push v) u → R u) :
-    ∃ u, view (callFunc t #[.list rows] #[]) w = .err u ∧ raised u = e ∧ Reads depth d u ∧ R u := by
-  have arg : Raises (C l) (quick evalB fr (.call p4 (.glob fn p5) #[.sub p6 (.loc 0 nr q2) (.const (.int 0))])) e (C (l.push v)) :=
-    ends_call (o := .error e) (owns.calls _) (owns.calls _) (does_glob rfl target) (owns.first l p6 q2 nr) callee
-  refine ends_enter (o := .error e) enters taken written (fun e h => by cases h; exact unwinds) ?_ held w rfl
+    (callee : Raised (C l) (callFunc g #[.list a] #[]) E) (quits : ∀ e, Quits fr d e (E e) (RE e)) (held : ∀ u, C (l.push v) u → R u) :
+    ∃ u, view (callFunc t #[.list rows] #[]) w = .err u ∧ Reads depth d u ∧ RE (raised u) u := by
+  have arg : Raised (C l) (quick evalB fr (.call p4 (.glob fn p5) #[.sub p6 (.loc 0 nr q2) (.const (.int 0))])) E :=
+    goes_call (o := none) (D := C l) (owns.calls _) (owns.calls _) (does_glob rfl target) (owns.first l p6 q2 nr) callee
+  refine goes_enter (o := none) enters taken written (fun _ => quits) ?_ held w rfl
   rw [code]
-  refine body_ends (o := .error e) (ss := #[_, last]) (by simp) (owns.still _) (fun _ => nofun) fun s cs => ?_
+  refine body_goes (o := none) (ss := #[_, last]) (by simp) (owns.still _) (fun _ => nofun) fun s cs => ?_
   obtain ⟨w1, one, c1⟩ := owns.first l p3 q1 nr s cs
-  obtain ⟨u, two, is, cu⟩ := arg _ (owns.closed_keeps l _ ((owns.still l).quiet_keeps _ ((owns.still l).pos_keeps p2 _ c1)))
-  exact ⟨u, append_arg_err fr a Fit C owns.toGrows p1 p2 _ _ app l name s w1 u one c1 two, is, cu⟩
+  obtain ⟨u, two, cu⟩ := arg _ (owns.closed_keeps l _ ((owns.still l).quiet_keeps _ ((owns.still l).pos_keeps p2 _ c1)))
+  exact ⟨u, append_arg_err fr a Fit C owns.toGrows p1 p2 _ _ app l name s w1 u one c1 two, cu⟩
 
 /-- **The second call sees what the first has done.** For `def twice(a): f(a); return f(a)`, where `f`, called with the list `a`, appends `v` and returns `z`: `l + [v, v]`. -/
 theorem call_twice {t a g : U} {d : Nat} {fr : Frame} {Fit : Value → Prop} {C : Array Value → World → Prop} {R : World → Prop} {l : Array Value} {v z : Value}

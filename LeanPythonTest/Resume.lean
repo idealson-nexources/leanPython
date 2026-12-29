@@ -254,4 +254,14 @@ example {g a : U} {d : Nat} {Fit : Value → Prop} {C : Array Value → World �
 #guard_msgs in #print axioms around_returns
 /-- info: 'LeanPython.VM.Kernel.around_raises' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms around_raises
+/-- info: 'LeanPython.VM.Kernel.goes_hand' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms goes_hand
+/-- info: 'LeanPython.VM.Kernel.goes_back' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms goes_back
+/-- info: 'LeanPython.VM.Kernel.goes_bind' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms goes_bind
+/-- info: 'LeanPython.VM.Kernel.goes_property' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms goes_property
+/-- info: 'LeanPython.VM.Kernel.goes_handRead' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms goes_handRead
 end ResumeTest
