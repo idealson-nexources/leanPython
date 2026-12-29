@@ -50,6 +50,10 @@ A theorem that only says the first must say so in its statement. A statement `vi
 
 ## Proved on the functions that run
 
+**Theorems that make an exception, a limit found on 29 December 2026.** Those that name the exception `e` before the call and ask that the evaluation of `ValueError(…)` gives this very `e` in every world
+of `P` (`Throws`, `Any.Raising`, and `raise` in `write_then_raise`, `try_once`, `call_append_caught`, `mutate_raises`, `value_ends` when it raises) are true, but the interpreter makes a new object each time: it cannot
+meet that hypothesis for a `P` that lasts. They are being stated again with an exception that depends on the world. Theorems without an exception, and those that say "there is an exception of the class", are not concerned.
+
 | In `VM/Kernel.lean` | |
 |---|---|
 | `quick_const`, `quick_loc`, `quick_unbound` | a constant; a local variable, read once; an unbound one goes on in `evalB`, which looks again |
