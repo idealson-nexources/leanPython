@@ -294,12 +294,43 @@ make an instance (`__new__`, `__slots__`, `__del__`, a metaclass).
 | `makes_apart`, `makes_twice` | `[[], []]` makes two inner cells, which are not the same; `[[]] * 2` makes one, twice |
 | `held_iff`, `Model.held_witness` | the laws of `left_right` for any machine, and one where they hold, for any heap |
 
-**Outside**: `del rows[i]`, `rows[i] = x`, slices, an index beyond 64 bits (another message), comparison and `repr` of a cycle. That what `makes_twice` asks
+**Outside**: `del rows[i]`, slices, `rows[i] = x` (next section), an index beyond 64 bits (another message), comparison and `repr` of a cycle. That what `makes_twice` asks
 goes with `News`: `told_twice`, below.
 
 `KernelResume.lean` says how a program in Lean hands a call to `callFunc` and goes on: `docs/resume.md`.
 
 The mathematics and the translation by PastaLean are in another repository, which imports these files; nothing here needs Mathlib.
+
+## Writes in a list by an index, and `range` of a run
+
+`KernelListSet.lean`: `xs[i] = v`, a statement of `execB` that evaluates `v`, `xs`, `i`, then does `setitem`: the index (`needIdx`), the length, what stood there, the write (`putItem`), the end of what stood there (`letEnd`).
+
+| | |
+|---|---|
+| `does_setitem_list`, `told_setitem` | the place `k` that `spot` gives, from the start or from the end, has `v`; the others have what they had, and the length is the same |
+| `out_setitem_list`, `told_far` | out of the list: a new `IndexError`, "list assignment index out of range", or the other message beyond 64 bits (`farText`); nothing was written |
+| `Stock.put_same`, `Stock.put_other`, `Stock.put_at` | another name of the list sees the write; another list does not, also one that holds the same objects |
+| `told_assign_at`, `told_assign_far` | the statement |
+| `told_goes` | a whole call from what its body does: a value, or a new exception |
+| `pair_call` | `def pair(xs, ys, v): xs[i] = v; return ys[j]` from `callFunc`: one list or two, any two constants that name places |
+| `store_call` | `def store(xs, i, v): xs[i] = v; return xs` from `callFunc`, for any integer `i`: the list with the write, or `IndexError` and the memory as it was |
+| `Model.writes` | the laws (`Any.Writes`) hold together with `Any.Ground`, `Any.Hosts` and `Any.Stands`, on the same machine and in the same worlds |
+| `Model.old_write_refused` | the law without its word on what stood there is refused: then nothing at all is told of a list that has an item |
+
+**The end of what stood there may run a program**, which may write in this very list: `LeanPythonTest/ListWrites.lean` has a `__del__` that appends, and the list is not what the write alone gives. So the laws ask, of what is
+written over and of what goes in, that its end runs no code (`Facts.quiet`), as `setLoc` and `Grows` do. An index is an integer (`index_int`) or a bool (`index_bool`). For an object with `__index__`, `does_setitem_list` and `told_setitem`
+hold if one knows what the call gives (their hypothesis `index`); no theorem gives that. Not here: slices, a subclass of `list`, `xs[i] += v`, which ends in the same `setitem` but reads first.
+
+`KernelRanged.lean`: `Ranges` was asked in each world. `told_ranges` gives it in all that are told, from `Ground` and five values that are read of the class (`Ranged`): the hook, the record, `__new__`, `__init__`, and that the class is
+under `rangeT`. That these reads change nothing is proved from `Ground`. `ranges_iff`: `Ranges` said of any machine.
+**`Model.joint`**: `Ground`, `Hosts`, `Writes`, `Ranged` and `Ranges` hold together on one machine and in the same worlds, for any facts that tell nothing of the class but the records of its two functions. The machine is that of `Model.ground` with one class more in what it reads (`selling`).
+The former one has no `range`: every class that it knows is one written in Python, and `Ranges` asks for a record that says `builtin` (`Model.unsold`).
+`Model.joint_world` has besides a module where the names and the functions are found, and a world to begin with where a list lives.
+**`double_call`**: `for i in range(len(xs)): xs[i] = xs[i] * 2`, from `callFunc`, for any list of integers; it uses `Ground`, `Writes` and `Ranged` at once.
+
+`KernelPop.lean`: `listPop` is the function that `Containers.lean` registers for `list.pop`: the term is taken out of the compiled module, no copy is made. `does_pop`, `out_pop_empty`, `out_pop_far`, and `told_pop`, `told_unpopped` in the worlds
+that are told: the very item, one item less, "pop from empty list" and "pop index out of range". `Model.shortens`: the laws (`Any.Cuts`) hold with the others.
+**Not proved: the way from `xs.pop()` in a program to this function** (`callNat`, the search of the method, `bindSig`): the test takes it, no theorem does. For an item that is not the last, what `arrErase` does, which is C, is asked (`mid_`).
 
 ## The calls, from the laws of the runtime
 
@@ -400,8 +431,9 @@ The kinds:
 * `part`: another bundle, with its own rows; `proved`: no hypothesis any more, or never one.
 
 From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Calls`, `Still`, `Locals`, `Grows`, `Named`, `Length`, `Dicts`, `Adds`, `Fields`, `Making`, `Inits`, `Inside`, `Throws` (with
-`Any.Raising`), `Gated`, `Summed`, `Reader`, `Property`, `Mixes`, `Opened`, `Handles`, `Unwinds`, `Through`, `Hands`, `News`, `Shows`, `Classes`, `Runner`, `Fills`, `Mixing`, `Rows`, `Held`. Not yet: `Lent`,
-`Owns`, `Ranges`, `Steady`, `Slots`, `Lists`, `Passes`, `Shares`, `Around`, `Asks`.
+`Any.Raising`), `Gated`, `Summed`, `Reader`, `Property`, `Mixes`, `Opened`, `Handles`, `Unwinds`, `Through`, `Hands`, `News`, `Shows`, `Classes`, `Runner`, `Fills`, `Mixing`, `Rows`, `Held`. From `Ground` and a
+few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not yet: `Lent`,
+`Owns`, `Steady`, `Slots`, `Lists`, `Passes`, `Shares`, `Around`, `Asks`.
 
 | bundle | fields | kind | what it is |
 |---|---|---|---|
@@ -462,6 +494,17 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Any.Hosts` | `native_` `native_is` | C | `mkU`, then `rdFn`: the cell of a function in Lean gives what was put there, until another one is told |
 | `Any.Hosts` | `wait_` `taken_is` `taken_` | C | `mkU`, then `takeBody`: the cell of the program gives it once, when the program begins, and does not hold it any more |
 | `Any.Hosts` | `current_is` `current_keeps` | C | `curFrame.get`: the frame that `enter` has put there, until it is no longer told |
+| `Any.Writes` | `put_` | C | `Cell.modify` with `Array.set!`: the cell of the list has the new items, and every other cell what it had. Asked only where what is written over, and what goes in, end without code: without that no world has it (`Model.old_write_refused`) |
+| `Any.Writes` | `order_keeps` | C | `orderly`: a read of a word that C keeps |
+| `Sets` | `holds` `holds_keeps` `order_keeps` `write` `let_go` `easy` | proved | `told_sets`, from `Ground` and `Writes` |
+| `RangeRecords` | `meta_` `native` `noNew` `tpNew` `mixed` `builtin` `keeps` `owner` `owner'` `others` `fn` | start | `range`, as the interpreter has made it: as in `Ranges` |
+| `Any.Ranged` | `extends RangeRecords` | part | `RangeRecords` |
+| `Any.Ranged` | `newR` `initR` | start | the records of `range.__new__` and `range.__init__`, among the facts of the run |
+| `Any.Ranged` | `hook` `cls` `new_` `init_` `sub` | start | what is read of `range`: the same all along, nobody writes in a built-in class |
+| `Any.Cuts` | `got` | C | `Cell.get` after `rdList`: the same items. Before `rdList`, code in C may have changed them in place |
+| `Any.Cuts` | `last_` | C | `Cell.modify` with `Array.pop` |
+| `Any.Cuts` | `mid_` | C | `Cell.modify` with `arrErase`, one move in C: what stood after the item is one place nearer |
+| `Pops` | `holds` `holds_keeps` `got` `got_keeps` `last` `mid` | proved | `told_pops`, from `Ground` and `Cuts` |
 | `Core` | `unhost` | domain | as `forget`, of that cell and of the frame that runs |
 | `Facts` | `hosts` | domain | programs in Lean that hold alone nothing whose end runs code: a closure is not looked into, so it is said of it where the theorem is used, **of that closure and not of all**: of one that alone holds an instance with `__del__` it is false (`Model.old_wait_program_refused`) |
 | `Facts` | `mild` | domain | the classes of the exceptions that the run may raise |

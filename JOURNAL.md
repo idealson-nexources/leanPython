@@ -300,6 +300,15 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **`hashlib` and `hmac`** give the errors of CPython for a wrong name of algorithm; the random calls with surrogates had found it.
 - **Odoo on the version of the end, `0e6b00f`**: every test as with `b25a4ef` but one that changes by chance (Community 4,993 of 4,994 with CPython's result, Enterprise 2,928 of 2,930), no crash; the server takes 3.1 times CPython's time and 487 MB, 8 % less time than `b25a4ef`. The slowdown of `e281e6d` is gone (`docs/odoo.md`).
 
+## 29 December: writes in a list, `range`, `pop`
+
+- **`xs[i] = v` in the logic** (`VM/KernelListSet.lean`), from the call: any integer as index, two names of one list, the `IndexError` that writes nothing. **What stood there may run a program when it ends**: the law speaks only of values that do not, and
+  without that word no world has it (`Model.old_write_refused`).
+- **`range`, once for a whole run** (`VM/KernelRanged.lean`): `Ranges` follows from `Ground` and five values that are read. **All these laws hold together on one machine** (`Model.joint`); the model that was there had no built-in class, so no `range`. A loop that writes in the
+  list that it walks through, for any list of integers (`double_call`).
+- **`list.pop`** (`VM/KernelPop.lean`): the function that is registered, taken out of the compiled module. The way from the statement to it has no theorem yet.
+- The interpreter is as it was. `tests/conformance/list_index_write.py` found no difference with CPython.
+
 ## Decisions that still hold
 
 | Decision | Reason |
