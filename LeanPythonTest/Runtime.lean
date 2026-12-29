@@ -60,6 +60,19 @@ private def withPython (act : U → M String) (program : String := program) : Ba
 private def get (d : U) (n : String) : M Value := getattr (.module d) n
 
 
+-- `Stands`: a function, its code object and `len` are themselves; and the function made again by the same `def` is another one, with the same code object
+/-- info: "[(mixed, (true, (true, true))), (weighted, (true, (true, true)))], len true, again false true" -/
+#guard_msgs in #eval withPython (program := program ++ "made = []\nfor k in range(2):\n    def f():\n        return 1\n    made.append(f)\nlength = len\n") fun m => do
+  let mut told := []
+  for n in ["mixed", "weighted"] do
+    let .func r ← get m n | return "no function"
+    let code := (← rdFunc r).code.self
+    told := told ++ [(n, ← (Value.func r).is (.func r), code matches .obj .., ← code.is (← rdFunc r).code.self)]
+  let l ← get m "length"
+  let .list made ← get m "made" | return "no list"
+  let #[.func f, .func g] ← rdList made | return "no pair"
+  return s!"{told}, len {← l.is l}, again {← (Value.func f).is (.func g)} {← (← rdFunc f).code.self.is (← rdFunc g).code.self}"
+
 -- `Module`: the five functions are of positional parameters only (`Usual`), with these numbers of parameters and variables, and see the same globals and built-in names; a name of theirs is
 -- found where `Finds` says; the class has a property at `value` and nothing at the names of the attributes
 /-- info: "run 2 7, mixed 3 5, weighted 1 3, __init__ 3 3, getter 1 1; ValueError True, len True, True" -/
@@ -388,6 +401,8 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
 #guard_msgs in #print axioms Model.ground
 /-- info: 'LeanPython.VM.Kernel.never_quiet' does not depend on any axioms -/
 #guard_msgs in #print axioms never_quiet
+/-- info: 'LeanPython.VM.Kernel.Model.stands' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.stands
 /-- info: 'LeanPython.VM.Kernel.Model.old_quiet_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Model.old_quiet_refused
 /-- info: 'LeanPython.VM.Kernel.ground_make' depends on axioms: [propext, Classical.choice, Quot.sound] -/

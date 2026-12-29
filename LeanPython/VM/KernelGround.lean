@@ -367,6 +367,17 @@ theorem ground_make (more : 0 < L.left) (c : Value) (args : Array Value) : Leads
   · exact made _
 end
 
+/-- **What tells that a name of the module still gives what it gave**: a program in Lean that stands for a function of Python asks it before it begins (`docs/resume.md`). `code r` reads the code object of the function `r`.
+Of `is` they say that one object is itself, of three kinds of objects that `Facts` tells of, and nothing of two objects, nor of other values: a number is not always itself. -/
+structure Any.Stands {W : Type} (m : Machine W Frame U) (code : U → Step W Value) (X : Facts) (A : Life → W → Prop) : Prop where
+  code_is : ∀ (L : Life) r fd w, X.funcs r = some fd → A L w → (code r w).1 = fd.code.self
+  code_keeps : ∀ (L : Life) r, Stays (A L) (code r).next
+  func_same : ∀ (L : Life) r w, X.funcs r ≠ none → A L w → (m.is (.func r) (.func r) w).1 = true
+  built_same : ∀ (L : Life) tag r w, X.records r ≠ none → A L w → (m.is (.bi tag 0 r) (.bi tag 0 r) w).1 = true
+  code_same : ∀ (L : Life) r fd c a p w, X.funcs r = some fd → fd.code.self = .obj c a p → A L w → (m.is fd.code.self fd.code.self w).1 = true
+/-- The laws, of the interpreter. -/
+abbrev Stands (X : Facts) (A : Life → World → Prop) : Prop := Any.Stands python (fun r => act (do return (← rdFunc r).code.self)) X A
+
 section
 variable {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (G : Ground X T Easy A)
 include G
@@ -440,5 +451,13 @@ theorem ground (names : Nat → U) (apart : ∀ i j, names i = names j → i = j
     exc_aside := fun _ _ _ h => h, dicts := R.dicts, adds := fun _ => R.adds
     begin_ := fun L => (R.shows L).begin_, more_keeps := fun _ _ _ h => h, held_keeps := fun _ _ _ h => h, keys_keeps := fun _ _ _ _ h => h, text_keeps := fun _ _ _ _ h => h
     fill := fun L => (R.shows L).fill, odd := fun L d v _ ke p un w h => ⟨w, rfl, h⟩ }
+/-- **And those of `Stands` with them**: the same machine, the same worlds. -/
+theorem stands (names : Nat → U) (X : Facts) (ve : U) (args : Array Value) :
+    Any.Stands (running X names ve args) (fun r w => (((X.funcs r).map (·.code.self)).getD .unbound, w)) X (Tells X names) where
+  code_is _ _ _ _ is _ := by simp only [is, Option.map_some, Option.getD_some]
+  code_keeps _ _ _ h := h
+  func_same _ _ _ _ _ := by simp [running]
+  built_same _ _ _ _ _ _ := by simp [running]
+  code_same _ _ _ _ _ _ _ _ _ _ := by simp [running]
 end Model
 end LeanPython.VM.Kernel

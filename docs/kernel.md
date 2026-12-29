@@ -337,6 +337,9 @@ done with an exception (`unwinds`, `through`, `linked`, `handles`, `drops`) spea
 too, gives a number and touches nothing: whatever it finds, the rest is proved.
 `Model.ground`: the laws of `Any.Ground` hold together too, on the same machine.
 
+`Stands` is asked beside them by a program in Lean that stands for a function of Python, and looks first whether each name still gives what it gave: that a function, its code object and a built-in
+function are themselves for `is`, and that a function has the code that `Facts` says. Of two objects it says nothing. `Model.stands`: it holds together with `Any.Ground`, on the same machine and in the same worlds.
+
 What is told of an exception is its class, its arguments and its attributes, which are a dict that is told; not its context nor its traceback.
 
 `fail = false` asks nothing of it. The laws are not proved of the interpreter, but for those that are equations; `LeanPythonTest/Runtime.lean` tries some.
@@ -427,6 +430,8 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Any.Ground` | `cut` | missing | the loop of `setContext` that cuts a cycle of contexts: `partial`, **no equation**. It runs where something besides the caller holds the exception that is raised (`heldHere`). Asked from what is handled only, as it is called |
 | `Any.Ground` | `begin_` `fill` `odd` | missing | as in `Shows` |
 | `Any.Ground` | `dicts` `adds` | part | `Dicts`, `Adds`, this one **given** that `nextIs` leaves what is told, which is proved |
+| `Any.Stands` | `code_is` `code_keeps` | C | `rdFunc`, then its code object: a cell gives what was written, and a read leaves what is told |
+| `Any.Stands` | `func_same` `built_same` `code_same` | C | `is` of one object that is told, with itself: a function, a built-in function, a code object |
 | `Facts` | `funcs` `names` `records` `classes` `props` `limit` | start | tables of what is told |
 | `Facts` | `mild` | domain | the classes of the exceptions that the run may raise |
 | `Facts` | `tame` | domain | the classes whose instances end without running code: no `__del__`, no weak reference with a callback |
