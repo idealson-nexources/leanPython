@@ -19,7 +19,8 @@ theorem look_live {d : Dict} {k v : Value} (h : look (pairs d) k = some v) : v �
 
 /-- The instance `.obj (.cls c) d p` of an ordinary class, whose attributes are held by the dict `d` (`Dicts`). `N`: the names that this run uses for attributes of the instance: the class has
 nothing by these names. Besides `Dicts`, the laws of what C does for attributes, for a name that is there. `kind`: the class has a `__dict__` for its instances, and no
-`__getattribute__` or `__setattr__` of its own. `own`: the first look finds the value or gives up. `put`: the value was written in place, or nothing was done and the place of the name is told. -/
+`__getattribute__` or `__setattr__` of its own. `own`: the first look finds the value or gives up. `put`: the value was written in place, or nothing was done and the place of the name is told.
+**An integer that is a key may have the hash of the name**: there `find` answers `.dummy` and `put` `Dict.unsure`, nothing is written, and the search made again in Lean compares by what `eqHook` holds (`asks`). -/
 structure Fields (c d : U) (p : Value) (N : Nm → Prop) (T : Dict → Prop) (Fit Easy : Value → Prop) (D : Dict → World → Prop) : Prop where
   dict : Dicts d T Fit Easy D
   kind : ∃ k, (k &&& 1 == 1) = false ∧ (k &&& 2 == 0) = false ∧ (k &&& 4 != 0) = false ∧ ∀ e w, D e w → (clsKind c w).val = k
@@ -29,13 +30,17 @@ structure Fields (c d : U) (p : Value) (N : Nm → Prop) (T : Dict → Prop) (Fi
   own : ∀ e (n : Nm) v w, N n → D e w → Keyed (pairs e) → look (pairs e) (key n) = some v → (ownStr (.obj (.cls c) d p) n.h n.s w).val = v ∨ (ownStr (.obj (.cls c) d p) n.h n.s w).val = .unbound
   own_keeps : ∀ e (n : Nm), Keeps (D e) (ownStr (.obj (.cls c) d p) n.h n.s)
   here : ∀ e, T e → e.fwd = none
-  find : ∀ e (n : Nm) v w, N n → D e w → Keyed (pairs e) → look (pairs e) (key n) = some v → (dictStr d n.h n.s w).val = v
+  find : ∀ e (n : Nm) v w, N n → D e w → Keyed (pairs e) → look (pairs e) (key n) = some v → (dictStr d n.h n.s w).val = v ∨ (dictStr d n.h n.s w).val = .dummy ∧ n.h = hashOf (key n)
   find_keeps : ∀ e (n : Nm), Keeps (D e) (dictStr d n.h n.s)
   next : ∀ e (n : Nm) w, N n → D e w → Keyed (pairs e) → place e (key n) ≠ none → (e.nextIs n.h n.s w).val = false
   next_keeps : ∀ e (n : Nm), Keeps (D e) (e.nextIs n.h n.s)
   put : ∀ e (n : Nm) i v w, N n → D e w → Keyed (pairs e) → place e (key n) = some i → Easy (e.vals[i]!) → v ≠ .unbound → Fit v →
     (((privately LeanPython.VM.putAt) d n.h n.s v w).val = (0 : USize) - 3 ∧ D { e with vals := e.vals.set! i v } (after ((privately LeanPython.VM.putAt) d n.h n.s v) w)) ∨
-    (((privately LeanPython.VM.putAt) d n.h n.s v w).val = i.toUSize ∧ D e (after ((privately LeanPython.VM.putAt) d n.h n.s v) w))
+    (((privately LeanPython.VM.putAt) d n.h n.s v w).val = i.toUSize ∧ D e (after ((privately LeanPython.VM.putAt) d n.h n.s v) w)) ∨
+    (((privately LeanPython.VM.putAt) d n.h n.s v w).val = Dict.unsure ∧ n.h = hashOf (key n) ∧ D e (after ((privately LeanPython.VM.putAt) d n.h n.s v) w))
+  /-- What the search in Lean compares the keys with, where C gives up. -/
+  asks : ∀ e w, D e w → (eqHook.get w).val = eqv
+  asks_keeps : ∀ e, Keeps (D e) eqHook.get
   more_keeps : ∀ e, Keeps (D e) (oneMore (.obj (.cls c) d p))
   held_keeps : ∀ e v, Keeps (D e) (held v)
 
@@ -51,6 +56,36 @@ theorem view_withNum {β : Type} (x : BaseIO USize) (f : USize → M β) (w : Wo
 
 section
 variable {c d : U} {p : Value} {N : Nm → Prop} {T : Dict → Prop} {Fit Easy : Value → Prop} {D : Dict → World → Prop} {l : Pairs} {n : Nm} {v x : Value}
+
+theorem unsure_done : (Dict.unsure == (0 : USize) - 3) = false := by
+  rw [beq_eq_false_iff_ne]; intro e
+  have e := congrArg USize.toNat e
+  change (USize.ofNat 0xFFFFFFFFFFFFFFFE).toNat = _ at e
+  rw [USize.toNat_ofNat', USize.toNat_sub] at e
+  rcases System.Platform.numBits_eq with h | h <;> simp [h] at e
+
+/-- Where C gives up, the search in Lean finds the place: an integer that is a key may have the hash of the name. -/
+theorem does_askAt (fs : Fields c d p N T Fit Easy D) {e : Dict} (hash : n.h = hashOf (key n)) (ke : Keyed (pairs e)) : Does (D e) ((privately LeanPython.VM.askAt) d n) (place e (key n)) (D e) := by
+  intro w dw
+  obtain ⟨t, run, dt⟩ := does_find fs.dict ke (plain_key n) _ (fs.asks_keeps e w dw)
+  refine ⟨t, ?_, dt⟩
+  show view (do Dict.findIn d n.h (mkText n.s) (← eqHook.get)) w = _
+  simp only [view_bind, says_of eqHook.get _ _ (fs.asks e w dw), End.next]
+  rw [hash]; exact run
+/-- And the write is made there. -/
+theorem does_putRare (fs : Fields c d p N T Fit Easy D) {e : Dict} (hash : n.h = hashOf (key n)) (ke : Keyed (pairs e)) {i : Nat} (at_ : place e (key n) = some i) (is : v ≠ .unbound) (fits : Fit v) :
+    Does (D e) ((privately LeanPython.VM.putRare) d n v) () (D { e with vals := e.vals.set! i v }) := by
+  intro w dw
+  obtain ⟨t, run, dt⟩ := does_askAt fs hash ke w dw
+  obtain ⟨eq, tt⟩ := fs.dict.tables.set e (key n) v i (fs.dict.right e _ dt) at_ is fits
+  have := fs.dict.write e (·.setAt i v) _ dt (by rw [eq]; exact tt)
+  simp only [eq] at this
+  refine ⟨_, ?_, this⟩
+  show view (do match ← (privately LeanPython.VM.askAt) d n with
+    | some i => (d.ref Dict).modify (·.setAt i v)
+    | none => (d.ref Dict).modify (·.push n.h (mkText n.s) v) : M Unit) w = _
+  simp only [view_bind, run, at_, End.next]
+  exact view_lift (modDict d (·.setAt i v)) t
 
 /-- What `putAttr` does for an attribute that is there: the value takes the place of the old one, in place or by a write in the cell. -/
 theorem does_putAttr (fs : Fields c d p N T Fit Easy D) (nn : N n) (there_ : look l (key n) = some x) (easy : Easy x) (is : v ≠ .unbound) (fits : Fit v) :
@@ -70,8 +105,11 @@ theorem does_putAttr (fs : Fields c d p N T Fit Easy D) (nn : N n) (there_ : loo
   have still (u : World) (du : D e u) : ∃ t, view (putStr d n v) u = .ok () t ∧ Kept D (put (pairs e) (key n) v) t := by
     unfold putStr
     rw [view_withNum]
-    rcases fs.put e n i v u nn du ke at_ old is fits with ⟨a, b⟩ | ⟨a, b⟩
+    rcases fs.put e n i v u nn du ke at_ old is fits with ⟨a, b⟩ | ⟨a, b⟩ | ⟨a, hash, b⟩
     · rw [a]; exact ⟨_, by simp only [beq_self_eq_true, ↓reduceIte, view_pure], good _ b⟩
+    rotate_left
+    · obtain ⟨t, run, dt⟩ := does_putRare fs hash ke at_ is fits _ b
+      exact ⟨t, by rw [a]; simp only [unsure_done, USize.lt_irrefl, nowhere_is.2.2.2, Bool.false_eq_true, ↓reduceIte, run], good _ dt⟩
     rw [a]
     simp only [done_place i big, Bool.false_eq_true, ↓reduceIte, small, back]
     have b' := fs.dict.has_keeps e i v _ b
@@ -97,14 +135,44 @@ theorem does_putAttr (fs : Fields c d p N T Fit Easy D) (nn : N n) (there_ : loo
   unfold putAttr
   have first : view (liftM (d.ref Dict).get : M Dict) w = .ok e (after (rdDict d) w) := says_of (rdDict d) w e (fs.dict.reads e w dw)
   simp only [view_bind, first, End.next, says_of (e.nextIs n.h n.s) _ _ (fs.next e n _ nn d1 ke pl), Bool.false_eq_true, ↓reduceIte, view_withNum]
-  rcases fs.put e n i v _ nn d2 ke at_ old is fits with ⟨a, b⟩ | ⟨a, b⟩
+  rcases fs.put e n i v _ nn d2 ke at_ old is fits with ⟨a, b⟩ | ⟨a, b⟩ | ⟨a, -, b⟩
   · rw [a]; exact ⟨_, by simp only [beq_self_eq_true, ↓reduceIte, view_pure], good _ b⟩
+  rotate_left
+  · rw [a]
+    simp only [unsure_done, nowhere_is.2.2.2, Bool.false_eq_true, ↓reduceIte]
+    exact still _ b
   rw [a]
   have no : (i.toUSize == Dict.nowhere) = false := by rw [beq_eq_false_iff_ne]; intro q; rw [q] at small; exact nowhere_is.1 small
   simp only [done_place i big, no, Bool.false_eq_true, ↓reduceIte]
   exact still _ b
 
 theorem kept_keeps {α : Type} {f : BaseIO α} (keeps : ∀ e, Keeps (D e) f) : Keeps (Kept D l) f := fun w ⟨e, dw, rest⟩ => ⟨e, keeps e w dw, rest⟩
+
+/-- `askStr`, for a name that is there: C finds it, or the search in Lean does. -/
+theorem does_askStr (fs : Fields c d p N T Fit Easy D) {e : Dict} (nn : N n) (ke : Keyed (pairs e)) (there_ : look (pairs e) (key n) = some v) (real : v ≠ .dummy) : Does (D e) (askStr d n) v (D e) := by
+  intro w dw
+  have d1 := fs.find_keeps e n w dw
+  have pl : place e (key n) ≠ none := fun h => by rw [(place_absent e _).1 h] at there_; cases there_
+  obtain ⟨i, at_⟩ := Option.ne_none_iff_exists'.1 pl
+  obtain ⟨h, live, l1, -⟩ := place_there e _ i at_
+  have small := index_small i (Nat.lt_trans h (fs.dict.tables.small e (fs.dict.right e w dw)))
+  have val : e.valAt i.toUSize = v := by
+    unfold Dict.valAt; rw [l1, getElem!_pos e.vals i h] at there_; simpa [small.2, h] using there_
+  have rare (hash : n.h = hashOf (key n)) (u : World) (du : D e u) : ∃ t, view ((privately LeanPython.VM.askRare) d n) u = .ok v t ∧ D e t := by
+    obtain ⟨t, run, dt⟩ := does_askAt fs hash ke u du
+    refine ⟨_, ?_, fs.dict.reads_keeps e _ dt⟩
+    show view (do match ← (privately LeanPython.VM.askAt) d n with
+      | some i => return (← (d.ref Dict).get).valAt i.toUSize
+      | none => return .unbound : M Value) u = _
+    simp only [view_bind, run, at_, End.next]
+    rw [show view (liftM (d.ref Dict).get : M Dict) t = _ from says_of (rdDict d) t e (fs.dict.reads e t dt)]
+    simp only [val, view_pure]
+  unfold askStr
+  rcases fs.find e n v w nn dw ke there_ with one | ⟨one, hash⟩
+  · simp only [view_bind, says_of (dictStr d n.h n.s) _ _ one, End.next]
+    exact ⟨_, view_pure .., d1⟩
+  · simp only [view_bind, says_of (dictStr d n.h n.s) _ _ one, End.next]
+    exact rare hash _ d1
 
 /-- `fetch`, the general way, for the same name. -/
 theorem does_fetch (fs : Fields c d p N T Fit Easy D) (nn : N n) (there_ : look l (key n) = some v) (real : v ≠ .dummy) :
@@ -114,11 +182,20 @@ theorem does_fetch (fs : Fields c d p N T Fit Easy D) (nn : N n) (there_ : look 
   have d1 := fs.kind_keeps e w dw
   have d2 := fs.bare_keeps e n _ d1
   have d3 := fs.dict.reads_keeps e _ d2
-  refine ⟨_, ?_, e, fs.find_keeps e n _ d3, cols, ke, rfl⟩
-  unfold fetch
-  simp only [view_bind, says_of (clsKind c) _ _ (kind e w dw), End.next, k1, k2, Bool.false_eq_true, ↓reduceIte, says_of (mroStr c n.h n.s) _ _ (fs.bare e n _ nn d1),
-    says_of (rdDict d) _ _ (fs.dict.reads e _ d2), fs.here e (fs.dict.right e _ d2), Option.isSome_none, says_of (dictStr d n.h n.s) _ _ (fs.find e n v _ nn d3 ke there_)]
-  cases v <;> first | exact absurd rfl real | exact absurd rfl (look_live there_) | simp only [view_pure]
+  have d4 := fs.find_keeps e n _ d3
+  have head := kind e w dw
+  rcases fs.find e n v _ nn d3 ke there_ with one | ⟨one, -⟩
+  · refine ⟨_, ?_, e, d4, cols, ke, rfl⟩
+    unfold fetch
+    simp only [view_bind, says_of (clsKind c) _ _ head, End.next, k1, k2, Bool.false_eq_true, ↓reduceIte, says_of (mroStr c n.h n.s) _ _ (fs.bare e n _ nn d1),
+      says_of (rdDict d) _ _ (fs.dict.reads e _ d2), fs.here e (fs.dict.right e _ d2), Option.isSome_none, says_of (dictStr d n.h n.s) _ _ one]
+    cases v <;> first | exact absurd rfl real | exact absurd rfl (look_live there_) | simp only [view_pure]
+  · obtain ⟨t, run, dt⟩ := does_askStr fs nn ke there_ real _ d4
+    refine ⟨t, ?_, e, dt, cols, ke, rfl⟩
+    unfold fetch
+    simp only [view_bind, says_of (clsKind c) _ _ head, End.next, k1, k2, Bool.false_eq_true, ↓reduceIte, says_of (mroStr c n.h n.s) _ _ (fs.bare e n _ nn d1),
+      says_of (rdDict d) _ _ (fs.dict.reads e _ d2), fs.here e (fs.dict.right e _ d2), Option.isSome_none, says_of (dictStr d n.h n.s) _ _ one, run]
+    cases v <;> first | exact absurd rfl (look_live there_) | simp only [view_pure]
 
 /-- **`x.n`**: the value that the name has in the dict of the instance, whether the first look finds it or `fetch` does. Nothing changes. -/
 theorem does_attr (fs : Fields c d p N T Fit Easy D) {A : World → Prop} {fr : Frame} {q : Nat} {o : LeanPython.VM.E} (nn : N n) (there_ : look l (key n) = some v) (real : v ≠ .dummy)

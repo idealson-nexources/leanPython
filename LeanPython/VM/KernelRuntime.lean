@@ -409,9 +409,12 @@ theorem raw_adds {c d : U} {p : Value} {ci : ClassFacts} (cls : X.classes c = so
     next := fun e n w h ⟨q, a, _⟩ => (l q).next e n w h a
     next_keeps := fun e n w ⟨q, a, o⟩ => ⟨q, (l q).next_keeps e n w a, o⟩
     put := fun e n j v w h ⟨q, a, o⟩ ke at_ ea is fi => by
-      rcases (l q).put e n j v w h a ke at_ ea is fi with ⟨x, y⟩ | ⟨x, y⟩
+      rcases (l q).put e n j v w h a ke at_ ea is fi with ⟨x, y⟩ | ⟨x, y⟩ | ⟨x, hash, y⟩
       · exact .inl ⟨x, q, y, o⟩
-      · exact .inr ⟨x, q, y, o⟩
+      · exact .inr (.inl ⟨x, q, y, o⟩)
+      · exact .inr (.inr ⟨x, hash, q, y, o⟩)
+    asks := fun e w ⟨q, a, _⟩ => (l q).asks e w a
+    asks_keeps := fun e w ⟨q, a, o⟩ => ⟨q, (l q).asks_keeps e w a, o⟩
     more_keeps := fun e w ⟨q, a, o⟩ => ⟨q, (l q).more_keeps e w a, o⟩
     held_keeps := fun e v w ⟨q, a, o⟩ => ⟨q, (l q).held_keeps e v w a, o⟩
     hash := fun n h => h.1
@@ -1160,16 +1163,17 @@ noncomputable def running (X : Facts) (names : Nat → U) (ve : U) (args : Array
   size f := f.code.info.slotNames.size
 
 open Classical in
-/-- The instance whose attributes are in the cell `d`. -/
+/-- The instance whose attributes are in the cell `d`. **Where an integer has the hash of the name, C gives up** (`Odd`), as in the interpreter. -/
 noncomputable def member (X : Facts) (c d : U) (_ : Value) : Instance Store where
   kind w := (((X.classes c).map (·.kind)).getD 0, w)
   sought n w := (((X.classes c).bind (·.has n)).getD .unbound, w)
-  own n w := ((look (pairs (w.cells d)) (key n)).getD .unbound, w)
-  find n w := ((look (pairs (w.cells d)) (key n)).getD .unbound, w)
+  own n w := (if Odd (w.cells d) n.h then .unbound else (look (pairs (w.cells d)) (key n)).getD .unbound, w)
+  find n w := (if n.h = hashOf (key n) ∧ Odd (w.cells d) n.h then .dummy else (look (pairs (w.cells d)) (key n)).getD .unbound, w)
   next e n w := (decide (place e (key n) = none ∧ e.vals.size < e.ks.size ∧ e.ks[e.vals.size]! = key n), w)
-  put n v w := match place (w.cells d) (key n) with
+  put n v w := if n.h = hashOf (key n) ∧ Odd (w.cells d) n.h then (Dict.unsure, w) else match place (w.cells d) (key n) with
     | some i => ((0 : USize) - 3, w.write X d { w.cells d with vals := (w.cells d).vals.set! i v })
     | none => (Dict.nowhere, w)
+  asks w := (eqv, w)
   more w := w
   held _ w := w
 
@@ -1597,17 +1601,23 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
       kind_keeps := fun _ _ h => h
       bare := fun _ n _ h _ => by simp [member, cls, h.2]
       bare_keeps := fun _ _ _ h => h
-      own := fun e n v w _ h _ l => .inl (by simp [member, there L d is e w h, l])
+      own := fun e n v w _ h _ l => by simp only [member, there L d is e w h, l]; split <;> simp
       own_keeps := fun _ _ _ h => h
       here := fun _ t => t.1.2.2
-      find := fun e n v w _ h _ l => by simp [member, there L d is e w h, l]
+      find := fun e n v w _ h _ l => by
+        simp only [member, there L d is e w h, l]
+        split
+        · next q => exact .inr ⟨rfl, q.1⟩
+        · exact .inl rfl
       find_keeps := fun _ _ _ h => h
       next := fun _ _ _ _ _ _ q => by simp [member, q]
       next_keeps := fun _ _ _ h => h
       put := fun e n j v w _ h _ at_ _ is' q => by
         have t := there L d is e w h
         simp only [member, t, at_]
-        exact .inl ⟨trivial, write L d is e _ w h ((tables _ _).set e _ v j (good L d is e w h) at_ is' q).2⟩
+        split
+        · next q => exact .inr <| .inr ⟨rfl, q.1, h⟩
+        exact .inl ⟨rfl, write L d is e _ w h ((tables _ _).set e _ v j (good L d is e w h) at_ is' q).2⟩
       more_keeps := fun _ _ h => h
       held_keeps := fun _ _ _ h => h
       hash := fun _ h => h.1
@@ -1616,8 +1626,10 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
         simp only [member, decide_eq_true_eq] at next
         have g := good L d is e w h
         exact good_fill g q (fill_right g.1 next.2 is' small)
-      none_ := fun e n v w _ h _ pl => by simp [member, there L d is e w h, pl]
-      none_keeps := fun e n v _ pl w h => by simpa [member, there L d is e w h, pl] using h
+      none_ := fun e n v w _ h _ pl => by simp only [member, there L d is e w h, pl]; split <;> simp
+      asks := fun _ _ _ => rfl
+      asks_keeps := fun _ _ h => h
+      none_keeps := fun e n v _ pl w h => by simp only [member, there L d is e w h, pl]; split <;> exact h
       learn_keeps := fun _ _ h => h
       share_keeps := fun _ _ h => h }
     shows := fun _ => ⟨tables _ _, fun _ _ _ _ => empty' _ _, fun _ _ _ h => h, fun _ _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ _ _ h => h,

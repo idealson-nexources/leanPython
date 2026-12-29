@@ -67,14 +67,14 @@ theorem fill_pairs (d : Dict) (c : Cols d) (k v : Value) (at_ : d.vals.size < d.
       exact absurd h2 is
   · have := c.tight; simp [Dict.fill]; omega
 
-/-- What is asked besides `Fields` for a name that the instance has not. `fill`, `none_`: of the table of a dict, and of the C code that looks in it for a text (`lp_find_str`); no key of the
-instance is there but texts, else the look may be `unsure`. `learn_keeps`, `share_keeps`: the class may take the keys of this instance for the next ones, and the dict may take those of another
+/-- What is asked besides `Fields` for a name that the instance has not. `fill`, `none_`: of the table of a dict, and of the C code that looks in it for a text (`lp_find_str`), which
+is unsure where a key is an integer that has the hash of the name. `learn_keeps`, `share_keeps`: the class may take the keys of this instance for the next ones, and the dict may take those of another
 one; what it has stays. `hash`: that a name carries the hash of its text. -/
 structure Adds (c d : U) (p : Value) (N : Nm → Prop) (T : Dict → Prop) (Fit Easy : Value → Prop) (D : Dict → World → Prop) : Prop extends Fields c d p N T Fit Easy D where
   hash : ∀ n, N n → n.h = hashOf (key n)
   name : ∀ n, N n → Fit (key n)
   fill : ∀ e n v w, N n → D e w → Keyed (pairs e) → place e (key n) = none → (e.nextIs n.h n.s w).val = true → v ≠ .unbound → Fit v → e.vals.size < 0x10000 → T (e.fill v)
-  none_ : ∀ e n v w, N n → D e w → Keyed (pairs e) → place e (key n) = none → ((privately LeanPython.VM.putAt) d n.h n.s v w).val = Dict.nowhere
+  none_ : ∀ e n v w, N n → D e w → Keyed (pairs e) → place e (key n) = none → ((privately LeanPython.VM.putAt) d n.h n.s v w).val = Dict.nowhere ∨ ((privately LeanPython.VM.putAt) d n.h n.s v w).val = Dict.unsure
   none_keeps : ∀ e (n : Nm) v, N n → place e (key n) = none → Keeps (D e) ((privately LeanPython.VM.putAt) d n.h n.s v)
   learn_keeps : ∀ e, Keeps (D e) (learn c d)
   share_keeps : ∀ l, Keeps (Kept D l) (Dict.shareIn d)
@@ -108,17 +108,32 @@ theorem does_putAttr_new (as : Adds c d p N T Fit Easy D) (nn : N n) (new : look
     exact as.dict.write e (·.fill v) _ d2 (as.fill e n v _ nn d1 ke pl h is fits small)
   | false =>
     obtain ⟨a, b⟩ := push_pairs e cols n.h (key n) v is
-    have at_ := as.none_ e n v _ nn d2 ke pl
-    have d3 := as.none_keeps e n v nn pl _ d2
-    have d4 : D (e.push n.h (key n) v) _ := as.dict.write e (·.push n.h (key n) v) _ d3
-      (by rw [as.hash n nn]; exact as.dict.tables.push e (key n) v (as.dict.right e w dw) ke (plain_key n) pl is (as.name n nn) fits small)
-    have d5 := as.learn_keeps _ _ d4
+    have right (u : World) (du : D e u) : D (e.push n.h (key n) v) (after (modDict d (·.push n.h (key n) v)) u) := as.dict.write e (·.push n.h (key n) v) _ du
+      (by rw [as.hash n nn]; exact as.dict.tables.push e (key n) v (as.dict.right e u du) ke (plain_key n) pl is (as.name n nn) fits small)
     have write (u : World) : view (liftM ((d.ref Dict).modify (·.push n.h (mkText n.s) v)) : M Unit) u = .ok () (after (modDict d (·.push n.h (key n) v)) u) := view_lift (modDict d (·.push n.h (key n) v)) u
-    simp only [says_of (e.nextIs n.h n.s) _ _ h, Bool.false_eq_true, ↓reduceIte, view_withNum, at_, nowhere_done, nowhere_is.2.1, view_bind, write, End.next]
-    have good : Kept D (pairs e ++ [(key n, v)]) _ := ⟨_, d5, b, a ▸ keyed, a⟩
-    cases q : (learn c d (after (modDict d (·.push n.h (key n) v)) (after ((privately LeanPython.VM.putAt) d n.h n.s v) (after (e.nextIs n.h n.s) (after (rdDict d) w))))).val with
-    | true => exact ⟨_, by simp only [says_of (learn c d) _ _ q, Bool.not_true, Bool.false_eq_true, ↓reduceIte, view_pure], good⟩
-    | false => exact ⟨_, by simp only [says_of (learn c d) _ _ q, Bool.not_false, ↓reduceIte]; exact view_lift _ _, as.share_keeps _ _ good⟩
+    have good (u : World) (du : D (e.push n.h (key n) v) u) : Kept D (pairs e ++ [(key n, v)]) u := ⟨_, du, b, a ▸ keyed, a⟩
+    have d3 := as.none_keeps e n v nn pl _ d2
+    rcases as.none_ e n v _ nn d2 ke pl with at_ | at_
+    · have d5 := as.learn_keeps _ _ (right _ d3)
+      simp only [says_of (e.nextIs n.h n.s) _ _ h, Bool.false_eq_true, ↓reduceIte, view_withNum, at_, nowhere_done, nowhere_is.2.1, view_bind, write, End.next]
+      cases q : (learn c d (after (modDict d (·.push n.h (key n) v)) (after ((privately LeanPython.VM.putAt) d n.h n.s v) (after (e.nextIs n.h n.s) (after (rdDict d) w))))).val with
+      | true => exact ⟨_, by simp only [says_of (learn c d) _ _ q, Bool.not_true, Bool.false_eq_true, ↓reduceIte, view_pure], good _ d5⟩
+      | false => exact ⟨_, by simp only [says_of (learn c d) _ _ q, Bool.not_false, ↓reduceIte]; exact view_lift _ _, as.share_keeps _ _ (good _ d5)⟩
+    · -- C gives up: an integer has the hash of the name
+      have d4 := as.none_keeps e n v nn pl _ d3
+      simp only [says_of (e.nextIs n.h n.s) _ _ h, Bool.false_eq_true, ↓reduceIte, view_withNum, at_, unsure_done, nowhere_is.2.2.2]
+      unfold putStr
+      rw [view_withNum]
+      rcases as.none_ e n v _ nn d3 ke pl with at' | at'
+      · rw [at']; simp only [nowhere_done, nowhere_is.1, nowhere_is.2.1, Bool.false_eq_true, ↓reduceIte, write]
+        exact ⟨_, rfl, good _ (right _ d4)⟩
+      · rw [at']; simp only [unsure_done, USize.lt_irrefl, nowhere_is.2.2.2, Bool.false_eq_true, ↓reduceIte]
+        obtain ⟨t, run, dt⟩ := does_askAt as.toFields (as.hash n nn) ke _ d4
+        refine ⟨_, ?_, good _ (right t dt)⟩
+        show view (do match ← (privately LeanPython.VM.askAt) d n with
+          | some i => (d.ref Dict).modify (·.setAt i v)
+          | none => (d.ref Dict).modify (·.push n.h (mkText n.s) v) : M Unit) _ = _
+        simp only [view_bind, run, pl, End.next, write]
 
 /-- **`x.n = v`** for a name that is not there. -/
 theorem does_store_new (as : Adds c d p N T Fit Easy D) (nn : N n) (new : look l (key n) = none) (is : v ≠ .unbound) (fits : Fit v) (short : l.length < 0x7FFC) :
@@ -252,7 +267,7 @@ structure Adds {W F R : Type} (m : Machine W F R) (i : Instance W) (learn : Step
   hash : ∀ n, N n → n.h = hashOf (key n)
   name : ∀ n, N n → Fit (key n)
   fill : ∀ e n v w, N n → D e w → Keyed (pairs e) → place e (key n) = none → (i.next e n w).1 = true → v ≠ .unbound → Fit v → e.vals.size < 0x10000 → T (e.fill v)
-  none_ : ∀ e n v w, N n → D e w → Keyed (pairs e) → place e (key n) = none → (i.put n v w).1 = Dict.nowhere
+  none_ : ∀ e n v w, N n → D e w → Keyed (pairs e) → place e (key n) = none → (i.put n v w).1 = Dict.nowhere ∨ (i.put n v w).1 = Dict.unsure
   none_keeps : ∀ e (n : Nm) v, N n → place e (key n) = none → Stays (D e) fun w => (i.put n v w).2
   learn_keeps : ∀ e, Stays (D e) learn.next
   share_keeps : ∀ l, Stays (Kept D l) share
@@ -312,7 +327,7 @@ theorem init_witness (f g d : U) (c p x : Value) (e : U) (b : Bool) (d0 : Nat) (
     code := rfl
     making := {
       adds := {
-        dict := fields.dict, kind := fields.kind, kind_keeps := fields.kind_keeps, own_keeps := fields.own_keeps, here := fields.here, find_keeps := fields.find_keeps
+        dict := fields.dict, kind := fields.kind, kind_keeps := fields.kind_keeps, own_keeps := fields.own_keeps, here := fields.here, find_keeps := fields.find_keeps, asks := fields.asks, asks_keeps := fields.asks_keeps
         next_keeps := fields.next_keeps, more_keeps := fields.more_keeps, held_keeps := fields.held_keeps, bare_keeps := fields.bare_keeps
         bare := fun e j w nj => fields.bare e j w nj.1
         own := fun e j v w nj => fields.own e j v w nj.1
@@ -327,11 +342,15 @@ theorem init_witness (f g d : U) (c p x : Value) (e : U) (b : Bool) (d0 : Nat) (
           exact fill_right h.2.1 next.2 is small
         none_ := fun e j v w _ dw _ pl => by
           obtain ⟨o, -, h⟩ := dw
-          simp [i, gate, lift, instance_, h.1, pl]
+          simp only [i, gate, lift, instance_, h.1, pl]
+          split
+          · exact .inr rfl
+          · exact .inl rfl
         none_keeps := fun e j v _ pl w dw => by
           have h := dw
           obtain ⟨o, -, h⟩ := h
-          simpa [i, gate, lift, instance_, h.1, pl] using dw
+          simp only [i, gate, lift, instance_, h.1, pl]
+          split <;> exact dw
         learn_keeps := fun _ _ h => h
         share_keeps := fun _ _ h => h }
       still := fun _ => still_whole ..

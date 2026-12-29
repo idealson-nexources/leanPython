@@ -234,7 +234,7 @@ see, so no measure decreases. `eqv` calls `richcmp` and `primCmp`, which call it
 | `value_ends`, `value_call`, `value_read` | the getter `self.calls += 1; self.seen = len(self.cell); self.cell.append(7); if self.fail: raise …; return self.cell`, whole: by the value (the list itself) or by some exception, new or not, of which `E` tells, the attributes are `counted` and the list has a 7 more; the same read from Lean by `handRead` |
 
 They rest on `Fields`, besides `Dicts`: what the C code answers for a class with no `__getattribute__` or `__setattr__` of its own that has nothing by the names used, and for a dict where the
-name is there. `LeanPythonTest/Attr.lean` tries them on 2400 states. `Throws` says of `ValueError(…)`: some exception, which the world decides (`raising_of` proves it). `Inside` says that writing an attribute leaves the list as it is, and
+name is there: C finds it, or gives up where a key is an integer with the same hash. `LeanPythonTest/Attr.lean` tries them on 2400 states. `Throws` says of `ValueError(…)`: some exception, which the world decides (`raising_of` proves it). `Inside` says that writing an attribute leaves the list as it is, and
 the other way round.
 
 A name that is not there yet (`KernelInit.lean`): `does_putAttr_new`, `does_store_new` add the pair at the end, whether the dict began with the keys of its class (`nextIs`, then `fill`) or not
@@ -374,6 +374,7 @@ A law of `Any.Core` or `Any.Ground` is asked of **every** world of `A L`: also o
 | a generator gets a guard, then none (`gen`, `guard`) | the end of the guard gives the alert | these laws are gone. `settled`: the frames that are told are no generator's, nor called by one that runs, so `keptFrame` gives them back (`kept_same`) |
 | what a dict holds is told (`right`), then an exception is forgotten (`unsaid`) that another dict held | the dict holds what nobody tells | `unsaid` asks that the dicts hold what stays told; `Thrown` says that there was a world before the exception |
 | an exception is what the generators around handle (`outer`, any value), then `enter` and `leave` | `is` compares the attributes alone: another exception with the same ones is taken for it, and `leave` puts back the wrong one | `outer` is `None`. That `is` says yes of `None` alone is no hypothesis any more: `is_none`, proved |
+| an integer that has the hash of a name goes in the dict of an instance (`o.__dict__[i] = 1`; `Keyed` lets it), then C looks for the name (`find`, `put`, `none_`, `lost`, `spot`, `puts`) | it gives up: `.dummy`, `Dict.unsure`; the search is made again in Lean, and is right | the laws let it give up, and the theorems follow the search in Lean (`does_askAt`, `does_askStr`, `does_putRare`). Nothing more is asked of a program. `Model.odd_told`: such dicts are among the worlds of the machine; `Model.old_lost_refused` |
 
 **`Quiet`, the values that may go in**: `None`, booleans, numbers, texts; lists and dicts that are told; tuples of quiet values; an instance of a class of `Facts.tame` whose attributes are a dict that is told. A dict that is told holds quiet values,
 and its keys are texts and numbers (`Good`, `good_tables`). **Programs that this leaves out**: those that put anything else in a variable, a list or a dict: an instance of a class with `__del__` or of one of which nothing is told, a function, a class,
@@ -443,8 +444,8 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Any.Ground` | `let_go` | C | `letGoPrim`, as in `Handles` |
 | `Any.Ground` | `ends` | C | `letEnd` of a value that is `Quiet`: no code runs, and what is told stays |
 | `Any.Ground` | `raise_new` `raise_` | C | `mkCell`, as `exc_new` and `exc_`, for an exception that the interpreter raises itself: its own attributes come from its arguments (`excInitFields`), or are `name` and `obj` of an `AttributeError`, for an object that is told (`Extras`) |
-| `Any.Ground` | `puts` | C | `putAtPrim`, as `put` of `Fields`, over any value that is told: a list may end there, as in `ends` |
-| `Any.Ground` | `lost` `find_keeps` `spot` `spot_keeps` | C | `dictStrPrim`, `strAtPrim`: a name that is not there, the place of one that is |
+| `Any.Ground` | `puts` | C | `putAtPrim`, as `put` of `Fields`, over any value that is told: a list may end there, as in `ends`; or it gives up (an integer that has the hash of the name) |
+| `Any.Ground` | `lost` `find_keeps` `spot` `spot_keeps` | C | `dictStrPrim`, `strAtPrim`: a name that is not there, the place of one that is; or it gives up |
 | `Any.Ground` | `alone_keeps` | C | `aloneFwdPrim`: reads. Whatever it answers, `takeBack` does nothing to a dict whose `fwd` is empty (`told_back`) |
 | `Any.Ground` | `class_` | start | the record of a class says what `clsKind` says, and its name |
 | `Any.Ground` | `seek` | missing | `getattr?` is `partial`, **no equation**: that it gives nothing for a name that neither the instance nor its class has, where the class is `Simple` |
@@ -544,6 +545,8 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Fields` | `dict` | part | `Dicts` |
 | `Fields` | `kind` `bare` | start | an ordinary class that has nothing by these names |
 | `Fields` | `kind_keeps` `bare_keeps` `own` `own_keeps` `find` `find_keeps` `put` `more_keeps` `held_keeps` | C | `clsKindPrim`, `attrPrim`, `dictStrPrim`, `putAtPrim` |
+| `Fields` | `asks` | start | `eqHook` has `eqv` |
+| `Fields` | `asks_keeps` | C | a read of a cell |
 | `Fields` | `here` | domain | as `bare` of `Core` |
 | `Fields` | `next` | missing | `nextIs` is a definition: `nextIs_key` has the other half |
 | `Fields` | `next_keeps` | proved | `ground_next` |
@@ -676,7 +679,7 @@ A field `∀ w, P w → (x w).val = v` names `v` before the world. It cannot hol
 |---|---|---|
 | a new cell | `Throws` (was `val`), `Any.Raising`, `News`, `Runtime.list_new` …, `Runtime.open_`, `Enters.opened`, `Misses` | no with one value: each says now "there is", in each world. `Misses` and `raises_getitem` name none |
 | a cell that `P` tells of | `reads`, `holds`, `read`, `var`, `row`, `deep`, `limit`, `clear`, `untraced`, `alone`, `Waits`, `Depths` | yes: `P` says what is in it |
-| a hook (`callHook`, `funcHook`) | `hook` of `Classes`, `Ranges`, `Hands` | yes: written once, when the interpreter starts |
+| a hook (`callHook`, `funcHook`, `eqHook`) | `hook` of `Classes`, `Ranges`, `Hands`; `asks` of `Fields` | yes: written once, when the interpreter starts |
 | a record (`rdFn`, `rdCls`, `rdProp`) | `record`, `prop`, `newD_`, `initD_`, `Ranges.cls` | yes, while nobody makes a weak reference to it, or a subclass of the class: the record holds these too. Of a class of the program, whose record learns keys, only `Ordinary` is asked |
 | what a signal or another thread writes | `quiet`, `calm`, `closed` | only of a run where no signal comes and no thread waits: `P` stays true at each step, so it speaks of the future too |
 | the stack of the processor | `room` of `Calls`, `Hands`, `Ranges` | only if the stack is large enough for as many calls as the recursion limit allows: the depth that `P` tells is a count, and `stackLow` does not read it |
