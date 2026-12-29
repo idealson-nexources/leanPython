@@ -65,23 +65,25 @@ theorem Met.under {L M : Life} {ve : U} {e : Value} (h : L.Met ve e) (d : ∀ u,
 end Life
 
 /-- **The values whose end runs no code, and that a variable gives back as they are**: numbers, texts, `None`; the lists and the dicts that are told; tuples of such; the instances of the classes
-`tame` whose attributes are told. Not `.cell`: `slotGetPrim` reads through it, and gives what the cell holds. Nor what holds what nobody has told: an instance of a class with `__del__`, a weak reference with a
-callback, a generator, a file, a function that captures. Nor an exception, which has its own laws: a program that these laws follow does not put one in a variable. -/
-inductive Quiet (tame isList isDict : U → Prop) : Value → Prop where
-  | small {v : Value} : light v = true → Quiet tame isList isDict v
-  | list {r : U} : isList r → Quiet tame isList isDict (.list r)
-  | dict {r : U} : isDict r → Quiet tame isList isDict (.dict r)
-  | tuple {a : Array Value} : (∀ v ∈ a, Quiet tame isList isDict v) → Quiet tame isList isDict (.tuple a)
-  | inst {c d : U} : tame c → isDict d → Quiet tame isList isDict (.obj (.cls c) d .unbound)
-theorem Quiet.not_cell {tame l d : U → Prop} {u : U} : ¬Quiet tame l d (.cell u) := by rintro (h | _); cases h
+`tame` whose attributes are told; the functions that something else keeps (`kept`). Not `.cell`: `slotGetPrim` reads through it, and gives what the cell holds. Nor what holds what nobody has told: an instance of a class with `__del__`, a weak reference with a
+callback, a generator, a file, **a function that the variable alone may hold**: its defaults, what it captures and its attributes end with it (`Model.lone_function_refused`). Nor an exception, which has its own laws: a program that these laws follow does not put one in a variable. -/
+inductive Quiet (tame kept isList isDict : U → Prop) : Value → Prop where
+  | small {v : Value} : light v = true → Quiet tame kept isList isDict v
+  | list {r : U} : isList r → Quiet tame kept isList isDict (.list r)
+  | dict {r : U} : isDict r → Quiet tame kept isList isDict (.dict r)
+  | tuple {a : Array Value} : (∀ v ∈ a, Quiet tame kept isList isDict v) → Quiet tame kept isList isDict (.tuple a)
+  | inst {c d : U} : tame c → isDict d → Quiet tame kept isList isDict (.obj (.cls c) d .unbound)
+  | func {r : U} : kept r → Quiet tame kept isList isDict (.func r)
+theorem Quiet.not_cell {tame kept l d : U → Prop} {u : U} : ¬Quiet tame kept l d (.cell u) := by rintro (h | _); cases h
 /-- More cells that are told, more such values. -/
-theorem Quiet.mono {tame l d l' d' : U → Prop} (hl : ∀ u, l u → l' u) (hd : ∀ u, d u → d' u) {v : Value} (h : Quiet tame l d v) : Quiet tame l' d' v := by
+theorem Quiet.mono {tame kept l d l' d' : U → Prop} (hl : ∀ u, l u → l' u) (hd : ∀ u, d u → d' u) {v : Value} (h : Quiet tame kept l d v) : Quiet tame kept l' d' v := by
   induction h with
   | small h => exact .small h
   | list h => exact .list (hl _ h)
   | dict h => exact .dict (hd _ h)
   | tuple _ ih => exact .tuple ih
   | inst t h => exact .inst t (hd _ h)
+  | func k => exact .func k
 /-- The table of `d` is right, all that it holds is of `Q`, and its keys are texts, numbers: also in the places that no pair has. -/
 def Good (T : Dict → Prop) (Q : Value → Prop) (d : Dict) : Prop := T d ∧ (∀ v ∈ d.vals, Q v) ∧ ∀ k ∈ d.ks, light k = true
 /-- A value that a dict holds is of a pair, or stands where a key was erased. -/
@@ -153,8 +155,12 @@ structure Facts where
   /-- The programs in Lean that run in the frame of a function (`Any.Hosts`): the end of one lets go of nothing whose end runs code. **Not all programs**: one that alone holds an instance with `__del__` is none
   of them. So a theorem asks it of the program that it speaks of, never of any. -/
   hosts : (Frame → VM.M Value) → Prop := fun _ => False
+  /-- **The functions in Python that something else keeps for the whole run**: a name of a module that the run does not write, an attribute of a class, the caller. So a variable, a list or a dict may hold one and let go of it: only a count
+  goes down. It is not said of every function of `funcs`: `funcs` says what the cell holds, not who holds it. **Of a function that only the variable holds it is false** (`g(lambda x=Loud(): 0)`, or `del f` in what `g` calls): its end is that of its
+  defaults, of what it captures, of its attributes, and calls the callbacks of its weak references. None unless it is said. -/
+  kept : U → Prop := fun _ => False
 /-- What the program may put in a variable, a list, a dict; the dicts that it may make. -/
-def Facts.quiet (X : Facts) : Kinds Value := Quiet X.tame
+def Facts.quiet (X : Facts) : Kinds Value := Quiet X.tame X.kept
 def Facts.good (X : Facts) (T : Dict → Prop) : Kinds Dict := fun l d => Good T (X.quiet l d)
 /-- What may be put back as the exception that is handled: `None`, or one that is told. -/
 def Life.Saved (X : Facts) (L : Life) (v : Value) : Prop := v = .none ∨ ∃ ve, X.mild ve ∧ L.Met ve v
@@ -1058,7 +1064,7 @@ structure Store where
   current : Option Frame := none
 
 /-- **The values whose end runs code there**: an instance of a class of which nothing is known, which may have `__del__`, and what holds such a one, wherever: a list, a dict, a tuple, the attributes of an
-instance and what its slots hold, the arguments of an exception. -/
+instance and what its slots hold, the arguments of an exception; and a function that nothing else keeps, of which nothing more is known. -/
 inductive Loud (X : Facts) (lists : Heap) (cells : U → Dict) (excs : U → Option (Array Value)) : Value → Prop where
   | inst {c d : U} {p : Value} : ¬X.tame c → ¬X.mild c → Loud X lists cells excs (.obj (.cls c) d p)
   | attrs {c p v : Value} {d : U} : v ∈ (cells d).vals ∨ v ∈ (cells d).slots → Loud X lists cells excs v → Loud X lists cells excs (.obj c d p)
@@ -1066,6 +1072,7 @@ inductive Loud (X : Facts) (lists : Heap) (cells : U → Dict) (excs : U → Opt
   | list {r : U} {v : Value} : v ∈ lists r → Loud X lists cells excs v → Loud X lists cells excs (.list r)
   | dict {r : U} {v : Value} : v ∈ (cells r).vals ∨ v ∈ (cells r).slots → Loud X lists cells excs v → Loud X lists cells excs (.dict r)
   | tuple {a : Array Value} {v : Value} : v ∈ a → Loud X lists cells excs v → Loud X lists cells excs (.tuple a)
+  | func {r : U} : ¬X.kept r → Loud X lists cells excs (.func r)
 /-- Some lists, dicts and exceptions that hold nothing but quiet values, of the same ones. -/
 structure Calm (X : Facts) (lists : Heap) (cells : U → Dict) (excs : U → Option (Array Value)) (il id ix : U → Prop) : Prop where
   lists : ∀ r, il r → ∀ v ∈ lists r, X.quiet il id v
@@ -1076,12 +1083,13 @@ variable {X : Facts} {lists : Heap} {cells : U → Dict} {excs : U → Option (A
 /-- **The end of a quiet value runs no code**: `Quiet` is right, for this machine. -/
 theorem Calm.quiet (k : Calm X lists cells excs il id ix) {v : Value} (l : Loud X lists cells excs v) : ¬X.quiet il id v := by
   induction l with
-  | inst t _ => rintro (h | _ | _ | _ | ⟨h, _⟩); cases h; exact t h
-  | attrs m _ ih => rintro (h | _ | _ | _ | ⟨_, h⟩); cases h; exact ih (k.dicts _ h _ m)
+  | inst t _ => rintro (h | _ | _ | _ | ⟨h, _⟩ | _); cases h; exact t h
+  | attrs m _ ih => rintro (h | _ | _ | _ | ⟨_, h⟩ | _); cases h; exact ih (k.dicts _ h _ m)
   | args _ _ _ _ => rintro (h | _); cases h
   | list m _ ih => rintro (h | h); cases h; exact ih (k.lists _ h _ m)
   | dict m _ ih => rintro (h | _ | h); cases h; exact ih (k.dicts _ h _ m)
   | tuple m _ ih => rintro (h | _ | _ | h); cases h; exact ih (h _ m)
+  | func n => rintro (h | _ | _ | _ | _ | h); cases h; exact n h
 /-- Nor does the end of an exception that is told. -/
 theorem Calm.exc (k : Calm X lists cells excs il id ix) {ve a x : U} (mild : X.mild ve) (ha : id a) (hx : ix x) : ¬Loud X lists cells excs (.obj (.cls ve) a (.exc x)) := by
   rintro (⟨_, h⟩ | ⟨m, l⟩ | ⟨e, m, l⟩)
@@ -1788,6 +1796,20 @@ theorem old_end_refused (names : Nat → U) (X : Facts) (ve : U) (args : Array V
   have two := quiet _ _ (ends _ _ (by simp [closed]) (forget _ _ one))
   have alert : ((running X names ve args).drop fr ((running X names ve args).set fr 0 (.obj (.cls c) c .unbound) w)).alert = true :=
     Store.ends_some (v := .obj (.cls c) c .unbound) ⟨0, by simp [running, Store.var, Vars.set]⟩ (.inst loud loud')
+  have : (_ || _) = false := two
+  rw [alert] at this; cases this
+
+/-- **A function that only the variable holds**: the same, so `Facts.kept` cannot be left out of `Quiet`. If any function that is told could be put in a variable, no world would have a frame told: `g` ends with the frame, and what it holds with it. -/
+theorem lone_function_refused (names : Nat → U) (X : Facts) (ve : U) (args : Array Value) (g : U) (alone : ¬X.kept g) (fr : Frame) (some_ : 0 < fr.code.info.slotNames.size) (A : Life → Store → Prop)
+    (quiet : ∀ L w, A L w → ((running X names ve args).attending w).1 = false)
+    (l : ∀ L : Life, L.frames fr ≠ none → Any.Locals (running X names ve args) fr (fun v => X.quiet L.isList L.isDict v ∨ v = .func g) fun σ => A (L.frame fr σ))
+    (forget : ∀ L w, A L w → A { L with frames := closed L.frames fr } w) (ends : ∀ L w, L.frames fr = none → A L w → A L ((running X names ve args).drop fr w))
+    (L : Life) (σ : Vars) (is : L.frames fr = some σ) (free_ : light (σ 0) = true) (w : Store) : ¬A L w := fun h => by
+  have same : L.frame fr σ = L := by simp only [Life.frame, opened_self is]
+  have one := (l L (by rw [is]; nofun)).put σ 0 (.func g) w some_ free_ (.inr rfl) (by show A (L.frame fr σ) w; rw [same]; exact h)
+  have two := quiet _ _ (ends _ _ (by simp [closed]) (forget _ _ one))
+  have alert : ((running X names ve args).drop fr ((running X names ve args).set fr 0 (.func g) w)).alert = true :=
+    Store.ends_some (v := .func g) ⟨0, by simp [running, Store.var, Vars.set]⟩ (.func alone)
   have : (_ || _) = false := two
   rw [alert] at this; cases this
 

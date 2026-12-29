@@ -225,6 +225,9 @@ def pairCode (i j : Int) (p1 p2 q1 q2 q3 : Nat) (n0 n1 n2 : String) (lines : Arr
 /-- `def store(xs, i, v): xs[i] = v; return xs`. -/
 def storeCode (p q1 q2 q3 q4 : Nat) (n0 n1 n2 : String) (lines : Array Nat) (susp : Bool) : Block :=
   .mk #[.assign #[.sub p (.loc 0 n0 q1) (.loc 1 n1 q2)] (.loc 2 n2 q3), .ret (.loc 0 n0 q4)] lines susp
+/-- `def apply(xs, i, f): xs[i] = f(xs[i]); return xs`. -/
+def applyCode (p1 p2 p3 q1 q2 q3 q4 q5 q6 : Nat) (n0 n1 n2 : String) (lines : Array Nat) (susp : Bool) : Block :=
+  .mk #[.assign #[.sub p1 (.loc 0 n0 q1) (.loc 1 n1 q2)] (.call p2 (.loc 2 n2 q3) #[.sub p3 (.loc 0 n0 q4) (.loc 1 n1 q5)]), .ret (.loc 0 n0 q6)] lines susp
 
 section
 variable {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (G : Ground X T Easy A) (H : Writes X A) {s : Stock} {F : Frame → Option Vars} {d : Nat}
@@ -278,6 +281,42 @@ theorem store_call {f xs err : U} {fd : FuncData} {v : Value} {i : Int} {p q1 q2
     rw [fc, code]
     exact body_goes (o := none) (B := fun _ => False) (by simp) (still fr s) (fun e h => by cases h)
       (told_assign_far G H error (by omega) (still fr s) lx (var fr fc s (m := 2) (by omega) some_) (var fr fc s (m := 0) (by omega) nofun) (var fr fc s (m := 1) (by omega) nofun) rfl (index_int i) h)
+
+/-- **A function given as an argument, and called**: `apply(xs, i, g)` for a function `g` that something else keeps (`Facts.kept`), and that gives `v` for the item of `xs` at `i`. `g` may change the memory, from `s` to `t`, **`xs` too**:
+the place that is written is that of `i` in the list as `g` leaves it. `callee`: what a call of `g` does, whatever frames run. -/
+theorem apply_call {f xs g : U} {fd : FuncData} {t : Stock} {x v : Value} {i : Int} {k n p1 p2 p3 q1 q2 q3 q4 q5 q6 : Nat} {n0 n1 n2 : String} {lines : Array Nat} {susp : Bool} (fn : X.funcs f = some fd) (usual : Usual fd.code.info 3)
+    (slots : 2 < fd.code.info.slotNames.size) (room : d < X.limit) (code : fd.code.body = applyCode p1 p2 p3 q1 q2 q3 q4 q5 q6 n0 n1 n2 lines susp) (lx : s.isList xs) (kept : X.kept g)
+    (at_ : spot i (s.lists xs).size = some k) (there : (s.lists xs)[k]? = some x) (callee : ∀ F', Does (Any.Told A s F' (d + 1)) (callFunc g #[x] #[]) v (Any.Told A t F' (d + 1)))
+    (lx' : t.isList xs) (at' : spot i (t.lists xs).size = some n) (old : X.quiet t.isList t.isDict (t.lists xs)[n]!) (fits : X.quiet t.isList t.isDict v) :
+    Does (Any.Told A s F d) (callFunc f #[.list xs, .int i, .func g] #[]) (.list xs) (Any.Told A (t.put xs n v) F d) := by
+  have R := runtime_of G
+  refine told_goes R (o := some (.list xs)) (ve := f) (given := #[]) fn usual (Any.three_fit (.list lx) (.small (v := .int i) rfl) (.func kept)) room nofun fun fr _ fc _ _ => ⟨Vars.of #[.list xs, .int i, .func g], ?_⟩
+  have calls (s : Stock) : Calls fr (Any.Told A s (opened F fr (Vars.of #[.list xs, .int i, .func g])) (d + 1)) := calls_iff.2 (Any.held_calls R (Any.on_ F fr _))
+  have still (s : Stock) := (calls s).toStill
+  have var (s : Stock) {m p : Nat} {nm : String} (lt : m < 3) (real : Vars.of #[.list xs, .int i, .func g] m ≠ .unbound) := does_loc (n := nm) (p := p) (locals_iff.2 (Any.held_locals R (s := s) (F := F) (fr := fr) (d0 := d + 1)))
+    (σ := Vars.of #[.list xs, .int i, .func g]) (i := m) (by rw [fc]; omega) real
+  rw [fc, code]
+  have item := does_at (l := s.lists xs) (p := p3) (var s (m := 0) (p := q4) (nm := n0) (by omega) nofun) (var s (m := 1) (p := q5) (nm := n1) (by omega) nofun) (fun w ⟨_, a, _⟩ => G.holds _ xs w lx a)
+    (Any.held_keeps fun L => G.holds_keeps L xs) (Any.held_keeps fun L => G.pos L p3) at_ there
+  have value := ends_call (o := .ok v) (p := p2) (calls s) (calls s) (var s (m := 2) (p := q3) (nm := n2) (by omega) nofun) item (callee _)
+  exact does_body (by simp) (still s) (fun e h => by cases h) (told_assign_at G H (still t) lx' value (var t (m := 0) (by omega) nofun) (var t (m := 1) (by omega) nofun) rfl (index_int i) at' old fits)
+    (does_return (by simp) rfl (still _) (still _) (var _ (m := 0) (by omega) nofun))
+omit H in
+/-- `def twice(v): return v * 2`, for any integer, whatever frames run. -/
+theorem twice_call {g : U} {fd : FuncData} {m : Int} {p q : Nat} {n0 : String} {lines : Array Nat} {susp : Bool} (fn : X.funcs g = some fd) (usual : Usual fd.code.info 1) (slots : 0 < fd.code.info.slotNames.size) (room : d < X.limit)
+    (code : fd.code.body = .mk #[.ret (.bin p .mult (.loc 0 n0 q) (.const (.int 2)))] lines susp) : Does (Any.Told A s F d) (callFunc g #[.int m] #[]) (.int (m * 2)) (Any.Told A s F d) := by
+  have R := runtime_of G
+  refine told_goes R (o := some (.int (m * 2))) (ve := g) (given := #[]) fn usual (Any.one_fit (.small rfl)) room nofun fun fr _ fc _ _ => ⟨Vars.of #[.int m], ?_⟩
+  have still := (calls_iff.2 (Any.held_calls R (s := s) (d0 := d + 1) (Any.on_ F fr (Vars.of #[.int m])))).toStill
+  rw [fc, code]
+  exact does_return (by simp) rfl still still (does_arith (op := .mult) rfl (does_loc (locals_iff.2 (Any.held_locals R (s := s) (F := F) (fr := fr) (d0 := d + 1))) (σ := Vars.of #[.int m]) (i := 0) (by rw [fc]; exact slots) nofun) (does_const _))
+/-- The two together: `apply(xs, i, twice)`, with no hypothesis on a call. -/
+theorem apply_twice {f xs g : U} {fd gd : FuncData} {m i : Int} {k p1 p2 p3 q1 q2 q3 q4 q5 q6 p q : Nat} {n0 n1 n2 n3 : String} {lines lines' : Array Nat} {susp susp' : Bool} (fn : X.funcs f = some fd) (usual : Usual fd.code.info 3)
+    (slots : 2 < fd.code.info.slotNames.size) (room : d + 1 < X.limit) (code : fd.code.body = applyCode p1 p2 p3 q1 q2 q3 q4 q5 q6 n0 n1 n2 lines susp) (gn : X.funcs g = some gd) (usual' : Usual gd.code.info 1)
+    (slots' : 0 < gd.code.info.slotNames.size) (code' : gd.code.body = .mk #[.ret (.bin p .mult (.loc 0 n3 q) (.const (.int 2)))] lines' susp') (kept : X.kept g) (lx : s.isList xs)
+    (at_ : spot i (s.lists xs).size = some k) (there : (s.lists xs)[k]? = some (.int m)) :
+    Does (Any.Told A s F d) (callFunc f #[.list xs, .int i, .func g] #[]) (.list xs) (Any.Told A (s.put xs k (.int (m * 2))) F d) :=
+  apply_call G H fn usual slots (by omega) code lx kept at_ there (fun _ => twice_call G gn usual' slots' room code') lx at_ (.small (by rw [getElem!_def, there]; rfl)) (.small rfl)
 end
 /-- `pair(xs, xs, v)` with one index: the new value. -/
 theorem pair_same (s : Stock) (xs : U) {k : Nat} (v : Value) (lt : k < (s.lists xs).size) : ((s.put xs k v).lists xs)[k]? = some v := by rw [Stock.put_at _ _ _ _ _ lt]; simp
