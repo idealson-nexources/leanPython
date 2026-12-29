@@ -126,7 +126,7 @@ def Settled (fr : Frame) : Prop := (fr.gen matches .dview ..) = false ∧ (fr.ba
 structure ClassFacts where
   /-- `clsKind`. -/
   kind : UInt8
-  /-- What a name of the class or of its bases has; `.unbound`: nothing. -/
+  /-- What a name of the class or of its bases has; `.unbound`: nothing. The descriptor of a slot is a `.desc` (`NoSlot`). -/
   has : Nm → Option Value
   new_ : U
   init : U
@@ -134,6 +134,10 @@ structure ClassFacts where
   keeps : Bool := false
   /-- What the text of an `AttributeError` calls the class (`tpName`), if it is told. -/
   name : Option String := none
+  /-- Its record is that of a class made by a statement with nothing special, or of such a class of exceptions (`Ordinary`): no metaclass of its own, no `__slots__`, here or in a base, no `__del__`, not abstract, not of C. `false`: nothing is said. -/
+  ordinary : Bool := false
+/-- What a class has by a name is not the descriptor of a slot. **The value of a slot stands in the cell of the attributes, and no pair of the dict shows it**: `o.s` may be 7 where `vars(o)` is `{}`. -/
+def NoSlot (v : Value) : Prop := (v matches .desc ..) = false
 structure Facts where
   funcs : U → Option FuncData
   names : U → Nm → Option Value
@@ -144,9 +148,10 @@ structure Facts where
   limit : Nat
   /-- The classes of the exceptions of this run: exceptions, no `AttributeError`, and the end of an instance runs no code of the program. -/
   mild : U → Prop
-  /-- The other classes whose instances end without running any code: no `__del__`, and no weak reference to one of them, with a callback or without: its end gives the alert. -/
+  /-- The other classes whose instances end without running any code: no `__del__`, and no weak reference to one of them, with a callback or without: its end gives the alert. What the slots of one hold is said of its dict (`Core.bare`). -/
   tame : U → Prop
-  /-- The programs in Lean that run in the frame of a function (`Any.Hosts`): the end of one lets go of nothing whose end runs code. -/
+  /-- The programs in Lean that run in the frame of a function (`Any.Hosts`): the end of one lets go of nothing whose end runs code. **Not all programs**: one that alone holds an instance with `__del__` is none
+  of them. So a theorem asks it of the program that it speaks of, never of any. -/
   hosts : (Frame → VM.M Value) → Prop := fun _ => False
 /-- What the program may put in a variable, a list, a dict; the dicts that it may make. -/
 def Facts.quiet (X : Facts) : Kinds Value := Quiet X.tame
@@ -167,7 +172,7 @@ def ClassFacts.free (ci : ClassFacts) (n : Nm) : Prop := n.h = hashOf (key n) �
 /-- An ordinary class: a `__dict__` for its instances, and none of `__getattribute__`, `__getattr__`, `__setattr__`. -/
 def ClassFacts.Simple (ci : ClassFacts) : Prop := (ci.kind &&& 1 == 1) = false ∧ (ci.kind &&& 2 == 0) = false ∧ (ci.kind &&& 4 != 0) = false ∧ (ci.kind &&& 8 == 0) = true ∧ ci.keeps = false
 /-- `ve` is a class of exceptions that only keep their arguments, as `ValueError`, and none of the classes that a call makes in another way. -/
-def Facts.Keeps (X : Facts) (ve : U) : Prop := ∃ ci qD gD, X.classes ve = some ci ∧ ci.keeps = true ∧ X.records ci.new_ = some qD ∧ X.records ci.init = some gD ∧ qD.keeps = true ∧
+def Facts.Keeps (X : Facts) (ve : U) : Prop := ∃ ci qD gD, X.classes ve = some ci ∧ ci.keeps = true ∧ ci.ordinary = true ∧ X.records ci.new_ = some qD ∧ X.records ci.init = some gD ∧ qD.keeps = true ∧
   isCls qD.owner objectT = false ∧ ∀ t ∈ Shortcuts, isCls (.cls ve) t = false
 /-- The class has at `n` a property whose getter is `g`. -/
 def ClassFacts.Getter (ci : ClassFacts) (X : Facts) (isProp : Value → Bool) (n : Nm) (g : U) : Prop :=
@@ -239,17 +244,20 @@ structure Core {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → U → 
   aside : ∀ (L : Life) d, Stays (A L) (k.cellD d).next
   -- dicts, attributes
   tables : ∀ l d, Tables m (X.good T l d) (X.quiet l d)
-  bare : ∀ d, T d → d.fwd = none
+  /-- **What is asked of every dict that is told**, besides its table: its pairs are its own (`fwd`: not an instance that was given the `__dict__` of another, nor one whose `__dict__` outlives it), and what
+  its slots hold ends without code. The slots are not told otherwise: `own` asks of the class that the name is none. -/
+  bare : ∀ d, T d → Model.Bare d
   easy : ∀ v, light v = true → Easy v
   -- classes, properties
-  classes : ∀ (L : Life) c ci qD, X.classes c = some ci → ci.Simple → X.records ci.new_ = some qD → k.isObject qD.owner = true → Classes m k c ci.init ci.new_ qD (X.good T L.isList L.isDict) (A L)
-  keeping : ∀ (L : Life) c ci qD gD, X.classes c = some ci → ci.keeps = true → X.records ci.new_ = some qD → X.records ci.init = some gD → qD.keeps = true → k.isObject qD.owner = false →
+  classes : ∀ (L : Life) c ci qD, X.classes c = some ci → ci.Simple → ci.ordinary = true → X.records ci.new_ = some qD → k.isObject qD.owner = true → Classes m k c ci.init ci.new_ qD (X.good T L.isList L.isDict) (A L)
+  keeping : ∀ (L : Life) c ci qD gD, X.classes c = some ci → ci.keeps = true → ci.ordinary = true → X.records ci.new_ = some qD → X.records ci.init = some gD → qD.keeps = true → k.isObject qD.owner = false →
     (∀ t ∈ Shortcuts, isCls (.cls c) t = false) → Keeping m k c ci.init ci.new_ gD qD (X.good T L.isList L.isDict) (A L)
   kind : ∀ (L : Life) c d p ci w, X.classes c = some ci → A L w → ((i c d p).kind w).1 = ci.kind
   kind_keeps : ∀ (L : Life) c d p, Stays (A L) (Step.next (i c d p).kind)
   sought : ∀ (L : Life) c d p ci n v w, X.classes c = some ci → ci.has n = some v → A L w → ((i c d p).sought n w).1 = v
   sought_keeps : ∀ (L : Life) c d p n, Stays (A L) (Step.next ((i c d p).sought n))
-  own : ∀ (L : Life) c d p n w, L.isDict d → Keyed (pairs (L.cells d)) → look (pairs (L.cells d)) (key n) = none → A L w → ((i c d p).own n w).1 = .unbound
+  /-- The first look of `o.n`, in the slots and in the dict. **Of a class that is told, where the name is no slot**: with `__slots__ = ("s", "__dict__")`, `s` has a value that no pair of the dict has. -/
+  own : ∀ (L : Life) c d p ci n v w, X.classes c = some ci → ci.has n = some v → NoSlot v → L.isDict d → Keyed (pairs (L.cells d)) → look (pairs (L.cells d)) (key n) = none → A L w → ((i c d p).own n w).1 = .unbound
   own_keeps : ∀ (L : Life) c d p n, Stays (A L) (Step.next ((i c d p).own n))
   prop : ∀ (L : Life) pr pd w, X.props pr = some pd → A L w → (m.rdProp pr w).1 = pd
   prop_keeps : ∀ (L : Life) pr, Stays (A L) (m.rdProp pr).next
@@ -403,7 +411,7 @@ theorem raw_adds {c d : U} {p : Value} {ci : ClassFacts} (cls : X.classes c = so
     bare_keeps := fun e n => raw_keeps (fun L => R.sought_keeps L c d p n) e
     own := fun e n v w h ⟨q, a, _⟩ => (l q).own e n v w h a
     own_keeps := fun e n => raw_keeps (fun L => R.own_keeps L c d p n) e
-    here := fun e t => R.bare e t.1
+    here := fun e t => (R.bare e t.1).1
     find := fun e n v w h ⟨q, a, _⟩ => (l q).find e n v w h a
     find_keeps := fun e n w ⟨q, a, o⟩ => ⟨q, (l q).find_keeps e n w a, o⟩
     next := fun e n w h ⟨q, a, _⟩ => (l q).next e n w h a
@@ -497,9 +505,9 @@ theorem held_shows : Shows m k (X.good T s.isList s.isDict) (X.quiet s.isList s.
     next_keeps := fun d h t => held_keeps fun L => (R.shows L).next_keeps d h t
     fill := fun d t h v w ⟨c, a, _⟩ => (q c).fill d t h v w a
     odd := fun d v t ke p z w ⟨c, a, o⟩ => by obtain ⟨u, e, a⟩ := (q c).odd d v t ke p z w a; exact ⟨u, e, c, a, o⟩ }
-theorem held_classes {c : U} {ci : ClassFacts} {qD : NFn} (cls : X.classes c = some ci) (simple : ci.Simple) (rec : X.records ci.new_ = some qD) (owner : k.isObject qD.owner = true) :
+theorem held_classes {c : U} {ci : ClassFacts} {qD : NFn} (cls : X.classes c = some ci) (simple : ci.Simple) (made : ci.ordinary = true) (rec : X.records ci.new_ = some qD) (owner : k.isObject qD.owner = true) :
     Classes m k c ci.init ci.new_ qD (X.good T s.isList s.isDict) (Told A s F d0) := by
-  have l (c') := R.classes (s.life c' F d0) c ci qD cls simple rec owner
+  have l (c') := R.classes (s.life c' F d0) c ci qD cls simple made rec owner
   exact ⟨held_is fun _ w a => (l _).hook w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).hook_keeps w a, o⟩, held_is fun _ w a => (l _).cls w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).cls_keeps w a, o⟩,
     held_is fun _ w a => (l _).new_ w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).new_keeps w a, o⟩, held_is fun _ w a => (l _).init_ w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).init_keeps w a, o⟩,
     held_is fun _ w a => (l _).newD_ w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).newD_keeps w a, o⟩, (l fun _ => .empty).owner, (l fun _ => .empty).others⟩
@@ -513,7 +521,7 @@ theorem held_reader {c d g : U} {p : Value} {ci : ClassFacts} {n : Nm} (cls : X.
       kind_keeps := held_keeps fun L => R.kind_keeps L c d p
       found_keeps := held_keeps fun L => R.sought_keeps L c d p n }
     hands := held_hands R
-    own := fun w ⟨q, a, o⟩ => R.own _ c d p n w is (o d is).2.1 (by rw [(o d is).2.2]; exact no) a
+    own := fun w ⟨q, a, o⟩ => R.own _ c d p ci n _ w cls has rfl is (o d is).2.1 (by rw [(o d is).2.2]; exact no) a
     own_keeps := held_keeps fun L => R.own_keeps L c d p n }
 theorem held_news {G : Vars → Frame → Option Vars} : News k (X.good T) X.quiet fun s => Told A s (G s.vars) d0 where
   tick := fun s more w ⟨c, h, o⟩ => ⟨c, R.tick _ w more h, o⟩
@@ -531,10 +539,10 @@ theorem held_news {G : Vars → Frame → Option Vars} : News k (X.good T) X.qui
 theorem held_errors : Errors k X.quiet fun s => Told A s F d0 where
   exc_new := fun _ a w ⟨_, h, _⟩ => R.exc_new _ a w h
   exc_ := fun s a w ⟨c, h, o⟩ fits => ⟨c, R.exc_ (s.life c F d0) a w h fits, o⟩
-theorem held_keeping {c : U} {ci : ClassFacts} {gD qD : NFn} (cls : X.classes c = some ci) (keeps : ci.keeps = true) (rec : X.records ci.new_ = some qD) (rec' : X.records ci.init = some gD)
+theorem held_keeping {c : U} {ci : ClassFacts} {gD qD : NFn} (cls : X.classes c = some ci) (keeps : ci.keeps = true) (made : ci.ordinary = true) (rec : X.records ci.new_ = some qD) (rec' : X.records ci.init = some gD)
     (arg : qD.keeps = true) (owner : k.isObject qD.owner = false) (others : ∀ t ∈ Shortcuts, isCls (.cls c) t = false) :
     Keeping m k c ci.init ci.new_ gD qD (X.good T s.isList s.isDict) (Told A s F d0) := by
-  have l (c') := R.keeping (s.life c' F d0) c ci qD gD cls keeps rec rec' arg owner others
+  have l (c') := R.keeping (s.life c' F d0) c ci qD gD cls keeps made rec rec' arg owner others
   exact ⟨held_is fun _ w a => (l _).hook w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).hook_keeps w a, o⟩, held_is fun _ w a => (l _).cls w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).cls_keeps w a, o⟩,
     held_is fun _ w a => (l _).new_ w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).new_keeps w a, o⟩, held_is fun _ w a => (l _).init_ w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).init_keeps w a, o⟩,
     held_is fun _ w a => (l _).newD_ w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).newD_keeps w a, o⟩, held_is fun _ w a => (l _).initD_ w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).initD_keeps w a, o⟩,
@@ -836,9 +844,9 @@ theorem raising_of {gl bu ve : U} {n : Nm} (keeps : X.Keeps ve) (finds : X.Finds
     Any.Raising python A gl bu (.call p (.glob n p') #[.const v]) ve #[v] := by
   intro s F d fr on g b more w hw
   have fits : X.quiet s.isList s.isDict v := .small small
-  obtain ⟨ci, qD, gD, cls, only, rec, rec', arg, owner, others⟩ := keeps
+  obtain ⟨ci, qD, gD, cls, only, made, rec, rec', arg, owner, others⟩ := keeps
   obtain ⟨e, t, run, new⟩ := makes_raised (fr := fr) (news_iff.2 (Any.held_news R (G := fun _ => F))) (errors_iff.2 (Any.held_errors R (F := F) (d0 := d))) more
-    (fun s => keeping_iff.2 (Any.held_keeping R cls only rec rec' arg owner others)) (fun s => calls_iff.2 (Any.held_calls R on)) (p := p) (p' := p') (named_iff.2 (Any.held_named R g b finds)) v fits w hw
+    (fun s => keeping_iff.2 (Any.held_keeping R cls only made rec rec' arg owner others)) (fun s => calls_iff.2 (Any.held_calls R on)) (p := p) (p' := p') (named_iff.2 (Any.held_named R g b finds)) v fits w hw
   exact ⟨e, t, by rw [← got_iff] at run; simp only [python]; exact run, new⟩
 /-- **A call whose body makes what its caller cannot name beforehand**: what the body gives, the call gives, and the caller has its frames and its depth again. -/
 theorem makes_call {r : U} {fd : FuncData} {args : Array Value} {Φ : Value → Stock → Prop} (fn : X.funcs r = some fd) (usual : Usual fd.code.info args.size) (fits : ∀ v ∈ args, X.quiet s.isList s.isDict v) (room : d0 < X.limit)
@@ -870,34 +878,39 @@ def MixedCode (wn app n len : Nm) (ka kb : Value) (b : Block) : Prop := ∃ p1 p
 def RunCode (gate mix value : Nm) (ka kb : String) (ha : Plain ka) (hb : Plain kb) (b : Block) : Prop := ∃ p1 p2 p3 p4 p5 p6 p7 q1 q2 q3 q4 q5 q6 q7 q8 q9 q10 q11 ns nf na nb ng nr no l0 l1 l2 l3 l4 s0 s1 s2 s3 s4,
   b = runBody gate mix value ka kb ha hb p1 p2 p3 p4 p5 p6 p7 q1 q2 q3 q4 q5 q6 q7 q8 q9 q10 q11 ns nf na nb ng nr no l0 l1 l2 l3 l4 s0 s1 s2 s3 s4
 
-/-- **What the module holds once it has run**, and the interpreter around it: the five functions and their code, the class and its property, the names. All of it is looked at, never assumed of a
-later moment: that it stays is in the laws, which speak of `Facts`. `c`: `Gate`, `r`: `run`, `f`: `mixed`, `wf`: `weighted`, `g`: the getter, `ve`: `ValueError`. -/
-structure Module (X : Facts) (gl bu r f wf g c ve : U) (ci : ClassFacts) (gate mix error wn len app n calls noted cell fail : Nm) (ka kb : String) (ha : Plain ka) (hb : Plain kb) (exc : LeanPython.VM.E) : Prop where
-  run_ : X.Func gl bu r 2 7 (RunCode gate mix error ka kb ha hb)
+/-- **What a call of `mixed` finds in its module**, and in the interpreter around it: `mixed`, `weighted` and the getter with their code, the class and its property, the two names. All of it is looked at, never assumed
+of a later moment: that it stays is in the laws, which speak of `Facts`. `c`: `Gate`, `f`: `mixed`, `wf`: `weighted`, `g`: the getter. -/
+structure Callee (X : Facts) (gl bu f wf g c : U) (ci : ClassFacts) (wn len app n calls noted cell fail : Nm) (ka kb : String) (ha : Plain ka) (hb : Plain kb) (exc : LeanPython.VM.E) : Prop where
   mixed_ : X.Func gl bu f 3 5 (MixedCode wn app n len (.str ka (h := ha)) (.str kb (h := hb)))
   weighted_ : X.Func gl bu wf 1 3 (SumCode len)
-  init_ : X.Func gl bu ci.init 3 3 (InitCode calls noted cell fail)
   getter_ : X.Func gl bu g 1 1 (GetCode calls noted cell fail len app exc)
   class_ : X.classes c = some ci
   simple : ci.Simple
   tame : X.tame c
-  new_ : ∃ qD, X.records ci.new_ = some qD ∧ isCls qD.owner objectT = true
   property_ : ci.Getter X (exactly · propT) n g
   names : Names ci.free calls noted cell fail
-  other : key n ∉ [key calls, key noted, key cell, key fail]
   append_ : app.h = appendH
+  weigh_ : X.Finds gl bu wn (.func wf)
+  len_ : X.Len gl bu len
+/-- **What the module holds once it has run**, for a call of `run`, which makes the lists, the dict and the instance, and calls `mixed`: `run` and `__init__` with their code besides, the names that `run` reads.
+`r`: `run`, `ve`: `ValueError`. -/
+structure Module (X : Facts) (gl bu r f wf g c ve : U) (ci : ClassFacts) (gate mix error wn len app n calls noted cell fail : Nm) (ka kb : String) (ha : Plain ka) (hb : Plain kb) (exc : LeanPython.VM.E) : Prop extends
+    Callee X gl bu f wf g c ci wn len app n calls noted cell fail ka kb ha hb exc where
+  run_ : X.Func gl bu r 2 7 (RunCode gate mix error ka kb ha hb)
+  init_ : X.Func gl bu ci.init 3 3 (InitCode calls noted cell fail)
+  ordinary : ci.ordinary = true
+  new_ : ∃ qD, X.records ci.new_ = some qD ∧ isCls qD.owner objectT = true
+  other : key n ∉ [key calls, key noted, key cell, key fail]
   keys : same (.str ka (h := ha)) (.str kb (h := hb)) = false
   gate_ : X.Finds gl bu gate (.cls c)
   mix_ : X.Finds gl bu mix (.func f)
   error_ : X.Finds gl bu error (.cls ve)
-  weigh_ : X.Finds gl bu wn (.func wf)
-  len_ : X.Len gl bu len
 
 /-- **`mixed([2, -1, 4], {"a": a, "b": b}, gate)`, called from any frame** (`G`: the frames that run, `s.vars`: the variables of the last), with no hypothesis on a frame: its value, and no object is made, or, where
 `gate.fail` is true, **an exception that is new**, of the class `ve`, with the arguments that `raise` gave it; what lived and is not written is as it was, the exceptions made earlier too. -/
-theorem mixed_told {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (R : Runtime X T Easy A) {gl bu r f wf g c ve : U} {args : Array Value} {ci : ClassFacts}
-    {gate mix error wn len app n calls noted cell fail : Nm} {ka kb : String} {ha : Plain ka} {hb : Plain kb} {exc : LeanPython.VM.E}
-    (M : Module X gl bu r f wf g c ve ci gate mix error wn len app n calls noted cell fail ka kb ha hb exc) {G : Vars → Frame → Option Vars} {d0 : Nat} (room : d0 + 1 < X.limit) {bad : Bool}
+theorem mixed_told {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (R : Runtime X T Easy A) {gl bu f wf g c ve : U} {args : Array Value} {ci : ClassFacts}
+    {wn len app n calls noted cell fail : Nm} {ka kb : String} {ha : Plain ka} {hb : Plain kb} {exc : LeanPython.VM.E}
+    (M : Callee X gl bu f wf g c ci wn len app n calls noted cell fail ka kb ha hb exc) (other : key n ∉ [key calls, key noted, key cell, key fail]) (keys : same (.str ka (h := ha)) (.str kb (h := hb)) = false) {G : Vars → Frame → Option Vars} {d0 : Nat} (room : d0 + 1 < X.limit) {bad : Bool}
     (mild : X.mild ve) (raises : bad = true → Any.Raising python A gl bu exc ve args) :
     Mixing (fun s => Any.Told A s (G s.vars) d0) c f calls noted cell fail bad ve args (.str ka (h := ha)) (.str kb (h := hb)) := by
   have taken : Waits := R.taken
@@ -909,11 +922,11 @@ theorem mixed_told {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : 
     (w0 := w0) (w1 := w1) (w2 := w2) (w3 := w3) (w4 := w4) (w5 := w5) (w6 := w6) (u1 := u1) (u2 := u2) (u3 := u3) (u4 := u4) (u5 := u5) (u6 := u6) (b1 := z1) (b2 := z2) (mx := mx) (mi := mi) (ma := ma) (l0 := l0) (l1 := l1) (l2 := l2) (s0 := s0) (s1 := s1) (s2 := s2)
     (g1 := g1) (g2 := g2) (g3 := g3) (g4 := g4) (g5 := g5) (g6 := g6) (g7 := g7) (g8 := g8) (g9 := g9) (g10 := g10) (r1 := r1) (r2 := r2) (r3 := r3) (r4 := r4) (r5 := r5) (r6 := r6) (back := back) (self := self) (m0 := m0) (m1 := m1) (m2 := m2) (t0 := t0) (t1 := t1) (t2 := t2)
     (exc := exc) (len := len) (wn := wn) (app := app) (n := n) (wf := wf) (g := g) (d0 := d0) (T := X.good T) (Fit := X.quiet) (Easy := Easy) M.names
-    (fun _ _ e => fresh_before M.names e bad (fun _ h => .small h) (R.easy _ rfl) (R.easy _ rfl)) rfl rfl M.keys M.append_ (fun _ _ _ h => .small h) (fun _ _ _ h => .list h) taken written
+    (fun _ _ e => fresh_before M.names e bad (fun _ h => .small h) (R.easy _ rfl) (R.easy _ rfl)) rfl rfl keys M.append_ (fun _ _ _ h => .small h) (fun _ _ _ h => .list h) taken written
     fun s xs dd d a1 b1 lx ldd ld la lb two one three _ enough w hw => ?_
   have ne : d ≠ dd := fun e => by rw [e, two] at three; simp [fresh] at three
   have no_ : look (fresh calls noted cell fail a1 bad) (key n) = none := by
-    have h := M.other
+    have h := other
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
     have ne {j : Nm} (h : key n ≠ key j) : same (key j) (key n) = false := by rw [Bool.eq_false_iff]; exact fun e => h ((same_iff (plain_key j) (plain_key n)).1 e).symm
     simp [look, ne h.1, ne h.2.1, ne h.2.2.1, ne h.2.2.2]
@@ -952,7 +965,7 @@ theorem run_call {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Li
     inst := fun _ _ _ h => .inst M.tame h
     calls := fun s => Any.held_calls R (on _)
     shows := fun s => Any.held_shows R
-    classes := fun s => Any.held_classes R M.class_ M.simple rec owner
+    classes := fun s => Any.held_classes R M.class_ M.simple M.ordinary rec owner
     gate_ := fun s => Any.held_named R globals builtins M.gate_
     mixed_ := fun s => Any.held_named R globals builtins M.mix_
     value_ := fun s => Any.held_named R globals builtins M.error_
@@ -964,7 +977,7 @@ theorem run_call {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Li
     refine fills_call (q := q) (p1 := p1) (p2 := p2) (p3 := p3) (p4 := p4) (q1 := q1) (q2 := q2) (q3 := q3) (q4 := q4) (q5 := q5) (q6 := q6) (self := self) (nc := nc) (nf := nf) (lines := lines) (susp := susp) (T := X.good T) (Fit := X.quiet) (Easy := Easy) M.names (fun _ _ _ h => .small h) (fun _ _ _ h => .list h) taken (written (d0 + 1)) fun s d a' ld la w hw => ?_
     obtain ⟨b, eq, fr, S, Q, h⟩ := Any.held_inits R (code := (· = fd.code.body)) (x := .list a') (y := .bool bad) M.class_ M.simple ld M.tame (.list la) (.small rfl) ⟨fd, fn, a, b, us, sl, rfl⟩ (by omega) (fresh calls noted cell fail a' bad) w hw
     rw [eq, code] at h; exact ⟨fr, S, Q, inits_iff.2 h⟩
-  have mixing : Mixing P c f calls noted cell fail bad ve args (.str ka (h := ha)) (.str kb (h := hb)) := mixed_told R M (by omega) mild raises
+  have mixing : Mixing P c f calls noted cell fail bad ve args (.str ka (h := ha)) (.str kb (h := hb)) := mixed_told R M.toCallee M.other M.keys (by omega) mild raises
   exact run_ends (runner_iff.2 runner) (s := { s with vars := Vars.of #[.bool shared, .bool bad] }) M.keys fills mixing rfl enough
 
 /-- `run_call` where `value` raises `ValueError(v)`, `v` a constant: nothing is asked of `raise`, only what the class is (`Facts.Keeps`). -/
@@ -1045,18 +1058,18 @@ structure Store where
   current : Option Frame := none
 
 /-- **The values whose end runs code there**: an instance of a class of which nothing is known, which may have `__del__`, and what holds such a one, wherever: a list, a dict, a tuple, the attributes of an
-instance, the arguments of an exception. -/
+instance and what its slots hold, the arguments of an exception. -/
 inductive Loud (X : Facts) (lists : Heap) (cells : U → Dict) (excs : U → Option (Array Value)) : Value → Prop where
   | inst {c d : U} {p : Value} : ¬X.tame c → ¬X.mild c → Loud X lists cells excs (.obj (.cls c) d p)
-  | attrs {c p v : Value} {d : U} : v ∈ (cells d).vals → Loud X lists cells excs v → Loud X lists cells excs (.obj c d p)
+  | attrs {c p v : Value} {d : U} : v ∈ (cells d).vals ∨ v ∈ (cells d).slots → Loud X lists cells excs v → Loud X lists cells excs (.obj c d p)
   | args {c v : Value} {d x : U} {a : Array Value} : excs x = some a → v ∈ a → Loud X lists cells excs v → Loud X lists cells excs (.obj c d (.exc x))
   | list {r : U} {v : Value} : v ∈ lists r → Loud X lists cells excs v → Loud X lists cells excs (.list r)
-  | dict {r : U} {v : Value} : v ∈ (cells r).vals → Loud X lists cells excs v → Loud X lists cells excs (.dict r)
+  | dict {r : U} {v : Value} : v ∈ (cells r).vals ∨ v ∈ (cells r).slots → Loud X lists cells excs v → Loud X lists cells excs (.dict r)
   | tuple {a : Array Value} {v : Value} : v ∈ a → Loud X lists cells excs v → Loud X lists cells excs (.tuple a)
 /-- Some lists, dicts and exceptions that hold nothing but quiet values, of the same ones. -/
 structure Calm (X : Facts) (lists : Heap) (cells : U → Dict) (excs : U → Option (Array Value)) (il id ix : U → Prop) : Prop where
   lists : ∀ r, il r → ∀ v ∈ lists r, X.quiet il id v
-  dicts : ∀ r, id r → ∀ v ∈ (cells r).vals, X.quiet il id v
+  dicts : ∀ r, id r → ∀ v, v ∈ (cells r).vals ∨ v ∈ (cells r).slots → X.quiet il id v
   excs : ∀ x a, ix x → excs x = some a → ∀ v ∈ a, X.quiet il id v
 section
 variable {X : Facts} {lists : Heap} {cells : U → Dict} {excs : U → Option (Array Value)} {il id ix : U → Prop}
@@ -1163,11 +1176,14 @@ noncomputable def running (X : Facts) (names : Nat → U) (ve : U) (args : Array
   size f := f.code.info.slotNames.size
 
 open Classical in
-/-- The instance whose attributes are in the cell `d`. **Where an integer has the hash of the name, C gives up** (`Odd`), as in the interpreter. -/
+/-- The instance whose attributes are in the cell `d`. **Where an integer has the hash of the name, C gives up** (`Odd`), as in the interpreter.
+**Where the class has a slot by the name, `own` gives what stands in it**, whatever the pairs are; one slot is enough here. -/
 noncomputable def member (X : Facts) (c d : U) (_ : Value) : Instance Store where
   kind w := (((X.classes c).map (·.kind)).getD 0, w)
   sought n w := (((X.classes c).bind (·.has n)).getD .unbound, w)
-  own n w := (if Odd (w.cells d) n.h then .unbound else (look (pairs (w.cells d)) (key n)).getD .unbound, w)
+  own n w := (match (X.classes c).bind (·.has n) with
+    | some (.desc ..) => (w.cells d).slots[0]?.getD .unbound
+    | _ => if Odd (w.cells d) n.h then .unbound else (look (pairs (w.cells d)) (key n)).getD .unbound, w)
   find n w := (if n.h = hashOf (key n) ∧ Odd (w.cells d) n.h then .dummy else (look (pairs (w.cells d)) (key n)).getD .unbound, w)
   next e n w := (decide (place e (key n) = none ∧ e.vals.size < e.ks.size ∧ e.ks[e.vals.size]! = key n), w)
   put n v w := if n.h = hashOf (key n) ∧ Odd (w.cells d) n.h then (Dict.unsure, w) else match place (w.cells d) (key n) with
@@ -1219,7 +1235,7 @@ def Counts (X : Facts) (names : Nat → U) (L : Life) (w : Store) : Prop := (w.l
 /-- Nothing waits, nobody has given the alert, and what is told holds only quiet values: what these hold is told, or was: so a world of which less is told stays one. -/
 def Peace (X : Facts) (names : Nat → U) (L : Life) (w : Store) : Prop := (w.pending = .none ∧ w.alert = false ∧ w.handled = L.handled ∧ L.Saved X L.handled) ∧
   ∃ il id ix : U → Prop, Calm X w.lists w.cells w.excs il id ix ∧ ((∀ u, L.isList u → il u) ∧ (∀ u, L.isDict u → id u) ∧ ∀ u, L.excs u ≠ none → ix u) ∧
-    (∀ u, il u ∨ id u ∨ ix u → ∃ i, i < w.made ∧ u = names i) ∧ (∀ fr σ, L.frames fr = some σ → ∀ i, X.quiet il id (σ i)) ∧ (∀ v, L.safe v → X.quiet il id v) ∧ (∀ h, L.host = some h → w.native = some h ∧ X.records h.1 = none) ∧ (∀ fr, L.now = some fr → w.current = some fr) ∧ ∀ h, L.begun = some h → w.begun = some h
+    (∀ u, il u ∨ id u ∨ ix u → ∃ i, i < w.made ∧ u = names i) ∧ (∀ fr σ, L.frames fr = some σ → ∀ i, X.quiet il id (σ i)) ∧ (∀ v, L.safe v → X.quiet il id v) ∧ (∀ h, L.host = some h → w.native = some h ∧ X.records h.1 = none) ∧ (∀ fr, L.now = some fr → w.current = some fr) ∧ ∀ h, L.begun = some h → w.begun = some h ∧ X.hosts h.2
 /-- `L` tells the truth of `w`. -/
 def Tells (X : Facts) (names : Nat → U) (L : Life) (w : Store) : Prop := Counts X names L w ∧ Peace X names L w
 
@@ -1245,9 +1261,9 @@ theorem Peace.wait (h : Peace X names L w) (e : Value) : ((storage X).take ((sto
   rw [h.alone (by rw [p]; exact h.quiet (.small rfl)), ← p]
 theorem Peace.kept (h : Peace X names L w) {r : U} (is : L.isDict r) : w.ends X (· ∈ (w.cells r).vals) = w := by
   obtain ⟨-, il, id, ix, k, ⟨-, b, -⟩, -⟩ := h
-  exact Store.ends_none fun v m l => k.quiet l (k.dicts r (b r is) v m)
+  exact Store.ends_none fun v m l => k.quiet l (k.dicts r (b r is) v (.inl m))
 /-- A dict that is told holds other quiet values. -/
-theorem Peace.cell (h : Peace X names L w) {r : U} (is : L.isDict r) {f : Dict} (q : ∀ v ∈ f.vals, X.quiet L.isList L.isDict v) (e : Dict) : Peace X names (L.cell r e) (w.cell r f) := by
+theorem Peace.cell (h : Peace X names L w) {r : U} (is : L.isDict r) {f : Dict} (q : ∀ v, v ∈ f.vals ∨ v ∈ f.slots → X.quiet L.isList L.isDict v) (e : Dict) : Peace X names (L.cell r e) (w.cell r f) := by
   obtain ⟨p, il, id, ix, k, ⟨a, b, c⟩, rest⟩ := h
   refine ⟨p, il, id, ix, ⟨k.lists, fun u hu v m => ?_, k.excs⟩, ⟨a, b, c⟩, rest⟩
   simp only [Store.cell] at m
@@ -1267,7 +1283,7 @@ theorem Peace.more (h : Peace X names L w) (apart : ∀ i j, names i = names j �
     (hh : M.handled = L.handled) (made : w.made < w'.made) (same : ∀ u, u ≠ names w.made → w'.lists u = w.lists u ∧ w'.cells u = w.cells u ∧ w'.excs u = w.excs u)
     (l : ∀ u, M.isList u ↔ L.isList u ∨ M.isList (names w.made) ∧ u = names w.made) (d : ∀ u, M.isDict u ↔ L.isDict u ∨ M.isDict (names w.made) ∧ u = names w.made)
     (x : ∀ u, M.excs u ≠ none ↔ L.excs u ≠ none ∨ M.excs (names w.made) ≠ none ∧ u = names w.made)
-    (cl : M.isList (names w.made) → ∀ v ∈ w'.lists (names w.made), X.quiet L.isList L.isDict v) (cd : M.isDict (names w.made) → ∀ v ∈ (w'.cells (names w.made)).vals, X.quiet L.isList L.isDict v)
+    (cl : M.isList (names w.made) → ∀ v ∈ w'.lists (names w.made), X.quiet L.isList L.isDict v) (cd : M.isDict (names w.made) → ∀ v, v ∈ (w'.cells (names w.made)).vals ∨ v ∈ (w'.cells (names w.made)).slots → X.quiet L.isList L.isDict v)
     (cx : M.excs (names w.made) ≠ none → ∀ a, w'.excs (names w.made) = some a → ∀ v ∈ a, X.quiet L.isList L.isDict v)
     (fr : M.frames = L.frames) (sf : M.safe = L.safe) (hm : (M.host, M.now, M.begun) = (L.host, L.now, L.begun) := by rfl)
     (nw : (w'.native, w'.current, w'.begun) = (w.native, w.current, w.begun) := by rfl) : Peace X names M w' := by
@@ -1336,7 +1352,7 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
     Any.Runtime (running X names ve args) (makes X names) (member X) (fun _ _ w => (false, w)) (fun _ => id) X Right (light · = true) (Tells X names) := by
   classical
   have b0 := laws 0 id fun _ => Dict.empty
-  have empty_ : Right .empty := ⟨cols_empty.1, by simp [Dict.empty], rfl⟩
+  have empty_ : Right .empty := ⟨cols_empty.1, by simp [Dict.empty], bare_empty⟩
   have empty' (l d) : X.good Right l d .empty := ⟨empty_, by simp [Dict.empty], by simp [Dict.empty]⟩
   have tables (l d) : Any.Tables (running X names ve args) (X.good Right l d) (X.quiet l d) := good_tables (fun _ h => h.1) (fun _ h => .small h) rfl rfl ⟨b0.small, b0.find, b0.push, b0.set, b0.erase⟩
   have still (fr L) : Any.Still (running X names ve args) fr (Tells X names L) := ⟨fun w h => by
@@ -1353,7 +1369,7 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
   have write (L : Life) (r : U) (is : L.isDict r) (e f : Dict) (w) (h : Tells X names (L.cell r e) w) (t : X.good Right L.isList L.isDict f) : Tells X names (L.cell r f) (w.write X r f) := by
     unfold Store.write
     rw [h.2.kept is]
-    refine ⟨?_, by have := h.2.cell (r := r) is t.2.1 f; rw [show (L.cell r e).cell r f = L.cell r f by simp only [Life.cell, Any.under_under]] at this; exact this⟩
+    refine ⟨?_, by have := h.2.cell (r := r) is (fun v m => m.elim (t.2.1 v) fun m => .small (t.1.2.2.2 v m)) f; rw [show (L.cell r e).cell r f = L.cell r f by simp only [Life.cell, Any.under_under]] at this; exact this⟩
     obtain ⟨⟨a, b, c⟩, d, g, i, q⟩ := h.1
     refine ⟨⟨a, fun u hu => ?_, c⟩, d, g, fun u hu => ?_, q⟩
     · by_cases q : u = r
@@ -1567,7 +1583,7 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
         · simp only [Life.cell, makes, under_other _ _ e]; exact up (h.1.2.2.2.1 u (q.resolve_right e))
       · exact h.2.more apart rfl rfl rfl rfl (Nat.lt_succ_self _) (fun u ne => ⟨rfl, under_other _ _ ne, rfl⟩) (fun u => ⟨.inl, fun q => q.elim id fun q => absurd q.1 n1⟩)
           (fun u => ⟨fun q => q.imp_right fun q => ⟨.inr rfl, q⟩, fun q => q.imp_right (·.2)⟩) (fun u => ⟨.inl, fun q => q.elim id fun q => absurd n3 q.1⟩)
-          (fun q => absurd q n1) (fun _ => by show ∀ v ∈ (under w.cells _ _ _).vals, _; rw [under_same]; exact t.2.1) (fun q => absurd n3 q) rfl rfl
+          (fun q => absurd q n1) (fun _ => by show ∀ v, v ∈ (under w.cells _ _ _).vals ∨ v ∈ (under w.cells _ _ _).slots → _; rw [under_same]; exact fun v m => m.elim (t.2.1 v) fun m => .small (t.1.2.2.2 v m)) (fun q => absurd n3 q) rfl rfl
     exc_new := fun L _ w h => free L w h
     exc_ := fun L a w h fits => by
       obtain ⟨n1, n2, n3⟩ := no3 h
@@ -1601,9 +1617,9 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
       kind_keeps := fun _ _ h => h
       bare := fun _ n _ h _ => by simp [member, cls, h.2]
       bare_keeps := fun _ _ _ h => h
-      own := fun e n v w _ h _ l => by simp only [member, there L d is e w h, l]; split <;> simp
+      own := fun e n v w q h _ l => by simp only [member, there L d is e w h, l, cls, Option.bind_some, q.2]; split <;> simp
       own_keeps := fun _ _ _ h => h
-      here := fun _ t => t.1.2.2
+      here := fun _ t => t.1.2.2.1
       find := fun e n v w _ h _ l => by
         simp only [member, there L d is e w h, l]
         split
@@ -1634,15 +1650,19 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
       share_keeps := fun _ _ h => h }
     shows := fun _ => ⟨tables _ _, fun _ _ _ _ => empty' _ _, fun _ _ _ h => h, fun _ _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ _ _ h => h,
       fun _ _ _ _ _ _ _ _ _ h => (nomatch h), fun _ _ _ _ _ _ w h => ⟨w, rfl, h⟩⟩
-    classes := fun _ c ci qD cls simple rec owner => ⟨fun _ _ => rfl, fun _ h => h, fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty' _ _⟩, fun _ h => h, fun _ _ => by simp [makes, cls], fun _ h => h,
+    classes := fun _ c ci qD cls simple _ rec owner => ⟨fun _ _ => rfl, fun _ h => h, fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty' _ _⟩, fun _ h => h, fun _ _ => by simp [makes, cls], fun _ h => h,
       fun _ _ => by simp [makes, cls, simple.2.2.2.2], fun _ h => h, fun _ _ => by simp [running, rec], fun _ h => h, owner, rfl⟩
-    keeping := fun _ c ci qD gD cls keeps rec rec' arg owner others => ⟨fun _ _ => rfl, fun _ h => h, fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty' _ _⟩, fun _ h => h, fun _ _ => by simp [makes, cls], fun _ h => h,
+    keeping := fun _ c ci qD gD cls keeps _ rec rec' arg owner others => ⟨fun _ _ => rfl, fun _ h => h, fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty' _ _⟩, fun _ h => h, fun _ _ => by simp [makes, cls], fun _ h => h,
       fun _ _ => by simp [makes, cls, keeps], fun _ h => h, fun _ _ => by simp [running, rec], fun _ h => h, fun _ _ => by simp [running, rec'], fun _ h => h, fun _ _ => rfl, fun _ h => h, arg, owner, others⟩
     kind := fun _ _ _ _ _ _ cls _ => by simp [member, cls]
     kind_keeps := fun _ _ _ _ _ h => h
     sought := fun _ _ _ _ _ _ _ _ cls has _ => by simp [member, cls, has]
     sought_keeps := fun _ _ _ _ _ _ h => h
-    own := fun _ _ d _ _ _ is _ no h => by simp [member, h.1.1.2.1 d is, no]
+    own := fun _ _ d _ _ _ _ _ cls has slot is _ no h => by
+      simp only [member, h.1.1.2.1 d is, no, cls, Option.bind_some, has]
+      split
+      · next e => cases e; cases slot
+      · split <;> rfl
     own_keeps := fun _ _ _ _ _ _ h => h
     prop := fun _ _ _ _ f _ => by simp [running, f]
     prop_keeps := fun _ _ _ h => h
@@ -1680,7 +1700,7 @@ theorem raising (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
   have one : Peace X names { (s.life c F d).cell (names w.made) .empty with isDict := fun u => s.isDict u ∨ u = names w.made } { w with made := w.made + 1, cells := under w.cells (names w.made) .empty } :=
     h.2.more apart rfl rfl rfl rfl (Nat.lt_succ_self _) (fun u ne => ⟨rfl, under_other _ _ ne, rfl⟩) (fun u => ⟨.inl, fun q => q.elim id fun q => absurd q.1 a1⟩)
       (fun u => ⟨fun q => q.imp_right fun q => ⟨.inr rfl, q⟩, fun q => q.imp_right (·.2)⟩) (fun u => ⟨.inl, fun q => q.elim id fun q => absurd a3 q.1⟩)
-      (fun q => absurd q a1) (fun _ => by show ∀ v ∈ (under w.cells _ _ _).vals, _; rw [under_same]; simp [Dict.empty]) (fun q => absurd a3 q) rfl rfl
+      (fun q => absurd q a1) (fun _ => by show ∀ v, v ∈ (under w.cells _ _ _).vals ∨ v ∈ (under w.cells _ _ _).slots → _; rw [under_same]; simp [Dict.empty]) (fun q => absurd a3 q) rfl rfl
   have two : Peace X names ((s.thrown (names w.made) (names (w.made + 1)) args).life (under c (names w.made) .empty) F d)
       { w with made := w.made + 2, ticks := w.ticks + 1, cells := under w.cells (names w.made) .empty, excs := under w.excs (names (w.made + 1)) (some args) } := by
     have no : ¬(s.isDict (names (w.made + 1)) ∨ names (w.made + 1) = names w.made) := fun q => q.elim b2 ne
@@ -1707,7 +1727,7 @@ theorem raising (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
   · by_cases e : u = names w.made
     · subst e
       refine ⟨?_, ?_⟩ <;> simp only [under_same]
-      · exact ⟨cols_empty.1, by simp [Dict.empty], rfl⟩
+      · exact ⟨cols_empty.1, by simp [Dict.empty], bare_empty⟩
       · simp [Dict.empty]
     · have := h.1.2.2.2.1 u (q.resolve_right e)
       simp only [under_other _ _ e]
@@ -1790,7 +1810,7 @@ theorem run_model (names : Nat → U) (apart : ∀ i j, names i = names j → i 
         (A : Life → W → Prop) (s : Stock) (w0 : W), Any.Runtime m k i learn share X T Easy A ∧ Any.Raising m A (names 0) (names 1) exc ve args ∧ Any.Told A s (fun _ => none) d0 w0 ∧ s.left = 1023 := by
   have ne {i j : Nat} (h : i ≠ j) : names i ≠ names j := fun e => h (apart i j e)
   let nm := Nm.plain
-  let ci : ClassFacts := { kind := 2, has := fun n => some (if n.s = "value" then .obj prop (names 0) (.prop (names 9)) else .unbound), new_ := names 8, init := names 5 }
+  let ci : ClassFacts := { kind := 2, has := fun n => some (if n.s = "value" then .obj prop (names 0) (.prop (names 9)) else .unbound), new_ := names 8, init := names 5, ordinary := true }
   let bR : Block := runBody (nm "Gate") (nm "mixed") (nm "ValueError") "a" "b" (by decide) (by decide) 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "" "" "" "" "" "" "" #[] #[] #[] #[] #[] false false false false false
   let bM : Block := mixedBody (nm "weighted") (nm "append") (nm "value") (nm "len") (.str "a" (h := by decide)) (.str "b" (h := by decide)) 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "" "" "" "" "" #[] false
   let bS : Block := sumBody (nm "len") 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "" "" "" #[] #[] #[] false false false
@@ -1807,7 +1827,7 @@ theorem run_model (names : Nat → U) (apart : ∀ i j, names i = names j → i 
     names := fun u n => some (if u = names 0 then (if n.s = "Gate" then .cls (names 7) else if n.s = "mixed" then .func (names 3) else if n.s = "weighted" then .func (names 4) else .unbound)
       else if n.s = "ValueError" then .cls (names 10) else if n.s = "len" then .bi "len" 0 (names 11) else .unbound)
     records := fun u => some { fn := fun _ _ => pure .none, one := some (lenOne fun _ _ => pure .none), owner := if u = names 12 then .none else object, keeps := decide (u = names 12) }
-    classes := fun u => some (if u = names 10 then { kind := 0, has := fun _ => none, new_ := names 12, init := names 13, keeps := true } else ci)
+    classes := fun u => some (if u = names 10 then { kind := 0, has := fun _ => none, new_ := names 12, init := names 13, keeps := true, ordinary := true } else ci)
     props := fun _ => some { get := .func (names 6) }
     limit := d0 + 3
     mild := (· = names 10), tame := (· = names 7) }
@@ -1815,7 +1835,7 @@ theorem run_model (names : Nat → U) (apart : ∀ i j, names i = names j → i 
   have hash (a : String) : (nm a).h = hashOf (key (nm a)) := by show hashStr a = hashOf (mkText a); unfold mkText; split <;> rfl
   refine ⟨X, names 2, names 3, names 4, names 6, names 7, names 10, ci, nm "Gate", nm "mixed", nm "ValueError", nm "weighted", nm "len", nm "append", nm "value", nm "calls", nm "seen", nm "cell", nm "fail",
     ?_, by show d0 + 2 < d0 + 3; omega, rfl,
-    ⟨_, _, _, rfl, by simp, rfl, rfl, by simp, by simp [isCls], other⟩, Store, running X names (names 10) args, makes X names, member X, _, _, Right, (light · = true), Tells X names, ⟨Vars.of #[], fun _ => #[], fun _ => [], fun _ => False, fun _ => False, fun _ => none, 1023, .none⟩,
+    ⟨_, _, _, rfl, by simp, by simp, rfl, rfl, by simp, by simp [isCls], other⟩, Store, running X names (names 10) args, makes X names, member X, _, _, Right, (light · = true), Tells X names, ⟨Vars.of #[], fun _ => #[], fun _ => [], fun _ => False, fun _ => False, fun _ => none, 1023, .none⟩,
     { lists := fun _ => #[], cells := fun _ => .empty, held := fun _ => .none, vars := fun _ => Vars.of #[], made := 0, frames := 0, depth := d0, pending := .none, handled := .none, excs := fun _ => none, ticks := 0, alert := false },
     runtime names apart X _ args, raising names apart X _ _ _ args small exc,
     ⟨fun _ => .empty, ⟨⟨⟨rfl, fun _ _ => rfl, rfl, Nat.lt_succ_self 1023⟩, fun _ _ h => (nomatch h), fun _ h => h.elim False.elim (·.elim False.elim fun h => absurd rfl h), fun _ h => h.elim, fun _ _ h => nomatch h⟩,
@@ -1830,6 +1850,7 @@ theorem run_model (names : Nat → U) (apart : ∀ i j, names i = names j → i 
     class_ := by simp [X, ne]
     tame := rfl
     simple := by have : ci.kind = 2 := rfl; unfold ClassFacts.Simple; rw [this]; exact ⟨by decide, by decide, by decide, by decide, rfl⟩
+    ordinary := rfl
     new_ := ⟨_, rfl, by simp [ci, ne, isObj]⟩
     property_ := ⟨prop, names 0, names 9, { get := .func (names 6) }, by simp [ci, nm, Nm.plain], rfl, rfl, isProp⟩
     names := {

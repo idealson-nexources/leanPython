@@ -354,7 +354,7 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
     by_cases e : u = r
     · rw [e, under_same, under_same]
     · rw [under_other _ _ e, under_other _ _ e]; exact p.2.2.1 u h
-  have empty_ : Right .empty := ⟨cols_empty.1, by simp [Dict.empty], rfl⟩
+  have empty_ : Right .empty := ⟨cols_empty.1, by simp [Dict.empty], bare_empty⟩
   have tables : Any.Tables m Right fun _ => True :=
     have b := laws 0 id fun _ => .empty
     ⟨b.small, b.find, b.push, b.set, b.erase⟩

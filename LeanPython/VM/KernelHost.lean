@@ -185,19 +185,25 @@ namespace Model
 noncomputable def lodge (spare c : U) : Step Store U := fun w => (spare, { w with native := some (spare, hosted c) })
 noncomputable def waits (spare : U) (b : Frame → M Value) : Step Store U := fun w => (spare, { w with begun := some (spare, b) })
 open Classical in
-noncomputable def begins (c : U) : Step Store (Option (Frame → M Value)) := fun w => (w.begun.bind fun h => if h.1 = c then some h.2 else none, { w with begun := none })
+/-- The program is taken out of its cell. **What one that is none of `X.hosts` holds alone ends with it, and there a finalizer gives the alert**: here when it begins; in the interpreter once it has run. -/
+noncomputable def begins (X : Facts) (c : U) : Step Store (Option (Frame → M Value)) :=
+  fun w => (w.begun.bind fun h => if h.1 = c then some h.2 else none, { w with begun := none, alert := w.alert || !decide (∀ h, w.begun = some h → X.hosts h.2) })
 /-- **The laws of `Hosts` hold with those of `Ground`** (`Model.ground`): the same machine, the same worlds, if one cell is that of no record of the module. -/
 theorem hosts (names : Nat → U) (X : Facts) (ve : U) (args : Array Value) (spare : U) (free : X.records spare = none) :
-    Any.Hosts (running X names ve args) (waits spare) begins (lodge spare) (fun w => (w.current, w)) X (Tells X names) where
-  wait_ L b w _ h := by
+    Any.Hosts (running X names ve args) (waits spare) (begins X) (lodge spare) (fun w => (w.current, w)) X (Tells X names) where
+  wait_ L b w fine h := by
     obtain ⟨n, p, il, id, ix, k, q, g, f, safe, host, now, _⟩ := h
-    exact ⟨n, p, il, id, ix, k, q, g, f, safe, host, now, fun _ e => e⟩
+    exact ⟨n, p, il, id, ix, k, q, g, f, safe, host, now, fun _ e => ⟨e, by cases e; exact fine⟩⟩
   taken_is L c b w is h := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, begun⟩ := h
-    simp only [begins, begun _ is, Option.bind_some, ↓reduceIte]
-  taken_ L c b w _ h := by
-    obtain ⟨n, p, il, id, ix, k, q, g, f, safe, host, now, _⟩ := h
-    exact ⟨n, p, il, id, ix, k, q, g, f, safe, host, now, nofun⟩
+    simp only [begins, (begun _ is).1, Option.bind_some, ↓reduceIte]
+  taken_ L c b w is h := by
+    obtain ⟨n, p, il, id, ix, k, q, g, f, safe, host, now, begun⟩ := h
+    obtain ⟨at_, fine⟩ := begun _ is
+    classical
+    refine ⟨n, ⟨p.1, ?_, p.2.2⟩, il, id, ix, k, q, g, f, safe, host, now, nofun⟩
+    show (w.alert || !decide (∀ h, w.begun = some h → X.hosts h.2)) = false
+    rw [p.2.1, decide_eq_true (fun h e => by rw [at_] at e; cases e; exact fine)]; rfl
   native_ L c w h := by
     obtain ⟨n, p, il, id, ix, k, q, g, f, safe, host⟩ := h
     exact ⟨n, p, il, id, ix, k, q, g, f, safe, fun _ e => ⟨e, by cases e; exact free⟩, host.2⟩
@@ -209,5 +215,17 @@ theorem hosts (names : Nat → U) (X : Facts) (ve : U) (args : Array Value) (spa
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, now, _⟩ := h
     exact now _ is
   current_keeps L w h := h
+/-- **`wait_` asks `X.hosts` of the program, and needs it**: one that is none of them gives the alert when it is let go of. -/
+theorem loud_program (names : Nat → U) (X : Facts) (ve : U) (args : Array Value) (spare : U) {b : Frame → M Value} (loud : ¬X.hosts b) (w : Store) :
+    ((running X names ve args).attending (begins X spare (waits spare b w).2).2).1 = true := by
+  classical
+  show (w.alert || !decide (∀ h, some (spare, b) = some h → X.hosts h.2) || decide (1024 ≤ w.ticks)) = true
+  rw [decide_eq_false (p := ∀ h, some (spare, b) = some h → X.hosts h.2) fun all => loud (all _ rfl)]; simp
+/-- **So the laws with `wait_` of any program are refused**, wherever something is told and one program is none of `X.hosts`. -/
+theorem old_wait_program_refused (names : Nat → U) (X : Facts) (ve : U) (args : Array Value) (spare : U) {b : Frame → M Value} (loud : ¬X.hosts b) (A : Life → Store → Prop)
+    (quiet : ∀ L w, A L w → ((running X names ve args).attending w).1 = false) (wait : ∀ (L : Life) b w, A L w → A { L with begun := some ((waits spare b w).1, b) } (waits spare b w).2)
+    (taken : ∀ (L : Life) c b w, L.begun = some (c, b) → A L w → A { L with begun := none } (begins X c w).2) (L : Life) (w : Store) : ¬A L w := fun h => by
+  have := quiet _ _ (taken _ spare b _ rfl (wait L b w h))
+  rw [loud_program names X ve args spare loud w] at this; cases this
 end Model
 end LeanPython.VM.Kernel

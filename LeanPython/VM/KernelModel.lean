@@ -172,8 +172,11 @@ noncomputable def machine : Memory State Nat where
   wait e w := { w with pending := e }
   take w := (w.pending, { w with pending := .none })
 
+/-- The dict has its pairs itself, not in another cell (`fwd`), and what its slots hold ends without running code: those of an instance, `__slots__`, stand in the cell of its attributes, and no pair shows them. -/
+def Bare (d : Dict) : Prop := d.fwd = none ∧ ∀ v ∈ d.slots, light v = true
+theorem bare_empty : Bare .empty := ⟨rfl, by simp [Dict.empty]⟩
 /-- Its tables are as good as the columns; a limit on their size, as in any memory. -/
-def Right (d : Dict) : Prop := Cols d ∧ d.vals.size ≤ 0x10000 ∧ d.fwd = none
+def Right (d : Dict) : Prop := Cols d ∧ d.vals.size ≤ 0x10000 ∧ Bare d
 def Easy : Value → Prop | .obj .. => False | _ => True
 /-- The cell `r` holds `d`; the names are `names`, and every other cell holds what `others` says. -/
 def Holds (r : Nat) (names : Nat → Nat) (others : Nat → Dict) (d : Dict) (w : State) : Prop := w.cells r = d ∧ Right d ∧ w.names = names ∧ ∀ u, u ≠ r → w.cells u = others u
@@ -214,6 +217,23 @@ theorem erase_fwd (d : Dict) (i : Nat) (no : d.fwd = none) : (d.eraseAt i).fwd =
   split
   · rw [rebuild_fwd]; exact no
   · exact no
+theorem rebuild_slots (d : Dict) : ((privately LeanPython.VM.Dict.rebuild) d).slots = d.slots := by
+  show (if d.live == d.vals.size && !d.begun then _ else _ : Dict).slots = _
+  split <;> rfl
+theorem push_bare (d : Dict) (h : UInt64) (k v : Value) (b : Bare d) : Bare (d.push h k v) := by
+  refine ⟨push_fwd d h k v b.1, ?_⟩
+  have e : (d.push h k v).slots = d.slots := by
+    have either (b : Bool) : (if b = true then (privately LeanPython.VM.Dict.rebuild) d else d).slots = d.slots := by cases b <;> simp [rebuild_slots]
+    exact either _
+  rw [e]; exact b.2
+theorem erase_bare (d : Dict) (i : Nat) (b : Bare d) : Bare (d.eraseAt i) := by
+  refine ⟨erase_fwd d i b.1, ?_⟩
+  obtain ⟨ks, -, eq⟩ := erase_eq d i
+  rw [eq]
+  simp only
+  split
+  · rw [rebuild_slots]; exact b.2
+  · exact b.2
 
 theorem laws (r : Nat) (names : Nat → Nat) (others : Nat → Dict) : Laws machine r Right (fun _ => True) Easy (Holds r names others) where
   small d t := by have := t.2.1; omega
@@ -225,9 +245,9 @@ theorem laws (r : Nat) (names : Nat → Nat) (others : Nat → Dict) : Laws mach
     · split
       · exact .inl rfl
       · exact .inr rfl
-  push d k v t _ _ _ is _ _ s := ⟨(push_pairs d t.1 _ k v is).2, Nat.le_trans (push_size d _ k v) s, push_fwd d _ k v t.2.2⟩
-  set d k v i t at_ is _ := ⟨rfl, (set_pairs d t.1 k v i at_ is).2, by have := t.2; simpa using this⟩
-  erase d k i t at_ := ⟨(erase_pairs d t.1 k i at_).2, Nat.le_trans (erase_size d i) t.2.1, erase_fwd d i t.2.2⟩
+  push d k v t _ _ _ is _ _ s := ⟨(push_pairs d t.1 _ k v is).2, Nat.le_trans (push_size d _ k v) s, push_bare d _ k v t.2.2⟩
+  set d k v i t at_ is _ := ⟨rfl, (set_pairs d t.1 k v i at_ is).2, by simpa using t.2.1, t.2.2⟩
+  erase d k i t at_ := ⟨(erase_pairs d t.1 k i at_).2, Nat.le_trans (erase_size d i) t.2.1, erase_bare d i t.2.2⟩
   right d w h := h.2.1
   reads d w h := h.1
   reads_keeps d w h := h
@@ -244,9 +264,9 @@ theorem laws (r : Nat) (names : Nat → Nat) (others : Nat → Dict) : Laws mach
   easy := trivial
 
 /-- There is a dict for all pairs. -/
-theorem dict_of (l : Pairs) (is : ∀ x ∈ l, x.2 ≠ .unbound) : ∃ d : Dict, Cols d ∧ pairs d = l ∧ d.vals.size ≤ l.length ∧ d.fwd = none := by
-  suffices h : ∀ (l m : Pairs) (d : Dict), Cols d → pairs d = m → d.vals.size ≤ m.length → d.fwd = none → (∀ x ∈ l, x.2 ≠ .unbound) → ∃ d : Dict, Cols d ∧ pairs d = m ++ l ∧ d.vals.size ≤ (m ++ l).length ∧ d.fwd = none by
-    simpa using h l [] Dict.empty cols_empty.1 cols_empty.2 (by simp [Dict.empty]) rfl is
+theorem dict_of (l : Pairs) (is : ∀ x ∈ l, x.2 ≠ .unbound) : ∃ d : Dict, Cols d ∧ pairs d = l ∧ d.vals.size ≤ l.length ∧ Bare d := by
+  suffices h : ∀ (l m : Pairs) (d : Dict), Cols d → pairs d = m → d.vals.size ≤ m.length → Bare d → (∀ x ∈ l, x.2 ≠ .unbound) → ∃ d : Dict, Cols d ∧ pairs d = m ++ l ∧ d.vals.size ≤ (m ++ l).length ∧ Bare d by
+    simpa using h l [] Dict.empty cols_empty.1 cols_empty.2 (by simp [Dict.empty]) bare_empty is
   intro l
   induction l with
   | nil => intro m d c e s no _; exact ⟨d, c, by simpa using e, by simpa using s, no⟩
@@ -254,7 +274,7 @@ theorem dict_of (l : Pairs) (is : ∀ x ∈ l, x.2 ≠ .unbound) : ∃ d : Dict,
     intro m d c e s no is
     obtain ⟨a, b⟩ := push_pairs d c (hashOf x.1) x.1 x.2 (is x (by simp))
     have := push_size d (hashOf x.1) x.1 x.2
-    obtain ⟨d', c', e', s', no'⟩ := ih (m ++ [x]) _ b (by rw [a, e]) (by simp; omega) (push_fwd d _ _ _ no) fun y h => is y (by simp [h])
+    obtain ⟨d', c', e', s', no'⟩ := ih (m ++ [x]) _ b (by rw [a, e]) (by simp; omega) (push_bare d _ _ _ no) fun y h => is y (by simp [h])
     exact ⟨d', c', by simpa using e', by simpa using s', no'⟩
 
 open Classical in
@@ -282,7 +302,7 @@ theorem attrs (r : Nat) (names : Nat → Nat) (others : Nat → Dict) : Attrs ma
   bare_keeps _ _ _ h := h
   own e n v w _ h _ l := by simp only [instance_, h.1, l]; split <;> simp
   own_keeps _ _ _ h := h
-  here _ t := t.2.2
+  here _ t := t.2.2.1
   find e n v w _ h _ l := by
     simp only [instance_, h.1, l]
     split
@@ -301,7 +321,7 @@ theorem attrs (r : Nat) (names : Nat → Nat) (others : Nat → Dict) : Attrs ma
     by_cases s : w.shared = true
     · rw [ite_eq_left s]; exact .inr <| .inl ⟨rfl, rfl, t, rest⟩
     · rw [ite_eq_right s]
-      exact .inl ⟨rfl, by simp [State.put], ⟨(set_pairs _ t.1 _ v j at_ is).2, by simpa using t.2⟩, rest.1, fun u ne => by simpa [State.put, ne] using rest.2 u ne⟩
+      exact .inl ⟨rfl, by simp [State.put], ⟨(set_pairs _ t.1 _ v j at_ is).2, by simpa using t.2.1, t.2.2⟩, rest.1, fun u ne => by simpa [State.put, ne] using rest.2 u ne⟩
   more_keeps _ _ h := h
   held_keeps _ _ _ h := h
 

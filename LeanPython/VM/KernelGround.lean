@@ -584,7 +584,7 @@ theorem told_here (is : s.isDict r) : Gives (Any.Told A s F d) (rdDict r) fun e 
   rw [told_kept is] at h
   obtain ⟨e, eu, _⟩ := h
   have ds := told_dicts G (F := F) (d := d) is
-  rw [ds.reads e w eu]; exact (runtime_of G).bare e (ds.right e w eu).1
+  rw [ds.reads e w eu]; exact ((runtime_of G).bare e (ds.right e w eu).1).1
 theorem told_class (cls : X.classes c = some ci) : Gives (Any.Told A s F d) (rdCls c) fun e t => (e.hasDict = !(ci.kind &&& 2 == 0) ∧ e.hasSetattr = (ci.kind &&& 4 != 0) ∧ ∀ s, ci.name = some s → shownName e = s) ∧ Any.Told A s F d t :=
   fun w h => ⟨let ⟨_, a, _⟩ := h; G.class_ _ c ci w cls a, Any.held_keeps (fun L => G.read L (c.ref ClassData)) w h⟩
 theorem told_back (is : s.isDict r) : Keeps (Any.Told A s F d) ((within LeanPython.VM.Obj LeanPython.VM.takeBack) r) := by
@@ -792,7 +792,7 @@ theorem told_lost {ve : U} {cn : String} {P : World → Prop} {fr : Frame} {q : 
     Raised P (quick evalB fr (.attr q o n)) fun e t => Thrown (fun s => Any.Told A s F d) s ve #[mkText s!"'{cn}' object has no attribute '{n.s}'"] e t := fun w h => by
   obtain ⟨t, run, k⟩ := obj w h
   have own : (ownStr (.obj (.cls c) r .unbound) n.h n.s t).val = .unbound := by
-    obtain ⟨c', a, o⟩ := k; exact G.own _ c r .unbound n t is (o r is).2.1 (by have := (o r is).2.2; rw [show pairs (c' r) = _ from this]; exact none_) a
+    obtain ⟨c', a, o⟩ := k; exact G.own _ c r .unbound ci n _ t cls free.2 rfl is (o r is).2.1 (by have := (o r is).2.2; rw [show pairs (c' r) = _ from this]; exact none_) a
   have k1 : Any.Told A s F d (after (setPos q) (after (ownStr (.obj (.cls c) r .unbound) n.h n.s) t)) := (Any.held_calls (runtime_of G) on).pos_keeps q _ (Any.held_keeps (fun L => G.own_keeps L c r .unbound n) t k)
   have k2 : Any.Told A s F d (after (clsKind c) _) := Any.held_keeps (fun L => G.kind_keeps L c r .unbound) _ k1
   have k3 : Any.Told A s F d (after (mroStr c n.h n.s) _) := Any.held_keeps (fun L => G.sought_keeps L c r .unbound n) _ k2
@@ -915,15 +915,15 @@ theorem ground (names : Nat → U) (apart : ∀ i j, names i = names j → i = j
     seek := fun _ _ _ _ _ _ w _ _ _ _ h _ _ => ⟨w, rfl, h⟩
     args_ := fun L x a w is h => by show ((w.excs x).getD #[]) = a; rw [h.1.2.2.2.2 x a is]; rfl
     ends := fun L v q w h => by show Tells X names L (w.ends X (· = v)); rw [h.2.alone (h.2.quiet q)]; exact h
-    empty := ⟨cols_empty.1, by simp [Dict.empty], rfl⟩, dicts := R.dicts, adds := fun _ => R.adds
+    empty := ⟨cols_empty.1, by simp [Dict.empty], bare_empty⟩, dicts := R.dicts, adds := fun _ => R.adds
     begin_ := fun L => (R.shows L).begin_, more_keeps := fun _ _ _ h => h, held_keeps := fun _ _ _ h => h, keys_keeps := fun _ _ _ _ h => h, text_keeps := fun _ _ _ _ h => h
     fill := fun L => (R.shows L).fill, odd := fun L d v _ ke p un w h => ⟨w, rfl, h⟩ }
 /-- There is a dict for all pairs of light values, as good as the laws ask. -/
 theorem good_of (l : Pairs) (is : ∀ x ∈ l, x.2 ≠ .unbound ∧ light x.1 = true ∧ light x.2 = true) (size : l.length ≤ 0x10000) (X : Facts) (il id : U → Prop) : ∃ d : Dict, X.good Right il id d ∧ pairs d = l := by
-  suffices h : ∀ (l m : Pairs) (d : Dict), Cols d → pairs d = m → d.vals.size ≤ m.length → d.fwd = none → (∀ v ∈ d.vals, light v = true) → (∀ k ∈ d.ks, light k = true) →
+  suffices h : ∀ (l m : Pairs) (d : Dict), Cols d → pairs d = m → d.vals.size ≤ m.length → Bare d → (∀ v ∈ d.vals, light v = true) → (∀ k ∈ d.ks, light k = true) →
       (∀ x ∈ l, x.2 ≠ .unbound ∧ light x.1 = true ∧ light x.2 = true) →
-      ∃ d : Dict, Cols d ∧ pairs d = m ++ l ∧ d.vals.size ≤ (m ++ l).length ∧ d.fwd = none ∧ (∀ v ∈ d.vals, light v = true) ∧ ∀ k ∈ d.ks, light k = true by
-    obtain ⟨d, c, e, s, no, a, b⟩ := h l [] Dict.empty cols_empty.1 cols_empty.2 (by simp [Dict.empty]) rfl (by simp [Dict.empty]) (by simp [Dict.empty]) is
+      ∃ d : Dict, Cols d ∧ pairs d = m ++ l ∧ d.vals.size ≤ (m ++ l).length ∧ Bare d ∧ (∀ v ∈ d.vals, light v = true) ∧ ∀ k ∈ d.ks, light k = true by
+    obtain ⟨d, c, e, s, no, a, b⟩ := h l [] Dict.empty cols_empty.1 cols_empty.2 (by simp [Dict.empty]) bare_empty (by simp [Dict.empty]) (by simp [Dict.empty]) is
     exact ⟨d, ⟨⟨c, by simp at s; omega, no⟩, fun v m => .small (a v m), b⟩, by simpa using e⟩
   intro l
   induction l with
@@ -934,7 +934,7 @@ theorem good_of (l : Pairs) (is : ∀ x ∈ l, x.2 ≠ .unbound ∧ light x.1 = 
     obtain ⟨a, b⟩ := push_pairs d c (hashOf x.1) x.1 x.2 here
     obtain ⟨v', k'⟩ := push_from d c (hashOf x.1) x.1 x.2
     have := push_size d (hashOf x.1) x.1 x.2
-    obtain ⟨d', c', e', s', no', r⟩ := ih (m ++ [x]) _ b (by rw [a, e]) (by simp; omega) (push_fwd d _ _ _ no) (fun v m => (v' v m).elim (· ▸ h2) (lv v)) (fun k m => (k' k m).elim (· ▸ h1) (lk k)) fun y h => is y (by simp [h])
+    obtain ⟨d', c', e', s', no', r⟩ := ih (m ++ [x]) _ b (by rw [a, e]) (by simp; omega) (push_bare d _ _ _ no) (fun v m => (v' v m).elim (· ▸ h2) (lv v)) (fun k m => (k' k m).elim (· ▸ h1) (lk k)) fun y h => is y (by simp [h])
     exact ⟨d', c', by simpa using e', by simpa using s', no', r⟩
 /-- **The worlds of `ground` are not only those where C finds the name**: for any pairs `l`, a dict that is told holds them. If a key is an integer that has the hash of the name `n`, then the three looks of C at `n` give up there, whether `n` is a key or not,
 and the write writes nothing. So the laws `puts`, `lost`, `spot` and those of `adds` are proved there too. (That there is such an integer for some names: `LeanPythonTest/Runtime.lean`, by running.) -/
@@ -965,6 +965,25 @@ theorem old_lost_refused (names : Nat → U) (apart : ∀ i j, names i = names j
     have no : same (.int i) (key n) = false := Bool.eq_false_iff.2 fun e => ne ((same_iff rfl (plain_key n)).1 e).symm
     rw [eq]; simp [Kernel.look, no])
   rw [(up n i (by simp [keys]) same_ text c p).1] at this
+  cases this
+/-- **The law `own` as it was, of any class, is refused**: with `__slots__ = ("s", "__dict__")` and `o.s = 7`, no pair of the dict has the name, and the first look finds 7. The worlds where the laws hold are among them those
+where such a dict is told. -/
+theorem old_own_refused (names : Nat → U) (apart : ∀ i j, names i = names j → i = j) (X : Facts) (ve : U) (args : Array Value) {c : U} {ci : ClassFacts} (cls : X.classes c = some ci) {n : Nm} {b : Bool} {q : U}
+    (slot : ci.has n = some (.desc b q)) : ¬∀ (L : Life) c d p (n : Nm) w, L.isDict d → Keyed (pairs (L.cells d)) → Kernel.look (pairs (L.cells d)) (key n) = none → Tells X names L w → ((member X c d p).own n w).1 = .unbound := fun old => by
+  let L : Life := { lists := fun _ => #[], cells := fun _ => .empty, isList := fun _ => False, isDict := fun _ => False, excs := fun _ => none, frames := fun _ => none, depth := 0, left := 1023 }
+  let w : Store := { lists := fun _ => #[], cells := fun _ => .empty, held := fun _ => .none, vars := fun _ => Vars.of #[], made := 0, frames := 0, depth := 0, pending := .none, handled := .none, excs := fun _ => none, ticks := 0, alert := false }
+  have start : Tells X names L w :=
+    ⟨⟨⟨rfl, fun _ _ => rfl, rfl, Nat.lt_succ_self 1023⟩, fun _ _ h => (nomatch h), fun _ h => h.elim False.elim (·.elim False.elim fun h => absurd rfl h), fun _ h => h.elim, fun _ _ h => nomatch h⟩,
+      ⟨rfl, rfl, rfl, .inl rfl⟩, fun _ => False, fun _ => False, fun _ => False, ⟨fun _ h => h.elim, fun _ h => h.elim, fun _ _ h => h.elim⟩, ⟨fun _ h => h, fun _ h => h, fun _ h => absurd rfl h⟩, fun _ h => h.elim False.elim (·.elim False.elim False.elim),
+      fun _ _ h => (nomatch h), fun _ h => h.elim, (fun _ h => nomatch h), nofun, nofun⟩
+  let d : Dict := { Dict.empty with slots := #[.int 7] }
+  have none_ : pairs d = [] := by simp [pairs, zipped, d, Dict.empty]
+  have good : X.good Right L.isList L.isDict d := ⟨⟨⟨⟨by simp [d, Dict.empty], by rw [none_]; rfl, fun i _ h => absurd h (by simp [d, Dict.empty])⟩, by simp [d, Dict.empty]⟩, by simp [d, Dict.empty], rfl, by simp [d, light]⟩, by simp [d, Dict.empty], by simp [d, Dict.empty]⟩
+  have t := (ground names apart X ve args).dict_ L d w start good
+  have cell : ((makes X names).cellD d w).2.cells ((makes X names).cellD d w).1 = d := under_same ..
+  have told : (L.cell ((makes X names).cellD d w).1 d).cells ((makes X names).cellD d w).1 = d := under_same ..
+  have := old { L.cell ((makes X names).cellD d w).1 d with isDict := fun u => L.isDict u ∨ u = ((makes X names).cellD d w).1 } c ((makes X names).cellD d w).1 .unbound n _ (.inr rfl) (by simp only [told, none_]; exact keyed_nil) (by simp only [told, none_]; rfl) t
+  simp only [member, cls, Option.bind_some, slot, cell] at this
   cases this
 /-- **And those of `Stands` with them**: the same machine, the same worlds. -/
 theorem stands (names : Nat → U) (X : Facts) (ve : U) (args : Array Value) :

@@ -303,7 +303,7 @@ end
 
 namespace Model
 theorem fill_right {e : Dict} {k v : Value} (t : Right e) (next : e.vals.size < e.ks.size ∧ e.ks[e.vals.size]! = k) (is : v ≠ .unbound) (small : e.vals.size < 0x10000) : Right (e.fill v) :=
-  ⟨(fill_pairs e t.1 k v next is).2, by simp [Dict.fill]; omega, by simp [Dict.fill, t.2.2]⟩
+  ⟨(fill_pairs e t.1 k v next is).2, by simp [Dict.fill]; omega, by simp [Dict.fill, t.2.2.1], by simpa [Dict.fill] using t.2.2.2⟩
 
 /-- **All that `init_call` asks holds together**, for any list and either bit: there is a world where `Gate.__init__` can be called, `w0`, with an instance that has nothing yet. -/
 theorem init_witness (f g d : U) (c p x : Value) (e : U) (b : Bool) (d0 : Nat) (n wn : Nm) (l : Pairs) (bodies : Nat → Block) :
@@ -316,7 +316,7 @@ theorem init_witness (f g d : U) (c p x : Value) (e : U) (b : Bool) (d0 : Nat) (
   let S : Dict → Whole → Prop := Kind 1 fun o w => (w.depth = d0 + 1 ∧ w.vars 0 = Vars.of #[.obj c d p, .list e, .bool b]) ∧ Has (o 0) []
   have isC (l w) : C l w ↔ w.depth = d0 ∧ Has (w.mem.cells 0) [] ∧ Has (w.mem.cells 1) l := both1 ..
   have isS (l w) : Kept S l w ↔ (w.depth = d0 + 1 ∧ w.vars 0 = Vars.of #[.obj c d p, .list e, .bool b]) ∧ Has (w.mem.cells 0) [] ∧ Has (w.mem.cells 1) l := both1 ..
-  have bare : Has Dict.empty [] := ⟨⟨cols_empty.1, by simp [Dict.empty], rfl⟩, cols_empty.1, ⟨by simp [cols_empty.2, keys], by simp [cols_empty.2, keys]⟩, cols_empty.2⟩
+  have bare : Has Dict.empty [] := ⟨⟨cols_empty.1, by simp [Dict.empty], bare_empty⟩, cols_empty.1, ⟨by simp [cols_empty.2, keys], by simp [cols_empty.2, keys]⟩, cols_empty.2⟩
   refine ⟨m, i, fun w => (false, w), id, C, ⟨⟨fun _ => .empty, id, .none, false⟩, d0, fun _ => Vars.of #[], fun _ => #[], 0⟩, ?_, fun _ _ => rfl, fun _ _ => ⟨rfl, rfl⟩, rfl, fun w cw => ?_⟩
   · rw [isC]; exact ⟨rfl, bare, bare⟩
   rw [isC] at cw
