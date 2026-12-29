@@ -1,6 +1,6 @@
 # To do the comparison with Odoo again, on this machine or a new one
 
-State of 26 December 2026. The last check is to come once `is` compares addresses. What each script does is in [tests/odoo/README.md](../tests/odoo/README.md), the results in [odoo.md](odoo.md). Of Odoo Enterprise, only steps
+State of 29 December 2026: the last check is done, on `0e6b00f`. What each script does is in [tests/odoo/README.md](../tests/odoo/README.md), the results in [odoo.md](odoo.md). Of Odoo Enterprise, only steps
 and numbers stand here: this repository is public, that code is not.
 
 ## What there is, and what is lost with the machine

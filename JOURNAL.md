@@ -290,6 +290,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **What never ends is not an exception.** `Res` had one failure; `try` around an endless loop would then have run its handler in the logic, and `tryCatch` would not have been monotone. It has two now, and the code that runs has not changed.
 - **What had seemed too large was one function.** The block of 77 did not end in an hour. Each function alone, with trivial bodies for the others, showed that one was slow (`evalPairs`): tests without recursion between two recursive calls.
 - **Speed**: the 64 programs take 0.9947 of the instructions of `c06f929`, before a new profile.
+- **Odoo on the version of the end, `0e6b00f`**: every test as with `b25a4ef` but one that changes by chance (Community 4,993 of 4,994 with CPython's result, Enterprise 2,928 of 2,930), no crash; the server takes 3.1 times CPython's time and 487 MB, 8 % less time than `b25a4ef`. The slowdown of `e281e6d` is gone (`docs/odoo.md`).
 
 ## Decisions that still hold
 
