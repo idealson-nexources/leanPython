@@ -1,7 +1,7 @@
-/- The theorems of `KernelRuntime.lean` and `KernelGround.lean`: what `Module` says of the reference program, read in the interpreter; what the laws of `Any.Runtime` say of frames, of the depth and of new cells, tried;
+/- The theorems of `KernelRuntime.lean`, `KernelGround.lean` and `KernelHost.lean`: what `Module` says of the reference program, read in the interpreter; what the laws of `Any.Runtime` say of frames, of the depth and of new cells, tried;
 then the axioms. -/
 import LeanPython.Interpreter.Core
-import LeanPython.VM.KernelGround
+import LeanPython.VM.KernelHost
 set_option autoImplicit false
 
 namespace RuntimeTest
@@ -101,6 +101,28 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
   let b ← one
   let .obj _ _ (.exc x) ← mkExc (excT "SystemExit") #[.int 3] | return "no exit"
   return s!"{← show_ a}, {← show_ b}, same {← a.is b}; d {← reprV d}; SystemExit {(← rdExc x).fields.live}"
+
+-- `hosting`: a program in Lean in the frame of `f`. Python code that it calls sees that frame, its variables and the one that called it; the variables end with it, before the caller goes on (`y` first: `f_locals`, which was read, holds `x` too); an exception
+-- has the frame in its traceback; the depth is one more, and is back after. `hosted`: the frame has the code object of `f`, and as many variables, whatever its block is
+/-- info: "look: (f, ['x'], main), then 7, ended ['y', 'x'], depth 1; raises ValueError f look, ended []; depth back true" -/
+#guard_msgs in #eval withPython (program := "import sys\nout = []\nclass D:\n    def __init__(self, n): self.n = n\n    def __del__(self): out.append(self.n)\ndef f(x):\n    y = 1\n    return x\ndef look(bad):\n    g = sys._getframe(1)\n    if bad: raise ValueError('f')\n    return f'({g.f_code.co_name}, {sorted(g.f_locals)}, {g.f_back.f_code.co_name[1:-1] if g.f_back else \"main\"})'\ndef names(e):\n    t, l = e.__traceback__, []\n    while t: l.append(t.tb_frame.f_code.co_name); t = t.tb_next\n    return ' '.join(l)\n") fun m => do
+  let .func f ← get m "f" | return "no function"
+  let look ← get m "look"
+  let d0 ← depth.get
+  let mut seen := ""
+  let make (n : String) : M Value := do call (← get m "D") #[mkText n]
+  let shown ← mkCell ""
+  let deep ← mkCell 0
+  let v ← hosting f #[← make "x"] "g" 0 0 do
+    shown.set (← strV (← call look #[.bool false]))
+    deep.set ((← depth.get) - d0)
+    if let some fr ← curFrame.get then setLoc fr 1 (← make "y")
+    return .int 7
+  seen := s!"look: {← shown.get}, then {← reprV v}, ended {← reprV (← get m "out")}, depth {← deep.get}"
+  let .list out ← get m "out" | return "no list"
+  (out.ref (Array Value)).set #[]
+  let e ← try hosting f #[.int 1] "g" 0 0 (call look #[.bool true]) catch e => pure e
+  return s!"{seen}; raises {← match e with | .obj (.cls c) .. => (·.name) <$> (rdCls c : M ClassData) | _ => pure "nothing"} {← strV (← call (← get m "names") #[e])}, ended {← reprV (← get m "out")}; depth back {(← depth.get) == d0}"
 
 -- `Module`: the five functions are of positional parameters only (`Usual`), with these numbers of parameters and variables, and see the same globals and built-in names; a name of theirs is
 -- found where `Finds` says; the class has a property at `value` and nothing at the names of the attributes
@@ -446,6 +468,20 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
 #guard_msgs in #print axioms has_empty
 /-- info: 'LeanPython.VM.Kernel.Model.aside_exc' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Model.aside_exc
+/-- info: 'LeanPython.VM.Kernel.Any.Core.open_' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.Core.open_
+/-- info: 'LeanPython.VM.Kernel.frame_in' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms frame_in
+/-- info: 'LeanPython.VM.Kernel.frame_in_err' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms frame_in_err
+/-- info: 'LeanPython.VM.Kernel.call_native' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms call_native
+/-- info: 'LeanPython.VM.Kernel.lodged_calls' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms lodged_calls
+/-- info: 'LeanPython.VM.Kernel.told_hosting' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_hosting
+/-- info: 'LeanPython.VM.Kernel.Model.hosts' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.hosts
 /-- info: 'LeanPython.VM.Kernel.Model.stands' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Model.stands
 /-- info: 'LeanPython.VM.Kernel.Model.old_quiet_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
