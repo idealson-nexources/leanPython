@@ -249,7 +249,7 @@ structure Core {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → U → 
   kind_keeps : ∀ (L : Life) c d p, Stays (A L) (Step.next (i c d p).kind)
   sought : ∀ (L : Life) c d p ci n v w, X.classes c = some ci → ci.has n = some v → A L w → ((i c d p).sought n w).1 = v
   sought_keeps : ∀ (L : Life) c d p n, Stays (A L) (Step.next ((i c d p).sought n))
-  own : ∀ (L : Life) c d p n w, L.isDict d → look (pairs (L.cells d)) (key n) = none → A L w → ((i c d p).own n w).1 = .unbound
+  own : ∀ (L : Life) c d p n w, L.isDict d → Keyed (pairs (L.cells d)) → look (pairs (L.cells d)) (key n) = none → A L w → ((i c d p).own n w).1 = .unbound
   own_keeps : ∀ (L : Life) c d p n, Stays (A L) (Step.next ((i c d p).own n))
   prop : ∀ (L : Life) pr pd w, X.props pr = some pd → A L w → (m.rdProp pr w).1 = pd
   prop_keeps : ∀ (L : Life) pr, Stays (A L) (m.rdProp pr).next
@@ -513,7 +513,7 @@ theorem held_reader {c d g : U} {p : Value} {ci : ClassFacts} {n : Nm} (cls : X.
       kind_keeps := held_keeps fun L => R.kind_keeps L c d p
       found_keeps := held_keeps fun L => R.sought_keeps L c d p n }
     hands := held_hands R
-    own := fun w ⟨q, a, o⟩ => R.own _ c d p n w is (by rw [(o d is).2.2]; exact no) a
+    own := fun w ⟨q, a, o⟩ => R.own _ c d p n w is (o d is).2.1 (by rw [(o d is).2.2]; exact no) a
     own_keeps := held_keeps fun L => R.own_keeps L c d p n }
 theorem held_news {G : Vars → Frame → Option Vars} : News k (X.good T) X.quiet fun s => Told A s (G s.vars) d0 where
   tick := fun s more w ⟨c, h, o⟩ => ⟨c, R.tick _ w more h, o⟩
@@ -1642,7 +1642,7 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
     kind_keeps := fun _ _ _ _ _ h => h
     sought := fun _ _ _ _ _ _ _ _ cls has _ => by simp [member, cls, has]
     sought_keeps := fun _ _ _ _ _ _ h => h
-    own := fun _ _ d _ _ _ is no h => by simp [member, h.1.1.2.1 d is, no]
+    own := fun _ _ d _ _ _ is _ no h => by simp [member, h.1.1.2.1 d is, no]
     own_keeps := fun _ _ _ _ _ _ h => h
     prop := fun _ _ _ _ f _ => by simp [running, f]
     prop_keeps := fun _ _ _ h => h
