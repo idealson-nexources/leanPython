@@ -77,7 +77,7 @@ structure Shows (T : Dict → Prop) (Fit : Value → Prop) (P : W → Prop) : Pr
   held_keeps : ∀ v, Stays P (k.held v)
   next_keeps : ∀ d h s, Stays P (k.next d h s).next
   fill : ∀ d s (h : Plain s) v w, P w → T d → Keyed (pairs d) → place d (.str s (h := h)) = none → (k.next d (hashStr s) s w).1 = true → v ≠ .unbound → Fit v → d.vals.size < 0x10000 → T (d.fill v)
-  find : ∀ d v, T d → Keyed (pairs d) → plain v = true → ∀ w, P w → ∃ t, k.find d v w = some (place d v, t) ∧ P t
+  odd : ∀ d v, T d → Keyed (pairs d) → plain v = true → m.mem.find d (hashOf v) v = Dict.unsure → ∀ w, P w → ∃ t, k.find d v w = some (place d v, t) ∧ P t
 structure Classes (c f q : U) (qD : NFn) (T : Dict → Prop) (P : W → Prop) : Prop where
   hook : ∀ w, P w → (k.hook w).1 = callAny
   hook_keeps : Stays P k.hook.next
@@ -142,9 +142,9 @@ theorem tables_iff : Tables T Put ↔ Any.Tables python T Put := ⟨fun h => ⟨
 theorem shows_iff {P : World → Prop} : Shows T Put P ↔ Any.Shows python shop T Put P := by
   have one (d : Dict) (k : Value) (w t : World) (a : Option Nat) : shop.find d k w = some (a, t) ↔ view (d.find (hashOf k) k eqv) w = .ok a t := by rw [← got_iff]; simp only [shop]
   exact ⟨fun h => ⟨tables_iff.1 h.tables, h.begin_, h.begin_keeps, h.finish_keeps, h.more_keeps, h.held_keeps, h.next_keeps, h.fill,
-      fun d k t ke p w pw => (h.find d k t ke p w pw).imp fun _ q => ⟨(one ..).2 q.1, q.2⟩⟩,
+      fun d k t ke p o w pw => (h.odd d k t ke p o w pw).imp fun _ q => ⟨(one ..).2 q.1, q.2⟩⟩,
     fun h => ⟨tables_iff.2 h.tables, h.begin_, h.begin_keeps, h.finish_keeps, h.more_keeps, h.held_keeps, h.next_keeps, h.fill,
-      fun d k t ke p w pw => (h.find d k t ke p w pw).imp fun _ q => ⟨(one ..).1 q.1, q.2⟩⟩⟩
+      fun d k t ke p o w pw => (h.odd d k t ke p o w pw).imp fun _ q => ⟨(one ..).1 q.1, q.2⟩⟩⟩
 theorem classes_iff {P : World → Prop} : Classes c f q qD T P ↔ Any.Classes python shop c f q qD T P := by constructor <;> (intro h; cases h; constructor <;> assumption)
 theorem handles_iff {P : World → Prop} : Handles fr x P ↔ Any.Handles python shop fr x P :=
   ⟨fun h => ⟨unwinds_iff.1 h.toUnwinds, h.enter, h.leave, h.let_go⟩, fun h => ⟨unwinds_iff.2 h.toUnwinds, h.enter, h.leave, h.let_go⟩⟩
@@ -304,7 +304,7 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
       fits := fun _ _ => trivial
       calls := fun _ => ⟨still _, fun _ _ _ _ => rfl, fun _ _ _ h => h, fun _ _ => rfl, fun _ h => h⟩
       shows := fun s => ⟨tables, fun _ _ _ _ => empty_, fun _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ _ _ h => h,
-        fun _ _ _ _ _ _ _ _ _ h => (nomatch h), fun _ _ _ _ _ w h => ⟨w, rfl, h⟩⟩
+        fun _ _ _ _ _ _ _ _ _ h => (nomatch h), fun _ _ _ _ _ _ w h => ⟨w, rfl, h⟩⟩
       puts := ⟨fun _ => trivial, fun _ _ => trivial⟩
       classes := fun s => ⟨fun _ _ => rfl, fun _ h => h, fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty_⟩, fun _ h => h, fun _ _ => rfl, fun _ h => h, fun _ _ => rfl, fun _ h => h,
         fun _ _ => rfl, fun _ h => h, rfl, rfl⟩

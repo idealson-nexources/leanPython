@@ -1,7 +1,7 @@
 /- One bundle of laws for all that a program of plain functions rests on: what C does with frames, variables, lists, dicts, new cells, classes and exceptions (`Any.Runtime`), said once, of worlds of
 which `Life` tells the content. From it and from what the module holds at the start (`Facts`), the hypotheses on frames of the other files are theorems: `Enters`, `Gated`, `Summed`, `Mixes`,
 `Opened`, `Inits`, `Runner`. After `KernelNewModel.lean`; nothing of the program imports this file. `docs/kernel.md`. -/
-import LeanPython.VM.KernelNewModel
+import LeanPython.VM.KernelRows
 set_option autoImplicit false
 namespace LeanPython.VM.Kernel
 open Resume M
@@ -145,7 +145,7 @@ structure Runtime {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → U �
 /-- The columns of `e` are in order, its keys are texts and integers, and its pairs are `l`. -/
 def Has (e : Dict) (l : Pairs) : Prop := Cols e ∧ Keyed (pairs e) ∧ pairs e = l
 /-- The worlds where the lists and the dicts hold what `s` says, the frames of `F` run, and the depth is `d`. -/
-def Held {W : Type} (A : Life → W → Prop) (s : Stock) (F : Frame → Option Vars) (d : Nat) (w : W) : Prop :=
+def Told {W : Type} (A : Life → W → Prop) (s : Stock) (F : Frame → Option Vars) (d : Nat) (w : W) : Prop :=
   ∃ c : U → Dict, A ⟨s.lists, c, s.isList, s.isDict, F, d⟩ w ∧ ∀ u, s.isDict u → Has (c u) (s.dicts u)
 /-- The same, but the cell `r` holds the dict `e`. -/
 def Raw {W : Type} (A : Life → W → Prop) (s : Stock) (F : Frame → Option Vars) (d : Nat) (r : U) (e : Dict) (w : W) : Prop :=
@@ -155,7 +155,7 @@ section
 variable {W : Type} {A : Life → W → Prop} {s : Stock} {F : Frame → Option Vars} {d : Nat} {r : U}
 theorem under_self {α : Type} (f : U → α) (r : U) : under f r (f r) = f := by funext u; by_cases h : u = r <;> simp [under, h]
 theorem under_under {α : Type} (f : U → α) (r : U) (x y : α) : under (under f r x) r y = under f r y := by funext u; by_cases h : u = r <;> simp [under, h]
-theorem kept_raw (is : s.isDict r) (l : Pairs) : Kept (Raw A s F d r) l = Held A { s with dicts := under s.dicts r l } F d := by
+theorem kept_raw (is : s.isDict r) (l : Pairs) : Kept (Raw A s F d r) l = Told A { s with dicts := under s.dicts r l } F d := by
   funext w; apply propext; constructor
   · rintro ⟨e, ⟨c, a, o⟩, h⟩
     refine ⟨under c r e, a, fun u hu => ?_⟩
@@ -167,9 +167,9 @@ theorem kept_raw (is : s.isDict r) (l : Pairs) : Kept (Raw A s F d r) l = Held A
     · have := o u hu; simp only [under_other _ _ q] at this; exact this
     · have := o r is; simp only [under_same] at this; exact this
 
-theorem held_keeps {f : W → W} (h : ∀ L, Stays (A L) f) : Stays (Held A s F d) f := fun w ⟨c, a, o⟩ => ⟨c, h _ w a, o⟩
+theorem held_keeps {f : W → W} (h : ∀ L, Stays (A L) f) : Stays (Told A s F d) f := fun w ⟨c, a, o⟩ => ⟨c, h _ w a, o⟩
 theorem raw_keeps {f : W → W} (h : ∀ L, Stays (A L) f) (e : Dict) : Stays (Raw A s F d r e) f := fun w ⟨c, a, o⟩ => ⟨c, h _ w a, o⟩
-theorem held_is {p : W → Prop} (h : ∀ c, ∀ w, A ⟨s.lists, c, s.isList, s.isDict, F, d⟩ w → p w) : ∀ w, Held A s F d w → p w := fun w ⟨c, a, _⟩ => h c w a
+theorem held_is {p : W → Prop} (h : ∀ c, ∀ w, A ⟨s.lists, c, s.isList, s.isDict, F, d⟩ w → p w) : ∀ w, Told A s F d w → p w := fun w ⟨c, a, _⟩ => h c w a
 theorem on_ (F : Frame → Option Vars) (fr : Frame) (σ : Vars) : opened F fr σ fr ≠ none := by rw [opened_same]; nofun
 end
 
@@ -178,7 +178,7 @@ variable {W : Type} {m : Machine W Frame U} {k : Shop W} {i : U → U → Value 
   {A : Life → W → Prop} (R : Runtime m k i learn share X T Easy A) {s : Stock} {F : Frame → Option Vars} {d0 : Nat} {fr : Frame}
 include R
 
-theorem held_calls (on : F fr ≠ none) : Calls m fr (Held A s F d0) where
+theorem held_calls (on : F fr ≠ none) : Calls m fr (Told A s F d0) where
   quiet := held_is fun _ w a => (R.calls _ fr on).quiet w a
   untraced := held_is fun _ w a => (R.calls _ fr on).untraced w a
   plain := held_is fun _ w a => (R.calls _ fr on).plain w a
@@ -191,7 +191,7 @@ theorem held_calls (on : F fr ≠ none) : Calls m fr (Held A s F d0) where
   room := held_is fun _ w a => (R.calls _ fr on).room w a
   room_keeps := fun w ⟨c, a, o⟩ => ⟨c, (R.calls _ fr on).room_keeps w a, o⟩
 
-theorem held_locals : Locals m fr (fun _ => True) fun σ => Held A s (opened F fr σ) d0 := by
+theorem held_locals : Locals m fr (fun _ => True) fun σ => Told A s (opened F fr σ) d0 := by
   have l (c) := R.locals ⟨s.lists, c, s.isList, s.isDict, opened F fr fun _ => .unbound, d0⟩ fr (on_ F fr _)
   simp only [Life.frame, opened_opened] at l
   exact {
@@ -201,7 +201,7 @@ theorem held_locals : Locals m fr (fun _ => True) fun σ => Held A s (opened F f
     read_keeps := fun σ j w ⟨c, a, o⟩ => ⟨c, (l c).read_keeps σ j w a, o⟩
     put := fun σ j v w h q t ⟨c, a, o⟩ => ⟨c, (l c).put σ j v w h q t a, o⟩
     int := fun σ j n w h t ⟨c, a, o⟩ => by have := (l c).int σ j n w h t a; exact ⟨c, this, o⟩ }
-theorem held_grows {r : U} (on : F fr ≠ none) (is : s.isList r) : Grows m fr r (fun _ => True) fun l => Held A { s with lists := s.lists.at r l } F d0 := by
+theorem held_grows {r : U} (on : F fr ≠ none) (is : s.isList r) : Grows m fr r (fun _ => True) fun l => Told A { s with lists := s.lists.at r l } F d0 := by
   have g (c) := R.grows ⟨s.lists, c, s.isList, s.isDict, F, d0⟩ fr r on is
   simp only [Life.list] at g
   exact {
@@ -212,13 +212,13 @@ theorem held_grows {r : U} (on : F fr ≠ none) (is : s.isList r) : Grows m fr r
     calm_keeps := fun l w ⟨c, a, o⟩ => ⟨c, (g c).calm_keeps l w a, o⟩
     let_go := fun l w ⟨c, a, o⟩ => ⟨c, (g c).let_go l w a, o⟩
     push := fun l v w h t ⟨c, a, o⟩ => by obtain ⟨t, e, a⟩ := (g c).push l v w h t a; exact ⟨t, e, c, a, o⟩ }
-theorem held_named {n : Nm} {v : Value} {gl bu : U} (g : fr.globals = gl) (b : fr.builtins = bu) (f : X.Finds gl bu n v) : Named m fr n v (Held A s F d0) := by
+theorem held_named {n : Nm} {v : Value} {gl bu : U} (g : fr.globals = gl) (b : fr.builtins = bu) (f : X.Finds gl bu n v) : Named m fr n v (Told A s F d0) := by
   subst g b
   refine ⟨fun w ⟨c, a, _⟩ => ?_, held_keeps fun L => R.glob_keeps L fr n, held_keeps fun L => R.built_keeps L fr n⟩
   rcases f with f | ⟨f, g⟩
   · exact .inl (R.glob _ fr n v w f a)
   · exact .inr ⟨R.glob _ fr n _ w f a, held_is fun _ w a => R.built _ fr n v w g a⟩
-theorem held_length {n : Nm} {gl bu : U} (g : fr.globals = gl) (b : fr.builtins = bu) (f : X.Len gl bu n) : Length m fr n (Held A s F d0) := by
+theorem held_length {n : Nm} {gl bu : U} (g : fr.globals = gl) (b : fr.builtins = bu) (f : X.Len gl bu n) : Length m fr n (Told A s F d0) := by
   obtain ⟨tag, r, f, general, l, rec, one⟩ := f
   exact ⟨tag, r, general, held_named R g b l, held_is fun _ w a => by rw [R.record _ r f w rec a]; exact one, held_keeps fun L => R.record_keeps L r⟩
 
@@ -270,26 +270,26 @@ theorem raw_adds {c d : U} {p : Value} {ci : ClassFacts} (cls : X.classes c = so
     learn_keeps := fun e w ⟨q, a, o⟩ => ⟨q, (l q).learn_keeps e w a, o⟩
     share_keeps := fun x w ⟨e, ⟨q, a, o⟩, h⟩ => by obtain ⟨e, a, h⟩ := (l q).share_keeps x w ⟨e, a, h⟩; exact ⟨e, ⟨q, a, o⟩, h⟩ }
 
-theorem held_handles {e : Value} (mild : X.mild e) : Handles m k fr e (Held A s F d0) where
+theorem held_handles {e : Value} (mild : X.mild e) : Handles m k fr e (Told A s F d0) where
   wait := held_keeps fun L => (R.handles L fr e mild).wait
   take := held_keeps fun L => (R.handles L fr e mild).take
   caught := held_keeps fun L => (R.handles L fr e mild).caught
   enter := held_keeps fun L => (R.handles L fr e mild).enter
   leave v := held_keeps fun L => (R.handles L fr e mild).leave v
   let_go := held_keeps fun L => (R.handles L fr e mild).let_go
-theorem held_through {e : Value} (mild : X.mild e) : Through m e (Held A s F d0) where
+theorem held_through {e : Value} (mild : X.mild e) : Through m e (Told A s F d0) where
   take := held_keeps fun L => (R.through L e mild).take
   other := held_is fun _ w a => (R.through _ e mild).other w a
   other_keeps := held_keeps fun L => (R.through L e mild).other_keeps
   wait := held_keeps fun L => (R.through L e mild).wait
-theorem held_hands : Hands m (Held A s F d0) where
+theorem held_hands : Hands m (Told A s F d0) where
   clear := held_is fun _ w a => (R.hands _).clear w a
   clear_keeps := held_keeps fun L => (R.hands L).clear_keeps
   room := held_is fun _ w a => (R.hands _).room w a
   room_keeps := held_keeps fun L => (R.hands L).room_keeps
   hook := held_is fun _ w a => (R.hands _).hook w a
   hook_keeps := held_keeps fun L => (R.hands L).hook_keeps
-theorem held_shows : Shows m k T (fun _ => True) (Held A s F d0) where
+theorem held_shows : Shows m k T (fun _ => True) (Told A s F d0) where
   tables := R.tables
   begin_ h n := held_is fun _ w a => (R.shows _).begin_ h n w a
   begin_keeps h n := held_keeps fun L => (R.shows L).begin_keeps h n
@@ -298,16 +298,16 @@ theorem held_shows : Shows m k T (fun _ => True) (Held A s F d0) where
   held_keeps v := held_keeps fun L => (R.shows L).held_keeps v
   next_keeps d h t := held_keeps fun L => (R.shows L).next_keeps d h t
   fill d t h v w := fun ⟨_, a, _⟩ => (R.shows _).fill d t h v w a
-  find d v t ke p w := fun ⟨c, a, o⟩ => by obtain ⟨u, e, a⟩ := (R.shows _).find d v t ke p w a; exact ⟨u, e, c, a, o⟩
+  odd d v t ke p q w := fun ⟨c, a, o⟩ => by obtain ⟨u, e, a⟩ := (R.shows _).odd d v t ke p q w a; exact ⟨u, e, c, a, o⟩
 theorem held_classes {c : U} {ci : ClassFacts} {qD : NFn} (cls : X.classes c = some ci) (simple : ci.Simple) (rec : X.records ci.new_ = some qD) (owner : k.isObject qD.owner = true) :
-    Classes m k c ci.init ci.new_ qD T (Held A s F d0) := by
+    Classes m k c ci.init ci.new_ qD T (Told A s F d0) := by
   have l (L) := R.classes L c ci qD cls simple rec owner
   have L0 : Life := ⟨s.lists, fun _ => .empty, s.isList, s.isDict, F, d0⟩
   exact ⟨held_is fun _ w a => (l _).hook w a, held_keeps fun L => (l L).hook_keeps, held_is fun _ w a => (l _).cls w a, held_keeps fun L => (l L).cls_keeps, held_is fun _ w a => (l _).new_ w a,
     held_keeps fun L => (l L).new_keeps, held_is fun _ w a => (l _).init_ w a, held_keeps fun L => (l L).init_keeps, held_is fun _ w a => (l _).newD_ w a, held_keeps fun L => (l L).newD_keeps,
     (l L0).owner, (l L0).others⟩
 theorem held_reader {c d g : U} {p : Value} {ci : ClassFacts} {n : Nm} (cls : X.classes c = some ci) (simple : ci.Simple) (is : s.isDict d) (getter : ci.Getter X m.isProp n g)
-    (no : look (s.dicts d) (key n) = none) : Reader m (i c d p) n g (Held A s F d0) := by
+    (no : look (s.dicts d) (key n) = none) : Reader m (i c d p) n g (Told A s F d0) := by
   obtain ⟨ac, aa, pr, pd, has, props, get, isP⟩ := getter
   exact {
     prop := {
@@ -318,7 +318,7 @@ theorem held_reader {c d g : U} {p : Value} {ci : ClassFacts} {n : Nm} (cls : X.
     hands := held_hands R
     own := fun w ⟨q, a, o⟩ => R.own _ c d p n w is (by rw [(o d is).2.2]; exact no) a
     own_keeps := held_keeps fun L => R.own_keeps L c d p n }
-theorem held_news {G : Vars → Frame → Option Vars} : News k T fun s => Held A s (G s.vars) d0 where
+theorem held_news {G : Vars → Frame → Option Vars} : News k T fun s => Told A s (G s.vars) d0 where
   tick := fun s => held_keeps R.tick
   list_new := fun s a w ⟨c, h, _⟩ => R.list_new _ a w h
   list_ := fun s a w ⟨c, h, o⟩ => ⟨c, R.list_ _ a w h, o⟩
@@ -332,9 +332,9 @@ theorem held_news {G : Vars → Frame → Option Vars} : News k T fun s => Held 
 
 /-- **The frame of a call.** From a world where the caller runs, a function of positional parameters opens a frame that was not there, with its code and its names, whose variables are the arguments and
 then nothing; and after the body, wherever it ends (`t`, what the memory holds then), the caller has its frames and its depth again. -/
-theorem held_enters {r : U} {fd : FuncData} {args : Array Value} {w : W} (fn : X.funcs r = some fd) (usual : Usual fd.code.info args.size) (hw : Held A s F d0 w) (room : d0 < X.limit) :
-    ∃ fr, F fr = none ∧ fr.code = fd.code ∧ fr.globals = fd.globals ∧ fr.builtins = fd.builtins ∧ ∀ (t : Stock) (K' : W → Prop), (∀ u, K' u → ∃ σ, Held A t (opened F fr σ) (d0 + 1) u) →
-      Still m fr K' → Enters m r args d0 fr (Held A s (opened F fr (Vars.of args)) (d0 + 1)) K' (fun u => ∃ n, Held A t F n u) w := by
+theorem held_enters {r : U} {fd : FuncData} {args : Array Value} {w : W} (fn : X.funcs r = some fd) (usual : Usual fd.code.info args.size) (hw : Told A s F d0 w) (room : d0 < X.limit) :
+    ∃ fr, F fr = none ∧ fr.code = fd.code ∧ fr.globals = fd.globals ∧ fr.builtins = fd.builtins ∧ ∀ (t : Stock) (K' : W → Prop), (∀ u, K' u → ∃ σ, Told A t (opened F fr σ) (d0 + 1) u) →
+      Still m fr K' → Enters m r args d0 fr (Told A s (opened F fr (Vars.of args)) (d0 + 1)) K' (fun u => ∃ n, Told A t F n u) w := by
   obtain ⟨c, a, o⟩ := hw
   have a1 := R.usual_keeps _ r args w a
   obtain ⟨no, code, gl, bu, a2⟩ := R.open_ _ r fd args _ fn usual a1
@@ -362,12 +362,12 @@ theorem held_enters {r : U} {fd : FuncData} {args : Array Value} {w : W} (fn : X
       other := fun u ⟨n, c, a, o⟩ => ⟨n, c, (lv _ rfl).other u a, o⟩
       wait := fun e u ⟨n, c, a, o⟩ => ⟨n, c, (lv _ rfl).wait e u a, o⟩ } }
 /-- What the callee leaves is of the caller: its frame is told no more. -/
-theorem held_back {σ : Vars} {n : Nat} {w : W} (no : F fr = none) (h : Held A s (opened F fr σ) n w) : ∃ n, Held A s F n w := by
+theorem held_back {σ : Vars} {n : Nat} {w : W} (no : F fr = none) (h : Told A s (opened F fr σ) n w) : ∃ n, Told A s F n w := by
   obtain ⟨c, a, o⟩ := h
   have := R.forget _ fr w a
   simp only [closed_opened σ no] at this
   exact ⟨n, c, this, o⟩
-theorem held_again {w : W} (deep : Deep m d0 w) (h : ∃ n, Held A s F n w) : Held A s F d0 w := by
+theorem held_again {w : W} (deep : Deep m d0 w) (h : ∃ n, Told A s F n w) : Told A s F d0 w := by
   obtain ⟨n, c, a, o⟩ := h
   have e : n = d0 := (R.deep _ w a).symm.trans deep
   subst e; exact ⟨c, a, o⟩
@@ -377,23 +377,23 @@ def _root_.LeanPython.VM.Kernel.Facts.Func (X : Facts) (gl bu r : U) (params slo
   ∃ fd, X.funcs r = some fd ∧ fd.globals = gl ∧ fd.builtins = bu ∧ Usual fd.code.info params ∧ fd.code.info.slotNames.size = slots ∧ code fd.code.body
 /-- `raise ex` in a function of the module: `ex` has a value, which makes the exception `x`, and neither changes what is told. -/
 def Raising (m : Machine W Frame U) (A : Life → W → Prop) (gl bu : U) (ex : LeanPython.VM.E) (x : Value) : Prop := ∀ (s : Stock) F d fr, F fr ≠ none → fr.globals = gl → fr.builtins = bu →
-  ∃ v, (∀ w, Held A s F d w → ∃ t, m.eval fr ex w = some (v, t) ∧ Held A s F d t) ∧ ∀ w, Held A s F d w → ∃ t, m.toExc v w = some (x, t) ∧ Held A s F d t
+  ∃ v, (∀ w, Told A s F d w → ∃ t, m.eval fr ex w = some (v, t) ∧ Told A s F d t) ∧ ∀ w, Told A s F d w → ∃ t, m.toExc v w = some (x, t) ∧ Told A s F d t
 
 /-- **`Gate.__init__` opens its frame** as `init_call` asks. -/
 theorem held_inits {c d : U} {p x y : Value} {ci : ClassFacts} {gl bu : U} {code : Block → Prop} (cls : X.classes c = some ci) (simple : ci.Simple) (is : s.isDict d)
-    (fn : X.Func gl bu ci.init 3 3 code) (room : d0 < X.limit) (l : Pairs) (w : W) (hw : Held A (s.now s.lists d []) F d0 w) : ∃ b, code b ∧ ∃ fr S Q,
-      Inits m (i c d p) (learn c d) (share d) d ci.init d0 (fun l => Held A (s.now s.lists d l) F d0) (.obj (.cls c) d p) x y ci.free T (fun _ => True) Easy b l fr S Q w := by
+    (fn : X.Func gl bu ci.init 3 3 code) (room : d0 < X.limit) (l : Pairs) (w : W) (hw : Told A (s.now s.lists d []) F d0 w) : ∃ b, code b ∧ ∃ fr S Q,
+      Inits m (i c d p) (learn c d) (share d) d ci.init d0 (fun l => Told A (s.now s.lists d l) F d0) (.obj (.cls c) d p) x y ci.free T (fun _ => True) Easy b l fr S Q w := by
   obtain ⟨fd, fn, -, -, usual, slots, body⟩ := fn
   obtain ⟨fr, no, fc, -, -, enters⟩ := held_enters R (args := #[.obj (.cls c) d p, x, y]) fn usual hw room
   refine ⟨_, body, ?_⟩
   let F' := opened F fr (Vars.of #[.obj (.cls c) d p, x, y])
   have on : F' fr ≠ none := on_ F fr _
-  have K (l) : Kept (Raw A s F' (d0 + 1) d) l = Held A (s.now s.lists d l) F' (d0 + 1) := kept_raw is l
-  have e := enters (s.now s.lists d l) (Held A (s.now s.lists d l) F' (d0 + 1)) (fun u h => ⟨_, h⟩) (held_calls R on).toStill
+  have K (l) : Kept (Raw A s F' (d0 + 1) d) l = Told A (s.now s.lists d l) F' (d0 + 1) := kept_raw is l
+  have e := enters (s.now s.lists d l) (Told A (s.now s.lists d l) F' (d0 + 1)) (fun u h => ⟨_, h⟩) (held_calls R on).toStill
   have three (j) (h : j < 3) : j < m.size fr := by rw [R.size, fc, slots]; exact h
   have var (l j w) (h : j < 3) (q : Kept (Raw A s F' (d0 + 1) d) l w) : (m.get fr j w).1 = Vars.of #[.obj (.cls c) d p, x, y] j := by
     rw [K] at q; exact (held_locals R (s := s.now s.lists d l) (F := F) (d0 := d0 + 1) (fr := fr)).read _ j w (three j h) q
-  refine ⟨fr, Raw A s F' (d0 + 1) d, fun u => ∃ n, Held A (s.now s.lists d l) F n u, ?_⟩
+  refine ⟨fr, Raw A s F' (d0 + 1) d, fun u => ∃ n, Told A (s.now s.lists d l) F n u, ?_⟩
   exact {
     toEnters := by rw [K, K]; exact e
     code := by rw [R.body, fc]
@@ -410,19 +410,19 @@ theorem held_inits {c d : U} {p x y : Value} {ci : ClassFacts} {gl bu : U} {code
 /-- **The getter opens its frame** as `value_call` asks, from any memory `h`. -/
 theorem held_gated {c d g e gl bu : U} {p x : Value} {ci : ClassFacts} {code : Block → Prop} {len : Nm} {ex : LeanPython.VM.E} {bad : Bool} (cls : X.classes c = some ci) (simple : ci.Simple)
     (is : s.isDict d) (known : s.isList e) (fn : X.Func gl bu g 1 1 code) (len_ : X.Len gl bu len) (room : d0 < X.limit) (mild : bad = true → X.mild x)
-    (raises : bad = true → Raising m A gl bu ex x) (h : Heap) (l l1 l2 : Pairs) (k' : Array Value) (w : W) (hw : Held A (s.now h d l) F d0 w) : ∃ b, code b ∧ ∃ fr S Q,
-      Gated m (i c d p) d g d0 (.obj (.cls c) d p) e ci.free T (fun _ => True) Easy (fun _ => True) (fun l k => Held A (s.now (h.at e k) d l) F d0) b len ex x bad l l1 l2 (h e) k' fr S Q w := by
+    (raises : bad = true → Raising m A gl bu ex x) (h : Heap) (l l1 l2 : Pairs) (k' : Array Value) (w : W) (hw : Told A (s.now h d l) F d0 w) : ∃ b, code b ∧ ∃ fr S Q,
+      Gated m (i c d p) d g d0 (.obj (.cls c) d p) e ci.free T (fun _ => True) Easy (fun _ => True) (fun l k => Told A (s.now (h.at e k) d l) F d0) b len ex x bad l l1 l2 (h e) k' fr S Q w := by
   obtain ⟨fd, fn, glo, bui, usual, slots, body⟩ := fn
   obtain ⟨fr, no, fc, fg, fb, enters⟩ := held_enters R (args := #[.obj (.cls c) d p]) fn usual hw room
   refine ⟨_, body, ?_⟩
   let F' := opened F fr (Vars.of #[.obj (.cls c) d p])
   have on : F' fr ≠ none := on_ F fr _
   let S (u : Dict) (k : Array Value) := Raw A { s with lists := h.at e k } F' (d0 + 1) d u
-  have K (l k) : Kept (S · k) l = Held A (s.now (h.at e k) d l) F' (d0 + 1) := kept_raw (s := { s with lists := h.at e k }) is l
-  have z := enters (s.now (h.at e k') d l2) (Held A (s.now (h.at e k') d l2) F' (d0 + 1)) (fun u h => ⟨_, h⟩) (held_calls R on).toStill
-  have K0 : Kept (S · (h e)) l = Held A (s.now h d l) F' (d0 + 1) := by rw [K, Heap.at_self]
+  have K (l k) : Kept (S · k) l = Told A (s.now (h.at e k) d l) F' (d0 + 1) := kept_raw (s := { s with lists := h.at e k }) is l
+  have z := enters (s.now (h.at e k') d l2) (Told A (s.now (h.at e k') d l2) F' (d0 + 1)) (fun u h => ⟨_, h⟩) (held_calls R on).toStill
+  have K0 : Kept (S · (h e)) l = Told A (s.now h d l) F' (d0 + 1) := by rw [K, Heap.at_self]
   have one : 0 < m.size fr := by rw [R.size, fc, slots]; decide
-  refine ⟨fr, S, fun u => ∃ n, Held A (s.now (h.at e k') d l2) F n u, ?_⟩
+  refine ⟨fr, S, fun u => ∃ n, Told A (s.now (h.at e k') d l2) F n u, ?_⟩
   exact {
     toEnters := by rw [K0, K]; exact z
     code := by rw [R.body, fc]
@@ -450,15 +450,15 @@ theorem held_gated {c d g e gl bu : U} {p x : Value} {ci : ClassFacts} {code : B
 
 /-- **`weighted` opens its frame** as `weighted_call` asks. -/
 theorem held_summed {g xs gl bu : U} {code : Block → Prop} {len : Nm} {ns : Array Int} (known : s.isList xs) (is : s.lists xs = ns.map Value.int) (fn : X.Func gl bu g 1 3 code)
-    (len_ : X.Len gl bu len) (room : d0 < X.limit) (w : W) (hw : Held A s F d0 w) : ∃ b, code b ∧ ∃ fr Fit K Q, Summed m g xs d0 ns (Held A s F d0) b len fr Fit K Q w := by
+    (len_ : X.Len gl bu len) (room : d0 < X.limit) (w : W) (hw : Told A s F d0 w) : ∃ b, code b ∧ ∃ fr Fit K Q, Summed m g xs d0 ns (Told A s F d0) b len fr Fit K Q w := by
   obtain ⟨fd, fn, glo, bui, usual, slots, body⟩ := fn
   obtain ⟨fr, no, fc, fg, fb, enters⟩ := held_enters R (args := #[.list xs]) fn usual hw room
   refine ⟨_, body, ?_⟩
   have on (σ) : opened F fr σ fr ≠ none := on_ F fr σ
   have three_ : Vars.of #[.list xs] = three (.list xs) .unbound .unbound := by funext j; rcases j with _ | _ | _ | j <;> rfl
-  have z := enters s (Held A s (opened F fr (three (.list xs) (.int ns.size) (.int (weight ns ns.size)))) (d0 + 1)) (fun u h => ⟨_, h⟩) (held_calls R (on _)).toStill
+  have z := enters s (Told A s (opened F fr (three (.list xs) (.int ns.size) (.int (weight ns ns.size)))) (d0 + 1)) (fun u h => ⟨_, h⟩) (held_calls R (on _)).toStill
   rw [three_] at z
-  refine ⟨fr, fun _ => True, fun σ => Held A s (opened F fr σ) (d0 + 1), fun u => ∃ n, Held A s F n u, ?_⟩
+  refine ⟨fr, fun _ => True, fun σ => Told A s (opened F fr σ) (d0 + 1), fun u => ∃ n, Told A s F n u, ?_⟩
   exact {
     toEnters := z
     code := by rw [R.body, fc]
@@ -478,8 +478,8 @@ theorem held_opened {f c d dd g wf xs a e gl bu : U} {p x : Value} {ci : ClassFa
     {h : Heap} {ns : Array Int} (cls : X.classes c = some ci) (simple : ci.Simple) (getter : ci.Getter X m.isProp n g) (is : s.isDict d) (is' : s.isDict dd) (ne : d ≠ dd) (kx : s.isList xs)
     (ke : s.isList e) (hx : h xs = ns.map Value.int) (at_ : s.dicts dd = items) (no_ : look l (key n) = none)
     (fn : X.Func gl bu f 3 5 code) (fnS : X.Func gl bu wf 1 3 codeS) (fnG : X.Func gl bu g 1 1 codeG) (len_ : X.Len gl bu len) (target : X.Finds gl bu wn (.func wf)) (room : d0 + 1 < X.limit)
-    (mild : bad = true → X.mild x) (raises : bad = true → Raising m A gl bu ex x) (l1 l2 : Pairs) (w : W) (hw : Held A (s.now h d l) F d0 w) : ∃ b bS bG, (code b ∧ codeS bS ∧ codeG bG) ∧ ∃ fr D Q,
-      Opened m (i c d p) d dd f d0 (fun l h => Held A (s.now h d l) F d0) fr dd g wf xs a e (.obj (.cls c) d p) n items l l1 l2 h ns s.isList ci.free T T (fun _ => True) Easy (fun _ => True) Easy
+    (mild : bad = true → X.mild x) (raises : bad = true → Raising m A gl bu ex x) (l1 l2 : Pairs) (w : W) (hw : Told A (s.now h d l) F d0 w) : ∃ b bS bG, (code b ∧ codeS bS ∧ codeG bG) ∧ ∃ fr D Q,
+      Opened m (i c d p) d dd f d0 (fun l h => Told A (s.now h d l) F d0) fr dd g wf xs a e (.obj (.cls c) d p) n items l l1 l2 h ns s.isList ci.free T T (fun _ => True) Easy (fun _ => True) Easy
         (fun _ => True) (fun _ => True) (fun _ => True) len wn b bS bG ex x bad D Q w := by
   obtain ⟨fd, fn, glo, bui, usual, slots, body⟩ := fn
   obtain ⟨fr, no, fc, fg, fb, enters⟩ := held_enters R (args := #[.list xs, .dict dd, .obj (.cls c) d p]) fn usual hw (by omega)
@@ -489,7 +489,7 @@ theorem held_opened {f c d dd g wf xs a e gl bu : U} {p x : Value} {ci : ClassFa
   have on (σ) : opened F fr σ fr ≠ none := on_ F fr σ
   let obj := Value.obj (.cls c) d p
   let D (σ : Vars) (l : Pairs) (h : Heap) (u : Dict) := Raw A (s.now h d l) (opened F fr σ) (d0 + 1) dd u
-  have K (σ l h) : Kept (D σ l h) items = Held A (s.now h d l) (opened F fr σ) (d0 + 1) := by
+  have K (σ l h) : Kept (D σ l h) items = Told A (s.now h d l) (opened F fr σ) (d0 + 1) := by
     refine (kept_raw (s := s.now h d l) is' items).trans ?_
     have : under (under s.dicts d l) dd items = under s.dicts d l := by
       funext u; by_cases q : u = dd
@@ -498,12 +498,12 @@ theorem held_opened {f c d dd g wf xs a e gl bu : U} {p x : Value} {ci : ClassFa
     simp only [Stock.now, this]
   have five_ : Vars.of #[.list xs, .dict dd, obj] = five (.list xs) (.dict dd) obj .unbound .unbound := by funext j; rcases j with _ | _ | _ | _ | _ | j <;> rfl
   let last := (h.grow a (.int (weight ns ns.size))).grow e (.int 7)
-  have z := enters (s.now last d l2) (fun t => ∃ σ, Held A (s.now last d l2) (opened F fr σ) (d0 + 1) t) (fun u h => h)
+  have z := enters (s.now last d l2) (fun t => ∃ σ, Told A (s.now last d l2) (opened F fr σ) (d0 + 1) t) (fun u h => h)
     ⟨fun w ⟨σ, q⟩ => (held_calls R (on σ)).quiet w q, fun w ⟨σ, q⟩ => (held_calls R (on σ)).untraced w q, fun w ⟨σ, q⟩ => (held_calls R (on σ)).plain w q,
       fun w ⟨σ, q⟩ => ⟨σ, (held_calls R (on σ)).quiet_keeps w q⟩, fun w ⟨σ, q⟩ => ⟨σ, (held_calls R (on σ)).untraced_keeps w q⟩, fun w ⟨σ, q⟩ => ⟨σ, (held_calls R (on σ)).plain_keeps w q⟩,
       fun p w ⟨σ, q⟩ => ⟨σ, (held_calls R (on σ)).pos_keeps p w q⟩⟩
   rw [five_] at z
-  refine ⟨fr, D, fun u => ∃ n, Held A (s.now last d l2) F n u, ?_⟩
+  refine ⟨fr, D, fun u => ∃ n, Told A (s.now last d l2) F n u, ?_⟩
   exact {
     toEnters := by simp only [K]; exact z
     code := by rw [R.body, fc]
@@ -564,17 +564,17 @@ include R
 /-- **A call whose body makes what its caller cannot name beforehand**: what the body gives, the call gives, and the caller has its frames and its depth again. -/
 theorem makes_call {r : U} {fd : FuncData} {args : Array Value} {Φ : Value → Stock → Prop} (fn : X.funcs r = some fd) (usual : Usual fd.code.info args.size) (room : d0 < X.limit)
     (body : ∀ fr, F fr = none → fr.code = fd.code → fr.globals = fd.globals → fr.builtins = fd.builtins →
-      Makes (fun s => Any.Held A s (opened F fr s.vars) (d0 + 1)) { s with vars := Vars.of args } (bodyFrom fr fr.code.body 0) Φ) :
-    Makes (fun s => Any.Held A s F d0) s (callFunc r args #[]) Φ := by
+      Makes (fun s => Any.Told A s (opened F fr s.vars) (d0 + 1)) { s with vars := Vars.of args } (bodyFrom fr fr.code.body 0) Φ) :
+    Makes (fun s => Any.Told A s F d0) s (callFunc r args #[]) Φ := by
   intro w hw
   obtain ⟨fr, no, fc, fg, fb, enters⟩ := Any.held_enters R fn usual hw room
   have on (σ) : opened F fr σ fr ≠ none := Any.on_ F fr σ
-  have still (t : Stock) : Any.Still python fr (Any.Held A t (opened F fr t.vars) (d0 + 1)) := (Any.held_calls R (on _)).toStill
-  have e0 := enters_iff.2 (enters s (Any.Held A s (opened F fr s.vars) (d0 + 1)) (fun u h => ⟨_, h⟩) (still s))
+  have still (t : Stock) : Any.Still python fr (Any.Told A t (opened F fr t.vars) (d0 + 1)) := (Any.held_calls R (on _)).toStill
+  have e0 := enters_iff.2 (enters s (Any.Told A s (opened F fr s.vars) (d0 + 1)) (fun u h => ⟨_, h⟩) (still s))
   obtain ⟨w1, w2, us, op, deep, lim, start⟩ := e0.opened
   obtain ⟨v, t, u, run, is, ut⟩ := body fr no fc fg fb _ (e0.still.untraced_keeps _ start)
-  have e := enters_iff.2 (enters t (Any.Held A t (opened F fr t.vars) (d0 + 1)) (fun u h => ⟨_, h⟩) (still t))
-  obtain ⟨z, all, deep', back⟩ := call_in_at r args #[] fr d0 v _ _ (fun u => ∃ n, Any.Held A t F n u) e.still e.still' w w1 w2 us op deep lim start u run ut (Any.held_back R no ut) e.ended
+  have e := enters_iff.2 (enters t (Any.Told A t (opened F fr t.vars) (d0 + 1)) (fun u h => ⟨_, h⟩) (still t))
+  obtain ⟨z, all, deep', back⟩ := call_in_at r args #[] fr d0 v _ _ (fun u => ∃ n, Any.Told A t F n u) e.still e.still' w w1 w2 us op deep lim start u run ut (Any.held_back R no ut) e.ended
     (fun w => (R.written d0 w).1) e.calm e.look e.back e.kept
   exact ⟨v, t, z, all, is, Any.held_again R deep' back⟩
 end
@@ -619,7 +619,7 @@ theorem run_call {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Li
     {gate mix error wn len app n calls noted cell fail : Nm} {ka kb : String} {ha : Plain ka} {hb : Plain kb} {exc : LeanPython.VM.E}
     (M : Module X gl bu r f wf g c ve ci gate mix error wn len app n calls noted cell fail ka kb ha hb exc) {s : Stock} {F : Frame → Option Vars} {d0 : Nat} (room : d0 + 2 < X.limit) (shared bad : Bool)
     (mild : X.mild (.obj (.cls ve) at_ (.exc ex))) (raises : bad = true → Any.Raising python A gl bu exc (.obj (.cls ve) at_ (.exc ex))) :
-    Makes (fun s => Any.Held A s F d0) s (callFunc r #[.bool shared, .bool bad] #[]) fun v t => ∃ a b d, (¬s.live a ∧ ¬s.live d ∧ if shared then b = a else b ≠ a ∧ ¬s.live b) ∧
+    Makes (fun s => Any.Told A s F d0) s (callFunc r #[.bool shared, .bool bad] #[]) fun v t => ∃ a b d, (¬s.live a ∧ ¬s.live d ∧ if shared then b = a else b ≠ a ∧ ¬s.live b) ∧
       v = .tuple #[if bad then .none else .tuple #[.int (if shared then 3 else 1), .bool shared], .bool bad, .list a, .list b] ∧
       t.lists a = #[.int 1, .int 12, .int 7] ∧ t.lists b = (if shared then #[.int 1, .int 12, .int 7] else #[.int 1]) ∧
       t.dicts d = counted (fresh calls noted cell fail a bad) calls noted 0 #[.int 1, .int 12] ∧ ∀ u, s.live u → t.lists u = s.lists u ∧ t.dicts u = s.dicts u := by
@@ -633,7 +633,7 @@ theorem run_call {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Li
   have on (σ) : opened F fr σ fr ≠ none := Any.on_ F fr σ
   have globals := fg.trans glo
   have builtins := fb.trans bui
-  let P (s : Stock) := Any.Held A s (opened F fr s.vars) (d0 + 1)
+  let P (s : Stock) := Any.Told A s (opened F fr s.vars) (d0 + 1)
   have runner : Any.Runner python shop fr P T (fun _ => True) (fun _ => True) c ci.init ci.new_ f ve qD gate mix error (.obj (.cls ve) at_ (.exc ex)) := {
     size := by rw [R.size, fc, slots]
     news := Any.held_news R (G := fun σ => opened F fr σ)
@@ -673,6 +673,45 @@ theorem run_call {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Li
       (put (fresh calls noted cell fail a1 bad) (key calls) (.int (0 + 1))) (counted (fresh calls noted cell fail a1 bad) calls noted 0 (s.lists.grow a1 (.int 12) a1)) w hw
     rw [e1, e2, e3, code, code', code''] at h; exact ⟨fr, D, Q, opened_iff.2 h⟩
   exact run_ends (runner_iff.2 runner) taken M.keys fills mixing rfl
+
+-- ------------------------------------------------------------
+-- Lists that hold lists
+-- ------------------------------------------------------------
+
+section
+variable {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (R : Runtime X T Easy A) {s : Stock} {F : Frame → Option Vars} {d0 : Nat}
+include R
+/-- What `left_right` and `row_append` ask, of the lists that live. -/
+theorem told_rows {fr : Frame} {σ : Vars} {rows : U} (var : σ 0 = .list rows) (size : 0 < fr.code.info.slotNames.size) :
+    Held fr rows (fun _ => True) (fun h => Any.Told A { s with lists := h } (opened F fr σ) d0) s.isList :=
+  held_iff.2 {
+    grows := fun h r is => Any.held_grows R (s := { s with lists := h }) (Any.on_ F fr σ) is
+    holds := fun h r w is ⟨_, a, _⟩ => R.holds _ r w is a
+    holds_keeps := fun h r => Any.held_keeps (s := { s with lists := h }) fun L => R.holds_keeps L r
+    var := fun h w q => ((Any.held_locals R (s := { s with lists := h }) (F := F) (fr := fr)).read σ 0 w (by rw [R.size]; exact size) q).trans var
+    var_keeps := fun h => (Any.held_locals R (s := { s with lists := h }) (F := F) (fr := fr)).read_keeps σ 0 }
+
+/-- What `makes_twice` and `makes_apart` ask, in a frame that runs: `[[]] * 2` makes a list that holds one new list twice. -/
+theorem told_twice {fr : Frame} (on : F fr ≠ none) {p : Nat} : Makes (fun s => Any.Told A s F d0) s (quick evalB fr (.bin p .mult (.list #[.list #[]]) (.const (.int 2)))) fun v s' =>
+    ∃ r m a, v = .list r ∧ ¬s.live r ∧ ¬s.live a ∧ ¬s.live m ∧ r ≠ a ∧ s' = ((s.list a #[]).list m #[.list a]).list r #[.list a, .list a] :=
+  makes_twice (news_iff.2 (Any.held_news R (G := fun _ => F))) (fun _ => calls_iff.2 (Any.held_calls R on)) (fun _ _ w ⟨_, a, _⟩ is => R.holds _ _ w is a)
+    fun _ _ => Any.held_keeps fun L => R.holds_keeps L _
+
+/-- **`def f(rows): rows[i].append(v); return rows[j]`, called**, with no hypothesis on a frame: the list `rows`, `a` and what they hold live; the call gives the list `b`, and the lists hold
+`s.lists.grow a v`. -/
+theorem left_right_call {r rows a b : U} {fd : FuncData} {i j : Int} {k k' p1 p2 p3 p4 q1 q2 : Nat} {nr : String} {n : Nm} {v : Value} {lines : Array Nat} {susp : Bool} (fn : X.funcs r = some fd)
+    (usual : Usual fd.code.info 1) (slots : 0 < fd.code.info.slotNames.size) (room : d0 < X.limit)
+    (code : fd.code.body = .mk #[.expr (.meth p1 p2 (.sub p3 (.loc 0 nr q1) (.const (.int i))) n #[.const v]), .ret (.sub p4 (.loc 0 nr q2) (.const (.int j)))] lines susp)
+    (name : n.h = appendH) (at_ : spot i (s.lists rows).size = some k) (there : (s.lists rows)[k]? = some (.list a)) (at' : spot j (s.lists rows).size = some k')
+    (there' : (s.lists rows)[k']? = some (.list b)) (apart : rows ≠ a) (short : (s.lists a).size < 0x20000) (kr : s.isList rows) (ka : s.isList a) :
+    Makes (fun s => Any.Told A s F d0) s (callFunc r #[.list rows] #[]) fun x t => x = .list b ∧ t = { s with vars := Vars.of #[.list rows], lists := s.lists.grow a v } := by
+  refine makes_call R fn usual room fun fr _ fc _ _ => ?_
+  intro w hw
+  rw [fc, code]
+  obtain ⟨u, run, pu⟩ := left_right (told_rows R (s := { s with vars := Vars.of #[.list rows] }) (F := F) (d0 := d0 + 1) (fr := fr) (σ := Vars.of #[.list rows]) rfl (by rw [fc]; exact slots)) name at_ there at' there' apart short
+    trivial kr ka (p1 := p1) (p2 := p2) (p3 := p3) (p4 := p4) (q1 := q1) (q2 := q2) (nr := nr) (lines := lines) (susp := susp) w hw
+  exact ⟨_, _, u, run, ⟨rfl, rfl⟩, pu⟩
+end
 
 -- ------------------------------------------------------------
 -- The laws hold together
@@ -983,7 +1022,7 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
       learn_keeps := fun _ _ h => h
       share_keeps := fun _ _ h => h }
     shows := fun _ => ⟨tables, fun _ _ _ _ => empty_, fun _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ _ _ h => h,
-      fun _ _ _ _ _ _ _ _ _ h => (nomatch h), fun _ _ _ _ _ w h => ⟨w, rfl, h⟩⟩
+      fun _ _ _ _ _ _ _ _ _ h => (nomatch h), fun _ _ _ _ _ _ w h => ⟨w, rfl, h⟩⟩
     classes := fun _ c ci qD cls _ rec owner => ⟨fun _ _ => rfl, fun _ h => h, fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty_⟩, fun _ h => h, fun _ _ => by simp [makes, cls], fun _ h => h,
       fun _ _ => by simp [makes, cls], fun _ h => h, fun _ _ => by simp [running, rec], fun _ h => h, owner, rfl⟩
     kind := fun _ _ _ _ _ _ cls _ => by simp [member, cls]
@@ -1000,5 +1039,72 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
     through := fun L e _ => ⟨take L, fun _ _ => rfl, fun _ h => h, wait L e⟩
     linked := fun _ _ _ _ _ h => h
     handled := fun _ _ h => h }
+
+/-- A function whose body is `b`. -/
+def func (gl bu : U) (params slots : Nat) (b : Block) : FuncData :=
+  { code := .mk { name := "", qual := "", file := "", npos := params, simple := true, slotNames := Array.replicate slots "" } (.pure b) .none, defaults := #[], caps := #[], globals := gl, attrs := gl
+    builtins := bu }
+theorem func_is {X : Facts} {gl bu r : U} {params slots : Nat} {b : Block} {code : Block → Prop} (at_ : X.funcs r = some (func gl bu params slots b)) (is : code b) : X.Func gl bu r params slots code :=
+  ⟨_, at_, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, by simp [func, Code.info], is⟩
+
+open Classical in
+/-- **`run_call` can be asked**: there are a module as `Module` says, a machine with all the laws of `Runtime`, a world of it where no list and no dict lives yet and where the caller may be at any
+depth, room for the calls, and an exception that `raise` makes. `object`, `prop`: a class that is `object`, one that is `property`; the kernel knows neither. -/
+theorem run_model (names : Nat → U) (apart : ∀ i j, names i = names j → i = j) (x object prop : Value) (isObj : isCls object objectT = true) (isProp : exactly prop propT = true)
+    (exc : LeanPython.VM.E) (d0 : Nat) : ∃ (X : Facts) (r f wf g c ve : U) (ci : ClassFacts) (gate mix error wn len app n calls noted cell fail : Nm),
+      Module X (names 0) (names 1) r f wf g c ve ci gate mix error wn len app n calls noted cell fail "a" "b" (by decide) (by decide) exc ∧ d0 + 2 < X.limit ∧ X.mild x ∧
+      ∃ (W : Type) (m : Machine W Frame U) (k : Shop W) (i : U → U → Value → Instance W) (learn : U → U → Step W Bool) (share : U → W → W) (T : Dict → Prop) (Easy : Value → Prop)
+        (A : Life → W → Prop) (s : Stock) (w0 : W), Any.Runtime m k i learn share X T Easy A ∧ Any.Raising m A (names 0) (names 1) exc x ∧ Any.Told A s (fun _ => none) d0 w0 := by
+  have ne {i j : Nat} (h : i ≠ j) : names i ≠ names j := fun e => h (apart i j e)
+  let nm := Nm.plain
+  let ci : ClassFacts := { kind := 2, has := fun n => some (if n.s = "value" then .obj prop (names 0) (.prop (names 9)) else .unbound), new_ := names 8, init := names 5 }
+  let bR : Block := runBody (nm "Gate") (nm "mixed") (nm "ValueError") "a" "b" (by decide) (by decide) 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "" "" "" "" "" "" "" #[] #[] #[] #[] #[] false false false false false
+  let bM : Block := mixedBody (nm "weighted") (nm "append") (nm "value") (nm "len") (.str "a" (h := by decide)) (.str "b" (h := by decide)) 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "" "" "" "" "" #[] false
+  let bS : Block := sumBody (nm "len") 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "" "" "" #[] #[] #[] false false false
+  let bI : Block := initBody (nm "calls") (nm "seen") (nm "cell") (nm "fail") 0 0 0 0 0 0 0 0 0 0 0 "" "" "" #[] false
+  let bG : Block := getBody (nm "calls") (nm "seen") (nm "cell") (nm "fail") (nm "len") (nm "append") exc 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "" #[] #[] #[] false false false
+  let X : Facts := {
+    funcs := fun u =>
+      if u = names 2 then some (func (names 0) (names 1) 2 7 bR)
+      else if u = names 3 then some (func (names 0) (names 1) 3 5 bM)
+      else if u = names 4 then some (func (names 0) (names 1) 1 3 bS)
+      else if u = names 5 then some (func (names 0) (names 1) 3 3 bI)
+      else if u = names 6 then some (func (names 0) (names 1) 1 1 bG)
+      else none
+    names := fun u n => some (if u = names 0 then (if n.s = "Gate" then .cls (names 7) else if n.s = "mixed" then .func (names 3) else if n.s = "weighted" then .func (names 4) else .unbound)
+      else if n.s = "ValueError" then .cls (names 10) else if n.s = "len" then .bi "len" 0 (names 11) else .unbound)
+    records := fun _ => some { fn := fun _ _ => pure .none, one := some (lenOne fun _ _ => pure .none), owner := object }
+    classes := fun _ => some ci
+    props := fun _ => some { get := .func (names 6) }
+    limit := d0 + 3
+    mild := fun _ => True }
+  have key_ {a b : String} (h : a ≠ b) : key (nm a) ≠ key (nm b) := fun e => h ((mkText_inj a b).1 e)
+  have hash (a : String) : (nm a).h = hashOf (key (nm a)) := by show hashStr a = hashOf (mkText a); unfold mkText; split <;> rfl
+  refine ⟨X, names 2, names 3, names 4, names 6, names 7, names 10, ci, nm "Gate", nm "mixed", nm "ValueError", nm "weighted", nm "len", nm "append", nm "value", nm "calls", nm "seen", nm "cell", nm "fail",
+    ?_, by show d0 + 2 < d0 + 3; omega, trivial, Store, running X x, makes X (fun i => names i), member X, _, _, Right, Easy, Tells names, ⟨Vars.of #[], fun _ => #[], fun _ => [], fun _ => False, fun _ => False⟩,
+    ⟨fun _ => #[], fun _ => .empty, fun _ => Vars.of #[], 0, 0, d0, .none⟩, runtime names apart X x, fun _ _ _ _ _ _ _ => ⟨x, fun w h => ⟨w, rfl, h⟩, fun w h => ⟨w, rfl, h⟩⟩,
+    fun _ => .empty, ⟨⟨rfl, rfl, rfl⟩, fun _ _ h => (nomatch h), fun _ h => h.elim False.elim False.elim, fun _ h => h.elim⟩, fun _ h => h.elim⟩
+  exact {
+    run_ := func_is (b := bR) (by simp [X]) ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩
+    mixed_ := func_is (b := bM) (by simp [X, ne]) ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩
+    weighted_ := func_is (b := bS) (by simp [X, ne]) ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩
+    init_ := func_is (b := bI) (by simp [X, ci, ne]) ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩
+    getter_ := func_is (b := bG) (by simp [X, ne]) ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩
+    class_ := rfl
+    simple := by have : ci.kind = 2 := rfl; unfold ClassFacts.Simple; rw [this]; decide
+    new_ := ⟨_, rfl, isObj⟩
+    property_ := ⟨prop, names 0, names 9, { get := .func (names 6) }, by simp [ci, nm, Nm.plain], rfl, rfl, isProp⟩
+    names := {
+      calls_ := ⟨hash _, by simp [ci, nm, Nm.plain]⟩, seen_ := ⟨hash _, by simp [ci, nm, Nm.plain]⟩
+      cell_ := ⟨hash _, by simp [ci, nm, Nm.plain]⟩, fail_ := ⟨hash _, by simp [ci, nm, Nm.plain]⟩
+      once := by simp [key_] }
+    other := by simp [key_]
+    append_ := rfl
+    keys := by rw [Bool.eq_false_iff]; exact fun e => by have := (same_iff rfl rfl).1 e; injection this with this; exact absurd (congrArg Subtype.val this) (by decide)
+    gate_ := .inl (by simp [X, nm, Nm.plain])
+    mix_ := .inl (by simp [X, nm, Nm.plain])
+    error_ := .inr ⟨by simp [X, nm, Nm.plain], by simp [X, nm, Nm.plain, ne]⟩
+    weigh_ := .inl (by simp [X, nm, Nm.plain])
+    len_ := ⟨"len", names 11, _, _, .inr ⟨by simp [X, nm, Nm.plain], by simp [X, nm, Nm.plain, ne]⟩, rfl, rfl⟩ }
 end Model
 end LeanPython.VM.Kernel

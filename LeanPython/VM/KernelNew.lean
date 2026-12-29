@@ -83,7 +83,8 @@ theorem keyed_nil : Keyed [] := ⟨by simp [keys], by simp [keys]⟩
 -- `[…]` and `{…}` in a program
 -- ------------------------------------------------------------
 
-/-- What the display of a dict asks besides: `Dict.begin` gives an empty dict, `find` finds (it is opaque to the kernel: `partial`), and the rest leaves `P` alone. -/
+/-- What the display of a dict asks besides: `Dict.begin` gives an empty dict, `odd`: where the first look at the table is `unsure`, the loop of `find` compares each key with the same hash
+and finds the same place (a `partial` loop, opaque to the kernel; `Shows.find` proves the rest of `find`), and the rest leaves `P` alone. -/
 structure Shows (T : Dict → Prop) (Fit : Value → Prop) (P : World → Prop) : Prop where
   tables : Tables T Fit
   begin_ : ∀ h n w, P w → T (Dict.begin h n w).val
@@ -93,7 +94,25 @@ structure Shows (T : Dict → Prop) (Fit : Value → Prop) (P : World → Prop) 
   held_keeps : ∀ k, Keeps P (held k)
   next_keeps : ∀ (d : Dict) h s, Keeps P (d.nextIs h s)
   fill : ∀ d s (h : Plain s) v w, P w → T d → Keyed (pairs d) → place d (.str s (h := h)) = none → (d.nextIs (hashStr s) s w).val = true → v ≠ .unbound → Fit v → d.vals.size < 0x10000 → T (d.fill v)
-  find : ∀ d k, T d → Keyed (pairs d) → plain k = true → Does P (d.find (hashOf k) k eqv) (place d k) P
+  odd : ∀ d k, T d → Keyed (pairs d) → plain k = true → d.findFast (hashOf k) k = Dict.unsure → Does P (d.find (hashOf k) k eqv) (place d k) P
+
+/-- **`Dict.find` finds**, with its equation: a dict whose table is right, a key that is a text or an integer. -/
+theorem Shows.find {T : Dict → Prop} {Fit : Value → Prop} {P : World → Prop} (shows : Shows T Fit P) (d : Dict) (k : Value) (t : T d) (ke : Keyed (pairs d)) (pk : plain k = true) :
+    Does P (d.find (hashOf k) k eqv) (place d k) P := by
+  by_cases odd : d.findFast (hashOf k) k = Dict.unsure
+  · exact shows.odd d k t ke pk odd
+  have q := (shows.tables.find d k t ke pk).resolve_left odd
+  intro w pw
+  refine ⟨w, ?_, pw⟩
+  rw [Dict.find.eq_def]; simp only [q]
+  cases at_ : place d k with
+  | none => simp only [nowhere_is, ↓reduceIte, view_pure]
+  | some i =>
+    obtain ⟨a, b⟩ := index_small i (Nat.lt_trans (place_there d k i at_).1 (shows.tables.small d t))
+    simp only [a, b, ↓reduceIte, view_pure]
+
+/-- `raise` where no exception is handled: `setContext` does nothing. (Else its loop `cut` walks the chain of the contexts: `partial`, opaque to the kernel.) -/
+theorem context_none (e : Value) : setContext e .none = pure () := by unfold setContext; rfl
 
 section
 variable {T : Dict → Prop} {Fit : Value → Prop} {P : World → Prop}

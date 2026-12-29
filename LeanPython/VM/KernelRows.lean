@@ -82,45 +82,47 @@ end
 -- A write through `rows[i]`
 -- ------------------------------------------------------------
 
-/-- The worlds where the lists hold `h`, for each `h`: the frame runs, each list can be read and can grow. Nothing is asked of who holds whom: a list may be in two places, or in itself. -/
-structure Rows (fr : Frame) (Fit : Value → Prop) (W : Heap → World → Prop) : Prop where
-  grows : ∀ (h : Heap) r, Grows fr r Fit fun m => W (h.at r m)
-  holds : ∀ h r w, W h w → (rdList r w).val = h r
+/-- The worlds where the lists hold `h`, for each `h`: the frame runs, each list can be read and can grow. Nothing is asked of who holds whom: a list may be in two places, or in itself.
+`Known`: the cells that are lists that live; of the others nothing is said (all of them, if it is left out). -/
+structure Rows (fr : Frame) (Fit : Value → Prop) (W : Heap → World → Prop) (Known : U → Prop := fun _ => True) : Prop where
+  grows : ∀ (h : Heap) r, Known r → Grows fr r Fit fun m => W (h.at r m)
+  holds : ∀ h r w, Known r → W h w → (rdList r w).val = h r
   holds_keeps : ∀ h r, Keeps (W h) (rdList r)
 
 section
-variable {fr : Frame} {Fit : Value → Prop} {W : Heap → World → Prop} {h : Heap}
+variable {fr : Frame} {Fit : Value → Prop} {W : Heap → World → Prop} {Known : U → Prop} {h : Heap}
 
 /-- **`o[i].append(e)`**, where `o` is the list `rows` and the place `i` has the list `a`: `a` holds one more, and **every other cell holds what it held**, `rows` among them unless it is `a`.
 `v` may be any list, `rows` or `a` itself: this is how a cycle is made. -/
-theorem row_append (rs : Rows fr Fit W) {rows a : U} {i : Int} {k p q p' : Nat} {o j e : LeanPython.VM.E} {n : Nm} {v : Value} (name : n.h = appendH)
+theorem row_append (rs : Rows fr Fit W Known) {rows a : U} {i : Int} {k p q p' : Nat} {o j e : LeanPython.VM.E} {n : Nm} {v : Value} (name : n.h = appendH)
     (list : Does (W h) (quick evalB fr o) (.list rows) (W h)) (index : Does (W h) (quick evalB fr j) (.int i) (W h)) (at_ : spot i (h rows).size = some k) (there : (h rows)[k]? = some (.list a))
-    (arg : Does (W h) (quick evalB fr e) v (W h)) (short : (h a).size < 0x20000) (fits : Fit v) :
+    (arg : Does (W h) (quick evalB fr e) v (W h)) (short : (h a).size < 0x20000) (fits : Fit v)
+    (kr : Known rows := by trivial) (ka : Known a := by trivial) :
     Does (W h) (execB fr (.expr (.meth p q (.sub p' o j) n #[e]))) .next (W (h.grow a v)) := by
-  have still : Still fr (W h) := by have := (rs.grows h a).still (h a); rwa [Heap.at_self] at this
-  have recv := does_at list index (rs.holds h rows) (rs.holds_keeps h rows) (still.pos_keeps p') at_ there
-  have := append_stmt fr a Fit (fun m => W (h.at a m)) (rs.grows h a) p q (.sub p' o j) e n v (h a) name short fits (by rw [Heap.at_self]; exact recv) (by rw [Heap.at_self]; exact arg)
+  have still : Still fr (W h) := by have := (rs.grows h a ka).still (h a); rwa [Heap.at_self] at this
+  have recv := does_at list index (fun w q => rs.holds h rows w kr q) (rs.holds_keeps h rows) (still.pos_keeps p') at_ there
+  have := append_stmt fr a Fit (fun m => W (h.at a m)) (rs.grows h a ka) p q (.sub p' o j) e n v (h a) name short fits (by rw [Heap.at_self]; exact recv) (by rw [Heap.at_self]; exact arg)
   rw [Heap.at_self] at this
   exact this
 
 /-- `Rows`, and the first variable of the frame is the list `rows`. -/
-structure Held (fr : Frame) (rows : U) (Fit : Value → Prop) (W : Heap → World → Prop) : Prop extends Rows fr Fit W where
+structure Held (fr : Frame) (rows : U) (Fit : Value → Prop) (W : Heap → World → Prop) (Known : U → Prop := fun _ => True) : Prop extends Rows fr Fit W Known where
   var : ∀ h w, W h w → (slotGetPrim fr.locals.ref 0 w).val = .list rows
   var_keeps : ∀ h, Keeps (W h) (slotGetPrim fr.locals.ref 0)
 
 /-- **A write on the left, then a read on the right**: `rows[i].append(v); return rows[j]`, for any constants `i` and `j`, negative or not, and any list `rows` with the lists `a` and `b` at these
 places. The value is the list `b` itself, and the lists hold `h.grow a v`: `row_other` says what this is for `b`. -/
-theorem left_right {rows : U} (held : Held fr rows Fit W) {a b : U} {i j : Int} {k k' p1 p2 p3 p4 q1 q2 : Nat} {nr : String} {n : Nm} {v : Value} {lines : Array Nat} {susp : Bool}
+theorem left_right {rows : U} (held : Held fr rows Fit W Known) {a b : U} {i j : Int} {k k' p1 p2 p3 p4 q1 q2 : Nat} {nr : String} {n : Nm} {v : Value} {lines : Array Nat} {susp : Bool}
     (name : n.h = appendH) (at_ : spot i (h rows).size = some k) (there : (h rows)[k]? = some (.list a)) (at' : spot j (h rows).size = some k') (there' : (h rows)[k']? = some (.list b))
-    (apart : rows ≠ a) (short : (h a).size < 0x20000) (fits : Fit v) :
+    (apart : rows ≠ a) (short : (h a).size < 0x20000) (fits : Fit v) (kr : Known rows := by trivial) (ka : Known a := by trivial) :
     Does (W h) (bodyFrom fr (.mk #[.expr (.meth p1 p2 (.sub p3 (.loc 0 nr q1) (.const (.int i))) n #[.const v]), .ret (.sub p4 (.loc 0 nr q2) (.const (.int j)))] lines susp) 0) (.list b)
       (W (h.grow a v)) := by
-  have still (h : Heap) : Still fr (W h) := by have := (held.grows h a).still (h a); rwa [Heap.at_self] at this
+  have still (h : Heap) : Still fr (W h) := by have := (held.grows h a ka).still (h a); rwa [Heap.at_self] at this
   have list (h : Heap) (q : Nat) : Does (W h) (quick evalB fr (.loc 0 nr q)) (.list rows) (W h) := does_var nofun (held.var h) (held.var_keeps h)
-  refine does_body (by simp) (still h) (fun _ => nofun) (row_append held.toRows name (list h q1) (does_const _) at_ there (does_const v) short fits) ?_
+  refine does_body (by simp) (still h) (fun _ => nofun) (row_append held.toRows name (list h q1) (does_const _) at_ there (does_const v) short fits kr ka) ?_
   have same : h.grow a v rows = h rows := by rw [Heap.grow, Heap.at_other _ _ apart]
   exact does_return (by simp) rfl (still _) (still _)
-    (does_at (list _ q2) (does_const _) (held.holds _ rows) (held.holds_keeps _ rows) ((still _).pos_keeps p4) (by rw [same]; exact at') (by rw [same]; exact there'))
+    (does_at (list _ q2) (does_const _) (fun w q => held.holds _ rows w kr q) (held.holds_keeps _ rows) ((still _).pos_keeps p4) (by rw [same]; exact at') (by rw [same]; exact there'))
 
 /-- **What the other place shows.** After `rows[i].append(v)`, `rows[j]` is the same object as before, and holds one element more exactly when both places have the same cell; what the lists hold
 does not decide it: two empty lists are two. (`rows` is not one of its own elements.) -/
@@ -209,20 +211,20 @@ end
 
 namespace Any
 /-- `Held`, of any machine. -/
-structure Held {W F R : Type} (m : Machine W F R) (fr : F) (rows : U) (Fit : Value → Prop) (V : Heap → W → Prop) : Prop where
-  grows : ∀ (h : Heap) r, Grows m fr r Fit fun k => V (h.at r k)
-  holds : ∀ h r w, V h w → (m.rdList r w).1 = h r
+structure Held {W F R : Type} (m : Machine W F R) (fr : F) (rows : U) (Fit : Value → Prop) (V : Heap → W → Prop) (Known : U → Prop := fun _ => True) : Prop where
+  grows : ∀ (h : Heap) r, Known r → Grows m fr r Fit fun k => V (h.at r k)
+  holds : ∀ h r w, Known r → V h w → (m.rdList r w).1 = h r
   holds_keeps : ∀ h r, Stays (V h) (m.rdList r).next
   var : ∀ h w, V h w → (m.get fr 0 w).1 = .list rows
   var_keeps : ∀ h, Stays (V h) (m.get fr 0).next
 end Any
-theorem held_iff {fr : Frame} {rows : U} {Fit : Value → Prop} {W : Heap → World → Prop} : Held fr rows Fit W ↔ Any.Held python fr rows Fit W :=
-  ⟨fun h => ⟨fun k r => grows_iff.1 (h.grows k r), h.holds, h.holds_keeps, h.var, h.var_keeps⟩, fun h => ⟨⟨fun k r => grows_iff.2 (h.grows k r), h.holds, h.holds_keeps⟩, h.var, h.var_keeps⟩⟩
+theorem held_iff {fr : Frame} {rows : U} {Fit : Value → Prop} {W : Heap → World → Prop} {Known : U → Prop} : Held fr rows Fit W Known ↔ Any.Held python fr rows Fit W Known :=
+  ⟨fun h => ⟨fun k r q => grows_iff.1 (h.grows k r q), h.holds, h.holds_keeps, h.var, h.var_keeps⟩, fun h => ⟨⟨fun k r q => grows_iff.2 (h.grows k r q), h.holds, h.holds_keeps⟩, h.var, h.var_keeps⟩⟩
 /-- For any contents, cycles included, there is a world. -/
 theorem Model.held_witness (rows : U) (h : Heap) : ∃ (m : Machine Model.Whole Nat Nat) (V : Heap → Model.Whole → Prop), Any.Held m 0 rows (fun _ => True) V ∧ ∃ w, V h w := by
-  refine ⟨Model.whole ("f" : Nm) rows rows .none fun _ => .mk #[] #[] false, fun h w => w.lists = h ∧ w.vars 0 = Vars.of #[.list rows], ⟨fun h r => ?_, ?_, fun _ _ _ h => h, ?_, fun _ _ h => h⟩, ?_⟩
+  refine ⟨Model.whole ("f" : Nm) rows rows .none fun _ => .mk #[] #[] false, fun h w => w.lists = h ∧ w.vars 0 = Vars.of #[.list rows], ⟨fun h r _ => ?_, ?_, fun _ _ _ h => h, ?_, fun _ _ h => h⟩, ?_⟩
   · exact Model.grows_whole (h := h) (fun w => w.vars 0 = Vars.of #[.list rows]) (fun _ _ => Iff.rfl) fun _ _ h => h
-  · rintro h r w ⟨rfl, _⟩; rfl
+  · rintro h r w _ ⟨rfl, _⟩; rfl
   · rintro h w ⟨_, e⟩; exact congrFun e 0
   · exact ⟨⟨⟨fun _ => .empty, id, .none, false⟩, 0, fun _ => Vars.of #[.list rows], h⟩, rfl, rfl⟩
 end LeanPython.VM.Kernel
