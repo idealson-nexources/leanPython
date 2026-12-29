@@ -331,6 +331,11 @@ done with an exception (`unwinds`, `through`, `linked`, `handles`) speak of thos
 
 `Any.Raising` is a theorem now for a class that only keeps its arguments (`Facts.Keeps`): `instantiate` calls neither its `__new__` nor its `__init__`, it makes the two cells itself.
 
+**Pairs of laws that the interpreter does not keep, found on 29 December 2026** by running them on the real operations. `Any.Core` says for every world told of that (1) an exception may be set to wait and the world is
+as before, while in such a world none waits; (2) any value may be put in a variable and is read back, but a `.cell` reads as what it holds; (3) the end of a frame leaves nothing to do, but a value with `__del__` does. So
+no `A` satisfies `Any.Core` for the interpreter, and `run_call`, `mixed_told` and what else asks `Runtime` or `Ground` say nothing of it yet. The theorems of the rules, which take their own hypotheses, are not concerned
+by this. It is being repaired.
+
 `Any.Runtime` has two parts. `Any.Core` is assumed. The rest are theorems for the interpreter (`KernelGround.lean`, `runtime_of`), from `Any.Ground`: one law for each read or write that `caughtAt`,
 `setContext`, `enterHandler`, `endFrame` and the others are made of, whatever context or traceback the exception has already. What stops there is `setContext.cut`, a loop that is `partial`. The search in `looseFrame`, `partial`
 too, gives a number and touches nothing: whatever it finds, the rest is proved.
