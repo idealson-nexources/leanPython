@@ -113,15 +113,15 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
   let make (n : String) : M Value := do call (← get m "D") #[mkText n]
   let shown ← mkCell ""
   let deep ← mkCell 0
-  let v ← hosting f #[← make "x"] "g" 0 0 do
+  let v ← hosting f #[← make "x"] "g" 0 0 fun fr => do
     shown.set (← strV (← call look #[.bool false]))
     deep.set ((← depth.get) - d0)
-    if let some fr ← curFrame.get then setLoc fr 1 (← make "y")
+    setLoc fr 1 (← make "y")
     return .int 7
   seen := s!"look: {← shown.get}, then {← reprV v}, ended {← reprV (← get m "out")}, depth {← deep.get}"
   let .list out ← get m "out" | return "no list"
   (out.ref (Array Value)).set #[]
-  let e ← try hosting f #[.int 1] "g" 0 0 (call look #[.bool true]) catch e => pure e
+  let e ← try hosting f #[.int 1] "g" 0 0 (fun _ => call look #[.bool true]) catch e => pure e
   return s!"{seen}; raises {← match e with | .obj (.cls c) .. => (·.name) <$> (rdCls c : M ClassData) | _ => pure "nothing"} {← strV (← call (← get m "names") #[e])}, ended {← reprV (← get m "out")}; depth back {(← depth.get) == d0}"
 
 -- `Module`: the five functions are of positional parameters only (`Usual`), with these numbers of parameters and variables, and see the same globals and built-in names; a name of theirs is

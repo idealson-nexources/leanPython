@@ -446,7 +446,8 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Any.Stands` | `func_same` `built_same` `code_same` | C | `is` of one object that is told, with itself: a function, a built-in function, a code object |
 | `Facts` | `funcs` `names` `records` `classes` `props` `limit` | start | tables of what is told |
 | `Any.Hosts` | `native_` `native_is` | C | `mkU`, then `rdFn`: the cell of a function in Lean gives what was put there, until another one is told |
-| `Any.Hosts` | `unhost` | domain | as `forget`, of that cell |
+| `Any.Hosts` | `current_is` `current_keeps` | C | `curFrame.get`: the frame that `enter` has put there, until it is no longer told |
+| `Core` | `unhost` | domain | as `forget`, of that cell and of the frame that runs |
 | `Facts` | `hosts` | domain | functions in Lean that hold alone nothing whose end runs code: a closure is not looked into, so it is said of it where the theorem is used |
 | `Facts` | `mild` | domain | the classes of the exceptions that the run may raise |
 | `Facts` | `tame` | domain | the classes whose instances end without running code: no `__del__`, no weak reference with a callback |

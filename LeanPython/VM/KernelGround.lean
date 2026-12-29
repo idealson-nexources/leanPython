@@ -71,7 +71,7 @@ structure Any.Ground {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → 
   unwatched : ∀ (L : Life) w, A L w → (b.watching w).1 = false
   -- cells of the interpreter that nothing told speaks of
   pos : ∀ (L : Life) p, Stays (A L) (m.setPos p)
-  back : ∀ (L : Life) fr, L.frames fr ≠ none → Stays (A L) (b.back fr.back)
+  back : ∀ (L : Life) fr, L.frames fr ≠ none → L.now = none → Stays (A L) (b.back fr.back)
   /-- Not any value: the one that was handled is let go of when the next one is written. -/
   handling : ∀ (L : Life) v w, L.Saved X v → A L w → A (L.catch_ v) (b.handling v w)
   /-- No generator that handles an exception is around this run. -/
@@ -85,7 +85,7 @@ structure Any.Ground {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → 
   shape : ∀ (L : Life) i d, T d → d.common = true → Stays (A L) (b.shapes (·.set! i d.keysOnly))
   -- the end of a frame
   look : ∀ (L : Life) fr, Stays (A L) (m.frameObj fr).next
-  leave : ∀ (L : Life) fr, L.frames fr ≠ none → Stays (A L) (m.leave fr)
+  leave : ∀ (L : Life) fr, L.frames fr ≠ none → L.now = none → Stays (A L) (m.leave fr)
   /-- **Of a frame that is told**: its variables end with it, unless something else holds it. What is told of them stays true: nobody reads them after that who does not hold the frame. -/
   dropped : ∀ (L : Life) fr w, L.frames fr ≠ none → A L w → (b.dropped fr w).1 = .clean ∧ A L (b.dropped fr w).2
   -- an exception and its traceback
@@ -320,15 +320,15 @@ theorem ground_go : Keeps (A L) goOn := by
   refine .bind_is (G.read L _) (G.unwatched L) ?_
   simp only [Bool.false_eq_true, ↓reduceIte]
   exact .pure _
-theorem ground_leaves (fr : Frame) (on : L.frames fr ≠ none) : Leaves fr (A L) where
+theorem ground_leaves (fr : Frame) (on : L.frames fr ≠ none) (now : L.now = none) : Leaves fr (A L) where
   look := G.look L fr
   pos := G.pos L _
-  leave := G.leave L fr on
+  leave := G.leave L fr on now
   drop := by
     unfold endFrame
     refine .bind_is (fun w h => (G.dropped L fr w on h).2) (fun w h => (G.dropped L fr w on h).1) ?_
     exact .pure _
-  back := G.back L fr on
+  back := G.back L fr on now
   go := ground_go G L
   other := G.other L
   wait := G.waits L
@@ -397,8 +397,8 @@ theorem runtime_of : Runtime X T Easy A where
   toCore := G.toCore
   dicts := G.dicts
   adds := G.adds fun L e h s => ground_next G L e h s
-  leaves L fr on := leaves_iff.1 (ground_leaves G L fr on)
-  thrown L fr on := fun w h => ground_go G L _ (G.back L fr on _ (G.pos L _ w h))
+  leaves L fr on now := leaves_iff.1 (ground_leaves G L fr on now)
+  thrown L fr on now := fun w h => ground_go G L _ (G.back L fr on now _ (G.pos L _ w h))
   shows L := {
     tables := G.tables _ _
     begin_ := G.begin_ L
@@ -510,13 +510,16 @@ theorem aside_exc (names : Nat → U) (apart : ∀ i j, names i = names j → i 
 theorem ground (names : Nat → U) (apart : ∀ i j, names i = names j → i = j) (X : Facts) (ve : U) (args : Array Value) :
     Any.Ground (running X names ve args) (makes X names) (member X) (fun _ _ w => (false, w)) (fun _ => id) (idle X names ve args) X Right (light · = true) (Tells X names) :=
   let R := runtime names apart X ve args
-  have ends (L : Life) (fr : Frame) (o : L.frames fr ≠ none) (w) (h : Tells X names L w) := (R.leaves L fr o).drop w h
+  have ends (L : Life) (fr : Frame) (o : L.frames fr ≠ none) (w) (h : Tells X names L w)  := by
+    obtain ⟨σ, is⟩ := Option.ne_none_iff_exists'.1 o
+    show Tells X names L (w.ends X fun v => ∃ i, v = w.vars fr i)
+    rw [Store.ends_none (by rintro _ ⟨i, rfl⟩; rw [(h.1.2.1 fr σ is).1]; exact (h.2.var is i).1)]; exact h
   { R.toCore with
     read := fun _ _ _ _ _ h => h, quiet := fun L w h => by have := h.1.1.2.2.2; show (w.alert || _) = false; rw [h.2.1.2.1]; exact decide_eq_false (by omega)
-    untraced := fun _ _ _ => rfl, unwatched := fun _ _ _ => rfl, pos := fun _ _ _ h => h, back := fun _ _ _ _ h => h
+    untraced := fun _ _ _ => rfl, unwatched := fun _ _ _ => rfl, pos := fun _ _ _ h => h, back := fun _ _ _ _ _ h => h
     handling := fun L v w s h => by show Tells X names _ { w.ends X (· = w.handled) with handled := v }; rw [h.2.old]; exact ⟨h.1, h.2.catch_ s⟩
     outer := fun _ _ _ => rfl, outer_keeps := fun _ _ h => h, seen := fun _ _ _ h => h, waits := fun L e w h => by show Tells X names L ((storage X).take ((storage X).wait e w)).2; rw [h.2.wait]; exact h, other := fun _ _ h => h
-    shape := fun _ _ _ _ _ _ h => h, look := fun _ _ _ h => h, leave := fun _ _ _ _ h => h, dropped := fun L fr w o h => ⟨rfl, ends L fr o w h⟩
+    shape := fun _ _ _ _ _ _ h => h, look := fun _ _ _ h => h, leave := fun _ _ _ _ _ h => h, dropped := fun L fr w o h => ⟨rfl, ends L fr o w h⟩
     settled := fun L fr w o h => by obtain ⟨σ, is⟩ := Option.ne_none_iff_exists'.1 o; exact (h.1.2.1 fr σ is).2.2
     mark := fun _ _ _ _ _ h => h, data := fun L x w _ h => ⟨h.1, h.2.save fun v q => by rcases q with rfl | rfl <;> exact .small rfl⟩
     trace := fun L fr p t w _ _ _ h => ⟨⟨⟨h.1.1.1, h.1.1.2.1, h.1.1.2.2.1, by have := h.1.1.2.2.2; show L.left - 1 + w.ticks < 1024; omega⟩, h.1.2⟩, h.2.save fun v q => q ▸ .small rfl⟩
