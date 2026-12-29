@@ -201,6 +201,56 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
     unless (← slotGetPrim fr.locals.ref 0) matches .int 5 do wrong := wrong + 1
   return s!"wrong {wrong}"
 
+-- `Life.left`, `Stock.left`: what the theorems take off is what the interpreter counts. `run` in the order (shared, fail) = (no, no), (yes, no), (no, yes), (yes, yes), three times each
+/-- info: "list 1, dict 1, exception 1, caughtAt 1, handler 0, frame 0; run 5 4 9 8, runCost 5 4 9 8" -/
+#guard_msgs in #eval withPython fun m => do
+  let cost {α : Type} (x : M α) : M Nat := do
+    let a ← Gc.made
+    discard <| x
+    return ((← Gc.made) - a).toNat
+  let .func r ← get m "weighted" | return "no function"
+  let fr ← openFrame r #[.int 5] curFrame.ref curPos.ref
+  let ex := LeanPython.VM.E.call 0 (.glob "ValueError" 0) #[.const (.int 1)]
+  let e ← eval fr ex
+  let prims := s!"list {← cost (eval fr (.list #[.const (.int 1)]))}, dict {← cost (eval fr (.dict 0 #[(some (.const (.int 1)), .const (.int 2))]))}, exception {← cost (eval fr ex)}, \
+    caughtAt {← cost (liftM (caughtAt fr e))}, handler {← cost (do leaveHandler (← enterHandler e))}, frame {← cost (liftM (openFrame r #[.int 5] curFrame.ref curPos.ref))}"
+  let run ← get m "run"
+  let mut found : List Nat := []
+  let mut said : List Nat := []
+  for (shared, bad) in [(false, false), (true, false), (false, true), (true, true)] do
+    let mut all : List Nat := []
+    for _ in [0:3] do all := (← cost (call run #[.bool shared, .bool bad])) :: all
+    match all.eraseDups with
+    | [n] => found := found ++ [n]
+    | _ => return "not the same each time"
+    said := said ++ [runCost shared bad]
+  return s!"{prims}; run {" ".intercalate (found.map toString)}, runCost {" ".intercalate (said.map toString)}"
+
+-- `quiet` and `tick`: from an alert on, 1023 objects without another, and the next one is due. A call of `run` with as many left as `runCost` says ends without an alert, and one object more brings it
+/-- info: "1023 quiet, then due: true; run: 0 alerts before the end, then due: 4 of 4" -/
+#guard_msgs in #eval withPython fun m => do
+  let next : BaseIO Unit := do
+    while !(← attending) do Gc.tick 0
+    runPending
+  next
+  let mut quiet := 0
+  for _ in [0:1023] do
+    Gc.tick 0
+    if !(← attending) then quiet := quiet + 1
+  Gc.tick 0
+  let due ← attending
+  let run ← get m "run"
+  let mut early := 0
+  let mut after := 0
+  for (shared, bad) in [(false, false), (true, false), (false, true), (true, true)] do
+    next
+    for _ in [0:1023 - runCost shared bad] do Gc.tick 0
+    discard <| call run #[.bool shared, .bool bad]
+    if ← attending then early := early + 1
+    Gc.tick 0
+    if ← attending then after := after + 1
+  return s!"{quiet} quiet, then due: {due}; run: {early} alerts before the end, then due: {after} of 4"
+
 /-- info: 'LeanPython.VM.Kernel.Any.held_enters' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Any.held_enters
 /-- info: 'LeanPython.VM.Kernel.Any.held_inits' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -299,6 +349,18 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
 #guard_msgs in #print axioms runtime_of
 /-- info: 'LeanPython.VM.Kernel.Model.ground' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Model.ground
+/-- info: 'LeanPython.VM.Kernel.never_quiet' does not depend on any axioms -/
+#guard_msgs in #print axioms never_quiet
+/-- info: 'LeanPython.VM.Kernel.Model.old_quiet_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.old_quiet_refused
+/-- info: 'LeanPython.VM.Kernel.ground_make' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ground_make
+/-- info: 'LeanPython.VM.Kernel.ground_obj' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ground_obj
+/-- info: 'LeanPython.VM.Kernel.Leads.bind' does not depend on any axioms -/
+#guard_msgs in #print axioms Leads.bind
+/-- info: 'LeanPython.VM.Kernel.Leads.past' does not depend on any axioms -/
+#guard_msgs in #print axioms Leads.past
 /-- info: 'LeanPython.VM.Kernel.Model.old_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Model.old_refused
 end RuntimeTest

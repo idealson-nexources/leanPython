@@ -315,11 +315,12 @@ before and leaves as it is, `Module` what this holds for the reference program.
 | `makes_call` | what the body gives, the call gives, for a body that makes new cells |
 | `held_throws`, `held_quits` | `raise` in a frame of the module, and the end of a frame by an exception: its class and its arguments are told all along |
 | `mixed_told` | **the call of `mixed` from any frame**: the value, or `Thrown`: there is an exception, new (none of its cells is one of those that lived), of the class `ValueError`, with the arguments that it was given, and the call ends by it; the earlier ones are as they were |
-| `run_call` | **`run(shared, fail)` from `callFunc` to its value**, the four cases: asked are `Runtime`, `Module`, room for three calls, and for `fail` that `raise` makes a new exception (`Any.Raising`) |
+| `run_call` | **`run(shared, fail)` from `callFunc` to its value**, the four cases: asked are `Runtime`, `Module`, room for three calls, `runCost` objects before the next alert (at most 9; what is left is told), and for `fail` that `raise` makes a new exception (`Any.Raising`) |
 | `told_rows`, `told_twice`, `left_right_call` | the same for lists that hold lists: `f(rows)` whose body is that of `left_right`, called |
 | `Model.runtime` | a machine where all the laws of `Runtime` hold at once, whatever `Facts` says: so all the bundles that follow from them hold together too, there |
 | `Model.raising`, `Model.old_refused` | this machine makes another exception at each `raise`, as `Any.Raising` says; and **there the law with one exception for all worlds is false**, wherever something is told of a world |
 | `raising_of`, `run_call_error` | `ValueError("…")` through `callAny`, `instantiate` and `newObj`; and `run_call` where the exception is made by such a call: nothing is asked of `raise` |
+| `never_quiet`, `Model.old_quiet_refused` | the laws that were asked before, no alert in any world told of and `tick` that leaves what is told, are **of no world at all** where the 1024th object is due |
 | `Model.run_model` | a module as `Module` says, on this machine, and a world to begin with |
 
 Both models ask for cells enough (`names`, all different): the logic does not know that `U` has two elements.
@@ -367,7 +368,8 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Core` | `glob` `built` `record` `prop` `sought` `kind` `own` | start | what the module and the classes hold (`Facts`), or what an instance holds, read by `dictStrPrim`, `attrPrim`, `clsKindPrim`: that they read right is a law of C code |
 | `Core` | `glob_keeps` `built_keeps` `record_keeps` `prop_keeps` `sought_keeps` `kind_keeps` `own_keeps` `holds` `holds_keeps` `same` `same_keeps` | C | reads |
 | `Core` | `grows` | C | `Grows` |
-| `Core` | `tick` | missing | `Gc.tick` 0: `tickPrim`, C, which counts, and each 1024th time writes `due` and `attention`, two cells of the interpreter. It does not collect: `runPending` does, between two statements. But then `attending` is true, and `quiet` of the same worlds says that it is false: **with the collector on, both hold for less than 1024 objects at a time only** |
+| `Core` | `tick` | C | `Gc.tick` 0: `tickPrim`, which counts one object, and each 1024th time writes `due` and `attention`. It is asked where `0 < L.left`, and takes one off: see "The budget" |
+| `Core` | `less` | domain | fewer objects can be told than there are before the next alert: a property of the `A` that is chosen |
 | `Core` | `list_new` `list_` `dict_new` `dict_` | C | `mkCell`: the new cell is none of those that live. References are identities without end in the logic: an address used again is not seen |
 | `Core` | `tables` | C | `Tables` |
 | `Core` | `bare` | domain | no dict that is told has pairs elsewhere (`fwd`), as a dict that C code of an extension looks at |
@@ -379,7 +381,7 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Runtime` | `extends Core` | part |  |
 | `Runtime` | `leaves` `thrown` `unwinds` `linked` `is_exc` `handles` `shows` `dicts` `adds` | proved | `runtime_of`, from `Any.Ground`: `caughtAt`, `setContext`, `toExc`, `enterHandler`, `leaveHandler`, `goOn`, `endFrame`, `Dict.begin`, `Dict.finish`, `nextIs`, `mkExc` are followed. `unwinds`, `linked`, `is_exc` speak of an exception whose cells are no list and no dict that is told (`Apart`), `handles`, which ends it, of one that nothing speaks of (`New`) |
 | `Any.Ground` | `extends Any.Core` | part |  |
-| `Any.Ground` | `quiet` `untraced` `unwatched` | start | no signal waits, nothing traces, no `sys.monitoring` |
+| `Any.Ground` | `quiet` `untraced` `unwatched` | start | no signal waits, nothing traces, no `sys.monitoring`, and the next alert of the count is still to come: `L.left` says how far, 0 included |
 | `Any.Ground` | `read` `pos` `back` `handling` `seen` `waits` `taken_keeps` `other` `shape` `entry` `exc_aside` | C | a cell of the interpreter that is read, written or made leaves what is told |
 | `Any.Ground` | `look` `leave` `dropped` | C | `hasFrameObj`, `leavePrim`, `dropFramePrim`: the frame that ends is `.clean`, that is, no variable has a finalizer to run |
 | `Any.Ground` | `mark` | C | `markPos`: the position stands in the frame, beyond the variables |
@@ -392,7 +394,7 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Any.Ground` | `gen` | C | a write in the cell of a generator, which is no list and no dict: a fact of the types, which `U` does not say |
 | `Any.Ground` | `parked` | C | what `otherFrames` holds, run: it reads the frames of the threads that wait |
 | `Any.Ground` | `begin_` `fill` `odd` | missing | as in `Shows` |
-| `Any.Ground` | `dicts` `adds` | part | `Dicts`, `Adds`, **given** that `make` and `nextIs` leave what is told, which is proved |
+| `Any.Ground` | `dicts` `adds` | part | `Dicts`, `Adds`, this one **given** that `nextIs` leaves what is told, which is proved |
 | `Facts` | `funcs` `names` `records` `classes` `props` `limit` | start | tables of what is told |
 | `Facts` | `mild` | domain | the classes of the exceptions that the run may raise |
 | `ClassFacts` | `kind` `has` `new_` `init` `keeps` | start | tables of what is told |
@@ -410,8 +412,8 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Still` | `quiet_keeps` `untraced_keeps` `plain_keeps` `pos_keeps` | C | reads, and the write of the place |
 | `Steady` | `extends Still` | part |  |
 | `Steady` | `deep_keeps` `limit_keeps` `depth_keeps` `enter_keeps` | C | reads and writes of cells that `P` does not speak of |
-| `Unwinds` | `wait` `take` | C | `pendErr`, a cell |
-| `Unwinds` | `caught` | proved | `ground_caught`: `caughtAt` writes the traceback |
+| `Unwinds` | `take` | C | `pendErr`, a cell |
+| `Unwinds` | `caught` | proved | `ground_caught`: `caughtAt` writes the traceback, which is one object: from the worlds before to those after |
 | `Named` | `there` | start | the module or the built-in names have it |
 | `Named` | `keeps` `keeps'` | C | `dictStrPrim` |
 | `Calls` | `extends Still` | part |  |
@@ -423,12 +425,9 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Enters` | `ended` `look` `traced` `back` `back'` | C |  |
 | `Enters` | `alone` | start | `traceErr` is empty |
 | `Enters` | `calm` `kept` | part | `Leaves`; `calm` of the depth and of `R` together (`held_calm`) |
-| `Quits` | `extends Unwinds` | part |  |
-| `Quits` | `still` | part | `Still` |
-| `Quits` | `alone` | start | `traceErr` is empty |
+| `Quits` | `unwinds` | part | `Unwinds`, then `Still`, and `traceErr` empty, of the worlds after it |
 | `Quits` | `traced` `back` | C |  |
 | `Quits` | `calm` `kept` | part | `Leaves` |
-| `Quits` | `held` | domain | what is told of the exception in the frame is told of it after |
 | `Lent` | `extends Enters` | part |  |
 | `Lent` | `code` | start | the body of the function |
 | `Lent` | `grows` | part | `Grows` |
@@ -455,8 +454,6 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Dicts` | `room` | C | there is memory for one more |
 | `Dicts` | `let_go` | C | the end of a light value runs nothing (`letGoPrim`) |
 | `Dicts` | `easy` | domain | `None` is light |
-| `Dicts` | `make` | proved | `ground_make`: `mkExc`, a new exception, changes nothing that is told |
-| `Dicts` | `wait` | C | `pendErr`, a cell |
 | `Handles` | `extends Unwinds` | part |  |
 | `Handles` | `enter` `leave` | proved | `ground_enter`, `ground_leave`: `enterHandler`, `leaveHandler` |
 | `Handles` | `let_go` | C | `letGoPrim`; that no finalizer runs is a choice of domain |
@@ -468,6 +465,7 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Grows` | `push` | C | `Cell.modify` on the list, and memory for one more |
 | `Lists` | `extends Grows` | part |  |
 | `Lists` | `steady` | part | `Steady` |
+| `Passes` | `wait` | C | `pendErr`, a cell |
 | `Passes` | `extends Handles` | part |  |
 | `Passes` | `mark` | proved | `ground_passes`: `leftAt` is `markPos` |
 | `Passes` | `done` | C | `tbDone`, a cell |
@@ -506,7 +504,7 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Inside` | `var` `holds` | start |  |
 | `Inside` | `place` `var_keeps` `holds_keeps` | C | reads |
 | `Length` | `named` | start | `len` is the built-in function |
-| `Throws` | `unwinds` | part | `Unwinds` |
+| `Throws` | `wait` | C | `pendErr`, a cell |
 | `Throws` | `made` | proved | as `Any.Raising`: some exception, which the world decides |
 | `Throws` | `linked` | proved | `ground_linked`: `setContext`, but for `cut` of `Any.Ground` |
 | `Throws` | `handled` | C | a read |
@@ -568,7 +566,7 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Asks` | `hands` | part | `Hands` |
 | `Asks` | `gated` | part | `Gated` |
 | `Asks` | `passes` | part | `Through` |
-| `News` | `tick` | missing | as in `Core` |
+| `News` | `tick` | C | as in `Core` |
 | `News` | `list_new` `list_` `dict_new` `dict_` | C | `mkCell` |
 | `Shows` | `tables` | part | `Tables` |
 | `Shows` | `begin_` | missing | the shape that `Dict.begin` finds in `Dict.shapes` is right: an invariant of that cell |
@@ -593,6 +591,7 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Runner` | `fits` `puts` | domain | which values variables and dicts may have; `Runtime` allows all |
 | `Fills` | `=` | proved | `fills_call`, from `Inits`; in `run_call`, from `Runtime` |
 | `Mixing` | `=` | proved | `mixing_call`, from `Opened`; in `run_call`, from `Runtime` |
+| `Ready` | `left` | proved | how many objects can still be made: `run_ends` |
 | `Ready` | `new` `live` `a_` `b_` `d_` `still` `old` `excs` | proved | no hypothesis: what the proof of `run_ends` knows before the call of `mixed` |
 | `Rows` | `grows` | part | `Grows` |
 | `Rows` | `holds` | start |  |
@@ -607,13 +606,48 @@ A field `∀ w, P w → (x w).val = v` names `v` before the world. It cannot hol
 
 | reads | fields | can hold? |
 |---|---|---|
-| a new cell | `Throws` (was `val`), `Any.Raising`, `News`, `Runtime.list_new` …, `Runtime.open_`, `Enters.opened`, `Misses` | no with one value: each says now "there is", in each world. `Dicts.make` names no value |
+| a new cell | `Throws` (was `val`), `Any.Raising`, `News`, `Runtime.list_new` …, `Runtime.open_`, `Enters.opened`, `Misses` | no with one value: each says now "there is", in each world. `Misses` and `raises_getitem` name none |
 | a cell that `P` tells of | `reads`, `holds`, `read`, `var`, `row`, `deep`, `limit`, `clear`, `untraced`, `alone`, `Waits`, `Depths` | yes: `P` says what is in it |
 | a hook (`callHook`, `funcHook`) | `hook` of `Classes`, `Ranges`, `Hands` | yes: written once, when the interpreter starts |
 | a record (`rdFn`, `rdCls`, `rdProp`) | `record`, `prop`, `newD_`, `initD_`, `Ranges.cls` | yes, while nobody makes a weak reference to it, or a subclass of the class: the record holds these too. Of a class of the program, whose record learns keys, only `Ordinary` is asked |
 | what a signal or another thread writes | `quiet`, `calm`, `closed` | only of a run where no signal comes and no thread waits: `P` stays true at each step, so it speaks of the future too |
 | the stack of the processor | `room` of `Calls`, `Hands`, `Ranges` | only if the stack is large enough for as many calls as the recursion limit allows: the depth that `P` tells is a count, and `stackLow` does not read it |
-| the collector's counter | `tick` | names no value; that a collection changes nothing told is a hypothesis |
+| the collector's counter | `tick`, `quiet` | **no with the same worlds before and after**: `never_quiet`. `Stock.left` and `Life.left` say how many objects can be made: "The budget" |
+
+## The budget
+
+The interpreter counts what may belong to a cycle (`Gc.tick`), and each 1024th time it looks up from the program (`attending`) and runs `runPending` between two statements. The theorems follow runs where it does
+not. They said so by two laws, `attending` is false in every world told of and `tick` leaves what is told: **no world at all has both** (`never_quiet`, `Model.old_quiet_refused`), and so the theorems spoke of none.
+
+`left`, of `Stock` and of `Life`, is how many objects can be made, at least, before the next alert. What makes one asks for `0 < left` and takes one off (`Stock.list`, `Stock.dict`, `Stock.exc`, `less`); what reads
+keeps it. A theorem on a whole call asks at the start for the number that the program makes, and tells what is left: `runCost` in `run_call`, 3 in `told_twice`, 0 in `left_right_call` and in `mixed_told` when it does
+not raise. The machine of `Model` counts as the interpreter does, and has a world with 1023.
+
+What is counted, measured in the interpreter with `Gc.made` around each call, the same three times in a row (`LeanPythonTest/Runtime.lean` has `run` and the primitives, and checks that the alert comes at the object after the budget):
+
+| what | objects |
+|---|---|
+| a call, with a frame; a tuple; `*args`; a bound method; a loop over integers; `append`, `l[i]`, `d[k]`, `d[k] = v`, `del d[k]` | 0 |
+| a list, a dict, a set, a slice, a comprehension; an instance; an exception; a generator (`next`: 0); a function with captured variables (without: 0); a call with `**kw` | 1 |
+| **each frame through which an exception goes, that which catches it included**: its traceback | 1 |
+| `raise ValueError(…)` caught in its frame; in the caller; in the caller's caller | 2; 3; 4 |
+| the same through a `finally` of the same frame | 2: raised again it gets no other traceback. The theorems count one, so their bound is higher there |
+| `d[k]` without `k`, caught | 2 |
+| `run(shared, fail)`: `(True, False)`, `(False, False)`, `(True, True)`, `(False, True)` | 4, 5, 8, 9 |
+
+It is a bound for one stretch: after an alert `runPending` runs, of which nothing is proved, and the count begins again. A loop that makes a list in each turn has no theorem beyond 1023 turns.
+
+Other cells that a run may change behind a law of the form "stays so":
+
+* `attention` is also written by a signal, by a thread that asks for the turn (the GIL), by `alert`, by the C API; and by the end of an object with a guard or an owner (`guardDead`, `ownerFree`: a generator, a
+  weak reference's object, an instance with a finalizer), so by what the program itself lets go of. The laws on the end of a value (`let_go`, `dropped`) are asked of values and frames that have none;
+* `refsWait` writes 2 in it when an object of C ends: `attending` is true then too, `hailed` is not;
+* the recursion depth: `room`, a count that the theorems follow; the stack of the processor (`stackLow`): not counted, a hypothesis of the start;
+* the length of a list: below `0x20000`, asked at each `append`; the size of a dict below `0x10000`;
+* `Dict.shapes`, a cache of 256 shapes, is written by displays: only its being right is asked (`begin_`, `shape`). `weakTab` is swept when a list of weak references doubles: `ground_addWeak` follows it. `nextKey` goes up by 2
+  for ever and is never compared with a bound;
+* the keys that the instances of a class share grow (`learn`): `keys_`, `fill`;
+* `gc` turned off changes nothing here: the count and the alert go on.
 
 ## What still has no meaning in the logic
 
