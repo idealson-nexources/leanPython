@@ -132,6 +132,8 @@ structure ClassFacts where
   init : U
   /-- An exception that only keeps its arguments: `__new__` and `__init__` are those of `BaseException`, functions in C. Else `init` is a function in Python. -/
   keeps : Bool := false
+  /-- What the text of an `AttributeError` calls the class (`tpName`), if it is told. -/
+  name : Option String := none
 structure Facts where
   funcs : U → Option FuncData
   names : U → Nm → Option Value
@@ -1171,6 +1173,16 @@ noncomputable def member (X : Facts) (c d : U) (_ : Value) : Instance Store wher
   more w := w
   held _ w := w
 
+/-- The record of a class of which this is told. -/
+def recorded (ns : U) (ci : Option ClassFacts) : ClassData where
+  name := (ci.bind (·.name)).getD ""
+  bases := #[]
+  mro := #[]
+  ns := ns
+  mcls := .unbound
+  hasDict := ci.elim true fun c => !(c.kind &&& 2 == 0)
+  hasSetattr := ci.elim false fun c => c.kind &&& 4 != 0
+
 open Classical in
 /-- New cells are taken from `names`, in turn. What was handled is let go of when another exception is. -/
 noncomputable def makes (X : Facts) (names : Nat → U) : Shop Store where
@@ -1185,7 +1197,7 @@ noncomputable def makes (X : Facts) (names : Nat → U) : Shop Store where
   next _ _ _ w := (false, w)
   find d v w := some (place d v, w)
   hook w := (callAny, w)
-  cls _ w := ({ name := "", bases := #[], mro := #[], ns := names 0, mcls := .unbound }, w)
+  cls c w := (recorded (names 0) (X.classes c), w)
   new_ c w := ((X.classes c).map fun ci => .bi "__new__" 0 ci.new_, w)
   init_ c w := ((X.classes c).map fun ci => if ci.keeps then .bi "__init__" 2 ci.init else .func ci.init, w)
   first _ w := (true, w)

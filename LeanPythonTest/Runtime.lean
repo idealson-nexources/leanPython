@@ -102,6 +102,47 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
   let .obj _ _ (.exc x) ← mkExc (excT "SystemExit") #[.int 3] | return "no exit"
   return s!"{← show_ a}, {← show_ b}, same {← a.is b}; d {← reprV d}; SystemExit {(← rdExc x).fields.live}"
 
+-- `puts`, `lost`, `spot`, `class_`, `seek`: what they say of an instance, asked of the primitives themselves; then the operations that rest on them. `share` where the two arguments are one object, then two: the same list goes to both. An attribute
+-- written over ends where nothing else holds it and stays where something does, no code runs, no alert is given, though an instance with `__del__` lives; a name keeps its place, one taken out and written again goes last. The two `AttributeError`s have one
+-- text; only that of the read has `name` and `obj`. What `seek` says is not true of a class with `__getattr__`, which is not `Simple` (`G`).
+/-- info: "spots ([0, 1], true), record (true, false, Box), lost true, seek (none, (some 5)); one 4 true, two 7 true; ['items', 'size'] {'items': 0, 'size': 3} [1, 2, 9] false; again ['size', 'items'] [4]; read 'Box' object has no attribute 'z' 2, delete 'Box' object has no attribute 'z' 0, new true; {'size': 3, 'items': [4]}" -/
+#guard_msgs in #eval withPython (program := "class D:\n    def __del__(self): pass\nkeep = D()\nclass Box:\n    def __init__(self, items, size):\n        self.items = items\n        self.size = size\nclass G(Box):\n    def __getattr__(self, n): return 5\ndef share(a, b, x):\n    a.items = b.items\n    a.items.append(x)\n    a.size = len(b.items)\n    return b.size\nxs = [1, 2]\nbox, other, last, g = Box([1, 2, 3], 7), Box([0], 5), Box(xs, 7), G([], 0)\n") fun m => do
+  let box ← get m "box"
+  let .obj (.cls c) d _ := box | return "no instance"
+  let g ← get m "g"
+  let spot (n : Nm) : M USize := (privately LeanPython.VM.strAtPrim) d n.h n.s
+  let cd ← rdCls c
+  let spots := s!"spots ({[(← spot "items").toNat, (← spot "size").toNat]}, {(← spot "z") == Dict.nowhere})"
+  let lost := (← dictStr d (Nm.of "z").h "z") matches .unbound
+  let seek := s!"({← (← getattr? box "z").mapM reprV}, {← (← getattr? g "z").mapM reprV})"
+  let share ← get m "share"
+  let items (o : Value) : M Value := getattr o "items"
+  let one ← call share #[box, box, .int 4]
+  let same ← (← items box).is (← items box)
+  let other ← get m "other"
+  let last ← get m "last"
+  let two ← call share #[other, last, .int 9]
+  let both ← (← items other).is (← items last)
+  let names (o : Value) : M String := do
+    let .obj _ d _ := o | return ""
+    reprV (.list (← mkU (← rdDict d).keys))
+  -- the list goes with one instance only, then its last place
+  store other "items" (.int 0)
+  let seen := s!"{← names other} {← reprV (.dict (match other with | .obj _ d _ => d | _ => d))} {← reprV (← get m "xs")} {← attending}"
+  store box "items" .none
+  delattr box "items"
+  store box "items" (.list (← mkU #[Value.int 4]))
+  store box "size" (.int 3)
+  let again := s!"{← names box} {← reprV (← items box)}"
+  let caught (x : M Unit) : M Value := do try x; return .none catch e => return e
+  let r ← caught (discard <| fetch box "z")
+  let r' ← caught (delattr box "z")
+  let text (e : Value) : M String := do
+    let .obj _ _ (.exc x) := e | return "no exception"
+    let said ← (← excArgs e).mapM strV
+    return s!"{said[0]!} {(← rdExc x).fields.live}"
+  return s!"{spots}, record ({cd.hasDict}, {cd.hasSetattr}, {shownName cd}), lost {lost}, seek {seek}; one {← reprV one} {same}, two {← reprV two} {both}; {seen}; again {again}; read {← text r}, delete {← text r'}, new {!(← r.is r')}; {← reprV (.dict d)}"
+
 -- `hosting`: a program in Lean in the frame of `f`. Python code that it calls sees that frame, its variables and the one that called it; the variables end with it, before the caller goes on (`y` first: `f_locals`, which was read, holds `x` too); an exception
 -- has the frame in its traceback; the depth is one more, and is back after. An argument that the program in Lean holds too ends in its turn, first: the program has left its cell. `hosted`: the frame has the code object of `f`, and as many variables, whatever its block is
 /-- info: "look: (f, ['x'], main), then 7, ended ['y', 'x'], depth 1; raises ValueError f look, ended []; depth back true; held by the program ['a', 'b']" -/
@@ -472,6 +513,34 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
 #guard_msgs in #print axioms told_dicts
 /-- info: 'LeanPython.VM.Kernel.told_misses' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms told_misses
+/-- info: 'LeanPython.VM.Kernel.told_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_new
+/-- info: 'LeanPython.VM.Kernel.told_pends' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_pends
+/-- info: 'LeanPython.VM.Kernel.told_adds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_adds
+/-- info: 'LeanPython.VM.Kernel.told_read' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_read
+/-- info: 'LeanPython.VM.Kernel.told_write' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_write
+/-- info: 'LeanPython.VM.Kernel.told_assign' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_assign
+/-- info: 'LeanPython.VM.Kernel.told_drop' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_drop
+/-- info: 'LeanPython.VM.Kernel.told_dropStr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_dropStr
+/-- info: 'LeanPython.VM.Kernel.told_undropped' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_undropped
+/-- info: 'LeanPython.VM.Kernel.told_delete' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_delete
+/-- info: 'LeanPython.VM.Kernel.told_undeleted' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_undeleted
+/-- info: 'LeanPython.VM.Kernel.told_seek' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_seek
+/-- info: 'LeanPython.VM.Kernel.told_lost' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_lost
+/-- info: 'LeanPython.VM.Kernel.del_attr_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms del_attr_eq
 /-- info: 'LeanPython.VM.Kernel.has_empty' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms has_empty
 /-- info: 'LeanPython.VM.Kernel.Model.aside_exc' depends on axioms: [propext, Classical.choice, Quot.sound] -/

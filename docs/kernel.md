@@ -344,6 +344,11 @@ From `Ground` too, about the worlds of `Any.Told`: `told_make` and `told_throw`,
 `d[k]` for a key that is not there, and the dict is as before; `told_args`, what `e.args` gives; `told_ends` and `told_dicts`, a dict that is told may let go of any value that is told, a list for example, where
 `Any.raw_dicts` lets go of numbers and texts only.
 
+**The attributes of an instance that is told** (`s.isDict r`), of a class that is told and is `Simple`, by the names that the class has not (`ClassFacts.free`): `told_adds`, `Fields` and `Adds` hold of it, with any told value as the one that is
+written over. Then `told_read`, `o.n`; `told_write` and `told_assign`, `o.n = v`, where a name that is there keeps its place and a new one goes last; `told_delete`, `del o.n`; `told_undeleted` and `told_lost`, the `AttributeError` of `del o.n` and of
+`o.n` for a name that is not there, with its text (`ClassFacts.name`), and the instance is as it was. Two names for one object are the same cell `r`; of another cell `under_other` says that it holds what it held. The end of the value that is written
+over is told to run no code; when it comes, among other ends, is tested and not proved. What catches an `AttributeError` is not said: `Facts.mild` has no such class.
+
 **`told_hosting`** (`KernelHost.lean`): a program in Lean may run in the frame of a function written in Python (`hosting`). The frame is opened with the arguments as a call opens it, its block only calls the program, and it ends as the
 frame of a call does: the same code lets the variables go, and an exception has the frame in its traceback. If the program ends by a value, or raises a new exception, in the worlds where that frame is told, so does the whole
 in those of the caller. The program leaves the cell where it waited when it
@@ -437,7 +442,12 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Any.Ground` | `sub` | start | a class of `Facts.mild` is one of exceptions |
 | `Any.Ground` | `let_go` | C | `letGoPrim`, as in `Handles` |
 | `Any.Ground` | `ends` | C | `letEnd` of a value that is `Quiet`: no code runs, and what is told stays |
-| `Any.Ground` | `raise_new` `raise_` | C | `mkCell`, as `exc_new` and `exc_`, for an exception that the interpreter raises itself: its own attributes come from its arguments (`excInitFields`) |
+| `Any.Ground` | `raise_new` `raise_` | C | `mkCell`, as `exc_new` and `exc_`, for an exception that the interpreter raises itself: its own attributes come from its arguments (`excInitFields`), or are `name` and `obj` of an `AttributeError`, for an object that is told (`Extras`) |
+| `Any.Ground` | `puts` | C | `putAtPrim`, as `put` of `Fields`, over any value that is told: a list may end there, as in `ends` |
+| `Any.Ground` | `lost` `find_keeps` `spot` `spot_keeps` | C | `dictStrPrim`, `strAtPrim`: a name that is not there, the place of one that is |
+| `Any.Ground` | `alone_keeps` | C | `aloneFwdPrim`: reads. Whatever it answers, `takeBack` does nothing to a dict whose `fwd` is empty (`told_back`) |
+| `Any.Ground` | `class_` | start | the record of a class says what `clsKind` says, and its name |
+| `Any.Ground` | `seek` | missing | `getattr?` is `partial`, **no equation**: that it gives nothing for a name that neither the instance nor its class has, where the class is `Simple` |
 | `Any.Ground` | `args_` | C | `rdExc`: the cell of an exception gives the arguments that were written |
 | `Any.Ground` | `empty` | start | `T` holds of the table of no key |
 | `Any.Ground` | `cut` | missing | the loop of `setContext` that cuts a cycle of contexts: `partial`, **no equation**. It runs where something besides the caller holds the exception that is raised (`heldHere`). Asked from what is handled only, as it is called |
@@ -453,7 +463,7 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Facts` | `hosts` | domain | programs in Lean that hold alone nothing whose end runs code: a closure is not looked into, so it is said of it where the theorem is used |
 | `Facts` | `mild` | domain | the classes of the exceptions that the run may raise |
 | `Facts` | `tame` | domain | the classes whose instances end without running code: no `__del__`, no weak reference to one of them, with a callback or without |
-| `ClassFacts` | `kind` `has` `new_` `init` `keeps` | start | tables of what is told |
+| `ClassFacts` | `kind` `has` `new_` `init` `keeps` `name` | start | tables of what is told |
 | `Module` | `run_` `mixed_` `weighted_` `init_` `getter_` | start | the code that the compiler gave (`LeanPythonTest` reads it), and the module of the function |
 | `Module` | `class_` `simple` `new_` `property_` `gate_` `mix_` `error_` `weigh_` `len_` | start | `LeanPythonTest/Runtime.lean` reads them in the interpreter |
 | `Module` | `names` `other` `append_` `keys` | domain | the names are different ones, and their hashes are right; decidable for given names |
