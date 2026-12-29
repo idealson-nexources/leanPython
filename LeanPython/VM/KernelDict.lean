@@ -181,6 +181,24 @@ theorem rebuild_pairs (d : Dict) (c : Near d) :
     rw [ks, vs]
     exact ⟨zipped_unzip _ (pairs_there d), rfl, by simp, by simp [c.live]⟩
 
+/-- A dict made again holds nothing that it did not hold. -/
+theorem rebuild_from (d : Dict) (c : Near d) :
+    (∀ v ∈ ((privately LeanPython.VM.Dict.rebuild) d).vals, v ∈ d.vals) ∧ ∀ k ∈ ((privately LeanPython.VM.Dict.rebuild) d).ks, k ∈ d.ks := by
+  rw [rebuild_eq]
+  split
+  · exact ⟨fun _ h => h, fun _ h => h⟩
+  · refine ⟨fun v h => ?_, fun k h => ?_⟩
+    · dsimp only at h
+      split at h
+      · exact h
+      · exact (Array.mem_filter.1 h).1
+    · dsimp only at h
+      rw [fold_keys d c.size c.hints _ 0 (Nat.le_refl _) (Nat.zero_le _)] at h
+      simp only [Array.mem_append, List.mem_toArray, List.mem_map] at h
+      obtain h | ⟨p, h, rfl⟩ := h
+      · simp at h
+      · exact Array.mem_toList_iff.1 (List.of_mem_zip (List.mem_filter.1 (by simpa [tail] using h) |>.1)).1
+
 theorem hinted_full {d : Dict} (h : ∀ i, i < d.vals.size → d.vals[i]! ≠ .unbound) : Hinted d := fun i _ x y _ => absurd y (h i x)
 
 theorem push_eq (d : Dict) (h : UInt64) (k v : Value) : ∃ e tab fw, (e = d ∧ d.begun = false ∨ e = (privately LeanPython.VM.Dict.rebuild) d) ∧
@@ -416,8 +434,9 @@ theorem erase_eq (d : Dict) (i : Nat) : ∃ ks, (ks = d.ks ∧ (∀ n, d.ks[i]! 
     · exact .inl ⟨rfl, h rfl⟩
   exact which _ fun h n is => by rw [is] at h; simp at h
 
-/-- **A key is erased**: the others keep their values and their order. -/
-theorem erase_pairs (d : Dict) (c : Cols d) (k : Value) (i : Nat) (at_ : place d k = some i) : pairs (d.eraseAt i) = drop (pairs d) k ∧ Cols (d.eraseAt i) := by
+/-- The columns with a hole, before a dict that has many is made again. -/
+theorem erase_near (d : Dict) (c : Cols d) (k : Value) (i : Nat) (at_ : place d k = some i) : ∃ e : Dict, Near e ∧ pairs e = drop (pairs d) k ∧ e.vals = d.vals.set! i .unbound ∧
+    (e.ks = d.ks ∨ e.ks = d.ks.set! i .unbound) ∧ d.eraseAt i = if e.vals.size > 2 * e.live + 8 then (privately LeanPython.VM.Dict.rebuild) e else e := by
   obtain ⟨h, live, is, -, gone, gone'⟩ := place_there d k i at_
   obtain ⟨ks, which, eq⟩ := erase_eq d i
   have size : ks.size = d.ks.size := by rcases which with ⟨rfl, -⟩ | rfl <;> simp
@@ -451,11 +470,39 @@ theorem erase_pairs (d : Dict) (c : Cols d) (k : Value) (i : Nat) (at_ : place d
       obtain ⟨x, y⟩ := c.hints a n h1 h2 h3
       exact ⟨x, fun j p r => by rw [set]; split; rfl; exact y j p r⟩
   have near : Near e := ⟨by rw [ev, ek, size]; simpa using cols, by rw [el, pe]; omega, hints⟩
-  show pairs (if e.vals.size > 2 * e.live + 8 then (privately LeanPython.VM.Dict.rebuild) e else e) = _ ∧ Cols (if e.vals.size > 2 * e.live + 8 then (privately LeanPython.VM.Dict.rebuild) e else e)
+  exact ⟨e, near, pe, ev, by rw [ek]; exact which.imp (·.1) id, rfl⟩
+/-- **A key is erased**: the others keep their values and their order. -/
+theorem erase_pairs (d : Dict) (c : Cols d) (k : Value) (i : Nat) (at_ : place d k = some i) : pairs (d.eraseAt i) = drop (pairs d) k ∧ Cols (d.eraseAt i) := by
+  obtain ⟨e, near, pe, -, -, eq⟩ := erase_near d c k i at_
+  rw [eq]
   split
   · obtain ⟨p, l, s, t⟩ := rebuild_pairs e near
     exact ⟨p.trans pe, ⟨Nat.le_of_eq s, by rw [l, p, near.live], hinted_full (pairs_full _ (Nat.le_of_eq s) (by rw [p, t, near.live]))⟩, by omega⟩
   · exact ⟨pe, near, by omega⟩
+
+/-- **What a dict holds after a key more, and after a key less, it held before**, or it is this key and its value: also in the places that no pair has. -/
+theorem push_from (d : Dict) (c : Cols d) (h : UInt64) (k v : Value) : (∀ x ∈ (d.push h k v).vals, x = v ∨ x ∈ d.vals) ∧ ∀ x ∈ (d.push h k v).ks, x = k ∨ x ∈ d.ks := by
+  obtain ⟨e, tab, fw, from_, eq⟩ := push_eq d h k v
+  have all : (∀ x ∈ e.vals, x ∈ d.vals) ∧ ∀ x ∈ e.ks, x ∈ d.ks := by
+    rcases from_ with ⟨rfl, -⟩ | rfl
+    · exact ⟨fun _ h => h, fun _ h => h⟩
+    · exact rebuild_from d c.toNear
+  rw [eq]
+  exact ⟨fun x m => (Array.mem_push.1 m).symm.imp_right (all.1 x), fun x m => (Array.mem_push.1 m).symm.imp_right (all.2 x)⟩
+theorem erase_from (d : Dict) (c : Cols d) (k : Value) (i : Nat) (at_ : place d k = some i) : (∀ x ∈ (d.eraseAt i).vals, x = .unbound ∨ x ∈ d.vals) ∧ ∀ x ∈ (d.eraseAt i).ks, x = .unbound ∨ x ∈ d.ks := by
+  obtain ⟨e, near, -, ev, ek, eq⟩ := erase_near d c k i at_
+  have wrote (a : Array Value) : ∀ x ∈ a.set! i .unbound, x = .unbound ∨ x ∈ a := fun x m => by
+    rw [Array.set!_eq_setIfInBounds] at m; exact (Array.mem_or_eq_of_mem_setIfInBounds m).symm
+  have all : (∀ x ∈ e.vals, x = .unbound ∨ x ∈ d.vals) ∧ ∀ x ∈ e.ks, x = .unbound ∨ x ∈ d.ks := by
+    refine ⟨ev ▸ wrote _, ?_⟩
+    rcases ek with q | q <;> rw [q]
+    · exact fun x m => .inr m
+    · exact wrote _
+  rw [eq]
+  split
+  · obtain ⟨p, q⟩ := rebuild_from e near
+    exact ⟨fun x m => all.1 x (p x m), fun x m => all.2 x (q x m)⟩
+  · exact all
 
 /-- **A value is written in the place of a key that is there**: the key stays the one that was there, and stays where it was. -/
 theorem set_pairs (d : Dict) (c : Cols d) (k v : Value) (i : Nat) (at_ : place d k = some i) (is : v ≠ .unbound) :
@@ -622,9 +669,9 @@ theorem does_getitem (ds : Dicts r T Fit Easy D) (pk : plain k = true) (there_ :
   refine does_bind (kept_look ds pk) ?_
   rw [there_]; exact does_pure v
 /-- From `w`, `x` raises a `KeyError`, and then `P` is true. -/
-def Misses {α : Type} (x : M α) (P : World → Prop) (w : World) : Prop := ∃ a c t, view x w = .err t ∧ raised t = .obj (excT "KeyError") a (.exc c) ∧ P t
+def Misses {α : Type} (x : M α) (P : World → Prop) (w : World) : Prop := ∃ a c t, view x w = .err t ∧ raised t = .obj (excT "KeyError") a (.exc c) ∧ P (after takeErr t)
 /-- `D'`: the worlds of `D` once the exception is made, which is one object more. -/
-theorem misses {D' : Dict → World → Prop} (make : ∀ d, Leads (D d) (mkExc (excT "KeyError") #[k]) (D' d)) (wait : ∀ d e, Keeps (D' d) (pendErr.set e)) (taken : Waits)
+theorem misses {D' : Dict → World → Prop} (make : ∀ d, Leads (D d) (mkExc (excT "KeyError") #[k]) (D' d)) (wait : ∀ d e, Carries (D' d) e) (taken : Waits)
     {α : Type} (w : World) (dw : Kept D l w) : Misses (keyError k : M α) (Kept D' l) w := by
   obtain ⟨d, dw, rest⟩ := dw
   obtain ⟨a, x, is⟩ := mkExc_class (excT "KeyError") #[k] w
@@ -634,7 +681,7 @@ theorem misses {D' : Dict → World → Prop} (make : ∀ d, Leads (D d) (mkExc 
 
 /-- **`KeyError`**: `d[k]` for a key that is not there; the dict is as before. -/
 theorem raises_getitem {D' : Dict → World → Prop} (ds : Dicts r T Fit Easy D) (make : ∀ d, Leads (D d) (mkExc (excT "KeyError") #[k]) (D' d))
-    (wait : ∀ d e, Keeps (D' d) (pendErr.set e)) (taken : Waits) (pk : plain k = true) (new : k ∉ keys l) (w : World) (kw : Kept D l w) :
+    (wait : ∀ d e, Carries (D' d) e) (taken : Waits) (pk : plain k = true) (new : k ∉ keys l) (w : World) (kw : Kept D l w) :
     Misses (getitem (.dict r) k) (Kept D' l) w := by
   obtain ⟨t, one, kt⟩ := kept_look ds pk w kw
   obtain ⟨a, c, u, run, rest⟩ := misses make wait taken (α := Value) t kt
@@ -740,7 +787,7 @@ theorem does_delitem (ds : Dicts r T Fit Easy D) (pk : plain k = true) (there_ :
   simp only [view_bind, view_pure, run, End.next, says_of (rdDict r) t d (ds.reads d t dt), view_lift (modDict r _), view_lift (letEnd _), val]
 /-- `del d[k]` for a key that is not there. -/
 theorem raises_delitem {D' : Dict → World → Prop} (ds : Dicts r T Fit Easy D) (make : ∀ d, Leads (D d) (mkExc (excT "KeyError") #[k]) (D' d))
-    (wait : ∀ d e, Keeps (D' d) (pendErr.set e)) (taken : Waits) (pk : plain k = true) (new : k ∉ keys l) (w : World) (kw : Kept D l w) :
+    (wait : ∀ d e, Carries (D' d) e) (taken : Waits) (pk : plain k = true) (new : k ∉ keys l) (w : World) (kw : Kept D l w) :
     Misses (delitem (.dict r) k) (Kept D' l) w := by
   have none_ := (look_none kw.keyed pk).2 new
   obtain ⟨d, dw, c, p, rfl⟩ := kw

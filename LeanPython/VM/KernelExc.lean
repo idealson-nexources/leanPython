@@ -199,34 +199,36 @@ theorem clause_none (fr : Frame) (hs : Array H) (e : Value) (i p : Nat) (h : ¬i
 -- What a `try` keeps
 -- ------------------------------------------------------------
 
-/-- The end of a clause that has taken `e`, or of a `finally` that has run with it: the exception handled before is put back, and `e` is let go of. `P` stays true. -/
-structure Drops (e : Value) (P : World → Prop) : Prop where
-  leave : ∀ saved, Keeps P (leaveHandler saved)
+/-- The end of a clause that has taken `e`, or of a `finally` that has run with it: the exception that was handled when it began, in a world of `From`, is put back, and `e` is let go of. `P` stays true.
+Not of any value that could be put back: `leaveHandler` lets go of the exception that is handled, and the end of one that nothing told keeps may run a program. `In`: the worlds where `e` is
+handled, as `P` in all but that; `P` itself, if it says nothing of which exception is handled. -/
+structure Drops (e : Value) (From P : World → Prop) (In : World → Prop := P) : Prop where
+  leave : ∀ w, From w → Leads In (leaveHandler (enterHandler e w).val) P
   let_go : Keeps P (letEnd e)
 /-- What the interpreter does between the exception `e` and the body of the clause that takes it, and after that body: from `P` to `Q` by the object that the traceback gets
-(`Unwinds`), and `Q` stays true. -/
-structure Handles (fr : Frame) (e : Value) (P Q : World → Prop) : Prop extends Unwinds fr e P Q where
-  enter : Keeps Q (enterHandler e)
-  leave : ∀ saved, Keeps Q (leaveHandler saved)
+(`Unwinds`), and `Q` stays true, or `In` while `e` is handled (`Drops`). -/
+structure Handles (fr : Frame) (e : Value) (P Q : World → Prop) (In : World → Prop := Q) : Prop extends Unwinds fr e P Q where
+  enter : Leads Q (enterHandler e) In
+  leave : ∀ w, Q w → Leads In (leaveHandler (enterHandler e w).val) Q
   let_go : Keeps Q (letEnd e)
-theorem Handles.drops {fr : Frame} {e : Value} {P Q : World → Prop} (h : Handles fr e P Q) : Drops e Q := ⟨h.leave, h.let_go⟩
+theorem Handles.drops {fr : Frame} {e : Value} {P Q In : World → Prop} (h : Handles fr e P Q In) : Drops e Q Q In := ⟨h.leave, h.let_go⟩
 
-/-- **What was written before the exception stays, and the clause runs once.** The body raised in `t`, where `R` is true (a list has one more element…); the first clause takes
+/-- **What was written before the exception stays, and the clause runs once.** The body raised in `t`; once the exception is taken, `R` is true (a list has one more element…); the first clause takes
 the exception, with a traceback (`R1`), and its body leads from `R1` to `R'`. Then the `try` ends as the clause does, and `R'` is true at its end. With `R` and `R'` that
-count the runs of the clause (`n` and `n + 1`): it has run neither zero times nor twice. The other clauses can be anything. -/
-theorem try_once (fr : Frame) (body orelse b : Block) (hs : Array H) (p : Nat) (c : E) (f : Flow) (R R1 R' : World → Prop) (any : 0 < hs.size) (first : hs[0] = .mk p (some c) none b)
-    (steady : Still fr R1)
-    (w t : World) (handles : Handles fr (raised t) R R1) (ends : Drops (raised t) R') (run : view (execBlock fr body) w = .err t) (there : R t)
-    (type : ∀ s, R1 s → ∃ ty t1 t2, view (eval fr c) s = .ok ty t1 ∧ view (excMatches (raised t) ty) t1 = .ok true t2 ∧ R1 t2)
-    (clause : ∀ s, R1 s → ∃ u, view (execBlock fr b) s = .ok f u ∧ R' u) :
+count the runs of the clause (`n` and `n + 1`): it has run neither zero times nor twice. `I1` and `I'` are `R1` and `R'` while the exception is handled. The other clauses can be anything. -/
+theorem try_once (fr : Frame) (body orelse b : Block) (hs : Array H) (p : Nat) (c : E) (f : Flow) (R R1 R' I1 I' : World → Prop) (any : 0 < hs.size) (first : hs[0] = .mk p (some c) none b)
+    (steady : Still fr R1) (inside : Still fr I1)
+    (w t : World) (handles : Handles fr (raised t) R R1 I1) (ends : Drops (raised t) R1 R' I') (run : view (execBlock fr body) w = .err t) (there : R (after takeErr t))
+    (type : ∀ s, I1 s → ∃ ty t1 t2, view (eval fr c) s = .ok ty t1 ∧ view (excMatches (raised t) ty) t1 = .ok true t2 ∧ I1 t2)
+    (clause : ∀ s, I1 s → ∃ u, view (execBlock fr b) s = .ok f u ∧ I' u) :
     ∃ u, view (execTry fr body hs orelse false) w = .ok f u ∧ R' u := by
-  have r1 := handles.caught _ (handles.take _ there)
-  have r2 : R1 (handling fr t) := handles.enter _ (steady.untraced_keeps _ r1)
-  obtain ⟨ty, t1, t2, val, match_, r3⟩ := type _ (steady.pos_keeps p _ (steady.quiet_keeps _ r2))
-  obtain ⟨u, last, ru⟩ := clause _ (steady.untraced_keeps _ r3)
-  refine ⟨_, try_caught fr body orelse hs w t u f run ?_ (steady.untraced _ r1) ?_, ends.let_go _ (ends.leave _ _ ru)⟩
+  have r1 := handles.caught _ there
+  have r2 : I1 (handling fr t) := handles.enter _ (steady.untraced_keeps _ r1)
+  obtain ⟨ty, t1, t2, val, match_, r3⟩ := type _ (inside.pos_keeps p _ (inside.quiet_keeps _ r2))
+  obtain ⟨u, last, ru⟩ := clause _ (inside.untraced_keeps _ r3)
+  refine ⟨_, try_caught fr body orelse hs w t u f run ?_ (steady.untraced _ r1) ?_, ends.let_go _ (ends.leave _ (steady.untraced_keeps _ r1) _ ru)⟩
   · rw [Array.isEmpty_eq_false_iff]; intro e; simp [e] at any
-  · rw [clause_hit fr hs (raised t) ty 0 p c b any first _ _ _ _ _ (says_of attending _ _ (steady.quiet _ r2)) val match_ (says_of tracing.get _ _ (steady.untraced _ r3)), last]
+  · rw [clause_hit fr hs (raised t) ty 0 p c b any first _ _ _ _ _ (says_of attending _ _ (inside.quiet _ r2)) val match_ (says_of tracing.get _ _ (inside.untraced _ r3)), last]
     rfl
 
 /-- `x` gives a value, **which the world decides**: `B a t` tells of the value and of the world where it ends. A call that makes a new object gives another one each time; `∃ a, …` for all the
@@ -237,23 +239,24 @@ def Yields {α : Type} (A : World → Prop) (x : M α) (B : α → World → Pro
 `ValueError("…")` makes a new object each time. `E` tells what is known of it (that it is new, its class, its text) besides what the world is after it (one object more was made), and the raising changes none of that. -/
 structure Throws (fr : Frame) (ex : E) (K : World → Prop) (E : Value → World → Prop) : Prop where
   made : ∃ Y : Value → World → Prop, Yields K (eval fr ex) Y ∧ (∀ v p, Keeps (Y v) (setPos p)) ∧ ∀ v, Yields (Y v) (toExc v) E
-  wait : ∀ x, Keeps (E x) (pendErr.set x)
-  linked : ∀ x c, Keeps (E x) (setContext x c)
+  wait : ∀ x, Carries (E x) x
+  /-- The context is what is handled there, and no other value: `x` keeps it, and ends with it. -/
+  linked : ∀ x w, E x w → Keeps (E x) (setContext x (curExc.get w).val)
   handled : ∀ x, Keeps (E x) curExc.get
 
 /-- `raise e`, by `Throws`. -/
 theorem throws_raise {fr : Frame} {e : E} {K : World → Prop} {E : Value → World → Prop} (throws : Throws fr e K E) (place : Keeps K curPos.get) (w : World) (kw : K w) :
-    ∃ x t, view (execB fr (.raise (some e) none)) w = .err (after (pendErr.set x) t) ∧ E x (after (pendErr.set x) t) := by
+    ∃ x t, view (execB fr (.raise (some e) none)) w = .err (after (pendErr.set x) t) ∧ E x (after takeErr (after (pendErr.set x) t)) := by
   obtain ⟨Y, val, back, exc⟩ := throws.made
   obtain ⟨v, t2, two, y2⟩ := val _ (place _ kw)
   obtain ⟨x, t3, three, x3⟩ := exc v _ (back v (curPos.get w).val _ y2)
   exact ⟨x, _, raise_exc fr e _ v x _ _ _ _ _ _ (says_of curPos.get _ _ rfl) two three (says_of curExc.get _ _ rfl),
-    throws.wait x _ (throws.linked x (curExc.get t3).val _ (throws.handled x _ x3))⟩
+    throws.wait x _ (throws.linked x t3 x3 _ (throws.handled x _ x3))⟩
 
 /-- A statement, then `raise e`: the block ends with an exception of which `E` tells, and what the statement wrote is there. -/
 theorem write_then_raise (fr : Frame) (s : S) (e : E) (lines : Array Nat) (susp : Bool) (P R : World → Prop) (E : Value → World → Prop) (before : Still fr P) (then_ : Still fr R)
     (place : Keeps R curPos.get) (write : ∀ w, P w → ∃ t, view (execB fr s) w = .ok .next t ∧ R t) (throws : Throws fr e R E) (w : World) (start : P w) :
-    ∃ x t, view (execBlock fr (.mk #[s, .raise (some e) none] lines susp)) w = .err (after (pendErr.set x) t) ∧ E x (after (pendErr.set x) t) := by
+    ∃ x t, view (execBlock fr (.mk #[s, .raise (some e) none] lines susp)) w = .err (after (pendErr.set x) t) ∧ E x (after takeErr (after (pendErr.set x) t)) := by
   obtain ⟨t1, one, r1⟩ := write _ (before.pos_keeps lines[0]! _ (before.quiet_keeps _ start))
   obtain ⟨x, t, run, xt⟩ := throws_raise throws place _ (then_.pos_keeps lines[1]! _ (then_.quiet_keeps _ r1))
   refine ⟨x, t, ?_, xt⟩
@@ -333,6 +336,7 @@ theorem call_append_caught (r : U) (args : Array Value) (fr : Frame) (d : Nat) (
     (type : ∀ exc, X exc → ∀ n m w, P n m w → ∃ ty t1 t2, view (eval fr c) w = .ok ty t1 ∧ view (excMatches exc ty) t1 = .ok true t2 ∧ P n m t2)
     -- the runtime: exceptions
     (throws : ∀ n m, Throws fr e (P (n + 1) m) fun exc t => X exc ∧ P n m t) (handles : ∀ exc, X exc → ∀ n m, Handles fr exc (P (n + 1) m) (P n m))
+    (drops : ∀ exc, X exc → ∀ m m', Drops exc (P 0 m) (P 0 m'))
     (place : ∀ n m, Keeps (P n m) curPos.get)
     (taken : ∀ e w, (takeErr (after (pendErr.set e) w)).val = e)
     -- the call
@@ -346,8 +350,8 @@ theorem call_append_caught (r : U) (args : Array Value) (fr : Frame) (d : Nat) (
   have first_ := ((lists 2).steady l).pos_keeps l0[0]! _ (((lists 2).steady l).quiet_keeps _ ps)
   obtain ⟨exc, t, body, is, pt⟩ := write_then_raise fr (.expr (.meth p1 q1 o1 n1 #[ex])) e l1 s1 (P 2 l) (P 2 (l.push x)) _ ((lists 2).still l) ((lists 2).still _) (place 2 _)
     (append_stmt fr a Fit (P 2) (lists 2).toGrows p1 q1 o1 ex n1 x l name1 (by omega) fits1 (recv1 2 l) (arg1 2 l)) (throws 1 _) _ first_
-  obtain ⟨u, run, pu⟩ := try_once fr _ orelse _ hs p c (.ret z) (P 1 (l.push x)) (P 0 (l.push x)) (P 0 ((l.push x).push y)) any first ((lists 0).still _) _ _
-    (by rw [raised, taken]; exact handles _ is 0 _) (by rw [raised, taken]; exact (handles _ is 0 _).drops) body pt
+  obtain ⟨u, run, pu⟩ := try_once fr _ orelse _ hs p c (.ret z) (P 1 (l.push x)) (P 0 (l.push x)) (P 0 ((l.push x).push y)) (P 0 (l.push x)) (P 0 ((l.push x).push y)) any first ((lists 0).still _) ((lists 0).still _) _ _
+    (by rw [raised, taken]; exact handles _ is 0 _) (by rw [raised, taken]; exact drops _ is _ _) body pt
     (by rw [raised, taken]; exact type _ is 0 _) (fun s ps => by
       have st := (lists 0).steady (l.push x)
       have st' := (lists 0).steady ((l.push x).push y)

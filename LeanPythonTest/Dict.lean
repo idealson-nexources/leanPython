@@ -174,6 +174,12 @@ example (x y z : Value) : put (drop [(.int 1, x), (.int 2, y)] (.int 1)) (.int 1
 #guard_msgs in #print axioms hinted_full
 /-- info: 'LeanPython.VM.Kernel.push_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms push_eq
+/-- info: 'LeanPython.VM.Kernel.push_from' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms push_from
+/-- info: 'LeanPython.VM.Kernel.erase_from' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms erase_from
+/-- info: 'LeanPython.VM.Kernel.rebuild_from' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms rebuild_from
 /-- info: 'LeanPython.VM.Kernel.push_pairs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms push_pairs
 /-- info: 'LeanPython.VM.Kernel.same_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/

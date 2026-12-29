@@ -24,13 +24,13 @@ structure Shop (W : Type) where
   first : Fn → Step W Bool
   isObject : Value → Bool
   isType : Value → Bool
-  enter : Value → W → W
+  enter : Value → Step W Value
   leave : Value → W → W
   letGo : Value → W → W
   call : U → Array Value → W → Option (Except Value Value × W)
 
-/-- The value or the exception, and the world after it; `none` if it never ends. -/
-def ended {α : Type} : End α → Option (Except Value α × World) | .ok a t => some (.ok a, t) | .err t => some (.error (raised t), t) | .never => none
+/-- The value or the exception, and the world after it, **where the exception is taken** (`Carries`); `none` if it never ends. -/
+def ended {α : Type} : End α → Option (Except Value α × World) | .ok a t => some (.ok a, t) | .err t => some (.error (raised t), after takeErr t) | .never => none
 
 def called (y : M Value) (w : World) : Option (Except Value Value × World) := ended (view y w)
 
@@ -52,23 +52,23 @@ noncomputable def shop : Shop World where
   first f := act (do samePtr f (← excInit.get))
   isObject c := isCls c objectT
   isType c := isCls c typeT
-  enter e := after (enterHandler e)
+  enter e := act (enterHandler e)
   leave v := after (leaveHandler v)
   letGo e := after (letEnd e)
   call f a := called (callFunc f a #[])
 
 namespace Any
 variable {W F R : Type} (m : Machine W F R) (k : Shop W)
-structure News (T : Dict → Prop) (P : Stock → W → Prop) : Prop where
+structure News (T : Kinds Dict) (Fit : Kinds Value) (P : Stock → W → Prop) : Prop where
   tick : ∀ s : Stock, 0 < s.left → ∀ w, P s w → P (s.less 1) (k.tick w)
   list_new : ∀ s a w, P s w → ¬s.live (k.cell a w).1
-  list_ : ∀ (s : Stock) a w, P (s.less 1) w → P (s.list (k.cell a w).1 a) (k.cell a w).2
-  dict_new : ∀ s d w, P s w → T d → Cols d → Keyed (pairs d) → ¬s.live (k.cellD d w).1
-  dict_ : ∀ (s : Stock) d w, P (s.less 1) w → T d → Cols d → Keyed (pairs d) → P (s.dict (k.cellD d w).1 (pairs d)) (k.cellD d w).2
-structure Errors (P : Stock → W → Prop) : Prop where
+  list_ : ∀ (s : Stock) a w, P (s.less 1) w → (∀ v ∈ a, Fit s.isList s.isDict v) → P (s.list (k.cell a w).1 a) (k.cell a w).2
+  dict_new : ∀ s d w, P s w → T s.isList s.isDict d → Cols d → Keyed (pairs d) → ¬s.live (k.cellD d w).1
+  dict_ : ∀ (s : Stock) d w, P (s.less 1) w → T s.isList s.isDict d → Cols d → Keyed (pairs d) → P (s.dict (k.cellD d w).1 (pairs d)) (k.cellD d w).2
+  light : ∀ l d v, light v = true → Fit l d v
+structure Errors (Fit : Kinds Value) (P : Stock → W → Prop) : Prop where
   exc_new : ∀ s a w, P s w → ¬s.live (k.cellE a w).1
-  exc_ : ∀ s a w, P s w → P (s.said (k.cellE a w).1 a) (k.cellE a w).2
-  aside : ∀ s d, Stays (P s) (k.cellD d).next
+  exc_ : ∀ s a w, P s w → (∀ v ∈ a, Fit s.isList s.isDict v) → P (s.said (k.cellE a w).1 a) (k.cellE a w).2
 structure Tables (T : Dict → Prop) (Fit : Value → Prop) : Prop where
   small : ∀ d, T d → d.vals.size < 0x40000000
   find : ∀ d k, T d → Keyed (pairs d) → plain k = true →
@@ -117,24 +117,29 @@ structure Keeping (c g q : U) (gD qD : NFn) (T : Dict → Prop) (P : W → Prop)
   keeps : qD.keeps = true
   owner : k.isObject qD.owner = false
   others : ∀ t ∈ Shortcuts, isCls (.cls c) t = false
-structure Handles (fr : F) (e : Value) (P Q : W → Prop) : Prop extends Unwinds m fr e P Q where
-  enter : Stays Q (k.enter e)
-  leave : ∀ saved, Stays Q (k.leave saved)
+structure Handles (fr : F) (e : Value) (P Q : W → Prop) (In : W → Prop := Q) : Prop extends Unwinds m fr e P Q where
+  enter : ∀ w, Q w → In (k.enter e w).2
+  leave : ∀ w, Q w → ∀ u, In u → Q (k.leave (k.enter e w).1 u)
   let_go : Stays Q (k.letGo e)
-structure Runner (fr : F) (P : Stock → W → Prop) (T : Dict → Prop) (Fit Put : Value → Prop) (c f q g ve : U) (qD : NFn) (gate mix value : Nm) : Prop where
+structure Drops (e : Value) (From P : W → Prop) (In : W → Prop := P) : Prop where
+  leave : ∀ w, From w → ∀ u, In u → P (k.leave (k.enter e w).1 u)
+  let_go : Stays P (k.letGo e)
+structure Runner (fr : F) (P : Stock → W → Prop) (T : Kinds Dict) (Fit : Kinds Value) (c f q g ve : U) (qD : NFn) (gate mix value : Nm) : Prop where
   size : m.size fr = 7
-  news : News k T P
-  locals : ∀ s : Stock, Locals m fr Fit fun σ => P { s with vars := σ }
-  fits : ∀ v, v ≠ .unbound → Fit v
+  news : News k T Fit P
+  locals : ∀ s : Stock, Locals m fr (Fit s.isList s.isDict) fun σ => P { s with vars := σ }
+  tuple_ : ∀ l d a, (∀ v ∈ a, Fit l d v) → Fit l d (.tuple a)
+  list_ : ∀ l d r, l r → Fit l d (.list r)
+  inst : ∀ (l d : U → Prop) r, d r → Fit l d (.obj (.cls c) r .unbound)
   calls : ∀ s, Calls m fr (P s)
-  shows : ∀ s, Shows m k T Put (P s)
-  puts : (∀ r, Put (.list r)) ∧ ∀ (k : String) (h : Plain k), Put (.str k (h := h))
-  classes : ∀ s, Classes m k c f q qD T (P s)
+  shows : ∀ s : Stock, Shows m k (T s.isList s.isDict) (Fit s.isList s.isDict) (P s)
+  classes : ∀ s : Stock, Classes m k c f q qD (T s.isList s.isDict) (P s)
   gate_ : ∀ s, Named m fr gate (.cls c) (P s)
   mixed_ : ∀ s, Named m fr mix (.func g) (P s)
   value_ : ∀ s, Named m fr value (.cls ve) (P s)
-  handles : ∀ (s : Stock) e, 0 < s.left → Fresh s ve e → Handles m k fr e (P s) (P (s.less 1))
-  forget : ∀ (s : Stock) x args w, ¬s.live x → P (s.exc x args) w → P (s.less 1) w
+  handles : ∀ (s : Stock) e, 0 < s.left → s.Met ve e → Handles m k fr e (P s) (P (s.less 1)) (P ((s.less 1).catch_ e))
+  drops : ∀ (s s' : Stock) e, s.Met ve e → s.Under s' → Drops k e (P s) (P s') (P (s'.catch_ e))
+  forget : ∀ (s0 s : Stock) a x args w0 w, P s0 w0 → s0.Alike s → ¬s.live a → ¬s.live x → P (s.thrown a x args) w → P (s.less 1) w
 /-- `Ends`. -/
 def Ends (P : W → Prop) (f : U) (a : Array Value) (o : Except Value Value) (Q : W → Prop) : Prop := ∀ w, P w → ∃ t, k.call f a w = some (o, t) ∧ Q t
 /-- `Goes`. -/
@@ -150,18 +155,20 @@ def Mixing (P : Stock → W → Prop) (c g : U) (calls noted cell fail : Nm) (ba
 end Any
 
 section
-variable {fr : Frame} {P : Stock → World → Prop} {T : Dict → Prop} {Fit Put : Value → Prop} {c f q g ve : U} {qD : NFn} {gate mix value calls noted cell fail : Nm}
+variable {fr : Frame} {P : Stock → World → Prop} {T : Dict → Prop} {Put : Value → Prop} {TK : Kinds Dict} {Fit : Kinds Value} {c f q g ve : U} {qD : NFn} {gate mix value calls noted cell fail : Nm}
   {x ka kb : Value} {bad : Bool} {args : Array Value}
-theorem ended_iff (e : End Value) (o : Except Value Value) (t : World) : ended e = some (o, t) ↔ match o with | .ok v => e = .ok v t | .error x => e = .err t ∧ raised t = x := by
+theorem ended_iff (e : End Value) (o : Except Value Value) (t : World) :
+    ended e = some (o, t) ↔ match o with | .ok v => e = .ok v t | .error x => ∃ u, e = .err u ∧ raised u = x ∧ after takeErr u = t := by
   cases o <;> cases e <;> simp [ended]
-  constructor <;> (rintro ⟨rfl, rfl⟩; exact ⟨rfl, rfl⟩)
 theorem ends_from {A B : World → Prop} (y : M Value) {o : Except Value Value} : Ends A y o B ↔ ∀ w, A w → ∃ t, called y w = some (o, t) ∧ B t := by
   unfold called
   cases o with
   | ok v => exact forall_congr' fun w => imp_congr_right fun _ => exists_congr fun t => and_congr_left' (ended_iff (view y w) (.ok v) t).symm
   | error e =>
-    refine forall_congr' fun w => imp_congr_right fun _ => exists_congr fun t => ?_
-    exact and_assoc.symm.trans (and_congr_left' (ended_iff (view y w) (.error e) t).symm)
+    refine forall_congr' fun w => imp_congr_right fun _ => ?_
+    generalize view y w = v
+    exact ⟨fun ⟨t, run, is, bt⟩ => ⟨_, (ended_iff v (.error e) _).2 ⟨t, run, is, rfl⟩, bt⟩, fun ⟨t, run, bt⟩ =>
+      let ⟨u, run, is, eq⟩ := (ended_iff v (.error e) t).1 run; ⟨u, run, is, eq ▸ bt⟩⟩
 theorem ends_iff {A B : World → Prop} {r : U} {a : Array Value} {o : Except Value Value} : Ends A (callFunc r a #[]) o B ↔ Any.Ends shop A r a o B := by
   have h (y : M Value) (e : shop.call r a = called y) : Ends A y o B ↔ Any.Ends shop A r a o B := by
     unfold Any.Ends; rw [e]; exact ends_from y
@@ -173,10 +180,12 @@ theorem goes_iff {A B : World → Prop} {E : Value → World → Prop} {r : U} {
   cases o with
   | some v => exact (ends_from (o := .ok v) _)
   | none =>
-    refine forall_congr' fun w => imp_congr_right fun _ => ⟨fun ⟨t, run, et⟩ => ⟨_, t, (ended_iff _ (.error _) t).2 ⟨run, rfl⟩, et⟩, fun ⟨e, t, run, et⟩ => ?_⟩
-    obtain ⟨run, is⟩ := (ended_iff _ (.error e) t).1 run
-    exact ⟨t, run, is ▸ et⟩
-theorem news_iff : News T P ↔ Any.News shop T P := ⟨fun h => ⟨h.tick, h.list_new, h.list_, h.dict_new, h.dict_⟩, fun h => ⟨h.tick, h.list_new, h.list_, h.dict_new, h.dict_⟩⟩
+    refine forall_congr' fun w => imp_congr_right fun _ => ?_
+    unfold called
+    generalize view (callFunc r a #[]) w = v
+    exact ⟨fun ⟨t, run, et⟩ => ⟨_, _, (ended_iff v (.error _) _).2 ⟨t, run, rfl, rfl⟩, et⟩, fun ⟨e, t, run, et⟩ =>
+      let ⟨u, run, is, eq⟩ := (ended_iff v (.error e) t).1 run; ⟨u, run, by rw [is, eq]; exact et⟩⟩
+theorem news_iff : News TK Fit P ↔ Any.News shop TK Fit P := ⟨fun h => ⟨h.tick, h.list_new, h.list_, h.dict_new, h.dict_, h.light⟩, fun h => ⟨h.tick, h.list_new, h.list_, h.dict_new, h.dict_, h.light⟩⟩
 theorem tables_iff : Tables T Put ↔ Any.Tables python T Put := ⟨fun h => ⟨h.small, h.find, h.push, h.set, h.erase⟩, fun h => ⟨h.small, h.find, h.push, h.set, h.erase⟩⟩
 theorem shows_iff {P : World → Prop} : Shows T Put P ↔ Any.Shows python shop T Put P := by
   have one (d : Dict) (k : Value) (w t : World) (a : Option Nat) : shop.find d k w = some (a, t) ↔ view (d.find (hashOf k) k eqv) w = .ok a t := by rw [← got_iff]; simp only [shop]
@@ -185,16 +194,19 @@ theorem shows_iff {P : World → Prop} : Shows T Put P ↔ Any.Shows python shop
     fun h => ⟨tables_iff.2 h.tables, h.begin_, h.begin_keeps, h.finish_keeps, h.more_keeps, h.held_keeps, h.next_keeps, h.fill,
       fun d k t ke p o w pw => (h.odd d k t ke p o w pw).imp fun _ q => ⟨(one ..).1 q.1, q.2⟩⟩⟩
 theorem classes_iff {P : World → Prop} : Classes c f q qD T P ↔ Any.Classes python shop c f q qD T P := by constructor <;> (intro h; cases h; constructor <;> assumption)
-theorem errors_iff : Errors P ↔ Any.Errors shop P := ⟨fun h => ⟨h.exc_new, h.exc_, h.aside⟩, fun h => ⟨h.exc_new, h.exc_, h.aside⟩⟩
+theorem errors_iff : Errors Fit P ↔ Any.Errors shop Fit P := ⟨fun h => ⟨h.exc_new, h.exc_⟩, fun h => ⟨h.exc_new, h.exc_⟩⟩
 theorem keeping_iff {q : U} {gD : NFn} {P : World → Prop} : Keeping c f q gD qD T P ↔ Any.Keeping python shop c f q gD qD T P := by constructor <;> (intro h; cases h; constructor <;> assumption)
-theorem handles_iff {P Q : World → Prop} : Handles fr x P Q ↔ Any.Handles python shop fr x P Q :=
+theorem handles_iff {P Q In : World → Prop} : Handles fr x P Q In ↔ Any.Handles python shop fr x P Q In :=
   ⟨fun h => ⟨unwinds_iff.1 h.toUnwinds, h.enter, h.leave, h.let_go⟩, fun h => ⟨unwinds_iff.2 h.toUnwinds, h.enter, h.leave, h.let_go⟩⟩
+theorem drops_iff {P Q In : World → Prop} : Drops x P Q In ↔ Any.Drops shop x P Q In := ⟨fun h => ⟨h.leave, h.let_go⟩, fun h => ⟨h.leave, h.let_go⟩⟩
 /-- **What `run_ends` asks of the interpreter is what `Any` says of the machine `python`, `shop`.** -/
-theorem runner_iff : Runner fr P T Fit Put c f q g ve qD gate mix value ↔ Any.Runner python shop fr P T Fit Put c f q g ve qD gate mix value :=
-  ⟨fun h => ⟨h.size, news_iff.1 h.news, fun s => locals_iff.1 (h.locals s), h.fits, fun s => calls_iff.1 (h.calls s), fun s => shows_iff.1 (h.shows s), h.puts, fun s => classes_iff.1 (h.classes s),
-      fun s => named_iff.1 (h.gate_ s), fun s => named_iff.1 (h.mixed_ s), fun s => named_iff.1 (h.value_ s), fun s e o q => handles_iff.1 (h.handles s e o q), h.forget⟩,
-    fun h => ⟨h.size, news_iff.2 h.news, fun s => locals_iff.2 (h.locals s), h.fits, fun s => calls_iff.2 (h.calls s), fun s => shows_iff.2 (h.shows s), h.puts, fun s => classes_iff.2 (h.classes s),
-      fun s => named_iff.2 (h.gate_ s), fun s => named_iff.2 (h.mixed_ s), fun s => named_iff.2 (h.value_ s), fun s e o q => handles_iff.2 (h.handles s e o q), h.forget⟩⟩
+theorem runner_iff : Runner fr P TK Fit c f q g ve qD gate mix value ↔ Any.Runner python shop fr P TK Fit c f q g ve qD gate mix value :=
+  ⟨fun h => ⟨h.size, news_iff.1 h.news, fun s => locals_iff.1 (h.locals s), h.tuple_, h.list_, h.inst, fun s => calls_iff.1 (h.calls s), fun s => shows_iff.1 (h.shows s), fun s => classes_iff.1 (h.classes s),
+      fun s => named_iff.1 (h.gate_ s), fun s => named_iff.1 (h.mixed_ s), fun s => named_iff.1 (h.value_ s), fun s e o q => handles_iff.1 (h.handles s e o q),
+      fun s s' e o q => drops_iff.1 (h.drops s s' e o q), h.forget⟩,
+    fun h => ⟨h.size, news_iff.2 h.news, fun s => locals_iff.2 (h.locals s), h.tuple_, h.list_, h.inst, fun s => calls_iff.2 (h.calls s), fun s => shows_iff.2 (h.shows s), fun s => classes_iff.2 (h.classes s),
+      fun s => named_iff.2 (h.gate_ s), fun s => named_iff.2 (h.mixed_ s), fun s => named_iff.2 (h.value_ s), fun s e o q => handles_iff.2 (h.handles s e o q),
+      fun s s' e o q => drops_iff.2 (h.drops s s' e o q), h.forget⟩⟩
 theorem fills_iff : Fills P c f calls noted cell fail bad ↔ Any.Fills shop P c f calls noted cell fail bad :=
   ⟨fun h s d a x y z => (ends_iff (o := .ok .none)).1 (h s d a x y z), fun h s d a x y z => (ends_iff (o := .ok .none)).2 (h s d a x y z)⟩
 theorem mixing_iff : Mixing P c g calls noted cell fail bad ve args ka kb ↔ Any.Mixing shop P c g calls noted cell fail bad ve args ka kb :=
@@ -292,7 +304,7 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
     ∃ (W : Type) (m : Machine W Nat Nat) (k : Shop W) (P : Stock → W → Prop) (s : Stock) (q : U) (qD : NFn) (w0 : W), P s w0 ∧ s.vars = Vars.of #[.bool shared, .bool bad] ∧ runCost shared bad ≤ s.left ∧
       (∀ w, ∃ n, (m.attending (Nat.repeat k.tick n w)).1 = true) ∧
       (∀ e w, (m.mem.take (m.mem.wait e w)).1 = e) ∧
-      Any.Runner m k 0 P Right (fun _ => True) (fun _ => True) c f q g ve qD gate mix value ∧ Any.Fills k P c f calls noted cell fail bad ∧ Any.Mixing k P c g calls noted cell fail bad ve args ka kb := by
+      Any.Runner m k 0 P (fun _ _ => Right) (fun _ _ _ => True) c f q g ve qD gate mix value ∧ Any.Fills k P c f calls noted cell fail bad ∧ Any.Mixing k P c g calls noted cell fail bad ve args ka kb := by
   classical
   let old := (whole gate f g (fun _ => .none) fun _ => .mk #[] #[] false)
   let m : Machine (Whole × (U → Pairs) × (U → Option (Array Value))) Nat Nat := { old.beside ((U → Pairs) × (U → Option (Array Value))) with
@@ -314,7 +326,7 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
     init_ := fun _ w => (some (.func f), w)
     first := fun _ w => (true, w)
     isObject := fun _ => true, isType := fun _ => false
-    enter := fun _ => id, leave := fun _ => id, letGo := fun _ => id
+    enter := fun _ w => (.none, w), leave := fun _ => id, letGo := fun _ => id
     call := fun _ a w => match a.toList with
       | [.obj _ d _, .list a, _] => some (.ok .none, w.1, under w.2.1 d (fresh calls noted cell fail a bad), w.2.2)
       | [_, .dict dd, .obj _ d _] => (held2 (w.2.1 dd)).map fun (a, b) =>
@@ -322,10 +334,10 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
         let l := under w.2.1 d (counted (fresh calls noted cell fail a bad) calls noted 0 (h a))
         match outcome (h.grow a (.int 7)) b (if bad then none else some a) with
         | some v => (.ok v, { w.1 with lists := h.grow a (.int 7) }, l, w.2.2)
-        | none => (.error (.obj (.cls ve) (cells w.1.depth) (.exc (cells (w.1.depth + 1)))), { w.1 with lists := h.grow a (.int 7), depth := w.1.depth + 2, made := w.1.made + 3 }, l,
+        | none => (.error (.obj (.cls ve) (cells w.1.depth) (.exc (cells (w.1.depth + 1)))), { w.1 with lists := h.grow a (.int 7), depth := w.1.depth + 2, made := w.1.made + 3 }, under l (cells w.1.depth) [],
             under w.2.2 (cells (w.1.depth + 1)) (some args))
       | _ => none }
-  let P (s : Stock) (w : Whole × (U → Pairs) × (U → Option (Array Value))) : Prop := w.1.vars 0 = s.vars ∧ w.1.lists = s.lists ∧ w.2.1 = s.dicts ∧ (∀ u, s.live u → ∃ i, i < w.1.depth ∧ u = cells i) ∧
+  let P (s : Stock) (w : Whole × (U → Pairs) × (U → Option (Array Value))) : Prop := w.1.vars 0 = s.vars ∧ w.1.lists = s.lists ∧ (∀ u, s.isDict u → w.2.1 u = s.dicts u) ∧ (∀ u, s.live u → ∃ i, i < w.1.depth ∧ u = cells i) ∧
     (∀ u a, s.excs u = some a → w.2.2 u = some a) ∧ s.left + w.1.made < 1024
   have free (s w) (p : P s w) : ¬s.live (cells w.1.depth) := fun h => by
     obtain ⟨i, lt, e⟩ := p.2.2.2.1 _ h; have := apart _ _ e; omega
@@ -333,13 +345,22 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
     rcases h with h | rfl
     · obtain ⟨i, lt, e⟩ := p.2.2.2.1 _ h; exact ⟨i, by omega, e⟩
     · exact ⟨_, Nat.lt_succ_self _, rfl⟩
+  have put (s : Stock) (w) (p : P (s.less 1) w) (r : U) (l : Pairs) (u : U) (h : (s.dict r l).isDict u) : under w.2.1 r l u = (s.dict r l).dicts u := by
+    show _ = under s.dicts r l u
+    by_cases e : u = r
+    · rw [e, under_same, under_same]
+    · rw [under_other _ _ e, under_other _ _ e]; exact p.2.2.1 u (h.resolve_right e)
+  have now (s : Stock) (w) (p : P s w) (r : U) (l : Pairs) (u : U) (h : s.isDict u) : under w.2.1 r l u = under s.dicts r l u := by
+    by_cases e : u = r
+    · rw [e, under_same, under_same]
+    · rw [under_other _ _ e, under_other _ _ e]; exact p.2.2.1 u h
   have empty_ : Right .empty := ⟨cols_empty.1, by simp [Dict.empty], rfl⟩
   have tables : Any.Tables m Right fun _ => True :=
     have b := laws 0 id fun _ => .empty
     ⟨b.small, b.find, b.push, b.set, b.erase⟩
-  refine ⟨_, m, k, P, ⟨Vars.of #[.bool shared, .bool bad], fun _ => #[], fun _ => [], fun _ => False, fun _ => False, fun _ => none, 1023⟩, f,
+  refine ⟨_, m, k, P, ⟨Vars.of #[.bool shared, .bool bad], fun _ => #[], fun _ => [], fun _ => False, fun _ => False, fun _ => none, 1023, .none⟩, f,
     { fn := fun _ _ => pure .none, one := some (lenOne fun _ _ => pure .none) },
-    (⟨⟨fun _ => .empty, id, .none, false⟩, 0, fun _ => Vars.of #[.bool shared, .bool bad], fun _ => #[], 0⟩, fun _ => [], fun _ => none), ⟨rfl, rfl, rfl, fun _ h => h.elim False.elim (·.elim False.elim fun h => absurd rfl h), fun _ _ h => (nomatch h), Nat.lt_succ_self 1023⟩, rfl, by cases shared <;> cases bad <;> decide,
+    (⟨⟨fun _ => .empty, id, .none, false⟩, 0, fun _ => Vars.of #[.bool shared, .bool bad], fun _ => #[], 0⟩, fun _ => [], fun _ => none), ⟨rfl, rfl, fun _ h => h.elim, fun _ h => h.elim False.elim (·.elim False.elim fun h => absurd rfl h), fun _ _ h => (nomatch h), Nat.lt_succ_self 1023⟩, rfl, by cases shared <;> cases bad <;> decide,
     fun w => ⟨1024, ?_⟩, fun _ _ => rfl, ?_, ?_, ?_⟩
   · have all (n : Nat) : (Nat.repeat k.tick n w).1.made = w.1.made + n := by
       induction n with
@@ -350,8 +371,8 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
   · have still (s) : Any.Still m 0 (P s) := ⟨fun w h => decide_eq_false (by have := h.2.2.2.2.2; omega), fun _ _ => rfl, fun _ _ => rfl, fun _ h => h, fun _ h => h, fun _ h => h, fun _ _ h => h⟩
     exact {
       size := rfl
-      news := ⟨fun s o w h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, by have := h.2.2.2.2.2; show s.left - 1 + (w.1.made + 1) < 1024; omega⟩, fun s _ w p => free s w p, fun s a w p => ⟨p.1, by show w.1.lists.at _ _ = _; rw [p.2.1]; rfl, p.2.2.1, fun u h => more (s.less 1) w p u ((s.live_list ..).1 h), p.2.2.2.2⟩, fun s _ w p _ _ _ => free s w p,
-        fun s d w p _ _ _ => ⟨p.1, p.2.1, by show under w.2.1 _ _ = _; rw [p.2.2.1]; rfl, fun u h => more (s.less 1) w p u ((s.live_dict ..).1 h), p.2.2.2.2⟩⟩
+      news := ⟨fun s o w h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, by have := h.2.2.2.2.2; show s.left - 1 + (w.1.made + 1) < 1024; omega⟩, fun s _ w p => free s w p, fun s a w p _ => ⟨p.1, by show w.1.lists.at _ _ = _; rw [p.2.1]; rfl, p.2.2.1, fun u h => more (s.less 1) w p u ((s.live_list ..).1 h), p.2.2.2.2⟩, fun s _ w p _ _ _ => free s w p,
+        fun s d w p _ _ _ => ⟨p.1, p.2.1, put s w p _ _, fun u h => more (s.less 1) w p u ((s.live_dict ..).1 h), p.2.2.2.2⟩, fun _ _ _ _ => trivial⟩
       locals := fun s => {
         still := fun _ => still _
         place := fun _ _ h => h
@@ -366,35 +387,46 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
           split
           · exact ⟨by simp only [↓reduceIte, h.1], h.2⟩
           · exact h }
-      fits := fun _ _ => trivial
+      tuple_ := fun _ _ _ _ => trivial
+      list_ := fun _ _ _ _ => trivial
+      inst := fun _ _ _ _ => trivial
       calls := fun _ => ⟨still _, fun _ _ _ _ => rfl, fun _ _ _ h => h, fun _ _ => rfl, fun _ h => h⟩
       shows := fun s => ⟨tables, fun _ _ _ _ => empty_, fun _ _ _ h => h, fun _ _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ _ _ h => h,
         fun _ _ _ _ _ _ _ _ _ h => (nomatch h), fun _ _ _ _ _ _ w h => ⟨w, rfl, h⟩⟩
-      puts := ⟨fun _ => trivial, fun _ _ => trivial⟩
       classes := fun s => ⟨fun _ _ => rfl, fun _ h => h, fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty_⟩, fun _ h => h, fun _ _ => rfl, fun _ h => h, fun _ _ => rfl, fun _ h => h,
         fun _ _ => rfl, fun _ h => h, rfl, rfl⟩
       gate_ := fun _ => ⟨fun _ _ => .inl (by simp [m]), fun _ h => h, fun _ h => h⟩
       mixed_ := fun _ => ⟨fun _ _ => .inl (by simp [m, ne]), fun _ h => h, fun _ h => h⟩
       value_ := fun _ => ⟨fun _ _ => .inl (by simp [m, ne', ne'']), fun _ h => h, fun _ h => h⟩
-      handles := fun s _ o _ => ⟨⟨fun _ h => h, fun w h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, by have := h.2.2.2.2.2; show s.left - 1 + (w.1.made + 1) < 1024; omega⟩⟩, fun _ h => h, fun _ _ h => h, fun _ h => h⟩
-      forget := fun s x a w no p => ⟨p.1, p.2.1, p.2.2.1, fun u h => p.2.2.2.1 u ((Stock.live_exc ..).2 (.inl h)), fun u b h => p.2.2.2.2.1 u b (by
-        show under s.excs x (some a) u = _; have h : s.excs u = some b := h; rw [under_other _ _ fun e => no (.inr (.inr (by rw [← e, h]; nofun)))]; exact h), p.2.2.2.2.2⟩ }
+      handles := fun s _ o _ => ⟨⟨fun w h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, by have := h.2.2.2.2.2; show s.left - 1 + (w.1.made + 1) < 1024; omega⟩⟩, fun _ h => h, fun _ _ _ h => h, fun _ h => h⟩
+      drops := fun _ _ _ _ _ => ⟨fun _ _ _ h => h, fun _ h => h⟩
+      forget := fun _ s a x args _ w _ _ na nx p => ⟨p.1, p.2.1, fun u h => (p.2.2.1 u (.inl h)).trans (under_other _ _ fun e => na (.inr (.inl (e ▸ h)))),
+        fun u h => p.2.2.2.1 u ((Stock.live_thrown ..).2 (.inl h)), fun u b h => p.2.2.2.2.1 u b (by
+          show under s.excs x (some args) u = _; have h : s.excs u = some b := h; rw [under_other _ _ fun e => nx (.inr (.inr (by rw [← e, h]; nofun)))]; exact h), p.2.2.2.2.2⟩ }
   · intro s d a _ _ _ w p
-    exact ⟨_, rfl, p.1, p.2.1, by show under w.2.1 _ _ = _; rw [p.2.2.1]; rfl, p.2.2.2⟩
-  · intro s xs dd d a b _ _ _ _ _ _ two _ _ enough _ w p
+    exact ⟨_, rfl, p.1, p.2.1, now s w p _ _, p.2.2.2⟩
+  · intro s xs dd d a b _ ldd _ _ _ _ two _ _ enough _ w p
+    have two := (p.2.2.1 dd ldd).trans two
     have dead (n : Nat) : ¬s.live (cells (w.1.depth + n)) := fun h => by obtain ⟨i, lt, e⟩ := p.2.2.2.1 _ h; have := apart _ _ e; omega
     cases bad with
     | false =>
       refine ⟨({ w.1 with lists := (s.lists.grow a (.int 12)).grow a (.int 7) }, under w.2.1 d (counted (fresh calls noted cell fail a false) calls noted 0 (s.lists.grow a (.int 12) a)), w.2.2), ?_,
-        p.1, rfl, by show under w.2.1 _ _ = _; rw [p.2.2.1]; rfl, p.2.2.2⟩
-      simp [k, p.2.2.1, two, held2, p.2.1, outcome]
+        p.1, rfl, now s w p _ _, p.2.2.2⟩
+      simp [k, two, held2, p.2.1, outcome]
     | true =>
-      refine ⟨_, ({ w.1 with lists := (s.lists.grow a (.int 12)).grow a (.int 7), depth := w.1.depth + 2, made := w.1.made + 3 }, under w.2.1 d (counted (fresh calls noted cell fail a true) calls noted 0 (s.lists.grow a (.int 12) a)),
-        under w.2.2 (cells (w.1.depth + 1)) (some args)), ?_, cells w.1.depth, cells (w.1.depth + 1), rfl, dead 0, dead 1, p.1, rfl, by show under w.2.1 _ _ = _; rw [p.2.2.1]; rfl, fun u h => ?_, fun u b h => ?_, ?_⟩
-      · simp [k, p.2.2.1, two, held2, p.2.1, outcome]
-      · rcases (Stock.live_exc ..).1 h with h | rfl
+      refine ⟨_, ({ w.1 with lists := (s.lists.grow a (.int 12)).grow a (.int 7), depth := w.1.depth + 2, made := w.1.made + 3 }, under (under w.2.1 d (counted (fresh calls noted cell fail a true) calls noted 0 (s.lists.grow a (.int 12) a))) (cells w.1.depth) [],
+        under w.2.2 (cells (w.1.depth + 1)) (some args)), ?_, cells w.1.depth, cells (w.1.depth + 1), rfl, dead 0, dead 1,
+        ⟨({ w.1 with lists := (s.lists.grow a (.int 12)).grow a (.int 7) }, under w.2.1 d (counted (fresh calls noted cell fail a true) calls noted 0 (s.lists.grow a (.int 12) a)), w.2.2), p.1, rfl, now s w p _ _, p.2.2.2.1,
+          p.2.2.2.2.1, by have := p.2.2.2.2.2; show s.left - 2 + w.1.made < 1024; omega⟩, p.1, rfl, fun u h => ?_, fun u h => ?_, fun u b h => ?_, ?_⟩
+      · simp [k, two, held2, p.2.1, outcome]
+      · show under _ _ _ u = under (under _ _ _) _ _ u
+        by_cases e : u = cells w.1.depth
+        · rw [e, under_same, under_same]
+        · rw [under_other _ _ e, under_other _ _ e]; exact now s w p _ _ u (h.resolve_right e)
+      · rcases (Stock.live_thrown ..).1 h with h | rfl | rfl
         · obtain ⟨i, lt, e⟩ := p.2.2.2.1 u h; exact ⟨i, Nat.lt_add_right 2 lt, e⟩
         · exact ⟨_, Nat.lt_succ_self _, rfl⟩
+        · exact ⟨_, Nat.lt_add_of_pos_right (by decide), rfl⟩
       · by_cases e : u = cells (w.1.depth + 1)
         · subst e; exact (under_same ..).trans ((under_same ..).symm.trans h)
         · exact (under_other _ _ e).trans (p.2.2.2.2.1 u b ((under_other _ _ e).symm.trans h))

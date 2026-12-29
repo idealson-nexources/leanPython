@@ -9,6 +9,7 @@ open LeanPython.AST (BinOp)
 /-- The key of a name. -/
 abbrev key (n : Nm) : Value := mkText n.s
 theorem plain_key (n : Nm) : plain (key n) = true := by unfold key mkText; split <;> rfl
+theorem light_key (n : Nm) : light (key n) = true := by unfold key mkText; split <;> rfl
 
 theorem look_live {d : Dict} {k v : Value} (h : look (pairs d) k = some v) : v ≠ .unbound := by
   have pl : place d k ≠ none := fun e => by rw [(place_absent d k).1 e] at h; cases h

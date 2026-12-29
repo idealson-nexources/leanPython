@@ -163,7 +163,7 @@ theorem ends_enter {r : U} {args : Array Value} {d : Nat} {fr : Frame} {K K1 K' 
   | error e =>
     rintro _ rfl
     obtain ⟨t, run, is, kt⟩ := body _ (enters.still.untraced_keeps _ start)
-    have kc := unwinds.caught _ (unwinds.take _ kt)
+    have kc := unwinds.caught _ kt
     obtain ⟨u, run, deep', ru⟩ := call_in_err r args #[] fr d e K K' R enters.still enters.still' _ w1 w2 usual opened deep room t start run is kc (held _ kc)
       enters.alone written.2 enters.calm enters.traced enters.back' enters.kept.look
     exact ⟨_, run, taken _ _, deep', ru⟩
@@ -199,7 +199,7 @@ theorem goes_enter {r : U} {args : Array Value} {d : Nat} {fr : Frame} {K K' R :
     obtain ⟨t, run, kt⟩ := body _ (enters.still.untraced_keeps _ start)
     have q := quits rfl (raised t)
     obtain ⟨_, unwinds, still, alone, held⟩ := q.unwinds
-    have kc := unwinds.caught _ (unwinds.take _ kt)
+    have kc := unwinds.caught _ kt
     obtain ⟨u, run, deep', ru⟩ := call_in_err r args #[] fr d _ K _ _ enters.still still _ w1 w2 usual opened deep room t start run rfl kc (held _ kc) alone written.2 q.calm q.traced
       q.back q.kept.look
     exact ⟨_, run, by rw [raised, taken]; exact ⟨deep', ru⟩⟩
@@ -217,7 +217,7 @@ theorem ends_each {α : Type} {A B : World → Prop} {x : M α} {o : Except Valu
 theorem Ends.then_ {α : Type} {A B C : World → Prop} {x : M α} {o : Except Value α} (h : Ends A x o B) (more : ∀ w, B w → C w) : Ends A x o C := by
   cases o with
   | ok a => intro w aw; obtain ⟨t, run, bt⟩ := h w aw; exact ⟨t, run, more t bt⟩
-  | error e => intro w aw; obtain ⟨t, run, is, bt⟩ := h w aw; exact ⟨t, run, is, more t bt⟩
+  | error e => intro w aw; obtain ⟨t, run, is, bt⟩ := h w aw; exact ⟨t, run, is, more _ bt⟩
 
 /-- `C m` is of the worlds where the caller runs, and the list `a` holds `m`. From such a world, `r` called with `a` opens the frame `fr`, whose first variable is **`a` itself**: `K m`
 says that this frame runs, and that the list holds `m`. After the call, the caller has its worlds again. -/
@@ -322,7 +322,7 @@ theorem call_test_raises {t rows a g : U} {d : Nat} {fr : Frame} {Fit : Value �
     (enters : Enters t #[.list rows] d fr (C l) (C (l.push v)) R w) (owns : Owns fr rows a Fit C) (taken : Waits) (written : Depths d) (name : app.h = appendH)
     (target : Named fr fn (.func g) (C l))
     (callee : Raised (C l) (callFunc g #[.list a] #[]) E) (quits : ∀ e, Quits fr d e (E e) (RE e)) (held : ∀ u, C (l.push v) u → R u) :
-    ∃ u, view (callFunc t #[.list rows] #[]) w = .err u ∧ Reads depth d u ∧ RE (raised u) u := by
+    ∃ u, view (callFunc t #[.list rows] #[]) w = .err u ∧ Reads depth d (after takeErr u) ∧ RE (raised u) (after takeErr u) := by
   have arg : Raised (C l) (quick evalB fr (.call p4 (.glob fn p5) #[.sub p6 (.loc 0 nr q2) (.const (.int 0))])) E :=
     goes_call (o := none) (D := C l) (owns.calls _) (owns.calls _) (does_glob rfl target) (owns.first l p6 q2 nr) callee
   refine goes_enter (o := none) enters taken written (fun _ => quits) ?_ held w rfl

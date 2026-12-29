@@ -161,6 +161,4 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
 #guard_msgs in #print axioms goes_iff
 /-- info: 'LeanPython.VM.Kernel.Thrown.fresh' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Thrown.fresh
-/-- info: 'LeanPython.VM.Kernel.Stock.live_exc' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms Stock.live_exc
 end RunTest

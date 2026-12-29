@@ -70,31 +70,31 @@ theorem hand_reaches (hands : Hands A) : ∀ w, A w → ∃ s, A s ∧
     simp only [view_bind, says_of stackLow _ _ (hands.room _ a1), End.next, Bool.false_eq_true, ↓reduceIte, says_of funcHook.get _ _ (hands.hook _ a2)]
   exact ⟨_, a3, by rw [hand_eq _ _ w _ (says_of refusal w _ (hands.clear w aw)), same]⟩
 /-- **A function written in Python, called from Lean**: what is known of `callFunc` with these very values is known of `hand`. -/
-theorem does_hand (hands : Hands A) (callee : Ends A (callFunc r args #[]) o B) (take : ∀ e, o = .error e → Keeps B takeErr) :
+theorem does_hand (hands : Hands A) (callee : Ends A (callFunc r args #[]) o B) :
     Does A (hand (.func r) args) (answer o) B := by
   intro w aw
   obtain ⟨s, a3, eq⟩ := hand_reaches hands w aw
   rw [eq]
   cases o with
   | ok v => obtain ⟨t, run, bt⟩ := callee _ a3; exact ⟨t, by rw [run]; rfl, bt⟩
-  | error e => obtain ⟨t, run, is, bt⟩ := callee _ a3; exact ⟨_, by rw [run, answer, ← is]; rfl, take e rfl t bt⟩
+  | error e => obtain ⟨t, run, is, bt⟩ := callee _ a3; exact ⟨_, by rw [run, answer, ← is]; rfl, bt⟩
 /-- The same when the exception is one that the world decides. -/
-theorem goes_hand {o : Option Value} {E : Value → World → Prop} (hands : Hands A) (callee : Goes A (callFunc r args #[]) o B E) (take : o = none → ∀ e, Keeps (E e) takeErr) :
+theorem goes_hand {o : Option Value} {E : Value → World → Prop} (hands : Hands A) (callee : Goes A (callFunc r args #[]) o B E) :
     Yields A (hand (.func r) args) (Answered o B E) := by
   intro w aw
   obtain ⟨s, a3, eq⟩ := hand_reaches hands w aw
   rw [eq]
   cases o with
   | some v => obtain ⟨t, run, bt⟩ := callee _ a3; exact ⟨_, t, by rw [run]; rfl, rfl, bt⟩
-  | none => obtain ⟨t, run, bt⟩ := callee _ a3; exact ⟨_, _, by rw [run]; rfl, _, rfl, take rfl _ t bt⟩
+  | none => obtain ⟨t, run, bt⟩ := callee _ a3; exact ⟨_, _, by rw [run]; rfl, _, rfl, bt⟩
 
 /-- The answer goes on as it came: the value, or **the same exception**, which waits again in `pendErr`. -/
-theorem ends_back (taken : Waits) (wait : ∀ e, o = .error e → Keeps A (pendErr.set e)) : Ends A (answer o).back o A := by
+theorem ends_back (taken : Waits) (wait : ∀ e, o = .error e → Carries A e) : Ends A (answer o).back o A := by
   cases o with
   | ok v => exact fun w aw => ⟨w, view_pure v w, aw⟩
   | error e => exact fun w aw => ⟨_, view_throw e w, taken e w, wait e rfl w aw⟩
 
-theorem goes_back {o : Option Value} {E : Value → World → Prop} (taken : Waits) (wait : o = none → ∀ e, Keeps (E e) (pendErr.set e)) (r : Answer) : Goes (Answered o A E r) r.back o A E := by
+theorem goes_back {o : Option Value} {E : Value → World → Prop} (taken : Waits) (wait : o = none → ∀ e, Carries (E e) e) (r : Answer) : Goes (Answered o A E r) r.back o A E := by
   cases o with
   | some v => rintro w ⟨rfl, aw⟩; exact ⟨w, view_pure v w, aw⟩
   | none => rintro w ⟨e, rfl, aw⟩; exact ⟨_, view_throw e w, by rw [raised, taken]; exact wait rfl e w aw⟩
@@ -124,16 +124,16 @@ theorem raises_bind {α β : Type} {A B : World → Prop} {x : M α} {k : α →
   intro w aw; obtain ⟨t, run, is, bt⟩ := one w aw; exact ⟨t, by simp only [view_bind, run, End.next], is, bt⟩
 
 /-- **The law of composition**: a translated program hands a call over and goes on. It ends as the Python function does, in the worlds where that one ends. -/
-theorem ends_hand (hands : Hands A) (taken : Waits) (callee : Ends A (callFunc r args #[]) o B) (unwinds : ∀ e, o = .error e → Keeps B takeErr ∧ Keeps B (pendErr.set e)) :
+theorem ends_hand (hands : Hands A) (taken : Waits) (callee : Ends A (callFunc r args #[]) o B) (wait : ∀ e, o = .error e → Carries B e) :
     Ends A (hand (.func r) args >>= Answer.back) o B :=
-  ends_bind (does_hand hands callee fun e h => (unwinds e h).1) (ends_back taken fun e h => (unwinds e h).2)
+  ends_bind (does_hand hands callee) (ends_back taken wait)
 end
 
 section
 variable {A B : World → Prop} {f : Value} {args : Array Value} {code : M Value} {o : Except Value Value}
 /-- Begun where nothing refuses and nobody watches, `enter` is `code`: nothing else is run. -/
 theorem does_enter (clear : ∀ w, A w → (refusal w).val = none) (clear_keeps : Keeps A refusal) (still : ∀ w, A w → (tracing.get w).val = false) (still_keeps : Keeps A tracing.get)
-    (alone : ∀ w, A w → (Mon.watching.get w).val = false) (alone_keeps : Keeps A Mon.watching.get) (ends : Ends A code o B) (take : ∀ e, o = .error e → Keeps B takeErr) :
+    (alone : ∀ w, A w → (Mon.watching.get w).val = false) (alone_keeps : Keeps A Mon.watching.get) (ends : Ends A code o B) :
     Does A (enter f args code) (answer o) B := by
   unfold enter
   refine does_bind (does_read clear clear_keeps) ?_
@@ -144,7 +144,7 @@ theorem does_enter (clear : ∀ w, A w → (refusal w).val = none) (clear_keeps 
   intro w aw
   cases o with
   | ok v => obtain ⟨t, run, bt⟩ := ends w aw; exact ⟨t, by rw [view_cases, run]; exact view_pure _ _, bt⟩
-  | error e => obtain ⟨t, run, is, bt⟩ := ends w aw; exact ⟨_, by rw [view_cases, run, answer, ← is]; exact view_pure _ _, take e rfl t bt⟩
+  | error e => obtain ⟨t, run, is, bt⟩ := ends w aw; exact ⟨_, by rw [view_cases, run, answer, ← is]; exact view_pure _ _, bt⟩
 end
 
 -- ------------------------------------------------------------
@@ -160,10 +160,9 @@ structure Property (c : U) (n : Nm) (g : U) (P : World → Prop) : Prop where
 
 /-- The exception that a property raises goes on as it is: it is no `AttributeError`, which the reading of an attribute looks at (`__getattr__`, the name put in the exception). -/
 structure Through (e : Value) (B : World → Prop) : Prop where
-  take : Keeps B takeErr
   other : ∀ w, B w → (isExc e "AttributeError" w).val = false
   other_keeps : Keeps B (isExc e "AttributeError")
-  wait : Keeps B (pendErr.set e)
+  wait : Carries B e
 
 theorem view_quiet {α : Type} (a : α) (w : World) : view (liftM (pure a : BaseIO α) : M α) w = .ok a w := view_lift (pure a : BaseIO α) w
 
@@ -183,13 +182,12 @@ theorem property_reaches (prop : Property c n g A) (hands : Hands A) (w : World)
   cases view (callFunc g #[.obj (.cls c) d p] #[]) (after funcHook.get (after stackLow (after (pr.ref PropData).get (after (mroStr c n.h n.s) (after (clsKind c) w)))))
     <;> simp only [view_pure] <;> rfl
 /-- What `fetch` does with the exception `e` of the getter: it goes on. -/
-theorem Through.goes_on {e f : Value} (passes : Through e B) (o : Value) (u : World) (is : (takeErr u).val = e) (b : B u) :
-    ∃ t, view (fetchLast f c o n (takeErr u).val) (after takeErr u) = .err (after (pendErr.set e) t) ∧ B (after (pendErr.set e) t) := by
-  have b1 := passes.take u b
-  refine ⟨after (isExc e "AttributeError") (after takeErr u), ?_, passes.wait _ (passes.other_keeps _ b1)⟩
+theorem Through.goes_on {e f : Value} (passes : Through e B) (o : Value) (u : World) (is : (takeErr u).val = e) (b : B (after takeErr u)) :
+    ∃ t, view (fetchLast f c o n (takeErr u).val) (after takeErr u) = .err (after (pendErr.set e) t) ∧ B (after takeErr (after (pendErr.set e) t)) := by
+  refine ⟨after (isExc e "AttributeError") (after takeErr u), ?_, passes.wait _ (passes.other_keeps _ b)⟩
   rw [is]
   unfold fetchLast
-  simp only [view_bind, says_of (isExc e "AttributeError") _ _ (passes.other _ b1), End.next, Bool.not_false, ↓reduceIte, view_throw]
+  simp only [view_bind, says_of (isExc e "AttributeError") _ _ (passes.other _ b), End.next, Bool.not_false, ↓reduceIte, view_throw]
 /-- **Reading a property calls its getter with the object**, once, and ends as it does. -/
 theorem ends_property (prop : Property c n g A) (hands : Hands A) (taken : Waits) (callee : Ends A (callFunc g #[.obj (.cls c) d p] #[]) o B) (passes : ∀ e, o = .error e → Through e B) :
     Ends A (fetch (.obj (.cls c) d p) n) o B := by
@@ -220,7 +218,7 @@ theorem does_handRead (prop : Property c n g A) (hands : Hands A) (taken : Waits
   rw [handRead_eq _ _ w _ (says_of refusal w _ (hands.clear w aw))]
   cases o with
   | ok v => obtain ⟨t, run, bt⟩ := read _ a1; exact ⟨t, by rw [run]; rfl, bt⟩
-  | error e => obtain ⟨t, run, is, bt⟩ := read _ a1; exact ⟨_, by rw [run, answer, ← is]; rfl, (passes e rfl).take t bt⟩
+  | error e => obtain ⟨t, run, is, bt⟩ := read _ a1; exact ⟨_, by rw [run, answer, ← is]; rfl, bt⟩
 theorem goes_handRead {o : Option Value} {E : Value → World → Prop} (prop : Property c n g A) (hands : Hands A) (taken : Waits)
     (callee : Goes A (callFunc g #[.obj (.cls c) d p] #[]) o B E) (passes : o = none → ∀ e, Through e (E e)) : Yields A (handRead (.obj (.cls c) d p) n) (Answered o B E) := by
   have read := goes_property (n := n) prop hands taken callee passes
@@ -229,7 +227,7 @@ theorem goes_handRead {o : Option Value} {E : Value → World → Prop} (prop : 
   rw [handRead_eq _ _ w _ (says_of refusal w _ (hands.clear w aw))]
   cases o with
   | some v => obtain ⟨t, run, bt⟩ := read _ a1; exact ⟨_, t, by rw [run]; rfl, rfl, bt⟩
-  | none => obtain ⟨t, run, bt⟩ := read _ a1; exact ⟨_, _, by rw [run]; rfl, _, rfl, (passes rfl _).take t bt⟩
+  | none => obtain ⟨t, run, bt⟩ := read _ a1; exact ⟨_, _, by rw [run]; rfl, _, rfl, bt⟩
 /-- **Composition**: a translated program reads a property and goes on. -/
 theorem ends_handRead (prop : Property c n g A) (hands : Hands A) (taken : Waits) (callee : Ends A (callFunc g #[.obj (.cls c) d p] #[]) o B) (passes : ∀ e, o = .error e → Through e B) :
     Ends A (handRead (.obj (.cls c) d p) n >>= Answer.back) o B :=
@@ -260,8 +258,7 @@ structure Shares (a : U) (Fit : Value → Prop) (C : Array Value → World → P
   push : ∀ m v, m.size < 0x20000 → Fit v → Does (C m) (listPush a v) () (C (m.push v))
   holds : ∀ m w, C m w → (rdList a w).val = m
   holds_keeps : ∀ m, Keeps (C m) (rdList a)
-  take : ∀ m, Keeps (C m) takeErr
-  wait : ∀ m e, Keeps (C m) (pendErr.set e)
+  wait : ∀ m e, Carries (C m) e
 
 section
 variable {f a : U} {Fit : Value → Prop} {C : Array Value → World → Prop} {l m : Array Value} {x : Value}
@@ -280,7 +277,7 @@ theorem around_returns {z : Value} (shares : Shares a Fit C) (taken : Waits) (sh
 theorem around_raises {X : Value → Prop} (shares : Shares a Fit C) (taken : Waits) (short : l.size < 0x20000) (fits : Fit x)
     (callee : Raised (C (l.push x)) (callFunc f #[.list a] #[]) fun e t => X e ∧ C m t) : Raised (C l) (around (.func f) a x) fun e t => X e ∧ C m t := by
   have called : Raised (C (l.push x)) (hand (.func f) #[.list a] >>= Answer.back) fun e t => X e ∧ C m t :=
-    goes_bind (o := none) (C := C m) (goes_hand (o := none) (B := C m) (shares.hands _) callee fun _ _ => .told fun _ => shares.take m)
+    goes_bind (o := none) (C := C m) (goes_hand (o := none) (B := C m) (shares.hands _) callee)
       (goes_back (o := none) taken fun _ e => .told fun _ => shares.wait m e)
   unfold around
   refine goes_then (o := none) (C := C m) (shares.push l x short fits) ?_

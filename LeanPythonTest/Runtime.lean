@@ -43,7 +43,7 @@ def run(shared, fail):
         out = None
     return out, raised, a, b
 "
-private def withPython (act : U → M String) : BaseIO String := do
+private def withPython (act : U → M String) (program : String := program) : BaseIO String := do
   hosted.set true
   hereIsMain
   config.set { argv := #[""] }
@@ -85,6 +85,8 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
     return if !((← rdDict m).getStr? n).isSome && (← p v) then "True" else "False"
   let mut free := true
   for n in ["calls", "seen", "cell", "fail"] do if (← lookupMro g n).isSome then free := false
+  -- `Module.tame`: its instances have no finalizer
+  if let .cls c := g then if (← rdCls c).hasDel then free := false
   return s!"{", ".intercalate told}; ValueError {← named "ValueError" fun v => pure (v matches .cls _)}, len {← named "len" fun v => do
     let .bi _ 0 r := v | return false
     return (← rdFn r).one.isSome}, {if free then "True" else "False"}"
@@ -130,6 +132,43 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
     if (← d.find (← hashV n) n eqv) != some 0 || (← d.find h k eqv) != some 1 then wrong := wrong + 1
     if (← (← dictSet .empty n l).find h k eqv).isSome then wrong := wrong + 1
   return s!"wrong {wrong}"
+
+-- `Quiet`, `Locals`, `Leaves.drop`, `Carries`, `let_go`: a value that the laws let in a variable is read back, and the end of its frame runs no code and gives no alert. **And why they let no other in, nor speak
+-- of a world where an exception waits**: a cell is not what is read back, the end of an instance of a class with `__del__` gives the alert, and `refusal` sees what waits, until it is taken
+/-- info: "wrong 0; a cell read back: false; __del__: ended by itself false, alert true; waits: none, pending, none" -/
+#guard_msgs in #eval withPython (program := "class Q: pass\nclass D:\n    def __del__(self): pass\ndef f(a, b):\n    c = a\n    return c\ndef q(): return Q()\ndef d(): return D()\n") fun m => do
+  let rested : M Unit := do
+    while !(← attending) do Gc.tick 0
+    runPending
+  let .func r ← get m "f" | return "no function"
+  let mut wrong := 0
+  let quiet : Array (M Value) := #[pure .none, pure (.bool true), pure (.int 7), pure (.int (2 ^ 80)), pure (mkText "text"), mkList #[.int 1], do return .dict (← mkU (← dictSet .empty (mkText "a") (← mkList #[]))),
+    do return .tuple #[.int 1, ← mkList #[]], do call (← get m "q") #[]]
+  for make in quiet do
+    let fr ← openFrame r #[.int 1, .int 2] curFrame.ref curPos.ref
+    slotSet fr.locals.ref 2 (← make)
+    let one ← slotGetPrim fr.locals.ref 2
+    if one matches .cell _ | .unbound then wrong := wrong + 1
+    if (← typeOf one |> reprV) != (← typeOf (← make) |> reprV) then wrong := wrong + 1
+    rested
+    let mut own := false
+    if (← dropFrame fr) matches .clean then own := true
+    if !own || (← attending) then wrong := wrong + 1
+  let fr ← openFrame r #[.int 1, .int 2] curFrame.ref curPos.ref
+  slotSet fr.locals.ref 2 (.cell (← mkU (Value.int 7)))
+  let cell := (← slotGetPrim fr.locals.ref 2) matches .cell _
+  let fr ← openFrame r #[.int 1, .int 2] curFrame.ref curPos.ref
+  slotSet fr.locals.ref 2 (← call (← get m "d") #[])
+  rested
+  let clean := (← dropFrame fr) matches .clean
+  let alert ← attending
+  runPending
+  let see : M String := do return match ← refusal with | none => "none" | some .turn => "turn" | some .pending => "pending"
+  let one ← see
+  pendErr.set (.int 5)
+  let two ← see
+  discard <| takeErr
+  return s!"wrong {wrong}; a cell read back: {cell}; __del__: ended by itself {clean}, alert {alert}; waits: {one}, {two}, {← see}"
 
 -- `Raising`, `is_exc`: in a frame of the module, `ValueError('after callback')` makes another exception each time: its cells are none of those made before, its class is `ValueError`, its arguments are
 -- the text, `toExc` gives the exception itself, and those made earlier keep theirs. The same of what `mixed` raises. So no value is the one that `raise` gets in all these worlds
@@ -321,10 +360,6 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
 #guard_msgs in #print axioms Leaves.both
 /-- info: 'LeanPython.VM.Kernel.ground_caught' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms ground_caught
-/-- info: 'LeanPython.VM.Kernel.ground_loose' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms ground_loose
-/-- info: 'LeanPython.VM.Kernel.ground_held' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms ground_held
 /-- info: 'LeanPython.VM.Kernel.Safe.toBaseIO' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Safe.toBaseIO
 /-- info: 'LeanPython.VM.Kernel.ground_linked' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -361,6 +396,26 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
 #guard_msgs in #print axioms Leads.bind
 /-- info: 'LeanPython.VM.Kernel.Leads.past' does not depend on any axioms -/
 #guard_msgs in #print axioms Leads.past
+/-- info: 'LeanPython.VM.Kernel.Model.old_wait_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.old_wait_refused
+/-- info: 'LeanPython.VM.Kernel.Model.old_locals_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.old_locals_refused
+/-- info: 'LeanPython.VM.Kernel.Model.old_end_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.old_end_refused
+/-- info: 'LeanPython.VM.Kernel.Model.Calm.quiet' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.Calm.quiet
+/-- info: 'LeanPython.VM.Kernel.Quiet.mono' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Quiet.mono
+/-- info: 'LeanPython.VM.Kernel.good_tables' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms good_tables
+/-- info: 'LeanPython.VM.Kernel.ground_handles' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ground_handles
+/-- info: 'LeanPython.VM.Kernel.ground_drops' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ground_drops
+/-- info: 'LeanPython.VM.Kernel.Any.held_good' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.held_good
+/-- info: 'LeanPython.VM.Kernel.Any.held_drops' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.held_drops
 /-- info: 'LeanPython.VM.Kernel.Model.old_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Model.old_refused
 end RuntimeTest

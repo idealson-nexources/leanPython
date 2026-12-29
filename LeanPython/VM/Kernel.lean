@@ -278,6 +278,11 @@ theorem Keeps.step {α : Type} {P : World → Prop} {x : BaseIO α} (k : Keeps P
   injection run with _ e
   exact e ▸ k w h
 
+/-- `P` is true again once the exception `e`, put in `pendErr` by who raises, is taken from there by who catches. **While an exception waits, no `P` is told of the world**: the interpreter runs nothing between the two,
+and a program in Lean that called it then would be refused (`refusal`, `Resume.lean`). So what is known where something raises is said of the world as it is once the exception is taken; a `P` that stayed
+true across `pendErr.set e` alone could not say that `refusal` answers nothing. -/
+def Carries (P : World → Prop) (e : Value) : Prop := ∀ w, P w → P (after takeErr (after (pendErr.set e) w))
+
 /-- What the cell `c` holds. -/
 def Reads {α : Type} (c : Cell α) (a : α) (w : World) : Prop := (c.get w).val = a
 
@@ -290,7 +295,7 @@ structure Leaves (fr : Frame) (P : World → Prop) : Prop where
   back : Keeps P (curFrame.set fr.back)
   go : Keeps P goOn
   other : Keeps P traceErr.get
-  wait : ∀ e, Keeps P (pendErr.set e)
+  wait : ∀ e, Carries P e
 
 /-- After a call that ends with a value, the depth is that of the caller again: `setPosPrim` writes (`written`), and nothing after it undoes that. -/
 theorem depth_ok (fr : Frame) (d : Nat) (w3 w4 : World) (plain : says (hasFrameObj fr) (after (setPosPrim depth.ref d) w3) = .ok false w4)
@@ -300,7 +305,7 @@ theorem depth_ok (fr : Frame) (d : Nat) (w3 w4 : World) (plain : says (hasFrameO
 /-- And after one that ends with an exception (`error_eq`). -/
 theorem depth_err (fr : Frame) (d : Nat) (e : Value) (w2 w3 : World) (alone : says traceErr.get (thrown fr d w2) = .ok none w3)
     (written : ∀ w, Reads depth d (after (depth.set d) w)) {R : World → Prop} (there : R (after (depth.set d) w2)) (calm : Leaves fr fun w => Reads depth d w ∧ R w) :
-    Reads depth d (after (pendErr.set e) w3) ∧ R (after (pendErr.set e) w3) :=
+    Reads depth d (after takeErr (after (pendErr.set e) w3)) ∧ R (after takeErr (after (pendErr.set e) w3)) :=
   calm.wait e _ (calm.other.step alone (calm.go _ (calm.back _ (calm.pos _ ⟨written w2, there⟩))))
 
 /-- Both, where each stays. -/
@@ -358,7 +363,7 @@ theorem call_in_err (r : U) (args : Array Value) (kw : Kw) (fr : Frame) (d : Nat
     (alone : ∀ w, P' w → (traceErr.get (thrown fr d w)).val = none)
     (written : ∀ w, Reads depth d (after (depth.set d) w)) (calm : Leaves fr fun w => Reads depth d w ∧ R w)
     (look : Keeps R tracing.get) (back : Keeps R (depth.set d)) (plain : Keeps R (hasFrameObj fr)) :
-    ∃ u, view (callFunc r args kw) w = .err (after (pendErr.set e) u) ∧ Reads depth d (after (pendErr.set e) u) ∧ R (after (pendErr.set e) u) := by
+    ∃ u, view (callFunc r args kw) w = .err (after (pendErr.set e) u) ∧ Reads depth d (after takeErr (after (pendErr.set e) u)) ∧ R (after takeErr (after (pendErr.set e) u)) := by
   have ph := still'.plain_keeps _ pc
   have all := run_err fr d _ w2 _ _ _ (says_of depth.get _ _ deep) (says_of recLimit.get _ _ rfl) room
     (value_err fr _ _ _ (says_of tracing.get _ _ (still.untraced _ start)) run)
@@ -382,10 +387,9 @@ theorem call_body (r : U) (args : Array Value) (kw : Kw) (fr : Frame) (d : Nat) 
     (steady.enter_keeps _ (steady.depth_keeps (d + 1) _ (steady.limit_keeps _ (steady.deep_keeps _ start)))) body (fun t pt => steady'.plain _ (steady'.depth_keeps d _ pt))
     written still back calm
 
-/-- The exception `e` is taken from `pendErr`: `P` stays true. Then the frame is put in its traceback, **which makes an object**: from `P` to `Q`. No `P` that says that nothing
+/-- The frame is put in the traceback of the exception `e`, **which makes an object**: from `P` to `Q`. No `P` that says that nothing
 is due (`Still`) is kept by that: every 1024 objects something is. -/
 structure Unwinds (fr : Frame) (e : Value) (P Q : World → Prop) : Prop where
-  take : Keeps P takeErr
   caught : Leads P (caughtAt fr e) Q
 
 /-- **A call, from `callFunc` to the exception**: if the body, begun in `P`, raises `e`, which `Q` tells something of, in `P'`, so does the
@@ -396,22 +400,23 @@ theorem call_body_err (r : U) (args : Array Value) (kw : Kw) (fr : Frame) (d : N
     (w w1 w2 : World) (usual : says (usualCall r args kw tracing.ref Mon.watching.ref) w = .ok true w1)
     (opened : says (openFrame r args curFrame.ref curPos.ref) w1 = .ok fr w2) (start : P w2)
     (deep : Reads depth d w2) (room : d < (recLimit.get (after depth.get w2)).val)
-    (body : ∀ s, P s → ∃ e t, view (bodyFrom fr fr.code.body 0) s = .err (after (pendErr.set e) t) ∧ Q e ∧ P' (after (pendErr.set e) t) ∧ R (after (pendErr.set e) t))
+    (body : ∀ s, P s → ∃ e t, view (bodyFrom fr fr.code.body 0) s = .err (after (pendErr.set e) t) ∧ Q e ∧
+      P' (after takeErr (after (pendErr.set e) t)) ∧ R (after takeErr (after (pendErr.set e) t)))
     (taken : ∀ e w, (takeErr (after (pendErr.set e) w)).val = e) (alone : ∀ w, P'' w → (traceErr.get (thrown fr d w)).val = none)
     (written : ∀ w, Reads depth d (after (depth.set d) w)) (calm : Leaves fr fun w => Reads depth d w ∧ R' w)
     (still : Keeps R' tracing.get) (back : Keeps R' (depth.set d)) (look : Keeps R' (hasFrameObj fr)) (unwound : ∀ e, Q e → Unwinds fr e R R') :
-    ∃ e u, view (callFunc r args kw) w = .err (after (pendErr.set e) u) ∧ Q e ∧ Reads depth d (after (pendErr.set e) u) ∧ R' (after (pendErr.set e) u) := by
+    ∃ e u, view (callFunc r args kw) w = .err (after (pendErr.set e) u) ∧ Q e ∧ Reads depth d (after takeErr (after (pendErr.set e) u)) ∧ R' (after takeErr (after (pendErr.set e) u)) := by
   have p5 : P (entered fr d _) := steady.enter_keeps _ (steady.depth_keeps (d + 1) _ (steady.limit_keeps _ (steady.deep_keeps _ start)))
   obtain ⟨e, t, run, qe, pt, rt⟩ := body _ (steady.untraced_keeps _ p5)
   have ⟨u, all, deep', ru⟩ := call_in_err r args kw fr d e P P'' R' steady.toStill steady'.toStill w w1 w2 usual opened deep room _ p5 run (taken e t)
-    ((unwinds e qe).caught _ ((unwinds e qe).take _ pt)) ((unwound e qe).caught _ ((unwound e qe).take _ rt))
+    ((unwinds e qe).caught _ pt) ((unwound e qe).caught _ rt)
     alone written calm still back look
   exact ⟨e, u, all, qe, deep', ru⟩
 
 theorem keeps_true {α : Type} (x : BaseIO α) : Keeps (fun _ => True) x := fun _ _ => trivial
 theorem leaves_true (fr : Frame) : Leaves fr fun _ => True :=
-  ⟨keeps_true _, keeps_true _, keeps_true _, keeps_true _, keeps_true _, keeps_true _, keeps_true _, fun _ => keeps_true _⟩
-theorem unwinds_true (fr : Frame) (e : Value) : Unwinds fr e (fun _ => True) fun _ => True := ⟨keeps_true _, fun _ _ => trivial⟩
+  ⟨keeps_true _, keeps_true _, keeps_true _, keeps_true _, keeps_true _, keeps_true _, keeps_true _, fun _ _ _ => trivial⟩
+theorem unwinds_true (fr : Frame) (e : Value) : Unwinds fr e (fun _ => True) fun _ => True := ⟨fun _ _ => trivial⟩
 
 /-- **`f(a0, …, ak)` for `def f(p0, …, pk): return pi`** gives the `i`th argument, and the depth of the caller is back: from `callFunc`, through the frame, `bodyFrom` and
 `return`. The work of C is in the hypotheses: `openFrame` puts the arguments in the variables, in their order (`start`, `params`). -/
@@ -438,7 +443,7 @@ theorem call_unbound (r : U) (args : Array Value) (fr : Frame) (i p : Nat) (n : 
     (own : fr.code.info.caps.any (·.2 == i) = false)
     (ss : Array S) (any : 0 < ss.size) (first : ss[0] = .ret (.loc i n p)) (code : fr.code.body = .mk ss lines susp)
     (P P1 P2 : World → Prop) (steady : Steady fr P) (steady' : Steady fr P2)
-    (unwinds : ∀ e, (∃ a x, e = .obj (excT "UnboundLocalError") a (.exc x)) → Unwinds fr e P1 P2) (waits : ∀ e, Keeps P1 (pendErr.set e))
+    (unwinds : ∀ e, (∃ a x, e = .obj (excT "UnboundLocalError") a (.exc x)) → Unwinds fr e P1 P2) (waits : ∀ e, Carries P1 e)
     (made : Leads P (mkExc (excT "UnboundLocalError") #[mkText (unboundText fr i n)]) P1)
     (empty : ∀ w, P w → ∃ t, view (rawLoc fr i) w = .ok .unbound t ∧ P t)
     (w w1 w2 : World) (usual : says (usualCall r args #[] tracing.ref Mon.watching.ref) w = .ok true w1)
@@ -447,8 +452,8 @@ theorem call_unbound (r : U) (args : Array Value) (fr : Frame) (i p : Nat) (n : 
     (taken : ∀ e w, (takeErr (after (pendErr.set e) w)).val = e) (alone : ∀ w, P2 w → (traceErr.get (thrown fr d w)).val = none)
     (written : ∀ w, Reads depth d (after (depth.set d) w)) {R : World → Prop} (held : ∀ w, P2 w → R w) (look : Keeps R tracing.get) (back : Keeps R (depth.set d)) (seen : Keeps R (hasFrameObj fr))
     (calm : Leaves fr fun w => Reads depth d w ∧ R w) :
-    ∃ e u, view (callFunc r args #[]) w = .err (after (pendErr.set e) u) ∧ (∃ a x, e = .obj (excT "UnboundLocalError") a (.exc x)) ∧ Reads depth d (after (pendErr.set e) u) ∧
-      R (after (pendErr.set e) u) :=
+    ∃ e u, view (callFunc r args #[]) w = .err (after (pendErr.set e) u) ∧ (∃ a x, e = .obj (excT "UnboundLocalError") a (.exc x)) ∧
+      Reads depth d (after takeErr (after (pendErr.set e) u)) ∧ R (after takeErr (after (pendErr.set e) u)) :=
   call_body_err r args #[] fr d P P1 P2 P1 R (fun e => ∃ a x, e = .obj (excT "UnboundLocalError") a (.exc x)) steady steady' unwinds
     w w1 w2 usual opened start deep room (fun s ps => by
       obtain ⟨t, read, pt⟩ := empty _ (steady.pos_keeps lines[0]! _ (steady.quiet_keeps _ ps))
@@ -458,6 +463,6 @@ theorem call_unbound (r : U) (args : Array Value) (fr : Frame) (i p : Nat) (n : 
       rw [code]
       exact ⟨_, _, body_ret_err fr ss lines susp 0 any (.loc i n p) first _ _ _ (says_of attending _ _ (steady.quiet _ ps)) loc, mkExc_class _ _ _,
         waits _ _ (made _ (steady.pos_keeps p _ pu)), waits _ _ (made _ (steady.pos_keeps p _ pu))⟩)
-    taken alone written calm look back seen fun e is => ⟨(unwinds e is).take, fun w h => held _ ((unwinds e is).caught w h)⟩
+    taken alone written calm look back seen fun e is => ⟨fun w h => held _ ((unwinds e is).caught w h)⟩
 
 end LeanPython.VM.Kernel

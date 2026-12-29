@@ -482,7 +482,7 @@ theorem handed_ends {dd a b : U} {items l l' : Pairs} {Known : U → Prop} {T : 
     (pa : plain ka = true) (pb : plain kb = true) (at_a : look items ka = some (.list a)) (at_b : look items kb = some (.list b)) (ra : Known a) (rb : Known b)
     (short : (h a).size < 0x20000) (fits : Put (.int s)) (taken : Waits) (append_ : ∀ r x, append (.list r) x = listPush r x) (size_ : ∀ r, size (.list r) = do return .int (← rdList r).size)
     (reads : Yields (Kept (V l (h.grow a (.int s))) items) read (Answered (o.map .list) (Kept (V l' h') items) X)) (known : ∀ y, o = some y → Known y)
-    (wait : o = none → ∀ e, Keeps (X e) (pendErr.set e)) :
+    (wait : o = none → ∀ e, Carries (X e) e) :
     Goes (Kept (V l h) items) (handed (.int s) (.dict dd) ka kb append size read) (outcome h' b o) (Kept (V l' h') items) X := by
   unfold handed
   refine goes_then (does_getitem (at_.dict l h) pa at_a) (goes_then (by rw [append_]; exact at_.push l h a _ ra short fits) (goes_bind reads fun r => ?_))
