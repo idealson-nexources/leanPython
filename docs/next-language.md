@@ -69,6 +69,36 @@ A generator that ignores `GeneratorExit` keeps its stack and the exception until
 
 What it costs: nothing is looked at before the program has an instance with `__del__` or a weak reference with a callback. From then on each container that ends is read once (`hides`, in Lean: written in C it cost 1.6 % less for `product`, the same for the others). Many modules of the library make such a reference, so most of the 64 programs of `tests/speed` pay it: 4.3 % for `product` (8,000 tuples that go one by one), 2.2 % for `difflib`, 1.4 % or less for the others.
 
+### 1.5 How many times `__eq__` of a key is called
+
+```python
+class K:
+    calls = 0
+    def __init__(self, name): self.h = hash(name)
+    def __hash__(self): return self.h
+    def __eq__(self, other): K.calls += 1; return False
+class C: pass
+o = C(); o.__dict__[K("n")] = 1; getattr(o, "n", 0); a, K.calls = K.calls, 0
+try: o.n
+except AttributeError: pass
+b, K.calls = K.calls, 0
+d = {"n": 1, K("n"): 2}; K.calls = 0; dict(d)
+print(a, b, K.calls)
+```
+
+```text
+CPython: 1 1 1
+here:    1 2 0
+```
+
+Only a key that must be asked can tell: one that is not a text, or of a subclass of `str` with its own `__eq__`, with the very hash of the name looked up. Results are the same: 1,080 programs give those of CPython, 76 another count. By cause:
+
+- one search too many here: a name that a module or an instance does not have (`getattr?` and `fetch` ask, then `objAttr` again, `Obj.lean`); `C.n = 7` and `del C.n` (`clsSetattr` reads the old value first);
+- a class with such a key is searched at each look; CPython keeps the answer in its cache of types, indexed by the address of the name;
+- the copy of a dict into an empty one (`dict(d)`, `{**d}`, `f(**d)`): CPython clones the table when it has the smallest size or is half full, else inserts one by one and compares; here the copy never compares. It needs the size that CPython's table would have, which depends on the order of insertion;
+- at the level of a module CPython searches the locals, then the globals, the same dict; here once;
+- CPython's probe can come back to a place before it finds an empty one, and asks the key there again; here a place is met once.
+
 ### 1.6 Capsules that hold no pointer
 
 ```python
