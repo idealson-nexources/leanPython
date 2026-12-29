@@ -535,4 +535,142 @@ theorem held_opened {f c d dd g wf xs a e gl bu : U} {p x : Value} {ci : ClassFa
     again := fun t deep q => held_again R deep q }
 end
 end Any
+
+-- ------------------------------------------------------------
+-- The interpreter
+-- ------------------------------------------------------------
+
+/-- The laws, of the interpreter. -/
+abbrev Runtime (X : Facts) (T : Dict → Prop) (Easy : Value → Prop) (A : Life → World → Prop) : Prop :=
+  Any.Runtime python shop instanceOf (fun c d => act (learn c d)) (fun d => after (Dict.shareIn d)) X T Easy A
+
+/-- `call_in` for a body that is followed from the one world where it begins. -/
+theorem call_in_at (r : U) (args : Array Value) (kw : Kw) (fr : Frame) (d : Nat) (v : Value) (P P' R : World → Prop) (still : Still fr P) (still' : Still fr P')
+    (w w1 w2 : World) (usual : says (usualCall r args kw tracing.ref Mon.watching.ref) w = .ok true w1) (opened : says (openFrame r args curFrame.ref curPos.ref) w1 = .ok fr w2)
+    (deep : Reads depth d w2) (room : d < (recLimit.get (after depth.get w2)).val) (start : P (entered fr d (after recLimit.get (after depth.get w2)))) (t : World)
+    (run : view (bodyFrom fr fr.code.body 0) (after tracing.get (entered fr d (after recLimit.get (after depth.get w2)))) = .ok v t) (pt : P' t) (rt : R t)
+    (ended : ∀ t, P' t → (hasFrameObj fr (after (setPosPrim depth.ref d) t)).val = false) (written : ∀ w, Reads depth d (after (setPosPrim depth.ref d) w)) (calm : Leaves fr (Reads depth d))
+    (look : Keeps R attending) (back : Keeps R (setPosPrim depth.ref d)) (kept : Leaves fr R) : ∃ u, view (callFunc r args kw) w = .ok v u ∧ Reads depth d u ∧ R u := by
+  have plain := says_of (hasFrameObj fr) _ _ (ended _ (still'.quiet_keeps _ pt))
+  have all := run_ok fr d _ v w2 _ _ _ _ (says_of depth.get _ _ deep) (says_of recLimit.get _ _ rfl) room
+    (value_ok fr _ _ _ _ _ (says_of tracing.get _ _ (still.untraced _ start)) run (says_of attending _ _ (still'.quiet _ pt))) plain
+  refine ⟨_, ?_, depth_ok fr d _ _ plain written calm, kept.drop _ (kept.leave _ (kept.pos _ (kept.look _ (back _ (look _ rt)))))⟩
+  rw [call_usual r args kw fr w w1 w2 usual opened, all]
+  rfl
+
+section
+variable {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (R : Runtime X T Easy A) {s : Stock} {F : Frame → Option Vars} {d0 : Nat}
+include R
+/-- **A call whose body makes what its caller cannot name beforehand**: what the body gives, the call gives, and the caller has its frames and its depth again. -/
+theorem makes_call {r : U} {fd : FuncData} {args : Array Value} {Φ : Value → Stock → Prop} (fn : X.funcs r = some fd) (usual : Usual fd.code.info args.size) (room : d0 < X.limit)
+    (body : ∀ fr, F fr = none → fr.code = fd.code → fr.globals = fd.globals → fr.builtins = fd.builtins →
+      Makes (fun s => Any.Held A s (opened F fr s.vars) (d0 + 1)) { s with vars := Vars.of args } (bodyFrom fr fr.code.body 0) Φ) :
+    Makes (fun s => Any.Held A s F d0) s (callFunc r args #[]) Φ := by
+  intro w hw
+  obtain ⟨fr, no, fc, fg, fb, enters⟩ := Any.held_enters R fn usual hw room
+  have on (σ) : opened F fr σ fr ≠ none := Any.on_ F fr σ
+  have still (t : Stock) : Any.Still python fr (Any.Held A t (opened F fr t.vars) (d0 + 1)) := (Any.held_calls R (on _)).toStill
+  have e0 := enters_iff.2 (enters s (Any.Held A s (opened F fr s.vars) (d0 + 1)) (fun u h => ⟨_, h⟩) (still s))
+  obtain ⟨w1, w2, us, op, deep, lim, start⟩ := e0.opened
+  obtain ⟨v, t, u, run, is, ut⟩ := body fr no fc fg fb _ (e0.still.untraced_keeps _ start)
+  have e := enters_iff.2 (enters t (Any.Held A t (opened F fr t.vars) (d0 + 1)) (fun u h => ⟨_, h⟩) (still t))
+  obtain ⟨z, all, deep', back⟩ := call_in_at r args #[] fr d0 v _ _ (fun u => ∃ n, Any.Held A t F n u) e.still e.still' w w1 w2 us op deep lim start u run ut (Any.held_back R no ut) e.ended
+    (fun w => (R.written d0 w).1) e.calm e.look e.back e.kept
+  exact ⟨v, t, z, all, is, Any.held_again R deep' back⟩
+end
+
+/-- The forms of the five functions, whatever the positions and the names of the variables are. -/
+def InitCode (calls noted cell fail : Nm) (b : Block) : Prop := ∃ q p1 p2 p3 p4 q1 q2 q3 q4 q5 q6 self nc nf lines susp,
+  b = initBody calls noted cell fail q p1 p2 p3 p4 q1 q2 q3 q4 q5 q6 self nc nf lines susp
+def SumCode (len : Nm) (b : Block) : Prop := ∃ w0 w1 w2 w3 w4 w5 w6 u1 u2 u3 u4 u5 u6 b1 b2 mx mi ma l0 l1 l2 s0 s1 s2,
+  b = sumBody len w0 w1 w2 w3 w4 w5 w6 u1 u2 u3 u4 u5 u6 b1 b2 mx mi ma l0 l1 l2 s0 s1 s2
+def GetCode (calls noted cell fail len app : Nm) (exc : LeanPython.VM.E) (b : Block) : Prop := ∃ g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 r1 r2 r3 r4 r5 r6 back self m0 m1 m2 t0 t1 t2,
+  b = getBody calls noted cell fail len app exc g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 r1 r2 r3 r4 r5 r6 back self m0 m1 m2 t0 t1 t2
+def MixedCode (wn app n len : Nm) (ka kb : Value) (b : Block) : Prop := ∃ p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 q1 q2 q3 q4 q5 q6 q7 nx nd ng nt ny lines susp,
+  b = mixedBody wn app n len ka kb p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 q1 q2 q3 q4 q5 q6 q7 nx nd ng nt ny lines susp
+def RunCode (gate mix value : Nm) (ka kb : String) (ha : Plain ka) (hb : Plain kb) (b : Block) : Prop := ∃ p1 p2 p3 p4 p5 p6 p7 q1 q2 q3 q4 q5 q6 q7 q8 q9 q10 q11 ns nf na nb ng nr no l0 l1 l2 l3 l4 s0 s1 s2 s3 s4,
+  b = runBody gate mix value ka kb ha hb p1 p2 p3 p4 p5 p6 p7 q1 q2 q3 q4 q5 q6 q7 q8 q9 q10 q11 ns nf na nb ng nr no l0 l1 l2 l3 l4 s0 s1 s2 s3 s4
+
+/-- **What the module holds once it has run**, and the interpreter around it: the five functions and their code, the class and its property, the names. All of it is looked at, never assumed of a
+later moment: that it stays is in the laws, which speak of `Facts`. `c`: `Gate`, `r`: `run`, `f`: `mixed`, `wf`: `weighted`, `g`: the getter, `ve`: `ValueError`. -/
+structure Module (X : Facts) (gl bu r f wf g c ve : U) (ci : ClassFacts) (gate mix error wn len app n calls noted cell fail : Nm) (ka kb : String) (ha : Plain ka) (hb : Plain kb) (exc : LeanPython.VM.E) : Prop where
+  run_ : X.Func gl bu r 2 7 (RunCode gate mix error ka kb ha hb)
+  mixed_ : X.Func gl bu f 3 5 (MixedCode wn app n len (.str ka (h := ha)) (.str kb (h := hb)))
+  weighted_ : X.Func gl bu wf 1 3 (SumCode len)
+  init_ : X.Func gl bu ci.init 3 3 (InitCode calls noted cell fail)
+  getter_ : X.Func gl bu g 1 1 (GetCode calls noted cell fail len app exc)
+  class_ : X.classes c = some ci
+  simple : ci.Simple
+  new_ : ∃ qD, X.records ci.new_ = some qD ∧ isCls qD.owner objectT = true
+  property_ : ci.Getter X (exactly · propT) n g
+  names : Names ci.free calls noted cell fail
+  other : key n ∉ [key calls, key noted, key cell, key fail]
+  append_ : app.h = appendH
+  keys : same (.str ka (h := ha)) (.str kb (h := hb)) = false
+  gate_ : X.Finds gl bu gate (.cls c)
+  mix_ : X.Finds gl bu mix (.func f)
+  error_ : X.Finds gl bu error (.cls ve)
+  weigh_ : X.Finds gl bu wn (.func wf)
+  len_ : X.Len gl bu len
+
+/-- **`run(shared, fail)`, from its call to its value**, with no hypothesis on a frame, a variable or a call: the laws of the runtime, what the module holds, room for three calls, and, where
+`fail` is true, that the expression after `raise` makes the exception `x`. The four cases. The lists `a` and `b` are new, and what lived before is as it was. -/
+theorem run_call {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (R : Runtime X T Easy A) {gl bu r f wf g c ve at_ ex : U} {ci : ClassFacts}
+    {gate mix error wn len app n calls noted cell fail : Nm} {ka kb : String} {ha : Plain ka} {hb : Plain kb} {exc : LeanPython.VM.E}
+    (M : Module X gl bu r f wf g c ve ci gate mix error wn len app n calls noted cell fail ka kb ha hb exc) {s : Stock} {F : Frame → Option Vars} {d0 : Nat} (room : d0 + 2 < X.limit) (shared bad : Bool)
+    (mild : X.mild (.obj (.cls ve) at_ (.exc ex))) (raises : bad = true → Any.Raising python A gl bu exc (.obj (.cls ve) at_ (.exc ex))) :
+    Makes (fun s => Any.Held A s F d0) s (callFunc r #[.bool shared, .bool bad] #[]) fun v t => ∃ a b d, (¬s.live a ∧ ¬s.live d ∧ if shared then b = a else b ≠ a ∧ ¬s.live b) ∧
+      v = .tuple #[if bad then .none else .tuple #[.int (if shared then 3 else 1), .bool shared], .bool bad, .list a, .list b] ∧
+      t.lists a = #[.int 1, .int 12, .int 7] ∧ t.lists b = (if shared then #[.int 1, .int 12, .int 7] else #[.int 1]) ∧
+      t.dicts d = counted (fresh calls noted cell fail a bad) calls noted 0 #[.int 1, .int 12] ∧ ∀ u, s.live u → t.lists u = s.lists u ∧ t.dicts u = s.dicts u := by
+  obtain ⟨fd, fn, glo, bui, usual, slots, code⟩ := M.run_
+  refine makes_call R fn usual (by omega) fun fr no fc fg fb => ?_
+  obtain ⟨p1, p2, p3, p4, p5, p6, p7, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, ns, nf, na, nb, ng, nr, na', l0, l1, l2, l3, l4, s0, s1, s2, s3, s4, code⟩ := code
+  rw [fc, code]
+  obtain ⟨qD, rec, owner⟩ := M.new_
+  have taken : Waits := R.taken
+  have written (d) : Depths d := ⟨fun w => (R.written d w).1, fun w => (R.written d w).2⟩
+  have on (σ) : opened F fr σ fr ≠ none := Any.on_ F fr σ
+  have globals := fg.trans glo
+  have builtins := fb.trans bui
+  let P (s : Stock) := Any.Held A s (opened F fr s.vars) (d0 + 1)
+  have runner : Any.Runner python shop fr P T (fun _ => True) (fun _ => True) c ci.init ci.new_ f ve qD gate mix error (.obj (.cls ve) at_ (.exc ex)) := {
+    size := by rw [R.size, fc, slots]
+    news := Any.held_news R (G := fun σ => opened F fr σ)
+    locals := fun s => Any.held_locals R (s := s)
+    fits := fun _ _ => trivial
+    calls := fun s => Any.held_calls R (on _)
+    shows := fun s => Any.held_shows R
+    puts := ⟨fun _ => trivial, fun _ _ => trivial⟩
+    classes := fun s => Any.held_classes R M.class_ M.simple rec owner
+    gate_ := fun s => Any.held_named R globals builtins M.gate_
+    mixed_ := fun s => Any.held_named R globals builtins M.mix_
+    value_ := fun s => Any.held_named R globals builtins M.error_
+    handles := fun s => Any.held_handles R mild }
+  have fills : Fills P c ci.init calls noted cell fail bad := by
+    obtain ⟨fd, fn, a, b, us, sl, q, p1, p2, p3, p4, q1, q2, q3, q4, q5, q6, self, nc, nf, lines, susp, code⟩ := M.init_
+    refine fills_call (q := q) (p1 := p1) (p2 := p2) (p3 := p3) (p4 := p4) (q1 := q1) (q2 := q2) (q3 := q3) (q4 := q4) (q5 := q5) (q6 := q6) (self := self) (nc := nc) (nf := nf) (lines := lines) (susp := susp) (T := T) (Easy := Easy) (Fit' := fun _ => True) M.names (fun _ => trivial) trivial trivial trivial taken (written (d0 + 1)) fun s d a' ld _ w hw => ?_
+    obtain ⟨b, eq, fr, S, Q, h⟩ := Any.held_inits R (code := (· = fd.code.body)) (x := .list a') (y := .bool bad) (p := .unbound) M.class_ M.simple ld ⟨fd, fn, a, b, us, sl, rfl⟩ (by omega) (fresh calls noted cell fail a' bad) w hw
+    rw [eq, code] at h; exact ⟨fr, S, Q, inits_iff.2 h⟩
+  have mixing : Mixing P c f calls noted cell fail bad (.obj (.cls ve) at_ (.exc ex)) (.str ka (h := ha)) (.str kb (h := hb)) := by
+    obtain ⟨fd, fn, a, b, us, sl, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, q1, q2, q3, q4, q5, q6, q7, nx, nd, ng, nt, ny, lines, susp, code⟩ := M.mixed_
+    obtain ⟨fd', fn', a', b', us', sl', w0, w1, w2, w3, w4, w5, w6, u1, u2, u3, u4, u5, u6, z1, z2, mx, mi, ma, l0, l1, l2, s0, s1, s2, code'⟩ := M.weighted_
+    obtain ⟨fd'', fn'', a'', b'', us'', sl'', g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, r1, r2, r3, r4, r5, r6, back, self, m0, m1, m2, t0, t1, t2, code''⟩ := M.getter_
+    refine mixing_call (p1 := p1) (p2 := p2) (p3 := p3) (p4 := p4) (p5 := p5) (p6 := p6) (p7 := p7) (p8 := p8) (p9 := p9) (p10 := p10) (p11 := p11) (q1 := q1) (q2 := q2) (q3 := q3) (q4 := q4) (q5 := q5) (q6 := q6) (q7 := q7) (nx := nx) (nd := nd) (ng := ng) (nt := nt) (ny := ny) (lines := lines) (susp := susp)
+      (w0 := w0) (w1 := w1) (w2 := w2) (w3 := w3) (w4 := w4) (w5 := w5) (w6 := w6) (u1 := u1) (u2 := u2) (u3 := u3) (u4 := u4) (u5 := u5) (u6 := u6) (b1 := z1) (b2 := z2) (mx := mx) (mi := mi) (ma := ma) (l0 := l0) (l1 := l1) (l2 := l2) (s0 := s0) (s1 := s1) (s2 := s2)
+      (g1 := g1) (g2 := g2) (g3 := g3) (g4 := g4) (g5 := g5) (g6 := g6) (g7 := g7) (g8 := g8) (g9 := g9) (g10 := g10) (r1 := r1) (r2 := r2) (r3 := r3) (r4 := r4) (r5 := r5) (r6 := r6) (back := back) (self := self) (m0 := m0) (m1 := m1) (m2 := m2) (t0 := t0) (t1 := t1) (t2 := t2)
+      (exc := exc) (len := len) (wn := wn) (app := app) (n := n) (wf := wf) (g := g) (d0 := d0 + 1) (T := T) (TI := T) (Easy := Easy) (EasyI := Easy) (Fit' := fun _ => True) (FitI := fun _ => True) (Put' := fun _ => True) (PutI := fun _ => True) (Var := fun _ => True) M.names
+      (fun e => fresh_before M.names e bad (R.easy _ rfl) (R.easy _ rfl)) rfl rfl M.keys M.append_ trivial trivial (fun _ => trivial) trivial taken written
+      fun s xs dd d a1 b1 lx ldd ld la lb two one three _ w hw => ?_
+    have ne : d ≠ dd := fun e => by rw [e, two] at three; simp [fresh] at three
+    have no_ : look (fresh calls noted cell fail a1 bad) (key n) = none := by
+      have h := M.other
+      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
+      have ne {j : Nm} (h : key n ≠ key j) : same (key j) (key n) = false := by rw [Bool.eq_false_iff]; exact fun e => h ((same_iff (plain_key j) (plain_key n)).1 e).symm
+      simp [look, ne h.1, ne h.2.1, ne h.2.2.1, ne h.2.2.2]
+    obtain ⟨b, bS, bG, ⟨e1, e2, e3⟩, fr, D, Q, h⟩ := Any.held_opened R (code := (· = fd.code.body)) (codeS := (· = fd'.code.body)) (codeG := (· = fd''.code.body)) (p := .unbound) (a := a1) (e := a1) (h := s.lists) (ns := #[2, -1, 4]) M.class_ M.simple M.property_ ld ldd ne lx la
+      (by rw [one]; simp) two no_ ⟨fd, fn, a, b, us, sl, rfl⟩ ⟨fd', fn', a', b', us', sl', rfl⟩ ⟨fd'', fn'', a'', b'', us'', sl'', rfl⟩ M.len_ M.weigh_ (by omega) (fun _ => mild) raises
+      (put (fresh calls noted cell fail a1 bad) (key calls) (.int (0 + 1))) (counted (fresh calls noted cell fail a1 bad) calls noted 0 (s.lists.grow a1 (.int 12) a1)) w hw
+    rw [e1, e2, e3, code, code', code''] at h; exact ⟨fr, D, Q, opened_iff.2 h⟩
+  exact run_ends (runner_iff.2 runner) taken M.keys fills mixing rfl
 end LeanPython.VM.Kernel
