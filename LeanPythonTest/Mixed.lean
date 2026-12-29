@@ -144,8 +144,8 @@ private def told (ns : Array Int) (xs a b e : Nat) (start : Nat → Array Int) (
 #guard_msgs in #print axioms does_is
 /-- info: 'LeanPython.VM.Kernel.does_two' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms does_two
-/-- info: 'LeanPython.VM.Kernel.raises_assign' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms raises_assign
+/-- info: 'LeanPython.VM.Kernel.raised_assign' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms raised_assign
 /-- info: 'LeanPython.VM.Kernel.does_sub' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms does_sub
 /-- info: 'LeanPython.VM.Kernel.weighted_ends' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -208,4 +208,10 @@ private def told (ns : Array Int) (xs a b e : Nat) (start : Nat → Array Int) (
 #guard_msgs in #print axioms handed_call
 /-- info: 'LeanPython.VM.Kernel.asks_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms asks_iff
+/-- info: 'LeanPython.VM.Kernel.throws_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms throws_iff
+/-- info: 'LeanPython.VM.Kernel.quits_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms quits_iff
+/-- info: 'LeanPython.VM.Kernel.Model.gated_whole' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.gated_whole
 end MixedTest

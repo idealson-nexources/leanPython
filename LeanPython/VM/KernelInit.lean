@@ -295,14 +295,14 @@ theorem init_witness (f g d : U) (c p x : Value) (e : U) (b : Bool) (d0 : Nat) (
     ∃ (m : Machine Whole Nat Nat) (i : Instance Whole) (learn : Step Whole Bool) (share : Whole → Whole) (C : Pairs → Whole → Prop) (w0 : Whole), C [] w0 ∧
       (∀ e w, (m.mem.take (m.mem.wait e w)).1 = e) ∧ (∀ d w, Any.Deep m d (m.deepen d w) ∧ Any.Deep m d (m.depth d w)) ∧ m.body = bodies ∧
       ∀ w, C [] w → ∃ fr S Q, Any.Inits m i learn share 1 f d0 C (.obj c d p) (.list e) (.bool b) (fun j => key j ≠ key n ∧ j.h = hashOf (key j)) Right (fun _ => True) Easy (bodies 0) l fr S Q w := by
-  let m := whole wn f g x bodies
+  let m := whole wn f g (fun _ => x) bodies
   let i := gate n (.obj .none d (.prop g))
   let C (l : Pairs) : Whole → Prop := Kept (Kind 1 fun o w => w.depth = d0 ∧ Has (o 0) []) l
   let S : Dict → Whole → Prop := Kind 1 fun o w => (w.depth = d0 + 1 ∧ w.vars 0 = Vars.of #[.obj c d p, .list e, .bool b]) ∧ Has (o 0) []
   have isC (l w) : C l w ↔ w.depth = d0 ∧ Has (w.mem.cells 0) [] ∧ Has (w.mem.cells 1) l := both1 ..
   have isS (l w) : Kept S l w ↔ (w.depth = d0 + 1 ∧ w.vars 0 = Vars.of #[.obj c d p, .list e, .bool b]) ∧ Has (w.mem.cells 0) [] ∧ Has (w.mem.cells 1) l := both1 ..
   have bare : Has Dict.empty [] := ⟨⟨cols_empty.1, by simp [Dict.empty], rfl⟩, cols_empty.1, ⟨by simp [cols_empty.2, keys], by simp [cols_empty.2, keys]⟩, cols_empty.2⟩
-  refine ⟨m, i, fun w => (false, w), id, C, ⟨⟨fun _ => .empty, id, .none, false⟩, d0, fun _ => Vars.of #[], fun _ => #[]⟩, ?_, fun _ _ => rfl, fun _ _ => ⟨rfl, rfl⟩, rfl, fun w cw => ?_⟩
+  refine ⟨m, i, fun w => (false, w), id, C, ⟨⟨fun _ => .empty, id, .none, false⟩, d0, fun _ => Vars.of #[], fun _ => #[], 0⟩, ?_, fun _ _ => rfl, fun _ _ => ⟨rfl, rfl⟩, rfl, fun w cw => ?_⟩
   · rw [isC]; exact ⟨rfl, bare, bare⟩
   rw [isC] at cw
   have fields := attrs_whole n (.obj .none d (.prop g)) (fun o w => (w.depth = d0 + 1 ∧ w.vars 0 = Vars.of #[.obj c d p, .list e, .bool b]) ∧ Has (o 0) []) fun _ _ _ h => h

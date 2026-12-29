@@ -131,6 +131,34 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
     if (← (← dictSet .empty n l).find h k eqv).isSome then wrong := wrong + 1
   return s!"wrong {wrong}"
 
+-- `Raising`, `is_exc`: in a frame of the module, `ValueError('after callback')` makes another exception each time: its cells are none of those made before, its class is `ValueError`, its arguments are
+-- the text, `toExc` gives the exception itself, and those made earlier keep theirs. The same of what `mixed` raises. So no value is the one that `raise` gets in all these worlds
+/-- info: "wrong 0, 400 cells" -/
+#guard_msgs in #eval withPython fun m => do
+  let .func r ← get m "weighted" | return "no function"
+  let fr ← openFrame r #[.none] curFrame.ref curPos.ref
+  let ex : E := .call 0 (.glob "ValueError" 0) #[.const (mkText "after callback")]
+  let some (.cls ve) := (← rdDict fr.builtins).getStr? "ValueError" | return "no ValueError"
+  let mut wrong := 0
+  let mut made : Array (Value × U × U) := #[]
+  for k in [0:200] do
+    let e ← if k % 2 == 0 then eval fr ex else do
+      let a ← mkList #[.int 1]
+      let gate ← call (← get m "Gate") #[a, .bool true]
+      let d ← newDict (← dictSet (← dictSet .empty (mkText "a") a) (mkText "b") a)
+      try discard <| call (← get m "mixed") #[← mkList #[.int 2], d, gate]; pure .none catch e => pure e
+    let .obj (.cls c) a (.exc x) := e | return "no exception"
+    if c.addr != ve.addr then wrong := wrong + 1
+    let .obj _ _ (.exc y) ← toExc e | return "no exception"
+    if y.addr != x.addr then wrong := wrong + 1
+    made := made.push (e, a, x)
+  for (_, _, x) in made do
+    match (← rdExc x).args with
+    | #[.str t] => if t != "after callback" then wrong := wrong + 1
+    | _ => wrong := wrong + 1
+  let cells := (made.map fun (_, a, x) => [a.addr, x.addr]).toList.flatten.eraseDups
+  return s!"wrong {wrong}, {cells.length} cells"
+
 /-- info: 'LeanPython.VM.Kernel.Any.held_enters' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Any.held_enters
 /-- info: 'LeanPython.VM.Kernel.Any.held_inits' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -167,4 +195,22 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
 #guard_msgs in #print axioms Model.runtime
 /-- info: 'LeanPython.VM.Kernel.Model.run_model' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Model.run_model
+/-- info: 'LeanPython.VM.Kernel.Any.held_handles' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.held_handles
+/-- info: 'LeanPython.VM.Kernel.Any.held_unsaid' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.held_unsaid
+/-- info: 'LeanPython.VM.Kernel.Any.held_unwinds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.held_unwinds
+/-- info: 'LeanPython.VM.Kernel.Any.held_through' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.held_through
+/-- info: 'LeanPython.VM.Kernel.Any.held_quits' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.held_quits
+/-- info: 'LeanPython.VM.Kernel.Any.held_throws' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Any.held_throws
+/-- info: 'LeanPython.VM.Kernel.mixed_told' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms mixed_told
+/-- info: 'LeanPython.VM.Kernel.Model.raising' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.raising
+/-- info: 'LeanPython.VM.Kernel.Model.old_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.old_refused
 end RuntimeTest

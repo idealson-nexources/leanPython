@@ -222,9 +222,9 @@ theorem held_iff {fr : Frame} {rows : U} {Fit : Value → Prop} {W : Heap → Wo
   ⟨fun h => ⟨fun k r q => grows_iff.1 (h.grows k r q), h.holds, h.holds_keeps, h.var, h.var_keeps⟩, fun h => ⟨⟨fun k r q => grows_iff.2 (h.grows k r q), h.holds, h.holds_keeps⟩, h.var, h.var_keeps⟩⟩
 /-- For any contents, cycles included, there is a world. -/
 theorem Model.held_witness (rows : U) (h : Heap) : ∃ (m : Machine Model.Whole Nat Nat) (V : Heap → Model.Whole → Prop), Any.Held m 0 rows (fun _ => True) V ∧ ∃ w, V h w := by
-  refine ⟨Model.whole ("f" : Nm) rows rows .none fun _ => .mk #[] #[] false, fun h w => w.lists = h ∧ w.vars 0 = Vars.of #[.list rows], ⟨fun h r _ => ?_, ?_, fun _ _ _ h => h, ?_, fun _ _ h => h⟩, ?_⟩
+  refine ⟨Model.whole ("f" : Nm) rows rows (fun _ => .none) fun _ => .mk #[] #[] false, fun h w => w.lists = h ∧ w.vars 0 = Vars.of #[.list rows], ⟨fun h r _ => ?_, ?_, fun _ _ _ h => h, ?_, fun _ _ h => h⟩, ?_⟩
   · exact Model.grows_whole (h := h) (fun w => w.vars 0 = Vars.of #[.list rows]) (fun _ _ => Iff.rfl) fun _ _ h => h
   · rintro h r w _ ⟨rfl, _⟩; rfl
   · rintro h w ⟨_, e⟩; exact congrFun e 0
-  · exact ⟨⟨⟨fun _ => .empty, id, .none, false⟩, 0, fun _ => Vars.of #[.list rows], h⟩, rfl, rfl⟩
+  · exact ⟨⟨⟨fun _ => .empty, id, .none, false⟩, 0, fun _ => Vars.of #[.list rows], h, 0⟩, rfl, rfl⟩
 end LeanPython.VM.Kernel

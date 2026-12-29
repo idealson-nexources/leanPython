@@ -91,9 +91,9 @@ In `KernelResume.lean`, about these very definitions:
 | `does_hand` | a function written in Python: what is known of `callFunc` with these values is known of `hand` |
 | `does_enter` | where nothing refuses and nobody watches, `enter` is `code` |
 | `ends_back` | an answer goes on as it came: the value, or the same exception |
-| `ends_hand` | **composition**: `hand` then `back` ends as the function does, in the worlds where it ends |
+| `ends_hand`, `goes_hand`, `goes_back` | **composition**: `hand` then `back` ends as the function does, in the worlds where it ends; the last two where each world decides which exception it is |
 | `around_returns` | a write, a call, a write, a read: `code` goes on from the list that the function left |
-| `around_raises` | the exception comes back as one, the writes before it are kept, the last one is not made |
+| `around_raises` | the exception, whichever the world made, comes back as one, the writes before it are kept, the last one is not made |
 
 `callee`, the hypothesis on the function, is a statement on `callFunc`. `mutate_returns` and `mutate_raises` (`KernelCalls.lean`) give it from the body of a function, and an `example` of the
 tests composes one with `around_returns`; `ends_enter` gives it for another body.

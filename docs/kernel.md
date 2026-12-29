@@ -50,9 +50,9 @@ A theorem that only says the first must say so in its statement. A statement `vi
 
 ## Proved on the functions that run
 
-**Theorems that make an exception, a limit found on 29 December 2026.** Those that name the exception `e` before the call and ask that the evaluation of `ValueError(…)` gives this very `e` in every world
-of `P` (`Throws`, `Any.Raising`, and `raise` in `write_then_raise`, `try_once`, `call_append_caught`, `mutate_raises`, `value_ends` when it raises) are true, but the interpreter makes a new object each time: it cannot
-meet that hypothesis for a `P` that lasts. They are being stated again with an exception that depends on the world. Theorems without an exception, and those that say "there is an exception of the class", are not concerned.
+**Which exception it is, the world decides.** The interpreter makes a new object at each `ValueError(…)`. The theorems that make one (`write_then_raise`, `call_append_caught`, `mutate_raises`, `value_ends`…,
+through `Throws`) say so since 29 December 2026: there is an exception, and this is what is known of it. Until then they named it before the call, for all the worlds of `P`, which the interpreter cannot meet
+("Laws that give one value for many worlds", below).
 
 | In `VM/Kernel.lean` | |
 |---|---|
@@ -106,13 +106,14 @@ meet that hypothesis for a `P` that lasts. They are being stated again with an e
 | `finally_left`, `finally_passes`, `finally_drops`, `finally_replaces`, `finally_never` | one theorem for each way out: after a value; after an exception, when the block runs to its end, leaves by `return`, `break`, `continue`, or raises; what never ends |
 | `finally_runs` | **on every way out the block runs once, from what stands before it, and its writes are there**; the statement ends as what stands before `finally`, or as the block if this one leaves or raises |
 | `try_left`, `try_through`, `try_bare`, `try_clause` | the ways out of the body, `else` and the clauses: `return`, their end, an exception that no clause takes, a clause that ends or raises |
+| `Raised`, `Goes`, `raised_raise`, `goes_clause`, `goes_finally` | the same where **the world decides which exception it is**: `Raised A x E` says that `x` raises some `e`, and `E e t` what is true of it where it ends |
 | `call_finally_return`, `call_finally_raise` | whole calls: `return` in the body, `raise` in the handler; the list has the write of the body and that of `finally` |
 
 | In `VM/KernelCalls.lean` | |
 |---|---|
 | `call_expr`, `call_arg_err` | `f(…)`: the function, the arguments from left to right, then `callFunc` on these very values; an argument that raises |
 | `glob_found`, `item_eq`, `does_len` | a global or built-in name, `o[i]`, `len(o)` for a list |
-| `ends_enter` | a call, from what its body does, by a value or an exception, as `Does` or `Raises` |
+| `ends_enter`, `goes_enter` | a call, from what its body does, by a value or an exception, as `Does` or `Raises`; as `Does` or `Raised` |
 | `call_test`, `call_test_raises` | **a function that calls another one**: `rows[0].append(mutate(rows[0]))`, `return len(rows[0])`: the list itself is passed, both appends are there, in that order; an exception goes through both frames, and the append of the caller is not made |
 | `mutate_returns`, `mutate_raises` | the function that is called: one append, then `return` or `raise` |
 | `call_twice` | the second call sees what the first has done |
@@ -230,10 +231,10 @@ see, so no measure decreases. `eqv` calls `richcmp` and `primCmp`, which call it
 | `does_aug_attr` | `x.n += e` on integers: the object is evaluated once, then read, then `e`, then the write |
 | `ends_method` | `x.m(…)`: the function of the class, whose first argument is the object itself; it ends as the function does |
 | `ends_attr` | `x.n` where the class has a property: its getter, once, with the object; the same end |
-| `value_ends`, `value_call`, `value_read` | the getter `self.calls += 1; self.seen = len(self.cell); self.cell.append(7); if self.fail: raise …; return self.cell`, whole: by the value (the list itself) or by the exception, the attributes are `counted` and the list has a 7 more; the same read from Lean by `handRead` |
+| `value_ends`, `value_call`, `value_read` | the getter `self.calls += 1; self.seen = len(self.cell); self.cell.append(7); if self.fail: raise …; return self.cell`, whole: by the value (the list itself) or by some exception, new or not, of which `E` tells, the attributes are `counted` and the list has a 7 more; the same read from Lean by `handRead` |
 
 They rest on `Fields`, besides `Dicts`: what the C code answers for a class with no `__getattribute__` or `__setattr__` of its own that has nothing by the names used, and for a dict where the
-name is there. `LeanPythonTest/Attr.lean` tries them on 2400 states. How `ValueError(…)` is made is not followed (`Throws`). `Inside` says that writing an attribute leaves the list as it is, and
+name is there. `LeanPythonTest/Attr.lean` tries them on 2400 states. How `ValueError(…)` is made is not followed (`Throws`: some exception, which the world decides). `Inside` says that writing an attribute leaves the list as it is, and
 the other way round.
 
 A name that is not there yet (`KernelInit.lean`): `does_putAttr_new`, `does_store_new` add the pair at the end, whether the dict began with the keys of its class (`nextIs`, then `fill`) or not
@@ -251,7 +252,7 @@ besides `Fields`; `Model.init_witness`: it holds somewhere, with all that `init_
 |---|---|
 | `weighted_ends`, `weighted_call` | the loop ends and gives `weight ns ns.size`, the sum of `(k + 1) * ns[k]`; by induction on what is left, for any length |
 | `mixed_ends` | the body, for any `weighted` that gives an integer and changes nothing, and any property that ends, by a list or by an exception, whatever it did (`l'`, `h'`) |
-| `mixed_call` | the whole program from `callFunc`: `a` has the sum more, `e` (the list of the instance) then a 7 more, `calls` is one more, `seen` the length that `e` had; the value is `outcome`: `(len(b), e is b)`, or the exception, with the same state |
+| `mixed_call` | the whole program from `callFunc`: `a` has the sum more, `e` (the list of the instance) then a 7 more, `calls` is one more, `seen` the length that `e` had; the value is `outcome`: `(len(b), e is b)`, or nothing, and then an exception of which `X` tells, with the same state |
 | `mixed_shared`, `mixed_apart`, `mixed_beside`, `mixed_own` | what this says when `a = b = e`, when `e = a` and not `b`, when `e = b` and not `a`, and when the list of the loop is written too |
 | `handed_ends`, `handed_call` | the same end for a program in Lean that has the sum already and hands `gate.value` to the interpreter (`handed`); in the second the getter runs, and what is asked of the worlds where the translation runs is `Asks` |
 
@@ -271,7 +272,7 @@ by some value, with some stock, of which `Φ` is true.
 | `makes_ints`, `makes_two` | `[2, -1, 4]`, `{"a": x, "b": y}` in a program: a new list, a new dict with these pairs in this order |
 | `makes_newObj`, `makes_instance` | `C(x, y)`, from `callV` to `callAny`, `instantiate`, `newObj` and `__init__`: a new instance, whose dict is new and empty when `__init__` gets it (`Classes`: what is asked of the class) |
 | `fills_call`, `mixing_call` | what `init_call` and `mixed_call` say, in these words; the frames of the calls are asked of the stocks where the call is made, and of the lists that live only |
-| `run_ends` | the body of `run(shared, fail)`, which makes two lists, the instance, the list and the dict of the call, calls `mixed` in a `try` with `except ValueError`, and gives `(out, raised, a, b)`: for each of the four cases, with nothing asked of the lists, since they are new |
+| `run_ends` | the body of `run(shared, fail)`, which makes two lists, the instance, the list and the dict of the call, calls `mixed` in a `try` with `except ValueError`, and gives `(out, raised, a, b)`: for each of the four cases, with nothing asked of the lists, since they are new; the exception is a new one, the clause takes it, and those that the caller had are as they were |
 
 `live` is about names, not addresses: a cell that ended gives its address to a new one, and then nothing in the program can compare the two. `KernelNewModel.lean`: the same laws for any machine
 (`runner_iff`, `fills_iff`, `mixing_iff`), and `Model.run_witness`, a machine where all that `run_ends` asks is true, **if** there are as many cells as integers: the logic does not know that `U` has two
@@ -304,7 +305,7 @@ The mathematics and the translation by PastaLean are in another repository, whic
 
 `KernelRuntime.lean`. `Enters`, `Opened`, `Gated`, `Inits`, `Summed` said which frames open and what is true in them, call by call. They are theorems now, for functions of positional parameters. What
 stops a proof without any hypothesis is in C: `usualPrim` (may this call go the short way?), `openPrim`, `dropFramePrim` and the primitives of the variables. So their laws are said once, in
-`Any.Runtime`, of no frame, no name and no program: `A L` are the worlds of which `L` (`Life`) tells the lists, the dicts, the variables of the frames and the depth. `Facts` is what the program has made
+`Any.Runtime`, of no frame, no name and no program: `A L` are the worlds of which `L` (`Life`) tells the lists, the dicts, the variables of the frames, the depth and the arguments of the exceptions. `Facts` is what the program has made
 before and leaves as it is, `Module` what this holds for the reference program.
 
 | | |
@@ -312,15 +313,23 @@ before and leaves as it is, `Module` what this holds for the reference program.
 | `held_enters` | any call of a function of positional parameters: a frame that is none of those that live, whose variables are the arguments; after it the caller has its frames and its depth again |
 | `held_inits`, `held_summed`, `held_gated`, `held_opened` | the frames of `Gate.__init__`, `weighted`, the getter and `mixed`, with the bundles that stand in them |
 | `makes_call` | what the body gives, the call gives, for a body that makes new cells |
-| `run_call` | **`run(shared, fail)` from `callFunc` to its value**, the four cases: asked are `Runtime`, `Module`, room for three calls, and for `fail` the exception that `raise` makes |
+| `held_throws`, `held_quits` | `raise` in a frame of the module, and the end of a frame by an exception: its class and its arguments are told all along |
+| `mixed_told` | **the call of `mixed` from any frame**: the value, or `Thrown`: there is an exception, new (none of its cells is one of those that lived), of the class `ValueError`, with the arguments that it was given, and the call ends by it; the earlier ones are as they were |
+| `run_call` | **`run(shared, fail)` from `callFunc` to its value**, the four cases: asked are `Runtime`, `Module`, room for three calls, and for `fail` that `raise` makes a new exception (`Any.Raising`) |
 | `told_rows`, `told_twice`, `left_right_call` | the same for lists that hold lists: `f(rows)` whose body is that of `left_right`, called |
 | `Model.runtime` | a machine where all the laws of `Runtime` hold at once, whatever `Facts` says: so all the bundles that follow from them hold together too, there |
+| `Model.raising`, `Model.old_refused` | this machine makes another exception at each `raise`, as `Any.Raising` says; and **there the law with one exception for all worlds is false**, wherever something is told of a world |
 | `Model.run_model` | a module as `Module` says, on this machine, and a world to begin with |
 
 Both models ask for cells enough (`names`, all different): the logic does not know that `U` has two elements.
 
-`fail = true` rests on `Any.Raising`, which names **one** exception for all worlds. The interpreter makes a new one each time: read of it, this half of `run_call` is not to be used before `Throws`
-speaks of the exception that a world gives. `fail = false` asks nothing of it. The laws are not proved of the interpreter, but for those that are equations; `LeanPythonTest/Runtime.lean` tries some.
+`fail = true` rests on `Any.Raising`: `raise ValueError(…)` makes an exception that is new against the cells told of, and which one it is, each world says. Before, `Throws`, `Raising`, `Gated`, `Opened`
+and `Runner` named **one** exception for all the worlds of a predicate that stays true after `raise`: no interpreter that makes a new object each time can do that (`Model.old_refused`). The laws on what is
+done with an exception (`unwinds`, `through`, `linked`, `handles`) speak of those only whose cells are none of the lists and dicts told of; they spoke of all, one that has a told dict as its attributes too.
+
+What is told of an exception is its class and its arguments, not its context, its traceback or its attributes. Its attributes' cell is not one of `Life`: that a cell made later is another one is not said.
+
+`fail = false` asks nothing of it. The laws are not proved of the interpreter, but for those that are equations; `LeanPythonTest/Runtime.lean` tries some.
 
 ## Every hypothesis
 
@@ -355,17 +364,19 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Runtime` | `list_new` `list_` `dict_new` `dict_` | C | `mkCell`: the new cell is none of those that live. References are identities without end in the logic: an address used again is not seen |
 | `Runtime` | `tables` | C | `Tables` |
 | `Runtime` | `bare` | domain | no dict that is told has pairs elsewhere (`fwd`), as a dict that C code of an extension looks at |
-| `Runtime` | `dicts` `adds` `shows` `classes` `hands` `handles` `through` | part | `Dicts`, `Adds`, `Shows`, `Classes`, `Hands`, `Handles`, `Through` |
+| `Runtime` | `dicts` `adds` `shows` `classes` `hands` `handles` `unwinds` `through` | part | `Dicts`, `Adds`, `Shows`, `Classes`, `Hands`, `Handles`, `Unwinds`, `Through`: the last three of an exception whose cells are no list and no dict that is told (`Apart`), `handles`, which ends it, of one that nothing speaks of (`New`) |
+| `Runtime` | `is_exc` | missing | `toExc` of an instance of an exception class is this instance: one read of C (`isSubclassRaw`) |
+| `Runtime` | `unsaid` | domain | as `forget`, of an exception |
 | `Runtime` | `easy` | domain | which values are light: their end runs nothing |
 | `Runtime` | `taken` `handled` | C | a cell gives what was written |
 | `Runtime` | `linked` | missing | `setContext`: nothing to do where no exception is handled (`context_none`); its loop `cut` is `partial` |
 | `Facts` | `funcs` `names` `records` `classes` `props` `limit` | start | tables of what is told |
-| `Facts` | `mild` | domain | which exceptions the run may raise |
+| `Facts` | `mild` | domain | the classes of the exceptions that the run may raise |
 | `ClassFacts` | `kind` `has` `new_` `init` | start | tables of what is told |
 | `Module` | `run_` `mixed_` `weighted_` `init_` `getter_` | start | the code that the compiler gave (`LeanPythonTest` reads it), and the module of the function |
 | `Module` | `class_` `simple` `new_` `property_` `gate_` `mix_` `error_` `weigh_` `len_` | start | `LeanPythonTest/Runtime.lean` reads them in the interpreter |
 | `Module` | `names` `other` `append_` `keys` | domain | the names are different ones, and their hashes are right; decidable for given names |
-| `Any.Raising` | `=` | missing | how `ValueError(…)` is made (`callAny`, `instantiate`, `newObj` have equations, not followed). It names one exception for all worlds: the interpreter makes a new one each time, so that this can be met there is not to be expected. It is asked where `fail` is true only |
+| `Any.Raising` | `=` | missing | `ValueError(…)` makes **a new exception, another one in each world**, with these arguments, and leaves what is told as it was (`callAny`, `instantiate`, `newObj` have equations, not followed; `LeanPythonTest/Runtime.lean` tries it 200 times). It is asked where `fail` is true only |
 | `Leaves` | `look` `pos` `leave` `back` `wait` `other` | C | writes in cells and in the frame that ends |
 | `Leaves` | `drop` `go` | missing | `endFrame`, `goOn`: definitions over primitives; that no finalizer runs is a choice of domain |
 | `Still` | `quiet` `untraced` `plain` | start | nothing traces, no signal waits, no program holds the frame |
@@ -385,6 +396,12 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Enters` | `ended` `look` `traced` `back` `back'` | C |  |
 | `Enters` | `alone` | start | `traceErr` is empty |
 | `Enters` | `calm` `kept` | part | `Leaves` |
+| `Quits` | `extends Unwinds` | part |  |
+| `Quits` | `still` | part | `Still` |
+| `Quits` | `alone` | start | `traceErr` is empty |
+| `Quits` | `traced` `back` | C |  |
+| `Quits` | `kept` | part | `Leaves` |
+| `Quits` | `held` | domain | what is told of the exception in the frame is told of it after |
 | `Lent` | `extends Enters` | part |  |
 | `Lent` | `code` | start | the body of the function |
 | `Lent` | `grows` | part | `Grows` |
@@ -416,6 +433,8 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Handles` | `extends Unwinds` | part |  |
 | `Handles` | `enter` `leave` | missing | `enterHandler`, `leaveHandler`: definitions over cells |
 | `Handles` | `let_go` | C | `letGoPrim`; that no finalizer runs is a choice of domain |
+| `Drops` | `leave` | missing | as in `Handles` |
+| `Drops` | `let_go` | C | as in `Handles` |
 | `Grows` | `still` | part | `Still` |
 | `Grows` | `closed` `calm` | start | nobody has replaced `list.append`, no signal waits |
 | `Grows` | `closed_keeps` `calm_keeps` `let_go` | C |  |
@@ -459,8 +478,8 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Inside` | `var` `holds` | start |  |
 | `Inside` | `place` `var_keeps` `holds_keeps` | C | reads |
 | `Length` | `named` | start | `len` is the built-in function |
-| `Throws` | `extends Unwinds` | part |  |
-| `Throws` | `val` | missing | as `Any.Raising`: one exception for all worlds |
+| `Throws` | `unwinds` | part | `Unwinds` |
+| `Throws` | `made` | missing | as `Any.Raising`: some exception, which the world decides |
 | `Throws` | `linked` | missing | `setContext`, as in `Runtime` |
 | `Throws` | `handled` | C | a read |
 | `Gated` | `extends Enters` | part |  |
@@ -468,7 +487,8 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Gated` | `inside` | part | `Inside` |
 | `Gated` | `length` | part | `Length` |
 | `Gated` | `throws` | part | `Throws` |
-| `Gated` | `held` `again` | domain | `R` keeps what the caller has to know after the call |
+| `Gated` | `quits` | part | `Quits` |
+| `Gated` | `held` `again` `again'` | domain | `R` keeps what the caller has to know after the call |
 | `Hands` | `clear` `room` | start | no refusal waits; the stack is not short |
 | `Hands` | `hook` | start | `funcHook` has `callFunc` |
 | `Hands` | `clear_keeps` `room_keeps` `hook_keeps` | C | reads |
@@ -508,8 +528,9 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Opened` | `summed` | part | `Summed` |
 | `Opened` | `reader` | part | `Reader` |
 | `Opened` | `gated` | part | `Gated` |
-| `Opened` | `passes` | part | `Through`, `Unwinds` |
-| `Opened` | `held` `again` | domain | `R` keeps what the caller has to know after the call |
+| `Opened` | `passes` | part | `Through` |
+| `Opened` | `quits` | part | `Quits` |
+| `Opened` | `held` `again` `again'` | domain | `R` keeps what the caller has to know after the call |
 | `Around` | `dict` | part | `Dicts` |
 | `Around` | `push` | C | as `Grows` |
 | `Around` | `holds` | start |  |
@@ -538,17 +559,32 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Runner` | `shows` | part | `Shows` |
 | `Runner` | `classes` | part | `Classes` |
 | `Runner` | `gate_` `mixed_` `value_` | part | `Named` |
-| `Runner` | `handles` | part | `Handles` |
+| `Runner` | `handles` | part | `Handles`, of any new exception of the class |
+| `Runner` | `forget` | domain | as `unsaid` of `Runtime` |
 | `Runner` | `fits` `puts` | domain | which values variables and dicts may have; `Runtime` allows all |
 | `Fills` | `=` | proved | `fills_call`, from `Inits`; in `run_call`, from `Runtime` |
 | `Mixing` | `=` | proved | `mixing_call`, from `Opened`; in `run_call`, from `Runtime` |
-| `Ready` | `new` `live` `a_` `b_` `d_` `still` `old` | proved | no hypothesis: what the proof of `run_ends` knows before the call of `mixed` |
+| `Ready` | `new` `live` `a_` `b_` `d_` `still` `old` `excs` | proved | no hypothesis: what the proof of `run_ends` knows before the call of `mixed` |
 | `Rows` | `grows` | part | `Grows` |
 | `Rows` | `holds` | start |  |
 | `Rows` | `holds_keeps` | C |  |
 | `Held` | `extends Rows` | part |  |
 | `Held` | `var` | start |  |
 | `Held` | `var_keeps` | C |  |
+
+## Laws that give one value for many worlds
+
+A field `∀ w, P w → (x w).val = v` names `v` before the world. It cannot hold where `x` makes a cell, or reads a clock or a counter, and `P` stays true. All the fields of this form, by what `x` reads:
+
+| reads | fields | can hold? |
+|---|---|---|
+| a new cell | `Throws` (was `val`), `Any.Raising`, `News`, `Runtime.list_new` …, `Runtime.open_`, `Enters.opened`, `Misses` | no with one value: each says now "there is", in each world. `Dicts.make` names no value |
+| a cell that `P` tells of | `reads`, `holds`, `read`, `var`, `row`, `deep`, `limit`, `clear`, `untraced`, `alone`, `Waits`, `Depths` | yes: `P` says what is in it |
+| a hook (`callHook`, `funcHook`) | `hook` of `Classes`, `Ranges`, `Hands` | yes: written once, when the interpreter starts |
+| a record (`rdFn`, `rdCls`, `rdProp`) | `record`, `prop`, `newD_`, `initD_`, `Ranges.cls` | yes, while nobody makes a weak reference to it, or a subclass of the class: the record holds these too. Of a class of the program, whose record learns keys, only `Ordinary` is asked |
+| what a signal or another thread writes | `quiet`, `calm`, `closed` | only of a run where no signal comes and no thread waits: `P` stays true at each step, so it speaks of the future too |
+| the stack of the processor | `room` of `Calls`, `Hands`, `Ranges` | only if the stack is large enough for as many calls as the recursion limit allows: the depth that `P` tells is a count, and `stackLow` does not read it |
+| the collector's counter | `tick` | names no value; that a collection changes nothing told is a hypothesis |
 
 ## What still has no meaning in the logic
 
