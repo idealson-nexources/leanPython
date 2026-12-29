@@ -89,6 +89,20 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
   delitem (.dict d) (mkText "loud")
   return s!"{", ".intercalate seen}; kept {xs} {ys} {← reprV (.dict d)}, loud {← attending}"
 
+-- `own`, `NoSlot`: the first look of `o.s` finds what the slot `s` holds, and no pair of the dict shows it; so the law asks that what the class has by the name is no descriptor of a slot. By another name the first look finds
+-- what the dict has, then nothing. `ordinary`: the record of `C` counts slots, that of a class of its own names does not. `bare`: what `o` holds in its slot stands in the cell that is its dict; an instance that was given
+-- the `__dict__` of another has its pairs elsewhere, and the other has them still
+/-- info: "s: own 7, dict nothing, slot true; n: own 5, dict 5, slot false; z: own nothing, dict nothing, slot false; slots 1 0; in the cell #[7]; given true false" -/
+#guard_msgs in #eval withPython (program := "class C:\n    __slots__ = ('s', '__dict__')\nclass P: pass\no = C()\no.s = 7\no.n = 5\na, b = P(), P()\na.x = 1\nb.__dict__ = a.__dict__\n") fun m => do
+  let o ← get m "o"
+  let .obj (.cls c) d _ := o | return "no instance"
+  let .obj (.cls p) a _ ← get m "a" | return "no instance"
+  let .obj _ b _ ← get m "b" | return "no instance"
+  let show_ (v : Value) : M String := do if v matches .unbound then return "nothing" else reprV v
+  let look (n : Nm) : M String := do
+    return s!"{n.s}: own {← show_ (← ownStr o n.h n.s)}, dict {← show_ (← dictStr d n.h n.s)}, slot {((← lookupMro (.cls c) n.s).getD .unbound) matches .desc ..}"
+  return s!"{← look "s"}; {← look "n"}; {← look "z"}; slots {(← rdCls c).nslots} {(← rdCls p).nslots}; in the cell {← (← rdDict d).slots.mapM reprV}; given {(← rdDict b).fwd.isSome} {(← rdDict a).fwd.isSome}"
+
 -- `raise_`, `args_`: the `KeyError` of `d[k]` is another one each time, with the key alone for argument, and no attribute of its own; `SystemExit`, made in the same way, has one (`excInitFields`)
 /-- info: "KeyError #['k'] 0 true, KeyError #['k'] 0 true, same false; d {'a': [1]}; SystemExit 1" -/
 #guard_msgs in #eval withPython (program := "d = {'a': [1]}\n") fun m => do
@@ -652,4 +666,10 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
 #guard_msgs in #print axioms Model.odd_told
 /-- info: 'LeanPython.VM.Kernel.Model.old_lost_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Model.old_lost_refused
+/-- info: 'LeanPython.VM.Kernel.Model.old_own_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.old_own_refused
+/-- info: 'LeanPython.VM.Kernel.Model.loud_program' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.loud_program
+/-- info: 'LeanPython.VM.Kernel.Model.old_wait_program_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.old_wait_program_refused
 end RuntimeTest

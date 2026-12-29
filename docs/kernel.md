@@ -306,7 +306,7 @@ The mathematics and the translation by PastaLean are in another repository, whic
 `KernelRuntime.lean`. `Enters`, `Opened`, `Gated`, `Inits`, `Summed` said which frames open and what is true in them, call by call. They are theorems now, for functions of positional parameters. What
 stops a proof without any hypothesis is in C: `usualPrim` (may this call go the short way?), `openPrim`, `dropFramePrim` and the primitives of the variables. So their laws are said once, in
 `Any.Runtime`, of no frame, no name and no program: `A L` are the worlds of which `L` (`Life`) tells the lists, the dicts, the variables of the frames, the depth and the arguments of the exceptions. `Facts` is what the program has made
-before and leaves as it is, `Module` what this holds for the reference program.
+before and leaves as it is, `Module` what this holds for the reference program; `Callee`, of which `Module` is one, what a call of `mixed` asks of it, without `run`.
 
 | | |
 |---|---|
@@ -323,6 +323,7 @@ before and leaves as it is, `Module` what this holds for the reference program.
 | `Model.old_wait_refused`, `Model.old_locals_refused`, `Model.old_end_refused` | three other pairs of laws that were asked before and that no world has: below |
 | `never_quiet`, `Model.old_quiet_refused` | the laws that were asked before, no alert in any world told of and `tick` that leaves what is told, are **of no world at all** where the 1024th object is due |
 | `Model.run_model` | a module as `Module` says, on this machine, and a world to begin with |
+| `Model.old_own_refused` | **the law of the first look of `o.n` as it was, of any class, is refused**: with `__slots__ = ("s", "__dict__")` and `o.s = 7`, `vars(o)` is `{}`, and the first look finds 7. The law asks that the class has no descriptor of a slot by the name (`NoSlot`) |
 
 Both models ask for cells enough (`names`, all different): the logic does not know that `U` has two elements.
 
@@ -352,7 +353,7 @@ over is told to run no code; when it comes, among other ends, is tested and not 
 **`told_hosting`** (`KernelHost.lean`): a program in Lean may run in the frame of a function written in Python (`hosting`). The frame is opened with the arguments as a call opens it, its block only calls the program, and it ends as the
 frame of a call does: the same code lets the variables go, and an exception has the frame in its traceback. If the program ends by a value, or raises a new exception, in the worlds where that frame is told, so does the whole
 in those of the caller. The program leaves the cell where it waited when it
-begins (`takeBody`): what it holds of the arguments is not kept until the variables have ended. That this gives CPython's order of finalizers is tested, not proved. It rests on `Any.Hosts` besides `Ground`; `Model.hosts`: they hold together. Not said: anything of a function that captures variables, of a generator, of values whose end runs code.
+begins (`takeBody`): what it holds of the arguments is not kept until the variables have ended. That this gives CPython's order of finalizers is tested, not proved. It rests on `Any.Hosts` besides `Ground`; `Model.hosts`: they hold together, where a program that is none of `X.hosts` gives the alert when it is let go of (`Model.loud_program`): so `wait_` of any program, as a theorem that supposes `∀ b, X.hosts b` would have it, is refused (`Model.old_wait_program_refused`). Not said: anything of a function that captures variables, of a generator, of values whose end runs code.
 
 What is told of an exception is its class, its arguments and its attributes, which are a dict that is told; not its context nor its traceback.
 
@@ -412,14 +413,15 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Core` | `deep` `deep_keeps` `deepen` `depth` `written` `limit_keeps` | C | a cell gives what was written, and a write in one leaves the others |
 | `Core` | `limit` | start | `sys.getrecursionlimit()` |
 | `Core` | `locals` | C | `slotGetPrim`, `slotSetPrim`, `slotIntPrim` |
-| `Core` | `glob` `built` `record` `prop` `sought` `kind` `own` | start | what the module and the classes hold (`Facts`), or what an instance holds, read by `dictStrPrim`, `attrPrim`, `clsKindPrim`: that they read right is a law of C code |
+| `Core` | `glob` `built` `record` `prop` `sought` `kind` | start | what the module and the classes hold (`Facts`), or what an instance holds, read by `dictStrPrim`, `attrPrim`, `clsKindPrim`: that they read right is a law of C code |
 | `Core` | `glob_keeps` `built_keeps` `record_keeps` `prop_keeps` `sought_keeps` `kind_keeps` `own_keeps` `holds` `holds_keeps` `same` `same_keeps` | C | reads |
 | `Core` | `grows` | C | `Grows` |
 | `Core` | `tick` | C | `Gc.tick` 0: `tickPrim`, which counts one object, and each 1024th time writes `due` and `attention`. It is asked where `0 < L.left`, and takes one off: see "The budget" |
 | `Core` | `less` | domain | fewer objects can be told than there are before the next alert: a property of the `A` that is chosen |
 | `Core` | `list_new` `list_` `dict_new` `dict_` | C | `mkCell`: the new cell is none of those that live. References are identities without end in the logic: an address used again is not seen |
 | `Core` | `tables` | C | `Tables` |
-| `Core` | `bare` | domain | no dict that is told has pairs elsewhere (`fwd`), as a dict that C code of an extension looks at |
+| `Core` | `own` | C | `attrPrim`, for a class that is told and a name by which it has no descriptor of a slot (`NoSlot`): the value of a slot is in the cell of the attributes, and no pair shows it. Without `NoSlot` it is false of `__slots__ = ("s", "__dict__")` (`Model.old_own_refused`) |
+| `Core` | `bare` | domain | **of every dict that is told**: its pairs are in its own cell (`fwd`: not an instance that was given the `__dict__` of another, nor one whose `__dict__` was made apart, nor a dict that C code of an extension looks at), and what its slots hold is of the values whose end runs no code (`Bare`) |
 | `Core` | `classes` `keeping` `hands` `through` | part | `Classes`, `Keeping`, `Hands`, `Through` |
 | `Core` | `exc_new` `exc_` `aside` | C | `mkCell`, as `list_new`: the cell of an exception, and that of its attributes, of which nothing is told |
 | `Core` | `unsaid` | domain | as `forget`, of an exception |
@@ -461,14 +463,19 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Any.Hosts` | `wait_` `taken_is` `taken_` | C | `mkU`, then `takeBody`: the cell of the program gives it once, when the program begins, and does not hold it any more |
 | `Any.Hosts` | `current_is` `current_keeps` | C | `curFrame.get`: the frame that `enter` has put there, until it is no longer told |
 | `Core` | `unhost` | domain | as `forget`, of that cell and of the frame that runs |
-| `Facts` | `hosts` | domain | programs in Lean that hold alone nothing whose end runs code: a closure is not looked into, so it is said of it where the theorem is used |
+| `Facts` | `hosts` | domain | programs in Lean that hold alone nothing whose end runs code: a closure is not looked into, so it is said of it where the theorem is used, **of that closure and not of all**: of one that alone holds an instance with `__del__` it is false (`Model.old_wait_program_refused`) |
 | `Facts` | `mild` | domain | the classes of the exceptions that the run may raise |
 | `Facts` | `tame` | domain | the classes whose instances end without running code: no `__del__`, no weak reference to one of them, with a callback or without |
-| `ClassFacts` | `kind` `has` `new_` `init` `keeps` `name` | start | tables of what is told |
-| `Module` | `run_` `mixed_` `weighted_` `init_` `getter_` | start | the code that the compiler gave (`LeanPythonTest` reads it), and the module of the function |
-| `Module` | `class_` `simple` `new_` `property_` `gate_` `mix_` `error_` `weigh_` `len_` | start | `LeanPythonTest/Runtime.lean` reads them in the interpreter |
-| `Module` | `names` `other` `append_` `keys` | domain | the names are different ones, and their hashes are right; decidable for given names |
-| `Module` | `tame` | start | `Gate` has no `__del__` |
+| `ClassFacts` | `kind` `has` `new_` `init` `keeps` `name` `ordinary` | start | tables of what is told |
+| `Callee` | `mixed_` `weighted_` `getter_` | start | the code that the compiler gave (`LeanPythonTest` reads it), and the module of the function |
+| `Callee` | `class_` `simple` `property_` `weigh_` `len_` | start | `LeanPythonTest/Runtime.lean` reads them in the interpreter |
+| `Callee` | `names` `append_` | domain | the names are different ones, and their hashes are right; decidable for given names |
+| `Callee` | `tame` | start | `Gate` has no `__del__` |
+| `Module` | `extends Callee` | part | what a call of `mixed` finds; the rest is for `run`, and `mixed_told` does not ask for it |
+| `Module` | `run_` `init_` | start | as `mixed_` |
+| `Module` | `new_` `gate_` `mix_` `error_` | start | as `class_` |
+| `Module` | `ordinary` | start | `Gate` is made by a class statement with nothing special (`Ordinary`): no `__slots__`, no metaclass, no `__del__` |
+| `Module` | `other` `keys` | domain | as `names` |
 | `Any.Raising` | `=` | proved | `raising_of`, for a class called by its name with one constant, where `Facts.Keeps` says that the class only keeps its arguments: `ValueError(…)` makes **a new exception, another one in each world**, with these arguments, and leaves what is told as it was |
 | `Errors` | `exc_new` `exc_` | C | as in `Core` |
 | `Keeping` | `hook` `cls` `new_` `init_` `newD_` `initD_` `keeps` `owner` `others` | start | the record of the class, its `__new__` and its `__init__`, found by `lookupMro`: those of `BaseException`. True of `ValueError`, `KeyError`, `TypeError`…, not of `StopIteration`, `ImportError`, `OSError` (`LeanPythonTest/Runtime.lean`) |
