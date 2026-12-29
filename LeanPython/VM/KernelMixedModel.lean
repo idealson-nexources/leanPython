@@ -469,6 +469,7 @@ noncomputable def gate (n : Nm) (prop : Value) : Instance Whole where
   find j := lift ((instance_ 1).find j)
   next e j := lift ((instance_ 1).next e j)
   put j v := lift ((instance_ 1).put j v)
+  asks := lift (instance_ 1).asks
   more := lift' (instance_ 1).more
   held v := lift' ((instance_ 1).held v)
 
@@ -489,7 +490,8 @@ theorem attrs_whole (n : Nm) (prop : Value) (Q : (Nat → Dict) → Whole → Pr
           find_keeps := fun e j w ⟨o, q, h⟩ => keep q ((base w o).find_keeps e j _ h)
           next := fun e j w _ ⟨o, _, h⟩ k l => (base w o).next e j _ trivial h k l
           next_keeps := fun e j w ⟨o, q, h⟩ => keep q ((base w o).next_keeps e j _ h)
-          put := fun e j i v w _ ⟨o, q, h⟩ k a b c d => ((base w o).put e j i v _ trivial h k a b c d).imp (fun z => ⟨z.1, keep q z.2⟩) fun z => ⟨z.1, keep q z.2⟩
+          put := fun e j i v w _ ⟨o, q, h⟩ k a b c d => ((base w o).put e j i v _ trivial h k a b c d).imp (fun z => ⟨z.1, keep q z.2⟩) (Or.imp (fun z => ⟨z.1, keep q z.2⟩) fun z => ⟨z.1, z.2.1, keep q z.2.2⟩)
+          asks := fun _ _ _ => rfl, asks_keeps := fun _ _ h => h
           more_keeps := fun e w ⟨o, q, h⟩ => keep q ((base w o).more_keeps e _ h)
           held_keeps := fun e v w ⟨o, q, h⟩ => keep q ((base w o).held_keeps e v _ h) }
 

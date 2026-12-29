@@ -143,6 +143,47 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
     return s!"{said[0]!} {(← rdExc x).fields.live}"
   return s!"{spots}, record ({cd.hasDict}, {cd.hasSetattr}, {shownName cd}), lost {lost}, seek {seek}; one {← reprV one} {same}, two {← reprV two} {both}; {seen}; again {again}; read {← text r}, delete {← text r'}, new {!(← r.is r')}; {← reprV (.dict d)}"
 
+-- **Where a key of the instance's dict is an integer that has the hash of the name, C gives up**: `find` (`.dummy`), `puts`, `none_`, `spot` (`Dict.unsure`), for a name that is there and for one that is not; `own` finds nothing. The hash of the texts
+-- is one of integers for these names (`hashOf`). The search made again in Lean is right: read, write, `del`, `AttributeError`, and an attribute that is new; the integers stay as they were, and `eqHook` holds `eqv` (`asks`: seen by what it says of two values).
+/-- info: "gives up: there true true true own true, absent true true true; reads 7, writes 8, new 9, deletes [111, 112, 'n', 'z'] then [111, 112, 'z'], again false, raises 'Box' object has no attribute 'n' twice; integers 111 and 112; asks true false" -/
+#guard_msgs in #eval withPython (program := "class Box:\n    pass\nbox = Box()\n") fun m => do
+  let box ← get m "box"
+  let .obj _ d _ := box | return "no instance"
+  -- names whose hash is that of an integer
+  let named (s : String) : Option (Nm × Int) := let n := Nm.of s; let i := n.h.toInt64.toInt; if hashOf (.int i) == n.h && n.h == hashOf (key n) then some (n, i) else none
+  let some (n, i) := (List.range 1000).findSome? fun j => named s!"n{j}" | return "no name"
+  let some (z, j) := (List.range 1000).findSome? fun j => named s!"z{j}" | return "no name"
+  setitem (.dict d) (.int i) (.int 111)
+  setitem (.dict d) (.int j) (.int 112)
+  let up (n : Nm) : M String := do
+    let e ← rdDict d
+    let find := (← dictStr d n.h n.s) matches .dummy
+    let spot := (← (privately LeanPython.VM.strAtPrim) d n.h n.s) == Dict.unsure
+    let put := (← (privately LeanPython.VM.putAt) d n.h n.s (.int 5)) == Dict.unsure
+    return s!"{find} {spot} {put && (← rdDict d).vals.size == e.vals.size}"
+  let absent ← up z
+  setitem (.dict d) (key n) (.int 7)
+  let there ← up n
+  let own := (← ownStr box n.h n.s) matches .unbound
+  let read ← reprV (← fetch box n)
+  store box n (.int 8)
+  let wrote ← reprV (← getitem (.dict d) (key n))
+  store box z (.int 9)
+  let new ← reprV (← fetch box z)
+  let names : M String := do
+    let l ← (← rdDict d).keys.mapM fun k => do if k matches .int _ then reprV (← getitem (.dict d) k) else return s!"'{(← strV k).take 1}'"
+    return s!"{l.toList}"
+  let before ← names
+  delattr box n
+  let after ← names
+  let again ← dropStr d n
+  let caught (x : M Unit) : M String := do try x; return "nothing" catch e => return (← strV e).replace n.s "n"
+  let r ← caught (discard <| fetch box n)
+  let r' ← caught (delattr box n)
+  let eq ← eqHook.get
+  return s!"gives up: there {there} own {own}, absent {absent}; reads {read}, writes {wrote}, new {new}, deletes {before} then {after}, again {again}, raises {if r == r' then r ++ " twice" else r ++ ", " ++ r'}; \
+    integers {← reprV (← getitem (.dict d) (.int i))} and {← reprV (← getitem (.dict d) (.int j))}; asks {← eq (key n) (key n)} {← eq (.int i) (key n)}"
+
 -- `hosting`: a program in Lean in the frame of `f`. Python code that it calls sees that frame, its variables and the one that called it; the variables end with it, before the caller goes on (`y` first: `f_locals`, which was read, holds `x` too); an exception
 -- has the frame in its traceback; the depth is one more, and is back after. An argument that the program in Lean holds too ends in its turn, first: the program has left its cell. `hosted`: the frame has the code object of `f`, and as many variables, whatever its block is
 /-- info: "look: (f, ['x'], main), then 7, ended ['y', 'x'], depth 1; raises ValueError f look, ended []; depth back true; held by the program ['a', 'b']" -/
@@ -593,4 +634,22 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
 #guard_msgs in #print axioms Any.held_drops
 /-- info: 'LeanPython.VM.Kernel.Model.old_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Model.old_refused
+/-- info: 'LeanPython.VM.Kernel.does_askAt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms does_askAt
+/-- info: 'LeanPython.VM.Kernel.does_putRare' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms does_putRare
+/-- info: 'LeanPython.VM.Kernel.does_askStr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms does_askStr
+/-- info: 'LeanPython.VM.Kernel.told_unfound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_unfound
+/-- info: 'LeanPython.VM.Kernel.told_unasked' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_unasked
+/-- info: 'LeanPython.VM.Kernel.told_noAttr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_noAttr
+/-- info: 'LeanPython.VM.Kernel.Model.good_of' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.good_of
+/-- info: 'LeanPython.VM.Kernel.Model.odd_told' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.odd_told
+/-- info: 'LeanPython.VM.Kernel.Model.old_lost_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Model.old_lost_refused
 end RuntimeTest

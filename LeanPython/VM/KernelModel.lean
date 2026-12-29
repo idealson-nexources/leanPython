@@ -90,6 +90,8 @@ structure Instance (W : Type) where
   find : Nm → W → Value × W
   next : Dict → Nm → W → Bool × W
   put : Nm → Value → W → USize × W
+  /-- `eqHook`. -/
+  asks : W → (Value → Value → M Bool) × W
   more : W → W
   held : Value → W → W
 
@@ -103,12 +105,15 @@ structure Attrs {W R : Type} (m : Memory W R) (i : Instance W) (r : R) (N : Nm �
   own : ∀ e (n : Nm) v w, N n → D e w → Keyed (pairs e) → look (pairs e) (key n) = some v → (i.own n w).1 = v ∨ (i.own n w).1 = .unbound
   own_keeps : ∀ e n w, D e w → D e (i.own n w).2
   here : ∀ e, T e → e.fwd = none
-  find : ∀ e (n : Nm) v w, N n → D e w → Keyed (pairs e) → look (pairs e) (key n) = some v → (i.find n w).1 = v
+  find : ∀ e (n : Nm) v w, N n → D e w → Keyed (pairs e) → look (pairs e) (key n) = some v → (i.find n w).1 = v ∨ (i.find n w).1 = .dummy ∧ n.h = hashOf (key n)
   find_keeps : ∀ e n w, D e w → D e (i.find n w).2
   next : ∀ e (n : Nm) w, N n → D e w → Keyed (pairs e) → place e (key n) ≠ none → (i.next e n w).1 = false
   next_keeps : ∀ e n w, D e w → D e (i.next e n w).2
   put : ∀ e (n : Nm) j v w, N n → D e w → Keyed (pairs e) → place e (key n) = some j → Easy (e.vals[j]!) → v ≠ .unbound → Fit v →
-    ((i.put n v w).1 = (0 : USize) - 3 ∧ D { e with vals := e.vals.set! j v } (i.put n v w).2) ∨ ((i.put n v w).1 = j.toUSize ∧ D e (i.put n v w).2)
+    ((i.put n v w).1 = (0 : USize) - 3 ∧ D { e with vals := e.vals.set! j v } (i.put n v w).2) ∨ ((i.put n v w).1 = j.toUSize ∧ D e (i.put n v w).2) ∨
+    ((i.put n v w).1 = Dict.unsure ∧ n.h = hashOf (key n) ∧ D e (i.put n v w).2)
+  asks : ∀ e w, D e w → (i.asks w).1 = eqv
+  asks_keeps : ∀ e w, D e w → D e (i.asks w).2
   more_keeps : ∀ e w, D e w → D e (i.more w)
   held_keeps : ∀ e v w, D e w → D e (i.held v w)
 
@@ -120,13 +125,14 @@ def instanceOf (c d : U) (p : Value) : Instance World where
   find n w := ((dictStr d n.h n.s w).val, after (dictStr d n.h n.s) w)
   next e n w := ((e.nextIs n.h n.s w).val, after (e.nextIs n.h n.s) w)
   put n v w := (((privately LeanPython.VM.putAt) d n.h n.s v w).val, after ((privately LeanPython.VM.putAt) d n.h n.s v) w)
+  asks w := ((eqHook.get w).val, after eqHook.get w)
   more := after (oneMore (.obj (.cls c) d p))
   held v := after (held v)
 
 theorem fields_iff (c d : U) (p : Value) (N : Nm → Prop) (T : Dict → Prop) (Fit Easy : Value → Prop) (D : Dict → World → Prop) :
     Fields c d p N T Fit Easy D ↔ Attrs interpreter (instanceOf c d p) d N T Fit Easy D :=
-  ⟨fun f => ⟨(dicts_iff ..).1 f.dict, f.kind, f.kind_keeps, f.bare, f.bare_keeps, f.own, f.own_keeps, f.here, f.find, f.find_keeps, f.next, f.next_keeps, f.put, f.more_keeps, f.held_keeps⟩,
-    fun f => ⟨(dicts_iff ..).2 f.dict, f.kind, f.kind_keeps, f.bare, f.bare_keeps, f.own, f.own_keeps, f.here, f.find, f.find_keeps, f.next, f.next_keeps, f.put, f.more_keeps, f.held_keeps⟩⟩
+  ⟨fun f => ⟨(dicts_iff ..).1 f.dict, f.kind, f.kind_keeps, f.bare, f.bare_keeps, f.own, f.own_keeps, f.here, f.find, f.find_keeps, f.next, f.next_keeps, f.put, f.asks, f.asks_keeps, f.more_keeps, f.held_keeps⟩,
+    fun f => ⟨(dicts_iff ..).2 f.dict, f.kind, f.kind_keeps, f.bare, f.bare_keeps, f.own, f.own_keeps, f.here, f.find, f.find_keeps, f.next, f.next_keeps, f.put, f.asks, f.asks_keeps, f.more_keeps, f.held_keeps⟩⟩
 
 -- ------------------------------------------------------------
 -- A machine where they hold
@@ -143,13 +149,16 @@ structure State where
 
 def State.put (w : State) (r : Nat) (d : Dict) : State := { w with cells := fun u => if u = r then d else w.cells u }
 
+/-- An integer among the keys has the hash `h`: there C gives up the search of a text with that hash, whether it is there or not. -/
+def Odd (d : Dict) (h : UInt64) : Prop := ∃ n, .int n ∈ keys (pairs d) ∧ hashOf (.int n) = h
+
 open Classical in
 /-- `push` and `eraseAt` are those of the interpreter. The search stops at an integer that has the hash of the text it looks for (`unsure`), as in C, and the loop then finds the place. The
 end of an instance runs a program that empties every dict: `Easy` is needed here too. -/
 noncomputable def machine : Memory State Nat where
   find d h k := match k with
     | .int _ => match place d k with | some i => i.toUSize | none => Dict.nowhere
-    | _ => if ∃ n, .int n ∈ keys (pairs d) ∧ hashOf (.int n) = h then Dict.unsure else match place d k with | some i => i.toUSize | none => Dict.nowhere
+    | _ => if Odd d h then Dict.unsure else match place d k with | some i => i.toUSize | none => Dict.nowhere
   push := Dict.push
   set d i v := { d with vals := d.vals.set! i v }
   erase := Dict.eraseAt
@@ -250,16 +259,17 @@ theorem dict_of (l : Pairs) (is : ∀ x ∈ l, x.2 ≠ .unbound) : ∃ d : Dict,
 
 open Classical in
 /-- An instance whose attributes are in the cell `r`, of a class that has nothing by any name. The first look gives up, and a write only tells the place, when `shared`
-says so. -/
+says so. **Where an integer has the hash of the name, C gives up** (`Odd`), as in the interpreter. -/
 noncomputable def instance_ (r : Nat) : Instance State where
   kind w := (2, w)
   sought _ w := (.unbound, w)
-  own n w := (if w.shared then .unbound else (look (pairs (w.cells r)) (key n)).getD .unbound, w)
-  find n w := ((look (pairs (w.cells r)) (key n)).getD .unbound, w)
+  own n w := (if w.shared ∨ Odd (w.cells r) n.h then .unbound else (look (pairs (w.cells r)) (key n)).getD .unbound, w)
+  find n w := (if n.h = hashOf (key n) ∧ Odd (w.cells r) n.h then .dummy else (look (pairs (w.cells r)) (key n)).getD .unbound, w)
   next e n w := (decide (place e (key n) = none ∧ e.vals.size < e.ks.size ∧ e.ks[e.vals.size]! = key n), w)
-  put n v w := match place (w.cells r) (key n) with
+  put n v w := if n.h = hashOf (key n) ∧ Odd (w.cells r) n.h then (Dict.unsure, w) else match place (w.cells r) (key n) with
     | some i => if w.shared then (i.toUSize, w) else ((0 : USize) - 3, w.put r { w.cells r with vals := (w.cells r).vals.set! i v })
     | none => (Dict.nowhere, w)
+  asks w := (eqv, w)
   more w := w
   held _ w := w
 
@@ -273,15 +283,23 @@ theorem attrs (r : Nat) (names : Nat → Nat) (others : Nat → Dict) : Attrs ma
   own e n v w _ h _ l := by simp only [instance_, h.1, l]; split <;> simp
   own_keeps _ _ _ h := h
   here _ t := t.2.2
-  find e n v w _ h _ l := by simp [instance_, h.1, l]
+  find e n v w _ h _ l := by
+    simp only [instance_, h.1, l]
+    split
+    · next q => exact .inr ⟨rfl, q.1⟩
+    · exact .inl rfl
   find_keeps _ _ _ h := h
   next e n w _ _ _ p := by simp [instance_, p]
   next_keeps _ _ _ h := h
+  asks _ _ _ := rfl
+  asks_keeps _ _ h := h
   put e n j v w _ h _ at_ _ is _ := by
     obtain ⟨rfl, t, rest⟩ := h
     simp only [instance_, at_]
+    split
+    · next q => exact .inr <| .inr ⟨rfl, q.1, rfl, t, rest⟩
     by_cases s : w.shared = true
-    · rw [ite_eq_left s]; exact .inr ⟨rfl, rfl, t, rest⟩
+    · rw [ite_eq_left s]; exact .inr <| .inl ⟨rfl, rfl, t, rest⟩
     · rw [ite_eq_right s]
       exact .inl ⟨rfl, by simp [State.put], ⟨(set_pairs _ t.1 _ v j at_ is).2, by simpa using t.2⟩, rest.1, fun u ne => by simpa [State.put, ne] using rest.2 u ne⟩
   more_keeps _ _ h := h
