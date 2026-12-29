@@ -105,6 +105,7 @@ def ctx(v):
 both = [greenlet.greenlet(ctx) for _ in range(3)]
 print([x.switch(i) for i, x in enumerate(both)], [x.switch() for x in both], var.get())
 import threading
+import time
 
 
 # one that waits is never collected, cycle or not; one whose thread is over ends without running
@@ -189,7 +190,12 @@ kept, answers = [], []
 t = threading.Thread(target=leave, args=(kept, answers))
 t.start()
 t.join()
-assert answers == ["local"] * 50 and all(x.dead for x in kept)
+assert answers == ["local"] * 50
+# greenlet is told of the end of the thread by its state, which may go a little after `join` returns
+limit = time.monotonic() + 20
+while not all(x.dead for x in kept) and time.monotonic() < limit:
+    time.sleep(0.001)
+assert all(x.dead for x in kept)
 refs = [weakref.ref(x) for x in kept]
 kept.clear()
 gc.collect()
