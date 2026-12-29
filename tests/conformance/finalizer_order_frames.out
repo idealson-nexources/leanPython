@@ -1,0 +1,48 @@
+held: x y | end 
+heldlist: x y | end 
+framekept: x y | end 
+raise: x y | end 
+raiselocals: x y | end 
+after: x y | end 
+three: x y z | end 
+two: x y z | end 
+framekeptret: x y | end 
+frameheldloc: x y | end 
+frameclear: x y | end 
+pass: x y | end 
+callpy: x y | end 
+zlast: x y z | end 
+raisein: x y | end 
+threeloc: x y z w | end 
+heldframe3: x y z | end 
+clear3: x y z | end 
+property: x y | end 
+gate-as-is: x y | end 
+readafter: x y | end 
+genkept: x y | end 
+args-order: x y z | end 
+genclosed: | x y z | end 
+genclosedloc: | x y z | end 
+genframeonly: | x y z | end 
+genraise: x y | end 
+deleted: | y x z | end 
+deletedret: | x y z | end 
+deletedread: y | x z | end 
+classbody: x y | end 
+classbodycell: x y | end 
+classframe: | | end 
+classinfun: a b x y | end 
+execns: a b | end 
+weakcb: x y z | end 
+weakframe: x y z x y z | x y z | end 
+tbinlist: b x2 y2 x y a | end 
+framesinlist: last x y | end 
+framechain: | x2 y2 x y | end 
+clearloc: | x y z | end 
+frameset: x y t | end 
+clearset: t x y | | end 
+cellvars: y x z | end 
+extra: w x y z | end 
+extraret: z x y w | end 
+asyncgen: x y z | end 
+x y 

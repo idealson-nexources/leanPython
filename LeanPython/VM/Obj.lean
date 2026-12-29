@@ -219,6 +219,9 @@ initialize itemsT : Value ← newT "dict_items"
 initialize weakT : Value ← newT "ReferenceType" "weakref"
 initialize tracebackT : Value ← newT "traceback"
 initialize frameT : Value ← newT "frame"
+initialize
+  if let .cls c := tracebackT then tracebackClass.set c.raw
+  if let .cls c := frameT then frameClass.set c.raw
 initialize codeT : Value ← do
   let c ← newT "code"
   if let .cls r := c then modCls r ({ · with hasWeak := true })
