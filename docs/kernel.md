@@ -346,7 +346,8 @@ From `Ground` too, about the worlds of `Any.Told`: `told_make` and `told_throw`,
 
 **`told_hosting`** (`KernelHost.lean`): a program in Lean may run in the frame of a function written in Python (`hosting`). The frame is opened with the arguments as a call opens it, its block only calls the program, and it ends as the
 frame of a call does: the same code lets the variables go, and an exception has the frame in its traceback. If the program ends by a value, or raises a new exception, in the worlds where that frame is told, so does the whole
-in those of the caller. It rests on `Any.Hosts` besides `Ground`; `Model.hosts`: they hold together. Not said: anything of a function that captures variables, of a generator, of values whose end runs code.
+in those of the caller. The program leaves the cell where it waited when it
+begins (`takeBody`): what it holds of the arguments is not kept until the variables have ended. That this gives CPython's order of finalizers is tested, not proved. It rests on `Any.Hosts` besides `Ground`; `Model.hosts`: they hold together. Not said: anything of a function that captures variables, of a generator, of values whose end runs code.
 
 What is told of an exception is its class, its arguments and its attributes, which are a dict that is told; not its context nor its traceback.
 
@@ -446,9 +447,10 @@ From `Runtime` are proved, so that no program has to ask for them: `Enters`, `Ca
 | `Any.Stands` | `func_same` `built_same` `code_same` | C | `is` of one object that is told, with itself: a function, a built-in function, a code object |
 | `Facts` | `funcs` `names` `records` `classes` `props` `limit` | start | tables of what is told |
 | `Any.Hosts` | `native_` `native_is` | C | `mkU`, then `rdFn`: the cell of a function in Lean gives what was put there, until another one is told |
+| `Any.Hosts` | `wait_` `taken_is` `taken_` | C | `mkU`, then `takeBody`: the cell of the program gives it once, when the program begins, and does not hold it any more |
 | `Any.Hosts` | `current_is` `current_keeps` | C | `curFrame.get`: the frame that `enter` has put there, until it is no longer told |
 | `Core` | `unhost` | domain | as `forget`, of that cell and of the frame that runs |
-| `Facts` | `hosts` | domain | functions in Lean that hold alone nothing whose end runs code: a closure is not looked into, so it is said of it where the theorem is used |
+| `Facts` | `hosts` | domain | programs in Lean that hold alone nothing whose end runs code: a closure is not looked into, so it is said of it where the theorem is used |
 | `Facts` | `mild` | domain | the classes of the exceptions that the run may raise |
 | `Facts` | `tame` | domain | the classes whose instances end without running code: no `__del__`, no weak reference with a callback |
 | `ClassFacts` | `kind` `has` `new_` `init` `keeps` | start | tables of what is told |

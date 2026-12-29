@@ -103,8 +103,8 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
   return s!"{← show_ a}, {← show_ b}, same {← a.is b}; d {← reprV d}; SystemExit {(← rdExc x).fields.live}"
 
 -- `hosting`: a program in Lean in the frame of `f`. Python code that it calls sees that frame, its variables and the one that called it; the variables end with it, before the caller goes on (`y` first: `f_locals`, which was read, holds `x` too); an exception
--- has the frame in its traceback; the depth is one more, and is back after. `hosted`: the frame has the code object of `f`, and as many variables, whatever its block is
-/-- info: "look: (f, ['x'], main), then 7, ended ['y', 'x'], depth 1; raises ValueError f look, ended []; depth back true" -/
+-- has the frame in its traceback; the depth is one more, and is back after. An argument that the program in Lean holds too ends in its turn, first: the program has left its cell. `hosted`: the frame has the code object of `f`, and as many variables, whatever its block is
+/-- info: "look: (f, ['x'], main), then 7, ended ['y', 'x'], depth 1; raises ValueError f look, ended []; depth back true; held by the program ['a', 'b']" -/
 #guard_msgs in #eval withPython (program := "import sys\nout = []\nclass D:\n    def __init__(self, n): self.n = n\n    def __del__(self): out.append(self.n)\ndef f(x):\n    y = 1\n    return x\ndef look(bad):\n    g = sys._getframe(1)\n    if bad: raise ValueError('f')\n    return f'({g.f_code.co_name}, {sorted(g.f_locals)}, {g.f_back.f_code.co_name[1:-1] if g.f_back else \"main\"})'\ndef names(e):\n    t, l = e.__traceback__, []\n    while t: l.append(t.tb_frame.f_code.co_name); t = t.tb_next\n    return ' '.join(l)\n") fun m => do
   let .func f ← get m "f" | return "no function"
   let look ← get m "look"
@@ -122,7 +122,15 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
   let .list out ← get m "out" | return "no list"
   (out.ref (Array Value)).set #[]
   let e ← try hosting f #[.int 1] "g" 0 0 (fun _ => call look #[.bool true]) catch e => pure e
-  return s!"{seen}; raises {← match e with | .obj (.cls c) .. => (·.name) <$> (rdCls c : M ClassData) | _ => pure "nothing"} {← strV (← call (← get m "names") #[e])}, ended {← reprV (← get m "out")}; depth back {(← depth.get) == d0}"
+  let back := (← depth.get) == d0
+  let names ← strV (← call (← get m "names") #[e])
+  let ended ← reprV (← get m "out")
+  let a ← make "a"
+  discard <| hosting f #[a] "g" 0 0 fun fr => do
+    if ← a.is look then raise "ValueError" ""
+    setLoc fr 1 (← make "b")
+    return .none
+  return s!"{seen}; raises {← match e with | .obj (.cls c) .. => (·.name) <$> (rdCls c : M ClassData) | _ => pure "nothing"} {names}, ended {ended}; depth back {back}; held by the program {← reprV (← get m "out")}"
 
 -- `Module`: the five functions are of positional parameters only (`Usual`), with these numbers of parameters and variables, and see the same globals and built-in names; a name of theirs is
 -- found where `Finds` says; the class has a property at `value` and nothing at the names of the attributes
