@@ -1,24 +1,28 @@
-/- `xs.pop()` and `xs.pop(i)`: the function that `Containers.lean` registers for the method, on a list: the item that it gives, the list after it, the two errors. **The way from `xs.pop()` in a program to this function (`callNat`, `bindSig`) is not
-here.** After `KernelRanged.lean`; nothing of the program imports this file. `docs/kernel.md`. -/
+/- `xs.pop()` and `xs.pop(i)`: the function that `Containers.lean` registers for the method, on a list: the item that it gives, the list after it, the two errors. The way from `xs.pop()` in a program to this function is in
+`KernelMethod.lean`. After `KernelRanged.lean`; nothing of the program imports this file. `docs/kernel.md`. -/
 import LeanPython.VM.KernelRanged
 set_option autoImplicit false
 namespace LeanPython.VM.Kernel
 open Resume M
 open Lean Meta Elab Term in
-/-- The function given to `regS` for this method of `list`, taken from the compiled `Containers.lean`: the term that is registered, not a copy. -/
-local elab "registered " name:str : term => do
+/-- What is given to `regS` for the method `name` of `list`, taken from the compiled `Containers.lean`: the term that is registered, not a copy. The argument 2 is the signature, 3 the function. -/
+private def registeredArg (name : String) (i : Nat) : TermElabM Expr := do
   let env ← getEnv
-  let some i := env.getModuleIdx? `LeanPython.VM.Containers | throwError "no module"
-  for n in env.header.moduleData[i]!.constNames do
+  let some m := env.getModuleIdx? `LeanPython.VM.Containers | throwError "no module"
+  for n in env.header.moduleData[m]!.constNames do
     let some v := (env.find? n).bind (·.value?) | continue
-    let some e := v.find? fun e => e.isAppOfArity ``regS 5 && e.getArg! 0 == Lean.mkConst ``listT && e.getArg! 1 == mkStrLit name.getString | continue
-    let f := e.getArg! 3
+    let some e := v.find? fun e => e.isAppOfArity ``regS 5 && e.getArg! 0 == Lean.mkConst ``listT && e.getArg! 1 == mkStrLit name | continue
+    let f := e.getArg! i
     if f.hasLooseBVars then throwError "not closed"
     return f
   throwError "not registered"
+open Lean Elab Term in
+local elab "registered " name:str i:num : term => registeredArg name.getString i.getNat
 
 /-- `list.pop`: the list, and the index or `unbound`. -/
-def listPop : Value → Array Value → M Value := registered "pop"
+def listPop : Value → Array Value → M Value := registered "pop" 3
+/-- Its signature: one argument at most, by position. -/
+def popSig : String := registered "pop" 2
 /-- What takes the item `k` out of a list of `n`: the last one leaves by `Array.pop`, another one by one move in C (`arrErase`). -/
 def cutItem (r : U) (n k : Nat) : BaseIO Unit := (r.ref (Array Value)).modify fun l => if k + 1 == n then l.pop else arrErase l k
 
