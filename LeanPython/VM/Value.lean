@@ -2043,9 +2043,10 @@ private opaque argArrPrim (f : @& Value) (n : @& Nat) : BaseIO (Array Value)
 
 -- writes: an array that nothing else has
 @[extern c inline "({ lean_object* a_ = #1; size_t n_ = lean_unbox(#2), s_ = lean_array_size(a_); if (s_ < n_) { if (!lean_is_exclusive(a_) || lean_array_capacity(a_) < n_) { lean_object* r_ = lean_mk_empty_array_with_capacity(#2); size_t k_ = 0; if (lean_is_exclusive(a_)) { for (; k_ < s_; k_++) lean_to_array(r_)->m_data[k_] = lean_to_array(a_)->m_data[k_]; lean_to_array(a_)->m_size = 0; } else for (; k_ < s_; k_++) { lean_object* e_ = lean_array_get_core(a_, k_); lean_inc(e_); lean_to_array(r_)->m_data[k_] = e_; } lean_dec(a_); a_ = r_; } for (size_t k_ = s_; k_ < n_; k_++) lean_to_array(a_)->m_data[k_] = lean_box(0); lean_to_array(a_)->m_size = n_; } a_; })"]
-private opaque padPrim (a : Array Value) (n : @& Nat) : Array Value
+private opaque padPrim (a : Array Value) (n : @& Nat) : { r : Array Value // r = a ++ Array.replicate (n - a.size) .unbound } := ⟨_, rfl⟩
 /-- `a` extended to `n` elements with `unbound`. -/
-@[noinline] def padArr (a : Array Value) (n : @& Nat) : Array Value := padPrim a n
+@[noinline] def padArr (a : Array Value) (n : @& Nat) : Array Value := (padPrim a n).1
+theorem padArr_eq (a : Array Value) (n : Nat) : padArr a n = a ++ Array.replicate (n - a.size) .unbound := (padPrim a n).2
 
 -- writes: a new array, and one that nothing else has
 @[extern c inline "({ lean_object* a_ = #2; size_t n_ = lean_array_size(a_); lean_object* r_ = lean_alloc_array(n_ + 1, n_ + 5); lean_object** p_ = lean_array_cptr(a_); lean_object** q_ = lean_array_cptr(r_); q_[0] = #1; \
@@ -2079,9 +2080,10 @@ where
 @[extern c inline "({ lean_object* a_ = #1; size_t n_ = lean_array_size(a_); if (n_ > 0) { lean_object** p_ = lean_array_cptr(a_); \
   if (lean_is_exclusive(a_)) { lean_object* x_ = p_[0]; __builtin_memmove(p_, p_ + 1, (n_ - 1) * sizeof(void*)); lean_to_array(a_)->m_size = n_ - 1; lean_dec(x_); } \
   else { lean_object* b_ = lean_alloc_array(n_ - 1, n_ + 2); for (size_t i_ = 1; i_ < n_; i_++) { lean_inc(p_[i_]); lean_array_cptr(b_)[i_ - 1] = p_[i_]; } lean_dec_ref(a_); a_ = b_; } } a_; })"]
-private opaque restPrim (a : Array Value) : Array Value
+private opaque restPrim (a : Array Value) : { r : Array Value // r = a.extract 1 } := ⟨_, rfl⟩
 /-- `a` without its first element, moved in place if possible. -/
-@[noinline] def restArr (a : Array Value) : Array Value := restPrim a
+@[noinline] def restArr (a : Array Value) : Array Value := (restPrim a).1
+theorem restArr_eq (a : Array Value) : restArr a = a.extract 1 := (restPrim a).2
 
 @[extern c inline "({ __asm__ volatile(\"\" :: \"r\"(#1)); lean_box(0); })"]
 private opaque keepPrim (v : @& Value) : BaseIO Unit

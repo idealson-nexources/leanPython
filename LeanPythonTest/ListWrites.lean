@@ -323,7 +323,7 @@ private def next (seed : Nat) : Nat := (seed * 1103515245 + 12345) % 2147483648
   let g := parseSig popSig
   return s!"class, found, {if isCls listT nf.owner then "own" else "?"}; least {g.least}, npos {g.npos}, names {g.names.size}"
 
--- `Arrays`: `restArr` and `padArr`, on arrays that nobody else holds and on others, which must stay as they were
+-- `restArr_eq`, `padArr_eq`: that the C gives what its type says, on arrays that nobody else holds and on others, which must stay as they were
 /-- info: "wrong 0" -/
 #guard_msgs in #eval withPython fun _ => do
   let mut wrong := 0
@@ -375,6 +375,10 @@ private def next (seed : Nat) : Nat := (seed * 1103515245 + 12345) % 2147483648
 #guard_msgs in #print axioms apply_call
 /-- info: 'LeanPython.VM.Kernel.apply_twice' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms apply_twice
+/-- info: 'LeanPython.VM.restArr_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms restArr_eq
+/-- info: 'LeanPython.VM.padArr_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms padArr_eq
 /-- info: 'LeanPython.VM.Kernel.last_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms last_call
 /-- info: 'LeanPython.VM.Kernel.take_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/

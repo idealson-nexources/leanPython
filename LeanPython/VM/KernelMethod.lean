@@ -27,10 +27,8 @@ theorem registers (c : Value) (name sig : String) (f : Value → Array Value →
   have : (name == "__init__") = false := by simpa using plain
   simp only [regS, this]; rfl
 
-/-- **What two functions in C do with an array of arguments**: `restArr` takes the first one off, `padArr` adds what is not given. Both write in place where nobody else holds the array, so the kernel sees no body: they are `opaque`. -/
-structure Arrays : Prop where
-  rest : ∀ (v : Value) (a : Array Value), restArr (#[v] ++ a) = a
-  pad : ∀ (a : Array Value) (n : Nat), padArr a n = a ++ Array.replicate (n - a.size) .unbound
+/-- The arguments of a method, without the object: `restArr` is a function in C, whose type says what it gives (`restArr_eq`); so is `padArr` (`padArr_eq`). -/
+theorem restArr_cons (v : Value) (a : Array Value) : restArr (#[v] ++ a) = a := by rw [restArr_eq]; simp
 /-- What `parseSig` reads in a signature: `n` parameters, all by position, the first `least` of them required. -/
 structure Signed (sig : String) (least n : Nat) : Prop where
   least_ : (parseSig sig).least = least
@@ -64,8 +62,8 @@ structure Any.Holds {W : Type} (m : Machine W Frame U) (keep : Value → W → W
 abbrev Holds (A : Life → World → Prop) : Prop := Any.Holds python (fun v => after (keepOn v)) A
 
 section
-variable {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (G : Ground X T Easy A) (K : Holds A) (C : Arrays) {s : Stock} {F : Frame → Option Vars} {d : Nat} {r : U}
-include G C
+variable {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (G : Ground X T Easy A) (K : Holds A) {s : Stock} {F : Frame → Option Vars} {d : Nat} {r : U}
+include G
 /-- **`o.n(…)` for a list `o`, where `n` is a method in C of `list`, comes to its function**, with the arguments that are not given as `unbound`; from a world where the same is told as after the arguments. Not `append`, which has a way of its own. -/
 theorem list_method {fr : Frame} {p q least m : Nat} {o : LeanPython.VM.E} {n : Nm} {args : Array LeanPython.VM.E} {as : List Value} {sig : String} {f : Value → Array Value → M Value} {c c' : U} {B : World → Prop}
     (M : X.ListMethod n sig f c c') (S : Signed sig least m) (other : (n.h != appendH) = true) (few : least ≤ as.length) (many : as.length ≤ m) (calls : Calls fr (Any.Told A s F d))
@@ -104,9 +102,9 @@ theorem list_method {fr : Frame} {p q least m : Nat} {o : LeanPython.VM.E} {n : 
   have g0 : (#[Value.list r] ++ as.toArray)[0]! = .list r := by simp
   have b : bindSig shown qual (Thunk.mk fun _ => parseSig sig).get as.toArray #[] = pure (as.toArray ++ Array.replicate (m - as.length) .unbound) := by
     have : (Thunk.mk fun _ => parseSig sig).get = parseSig sig := rfl
-    rw [this, bindSig, S.least_, S.npos, S.names, C.pad]
+    rw [this, bindSig, S.least_, S.npos, S.names, padArr_eq]
     simp [few, many]
-  simp only [g0, C.rest, b, view_bind, view_pure, End.next]
+  simp only [g0, restArr_cons, b, view_bind, view_pure, End.next]
   rfl
 include K
 /-- Such a call gives what the function gives. -/
@@ -115,7 +113,7 @@ theorem told_method {fr : Frame} {p q least m : Nat} {o : LeanPython.VM.E} {n : 
     (obj : Does B (quick evalB fr o) (.list r) (Any.Told A s F d)) (each : ∀ w, Any.Told A s F d w → ∃ t, Runs fr args.toList w as t ∧ Any.Told A s F d t)
     (does : Does (Any.Told A s F d) (f (.list r) (as.toArray ++ Array.replicate (m - as.length) .unbound)) v (Any.Told A t F d)) : Does B (quick evalB fr (.meth p q o n args)) v (Any.Told A t F d) := by
   intro w bw
-  obtain ⟨w1, h1, eq⟩ := list_method G C (p := p) (q := q) M S other few many calls obj each w bw
+  obtain ⟨w1, h1, eq⟩ := list_method G (p := p) (q := q) M S other few many calls obj each w bw
   obtain ⟨u, run, hu⟩ := does w1 h1
   exact ⟨_, by rw [eq]; exact holding_ok run, Any.held_keeps (fun L => K.keep_ L _) u hu⟩
 /-- And raises what it raises: the exception waits while `holding` ends. -/
@@ -125,7 +123,7 @@ theorem told_method_err {fr : Frame} {p q least m : Nat} {o : LeanPython.VM.E} {
     (raises : Raised (Any.Told A s F d) (f (.list r) (as.toArray ++ Array.replicate (m - as.length) .unbound)) fun e u => Thrown (fun s => Any.Told A s F d) t ve given e u) :
     Raised B (quick evalB fr (.meth p q o n args)) fun e u => Thrown (fun s => Any.Told A s F d) t ve given e u := by
   intro w bw
-  obtain ⟨w1, h1, eq⟩ := list_method G C (p := p) (q := q) M S other few many calls obj each w bw
+  obtain ⟨w1, h1, eq⟩ := list_method G (p := p) (q := q) M S other few many calls obj each w bw
   obtain ⟨u, run, a, x, is, na, nx, old, cells, hu, rest⟩ := raises w1 h1
   obtain ⟨same, hu⟩ := K.waits _ (.list r) u hu
   exact ⟨_, by rw [eq]; exact holding_err run, a, x, Eq.trans same is, na, nx, old, cells, hu, rest⟩
@@ -147,8 +145,8 @@ def lastCode (pop : Nm) (p q q1 : Nat) (n0 : String) (lines : Array Nat) (susp :
 def takeCode (pop : Nm) (p q q1 q2 : Nat) (n0 n1 : String) (lines : Array Nat) (susp : Bool) : Block := .mk #[.ret (.meth p q (.loc 0 n0 q1) pop #[.loc 1 n1 q2])] lines susp
 
 section
-variable {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (G : Ground X T Easy A) (H : Cuts X A) (K : Holds A) (C : Arrays) {s : Stock} {F : Frame → Option Vars} {d : Nat}
-include G H K C
+variable {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (G : Ground X T Easy A) (H : Cuts X A) (K : Holds A) {s : Stock} {F : Frame → Option Vars} {d : Nat}
+include G H K
 
 /-- **`last(xs)`, from the call to its end**: the item that stood last, the very object, and `xs` has one less; from an empty list, a new `IndexError`, and the memory is as it was. -/
 theorem last_call {f xs err c c' : U} {fd : FuncData} {pop : Nm} {p q q1 : Nat} {n0 : String} {lines : Array Nat} {susp : Bool} (fn : X.funcs f = some fd) (usual : Usual fd.code.info 1) (slots : 0 < fd.code.info.slotNames.size)
@@ -168,13 +166,13 @@ theorem last_call {f xs err c c' : U} {fd : FuncData} {pop : Nm} {p q q1 : Nat} 
     rw [fc, code]
     have := told_unpopped G H (F := opened F fr (Vars.of #[.list xs])) (d := d + 1) error (by omega) lx none_ (by rw [empty]; rfl)
     rw [ite_eq_left empty] at this
-    exact raised_return (by simp) rfl (calls fr s).toStill (told_method_err G K C M S other (by simp) (by simp) (calls fr s) (var fr fc) (each fr) this)
+    exact raised_return (by simp) rfl (calls fr s).toStill (told_method_err G K M S other (by simp) (by simp) (calls fr s) (var fr fc) (each fr) this)
   next some_ =>
     have place : spot (-1) (s.lists xs).size = some ((s.lists xs).size - 1) := by
       unfold spot; simp; omega
     refine told_goes R (o := some _) (ve := f) (given := #[]) fn usual (Any.one_fit (.list lx)) room nofun fun fr _ fc _ _ => ⟨Vars.of #[.list xs], ?_⟩
     rw [fc, code]
-    exact does_return (by simp) rfl (calls fr s).toStill (calls fr _).toStill (told_method G K C M S other (by simp) (by simp) (calls fr s) (var fr fc) (each fr) (told_pop G H lx none_ place (item (by omega))))
+    exact does_return (by simp) rfl (calls fr s).toStill (calls fr _).toStill (told_method G K M S other (by simp) (by simp) (calls fr s) (var fr fc) (each fr) (told_pop G H lx none_ place (item (by omega))))
 
 /-- **`take(xs, i)`, for any `i` of 64 bits** (`PopAt`; a bool too): the item at `i`, the very object, and those behind it are one place nearer; out of the list a new `IndexError`, with the message that an empty list has or the other one. -/
 theorem take_call {f xs err c c' : U} {fd : FuncData} {pop : Nm} {x : Value} {i : Int} {p q q1 q2 : Nat} {n0 n1 : String} {lines : Array Nat} {susp : Bool} (fn : X.funcs f = some fd) (usual : Usual fd.code.info 2)
@@ -202,12 +200,12 @@ theorem take_call {f xs err c c' : U} {fd : FuncData} {pop : Nm} {x : Value} {i 
     obtain ⟨more, mild⟩ := bad place
     refine told_goes R (o := none) (t := s) fn usual two room (fun _ => ⟨more, mild⟩) fun fr _ fc _ _ => ⟨Vars.of #[.list xs, x], ?_⟩
     rw [fc, code]
-    exact raised_return (by simp) rfl (calls fr s).toStill (told_method_err G K C M S other (by simp) (by simp) (calls fr s) (var fr fc (m := 0) (by omega) nofun) (each fr fc)
+    exact raised_return (by simp) rfl (calls fr s).toStill (told_method_err G K M S other (by simp) (by simp) (calls fr s) (var fr fc (m := 0) (by omega) nofun) (each fr fc)
       (told_unpopped G H error (by omega) lx (by rw [at0]; exact index) place))
   | some k =>
     refine told_goes R (o := some _) (ve := f) (given := #[]) fn usual two room nofun fun fr _ fc _ _ => ⟨Vars.of #[.list xs, x], ?_⟩
     rw [fc, code]
-    exact does_return (by simp) rfl (calls fr s).toStill (calls fr _).toStill (told_method G K C M S other (by simp) (by simp) (calls fr s) (var fr fc (m := 0) (by omega) nofun) (each fr fc)
+    exact does_return (by simp) rfl (calls fr s).toStill (calls fr _).toStill (told_method G K M S other (by simp) (by simp) (calls fr s) (var fr fc (m := 0) (by omega) nofun) (each fr fc)
       (told_pop G H lx (by rw [at0]; exact index) place (item k place)))
 end
 

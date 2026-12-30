@@ -315,6 +315,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **`[e1, …, en]` in the logic** (`VM/KernelDisplay.lean`), for items that write or make lists, for one that raises, and for a whole call with any number of arguments. Seven bundles of laws hold together, with a world to begin with (`Model.lists_world`). The interpreter is as it was.
 - **Two writes in one statement, `xs[i] += v`, reads around a write** (`VM/KernelMutate.lean`), for one list under two names or two lists; a second target that raises leaves the first write.
 - **`==` and `!=` of two texts** (`VM/KernelText.lean`): `compareOp` now answers for them before `richcmp`, which is `partial`, so that they have an equation. The same answers as before; in instructions, 0.84 times as many for two texts, 1.01 to 1.02 for other operands of a comparison that reaches `compareOp`.
+- **`Arrays` is no longer assumed** (asked on 29 December, for `list.pop`): the types of `padArr` and `restArr` say what the C gives, as that of `consArr` did, and `padArr_eq`, `restArr_eq` are theorems. The program is the same byte for byte. That the C does what its type says is trusted, and tried; `Signed`, `Holds` and `Facts.ListMethod` are still assumed.
 
 ## Decisions that still hold
 

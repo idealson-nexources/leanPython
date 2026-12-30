@@ -369,8 +369,8 @@ For an item that is not the last, what `arrErase` does, which is C, is asked (`m
 
 `KernelMethod.lean`, **the way from `xs.m(…)` to the function**: `list_method` follows `evalB`, `callNat` (the method is found in the class, by `Ground`'s law of `mroStr`), the arguments, `callV` (the record), `bindSig` and `holding`, for a method in C of `list` of which all
 parameters are by position, but for `append`, which has its own way. `methodFn` is what `regS` registers (`registers`, by definition). `last_call`, `take_call`: `def last(xs): return xs.pop()` and `def take(xs, i): return xs.pop(i)`, from `callFunc`: the very item and
-the shorter list, or a new `IndexError` and the memory as it was, for any `i` of 64 bits and for a bool. Besides `Ground` and `Cuts` they ask what is read where the run starts (`Facts.ListMethod`, `Signed`), the empty instruction at the end of `holding` (`Holds`), and
-`Arrays`: `restArr` and `padArr` are `opaque`, so that `restArr #[v] = #[]` **has no proof**; it is an hypothesis, tried on arrays that somebody else holds and on others. (`consArr` has the same C and a type that says what it gives.) `Model.holds`, `Model.list_method_facts`.
+the shorter list, or a new `IndexError` and the memory as it was, for any `i` of 64 bits and for a bool. Besides `Ground` and `Cuts` they ask what is read where the run starts (`Facts.ListMethod`, `Signed`), and the empty instruction at the end of `holding` (`Holds`). `Model.holds`, `Model.list_method_facts`.
+What `restArr` and `padArr` give, which are C, stands in their types, as for `consArr` (`restArr_eq`, `padArr_eq`): the kernel needs no hypothesis any more, but **that the C gives this is trusted, not proved**, and tried on arrays that somebody else holds and on others.
 Not proved: `pop` with a wider integer (`OverflowError`), with `__index__`, with a wrong number of arguments; a method of another type than `list`.
 
 **A function given as an argument** (`apply_call`: `def apply(xs, i, f): xs[i] = f(xs[i]); return xs`; `apply_twice` with a function whose body is followed too). `f` may change the memory, `xs` too: the place that is written is that of `i` in the list as `f` leaves it.
@@ -555,7 +555,6 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Any.Cuts` | `last_` | C | `Cell.modify` with `Array.pop` |
 | `Any.Cuts` | `mid_` | C | `Cell.modify` with `arrErase`, one move in C: what stood after the item is one place nearer |
 | `Any.Holds` | `keep_` `waits` | C | the end of `holding`: an instruction of no effect that names the value; an exception that waits stays too |
-| `Arrays` | `rest` `pad` | C | `restArr`, `padArr`: an array without its first item, an array filled with `unbound`. `opaque`, so without proof |
 | `Facts.ListMethod` | `cls` `found` `record` | start | the class `list` has the method, and its record holds the function that `regS` puts there: read of the running interpreter by a test, but for the function itself, which no test compares |
 | `Signed` | `least_` `npos` `names` | missing | what `parseSig` reads in one text that stands in the source: a calculation without memory, which the kernel does not finish (`String.splitOn`) and a test does |
 | `Pops` | `holds` `holds_keeps` `got` `got_keeps` `last` `mid` | proved | `told_pops`, from `Ground` and `Cuts` |
