@@ -86,6 +86,7 @@ through `Throws`) say so since 29 December 2026: there is an exception, and this
 |---|---|
 | `cond_int`, `value_cmp_quick`, `value_cmp_general`, `compareOp_int` | the six comparisons of integers |
 | `cond_loc_int`, `cond_not`, `cond_and`, `cond_or` | a variable, `not`, `and`, `or` as a condition; the second operand is looked at only if the first does not decide |
+| `compareOp_text`, `value_cmp_text`, `cond_text`, `does_cmp_text`, `does_value_text` (`VM/KernelText.lean`) | `==` and `!=` of two texts, whatever form each has (`docs/texts.md`): what they hold is compared, as a value and as a condition, and no code of the program runs. Not `<`, nor a subclass of `str` |
 | `if_eq`, `if_err`, `if_skip`, `elif_eq` | the condition once, then the block that it chooses and no other; `elif` is an `if` alone in the `else` |
 | `value_arith`, `assign_arith`, `aug_quick`, `aug_mult`, `binop_int`, `augment_int`, `value_neg` | `+`, `-`, `*` and `-x` on integers |
 | `setInt_in_place`, `setInt_new` | the two ways that a variable takes an integer |
@@ -126,6 +127,7 @@ through `Throws`) say so since 29 December 2026: there is an exception, and this
 | `if a < b`, `while`, `not`, `and`, `or`, `x if a < b else y`; the six comparisons | quick: `evalCond` compares the integers | `cond_int` |
 | `a < b`, `a > b`, `a == b` as a value | quick: `evalB` | `value_cmp_quick` |
 | `a <= b`, `a >= b`, `a != b` as a value | general: `setPos`, `compareOp` | `value_cmp_general` |
+| `a == b`, `a != b` for two texts | general: `setPos`, `compareOp`, which answers before `richcmp` | `value_cmp_text`, `cond_text` |
 | `v = a + b`, `-`, `*` | quick: `execB`, then `setInt` | `assign_arith` |
 | `a + b`, `-`, `*` within an expression, after `return`, as an argument | quick: `evalB` | `value_arith` |
 | `v += e`, `v -= e` | quick: `execB`, then `setInt` | `aug_quick` |

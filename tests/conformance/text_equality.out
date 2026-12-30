@@ -1,0 +1,106 @@
+'' [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+True False False True True
+same [True, False, True, True, False, False]
+'a' [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] [1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+True False False True True
+same [True, False, True, True, False, False]
+'ab' [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] [1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+True False False True True
+same [True, False, True, True, False, False]
+'\xe9' [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] [1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+True False False True True
+same [True, False, True, True, False, False]
+'\U0001f600' [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0] [1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+True False False True True
+same [True, False, True, True, False, False]
+'\ud800' [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0] [1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1]
+True False False True True
+same [True, False, True, True, False, False]
+'a\ud800' [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0] [1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1]
+True False False True True
+same [True, False, True, True, False, False]
+'\ud83d\ude00' [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0] [1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1]
+True False False True True
+same [True, False, True, True, False, False]
+'\udfff' [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0] [1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1]
+True False False True True
+same [True, False, True, True, False, False]
+'\ue000' [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0] [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1]
+True False False True True
+same [True, False, True, True, False, False]
+'\U000f0000' [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1]
+True False False True True
+same [True, False, True, True, False, False]
+'\U0010ffff' [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0] [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1]
+True False False True True
+same [True, False, True, True, False, False]
+'xxxx' [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0] [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1]
+True False False True True
+same [True, False, True, True, False, False]
+'xxxx' [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1] [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0]
+True False False True True
+same [True, False, True, True, False, False]
+True False yes no
+True False yes no
+True False yes no
+eq ne eq ne odd False yes no
+half half False True no yes
+False True no yes
+True False yes no
+True False yes no
+True False yes no
+True False yes no
+False True no yes
+False True no yes
+eq ne eq ne odd False yes no
+eq ne eq ne odd False yes no
+eq ne eq ne odd False yes no
+eq ne ne eq ne ne odd True yes yes
+eq ne eq ne odd True yes yes
+eq ne eq ne odd True yes yes
+half half True False yes no
+half half True False yes no
+half half True False yes no
+half eq half eq odd False yes no
+half half half half False True no yes
+half half False True no yes
+False True no yes
+False True no yes
+False True no yes
+False True no yes
+False True no yes
+True False yes no
+False True no yes
+False True no yes
+False True no yes
+eq ne eq ne odd True yes yes
+half half False True no yes
+True False yes no
+False True False True False True
+False True False True False True
+False True False True False True
+False True False True False True
+False True False True False True
+False True False True False True
+True True False False
+'<' not supported between instances of 'str' and 'int'
+'>=' not supported between instances of 'str' and 'int'
+'<' not supported between instances of 'str' and 'NoneType'
+'>=' not supported between instances of 'str' and 'NoneType'
+'<' not supported between instances of 'str' and 'bytes'
+'>=' not supported between instances of 'str' and 'bytes'
+False False True True
+'<' not supported between instances of 'str' and 'int'
+'>=' not supported between instances of 'str' and 'int'
+'<' not supported between instances of 'str' and 'NoneType'
+'>=' not supported between instances of 'str' and 'NoneType'
+'<' not supported between instances of 'str' and 'bytes'
+'>=' not supported between instances of 'str' and 'bytes'
+True True False False
+'<' not supported between instances of 'str' and 'int'
+'>=' not supported between instances of 'str' and 'int'
+'<' not supported between instances of 'str' and 'NoneType'
+'>=' not supported between instances of 'str' and 'NoneType'
+'<' not supported between instances of 'str' and 'bytes'
+'>=' not supported between instances of 'str' and 'bytes'
+True False True True

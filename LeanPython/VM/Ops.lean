@@ -2682,6 +2682,11 @@ def compareOp (op : CmpOp) (a b : @& Value) : M Value := do
   | .notIn => return .bool !(← contains b a)
   | _ => match a, b with
     | .int x, .int y => return .bool (ordBool op (x < y) (x == y))
+    -- `==` and `!=` of two texts, as `primCmp` answers: here, because `richcmp` is `partial` and has no equation (`KernelText.lean`)
+    | .str x, .str y | .str x, .wide y | .wide x, .str y | .wide x, .wide y => match op with
+      | .eq => return .bool (x == y)
+      | .notEq => return .bool (x != y)
+      | _ => richcmp op a b
     | _, _ => richcmp op a b
 
 -- ============================================================
