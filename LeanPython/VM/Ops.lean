@@ -620,7 +620,7 @@ def odictIter (r : U) (k : Nat) : BaseIO Value := do
   let d ← rdDict r
   mkIter "odict_iterator" (if d.live == 0 then .done else .dict k r 0 d.live (odState d))
 
-partial def iterOpt (v : @& Value) : M (Option Value) := do
+def iterOpt (v : @& Value) : M (Option Value) := do
   match v with
   | .list r => return some (← mkIter "list_iterator" (.list r 0))
   | .tuple a => return some (← mkIter "tuple_iterator" (.arr a 0))
@@ -666,6 +666,7 @@ partial def iterOpt (v : @& Value) : M (Option Value) := do
             else if !["mmap", "Array", "_Pointer", "Element"].contains (← rdCls c).name then return none
         return some (← mkIter "iterator" (.getitem v 0))
       | none => return none
+partial_fixpoint
 
 def getIter (v : @& Value) : M Value := do
   match ← iterOpt v with
@@ -740,10 +741,14 @@ def outOfContext (e : Value) : BaseIO Unit := do
 @[noinline] def ended {α : Type} (x : α) (e : Value) : M α := do
   if ← isExc e "StopIteration" then return x else throw e
 
+/-- `zip(…, strict=True)`: the argument `k`, counted from 0, ends too early or too late. -/
+@[noinline] def zipUneven (k : Nat) (how : String) : M Unit :=
+  valueError s!"zip() argument {k + 1} is {how} than argument{if k == 1 then "" else "s"} {if k == 1 then "1" else s!"1-{k}"}"
+
 mutual
 /-- Next item, or `none` at the end, also where that is said by a `StopIteration`. The loops of built-in functions ask here whether what they kept
 took the last of the memory. -/
-partial def next? (it : @& Value) : M (Option Value) := do
+def next? (it : @& Value) : M (Option Value) := do
   match it with
   | .iter _ r =>
     memoryLeft
@@ -752,10 +757,11 @@ partial def next? (it : @& Value) : M (Option Value) := do
     try iterMore it r catch e => ended none e
   | .gen _ r => memoryLeft; (← genHook.get) r (.ok .none)
   | _ => try iterNext? it catch e => ended none e
+partial_fixpoint
 
 /-- What `tp_iternext` gives: the next item, or `none` at the end; a `StopIteration` that has a value, or that comes from code of the program, is
 raised. It is what iterators ask of another one, and `next()`, `yield from`; the others ask `next?`. -/
-partial def iterNext? (it : @& Value) : M (Option Value) := do
+def iterNext? (it : @& Value) : M (Option Value) := do
   memoryLeft
   match it with
   | .iter _ r =>
@@ -771,8 +777,9 @@ partial def iterNext? (it : @& Value) : M (Option Value) := do
     | p@(.iter ..) => if (← special it "__next__") matches some (.bi ..) then iterNext? p else nextOther it
     | _ => nextOther it
   | _ => nextOther it
+partial_fixpoint
 
-partial def genNext? (r : @& U) : M (Option Value) := do
+def genNext? (r : @& U) : M (Option Value) := do
   let v ← (← genHook.get) r (.ok .none)
   if v.isNone then
     let ret := (← (r.ref GenState).get).ret
@@ -781,12 +788,13 @@ partial def genNext? (r : @& U) : M (Option Value) := do
 
 /-- `iterNext?` of an iterator that another one goes through and whose `iterStep` gave nothing: that of `it` gave nothing either, as it was tried from
 there, and is not tried again. So iterators of iterators, `n` deep, take `n` steps and not `32 * n` for an item. -/
-partial def innerNext? (it : @& Value) : M (Option Value) := match it with
+def innerNext? (it : @& Value) : M (Option Value) := match it with
   | .iter _ r => do memoryLeft; iterMore it r
   | _ => iterNext? it
+partial_fixpoint
 
 /-- `iterNext?` where `iterStep` gives nothing: `r` is the cell of the iterator `it`. -/
-partial def iterMore (it : @& Value) (r : @& U) : M (Option Value) := do
+def iterMore (it : @& Value) (r : @& U) : M (Option Value) := do
     let c := r.ref Iter
     match ← c.get with
     | .done => return none
@@ -866,14 +874,10 @@ partial def iterMore (it : @& Value) (r : @& U) : M (Option Value) := do
       let (args', mine) ← lend last its.size
       let mut args := args'
       for h : k in [0:its.size] do
-        match ← if strict then next? its[k] else iterNext? its[k] with
+        match ← zipAsk its[k] strict with
         | some v => args := args.set! k v
         | none =>
-          if strict then
-            if k > 0 then valueError s!"zip() argument {k + 1} is shorter than argument{if k == 1 then "" else "s"} {if k == 1 then "1" else s!"1-{k}"}"
-            for j in [1:its.size] do
-              if (← next? its[j]!).isSome then
-                valueError s!"zip() argument {j + 1} is longer than argument{if j == 1 then "" else "s"} {if j == 1 then "1" else s!"1-{j}"}"
+          if strict then zipEnd its k
           return none
       if mine then last.set args
       return some (.tuple args)
@@ -922,9 +926,21 @@ partial def iterMore (it : @& Value) (r : @& U) : M (Option Value) := do
     | .agen .. => match ← (← agenHook.get) it (.ok .none) with
       | .inl y => return some y
       | .inr r => throw (← stopWith r)
+partial_fixpoint
+
+/-- What `zip` asks of an argument. -/
+def zipAsk (it : @& Value) (strict : Bool) : M (Option Value) := if strict then next? it else iterNext? it
+partial_fixpoint
+
+/-- `zip(…, strict=True)` when the argument `k` has ended: so must all others. -/
+def zipEnd (its : @& Array Value) (k : Nat) : M Unit := do
+  if k > 0 then zipUneven k "shorter"
+  for j in [1:its.size] do
+    if (← next? its[j]!).isSome then zipUneven j "longer"
+partial_fixpoint
 
 /-- `iterNext?` of an iterator that Lean does not know: its `__next__`. -/
-partial def nextOther (it : @& Value) : M (Option Value) := do
+def nextOther (it : @& Value) : M (Option Value) := do
     if let .obj _ _ (.owned g _) := it then if g.block != 0 then
       if let some v ← (← nativeNext.get) it true then return if v matches .unbound then none else some v
     match ← special it "__next__" with
@@ -932,28 +948,31 @@ partial def nextOther (it : @& Value) : M (Option Value) := do
     | none => typeError s!"'{← typeName it}' object is not an iterator"
 
 /-- Next item that `f`, or its own truth, lets through. -/
-partial def sift (f i : @& Value) : M (Option Value) := do
+def sift (f i : @& Value) : M (Option Value) := do
   let v ← stepV i
   if v matches .unbound then return none
   let good ← match f with
     | .none => truthy v
     | _ => if isCls f boolT then truthy v else truthy (← call f #[v])
   if good then return some v else sift f i
+partial_fixpoint
 
 /-- `stepV` where `iterStep` gives nothing. -/
-partial def nextMore (it : @& Value) : M Value := do
+def nextMore (it : @& Value) : M Value := do
   match ← (match it with | .iter _ r => do memoryLeft; iterMore it r | _ => iterNext? it) with | some v => return v | none => return .unbound
+partial_fixpoint
 
 /-- `iterNext?` with `unbound` at the end; a generator is not asked in the short way (`nextV`). -/
-partial def stepV (it : @& Value) : M Value := do
+def stepV (it : @& Value) : M Value := do
   match it with
   | .iter _ r => match ← iterStep r with
     | .unbound => nextMore it
     | v => return v
   | _ => nextMore it
+partial_fixpoint
 end
 
-@[noinline] private def nextLast (it : @& Value) : M Value := do
+@[noinline] def nextLast (it : @& Value) : M Value := do
   try nextMore it catch e => ended .unbound e
 
 /-- Next item, or `unbound` at the end. -/

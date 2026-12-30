@@ -108,6 +108,8 @@ through `Throws`) say so since 29 December 2026: there is an exception, and this
 | `range_rule_any` | the same for a body that may leave the loop by `break`, `return`, an exception, or never end |
 | `list_rule` | the loop over a list that the body leaves as it is |
 | `list_rule_any`, `list_rule_changed` | the loop over a list that **the body may change**: `L k` is what the list holds before the turn `k`, where the item is read; the loop ends at the first `k` that is not below the length of `L k`. The first also for a body that leaves the loop (`break`, `return`, an exception), and `continue` in both. `does_for_list_break`, `does_for_list_return`: the statement around it |
+| `iter_rule_any` (`VM/KernelIter.lean`) | `for x in it` **for any iterator**, from what it answers each time it is asked: an item, its end, or an exception, which is then the outcome of the loop |
+| `dict_rule_any`, `does_for_dict`, `raises_for_dict`, `getIter_dict` (same file) | `for k in d` for a dict: the keys that it has at the start, in their order, each once. The body may write values (`Stand.written`: nothing moves). If it changes how many keys there are, the next turn raises, also where no key was left: `told_next_resized`, a new `RuntimeError`, "dictionary changed size during iteration". Not told: a body that removes one key and adds another in the same turn, an `OrderedDict` |
 | `does_for_range`, `does_for_break`, `does_for_return`, `does_for_list` | the statement `for`, with its `else` |
 | `weighted_over` | a whole call: `if`, a loop over a range, an accumulator; the value is `n * abs(x)` for all integers `x` and `n` |
 
@@ -563,6 +565,11 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Any.Cuts` | `got` | C | `Cell.get` after `rdList`: the same items. Before `rdList`, code in C may have changed them in place |
 | `Any.Cuts` | `last_` | C | `Cell.modify` with `Array.pop` |
 | `Any.Cuts` | `mid_` | C | `Cell.modify` with `arrErase`, one move in C: what stood after the item is one place nearer |
+| `Walk` | `small` | domain | keys, values or pairs of a `dict`, not of an `OrderedDict` |
+| `Walk` | `quiet` `stands` `reads` | start | nothing waits; what the cells of the iterator and of the dict hold |
+| `Walk` | `quick` | C | `iterStepPrim`: it gives nothing and changes nothing, or gives what stands at the place and moves on. Tried on 3000 walks through dicts with holes (`LeanPythonTest/DictLoop.lean`); the way in Lean is proved to give the same (`does_next_dict`) |
+| `Walk` | `quiet_keeps` `stands_keeps` `reads_keeps` `moves` `finish` | C | `Cell`. They hold together (`walk_model`); beside those of `Ground`, in one memory: not shown |
+| `Stand` | `near` `inside` `same_` `left` `keys_` | proved | `stand_start`, `Stand.written` |
 | `Any.Holds` | `keep_` `waits` | C | the end of `holding`: an instruction of no effect that names the value; an exception that waits stays too |
 | `Facts.ListMethod` | `cls` `found` `record` | start | the class `list` has the method, and its record holds the function that `regS` puts there: read of the running interpreter by a test, but for the function itself, which no test compares |
 | `Facts.TextMethod` | `cls` `found` `record` | start | the same of the class `str` |
