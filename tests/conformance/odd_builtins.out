@@ -1,0 +1,95 @@
+D True False D
+D ('D', 'len')
+D name function
+D const 1
+D def None
+D len ('D', 'len')
+M True False M
+M ('M', 'len')
+M name function
+M const 1
+M def None
+M len ('M', 'len')
+mod False True dict
+mod mod
+mod name NameError name 'abs' is not defined
+mod const 1
+mod def None
+mod len mod
+sub False True dict
+sub sub
+sub name NameError name 'abs' is not defined
+sub const 1
+sub def None
+sub len sub
+G True False G
+G G
+G name NameError name 'abs' is not defined
+G const 1
+G def None
+G len G
+proxy True False mappingproxy
+proxy proxy
+proxy name NameError name 'abs' is not defined
+proxy const 1
+proxy def None
+proxy len proxy
+int True False int
+int TypeError 'int' object is not subscriptable
+int name TypeError 'int' object is not subscriptable
+int const 1
+int def None
+int len TypeError 'int' object is not subscriptable
+None True False NoneType
+None TypeError 'NoneType' object is not subscriptable
+None name TypeError 'NoneType' object is not subscriptable
+None const 1
+None def None
+None len TypeError 'NoneType' object is not subscriptable
+str True False str
+str TypeError string indices must be integers, not 'str'
+str name TypeError string indices must be integers, not 'str'
+str const 1
+str def None
+str len TypeError string indices must be integers, not 'str'
+list True False list
+list TypeError list indices must be integers or slices, not str
+list name TypeError list indices must be integers or slices, not str
+list const 1
+list def None
+list len TypeError list indices must be integers or slices, not str
+tuple True False tuple
+tuple TypeError tuple indices must be integers or slices, not str
+tuple name TypeError tuple indices must be integers or slices, not str
+tuple const 1
+tuple def None
+tuple len TypeError tuple indices must be integers or slices, not str
+func True False function
+func TypeError 'function' object is not subscriptable
+func name TypeError 'function' object is not subscriptable
+func const 1
+func def None
+func len TypeError 'function' object is not subscriptable
+cls True False type
+cls TypeError type 'int' is not subscriptable
+cls name TypeError type 'int' is not subscriptable
+cls const 1
+cls def None
+cls len TypeError type 'int' is not subscriptable
+float True False float
+float TypeError 'float' object is not subscriptable
+float name TypeError 'float' object is not subscriptable
+float const 1
+float def None
+float len TypeError 'float' object is not subscriptable
+emptyproxy True False mappingproxy
+emptyproxy NameError name 'len' is not defined
+emptyproxy name NameError name 'abs' is not defined
+emptyproxy const 1
+emptyproxy def None
+emptyproxy len NameError name 'len' is not defined
+in GD True True in GD in GD
+new True True in GD
+K
+bad key ValueError asked
+('mod', 1)

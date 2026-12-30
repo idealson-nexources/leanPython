@@ -330,8 +330,6 @@ def dynEnv (fn : String) (a : Array Value) (kw : Kw) : M (U × Option U × Value
     | l => pure l
   if (← askStr g "__builtins__") matches .unbound then
     putStr g "__builtins__" (← match fr? with | some fr => builtinsOf fr.builtins | none => pure (.dict builtinsD))
-  if let some b ← (← rdDict g).ask "__builtins__" then
-    if b matches .int _ | .none | .str _ | .wide _ | .float _ | .tuple _ | .list _ then typeError s!"'{← typeName b}' object is not subscriptable"
   -- a subclass of dict sees the names stored and read by module code
   if gv.prim matches .dict _ then if !(gv matches .dict _) then if let .dict d := l then if d.addr == g.addr then return (g, none, gv, gv)
   let obj ← match gv, fr? with | .none, some fr => globalsOf fr.globals fr.builtins | _, _ => pure gv

@@ -994,15 +994,34 @@ def classdictOf (fr : Frame) : BaseIO (Option U) := do
     (u.ref Value).set (if fr.nsObj matches .unbound then .dict (fr.ns.getD fr.globals) else fr.nsObj)
   return some u
 
-/-- Built-in names for code running in `globals`. -/
-def builtinsFor (globals : U) (obj : Value := .unbound) : BaseIO U := do
-  let b ← match (← rdDict globals).getStr? "__builtins__" with
-    | some (.module d) | some (.dict d) | some (.mproxy (.dict d)) => pure (.dict d)
-    | some v => pure (if v matches .obj .. then v else .dict builtinsD)
-    | none => match ← curFrame.get with | some f => builtinsOf f.builtins | none => pure (.dict builtinsD)
-  if (subDict? obj).isSome then return ← standFor b obj
-  if let .dict d := b then return d
-  standFor b .unbound
+/-- What the built-in names `b` and the globals `g`, given as an object, are in a frame or a function: `b` itself where it is a plain dict, or that of a module, and `g` no dict of a subclass. -/
+def namesFrom (b g : Value) : BaseIO U := do
+  let b ← match b with
+    | .module d => pure (.dict d)
+    | .obj c d _ => pure (if ← isSubclassRaw c moduleT then .dict d else b)
+    | _ => pure b
+  if (subDict? g).isNone then if let .dict d := b then return d
+  standFor b g
+def builtinsNm : Nm := "__builtins__"
+/-- Built-in names for code that runs in `globals`, given as `obj`, and for a function made with these (`_PyEval_BuiltinsFromGlobals`): any object that stands there under `__builtins__`, asked only when a name is
+looked up; else the names of the frame that runs. -/
+def builtinsFor (globals : U) (obj : Value := .unbound) : M U := do
+  let b ← match ← askStr globals builtinsNm with
+    | .unbound => match ← curFrame.get with | some f => builtinsOf f.builtins | none => pure (.dict builtinsD)
+    | v => pure v
+  namesFrom b (if (subDict? obj).isSome then obj else .unbound)
+/-- The same for a function that code running in `fr` makes: its globals are those of the frame, and mostly the built-in names too. -/
+def builtinsIn (fr : @& Frame) : M U := do
+  match ← dictStr fr.globals builtinsNm.h builtinsNm.s with
+  | .unbound => return fr.builtins
+  | .module d | .dict d => if d.addr == fr.builtins.addr then return fr.builtins else others fr
+  | _ => others fr
+where
+  @[noinline] others (fr : @& Frame) : M U := do
+    let g := match ← standsFor fr.builtins with | some (_, g) => g | none => .unbound
+    match ← askStr fr.globals builtinsNm with
+    | .unbound => return fr.builtins
+    | b => namesFrom b g
 
 -- ============================================================
 -- Arguments
@@ -2610,7 +2629,7 @@ def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     -- through a variable that it shares, a function may hold itself
     if !caps.isEmpty then Gc.tick 0
     return ← newFunc { code := ← observed code, defaults := ds, kwDefaults := kd, caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual
-                       ann := an, ns, builtins := fr.builtins }
+                       ann := an, ns, builtins := ← builtinsIn fr }
   | .comp _ kind fresh gens elt val => do
     let some (G.mk q t it ifs) := gens[0]? | return .none
     let src ← eval fr it
@@ -2876,9 +2895,9 @@ def classWith (fr : @& Frame) (code : Code) (p : Nat) (orig : Array Value) (kwv 
   match ← builtinOf fr.builtins "__build_class__" with
   | .unbound => raise "NameError" "__build_class__ not found"
   | f =>
-    if f matches .bi "__build_class__" .. then if (← funcWatch.get).isNone then return ← buildClass code caps fr.globals fr.builtins code.info.name orig kwv p
+    if f matches .bi "__build_class__" .. then if (← funcWatch.get).isNone then return ← buildClass code caps fr.globals (← builtinsIn fr) code.info.name orig kwv p
     -- replaced by the program, or the function that is made for the body of the class is watched
-    let g ← newFunc { code := ← observed code, defaults := #[], caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := code.info.name, qual := code.info.qual, builtins := fr.builtins }
+    let g ← newFunc { code := ← observed code, defaults := #[], caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := code.info.name, qual := code.info.qual, builtins := ← builtinsIn fr }
     callKw f (#[g, mkText code.info.name] ++ orig) kwv
 partial_fixpoint
 

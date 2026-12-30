@@ -1,0 +1,28 @@
+run early 1
+run early after 1
+run module 1
+run f a
+True False True True a
+a <class 'str'> True 1
+a ['a'] [1] {1} {1: 1}
+a ['a'] {'a'} ['a'] True a a
+['a', True]
+a
+a a
+a
+(1, 'a')
+(1, 1) True
+('a', 'a')
+(('a', 'a'), True, 'a', 'a', 1)
+a a
+True 1
+True a
+1 True a
+1 True
+1
+few NameError name 'abs' is not defined
+fewclass NameError __build_class__ not found
+fewimport ImportError __import__ not found
+fewassert AssertionError no
+few inner NameError name 'abs' is not defined
+kept inner NameError name 'abs' is not defined
