@@ -366,7 +366,7 @@ theorem walk_iff (r c : U) (kind : Nat) (P : Dict → Option Place → World →
 def Model.step (kind : Nat) (r : U) (w : Dict × Iter) : Value × (Dict × Iter) := match w.2 with
   | .dict _ _ i live left => if w.1.live = live ∧ 0 < left then match w.1.first i with | some (j, e) => (itemOf kind e, (w.1, .dict kind r (j + 1) live (left - 1))) | none => (.unbound, w) else (.unbound, w)
   | _ => (.unbound, w)
-/-- **They hold together**, for any dict and with each way of `quick` taken somewhere: in this small memory. Not shown: that they hold beside those of `Ground` in one memory. -/
+/-- **They hold together**, for any dict and with each way of `quick` taken somewhere: in this small memory. Beside those of `Ground`, in one memory: `Model.walk_ground` (`KernelWalkModel.lean`). -/
 theorem walk_model (r : U) (kind : Nat) (small : kind < 3) : Any.Walk (fun w => (false, w)) (Model.step kind r) (fun w => (w.2, w)) (fun i w => (w.1, i)) (fun w => (w.1, w)) r kind
     fun d q w => w.1 = d ∧ w.2 = match q with | some q => .dict kind r q.i q.live q.left | none => .done where
   small := small

@@ -574,7 +574,7 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Walk` | `small` | domain | keys, values or pairs of a `dict`, not of an `OrderedDict` |
 | `Walk` | `quiet` `stands` `reads` | start | nothing waits; what the cells of the iterator and of the dict hold |
 | `Walk` | `quick` | C | `iterStepPrim`: it gives nothing and changes nothing, or gives what stands at the place and moves on. Tried on 3000 walks through dicts with holes (`LeanPythonTest/DictLoop.lean`); the way in Lean is proved to give the same (`does_next_dict`) |
-| `Walk` | `quiet_keeps` `stands_keeps` `reads_keeps` `moves` `finish` | C | `Cell`. They hold together (`walk_model`); beside those of `Ground`, in one memory: not shown |
+| `Walk` | `quiet_keeps` `stands_keeps` `reads_keeps` `moves` `finish` | C | `Cell`. They hold together (`walk_model`), and in the worlds of `Ground`, on one machine, with a world to begin with (`Model.walk_ground`, `Model.walk_world`, `VM/KernelWalkModel.lean`): that machine writes the place of the iterator in the cell of a list. It shows that no law is against another, not that the C does this |
 | `Offers` | `there` | start | the module has the value under that name. Proved from `Ground` and `Facts.names`: `told_has` |
 | `Offers` | `keeps` | C | `dictStrPrim`: a read |
 | `Offers` | `holds` | domain | something else holds the module (`sys.modules`, a name that the run does not write): to let go of it ends nothing |
