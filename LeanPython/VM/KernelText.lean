@@ -183,4 +183,119 @@ theorem cond_loc_text (fr : Frame) (i p : Nat) (n : String) {v : Value} {x : Str
   have one : view (quick evalB fr (.loc i n p)) w = .ok v w1 := quick_loc fr i p n w w1 _ read (by rcases text_forms h with rfl | ⟨_, rfl⟩ <;> simp)
   rw [evalCond.eq_def]
   rcases text_forms h with rfl | ⟨_, rfl⟩ <;> simp only [view_bind, one, End.next] <;> exact truthy_text h w1
+
+-- ------------------------------------------------------------
+-- `s += t`
+-- ------------------------------------------------------------
+
+section
+unseal Res M
+/-- An outcome made a value, for a computation that ends. -/
+theorem view_toBaseIO {α : Type} (x : M α) (w : World) : (∀ a t, view x w = .ok a t → view (liftM x.toBaseIO : M (Except Value α)) w = .ok (.ok a) t) ∧
+    (∀ t, view x w = .err t → view (liftM x.toBaseIO : M (Except Value α)) w = .ok (.error (takeErr t).val) (takeErr t).state) := by
+  have e : (x.toBaseIO w : ST.Out IO.RealWorld (Except Value α)) = (fun r : Out α => ((if h : Res.isErr (α := α) r.val then (do return .error (← takeErr)) else return .ok (Res.get r.val h) : BaseIO (Except Value α)) r.state)) (raw x w) := by
+    with_unfolding_all rfl
+  rw [view_lift, e]
+  unfold view
+  obtain ⟨_ | _ | a, u⟩ := (raw x w : Out α)
+  · exact ⟨nofun, nofun⟩
+  · exact ⟨nofun, fun _ h => by cases h; with_unfolding_all rfl⟩
+  · exact ⟨fun _ _ h => by cases h; with_unfolding_all rfl, nofun⟩
+end
+/-- `a += b` by the general way: the same text as `a + b`. -/
+theorem augment_text {a b : Value} {x y : String} (ha : a.text? = some x) (hb : b.text? = some y) (w : World) : view (augment .add a b) w = view (binop .add a b true) w := by
+  rcases text_forms ha with rfl | ⟨_, rfl⟩ <;> rcases text_forms hb with rfl | ⟨_, rfl⟩ <;> simp [augment, augment.reflected]
+theorem Vars.set_back {σ : Vars} {i : Nat} {v : Value} (u : Value) (is : σ i = v) : (σ.set i u).set i v = σ := by
+  funext j; unfold Vars.set; by_cases h : j = i <;> simp [h, is]
+/-- The end of `s += e`: the alert was read, and rarely says yes. -/
+private theorem aug_end {fr : Frame} {i : Nat} (s : Bool) (t : World) : view (if s = true then (do seenLoc fr i; pure Flow.next) else pure Flow.next) t =
+    if s = true then (view (seenLoc fr i) t).next .err fun _ t => .ok Flow.next t else .ok Flow.next t := by cases s <;> simp only [Bool.false_eq_true, ↓reduceIte, view_bind, view_pure]
+/-- **`s += e` for two texts**, `s` a variable: then it holds the one followed by the other. Or there is no room and `MemoryError` is raised, the one that `outOfMemory` makes, and **`s` still holds what it held**: the
+evaluator lets go of the text first, so that nothing else holds it and it can grow in place, and puts it back if it must. No code of the program runs.
+`memory`: what makes that exception changes nothing of what `P` tells, once the exception is taken; `carries`, `waits`: an exception waits, and is taken again. -/
+theorem does_aug_text {fr : Frame} {Fit : Value → Prop} {P : Vars → World → Prop} (slots : Locals fr Fit P) {σ : Vars} (room : ∀ σ, Roomy (P σ)) {i back : Nat} {e : E} {a b : Value} {x y : String}
+    (h : i < fr.code.info.slotNames.size) (ha : a.text? = some x) (hb : b.text? = some y) (var : σ i = a) (val : Does (P σ) (quick evalB fr e) b (P σ)) (fit_a : Fit a) (fit_none : Fit .none)
+    (fit : ∀ c : Value, c.text? = some (x ++ y) → Fit c) (memory : ∀ σ u t, P σ u → view (outOfMemory : M Unit) u = .err t → P σ (after takeErr t)) (carries : ∀ σ e, Carries (P σ) e)
+    (waits : ∀ e w, (takeErr (after (pendErr.set e) w)).val = e) :
+    ∃ c : Value, c.text? = some (x ++ y) ∧ ∀ w, P σ w → (∃ t, view (execB fr (.aug (.loc i) .add e back)) w = .ok .next t ∧ P (σ.set i c) t) ∨
+      ∃ u t s, view (outOfMemory : M Unit) u = .err t ∧ view (execB fr (.aug (.loc i) .add e back)) w = .err s ∧ (takeErr s).val = (takeErr t).val ∧ P σ (after takeErr s) := by
+  have la : light a = true := by rcases text_forms ha with rfl | ⟨_, rfl⟩ <;> rfl
+  have back_ (u : Value) : (σ.set i u).set i a = σ := Vars.set_back u var
+  have twice (u v : Value) : (σ.set i u).set i v = σ.set i v := by funext j; unfold Vars.set; by_cases h : j = i <;> simp [h]
+  -- the two operands; every world on the way still tells `σ`
+  have start (w : World) (pw : P σ w) : ∃ w1 w2, view (rawLoc fr i) (after curPos.get w) = .ok a w1 ∧ view (quick evalB fr e) w1 = .ok b w2 ∧ P σ w2 := by
+    have p1 := slots.place σ w pw
+    obtain ⟨t, one, pt⟩ := val _ (slots.read_keeps σ i _ p1)
+    exact ⟨_, t, (says_of _ _ _ ((slots.read σ i _ h p1).trans var)), one, pt⟩
+  have write (τ : Vars) (v : Value) (l : light (τ i) = true) (f : Fit v) (w : World) (q : P τ w) : ∃ t, view (setLoc fr i v) w = .ok () t ∧ P (τ.set i v) t :=
+    ⟨_, view_lift _ w, slots.put τ i v w h l f q⟩
+  by_cases plain : (∃ px, a = .text ⟨x, px⟩) ∧ ∃ py, b = .text ⟨y, py⟩  -- one form: the other cases are below
+  · obtain ⟨⟨px, rfl⟩, py, rfl⟩ := plain
+    have yes : (BinOp.add == BinOp.add) = true := rfl
+    -- what is written at once
+    have done (c : Value) (is : c.text? = some (x ++ y))
+        (run : ∀ w w1 w2, view (rawLoc fr i) (after curPos.get w) = .ok (.text ⟨x, px⟩) w1 → view (quick evalB fr e) w1 = .ok (.text ⟨y, py⟩) w2 →  -- one form: here both are plain
+          view (execB fr (.aug (.loc i) .add e back)) w = (End.ok c w2).next .err fun v t => (view (setLoc fr i v) t).next .err fun _ t =>
+            (says attending t).next .err fun s t => if s then (view (seenLoc fr i) t).next .err fun _ t => .ok .next t else .ok .next t) (w : World) (pw : P σ w) :
+        ∃ t, view (execB fr (.aug (.loc i) .add e back)) w = .ok .next t ∧ P (σ.set i c) t := by
+      obtain ⟨w1, w2, one, two, p2⟩ := start w pw
+      obtain ⟨z, put, pz⟩ := write σ c (var ▸ la) (fit c is) w2 p2
+      exact ⟨after attending z, by rw [run w w1 w2 one two]; simp only [End.next, put, says_of attending z false ((slots.still _).quiet z pz)]; rfl, (slots.still _).quiet_keeps z pz⟩
+    by_cases ey : y.isEmpty = true
+    · have e' : y = "" := by simpa using ey
+      have is : (Value.text ⟨x, px⟩).text? = some (x ++ y) := by rw [ha, e']; simp  -- one form: the other is above
+      refine ⟨_, is, fun w pw => .inl (done _ is (fun w w1 w2 one two => ?_) w pw)⟩
+      rw [execB.eq_def]
+      simp only [view_bind, view_lift curPos.get, getLoc, one, two, ey, says, aug_end, End.next, ↓reduceIte, view_pure]
+    by_cases ex : x.isEmpty = true
+    · have e' : x = "" := by simpa using ex
+      have is : (Value.text ⟨y, py⟩).text? = some (x ++ y) := by rw [hb, e']; simp  -- one form: the other is above
+      refine ⟨_, is, fun w pw => .inl (done _ is (fun w w1 w2 one two => ?_) w pw)⟩
+      rw [execB.eq_def]
+      simp only [view_bind, view_lift curPos.get, getLoc, one, two, ey, ex, says, aug_end, Bool.false_eq_true, End.next, ↓reduceIte, view_pure]
+    have is : (Value.str (x ++ y) (h := px.append py)).text? = some (x ++ y) := rfl
+    refine ⟨_, is, fun w pw => ?_⟩
+    obtain ⟨w1, w2, one, two, p2⟩ := start w pw
+    obtain ⟨w3, gone, p3⟩ := write σ .none (var ▸ la) fit_none w2 p2
+    have empty : light (σ.set i .none i) = true := by simp [Vars.set, light]
+    have finish (w4 : World) (p4 : P (σ.set i .none) w4) : ∃ t, (view (setLoc fr i (.str (x ++ y) (h := px.append py))) w4).next .err (fun _ t =>
+        (view (liftM attending : M Bool) t).next .err fun s t => view (if s = true then seenLoc fr i >>= fun _ => pure Flow.next else pure Flow.next) t) = .ok Flow.next t ∧ P (σ.set i (.str (x ++ y) (h := px.append py))) t := by
+      obtain ⟨z, put, pz⟩ := write _ (.str (x ++ y) (h := px.append py)) empty (fit _ is) w4 p4
+      rw [twice] at pz
+      have quiet := says_of attending z false ((slots.still _).quiet z pz)
+      exact ⟨after attending z, by simp only [says] at quiet; simp only [put, End.next, quiet, Bool.false_eq_true, ↓reduceIte, view_pure], (slots.still _).quiet_keeps z pz⟩
+    by_cases large : x.utf8ByteSize + y.utf8ByteSize > 0x40000
+    · rcases does_textRoom (room _) x y.utf8ByteSize w3 p3 with ⟨t, ok, pt⟩ | ⟨u, t, pu, stop, err⟩
+      · obtain ⟨z, run, pz⟩ := finish t pt
+        refine .inl ⟨z, ?_, pz⟩
+        rw [execB.eq_def]
+        simp only [view_bind, view_lift curPos.get, getLoc, one, two, gone, ey, ex, large, (view_toBaseIO _ _).1 _ _ ok, Bool.false_eq_true, End.next, ↓reduceIte, view_pure]
+        simpa only [End.next] using run
+      · obtain ⟨z, put, pz⟩ := write _ (.text ⟨x, px⟩) empty fit_a _ (memory _ u t pu stop)  -- one form: here both are plain
+        rw [back_] at pz
+        have put' : view (setLoc fr i (.str x (h := px))) (takeErr t).state = .ok () z := put
+        refine .inr ⟨u, t, after (pendErr.set (takeErr t).val) z, stop, ?_, waits _ _, carries σ _ z pz⟩
+        rw [execB.eq_def]
+        simp only [view_bind, view_lift curPos.get, getLoc, one, two, gone, ey, ex, large, (view_toBaseIO _ _).2 _ err, put', Bool.false_eq_true, End.next, ↓reduceIte, view_pure, view_throw]
+    · obtain ⟨z, run, pz⟩ := finish w3 p3
+      refine .inl ⟨z, ?_, pz⟩
+      rw [execB.eq_def]
+      simp only [view_bind, view_lift curPos.get, getLoc, one, two, gone, ey, ex, large, Bool.false_eq_true, End.next, ↓reduceIte, view_pure]
+      simpa only [End.next] using run
+  · obtain ⟨c, is, adds⟩ := does_add_text (room σ) ha hb true
+    refine ⟨c, is, fun w pw => ?_⟩
+    obtain ⟨w1, w2, one, two, p2⟩ := start w pw
+    have run : view (execB fr (.aug (.loc i) .add e back)) w = (view (binop .add a b true) (after (setPos (curPos.get w).val) w2)).next .err fun v t => (view (setLoc fr i v) t).next .err fun _ t =>
+        (says attending t).next .err fun s t => if s then (view (seenLoc fr i) t).next .err fun _ t => .ok .next t else .ok .next t := by
+      rw [execB.eq_def]
+      have general := augment_text ha hb (after (setPos (curPos.get w).val) w2)
+      rcases text_forms ha with rfl | ⟨px, rfl⟩ <;> rcases text_forms hb with rfl | ⟨py, rfl⟩
+      case inr.inr => exact absurd ⟨⟨px, rfl⟩, py, rfl⟩ plain
+      all_goals
+        simp only [view_bind, view_lift curPos.get, getLoc, one, two, End.next, view_lift (setPos _), general, says, aug_end, view_pure]
+    have p3 := (slots.still σ).pos_keeps (curPos.get w).val _ p2
+    rcases adds _ p3 with ⟨t, ok, pt⟩ | ⟨u, t, pu, stop, err⟩
+    · obtain ⟨z, put, pz⟩ := write σ c (var ▸ la) (fit c is) t pt
+      exact .inl ⟨after attending z, by rw [run, ok]; simp only [End.next, put, says_of attending z false ((slots.still _).quiet z pz)]; rfl, (slots.still _).quiet_keeps z pz⟩
+    · exact .inr ⟨u, t, t, stop, by rw [run, err]; rfl, rfl, memory σ u t pu stop⟩
 end LeanPython.VM.Kernel

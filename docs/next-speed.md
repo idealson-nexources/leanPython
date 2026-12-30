@@ -458,11 +458,12 @@ It needs `cc`, `curl`, `unzip`, `zstd`, and conda.anaconda.org. Two profiles of 
 
 ### To try when it is made again
 
-Noted on 30 December 2026. These have a cost with the present profile, because functions that they change lose their counts. How much of the cost stays with a new profile is not known.
+Noted on 30 December 2026. These have a cost with the present profile, because functions that they change lose their counts. **Tried the same day, in a copy**: a profile made again for each side, instructions for one turn of a loop. The profile of the repository is still the former one.
 
-- **`isSame` that compares the constants itself** (`VM/Value.lean`). Today the type of `sameObj` says that a constant without a field has one address: this is trusted of the C. The other way asks nothing of the C. A function `isConst`, `@[noinline]`, matches the two values (`.none, .none`; `.ellipsis, .ellipsis`; `.notImpl`, `.unbound`, `.dummy`; two bools by `isEqual`) and stands in place of `return ⟨false, nofun⟩` where `anyConst` says yes, and as the last case of `isOther`. `None is None` *and* `True is True` are then theorems (the second is not known today); this was proved. Cost seen: 3 to 9 % more instructions on a test `x is None`, for `evalB` and `evalCond` lose their counts. To be taken if the cost goes away, or stays under 2 to 3 % on this test alone.
-- **`lenOpt`** (`VM/Ops.lean`) is no longer `partial` since `truthy_text`. `primOp.other` and `odictNext` have lost their counts: `1.5 * 2` 1.04, a loop over an `OrderedDict` 1.01. Measure both again.
-- **`stripFn`** (`VM/Strings.lean`) is new, without counts: `s.strip()` 1.03.
+- **`isSame` that compares the constants itself** (`VM/Value.lean`). Today the type of `sameObj` says that a constant without a field has one address: this is trusted of the C. The other way asks nothing of the C. A function `isConst`, `@[noinline]`, matches the two values (`.none, .none`; `.ellipsis, .ellipsis`; `.notImpl`, `.unbound`, `.dummy`; two bools by `isEqual`) and stands in place of `return ⟨false, nofun⟩` where `anyConst` says yes, and as the last case of `isOther`. `None is None` *and* `True is True` are then theorems (the second is not known today); this was proved. Cost seen: 3 to 9 % more instructions on a test `x is None`, for `evalB` and `evalCond` lose their counts. To be taken if the cost goes away, or stays under 2 to 3 % on this test alone. **With a new profile on both sides**: `x is None` for a list 1.026, for `None` 1.00, `True is None` 1.057, two lists 0.99, two bools 0.99.
+- **`lenOpt`** (`VM/Ops.lean`) is no longer `partial` since `truthy_text`. `primOp.other` and `odictNext` have lost their counts: `1.5 * 2` 1.04, a loop over an `OrderedDict` 1.01. With a new profile: 1.00 and 1.00. It is not all gain: `if s:` 1.02 with it.
+- **`stripFn`** (`VM/Strings.lean`) is new, without counts: `s.strip()` 1.03, and 1.03 with a new profile.
+- **The built-in names of a new function** (`builtinsIn`, `VM/Eval.lean`): `evalB`, `bindArgs`, `callAny`, `genLight` have lost their counts, as after any change in that file: a call 1.06, other loops 1.01 to 1.04. With a new profile: 1.00; what is left is the search, 100 instructions for each function made (1.11 of an empty `def`).
 
 ### LTO: not worth it
 

@@ -135,6 +135,62 @@ theorem list_rule {fr : Frame} {p i : Nat} {body : Block} {l : U} {xs : Array Va
     rw [listLoop.eq_def]
     simp only [view_bind, view_lift (setPos p), view_lift (rdList l), held _ _ i1, End.next, h, getElem?_pos, says_of attending _ _ (s0.quiet _ i2), says_of attending _ _ (s1.quiet _ iu),
       Bool.false_eq_true, ↓reduceIte, put, run, rest]
+/-- One turn whose body runs to its end, or to a `continue`; `v`: the item that stands at `k` when the turn begins. -/
+theorem list_goes (fr : Frame) (p i : Nat) (body : Block) (l : U) (k : Nat) (v : Value) (f : Flow) (w w1 w2 t t1 : World) (item : (rdList l (after (setPos p) w)).val[k]? = some v)
+    (quiet : says attending (after (rdList l) (after (setPos p) w)) = .ok false w1) (put : view (setLoc fr i v) w1 = .ok () w2) (run : view (execFrom fr body 0) w2 = .ok f t) (goes : f = .next ∨ f = .cont)
+    (still : says attending t = .ok false t1) : view (listLoop fr p (.loc i) body l k) w = view (listLoop fr p (.loc i) body l (k + 1)) t1 := by
+  rw [listLoop.eq_def]
+  rcases goes with rfl | rfl <;> simp only [view_bind, view_lift (setPos p), view_lift (rdList l), item, quiet, put, run, still, End.next, Bool.false_eq_true, ↓reduceIte]
+/-- One whose body leaves the loop, by `break`, `return` or an exception: its outcome is that of the loop. -/
+theorem list_stops (fr : Frame) (p i : Nat) (body : Block) (l : U) (k : Nat) (v : Value) (w w1 w2 : World) (r : End Flow) (item : (rdList l (after (setPos p) w)).val[k]? = some v)
+    (quiet : says attending (after (rdList l) (after (setPos p) w)) = .ok false w1) (put : view (setLoc fr i v) w1 = .ok () w2) (run : view (execFrom fr body 0) w2 = r) (stops : Stops r) :
+    view (listLoop fr p (.loc i) body l k) w = r := by
+  rw [listLoop.eq_def]
+  simp only [view_bind, view_lift (setPos p), view_lift (rdList l), item, quiet, put, run, show ∀ (a : Bool) (u : World) (g : World → End Flow) (k : Bool → World → End Flow), (End.ok a u).next g k = k a u from fun _ _ _ _ => rfl,
+    show ∀ (a : Unit) (u : World) (g : World → End Flow) (k : Unit → World → End Flow), (End.ok a u).next g k = k a u from fun _ _ _ _ => rfl,
+    show ∀ (a : Array Value) (u : World) (g : World → End Flow) (k : Array Value → World → End Flow), (End.ok a u).next g k = k a u from fun _ _ _ _ => rfl, Bool.false_eq_true, ↓reduceIte]
+  exact next_stops _ _ stops (fun t => view_pure _ t) (fun v t => view_pure _ t)
+/-- **The rule of `for x in l` for a body that may change the list, and may leave the loop.** `L k`: what the list holds before the turn `k`, where the loop reads it again; `n`: the first number of turns that is not
+below the length that the list has then. So a body that makes the list longer makes the loop longer, and one that adds an item in each turn has no such `n`. `Q`: as in `range_rule_any`. -/
+theorem list_rule_any {fr : Frame} {p i : Nat} {body : Block} {l : U} (Q : End Flow → Prop) {n : Nat} {L : Nat → Array Value} {I J : Nat → World → Prop} (steady : ∀ k, k ≤ n → Still fr (I k))
+    (held : ∀ k s, I k s → (rdList l s).val = L k) (held_keeps : ∀ k, Keeps (I k) (rdList l)) (more : ∀ k, k < n → k < (L k).size) (last : (L n).size ≤ n)
+    (bind : ∀ k (h : k < n), Does (I k) (setLoc fr i ((L k)[k]'(more k h))) () (J k))
+    (turn : ∀ k, k < n → ∀ s, J k s → (∃ f t, view (execFrom fr body 0) s = .ok f t ∧ (f = .next ∨ f = .cont) ∧ I (k + 1) t) ∨ (∃ r, view (execFrom fr body 0) s = r ∧ Stops r ∧ Q r)) :
+    ∀ m k, k + m = n → ∀ w, I k w → (∃ u, view (listLoop fr p (.loc i) body l k) w = .ok .next u ∧ I n u) ∨ Q (view (listLoop fr p (.loc i) body l k) w) := by
+  intro m
+  induction m with
+  | zero =>
+    intro k e w iw
+    obtain rfl : k = n := by omega
+    have s0 := steady k (by omega)
+    have i1 := s0.pos_keeps p _ iw
+    have i2 := held_keeps k _ i1
+    have none_ : (L k)[k]? = none := by simp [last]
+    refine .inl ⟨_, ?_, s0.quiet_keeps _ i2⟩
+    rw [listLoop.eq_def]
+    simp only [view_bind, view_lift (setPos p), view_lift (rdList l), held _ _ i1, End.next, none_, says_of attending _ _ (s0.quiet _ i2), Bool.false_eq_true, ↓reduceIte, view_pure]
+  | succ m ih =>
+    intro k e w iw
+    have h : k < n := by omega
+    have s0 := steady k (by omega)
+    have i1 := s0.pos_keeps p _ iw
+    have i2 := held_keeps k _ i1
+    have item : (rdList l (after (setPos p) w)).val[k]? = some ((L k)[k]'(more k h)) := by rw [held _ _ i1]; simp [more k h]
+    have quiet := says_of attending _ _ (s0.quiet _ i2)
+    obtain ⟨t, put, jt⟩ := bind k h _ (s0.quiet_keeps _ i2)
+    rcases turn k h t jt with ⟨f, u, run, goes, iu⟩ | ⟨r, run, stops, q⟩
+    · have s1 := steady (k + 1) (by omega)
+      rw [list_goes fr p i body l k _ f w _ t u _ item quiet put run goes (says_of attending _ _ (s1.quiet _ iu))]
+      exact ih (k + 1) (by omega) _ (s1.quiet_keeps _ iu)
+    · rw [list_stops fr p i body l k _ w _ t r item quiet put run stops]
+      exact .inr q
+/-- The same for a body that leaves no turn early but by `continue`: the loop ends, after `n` turns. -/
+theorem list_rule_changed {fr : Frame} {p i : Nat} {body : Block} {l : U} {n : Nat} {L : Nat → Array Value} {I J : Nat → World → Prop} (steady : ∀ k, k ≤ n → Still fr (I k))
+    (held : ∀ k s, I k s → (rdList l s).val = L k) (held_keeps : ∀ k, Keeps (I k) (rdList l)) (more : ∀ k, k < n → k < (L k).size) (last : (L n).size ≤ n)
+    (bind : ∀ k (h : k < n), Does (I k) (setLoc fr i ((L k)[k]'(more k h))) () (J k)) (turn : ∀ k, k < n → ∃ f, (f = .next ∨ f = .cont) ∧ Does (J k) (execFrom fr body 0) f (I (k + 1))) :
+    Does (I 0) (listLoop fr p (.loc i) body l 0) .next (I n) := fun w iw =>
+  (list_rule_any (fun _ => False) steady held held_keeps more last bind (fun k h s js => by
+    obtain ⟨f, goes, does⟩ := turn k h; obtain ⟨t, run, it⟩ := does s js; exact .inl ⟨f, t, run, goes, it⟩) n 0 (by omega) w iw).resolve_right id
 theorem does_for_list {fr : Frame} {A B C D : World → Prop} {p i : Nat} {it : E} {body orelse : Block} {l : U} {f : Flow} (plain : onlyStarred it = false)
     (iter : Does A (eval fr it) (.list l) B) (loop : Does B (listLoop fr p (.loc i) body l 0) .next C) (last : Does C (execFrom fr orelse 0) f D) :
     Does A (execB fr (.for_ p (.loc i) it body orelse)) f D := by
@@ -142,6 +198,21 @@ theorem does_for_list {fr : Frame} {A B C D : World → Prop} {p i : Nat} {it : 
   refine ⟨u, ?_, du⟩
   rw [execB.eq_def]
   simp only [view_bind, one, plain, Bool.false_eq_true, ↓reduceIte, two, End.next, three]
+
+/-- The loop over a list ends by `break`: `else` does not run. -/
+theorem does_for_list_break {fr : Frame} {A B C : World → Prop} {p i : Nat} {it : E} {body orelse : Block} {l : U} (plain : onlyStarred it = false)
+    (iter : Does A (eval fr it) (.list l) B) (loop : Does B (listLoop fr p (.loc i) body l 0) .brk C) : Does A (execB fr (.for_ p (.loc i) it body orelse)) .next C := by
+  intro w aw; obtain ⟨t1, one, b1⟩ := iter w aw; obtain ⟨t2, two, c2⟩ := loop t1 b1
+  refine ⟨t2, ?_, c2⟩
+  rw [execB.eq_def]
+  simp only [view_bind, one, plain, Bool.false_eq_true, ↓reduceIte, two, End.next, view_pure]
+/-- And by `return`. -/
+theorem does_for_list_return {fr : Frame} {A B C : World → Prop} {p i : Nat} {it : E} {body orelse : Block} {l : U} {v : Value} (plain : onlyStarred it = false)
+    (iter : Does A (eval fr it) (.list l) B) (loop : Does B (listLoop fr p (.loc i) body l 0) (.ret v) C) : Does A (execB fr (.for_ p (.loc i) it body orelse)) (.ret v) C := by
+  intro w aw; obtain ⟨t1, one, b1⟩ := iter w aw; obtain ⟨t2, two, c2⟩ := loop t1 b1
+  refine ⟨t2, ?_, c2⟩
+  rw [execB.eq_def]
+  simp only [view_bind, one, plain, Bool.false_eq_true, ↓reduceIte, two, End.next, view_pure]
 
 -- ------------------------------------------------------------
 -- A loop from the call to the value
