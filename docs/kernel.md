@@ -337,7 +337,22 @@ The mathematics and the translation by PastaLean are in another repository, whic
 
 **The end of what stood there may run a program**, which may write in this very list: `LeanPythonTest/ListWrites.lean` has a `__del__` that appends, and the list is not what the write alone gives. So the laws ask, of what is
 written over and of what goes in, that its end runs no code (`Facts.quiet`), as `setLoc` and `Grows` do. An index is an integer (`index_int`) or a bool (`index_bool`). For an object with `__index__`, `does_setitem_list` and `told_setitem`
-hold if one knows what the call gives (their hypothesis `index`); no theorem gives that. Not here: slices, a subclass of `list`, `xs[i] += v`, which ends in the same `setitem` but reads first.
+hold if one knows what the call gives (their hypothesis `index`); no theorem gives that. Not here: slices, a subclass of `list`.
+
+**Several writes in one statement, and a write that reads first** (`KernelMutate.lean`):
+
+| | |
+|---|---|
+| `Targets`, `does_assign_many` | `t1, …, tn = e1, …, en`: all the values, then the targets from left to right, each in the memory that the one before leaves; the operands of a target are evaluated when its turn comes |
+| `raised_assign_many` | a target that raises: those before it are written, those behind it are not |
+| `does_aug_at`, `told_aug` | `o[ie] op= ex`: `o` and `ie` once, the item, `ex`, the write |
+| `cross_call` | `xs[i], ys[j] = ys[j], xs[i]`, one list or two, any two integers that name places |
+| `both_far` | `xs[i], ys[j] = v, v` where `j` names no place: a new `IndexError`, and the first write is there |
+| `bump_call` | `xs[i] += v; return ys[i]` |
+| `watch_call` | `a = ys[i]; xs[i] = v; return [a, ys[i], len(ys)]`: a read before the write, one after it, the length and a new list, on one memory |
+
+They ask `Ground` and `Writes`, nothing else but `len` for the last one. `LeanPythonTest/ListMutate.lean` tries them for one list under two names and for two; a program that reads twice after the write and one that writes in a copy are told apart from `watch`, and only where the two names are one list.
+**Outside**: a target with a star, a target over several lines (`.at_`), `xs[i] += v` where the item is not an integer.
 
 `KernelRanged.lean`: `Ranges` was asked in each world. `told_ranges` gives it in all that are told, from `Ground` and five values that are read of the class (`Ranged`): the hook, the record, `__new__`, `__init__`, and that the class is
 under `rangeT`. That these reads change nothing is proved from `Ground`. `ranges_iff`: `Ranges` said of any machine.

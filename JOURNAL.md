@@ -313,6 +313,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 ## 30 December: a new list
 
 - **`[e1, …, en]` in the logic** (`VM/KernelDisplay.lean`), for items that write or make lists, for one that raises, and for a whole call with any number of arguments. Seven bundles of laws hold together, with a world to begin with (`Model.lists_world`). The interpreter is as it was.
+- **Two writes in one statement, `xs[i] += v`, reads around a write** (`VM/KernelMutate.lean`), for one list under two names or two lists; a second target that raises leaves the first write.
 
 ## Decisions that still hold
 
