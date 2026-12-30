@@ -81,12 +81,12 @@ theorem out_removeFrom (is : s.isList r) (no : ∀ j < (s.lists r).size, Does (A
   rw [valueError, raise, error]; exact run
 
 /-- **`list.remove`** where the items are compared without a call: which item leaves is a calculation. -/
-theorem told_remove (H : Cuts X A) (is : s.isList r) {args : Array Value} (cmp : ∀ v ∈ s.lists r, Told2 v args[0]!) {k : Nat} (place : firstOf (s.lists r) args[0]! = some k) (item : X.quiet s.isList s.isDict (s.lists r)[k]!) :
+theorem told_list_remove (H : Cuts X A) (is : s.isList r) {args : Array Value} (cmp : ∀ v ∈ s.lists r, Told2 v args[0]!) {k : Nat} (place : firstOf (s.lists r) args[0]! = some k) (item : X.quiet s.isList s.isDict (s.lists r)[k]!) :
     Does (Any.Told A s F d) (listTakeOut (.list r) args) .none (Any.Told A (s.cut r k) F d) := by
   obtain ⟨lt, yes, no⟩ := Array.findIdx?_eq_some_iff_getElem.1 place
   have c (j : Nat) (h : j < (s.lists r).size) := does_itemIs (P := Any.Told A s F d) (cmp _ (Array.getElem_mem h))
   exact does_removeFrom G H is lt (fun j h => by have := c j (by omega); rw [getElem!_pos _ j (by omega)]; rwa [Bool.eq_false_iff.2 (no j h)] at this) (by have := c k lt; rw [getElem!_pos _ k lt]; rwa [yes] at this) item
-theorem told_unremoved (is : s.isList r) {args : Array Value} (cmp : ∀ v ∈ s.lists r, Told2 v args[0]!) (place : firstOf (s.lists r) args[0]! = none) {ve : U} (error : excT "ValueError" = .cls ve) (more : 0 < s.left) :
+theorem told_list_unremoved (is : s.isList r) {args : Array Value} (cmp : ∀ v ∈ s.lists r, Told2 v args[0]!) (place : firstOf (s.lists r) args[0]! = none) {ve : U} (error : excT "ValueError" = .cls ve) (more : 0 < s.left) :
     Raised (Any.Told A s F d) (listTakeOut (.list r) args) fun e t => Thrown (fun s => Any.Told A s F d) s ve #[mkText "list.remove(x): x not in list"] e t := by
   refine out_removeFrom G is (fun j h => ?_) error more
   have := does_itemIs (P := Any.Told A s F d) (cmp _ (Array.getElem_mem h))
@@ -125,7 +125,7 @@ theorem drop_call {f xs ve c c' : U} {fd : FuncData} {remove : Nm} {x : Value} {
     refine told_goes R (o := none) (t := s) fn usual (Any.two_fit (.list lx) fx) room (fun _ => ⟨more, mild⟩) fun fr _ fc _ _ => ⟨Vars.of #[.list xs, x], ?_⟩
     rw [fc, code]
     have one := told_method_err G K (p := p) (q := q) M S other (by simp) (by simp) (calls fr s) (var fr fc s (m := 0) (p := q1) (nm := n0) (by omega) nofun) (each fr fc)
-      (told_unremoved G lx (by rw [at0]; exact cmp) (by rw [at0]; exact place) error (by omega))
+      (told_list_unremoved G lx (by rw [at0]; exact cmp) (by rw [at0]; exact place) error (by omega))
     intro w hw
     have st := (calls fr s).toStill
     obtain ⟨t, run, bt⟩ := one _ (st.pos_keeps lines[0]! _ (st.quiet_keeps _ hw))
@@ -138,7 +138,7 @@ theorem drop_call {f xs ve c c' : U} {fd : FuncData} {remove : Nm} {x : Value} {
     refine told_goes R (o := some _) (ve := f) (given := #[]) fn usual (Any.two_fit (.list lx) fx) room nofun fun fr _ fc _ _ => ⟨Vars.of #[.list xs, x], ?_⟩
     rw [fc, code]
     have one := told_method G K (p := p) (q := q) M S other (by simp) (by simp) (calls fr s) (var fr fc s (m := 0) (p := q1) (nm := n0) (by omega) nofun) (each fr fc)
-      (told_remove G H lx (by rw [at0]; exact cmp) (by rw [at0]; exact place) (items _ (by rw [getElem!_pos _ k lt]; exact Array.getElem_mem _)))
+      (told_list_remove G H lx (by rw [at0]; exact cmp) (by rw [at0]; exact place) (items _ (by rw [getElem!_pos _ k lt]; exact Array.getElem_mem _)))
     have after_ := calls fr (s.cut xs k)
     exact does_body (by simp) (calls fr s).toStill nofun
       (does_expr (by rw [eval_quick fr (by intro _ _ _ h; cases h)]; exact one) (told_ends G (.small rfl)) (fun w h => (hailed_quiet (after_.quiet w h)).1) (fun w h => by rw [(hailed_quiet (after_.quiet w h)).2]; exact after_.quiet_keeps w h))

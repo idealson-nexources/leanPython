@@ -397,7 +397,7 @@ An end is an integer of any size, or is not written. `part_call`, `dup_call`: `d
 Not proved: a slice of more than 2^18 items (`Roomed`: the VM asks for room then, and may raise `MemoryError`; `xs.copy()` has no such bound, since it does not ask), a step, an end that is a bool or has `__index__`, a slice of another type than `list`, a slice that is written (`xs[:] = ys`).
 
 `KernelRemove.lean`, **`xs.remove(x)`**. `list.remove` is now a function with a name and an equation (`removeFrom`, `Containers.lean`), which asks `keyEqFast` before `eqv`: `eqv` is `partial`, and the kernel knows nothing of it. `does_removeFrom`, `out_removeFrom`: whatever `==` is, as long as each
-comparison gives its answer and leaves what is told, the first item for which it says yes leaves the list, or a new `ValueError` is raised and nothing is written. `told_remove`, `told_unremoved`: where `keyEqFast` answers (`Told2`: texts, integers, `bytes`, floats but for two NaN, `None` twice, a text and an
+comparison gives its answer and leaves what is told, the first item for which it says yes leaves the list, or a new `ValueError` is raised and nothing is written. `told_list_remove`, `told_list_unremoved`: where `keyEqFast` answers (`Told2`: texts, integers, `bytes`, floats but for two NaN, `None` twice, a text and an
 integer), nothing is asked of `==`, and the place is a calculation (`firstOf`). `drop_call`: `def drop(xs, x): xs.remove(x); return xs`, from `callFunc`. It asks what `last_call` asks.
 Not proved: which answer `==` gives for other items (a bool and an integer, `None` and an integer, two lists, an instance): `does_removeFrom` takes it as a hypothesis. The test says what CPython does there, also where `==` changes the list.
 
@@ -500,6 +500,33 @@ the exception that is handled; the counter. `Model.Calm.quiet`: the end of a qui
 Read and left as they are, assumed of the runs that `A` speaks of: `attention` is written by nobody else (a signal, a thread, `alert`, the C API, the collector's `refsWait`); the globals, the built-in names, the records of the classes and of the properties are not written over
 while the program runs (`glob`, `built`, `record`, `prop`, `classes`), nor the hooks, `setrecursionlimit`, the tracing; `deepen` to any depth, though `stackLow` looks at the stack of the processor; the first look in a table is of C (`find`, `odd`).
 `list_new`, `dict_new`, `exc_new`, `hosted` name what was made, not its address. `aside` makes a cell of any content, and says nothing of its end.
+
+## Which laws serve today
+
+30 December 2026. "Used" means: a proof about a whole program, kept outside this repository, names the theorem or one that rests on it; counted by names in the text of these proofs, not by building them. A law without a user is proved and tried here all the same, by its page of `LeanPythonTest`; it brings nothing yet.
+
+| Operations | Files | Used by a proof about a program | No user yet |
+|---|---|---|---|
+| variables, constants, `return`, statements in order, calls by position | `Kernel`, `KernelCalls`, `KernelRuntime` | yes | |
+| integers: `+ - *`, comparisons, `if`, `and`, `or`, `not` | `KernelInt` | yes | a bool compared with an integer |
+| `//`, `%` | `KernelDivide` | | all |
+| `for` over a `range`, over a list that does not change | `KernelLoop`, `KernelRanged` | yes, with `break` for a `range` | a list that its body changes, `break` and `return` in a loop over a list |
+| `for` over a dict | `KernelIter`, `KernelWalkModel` | | all |
+| `raise`, `try`, `except C`, `finally` | `KernelExc`, `KernelFinally` | yes | `except` without a class, or `as e` (`clause_all`, `clause_named`), a clause that is passed (`clause_miss`), `raise` alone (`raise_again`) |
+| dicts: read, write, `del`, `in`, `len`, a missing key | `KernelDict`, `KernelGround` | yes | |
+| attributes, methods, `__init__`, properties | `KernelAttr`, `KernelMixed`, `KernelInit`, `KernelHost`, `KernelResume` | yes | several calls from Lean (`around_…`), a refused one |
+| texts: `==`, `in`, `+`, truth, `strip` | `KernelText`, `KernelStrip` | yes | `s += t` |
+| a new list, lists in lists, `append` | `KernelNew`, `KernelRows` | yes | |
+| `[e1, …]` whose items write or raise | `KernelDisplay` | | all |
+| `xs[i] = v`, two targets, `xs[i] += v` | `KernelListSet`, `KernelMutate` | yes | a function given as an argument (`apply_call`); a second target that raises |
+| `xs.pop()`, `xs.pop(i)` | `KernelPop`, `KernelMethod` | yes | |
+| `xs[a:b]`, `xs[:]`, `xs.copy()` | `KernelSlice` | | all |
+| `xs.remove(x)` | `KernelRemove` | | all |
+| `a < b < c` | `KernelChain` | | all |
+| `module.f(x)` | `KernelModule` | | all |
+| default values | `KernelDefaults` | | all |
+
+The theorems whose name ends in `_call` (`last_call`, `drop_call`, `double_call`…) are examples: each follows one small function from `callFunc`, and shows that the laws compose. Nobody has to use them.
 
 ## Every hypothesis
 
