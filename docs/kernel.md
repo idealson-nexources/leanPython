@@ -885,7 +885,7 @@ What is counted, measured in the interpreter with `Gc.made` around each call, th
 | `run(shared, fail)`: `(True, False)`, `(False, False)`, `(True, True)`, `(False, True)` | 4, 5, 8, 9 |
 
 It is a bound for one stretch: after an alert `runPending` runs, of which nothing is proved, and the count begins again. A loop that makes a list in each turn has no theorem beyond 1023 turns.
-What could be said of the alert instead, and what would be assumed for it: `docs/alert.md`, a proposal.
+What could be said of the alert instead, and what would be assumed for it: `docs/alert.md`, a study; the theorems keep the condition.
 
 Other cells that a run may change behind a law of the form "stays so":
 

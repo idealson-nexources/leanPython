@@ -1,4 +1,4 @@
-# The alert of the count of objects: a proposal
+# The alert of the count of objects: a study
 
 Today a theorem on a run that makes `n` objects asks for `n ≤ s.left`: that no alert comes meanwhile (`docs/kernel.md`, "The budget"). This page says what the interpreter does at the alert, what could be stated instead, and what would stay
 assumed. **Nothing of it is a law of the interpreter's bundles yet.** What was tried, and the statement with its smallest proof, are in `LeanPythonTest/Alert.lean`.
@@ -70,4 +70,7 @@ with silent garbage, and adds the collector to what is trusted. Both may stand: 
 | 3. A trial | the random runs of the laws, with a real alert at any object, with a collection and without, and the three altered worlds above as refusals |
 | 4. An object in the middle of a statement, or in a loop | every rule crossed between the object and the next statement needs its second branch. The theorems name `attending` on about 190 lines; each `Makes` would lead to `P ∨ Q`. This is a second version of most of the evaluator's rules |
 
-Proposal: steps 1 to 3 only, in bundles of their own, so that no theorem of today changes. Step 4 only if a program asks for it. No change of the interpreter is needed.
+If it is ever done: steps 1 to 3 only, in bundles of their own, so that no theorem of today changes. Step 4 only if a program asks for it. No change of the interpreter is needed.
+
+**Working decision, 30 December 2026: not done; the theorems keep `0 < s.left`, written in their statements.** To trust the whole collector, and the silence of all the garbage of the process, for one condition on the start is heavier than what it
+would take away.
