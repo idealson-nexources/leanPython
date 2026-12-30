@@ -16,8 +16,7 @@ Identity. Whether two values are one object is asked of memory, so it is an acti
 the kernel proves `f a b = f a a`, and two equal floats may be two objects. What is known of the answer stands in its type, and rests on the axioms of Lean only (the last lines).
 Nothing says that an object that is passed on stays the same, nor that two objects are not one: only tests do (`tests/conformance/identity_*.py`).
 -/
--- of a constant without a field (`IsConst`: `None`, `...`, `NotImplemented` and two marks) the type says yes too: Lean writes it as a number, not as a block of memory
-example (a b : Value) : BaseIO { r : Bool // (r = true → a = b) ∧ (a = b → a.IsConst → r = true) } := sameObj a b
+example (a b : Value) : BaseIO { r : Bool // r = true → a = b } := sameObj a b
 example (a b : Array Value) : BaseIO { r : Bool // r = true → a = b } := sameArr a b
 example (a b : String) : BaseIO { r : Bool // r = true → a = b } := sameStr a b
 /-- `is` of Python: yes means the same value, or the same cell seen as two values (an object and what stands for it). -/
@@ -38,7 +37,12 @@ example (x y : Text) (h : OneObject (.text x) (.text y)) : x = y := by
 example (v : Value) (w : World) : (v.is .none w).val = true ↔ v = .none := Kernel.is_none_iff
 /-- info: 'LeanPython.VM.Kernel.is_none_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Kernel.is_none_iff
--- What the type of `sameObj` says is trusted: tried here on all the constants, which are five, each beside the others and beside values that look like them. Then two laws that are false: that equal
+-- `None is None`, `True is True`: yes, in every world. It is proved of the code of `is`: nothing is believed of what C answers of the addresses.
+example (w : World) : (Value.none.is .none w).val = true ∧ ((Value.bool true).is (.bool true) w).val = true :=
+  ⟨Kernel.is_const (v := .none) trivial w, Kernel.is_const (v := .bool true) trivial w⟩
+/-- info: 'LeanPython.VM.Value.is_const' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Value.is_const
+-- Tried too on the five constants without a field, each beside the others and beside values that look like them; one address each, which no theorem asks. Then two laws that are false: that equal
 -- values are one address (`True`, `1000`), and that they are one object (`1000` made twice).
 @[noinline] private def again (v : Value) : IO Value := return v
 @[noinline] private def made (n : Int) : IO Value := return freshInt n

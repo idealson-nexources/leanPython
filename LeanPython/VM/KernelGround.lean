@@ -338,15 +338,8 @@ theorem is_none {v : Value} {w : World} (yes : (v.is .none w).val = true) : v = 
   have one (r : { r : Bool // r = true → OneObject v .none }) (t : r.1 = true) : v = .none := (r.2 t).elim id fun ⟨_, _, n⟩ => nomatch n
   exact one (v.isSame .none w).val yes
 omit G in
-/-- **`None is None`**, `... is ...`, `NotImplemented is NotImplemented`: yes, in every world. That a constant has one address stands in the type of `sameObj`, which is C: it is trusted, and tried on each of them (`LeanPythonTest/Logic.lean`).
-Of `True is True` nothing is said here: a `bool` is a block of memory, and what tells `isSame` to compare what is in it is another primitive in C, of which nothing is known. -/
-theorem is_const {v : Value} (c : v.IsConst) (w : World) : (v.is v w).val = true := by
-  have bind {α β} (x : BaseIO α) (f : α → BaseIO β) (w) : (x >>= f) w = f (x w).val (x w).state := rfl
-  unfold Value.is Value.isSame
-  rw [bind, bind]
-  rcases (sameObj v v w).val with ⟨_ | _, _, one⟩
-  · exact nomatch one rfl c
-  · rfl
+/-- **`None is None`**, `... is ...`, `True is True`: yes, in every world. Proved of the code of `is`, whatever its primitives in C answer. -/
+theorem is_const {v : Value} (c : v.IsConst) (w : World) : (v.is v w).val = true := Value.is_const c w
 omit G in
 /-- **`x is None`, both ways**, in every world. -/
 theorem is_none_iff {v : Value} {w : World} : (v.is .none w).val = true ↔ v = .none := ⟨is_none, fun e => by subst e; exact is_const (v := .none) trivial w⟩

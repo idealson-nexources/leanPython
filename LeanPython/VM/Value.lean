@@ -848,20 +848,9 @@ def tupleSeed : UInt64 := 2870177450012600261
 /- Comparisons of addresses. Each is an action, not a function: equal values may stand at two addresses, so nothing may follow from `a = b`. What the
 logic knows of an answer is the other direction: the same address means the same value. Each type has its own, since the rule does not hold for a
 type that has propositions or types inside: they are erased, and all have the same address. -/
-/-- The values without a field: Lean has no block of memory for them, their address is a number, the same for each use. -/
-def Value.IsConst : Value → Prop
-  | .none | .ellipsis | .notImpl | .unbound | .dummy => True
-  | _ => False
-/-- What an address tells: one address is one value; and one constant is one address. -/
-abbrev OneBlock (a b : Value) : Type := { r : Bool // (r = true → a = b) ∧ (a = b → a.IsConst → r = true) }
-private instance {a b : Value} : Nonempty (OneBlock a b) := by
-  by_cases h : a = b
-  · exact ⟨true, fun _ => h, fun _ _ => rfl⟩
-  · exact ⟨false, nofun, fun e => absurd e h⟩
-private instance {a b : Value} : Nonempty (BaseIO (OneBlock a b)) := ⟨pure (Classical.choice inferInstance)⟩
-@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameObjPrim (a b : @& Value) : BaseIO (OneBlock a b)
+@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameObjPrim (a b : @& Value) : BaseIO { r : Bool // r = true → a = b } := pure ⟨false, nofun⟩
 /-- Is it the same block of memory? `Value.is` says whether it is the same object. -/
-@[inline] def sameObj (a b : @& Value) : BaseIO (OneBlock a b) := sameObjPrim a b
+@[inline] def sameObj (a b : @& Value) : BaseIO { r : Bool // r = true → a = b } := sameObjPrim a b
 @[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameArrPrim (a b : @& Array Value) : BaseIO { r : Bool // r = true → a = b } := pure ⟨false, nofun⟩
 /-- Are these the same array in memory? -/
 @[inline] def sameArr (a b : @& Array Value) : BaseIO { r : Bool // r = true → a = b } := sameArrPrim a b
@@ -1749,6 +1738,17 @@ private abbrev Same (a b : Value) := BaseIO { r : Bool // r = true → OneObject
   let ⟨r, h⟩ ← sameCell x y
   return ⟨r, fun t => .inr ⟨x, hx, h t ▸ hy⟩⟩
 
+/-- The values of which there is one object each: `None`, `...`, `NotImplemented`, `True`, `False` and two marks. -/
+def Value.IsConst : Value → Prop
+  | .none | .ellipsis | .notImpl | .unbound | .dummy | .bool _ => True
+  | _ => False
+/-- Two such values that are equal are one object: the code says so itself, so that nothing has to be believed of the answers of C (`Kernel.is_const`). -/
+@[noinline] private def isConst (a b : @& Value) : Same a b :=
+  match a, b with
+  | .none, .none | .ellipsis, .ellipsis | .notImpl, .notImpl | .unbound, .unbound | .dummy, .dummy => return ⟨true, fun _ => .inl rfl⟩
+  | .bool x, .bool y => isEqual .bool (fun _ => true) x y
+  | _, _ => return ⟨false, nofun⟩
+
 /-- `Value.is` where the two are not one block, and no constant. The attributes of an object, or of a module, have its cell and are another object. -/
 @[noinline] private def isOther (a b : @& Value) : Same a b :=
   match a, b with
@@ -1764,18 +1764,33 @@ private abbrev Same (a b : Value) := BaseIO { r : Bool // r = true → OneObject
   | .obj _ x _, .obj _ y _ | .list x, .list y | .dict x, .dict y | .set x, .set y | .fset x, .fset y | .bytearray x, .bytearray y | .cls x, .cls y
   | .func x, .func y | .mview x, .mview y | .bi _ _ x, .bi _ _ y | .iter _ x, .iter _ y | .gen _ x, .gen _ y | .module x, .module y | .cell x, .cell y
   | .desc _ x, .desc _ y => isCell x y rfl rfl
-  | _, _ => return ⟨false, nofun⟩
+  | a, b => isConst a b
 
 @[extern c inline "((uint8_t)(lean_is_scalar(#1) || lean_is_scalar(#2)))"] private opaque anyConst (a b : @& Value) : BaseIO Bool
 /-- `a is b`: one object? An action, since equal values may be two objects. What is known of the answer: one object has one value, or one cell. What is not:
 that a value that is passed on stays the same object. That is for the compiler of Lean to keep, and for `tests/conformance/identity_*.py` to tell. -/
 @[inline] def Value.isSame (a b : @& Value) : BaseIO { r : Bool // r = true → OneObject a b } := do
   let ⟨r, h⟩ ← sameObj a b
-  if r then return ⟨r, fun t => .inl (h.1 t)⟩
+  if r then return ⟨r, fun t => .inl (h t)⟩
   -- `None`, `...`, `NotImplemented` and the marks are no blocks
-  if ← anyConst a b then return ⟨false, nofun⟩
+  if ← anyConst a b then return ← isConst a b
   isOther a b
 @[inline] def Value.is (a b : @& Value) : BaseIO Bool := return (← a.isSame b).1
+/-- **A constant is itself**, `None is None` and `True is True`: yes, in every world, whatever C answers of addresses. -/
+theorem Value.is_const {v : Value} (c : v.IsConst) (w : ST.Internal.Void IO.RealWorld) : (v.is v w).val = true := by
+  have const (w) : (isConst v v w).val.1 = true := by
+    unfold isConst; cases v <;> first | exact c.elim | rfl | (unfold isEqual; simp; rfl)
+  have other (w) : (isOther v v w).val.1 = true := by
+    unfold isOther; cases v <;> first | exact c.elim | exact const w | (unfold isEqual; simp; rfl)
+  have bind {α β} (x : BaseIO α) (f : α → BaseIO β) (w) : (x >>= f) w = f (x w).val (x w).state := rfl
+  unfold Value.is Value.isSame
+  rw [bind, bind]
+  rcases (sameObj v v w).val with ⟨_ | _, _⟩
+  · simp only [Bool.false_eq_true, ↓reduceIte, bind]
+    cases (anyConst v v _).val
+    · exact other _
+    · exact const _
+  · rfl
 /-- Is it one of these objects? -/
 def Value.isIn (v : @& Value) (a : @& Array Value) : BaseIO Bool := a.anyM (·.is v)
 /-- The place of this object among others. -/
