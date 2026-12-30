@@ -396,6 +396,11 @@ An end is an integer of any size, or is not written. `part_call`, `dup_call`: `d
 (`Cuts` for the read `Cell.get`, `Holds`, `Facts.ListMethod`, `Signed`). `returns_call` is for any `return e` where `e` makes something.
 Not proved: a slice of more than 2^18 items (`Roomed`: the VM asks for room then, and may raise `MemoryError`; `xs.copy()` has no such bound, since it does not ask), a step, an end that is a bool or has `__index__`, a slice of another type than `list`, a slice that is written (`xs[:] = ys`).
 
+`KernelRemove.lean`, **`xs.remove(x)`**. `list.remove` is now a function with a name and an equation (`removeFrom`, `Containers.lean`), which asks `keyEqFast` before `eqv`: `eqv` is `partial`, and the kernel knows nothing of it. `does_removeFrom`, `out_removeFrom`: whatever `==` is, as long as each
+comparison gives its answer and leaves what is told, the first item for which it says yes leaves the list, or a new `ValueError` is raised and nothing is written. `told_remove`, `told_unremoved`: where `keyEqFast` answers (`Told2`: texts, integers, `bytes`, floats but for two NaN, `None` twice, a text and an
+integer), nothing is asked of `==`, and the place is a calculation (`firstOf`). `drop_call`: `def drop(xs, x): xs.remove(x); return xs`, from `callFunc`. It asks what `last_call` asks.
+Not proved: which answer `==` gives for other items (a bool and an integer, `None` and an integer, two lists, an instance): `does_removeFrom` takes it as a hypothesis. The test says what CPython does there, also where `==` changes the list.
+
 **A function given as an argument** (`apply_call`: `def apply(xs, i, f): xs[i] = f(xs[i]); return xs`; `apply_twice` with a function whose body is followed too). `f` may change the memory, `xs` too: the place that is written is that of `i` in the list as `f` leaves it.
 The function has to be one that something else keeps (`Facts.kept`, below).
 

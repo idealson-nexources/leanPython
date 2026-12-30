@@ -327,6 +327,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **`Walk` holds in the worlds of `Ground`** (`VM/KernelWalkModel.lean`): one machine, the same worlds, and one to begin with for any dict of numbers, texts and constants. The place of the iterator stands there in the cell of a list, so that the laws of `Ground` say that a body leaves it.
 - **A bool compared with an integer** (`compareOp`, `VM/Ops.lean`; `VM/KernelInt.lean`): answered before `richcmp`, which is `partial`, by `numCmp`, a function apart so that two integers pay nothing. The same answers as before (`LeanPythonTest/BoolInt.lean`: 1014 comparisons, beside `richcmp`).
 - **`xs[a:b]`, `xs[:]` and `xs.copy()`** (`VM/KernelSlice.lean`): theorems, the interpreter is as it was. A new list with the same objects. `LeanPythonTest/ListSlice.lean`: 2527 slices, two altered laws refuted, 80 copies.
+- **`xs.remove(x)`** (`VM/KernelRemove.lean`): theorems. `list.remove` was written again (`removeFrom`, `VM/Containers.lean`): the same answers, an equation, and one read of the list for each item instead of two; the last item leaves by `Array.pop`. In instructions, for a list of 30: 0.53 to 0.58 for numbers and texts, 0.90 for lists, 0.97 for instances; 0.40 for 3000 integers.
 
 ## Decisions that still hold
 

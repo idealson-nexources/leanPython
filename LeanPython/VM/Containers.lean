@@ -51,6 +51,28 @@ def rangeNew : Fn := fun a kw => do
     return .range (← n 1) (← n 2) s
   | k => typeError s!"range expected at {if k < 2 then "least 1 argument" else "most 3 arguments"}, got {k - 1}"
 
+/-- `list.remove`, from the place `i` on. `eqv` is `partial`: what `keyEqFast` answers is asked before it, so that the kernel can follow it (`KernelRemove.lean`). -/
+def removeFrom (r : U) (x : Value) (i : Nat) : M Value := do
+  match (← rdList r)[i]? with
+  | none => valueError "list.remove(x): x not in list"
+  | some v =>
+    if ← itemIs v x then
+      -- `==` may have changed the list: it is what stands at `i` now that goes
+      let l ← rdList r
+      let n := l.size
+      let old := l[i]?.getD .unbound
+      (r.ref (Array Value)).modify fun l => if i + 1 == n then l.pop else arrErase l i
+      letEnd old
+      return .none
+    removeFrom r x (i + 1)
+partial_fixpoint
+where
+  @[inline] itemIs (v x : Value) : M Bool := match keyEqFast v x with | some t => pure t | none => eqv v x
+def listRemove (l : Value) (a : Array Value) : M Value := do
+  match l.prim with
+  | .list r => removeFrom r a[0]! 0
+  | _ => discard <| lref l; return .none
+
 def initSeqs : BaseIO Unit := do
   newAny listT (mkList #[])
   init1 listT fun l v => do
@@ -110,17 +132,7 @@ def initSeqs : BaseIO Unit := do
     let v := (← r.get)[i.toNat]!
     r.modify fun l => if i.toNat + 1 == n then l.pop else arrErase l i.toNat
     return v
-  regS listT "remove" "value, /" fun l a => do
-    let r ← lref l
-    let mut i := 0
-    while i < (← r.get).size do
-      if ← eqv ((← r.get)[i]?.getD .none) a[0]! then
-        let old ← if ← orderly then pure ((← r.get)[i]?.getD .unbound) else pure .unbound
-        r.modify (arrErase · i)
-        letEnd old
-        return .none
-      i := i + 1
-    valueError "list.remove(x): x not in list"
+  regS listT "remove" "value, /" listRemove
   regS listT "sort" "*, key=None, reverse=False" fun l a => do
     let r ← lref l
     let rev ← if a[1]! matches .unbound then pure false else truthy (.int (← cInt a[1]!))
