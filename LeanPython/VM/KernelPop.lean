@@ -6,7 +6,7 @@ namespace LeanPython.VM.Kernel
 open Resume M
 open Lean Meta Elab Term in
 /-- What is given to `regS` for the method `name` of `list`, taken from the compiled `Containers.lean`: the term that is registered, not a copy. The argument 2 is the signature, 3 the function. -/
-private def registeredArg (name : String) (i : Nat) : TermElabM Expr := do
+def registeredArg (name : String) (i : Nat) : TermElabM Expr := do
   let env ← getEnv
   let some m := env.getModuleIdx? `LeanPython.VM.Containers | throwError "no module"
   for n in env.header.moduleData[m]!.constNames do

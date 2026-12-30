@@ -391,6 +391,11 @@ the shorter list, or a new `IndexError` and the memory as it was, for any `i` of
 What `restArr` and `padArr` give, which are C, stands in their types, as for `consArr` (`restArr_eq`, `padArr_eq`): the kernel needs no hypothesis any more, but **that the C gives this is trusted, not proved**, and tried on arrays that somebody else holds and on others.
 Not proved: `pop` with a wider integer (`OverflowError`), with `__index__`, with a wrong number of arguments; a method of another type than `list`.
 
+`KernelSlice.lean`, **a part of a list and its copy**. `xs[a:b]` is a new list (`makes_part`, `makes_sliced`): its cell is none of those that live, it holds the very objects of `xs` from `a` to `b` (`part`, an `Array.extract` whose ends are brought back inside, `edge`), and all else is as it was.
+An end is an integer of any size, or is not written. `part_call`, `dup_call`: `def part(xs, i, j): return xs[i:j]` and `def dup(xs): return xs[:]`, from `callFunc`, with `Ground` alone. `twin_call`: `def twin(xs): return xs.copy()`, the same list by the function that is registered (`listCopy`), with what `last_call` asks besides
+(`Cuts` for the read `Cell.get`, `Holds`, `Facts.ListMethod`, `Signed`). `returns_call` is for any `return e` where `e` makes something.
+Not proved: a slice of more than 2^18 items (`Roomed`: the VM asks for room then, and may raise `MemoryError`; `xs.copy()` has no such bound, since it does not ask), a step, an end that is a bool or has `__index__`, a slice of another type than `list`, a slice that is written (`xs[:] = ys`).
+
 **A function given as an argument** (`apply_call`: `def apply(xs, i, f): xs[i] = f(xs[i]); return xs`; `apply_twice` with a function whose body is followed too). `f` may change the memory, `xs` too: the place that is written is that of `i` in the list as `f` leaves it.
 The function has to be one that something else keeps (`Facts.kept`, below).
 
