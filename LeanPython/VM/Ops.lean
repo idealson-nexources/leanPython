@@ -2692,6 +2692,8 @@ where
       if ← eqv y x then return true
     return false
 
+/-- The comparison of two values that are integers or bools: apart, so that `compareOp` stays short for two integers. -/
+@[noinline] def numCmp (op : CmpOp) (a b : @& Value) : Value := .bool (ordBool op (intOf a < intOf b) (intOf a == intOf b))
 /-- One link of a comparison chain. -/
 def compareOp (op : CmpOp) (a b : @& Value) : M Value := do
   match op with
@@ -2701,6 +2703,8 @@ def compareOp (op : CmpOp) (a b : @& Value) : M Value := do
   | .notIn => return .bool !(← contains b a)
   | _ => match a, b with
     | .int x, .int y => return .bool (ordBool op (x < y) (x == y))
+    -- a bool is 1 or 0; here for the same reason as the texts below
+    | .bool _, .int _ | .int _, .bool _ | .bool _, .bool _ => return numCmp op a b
     -- `==` and `!=` of two texts, as `primCmp` answers: here, because `richcmp` is `partial` and has no equation (`KernelText.lean`)
     | .str x, .str y | .str x, .wide y | .wide x, .str y | .wide x, .wide y => match op with
       | .eq => return .bool (x == y)

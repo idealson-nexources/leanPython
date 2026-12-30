@@ -91,6 +91,7 @@ through `Throws`) say so since 29 December 2026: there is an exception, and this
 | In `VM/KernelInt.lean` | |
 |---|---|
 | `cond_int`, `value_cmp_quick`, `value_cmp_general`, `compareOp_int` | the six comparisons of integers |
+| `compareOp_whole`, `value_cmp_bool`, `cond_bool`, `does_cmp_bool`, `does_value_bool` (the last two in `VM/KernelText.lean`) | the six comparisons of a bool and an integer, or of two bools: those of their numbers, `True` is 1 and `False` 0; nothing else is read or written. Instances of a class that inherits from `int`: not covered, they go to `richcmp` |
 | `cond_loc_int`, `cond_not`, `cond_and`, `cond_or` | a variable, `not`, `and`, `or` as a condition; the second operand is looked at only if the first does not decide |
 | `compareOp_text`, `value_cmp_text`, `cond_text`, `does_cmp_text`, `does_value_text` (`VM/KernelText.lean`) | `==` and `!=` of two texts, whatever form each has (`docs/texts.md`): what they hold is compared, as a value and as a condition, and no code of the program runs. Not `<`, nor a subclass of `str` |
 | `contains_text`, `does_in_text`, `does_value_in` (`VM/KernelText.lean`) | `x in t` and `x not in t` for two texts, whatever their forms: a bool that depends on the two texts and not on the world, which stays as it is; no code of the program runs. *Which* bool is `textIn`: for a text with a mark a search written in Lean, else one in C (`memmem`), of which nothing is proved. It is tried |

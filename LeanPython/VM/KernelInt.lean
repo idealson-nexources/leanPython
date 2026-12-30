@@ -24,14 +24,45 @@ theorem cond_int (fr : Frame) (p : Nat) (op : CmpOp) (a b : E) (x y : Int) (w w1
   rw [evalCond.eq_def]
   cases op <;> first | exact absurd six (by decide) | simp [view_bind, left, right, End.next, view_pure, intTest, -bind_pure_comp]
 
+theorem ordBool_int (op : CmpOp) (x y : Int) (six : ordered op = true) : ordBool op (decide (x < y)) (x == y) = intTest op x y := by
+  cases op <;> first | exact absurd six (by decide) | skip
+  all_goals
+    simp only [ordBool, intTest, bne]
+    try (rw [Bool.eq_iff_iff]; simp <;> omega)
+
 /-- The general path of a comparison gives the same answer: `compareOp`, on two integers. -/
 theorem compareOp_int (op : CmpOp) (x y : Int) (w : World) (six : ordered op = true) : view (compareOp op (.int x) (.int y)) w = .ok (.bool (intTest op x y)) w := by
-  have same : ordBool op (decide (x < y)) (x == y) = intTest op x y := by
-    cases op <;> first | exact absurd six (by decide) | skip
-    all_goals
-      simp only [ordBool, intTest, bne]
-      try (rw [Bool.eq_iff_iff]; simp <;> omega)
+  have same := ordBool_int op x y six
   cases op <;> first | exact absurd six (by decide) | simp only [compareOp, view_pure, same]
+
+/-- `v` is an integer or a bool, exactly: not an instance of a class of the program that inherits from `int`, which may have a `__lt__` of its own. Its number is `intOf v`: `True` is 1, `False` is 0. -/
+def whole? : Value → Bool | .int _ | .bool _ => true | _ => false
+/-- **Two integers, two bools, or one of each: the comparison is that of their numbers**, and nothing else is read or written. No code of the program runs. -/
+theorem compareOp_whole {op : CmpOp} {a b : Value} (six : ordered op = true) (ha : whole? a = true) (hb : whole? b = true) (w : World) :
+    view (compareOp op a b) w = .ok (.bool (intTest op (intOf a) (intOf b))) w := by
+  have same := ordBool_int op (intOf a) (intOf b) six
+  cases a <;> first | (cases ha; done) | skip
+  all_goals cases b <;> first | (cases hb; done) | skip
+  all_goals cases op <;> first | exact absurd six (by decide) | (simp only [compareOp, numCmp, view_pure]; exact congrArg (fun t => End.ok (Value.bool t) w) same)
+section
+variable (fr : Frame) (p : Nat) {op : CmpOp} (six : ordered op = true) (e1 e2 : E) {a b : Value} (ha : whole? a = true) (hb : whole? b = true) (mixed : ¬∃ x y, a = .int x ∧ b = .int y) (w w1 w2 : World)
+  (left : view (quick evalB fr e1) w = .ok a w1) (right : view (quick evalB fr e2) w1 = .ok b w2)
+include six ha hb mixed left right
+/-- `e1 op e2` where its value is wanted, one of the two a bool. For two integers: `value_cmp_quick`, `value_cmp_general`. -/
+theorem value_cmp_bool : view (evalB fr (.cmp p e1 #[(op, e2)])) w = .ok (.bool (intTest op (intOf a) (intOf b))) (after (setPos p) w2) := by
+  have general := compareOp_whole six ha hb (after (setPos p) w2)
+  rw [evalB.eq_def]
+  cases a <;> first | (cases ha; done) | skip
+  all_goals cases b <;> first | (cases hb; done) | exact absurd ⟨_, _, rfl, rfl⟩ mixed | skip
+  all_goals cases op <;> first | exact absurd six (by decide) | simp [view_bind, left, right, End.next, view_lift (setPos p), general, -bind_pure_comp]
+/-- `if e1 op e2:`. -/
+theorem cond_bool : view (evalCond fr (.cmp p e1 #[(op, e2)])) w = .ok (intTest op (intOf a) (intOf b)) (after (setPos p) w2) := by
+  have general := compareOp_whole six ha hb (after (setPos p) w2)
+  rw [evalCond.eq_def]
+  cases a <;> first | (cases ha; done) | skip
+  all_goals cases b <;> first | (cases hb; done) | exact absurd ⟨_, _, rfl, rfl⟩ mixed | skip
+  all_goals cases op <;> first | exact absurd six (by decide) | simp [view_bind, left, right, End.next, view_lift (setPos p), general, truthy, view_pure, -bind_pure_comp]
+end
 
 /-- A comparison whose value is wanted (`c = a <= b`, `return a < b`), **quick path**: `<`, `>`, `==`. -/
 theorem value_cmp_quick (fr : Frame) (p : Nat) (op : CmpOp) (a b : E) (x y : Int) (w w1 w2 : World) (three : op = .lt ∨ op = .gt ∨ op = .eq)

@@ -35,6 +35,18 @@ theorem cond_text : view (evalCond fr (.cmp p e1 #[(op, e2)])) w = .ok (textTest
   rcases text_forms ha with rfl | ⟨_, rfl⟩ <;> rcases text_forms hb with rfl | ⟨_, rfl⟩ <;> rcases two with rfl | rfl <;> simp [view_bind, left, right, End.next, view_lift (setPos p), general, truthy, view_pure, -bind_pure_comp]
 end
 section
+variable {fr : Frame} {A B C : World → Prop} {p : Nat} {op : CmpOp} (six : ordered op = true) {e1 e2 : E} {a b : Value} (ha : whole? a = true) (hb : whole? b = true) (mixed : ¬∃ x y, a = .int x ∧ b = .int y)
+  (left : Does A (quick evalB fr e1) a B) (right : Does B (quick evalB fr e2) b C) (pos : Keeps C (setPos p))
+include six ha hb mixed left right pos
+/-- **A bool and an integer, or two bools** (`compareOp_whole`), for a program followed statement by statement: as a condition, and as a value. -/
+theorem does_cmp_bool : Does A (evalCond fr (.cmp p e1 #[(op, e2)])) (intTest op (intOf a) (intOf b)) C := fun w aw => by
+  obtain ⟨t, one, bt⟩ := left w aw; obtain ⟨u, two_, cu⟩ := right t bt
+  exact ⟨_, cond_bool fr p six e1 e2 ha hb mixed w t u one two_, pos _ cu⟩
+theorem does_value_bool : Does A (quick evalB fr (.cmp p e1 #[(op, e2)])) (.bool (intTest op (intOf a) (intOf b))) C := fun w aw => by
+  obtain ⟨t, one, bt⟩ := left w aw; obtain ⟨u, two_, cu⟩ := right t bt
+  exact ⟨_, value_cmp_bool fr p six e1 e2 ha hb mixed w t u one two_, pos _ cu⟩
+end
+section
 variable {fr : Frame} {A B C : World → Prop} {p : Nat} {op : CmpOp} (two : op = .eq ∨ op = .notEq) {e1 e2 : E} {a b : Value} {x y : String} (ha : a.text? = some x) (hb : b.text? = some y)
   (left : Does A (quick evalB fr e1) a B) (right : Does B (quick evalB fr e2) b C) (pos : Keeps C (setPos p))
 include two ha hb left right pos
