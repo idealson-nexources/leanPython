@@ -456,6 +456,14 @@ python3 tests/speed/profile/pairs.py 4 /tmp/old .lake/build/bin/leanPython     #
 
 It needs `cc`, `curl`, `unzip`, `zstd`, and conda.anaconda.org. Two profiles of the same code are not the same file: tests end by the clock. A failure of a few tests while it runs is expected (they are stopped after 20 s).
 
+### To try when it is made again
+
+Noted on 30 December 2026. These have a cost with the present profile, because functions that they change lose their counts. How much of the cost stays with a new profile is not known.
+
+- **`isSame` that compares the constants itself** (`VM/Value.lean`). Today the type of `sameObj` says that a constant without a field has one address: this is trusted of the C. The other way asks nothing of the C. A function `isConst`, `@[noinline]`, matches the two values (`.none, .none`; `.ellipsis, .ellipsis`; `.notImpl`, `.unbound`, `.dummy`; two bools by `isEqual`) and stands in place of `return ⟨false, nofun⟩` where `anyConst` says yes, and as the last case of `isOther`. `None is None` *and* `True is True` are then theorems (the second is not known today); this was proved. Cost seen: 3 to 9 % more instructions on a test `x is None`, for `evalB` and `evalCond` lose their counts. To be taken if the cost goes away, or stays under 2 to 3 % on this test alone.
+- **`lenOpt`** (`VM/Ops.lean`) is no longer `partial` since `truthy_text`. `primOp.other` and `odictNext` have lost their counts: `1.5 * 2` 1.04, a loop over an `OrderedDict` 1.01. Measure both again.
+- **`stripFn`** (`VM/Strings.lean`) is new, without counts: `s.strip()` 1.03.
+
 ### LTO: not worth it
 
 About 1 % more, for a link of 110 s in place of 2. As such it does not link (`lp_early` in `Main.lean` is named only in assembly), and with `Main` alone left out, 517 functions of the C API vanish without a word: 12 conformance programs fail. The 25 files that hold assembly must be left out. Lean's own libraries come as machine code, so LTO cannot reach them, nor can the profile.
