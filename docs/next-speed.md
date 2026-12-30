@@ -456,14 +456,28 @@ python3 tests/speed/profile/pairs.py 4 /tmp/old .lake/build/bin/leanPython     #
 
 It needs `cc`, `curl`, `unzip`, `zstd`, and conda.anaconda.org. Two profiles of the same code are not the same file: tests end by the clock. A failure of a few tests while it runs is expected (they are stopped after 20 s).
 
-### To try when it is made again
+### Made again on 30 December 2026
 
-Noted on 30 December 2026. These have a cost with the present profile, because functions that they change lose their counts. **Tried the same day, in a copy**: a profile made again for each side, instructions for one turn of a loop. The profile of the repository is still the former one.
+After four changes that had cost functions their counts (`isSame`, `lenOpt`, the built-in names of a new function, the iterators). Instructions for one turn of a loop, the program with the former profile, then with the new one and the last two of these changes:
 
-- **`isSame` that compares the constants itself** (`VM/Value.lean`). Today the type of `sameObj` says that a constant without a field has one address: this is trusted of the C. The other way asks nothing of the C. A function `isConst`, `@[noinline]`, matches the two values (`.none, .none`; `.ellipsis, .ellipsis`; `.notImpl`, `.unbound`, `.dummy`; two bools by `isEqual`) and stands in place of `return ⟨false, nofun⟩` where `anyConst` says yes, and as the last case of `isOther`. `None is None` *and* `True is True` are then theorems (the second is not known today); this was proved. Cost seen: 3 to 9 % more instructions on a test `x is None`, for `evalB` and `evalCond` lose their counts. To be taken if the cost goes away, or stays under 2 to 3 % on this test alone. **With a new profile on both sides**: `x is None` for a list 1.026, for `None` 1.00, `True is None` 1.057, two lists 0.99, two bools 0.99.
-- **`lenOpt`** (`VM/Ops.lean`) is no longer `partial` since `truthy_text`. `primOp.other` and `odictNext` have lost their counts: `1.5 * 2` 1.04, a loop over an `OrderedDict` 1.01. With a new profile: 1.00 and 1.00. It is not all gain: `if s:` 1.02 with it.
-- **`stripFn`** (`VM/Strings.lean`) is new, without counts: `s.strip()` 1.03, and 1.03 with a new profile.
-- **The built-in names of a new function** (`builtinsIn`, `VM/Eval.lean`): `evalB`, `bindArgs`, `callAny`, `genLight` have lost their counts, as after any change in that file: a call 1.06, other loops 1.01 to 1.04. With a new profile: 1.00; what is left is the search, 100 instructions for each function made (1.11 of an empty `def`).
+| | before | after | |
+|---|---:|---:|---:|
+| a call of a function with `len(x)` in it | 1673 | 1573 | 0.94 |
+| `def f(x): return x` | 1125 | 1058 | 0.94 |
+| `class C: pass` | 30275 | 22393 | 0.74 |
+| `1.5 * 2` | 1359 | 1295 | 0.95 |
+| `len(d)` | 787 | 763 | 0.97 |
+| `s.strip()` | 2047 | 2018 | 0.99 |
+| `if s:`, `if l:` | 376, 509 | 376, 509 | 1.00 |
+
+What each change costs, with a profile made for each side:
+
+- **`isSame` compares the constants itself** (`VM/Value.lean`): `x is None` for a list 1.03, `True is None` 1.06, the others 1.00 or less. In exchange, `None is None` and `True is True` are theorems that believe nothing of the C.
+- **`partial_fixpoint` for the iterators** (`VM/Ops.lean`): loops over a dict, `zip`, `map`, `filter`, `enumerate`, a text, a class with `__next__`: 0.99 to 1.01.
+- **The built-in names of a new function** (`builtinsIn`, `VM/Eval.lean`): 100 instructions for each function made, nothing for a call.
+- **`stripFn`** (`VM/Strings.lean`): `s.strip()` 1.03.
+
+`make.py --check` leaves aside the files of theorems, which the program does not have.
 
 ### LTO: not worth it
 
