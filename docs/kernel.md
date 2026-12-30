@@ -401,6 +401,10 @@ comparison gives its answer and leaves what is told, the first item for which it
 integer), nothing is asked of `==`, and the place is a calculation (`firstOf`). `drop_call`: `def drop(xs, x): xs.remove(x); return xs`, from `callFunc`. It asks what `last_call` asks.
 Not proved: which answer `==` gives for other items (a bool and an integer, `None` and an integer, two lists, an instance): `does_removeFrom` takes it as a hypothesis. The test says what CPython does there, also where `==` changes the list.
 
+`KernelChain.lean`, **`a < b < c`**, a chain of any length, with any operands: `Chain` says what each operand and each comparison does, from left to right; behind the first comparison that says `False`, and behind an exception, nothing runs and nothing is asked. `goes_chain` (as a value), `goes_chain_cond` (under `if`, `while`, `not`,
+`and`), `raised_chain` (the first operand raises). `between_call`: `return a < b < c` for integers and bools and any two of the six comparisons. `rising_call`: `return xs.pop() < xs.pop() < xs.pop()` for any list of integers, from `callFunc`: the third one leaves the list only if the first comparison says yes; the answer, or an
+`IndexError`, and what is left of the list (`rising`). It asks what `last_call` asks; the interpreter is as it was. Not proved: a comparison whose answer is no bool (then the value of the chain is that answer), and one that `compareOp` gives to `richcmp`.
+
 **A function given as an argument** (`apply_call`: `def apply(xs, i, f): xs[i] = f(xs[i]); return xs`; `apply_twice` with a function whose body is followed too). `f` may change the memory, `xs` too: the place that is written is that of `i` in the list as `f` leaves it.
 The function has to be one that something else keeps (`Facts.kept`, below).
 
