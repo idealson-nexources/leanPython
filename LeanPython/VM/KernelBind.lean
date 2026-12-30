@@ -47,13 +47,17 @@ theorem told_bound (cls : X.classes c = some ci) (simple : ci.Simple) (has : ci.
     simp only [view_bind, view_lift (clsKind c), End.next, kind _ k1, simple.1, simple.2.1, Bool.false_eq_true, ↓reduceIte, view_lift (mroStr c n.h n.s), fn _ k2, view_lift (rdDict r), here, Option.isSome_none,
       view_lift (dictStr r n.h n.s), one, found, view_pure]
 
-/-- **`x.m(…)` comes to the call of the function that the class has**, with the instance before the other arguments, from a world where what the arguments leave is told. The function is found before the arguments are evaluated: `each` begins where the instance is
-told as it was, and what an argument then writes in the instance or its class changes nothing for this call. `tame`: the instance may be let go of. -/
-theorem method_comes {fr : Frame} {p q : Nat} {ob : LeanPython.VM.E} {args : Array LeanPython.VM.E} {as : List Value} {B C : World → Prop} (cls : X.classes c = some ci) (simple : ci.Simple) (tame : X.tame c) (has : ci.has n = some (.func g))
-    (h : n.h = hashOf (key n)) (is : s.isDict r) (none_ : look (s.dicts r) (key n) = none) (calls : Calls fr (Any.Told A s F d)) (calls' : Calls fr C)
-    (obj : Does B (quick evalB fr ob) (.obj (.cls c) r .unbound) (Any.Told A s F d)) (each : ∀ w, Any.Told A s F d w → ∃ t, Runs fr args.toList w as t ∧ C t) (w : World) (bw : B w) :
-    ∃ t, C t ∧ view (quick evalB fr (.meth p q ob n args)) w = view (callFunc g (#[.obj (.cls c) r .unbound] ++ as.toArray) #[]) t := by
-  obtain ⟨w1, one, h1⟩ := obj w bw
+/-- **`x.m(…)` from one world, for arguments of which nothing is said before it.** After the instance, and the function that is found, the arguments run from a world `w'` where the instance is told as it was. Whatever values they have there, it comes to the call of the function,
+with the instance before them; where one of them raises, it ends by that exception, and the function is not called. The function is found before the arguments are evaluated: what an argument writes in the instance or its class changes nothing for this call.
+`tame`: the instance may be let go of. -/
+theorem method_from {fr : Frame} {p q : Nat} {ob : LeanPython.VM.E} {args : Array LeanPython.VM.E} (cls : X.classes c = some ci) (simple : ci.Simple) (tame : X.tame c) (has : ci.has n = some (.func g))
+    (h : n.h = hashOf (key n)) (is : s.isDict r) (none_ : look (s.dicts r) (key n) = none) (calls : Calls fr (Any.Told A s F d))
+    {w w1 : World} (one : view (quick evalB fr ob) w = .ok (.obj (.cls c) r .unbound) w1) (h1 : Any.Told A s F d w1) :
+    ∃ w', Any.Told A s F d w' ∧
+      (∀ (as : List Value) (t : World) (C : World → Prop), Calls fr C → Runs fr args.toList w' as t → C t →
+        ∃ u, C u ∧ view (quick evalB fr (.meth p q ob n args)) w = view (callFunc g (#[.obj (.cls c) r .unbound] ++ as.toArray) #[]) u) ∧
+      ∀ (l : List LeanPython.VM.E) (e : LeanPython.VM.E) (more : List LeanPython.VM.E) (vs : List Value) (t u : World), args.toList = l ++ e :: more → Runs fr l w' vs t → view (quick evalB fr e) t = .err u →
+        view (quick evalB fr (.meth p q ob n args)) w = .err u := by
   have h2 := calls.pos_keeps q _ h1
   have q2 := says_of attending _ _ (calls.quiet _ h2)
   have h3 := calls.quiet_keeps _ h2
@@ -62,7 +66,7 @@ theorem method_comes {fr : Frame} {p q : Nat} {ob : LeanPython.VM.E} {args : Arr
   rw [start, evalB.eq_def]
   simp only [view_bind, one, End.next, view_lift (setPos q), q2, Bool.false_eq_true, ↓reduceIte]
   -- the call, from the world where the arguments have run
-  have tail (f : Value) (a : Array Value) (t : World) (ct : C t) (go : ∀ u, view (callV fr f a) u = view (do if ← attending then callT fr f a #[] else if ← stackLow then raise "RecursionError" "maximum recursion depth exceeded" else callFuncB g (#[.obj (.cls c) r .unbound] ++ as.toArray) #[]) u) :
+  have tail (as : List Value) (C : World → Prop) (calls' : Calls fr C) (f : Value) (a : Array Value) (t : World) (ct : C t) (go : ∀ u, view (callV fr f a) u = view (do if ← attending then callT fr f a #[] else if ← stackLow then raise "RecursionError" "maximum recursion depth exceeded" else callFuncB g (#[.obj (.cls c) r .unbound] ++ as.toArray) #[]) u) :
       ∃ u, C u ∧ view (callV fr f a) (after (setPos p) t) = view (callFunc g (#[.obj (.cls c) r .unbound] ++ as.toArray) #[]) u := by
     have c1 := calls'.pos_keeps p _ ct
     have c2 := calls'.quiet_keeps _ c1
@@ -70,13 +74,14 @@ theorem method_comes {fr : Frame} {p q : Nat} {ob : LeanPython.VM.E} {args : Arr
     rw [go, callFunc.eq_1]
     simp only [view_bind, says_of attending _ _ (calls'.quiet _ c1), says_of stackLow _ _ (calls'.room _ c2), End.next, Bool.false_eq_true, ↓reduceIte]
   rcases m3 with m3 | m3
-  · obtain ⟨t, runs, ct⟩ := each _ (calls.empty_keeps (.func g) (args.size + 5) _ h4)
-    obtain ⟨u, cu, last⟩ := tail (.func g) (#[.obj (.cls c) r .unbound] ++ as.toArray) t ct fun u => by rw [callV.eq_def]
-    refine ⟨u, cu, ?_⟩
-    rw [← last]
-    simp only [says_of (methStr _ n.h n.s) _ _ m3, End.next, view_bind, says_of (argArr _ _) _ _ (calls.empty _ _ _ h4)]
+  · simp only [says_of (methStr _ n.h n.s) _ _ m3, End.next, view_bind, says_of (argArr _ _) _ _ (calls.empty _ _ _ h4)]
     rw [callArgs.eq_1]
-    simp only [view_bind, show (#[] : Array Value).push (.obj (.cls c) r .unbound) = #[.obj (.cls c) r .unbound] from rfl, args_ok runs 0 #[.obj (.cls c) r .unbound] rfl, End.next, view_lift (setPos p)]
+    refine ⟨_, calls.empty_keeps (.func g) (args.size + 5) _ h4, fun as t C calls' runs ct => ?_, fun l e more vs t u split runs bad => ?_⟩
+    · obtain ⟨u, cu, last⟩ := tail as C calls' (.func g) (#[.obj (.cls c) r .unbound] ++ as.toArray) t ct fun u => by rw [callV.eq_def]
+      refine ⟨u, cu, ?_⟩
+      rw [← last]
+      simp only [view_bind, show (#[] : Array Value).push (.obj (.cls c) r .unbound) = #[.obj (.cls c) r .unbound] from rfl, args_ok runs 0 #[.obj (.cls c) r .unbound] rfl, End.next, view_lift (setPos p)]
+    · simp only [view_bind, args_err runs bad 0 _ split, End.next]
   · have still := calls.toStill
     have k5 := still.untraced_keeps _ h4
     have k6 : Any.Told A s F d (after (clsKind c) _) := Any.held_keeps (fun L => G.kind_keeps L c r .unbound) _ k5
@@ -90,17 +95,29 @@ theorem method_comes {fr : Frame} {p q : Nat} {ob : LeanPython.VM.E} {args : Arr
     have k9 : Any.Told A s F d (after (letGo (Value.obj (.cls c) r .unbound)) w8) := by obtain ⟨c', a, o'⟩ := k8; exact ⟨c', Bi.gone _ _ (.inst tame is) _ a, o'⟩
     have hq := hailed_quiet (calls.quiet _ k9)
     have k10 : Any.Told A s F d (after hailed (after (letGo (Value.obj (.cls c) r .unbound)) w8)) := by rw [hq.2]; exact calls.quiet_keeps _ k9
-    obtain ⟨t, runs, ct⟩ := each _ (calls.empty_keeps (.meth (.obj (.cls c) r .unbound) (.func g)) (args.size + 4) _ k10)
-    obtain ⟨u, cu, last⟩ := tail (.meth (.obj (.cls c) r .unbound) (.func g)) as.toArray t ct fun u => by rw [callV.eq_def]; simp only [consArr_eq]
-    refine ⟨u, cu, ?_⟩
-    rw [← last]
     simp only [says_of (methStr _ n.h n.s) _ _ m3]
     rw [callOther.eq_def]
     simp only [view_bind, says_of tracing.get _ _ (still.untraced _ h4), End.next, Bool.not_true, Bool.false_eq_true, ↓reduceIte, plain, bound, view_lift (letGo _), says_of hailed _ _ hq.1, says_of (argArr _ _) _ _ (calls.empty _ _ _ k10)]
     rw [callArgs.eq_1]
-    have a := args_ok runs 0 #[] rfl
-    simp only [Array.empty_append] at a
-    simp only [view_bind, a, End.next, view_lift (setPos p)]
+    refine ⟨_, calls.empty_keeps (.meth (.obj (.cls c) r .unbound) (.func g)) (args.size + 4) _ k10, fun as t C calls' runs ct => ?_, fun l e more vs t u split runs bad => ?_⟩
+    · obtain ⟨u, cu, last⟩ := tail as C calls' (.meth (.obj (.cls c) r .unbound) (.func g)) as.toArray t ct fun u => by rw [callV.eq_def]; simp only [consArr_eq]
+      refine ⟨u, cu, ?_⟩
+      rw [← last]
+      have a := args_ok runs 0 #[] rfl
+      simp only [Array.empty_append] at a
+      simp only [view_bind, a, End.next, view_lift (setPos p)]
+    · simp only [view_bind, args_err runs bad 0 _ split, End.next]
+
+/-- **`x.m(…)` comes to the call of the function that the class has**, with the instance before the other arguments, from a world where what the arguments leave is told. `each` begins where the instance is
+told as it was, and gives the same values from every such world; else `method_from`. -/
+theorem method_comes {fr : Frame} {p q : Nat} {ob : LeanPython.VM.E} {args : Array LeanPython.VM.E} {as : List Value} {B C : World → Prop} (cls : X.classes c = some ci) (simple : ci.Simple) (tame : X.tame c) (has : ci.has n = some (.func g))
+    (h : n.h = hashOf (key n)) (is : s.isDict r) (none_ : look (s.dicts r) (key n) = none) (calls : Calls fr (Any.Told A s F d)) (calls' : Calls fr C)
+    (obj : Does B (quick evalB fr ob) (.obj (.cls c) r .unbound) (Any.Told A s F d)) (each : ∀ w, Any.Told A s F d w → ∃ t, Runs fr args.toList w as t ∧ C t) (w : World) (bw : B w) :
+    ∃ t, C t ∧ view (quick evalB fr (.meth p q ob n args)) w = view (callFunc g (#[.obj (.cls c) r .unbound] ++ as.toArray) #[]) t := by
+  obtain ⟨w1, one, h1⟩ := obj w bw
+  obtain ⟨w', hw', call, _⟩ := method_from G Bi (p := p) (q := q) (args := args) cls simple tame has h is none_ calls one h1
+  obtain ⟨t, runs, ct⟩ := each w' hw'
+  exact call as t C calls' runs ct
 
 /-- **`x.m(…)`, by what the function does.** `callee` begins where the arguments have run. -/
 theorem goes_calls_method {fr : Frame} {p q : Nat} {ob : LeanPython.VM.E} {args : Array LeanPython.VM.E} {as : List Value} {B C D : World → Prop} {v : Option Value} {E : Value → World → Prop} (cls : X.classes c = some ci) (simple : ci.Simple) (tame : X.tame c)

@@ -131,6 +131,8 @@ info: "[('class', (None,)), ('own', (1,)), ('class', (None,)), ('new', ()), 'Zer
 -/
 #guard_msgs in #eval withPython fun m => do return s!"{← reprV (← call (← get m "cases") #[])}"
 
+/-- info: 'LeanPython.VM.Kernel.method_from' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms method_from
 /-- info: 'LeanPython.VM.Kernel.method_comes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms method_comes
 /-- info: 'LeanPython.VM.Kernel.use_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/
