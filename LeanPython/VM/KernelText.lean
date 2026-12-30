@@ -1,4 +1,4 @@
-/- Two texts, each in either form (`docs/texts.md`): `==`, `!=`, `in` and `not in`, as a value and as a condition, then `a + b`. After `KernelInt.lean`; nothing of the program imports this file. `docs/kernel.md`. -/
+/- Two texts, each in either form (`docs/texts.md`): `==`, `!=`, `in` and `not in`, as a value and as a condition, then `a + b`, and the truth of one text. After `KernelInt.lean`; nothing of the program imports this file. `docs/kernel.md`. -/
 import LeanPython.VM.KernelInt
 set_option autoImplicit false
 namespace LeanPython.VM.Kernel
@@ -55,7 +55,7 @@ end
 no theorem here says for which texts the answer is yes. -/
 def textIn (t x : Value) : Bool :=
   match t, x with
-  | .str t, .str x => (findBytes t.toUTF8 x.toUTF8 0).isSome
+  | .str t, .str x => (findBytes t.toUTF8 x.toUTF8 0).isSome  -- one form: the others are below
   | .str _, _ => false  -- `x` has a mark, and `t` has none
   | .wide t, x => (findPoints (points t) (points (x.text?.getD "")) 0).isSome
   | _, _ => false
@@ -165,4 +165,22 @@ theorem does_value_add {fr : Frame} {A B : World → Prop} {p : Nat} {e1 e2 : E}
   · exact .inl ⟨after attending t, by rw [run, ok]; simp only [End.next, says_of attending t false (quiet t pt)]; rfl, quiet_keeps t pt⟩
   · exact .inr ⟨u, t, pu, stop, by rw [run, err]; rfl⟩
 end
+
+-- ------------------------------------------------------------
+-- `if s:`
+-- ------------------------------------------------------------
+
+/-- Is it not empty? Of a `.wide`: has it code points? A program has none that is empty; the type of `Value` does not say so. -/
+def textTrue : Value → Bool | .str s => !s.isEmpty | .wide s => (points s).size != 0 | _ => false
+/-- **The truth of a text**, in either form: it depends on the text alone, and no code of the program runs. -/
+theorem truthy_text {v : Value} {x : String} (h : v.text? = some x) (w : World) : view (truthy v) w = .ok (textTrue v) w := by
+  rcases text_forms h with rfl | ⟨_, rfl⟩
+  · simp only [truthy, lenOpt, textTrue, view_bind, view_pure, End.next]; congr 1
+  · simp only [truthy, textTrue, view_pure]
+/-- `if s:` for a variable that holds a text. -/
+theorem cond_loc_text (fr : Frame) (i p : Nat) (n : String) {v : Value} {x : String} (h : v.text? = some x) (w w1 : World) (read : view (rawLoc fr i) w = .ok v w1) :
+    view (evalCond fr (.loc i n p)) w = .ok (textTrue v) w1 := by
+  have one : view (quick evalB fr (.loc i n p)) w = .ok v w1 := quick_loc fr i p n w w1 _ read (by rcases text_forms h with rfl | ⟨_, rfl⟩ <;> simp)
+  rw [evalCond.eq_def]
+  rcases text_forms h with rfl | ⟨_, rfl⟩ <;> simp only [view_bind, one, End.next] <;> exact truthy_text h w1
 end LeanPython.VM.Kernel

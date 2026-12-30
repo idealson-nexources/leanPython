@@ -26,7 +26,7 @@ def recurse {α : Type} (what : String) (x : M α) (units : Nat := 1) : M α := 
 -- Truth, integers
 -- ============================================================
 
-partial def lenOpt (v : @& Value) : M (Option Nat) := do
+def lenOpt (v : @& Value) : M (Option Nat) := do
   match v with
   | .str s => return some s.length
   | .wide s => return some (points s).size
@@ -52,7 +52,7 @@ partial def lenOpt (v : @& Value) : M (Option Nat) := do
           | _ => typeError "__index__ returned non-int"
         | none => typeError s!"'{← typeName r}' object cannot be interpreted as an integer"
     | none => return none
-
+termination_by v
 where
   lenInt (n : Int) : M (Option Nat) := do
     if n < 0 then valueError "__len__() should return >= 0"

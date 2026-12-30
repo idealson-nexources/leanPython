@@ -187,6 +187,25 @@ where ends : ByteArray := byteSet fun x => (10 ≤ x && x ≤ 13) || (28 ≤ x &
   let g (v : Value) (a : Array Value) : M Value := f (self v) a
   if pointwise.contains n then regS strT n sig g else
   regS strT n sig fun v a => if v.prim.isWide || anyWide a then swapped (#[v] ++ a) fun a => g a[0]! (a.extract 1 a.size) else g v a
+/-- `strip`, `lstrip`, `rstrip` (`n`; at the left `l`, at the right `r`) of the text `s`. -/
+@[inline] def stripText (n : String) (l r : Bool) (s : String) (a : Array Value) : M Value := do
+  let set : Option String ← match a[0]!.prim with
+    | .unbound | .none => pure none
+    | .str c | .wide c => pure (some c)
+    | _ => typeError s!"{n} arg must be None or str"
+  if isAsciiS s && set.all isAsciiS then
+    let b := s.toUTF8
+    let t := match set with | none => spaceSet | some c => usedBytes c.toUTF8
+    let i := if l then skipClass b t 0 else 0
+    let e := if r then max i (backClass b t b.size) else b.size
+    return mkText (if i == 0 && e == b.size then s else textAt b i e)
+  let p (c : Char) : Bool := match set with | none => isSpace c | some s => s.contains c
+  let t := if l then (s.dropWhile p).toString else s
+  let t := if r then (t.dropEndWhile p).toString else t
+  return mkText (if t.utf8ByteSize == s.utf8ByteSize then s else t)
+/-- What is registered for them. No white space is a mark, nor a character that follows one: without `chars`, a text with a mark is read as it is written. -/
+def stripFn (n : String) (l r : Bool) (v : Value) (a : Array Value) : M Value :=
+  if anyWide a || (v.prim.isWide && !(a[0]! matches .unbound | .none)) then swapped (#[v] ++ a) fun a => stripText n l r (self a[0]!) (a.extract 1 a.size) else stripText n l r (self v) a
 def initStr : BaseIO Unit := do
   for (n, right) in [("find", false), ("rfind", true), ("index", false), ("rindex", true)] do
     m n "sub, start=, end=, /" fun s a => do
@@ -246,22 +265,7 @@ def initStr : BaseIO Unit := do
       match (cuts s.toUTF8 p.toUTF8 (some 1) right) with
       | #[x, y] => return .tuple #[ofUtf x, mkText p, ofUtf y]
       | _ => return .tuple (if right then #[.lit "", .lit "", mkText s] else #[mkText s, .lit "", .lit ""])
-  for (n, l, r) in [("strip", true, true), ("lstrip", true, false), ("rstrip", false, true)] do
-    m n "chars=, /" fun s a => do
-      let set : Option String ← match a[0]!.prim with
-        | .unbound | .none => pure none
-        | .str c | .wide c => pure (some c)
-        | _ => typeError s!"{n} arg must be None or str"
-      if isAsciiS s && set.all isAsciiS then
-        let b := s.toUTF8
-        let t := match set with | none => spaceSet | some c => usedBytes c.toUTF8
-        let i := if l then skipClass b t 0 else 0
-        let e := if r then max i (backClass b t b.size) else b.size
-        return mkText (if i == 0 && e == b.size then s else textAt b i e)
-      let p (c : Char) : Bool := match set with | none => isSpace c | some s => s.contains c
-      let t := if l then (s.dropWhile p).toString else s
-      let t := if r then (t.dropEndWhile p).toString else t
-      return mkText (if t.utf8ByteSize == s.utf8ByteSize then s else t)
+  for (n, l, r) in [("strip", true, true), ("lstrip", true, false), ("rstrip", false, true)] do regS strT n "chars=, /" (stripFn n l r)
   m "replace" "old, new, count=, /" fun s a => do
     let old ← needStr a[0]! "replace() argument 1 must be str"
     let new ← needStr a[1]! "replace() argument 2 must be str"

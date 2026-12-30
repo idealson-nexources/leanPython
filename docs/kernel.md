@@ -90,6 +90,8 @@ through `Throws`) say so since 29 December 2026: there is an exception, and this
 | `contains_text`, `does_in_text`, `does_value_in` (`VM/KernelText.lean`) | `x in t` and `x not in t` for two texts, whatever their forms: a bool that depends on the two texts and not on the world, which stays as it is; no code of the program runs. *Which* bool is `textIn`: for a text with a mark a search written in Lean, else one in C (`memmem`), of which nothing is proved. It is tried |
 | `sizeOk_small`, `does_sizeOk`, `does_textRoom` (same file) | what asks for room does nothing up to 2 MB, in every world, without a hypothesis; above, it goes on, or raises `MemoryError` (`OrMemory`). `Roomy P`, asked for: the question to the system (`sizeOk.tryRoom`) keeps what is told of the world |
 | `does_add_text`, `does_value_add` (same file) | `a + b` for two texts: a text that holds the one, then the other, or `MemoryError`; no code of the program runs. `binop` also with `inplace`; not the statement `s += t`, nor a subclass of `str` |
+| `truthy_text`, `cond_loc_text` (same file) | `if s:` for a text of either form: the answer depends on the text alone. `lenOpt` ends by `termination_by`, and has an equation: it was `partial` |
+| `strip_text`, `told_text_method`, `does_strip`, `does_strip_of` (`VM/KernelStrip.lean`) | `s.strip()`, `lstrip`, `rstrip` of a text, and with `None` or a text of characters: a text, the same from every world; what is told of the world stays, and no code of the program runs. *Which* text is not said: for ASCII its ends are found in C. With characters given, neither text may have a mark (`StripBy`): `swapped` runs then, which is `partial`. Asked for: `Facts.TextMethod`, `Signed`, `Holds`, as for `list.pop` |
 | `if_eq`, `if_err`, `if_skip`, `elif_eq` | the condition once, then the block that it chooses and no other; `elif` is an `if` alone in the `else` |
 | `value_arith`, `assign_arith`, `aug_quick`, `aug_mult`, `binop_int`, `augment_int`, `value_neg` | `+`, `-`, `*` and `-x` on integers |
 | `setInt_in_place`, `setInt_new` | the two ways that a variable takes an integer |
@@ -559,6 +561,8 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Any.Cuts` | `mid_` | C | `Cell.modify` with `arrErase`, one move in C: what stood after the item is one place nearer |
 | `Any.Holds` | `keep_` `waits` | C | the end of `holding`: an instruction of no effect that names the value; an exception that waits stays too |
 | `Facts.ListMethod` | `cls` `found` `record` | start | the class `list` has the method, and its record holds the function that `regS` puts there: read of the running interpreter by a test, but for the function itself, which no test compares |
+| `Facts.TextMethod` | `cls` `found` `record` | start | the same of the class `str` |
+| `Roomy` | `=` | C | the question to the system whether there is room (`sizeOk.tryRoom`: `mmap`, then `munmap`), from 2 MB on, changes nothing of what is told |
 | `Signed` | `least_` `npos` `names` | missing | what `parseSig` reads in one text that stands in the source: a calculation without memory, which the kernel does not finish (`String.splitOn`) and a test does |
 | `Pops` | `holds` `holds_keeps` `got` `got_keeps` `last` `mid` | proved | `told_pops`, from `Ground` and `Cuts` |
 | `Core` | `unhost` | domain | as `forget`, of that cell and of the frame that runs |

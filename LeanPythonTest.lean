@@ -22,6 +22,7 @@ import LeanPythonTest.ListWrites
 import LeanPythonTest.ListMade
 import LeanPythonTest.ListMutate
 import LeanPythonTest.TextEqual
+import LeanPythonTest.TextStrip
 import LeanPythonTest.Runtime
 import LeanPythonTest.Logic
 -- LeanSpec e2e tests are too slow for #eval (they use the interpreter at

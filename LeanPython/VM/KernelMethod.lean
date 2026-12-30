@@ -64,6 +64,42 @@ abbrev Holds (A : Life → World → Prop) : Prop := Any.Holds python (fun v => 
 section
 variable {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (G : Ground X T Easy A) (K : Holds A) {s : Stock} {F : Frame → Option Vars} {d : Nat} {r : U}
 include G
+/-- What a method in C comes to, once the object and its class are known (`callNat`): its function, with the arguments that are not given as `unbound`. -/
+theorem nat_method {fr : Frame} {p least m : Nat} {v : Value} {n : Nm} {args : Array LeanPython.VM.E} {as : List Value} {sig : String} {f : Value → Array Value → M Value} {c c' : U}
+    (cls : typeOf v = .cls c) (found_ : ∃ ci tag, X.classes c = some ci ∧ ci.has n = some (.bi tag 1 c')) (record : ∃ nf shown q, X.records c' = some nf ∧ isCls (.cls c) nf.owner = true ∧ nf.fn = methodFn shown q sig f)
+    (S : Signed sig least m) (few : least ≤ as.length) (many : as.length ≤ m) (calls : Calls fr (Any.Told A s F d))
+    (each : ∀ w, Any.Told A s F d w → ∃ t, Runs fr args.toList w as t ∧ Any.Told A s F d t) (w : World) (h3 : Any.Told A s F d w) :
+    ∃ t, Any.Told A s F d t ∧ view (callNat fr v n args p) w = view (holding v (f v (as.toArray ++ Array.replicate (m - as.length) .unbound))) t := by
+  obtain ⟨ci, tag, cls_, has⟩ := found_
+  obtain ⟨nf, shown, qual, rec_, own, is⟩ := record
+  have found := says_of (mroStr c n.h n.s) _ _ (by obtain ⟨_, a, _⟩ := h3; exact G.sought _ c c .unbound ci n _ _ cls_ has a)
+  have h4 : Any.Told A s F d _ := Any.held_keeps (fun L => G.sought_keeps L c c .unbound n) _ h3
+  obtain ⟨w5, runs, h5⟩ := each _ h4
+  have args_ : view (evalArgs fr args ((Array.mkEmpty (args.size + 1)).push v) 0) (after (mroStr c n.h n.s) w) = .ok (#[v] ++ as.toArray) w5 := args_ok runs 0 _ rfl
+  have h6 := calls.pos_keeps p _ h5
+  have q6 := says_of attending _ _ (calls.quiet _ h6)
+  have h7 := calls.quiet_keeps _ h6
+  have q7 := says_of stackLow _ _ (calls.room _ h7)
+  have h8 := calls.room_keeps _ h7
+  have q8 := says_of (rdFn c') _ _ (by obtain ⟨_, a, _⟩ := h8; exact G.record _ _ _ _ rec_ a)
+  have h9 : Any.Told A s F d _ := Any.held_keeps (fun L => G.record_keeps L c') _ h8
+  have size : 0 < (#[v] ++ as.toArray).size := by simp
+  have first : (#[v] ++ as.toArray)[0] = v := by simp
+  refine ⟨_, h9, ?_⟩
+  rw [callNat.eq_1]
+  simp only [cls, view_bind, found, End.next]
+  rw [callArgs.eq_1]
+  simp only [view_bind, args_, End.next, view_lift (setPos p)]
+  rw [callV.eq_def]
+  simp only [view_bind, show view (liftM attending) (setPos p w5).state = _ from q6, q7, q8, End.next, Bool.false_eq_true, ↓reduceIte, dite_eq_left size, first, cls, own, is]
+  unfold methodFn
+  have g0 : (#[v] ++ as.toArray)[0]! = v := by simp
+  have b : bindSig shown qual (Thunk.mk fun _ => parseSig sig).get as.toArray #[] = pure (as.toArray ++ Array.replicate (m - as.length) .unbound) := by
+    have : (Thunk.mk fun _ => parseSig sig).get = parseSig sig := rfl
+    rw [this, bindSig, S.least_, S.npos, S.names, padArr_eq]
+    simp [few, many]
+  simp only [g0, restArr_cons, b, view_bind, view_pure, End.next]
+  rfl
 /-- **`o.n(…)` for a list `o`, where `n` is a method in C of `list`, comes to its function**, with the arguments that are not given as `unbound`; from a world where the same is told as after the arguments. Not `append`, which has a way of its own. -/
 theorem list_method {fr : Frame} {p q least m : Nat} {o : LeanPython.VM.E} {n : Nm} {args : Array LeanPython.VM.E} {as : List Value} {sig : String} {f : Value → Array Value → M Value} {c c' : U} {B : World → Prop}
     (M : X.ListMethod n sig f c c') (S : Signed sig least m) (other : (n.h != appendH) = true) (few : least ≤ as.length) (many : as.length ≤ m) (calls : Calls fr (Any.Told A s F d))
@@ -72,40 +108,12 @@ theorem list_method {fr : Frame} {p q least m : Nat} {o : LeanPython.VM.E} {n : 
   obtain ⟨w1, one, h1⟩ := obj w bw
   have h2 := calls.pos_keeps q _ h1
   have q2 := says_of attending _ _ (calls.quiet _ h2)
-  have h3 := calls.quiet_keeps _ h2
-  obtain ⟨ci, tag, cls, has⟩ := M.found
-  obtain ⟨nf, shown, qual, rec_, own, is⟩ := M.record
-  have found := says_of (mroStr c n.h n.s) _ _ (by obtain ⟨_, a, _⟩ := h3; exact G.sought _ c c .unbound ci n _ _ cls has a)
-  have h4 : Any.Told A s F d _ := Any.held_keeps (fun L => G.sought_keeps L c c .unbound n) _ h3
-  obtain ⟨w5, runs, h5⟩ := each _ h4
-  have args_ : view (evalArgs fr args ((Array.mkEmpty (args.size + 1)).push (.list r)) 0) (after (mroStr c n.h n.s) (after attending (after (setPos q) w1))) = .ok (#[.list r] ++ as.toArray) w5 := args_ok runs 0 _ rfl
-  have h6 := calls.pos_keeps p _ h5
-  have q6 := says_of attending _ _ (calls.quiet _ h6)
-  have h7 := calls.quiet_keeps _ h6
-  have q7 := says_of stackLow _ _ (calls.room _ h7)
-  have h8 := calls.room_keeps _ h7
-  have q8 := says_of (rdFn c') _ _ (by obtain ⟨_, a, _⟩ := h8; exact G.record _ _ _ _ rec_ a)
-  have h9 : Any.Told A s F d _ := Any.held_keeps (fun L => G.record_keeps L c') _ h8
-  have size : 0 < (#[Value.list r] ++ as.toArray).size := by simp
-  have first : (#[Value.list r] ++ as.toArray)[0] = .list r := by simp
-  refine ⟨_, h9, ?_⟩
+  obtain ⟨t, ht, run⟩ := nat_method G (p := p) (v := .list r) M.cls M.found (by obtain ⟨nf, sh, q, a, b, e⟩ := M.record; exact ⟨nf, sh, q, a, by rw [← M.cls]; exact b, e⟩) S few many calls each _ (calls.quiet_keeps _ h2)
+  refine ⟨t, ht, ?_⟩
   have start : view (quick evalB fr (.meth p q o n args)) w = view (evalB fr (.meth p q o n args)) w := rfl
   rw [start, evalB.eq_def]
   simp only [view_bind, one, End.next, view_lift (setPos q), q2, Bool.false_eq_true, ↓reduceIte, other]
-  rw [callNat.eq_1]
-  simp only [typeOf, M.cls, view_bind, found, End.next]
-  rw [callArgs.eq_1]
-  simp only [view_bind, args_, End.next, view_lift (setPos p)]
-  rw [callV.eq_def]
-  simp only [view_bind, show view (liftM attending) (setPos p w5).state = _ from q6, q7, q8, End.next, Bool.false_eq_true, ↓reduceIte, dite_eq_left size, first, typeOf, own, is]
-  unfold methodFn
-  have g0 : (#[Value.list r] ++ as.toArray)[0]! = .list r := by simp
-  have b : bindSig shown qual (Thunk.mk fun _ => parseSig sig).get as.toArray #[] = pure (as.toArray ++ Array.replicate (m - as.length) .unbound) := by
-    have : (Thunk.mk fun _ => parseSig sig).get = parseSig sig := rfl
-    rw [this, bindSig, S.least_, S.npos, S.names, padArr_eq]
-    simp [few, many]
-  simp only [g0, restArr_cons, b, view_bind, view_pure, End.next]
-  rfl
+  exact run
 include K
 /-- Such a call gives what the function gives. -/
 theorem told_method {fr : Frame} {p q least m : Nat} {o : LeanPython.VM.E} {n : Nm} {args : Array LeanPython.VM.E} {as : List Value} {sig : String} {f : Value → Array Value → M Value} {c c' : U} {B : World → Prop} {t : Stock} {v : Value}
