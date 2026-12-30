@@ -405,6 +405,12 @@ Not proved: which answer `==` gives for other items (a bool and an integer, `Non
 `and`), `raised_chain` (the first operand raises). `between_call`: `return a < b < c` for integers and bools and any two of the six comparisons. `rising_call`: `return xs.pop() < xs.pop() < xs.pop()` for any list of integers, from `callFunc`: the third one leaves the list only if the first comparison says yes; the answer, or an
 `IndexError`, and what is left of the list (`rising`). It asks what `last_call` asks; the interpreter is as it was. Not proved: a comparison whose answer is no bool (then the value of the chain is that answer), and one that `compareOp` gives to `richcmp`.
 
+`KernelBind.lean`, **`x.m(…)` for an instance, where `m` is a function in Python that its class has** and the instance has nothing by that name. `method_comes`: it comes to `callFunc g` with the instance before the other arguments. There are two ways to it, and which one runs is not known: `methStr`, in C, gives the function, **or gives up**
+where it meets a key that is no text and has the hash of the name, in the dict of the instance or of a class of its MRO, and where `__dict__` was replaced. Then `callOther` runs: `fetch` binds the function (`told_bound`, a theorem from `Ground`), the instance is let go of, the arguments are evaluated, `callV` takes the function out again.
+`goes_calls_method`, `makes_calls_method`: the same by what the function does (a value or an exception; a function that makes objects). The function is found before the arguments run: what these write in the instance changes nothing for this call. `use_call`: `def use(x): return x.m()` with `def m(self): return 1`, from `callFunc`.
+Besides `Ground` they ask `Binds`: what `methStr` gives, and that `letGo` of a value that is told leaves what is told. The class is `Simple` (no `__getattribute__`, `__getattr__`, `__setattr__`; a `__dict__`) and `tame` (the end of an instance runs no code). `Model.binds_hold`, `Model.use_world`: the laws hold with those of `Ground`, and there is a module with a world to begin with.
+It is to be used in place of `ends_method` (`KernelAttr.lean`), whose hypothesis `found` says that `methStr` always gives the function: that is false of an instance with such a key. Not proved: an exception while an argument runs (`each` says that they end), arguments by name, a method that is no function in Python, an instance with an attribute `m`, a property, a slot; the test says what CPython does with some of them.
+
 **A function given as an argument** (`apply_call`: `def apply(xs, i, f): xs[i] = f(xs[i]); return xs`; `apply_twice` with a function whose body is followed too). `f` may change the memory, `xs` too: the place that is written is that of `i` in the list as `f` leaves it.
 The function has to be one that something else keeps (`Facts.kept`, below).
 
@@ -524,6 +530,7 @@ while the program runs (`glob`, `built`, `record`, `prop`, `classes`), nor the h
 | `xs.remove(x)` | `KernelRemove` | | all |
 | `a < b < c` | `KernelChain` | | all |
 | `module.f(x)` | `KernelModule` | | all |
+| `x.m(…)` for an instance, `m` a function of its class | `KernelBind` | | all |
 | default values | `KernelDefaults` | | all |
 
 The theorems whose name ends in `_call` (`last_call`, `drop_call`, `double_call`…) are examples: each follows one small function from `callFunc`, and shows that the laws compose. Nobody has to use them.
@@ -627,6 +634,9 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Any.LeavesOut` | `plain_keeps` `data_keeps` | C | reads |
 | `Stand` | `near` `inside` `same_` `left` `keys_` | proved | `stand_start`, `Stand.written` |
 | `Any.Holds` | `keep_` `waits` | C | the end of `holding`: an instruction of no effect that names the value; an exception that waits stays too |
+| `Any.Binds` | `found` | C | `methStr` (`attrPrim`) for a function that the class has: that function, or nothing. Tried on eleven kinds of instances (`LeanPythonTest/Bind.lean`) |
+| `Any.Binds` | `found_keeps` | C | reads |
+| `Any.Binds` | `gone` | C | `letGo`, a decrement: the end of a value whose end runs no code (`X.quiet`), as `ends` says of `letEnd` |
 | `Facts.ListMethod` | `cls` `found` `record` | start | the class `list` has the method, and its record holds the function that `regS` puts there: read of the running interpreter by a test, but for the function itself, which no test compares |
 | `Facts.TextMethod` | `cls` `found` `record` | start | the same of the class `str` |
 | `Roomy` | `=` | C | the question to the system whether there is room (`sizeOk.tryRoom`: `mmap`, then `munmap`), from 2 MB on, changes nothing of what is told |
