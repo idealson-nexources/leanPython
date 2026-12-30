@@ -310,6 +310,10 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **A function in a variable**: the laws let one in if something else holds it for the whole run (`Facts.kept`). Of a function that the variable alone holds it is false: its defaults and what it captures end with it, and may run a program (`tests/conformance/function_argument.py`).
 - The interpreter is as it was. `tests/conformance/list_index_write.py` found no difference with CPython.
 
+## 30 December: a new list
+
+- **`[e1, …, en]` in the logic** (`VM/KernelDisplay.lean`), for items that write or make lists, for one that raises, and for a whole call with any number of arguments. Seven bundles of laws hold together, with a world to begin with (`Model.lists_world`). The interpreter is as it was.
+
 ## Decisions that still hold
 
 | Decision | Reason |

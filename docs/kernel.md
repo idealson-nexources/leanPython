@@ -278,8 +278,26 @@ by some value, with some stock, of which `Φ` is true.
 (`runner_iff`, `fills_iff`, `mixing_iff`), and `Model.run_witness`, a machine where all that `run_ends` asks is true, **if** there are as many cells as integers: the logic does not know that `U` has two
 elements. `LeanPythonTest/Run.lean`: the shape of the code, `Classes` field by field, 3000 cells that live together, and `run`.
 
-**Outside**: `except … as exc`, `exc.args`, `print`, `assert`, other displays (`[*a]`, `{**d}`, sets, more than two keys), other ways to
+**Outside**: `except … as exc`, `exc.args`, `print`, `assert`, other displays (lists: next section; `[*a]`, `{**d}`, sets, more than two keys), other ways to
 make an instance (`__new__`, `__slots__`, `__del__`, a metaclass).
+
+## A list that a program makes
+
+`KernelDisplay.lean`: `[e1, …, en]`, any number of items, each of which may write in the lists that live or make others.
+
+| | |
+|---|---|
+| `Items` | the items from left to right, each in the memory that the one before leaves: `Items.nil`, `.cons`, `.does`, `.reads` |
+| `makes_display`, `told_display` | the display: a cell that is none of those that live once the items are there, with these values in this order; the others hold what they held, and one object less can be made. From `Ground` alone |
+| `makes_none` | `[]` |
+| `raised_display` | an item raises: what those before it wrote stays, those behind it do not run, no list is made |
+| `line_call` | `def line(a, b, …): return [a, b, …]`, from `callFunc`, for any number of arguments |
+| `Model.one_cell_refused`, `Model.loud_item_refused` | two altered laws, "the new list is always this cell" and "an item may have a finalizer", are refused: then nothing is told of any world that can make two lists, or one |
+| `Model.lists_joint`, `Model.lists_world` | `Ground`, `Stands`, `Hosts`, `Writes`, `Cuts`, `Holds` and `Ranged` hold together, on one machine and in the same worlds; and a module with `line`, `store` and `last`, with a world to begin with (`KernelLists.lean`). The names of the cells are asked to be apart, `list` to be a class |
+
+An item is read by `eval`, an operand by `quick evalB`: they are the same but for a variable (`eval_quick`). `LeanPythonTest/ListMade.lean` tries the laws on the real operations; `tests/conformance/list_display_order.py` is compared with CPython.
+
+**Outside**: `[*xs]`, a comprehension, an item whose end runs code, and more than the 1023 objects that `left` counts.
 
 ## Lists that hold lists
 
