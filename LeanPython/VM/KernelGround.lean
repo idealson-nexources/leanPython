@@ -337,6 +337,22 @@ omit G in
 theorem is_none {v : Value} {w : World} (yes : (v.is .none w).val = true) : v = .none := by
   have one (r : { r : Bool // r = true → OneObject v .none }) (t : r.1 = true) : v = .none := (r.2 t).elim id fun ⟨_, _, n⟩ => nomatch n
   exact one (v.isSame .none w).val yes
+omit G in
+/-- **`None is None`**, `... is ...`, `NotImplemented is NotImplemented`: yes, in every world. That a constant has one address stands in the type of `sameObj`, which is C: it is trusted, and tried on each of them (`LeanPythonTest/Logic.lean`).
+Of `True is True` nothing is said here: a `bool` is a block of memory, and what tells `isSame` to compare what is in it is another primitive in C, of which nothing is known. -/
+theorem is_const {v : Value} (c : v.IsConst) (w : World) : (v.is v w).val = true := by
+  have bind {α β} (x : BaseIO α) (f : α → BaseIO β) (w) : (x >>= f) w = f (x w).val (x w).state := rfl
+  unfold Value.is Value.isSame
+  rw [bind, bind]
+  rcases (sameObj v v w).val with ⟨_ | _, _, one⟩
+  · exact nomatch one rfl c
+  · rfl
+omit G in
+/-- **`x is None`, both ways**, in every world. -/
+theorem is_none_iff {v : Value} {w : World} : (v.is .none w).val = true ↔ v = .none := ⟨is_none, fun e => by subst e; exact is_const (v := .none) trivial w⟩
+omit G in
+theorem is_none_eq (v : Value) (w : World) [Decidable (v = .none)] : (v.is .none w).val = decide (v = .none) := by
+  rw [Bool.eq_iff_iff, is_none_iff, decide_eq_true_iff]
 /-- **`enterHandler`**: the exception is handled from here on, and what was handled before is given back, or `unbound` in its place where nothing was. -/
 theorem ground_enter {ve : U} {e : Value} (mild : X.mild ve) (is : L.Met ve e) (w : World) (h : A L w) :
     A (L.catch_ e) (after (enterHandler e) w) ∧ ((enterHandler e w).val = L.handled ∨ (enterHandler e w).val = .unbound ∧ L.handled = .none) := by

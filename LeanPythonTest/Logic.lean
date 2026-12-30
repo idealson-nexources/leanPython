@@ -1,5 +1,6 @@
 import Lean
 import LeanPython.VM.Lib
+import LeanPython.VM.KernelGround
 /-
 What Lean's kernel knows of the interpreter must be true of the program that runs.
 
@@ -15,7 +16,8 @@ Identity. Whether two values are one object is asked of memory, so it is an acti
 the kernel proves `f a b = f a a`, and two equal floats may be two objects. What is known of the answer stands in its type, and rests on the axioms of Lean only (the last lines).
 Nothing says that an object that is passed on stays the same, nor that two objects are not one: only tests do (`tests/conformance/identity_*.py`).
 -/
-example (a b : Value) : BaseIO { r : Bool // r = true → a = b } := sameObj a b
+-- of a constant without a field (`IsConst`: `None`, `...`, `NotImplemented` and two marks) the type says yes too: Lean writes it as a number, not as a block of memory
+example (a b : Value) : BaseIO { r : Bool // (r = true → a = b) ∧ (a = b → a.IsConst → r = true) } := sameObj a b
 example (a b : Array Value) : BaseIO { r : Bool // r = true → a = b } := sameArr a b
 example (a b : String) : BaseIO { r : Bool // r = true → a = b } := sameStr a b
 /-- `is` of Python: yes means the same value, or the same cell seen as two values (an object and what stands for it). -/
@@ -31,6 +33,28 @@ example (x y : Text) (h : OneObject (.text x) (.text y)) : x = y := by
   · cases h
 /-- info: 'LeanPython.VM.Value.isSame' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Value.isSame
+
+-- So `x is None` is known both ways, in every world.
+example (v : Value) (w : World) : (v.is .none w).val = true ↔ v = .none := Kernel.is_none_iff
+/-- info: 'LeanPython.VM.Kernel.is_none_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Kernel.is_none_iff
+-- What the type of `sameObj` says is trusted: tried here on all the constants, which are five, each beside the others and beside values that look like them. Then two laws that are false: that equal
+-- values are one address (`True`, `1000`), and that they are one object (`1000` made twice).
+@[noinline] private def again (v : Value) : IO Value := return v
+@[noinline] private def made (n : Int) : IO Value := return freshInt n
+#eval show IO Unit from do
+  let constants : Array Value := #[.none, .ellipsis, .notImpl, .unbound, .dummy]
+  let others : Array Value := #[.bool true, .bool false, .int 0, .lit "", .lit "None", .tuple #[], .tuple #[.none], .float 0.0]
+  for h : i in [0:constants.size] do
+    for h' : j in [0:constants.size] do
+      unless (← sameObj constants[i] (← again constants[j])).1 == (i == j) && (← constants[i].is constants[j]) == (i == j) do throw (.userError s!"constants {i} and {j}")
+    for o in others do
+      if (← constants[i].is o) || (← o.is constants[i]) then throw (.userError s!"constant {i} is another value")
+  for i in [0:2] do for j in [0:2] do
+    unless (← others[i]!.is others[j]!) == (i == j) do throw (.userError "True and False")
+  let a ← made 1000
+  let b ← made 1000
+  if (← sameObj a b).1 || (← a.is b) || !(← a.is a) then throw (.userError "two numbers made apart are one: this test tells nothing")
 
 -- A part of a text that a function written in C cuts is that part of its characters; Lean's three usual axioms, none of ours.
 example (s : String) (lo hi n : USize) (i j : Nat) (a : Ref.IsOffset s i lo) (b : Ref.IsOffset s j hi) (le : i ≤ j) (h : n.toNat = j - i) :

@@ -848,9 +848,20 @@ def tupleSeed : UInt64 := 2870177450012600261
 /- Comparisons of addresses. Each is an action, not a function: equal values may stand at two addresses, so nothing may follow from `a = b`. What the
 logic knows of an answer is the other direction: the same address means the same value. Each type has its own, since the rule does not hold for a
 type that has propositions or types inside: they are erased, and all have the same address. -/
-@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameObjPrim (a b : @& Value) : BaseIO { r : Bool // r = true → a = b } := pure ⟨false, nofun⟩
+/-- The values without a field: Lean has no block of memory for them, their address is a number, the same for each use. -/
+def Value.IsConst : Value → Prop
+  | .none | .ellipsis | .notImpl | .unbound | .dummy => True
+  | _ => False
+/-- What an address tells: one address is one value; and one constant is one address. -/
+abbrev OneBlock (a b : Value) : Type := { r : Bool // (r = true → a = b) ∧ (a = b → a.IsConst → r = true) }
+private instance {a b : Value} : Nonempty (OneBlock a b) := by
+  by_cases h : a = b
+  · exact ⟨true, fun _ => h, fun _ _ => rfl⟩
+  · exact ⟨false, nofun, fun e => absurd e h⟩
+private instance {a b : Value} : Nonempty (BaseIO (OneBlock a b)) := ⟨pure (Classical.choice inferInstance)⟩
+@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameObjPrim (a b : @& Value) : BaseIO (OneBlock a b)
 /-- Is it the same block of memory? `Value.is` says whether it is the same object. -/
-@[inline] def sameObj (a b : @& Value) : BaseIO { r : Bool // r = true → a = b } := sameObjPrim a b
+@[inline] def sameObj (a b : @& Value) : BaseIO (OneBlock a b) := sameObjPrim a b
 @[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameArrPrim (a b : @& Array Value) : BaseIO { r : Bool // r = true → a = b } := pure ⟨false, nofun⟩
 /-- Are these the same array in memory? -/
 @[inline] def sameArr (a b : @& Array Value) : BaseIO { r : Bool // r = true → a = b } := sameArrPrim a b
@@ -1760,7 +1771,7 @@ private abbrev Same (a b : Value) := BaseIO { r : Bool // r = true → OneObject
 that a value that is passed on stays the same object. That is for the compiler of Lean to keep, and for `tests/conformance/identity_*.py` to tell. -/
 @[inline] def Value.isSame (a b : @& Value) : BaseIO { r : Bool // r = true → OneObject a b } := do
   let ⟨r, h⟩ ← sameObj a b
-  if r then return ⟨r, fun t => .inl (h t)⟩
+  if r then return ⟨r, fun t => .inl (h.1 t)⟩
   -- `None`, `...`, `NotImplemented` and the marks are no blocks
   if ← anyConst a b then return ⟨false, nofun⟩
   isOther a b
