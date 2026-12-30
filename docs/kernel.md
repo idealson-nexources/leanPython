@@ -68,6 +68,12 @@ through `Throws`) say so since 29 December 2026: there is an exception, and this
 | `call_usual`, `call_plain`, `bind_positional`, `bind_defaults` | `callFunc`: the two quick ways in, and what `bindArgs` gives |
 | `call_body`, `call_body_err` | **a call, from what its body does**: the same value or the same exception, the depth of the caller, and what the body made true still is. The body starts in `P` and ends in `P'`: it may change a list |
 | `call_in`, `call_in_err` | the same, for a body that has to know its own depth, because it calls another function |
+| `run_in`, `run_in_err` | the same for whatever opens a frame and runs its body, however the arguments were put in their places |
+| `push_defaults`, `bind_completed` (`VM/KernelDefaults.lean`) | a call that leaves out the last arguments: `bindArgs` adds the last values that `def` has kept, in their order, **the same objects each time** |
+| `told_goes_short`, `pick_call` (same file) | such a call, from what its body does with the completed arguments: the premise and the conclusion are those of `told_goes` for a call that gives them all. Keywords, `*args`, captured variables: not covered |
+| `module_reaches`, `ends_module`, `goes_module`, `raised_module_arg` (`VM/KernelModule.lean`) | **`m.f(…)`** for a module: the module, its function, then the arguments, then the call. What an argument does to `m.f` comes too late; an argument that raises ends all of it |
+| `does_module_attr`, `fetch_module` (same file) | `m.x`. Not `None`, nor a name that the module has not (its `__getattr__`), nor `__dict__` and `__class__`: `getattr` answers for these |
+| `relay_call` (same file) | `def relay(x): return m.f(x)` does what `f` does, whose names are those of its own module |
 | `call_param` | `def f(p0, …, pk): return pi` gives the `i`th argument |
 | `quick_loc_raises`, `call_unbound` | a variable without a value raises `UnboundLocalError`, and so does the call |
 
@@ -569,6 +575,14 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Walk` | `quiet` `stands` `reads` | start | nothing waits; what the cells of the iterator and of the dict hold |
 | `Walk` | `quick` | C | `iterStepPrim`: it gives nothing and changes nothing, or gives what stands at the place and moves on. Tried on 3000 walks through dicts with holes (`LeanPythonTest/DictLoop.lean`); the way in Lean is proved to give the same (`does_next_dict`) |
 | `Walk` | `quiet_keeps` `stands_keeps` `reads_keeps` `moves` `finish` | C | `Cell`. They hold together (`walk_model`); beside those of `Ground`, in one memory: not shown |
+| `Offers` | `there` | start | the module has the value under that name. Proved from `Ground` and `Facts.names`: `told_has` |
+| `Offers` | `keeps` | C | `dictStrPrim`: a read |
+| `Offers` | `holds` | domain | something else holds the module (`sys.modules`, a name that the run does not write): to let go of it ends nothing |
+| `Any.Mods` | `let_go` | domain | the same, for the modules of a run. `Model.mods` holds because no module ends loudly in that memory: it shows no more than that no law is against another |
+| `Optional` | `usual` `nkw` `var` `kws` `cells` `caps` `own` `few` | domain | positional parameters only, nothing captured, no C function in the place of the code, no more default values than parameters |
+| `Any.LeavesOut` | `short` `plain` | C | `usualPrim` refuses a call that has not all its arguments, `plainPrim` takes it while nobody watches. Tried on the functions of the modules that are loaded (`LeanPythonTest/LeftOut.lean`) |
+| `Any.LeavesOut` | `data` | start | the cell of the function holds its code and its default values. They hold with `Ground` in one memory: `Model.leavesOut` |
+| `Any.LeavesOut` | `plain_keeps` `data_keeps` | C | reads |
 | `Stand` | `near` `inside` `same_` `left` `keys_` | proved | `stand_start`, `Stand.written` |
 | `Any.Holds` | `keep_` `waits` | C | the end of `holding`: an instruction of no effect that names the value; an exception that waits stays too |
 | `Facts.ListMethod` | `cls` `found` `record` | start | the class `list` has the method, and its record holds the function that `regS` puts there: read of the running interpreter by a test, but for the function itself, which no test compares |

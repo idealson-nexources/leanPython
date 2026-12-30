@@ -1163,7 +1163,7 @@ noncomputable def running (X : Facts) (names : Nat → U) (ve : U) (args : Array
   eval _ _ w := some (.obj (.cls ve) (names w.made) (.exc (names (w.made + 1))),
     { w with made := w.made + 2, ticks := w.ticks + 1, cells := under w.cells (names w.made) .empty, excs := under w.excs (names (w.made + 1)) (some args) })
   toExc v w := some (v, w)
-  usual _ _ w := (true, w)
+  usual r a w := (match X.funcs r with | some fd => a.size == fd.code.info.npos | none => true, w)
   opened r a w := match X.funcs r with
     | some fd =>
       let fr : Frame := { locals := Classical.choice inferInstance, globals := fd.globals, ns := none, code := fd.code, builtins := fd.builtins, callPos := w.frames }
@@ -1432,7 +1432,7 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
     calls := fun _ _ _ => calls _ _
     quiet_keeps := fun _ _ h => h
     untraced_keeps := fun _ _ h => h
-    usual := fun _ _ _ _ _ _ _ _ => rfl
+    usual := fun _ _ _ _ _ fn u _ => by simp only [running, fn]; exact beq_iff_eq.2 u.2.2.2.2.2.symm
     usual_keeps := fun _ _ _ _ h => h
     hosted := fun L r fd c args w fn _ _ fits h => by
       simp only [running, fn]

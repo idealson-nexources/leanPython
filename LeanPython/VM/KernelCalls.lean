@@ -37,8 +37,8 @@ structure Named (fr : Frame) (n : Nm) (v : Value) (P : World → Prop) : Prop wh
   keeps : Keeps P (dictStr fr.globals n.h n.s)
   keeps' : Keeps P (dictStr fr.builtins n.h n.s)
 
-/-- A function, a class. -/
-def callable : Value → Bool | .func _ | .cls _ | .bi .. => true | _ => false
+/-- A function, a class; a module, whose functions are called (`KernelModule.lean`): what the search of a name gives as it is. -/
+def callable : Value → Bool | .func _ | .cls _ | .bi .. | .module _ => true | _ => false
 theorem glob_found (fr : Frame) (n : Nm) (p : Nat) (v : Value) (is : callable v = true) (P : World → Prop) (named : Named fr n v P) (w : World) (pw : P w) :
     ∃ t, view (quick evalB fr (.glob n p)) w = .ok v t ∧ P t := by
   show ∃ t, view (evalB fr (.glob n p)) w = _ ∧ _

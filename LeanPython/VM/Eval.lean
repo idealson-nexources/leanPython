@@ -1077,8 +1077,9 @@ partial def fillDefaults (d : @& Array Value) (first n j : Nat) (a : Array Value
     fillDefaults d first n (j + 1) (if j ≥ first && (a[j]! matches .unbound) then a.set! j (d[j - first]?.getD .unbound) else a)
   else a
 /-- `a`, which has the first `j` parameters, with the default values of those up to `n`; `j ≥ first`. -/
-partial def pushDefaults (d : @& Array Value) (first n j : Nat) (a : Array Value) : Array Value :=
+def pushDefaults (d : @& Array Value) (first n j : Nat) (a : Array Value) : Array Value :=
   if j < n then pushDefaults d first n (j + 1) (a.push (d[j - first]?.getD .unbound)) else a
+termination_by n - j
 /-- The default value of the parameter `s` where it usually is: its place among the keyword-only parameters is `c`. `unbound`: to be looked for. -/
 @[inline] def kwDefaultAt (d : @& Dict) (s : @& String) (c : Nat) : Value :=
   match d.ks[c]? with
