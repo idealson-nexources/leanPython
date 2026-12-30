@@ -97,7 +97,10 @@ def check():
         # defined here and not inline: those are in the file at the beginning of a line
         static = set(re.findall(r"^static (?!inline|const)[^;=(]*?(\w+)\([^;]*\)\s*\{", open(src).read(), re.M))
         return name, (os.path.basename(src), len(static), len(static & lost), len(lost), old)
-    with cf.ThreadPoolExecutor(JOBS) as ex: got = list(ex.map(one, sorted((REPO / ".lake/build/ir/LeanPython").rglob("*.c.o.export.trace"))))
+    # the files of theorems are compiled too, but are no part of the program: nothing counts their functions
+    linked = (REPO / ".lake/build/bin/leanPython.rsp").read_text(); traces = sorted((REPO / ".lake/build/ir/LeanPython").rglob("*.c.o.export.trace"))
+    inside = [t for t in traces if str(t).removesuffix(".trace") in linked]; print(f"{len(traces) - len(inside)} files left aside, which the program does not have")
+    with cf.ThreadPoolExecutor(JOBS) as ex: got = list(ex.map(one, inside))
     unknown = [n for n, x in got if not x]; got = [(n, x) for n, x in got if x]
     bad = [(n, x) for n, x in got if n != x[0] or x[1] >= 5 and x[2] == x[1]]
     for n, x in bad: print(f"{n}: compiled as {x[0]}, {x[2]} of {x[1]} static functions without counts")
