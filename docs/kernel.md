@@ -547,6 +547,11 @@ What this rests on stands beside the C code of `cellGet`, one line, and was ther
 it**. A read counts one reference more, and what looks at a count (`cellAlonePrim`, `ownedRefs`, `elemRefs`) may answer otherwise after one: this was so before, for Lean takes and gives back references where no proof
 sees it, so that a law on such a primitive must hold whatever the counts are. `Cell.read` says nothing of the kind: it writes the cell where a list is lent to code in C.
 
+**Not every cell is a `Cell`.** The compiler lets go of an object between two statements, where no proof sees a step, and the end of an object writes: `deadKeys`, `attention`… With an ordinary cell for `deadKeys`, two reads with such an end between them
+were proved equal, and gave 0 and 1 (from `0240d9b4` back to `643f22ca`; no theorem read such a cell). Nine cells are written there, or by the allocator or a signal: they are `Late` now, whose read promises nothing. `LeanPythonTest/Reads.lean` finds them: it takes the functions
+that the C code is given for the end of an object, follows all that they call, and fails if one writes a `Cell`, or runs a function that a cell holds. The program that gives 0 and 1 is there. What the handler of a signal writes (`attention`) is not found so: it is C (`sigOp`). The same holds
+for any primitive whose type would say that the world is as it was: true of its line of C is not enough, nobody may write between two statements what it reads.
+
 The kinds:
 
 * `C`: a law of C code, or of a cell: the kernel has no equation for it;

@@ -9,6 +9,9 @@ A cell that is forgotten would leak from one interpreter to another without a wo
 LeanPython/VM/Lib/Interps.lean, those of a thread in one interpreter (fields of `PyThreadState` in CPython) in `snapshot` and `restore`
 of LeanPython/VM/Lib/Thread.lean, the common ones, with the reason, in LeanPython/VM/interp_cells.txt.
 And is what ended asked for by the functions that know of all interpreters?
+
+What the end of an object, the allocator or a signal writes is written between two statements: such a cell is a `Late` (`VM/Value.lean`), never a `Cell`.
+`LeanPythonTest/Reads.lean` finds them; here, only that no `Cell` is made of the handle of one.
 """
 import pathlib
 import re
@@ -26,7 +29,7 @@ for path in sorted(root.rglob("*.lean")):
             indent = len(line) - len(text)
             while around and around[-1][0] >= indent:
                 around.pop()
-            if (m := re.match(r"let (?:mut )?([\w']+)(?: *:(?!=)[^←]*)? ← mk(Cell|Dict|List|Set|U)\b", text)) and around and all(runs for _, runs in around):
+            if (m := re.match(r"let (?:mut )?([\w']+)(?: *:(?!=)[^←]*)? ← mk(Cell|Late|Dict|List|Set|U)\b", text)) and around and all(runs for _, runs in around):
                 cells[f"{path.stem}.{m[1]}"] = f"{path.relative_to(root.parent.parent)}:{number}"
             around.append((indent, bool(re.match(r"(private )?(initialize\b.*|def \w+ : BaseIO Unit := )do$", line)) if indent == 0
                            else not re.search(r"\bfun\b|^let [^←]*:=", text)))
@@ -39,9 +42,9 @@ for path in sorted(root.rglob("*.lean")):
             continue
         kind, _, start = m[2].partition("←")
         kind = kind.strip()
-        if not (kind.startswith(("Cell", "IO.Ref")) or kind == "U" or re.match(r"\s*mk(Cell|Dict|List|Set|U)\b", start)):
+        if not (kind.startswith(("Cell", "Late", "IO.Ref")) or kind == "U" or re.match(r"\s*mk(Cell|Late|Dict|List|Set|U)\b", start)):
             continue
-        inside = re.sub(r"^(Cell|IO\.Ref) ", "", kind)
+        inside = re.sub(r"^(Cell|Late|IO\.Ref) ", "", kind)
         name = ".".join([*spaces, m[1]]).removeprefix("LeanPython.VM.")
         # a function of Lean, or one with its pair
         if re.fullmatch(r"\(?(Option \()?[^×]*→.*", inside) or re.fullmatch(r"\((M|BaseIO)\b.*\)", inside) or "→ BaseIO" in inside:
@@ -80,5 +83,8 @@ bad += [f"{n}: there is no such cell" for n in every if n not in cells and n not
 bad += [f"{n}: listed twice" for n in {n for n in every if every.count(n) > 1}]
 bad += [f"{n}: in only one of snapshot and restore (Lib/Thread.lean)" for n in {*kept} ^ {*back}]
 bad += late
+source = {path: path.read_text() for path in sorted(root.rglob("*.lean"))}
+late = {m[1] for text in source.values() for m in re.finditer(r"^(?:private )?initialize ([\w.']+) : Late\b", text, re.M)}
+bad += [f"{path.name}: a Cell of the handle of {n}, which is a Late" for path, text in source.items() for n in sorted(late) if re.search(rf"\b{n}\.ref\.ref\b|⟨{n}\.ref\b", text)]
 print("\n".join(bad), end="\n" if bad else "")
 sys.exit(bool(bad))

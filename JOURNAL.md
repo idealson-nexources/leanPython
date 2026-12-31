@@ -337,6 +337,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **Decision of the owner: a read of a cell says in its type that it leaves the world as it was** (`cellGet`), as `padArr` says what its array is. 24 laws that the theorems asked for are theorems now, the six of the study of `len` among them; `LeanPythonTest/Reads.lean` fails if one comes back. What is believed is one line of C, justified beside it. Its C and its machine code are those of before. `Cell.read` is left out: it writes the cell where C has borrowed a list ([docs/kernel.md](docs/kernel.md), "Every hypothesis").
 - `lake test` crashed now and then in `Alert.lean`, before this change too (8 runs of 40 on a busy machine): the collector goes through every block of the allocator, and other threads of Lean's compiler made objects meanwhile. The file is elaborated by one thread now.
 - `def` keeps its annotations in a tuple, and the dict is made when somebody asks for it, as in CPython (`func_get_annotation_dict`): a function with annotations had cost the collector one object more, and `gc.get_referents` saw a dict.
+- **A mistake of the same day, put right**: the type of `cellGet` promised too much for nine cells, which the end of an object writes between two statements (`deadKeys`, `attention`…). Two reads were proved equal and gave 0 and 1. These cells are `Late`, read in another way; no theorem spoke of them. `LeanPythonTest/Reads.lean` has the case, and finds the cells by itself ([docs/kernel.md](docs/kernel.md)).
 
 ## Decisions that still hold
 

@@ -106,6 +106,7 @@ HANDOFF.md, PASSATION.md (in French), JOURNAL.md — state of the project, what 
 - A definition whose code is replaced (`@[extern]`, `@[implemented_by]`) and whose logical body does not say what runs must be `opaque` (`LeanPythonTest/Logic.lean` refuses others).
 - A text is `.str s` or `.wide s`: match both (or `v.text?`), make it with `mkText`, `.lit "…"` for a literal, or `.str s (h := proof)`; count with `lenP` and `points` (`docs/texts.md`).
 - `a && (← f x)` runs `f` even when `a` is false: write `if a then f x else pure false` when `f` reads memory, makes a reference or runs Python code (`tests/reads.py`).
+- What the end of an object, the allocator or a signal writes is a `Late` (`mkLate`), not a `Cell` (`LeanPythonTest/Reads.lean`).
 - Mutable state in `VM/` uses `Cell`/`mkCell`, not `IO.Ref`: values reachable from an `initialize`d `IO.Ref` are marked multi-threaded and get copied on every update.
 
 ## Code Style

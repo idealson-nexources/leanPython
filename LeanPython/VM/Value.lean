@@ -54,6 +54,7 @@ initialize ownDigitsPrim
 -- **What the type of `cellGet` says is believed of the line of C below**, not proved: that it leaves the world as it was (`o.state = w`; `Cell.get_state`, `Kernel.get_keeps`). The line writes no cell and no mark of a cell. It reads
 -- `m_value`, and counts one reference more to what stands there: `lean_inc` does nothing to a scalar nor to an object whose count is 0 or stuck, adds 1 for an object of one thread, and for one that threads share it changes the
 -- count in one atomic step. Only the thread that has the turn reads or writes a cell, so that nobody writes `m_value` meanwhile.
+-- **Not of the cells that the end of an object, the allocator or a signal writes**: between two reads of one of these the compiler may let go of an object, and what its end writes would belong to no step. They are `Late`, read in another way.
 -- **The world is what the cells hold, and what waits; the counts of references are not in it**, and were not before: Lean takes and gives back references where the proofs see nothing (`let b := #[a]`). So what a primitive answers that
 -- looks at a count (`lean_is_exclusive`, `m_rc`) follows from no world, and a law on it has to be true whatever the counts are.
 -- `cellRead` says nothing of the kind, and must not: where the mark 1 stands, it writes the cell.
@@ -140,6 +141,31 @@ end Cell
   let r ← IO.mkRef a
   return ⟨r.ref, ⟨a⟩⟩
 
+/-- **A cell that is written where no statement stands**: by the end of an object (the three functions that `lean_register_external_class` is given), by the allocator when it finds nothing more
+(`lp_low_memory`), by the handler of a signal. The compiler lets go of an object between two statements, where the proofs see nothing: two reads of such a cell with nothing between them may give
+two values. So it is no `Cell`, whose `get` says that the world is as it was: its read, `cellRead`, says nothing (`LeanPythonTest/Reads.lean` has the case; `tests/cells.py` looks at what those functions write).
+Never make a `Cell` of its handle (`Late.ref`), which is for its address and for `attnPrim`. -/
+structure Late (α : Type) where
+  ref : U
+  h : Nonempty α
+namespace Late
+variable {α : Type}
+instance [Nonempty α] : Nonempty (Late α) := ⟨⟨Classical.ofNonempty, inferInstance⟩⟩
+@[inline] def get (c : Late α) : BaseIO α := have := c.h; cellRead c.ref
+@[inline] def set (c : Late α) (a : α) : BaseIO Unit := Cell.setImpl c.ref a
+@[inline] def modify (c : Late α) (f : α → α) : BaseIO Unit := do
+  have := c.h
+  set c (f (← Cell.takeImpl c.ref))
+@[inline] def modifyGet {β : Type} (c : Late α) (f : α → β × α) : BaseIO β := do
+  have := c.h
+  let (b, a) := f (← Cell.takeImpl c.ref)
+  set c a
+  return b
+end Late
+@[inline] def mkLate {α : Type} (a : α) : BaseIO (Late α) := do
+  let r ← IO.mkRef a
+  return ⟨r.ref, ⟨a⟩⟩
+
 /-- View a handle as a typed reference. -/
 @[inline] def U.ref (α : Type) [h : Nonempty α] (u : U) : Cell α := ⟨u, h⟩
 
@@ -175,12 +201,12 @@ structure Guard where
 instance : Nonempty Guard := ⟨⟨Classical.choice GuardPointed.property⟩⟩
 
 /-- Keys of released guards, waiting for weak references to be cleared. -/
-initialize deadKeys : Cell (Array USize) ← mkCell #[]
+initialize deadKeys : Late (Array USize) ← mkLate #[]
 /-- Contents of released owners, waiting for `__del__` or `close` to run. -/
-initialize deadObjs : Cell (Array (Cell Unit)) ← mkCell #[]
+initialize deadObjs : Late (Array (Cell Unit)) ← mkLate #[]
 
 /-- Something must be looked at before the next statement: released objects, signals, tracing. -/
-initialize attention : Cell Bool ← mkCell false
+initialize attention : Late Bool ← mkLate false
 /-- Read `attention`, which signal handlers change behind the compiler's back. It is never read in another way: see `refsWait`. -/
 @[extern c inline "(uint8_t)lean_unbox(*(lean_object* volatile*)((char*)(#1) + 8))"]
 private opaque attnPrim (r : @& U) : BaseIO UInt8
@@ -196,7 +222,7 @@ private opaque attnSwap (r : @& U) (old new : UInt8) : BaseIO Bool
 /-- Does nothing else wait? Then `attention` is false from now on: what comes later sets it again. -/
 @[inline] def onlyRefs : BaseIO Bool := attnSwap attention.ref 2 0
 /-- Something waits for `attendHook`, which `runPending` alone does not deal with: `attention` stays set until then. -/
-initialize owed : Cell Bool ← mkCell false
+initialize owed : Late Bool ← mkLate false
 /-- Have the running thread call `attendHook` before its next statement. -/
 def alert : BaseIO Unit := do owed.set true; attention.set true
 
@@ -257,13 +283,13 @@ def placeBits : USize := 0xFFFF000000000000
 /-- The running interpreter, in the same bits. -/
 initialize place : Cell USize ← mkCell 0
 /-- What ended while another interpreter ran, until its own runs again (`enterInterp`, `Capi/State.lean`). -/
-initialize awayKeys : Cell (Array USize) ← mkCell #[]
-initialize awayObjs : Cell (Array (USize × U)) ← mkCell #[]
+initialize awayKeys : Late (Array USize) ← mkLate #[]
+initialize awayObjs : Late (Array (USize × U)) ← mkLate #[]
 
 /-- Keys whose end was told while the object is still there, whole: by the collector, which tells weak references before it clears, and by what comes before `tp_del`.
 A key is here from then on until its guard is released, with the object. Nothing in memory tells the two cases apart: something else may stand at the place of
 an object that is gone. -/
-initialize intact : Cell (Std.HashSet USize) ← mkCell {}
+initialize intact : Late (Std.HashSet USize) ← mkLate {}
 -- The place 6 of the pool, beside what the ends of frames read: does the order in which things end show?
 @[extern c inline "({ extern void* lp_pool_[8]; (uint8_t)(lp_pool_[6] != 0); })"] private opaque orderlyPrim (u : Unit) : BaseIO Bool
 @[extern c inline "({ extern void* lp_pool_[8]; lp_pool_[6] = (void*)(((size_t)lp_pool_[6] & ~(size_t)#1) | #2); lean_box(0); })"] private opaque setOrderlyPrim (clear bits : USize) : BaseIO Unit
@@ -293,8 +319,8 @@ initialize watched : Cell (Std.HashSet USize) ← mkCell {}
   else awayKeys.modify (·.push k)
 @[export lp_guard_scan] private def guardScan (_ : USize) (_ : U) : BaseIO Unit := pure ()
 /-- Objects of C code that lost their last reference, and what gives them back: a chain of blocks, `noteDead` in `Capi/Core.lean`; the first one, or 0, and the last one. -/
-initialize deadRefs : Cell USize ← mkCell 0
-initialize lastDead : Cell USize ← mkCell 0
+initialize deadRefs : Late USize ← mkLate 0
+initialize lastDead : Late USize ← mkLate 0
 initialize releaseRefs : Cell (BaseIO Unit) ← mkCell (pure ())
 
 -- What ended and was not dealt with yet is asked for by these three only (`tests/cells.py`): it may wait for another interpreter than the one that asks,

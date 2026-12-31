@@ -124,3 +124,95 @@ unsafe def tried : IO Unit := do
   let n ← mkCell (7 : Nat)
   for _ in [0:1000] do unless (← n.get) == 7 do throw (.userError "a number")
 #eval tried
+
+/-
+A read of a `Cell` says that the world is as it was, so nothing may write a `Cell` where no statement stands. The compiler lets go of an object between two statements, and its end writes: `ended` below is
+a program for which that would be proved false. What is written so is a `Late`. The functions that C is given for the end of an object, and for the allocator when it finds no more, are found here in the
+code of `lean_register_external_class` and `mi_register_deferred_free`, and all that they call is gone through: a global cell that they write must be a `Late`.
+-/
+/-- The names that `s` has right after `mark`. -/
+def namesAfter (s mark : String) : Array String :=
+  ((s.splitOn mark).drop 1).toArray.map fun t => String.ofList (t.toList.takeWhile fun c => c.isAlphanum || c == '_')
+def codeOf (env : Environment) (n : Name) : String :=
+  match getExternAttrData? env n with
+  | some d => " ".intercalate (d.entries.map fun | .inline _ p => p | .standard _ f => f | _ => "")
+  | none => ""
+/-- What `Cell` and `Late` offer to write a cell, and their handles: who has one may write by it. -/
+def writers : Array Name := #[``Cell.set, ``Cell.modify, ``Cell.modifyGet, ``Cell.take, ``Cell.last, ``Cell.ref, ``Late.set, ``Late.modify, ``Late.modifyGet, ``Late.ref]
+/-- Is there a function or an action in this type, or in what a name in it stands for (`CallFn`)? -/
+partial def isCode (env : Environment) (t : Expr) : Bool := (t.find? fun e => e.isForall || match e with
+  | .const c _ => c == ``BaseIO || c == ``M || (`LeanPython).isPrefixOf c && match env.find? c with | some (.defnInfo d) => isCode env d.value | _ => false
+  | _ => false).isSome
+/-- All that runs from `todo` on: the definitions seen, the global cells that they write, and those whose content is a function, which could be any. -/
+partial def runs (env : Environment) (exported : Std.HashMap String Name) (todo : List Name) (seen written hooks : NameSet) : NameSet × NameSet × NameSet := Id.run do
+  let n :: todo := todo | return (seen, written, hooks)
+  let u := privateToUserName n
+  if seen.contains n || !(`LeanPython).isPrefixOf u || (``Cell).isPrefixOf u || (``Late).isPrefixOf u then return runs env exported todo seen written hooks
+  let mut (todo, written, hooks) := (todo, written, hooks)
+  for m in [n ++ `_unsafe_rec, (Compiler.getImplementedBy? env n).getD .anonymous] do if env.contains m then todo := m :: todo
+  -- what is C calls some of these too
+  let code := codeOf env n
+  for (c, m) in exported.toArray do if (code.splitOn c).length > 1 then todo := m :: todo
+  if let some v := (env.find? n).bind (·.value? (allowOpaque := true)) then
+    if code.isEmpty then
+      todo := v.getUsedConstants.toList ++ todo
+      for e in (v.getUsedConstants.filter fun c => writers.contains c) do
+        -- the cell is the second argument of each, after the type
+        for a in subterms v e do if let .const c _ := a.getAppFn then written := written.insert c
+      for c in v.getUsedConstants do
+        if let some i := env.find? c then if (i.type.isAppOf ``Cell || i.type.isAppOf ``Late) && isCode env i.type.appArg! then hooks := hooks.insert c
+  runs env exported todo (seen.insert n) written hooks
+where
+  subterms (v : Expr) (f : Name) : Array Expr := Id.run do
+    let mut out := #[]
+    let mut left := [v]
+    let mut met : Std.HashSet Expr := {}
+    while !left.isEmpty do
+      let e :: rest := left | break
+      left := rest
+      if met.contains e then continue
+      met := met.insert e
+      if e.isAppOf f && e.getAppNumArgs ≥ 2 then out := out.push e.getAppArgs[1]!
+      left := (match e with
+        | .app a b => [a, b] | .lam _ a b _ | .forallE _ a b _ => [a, b] | .letE _ a b c _ => [a, b, c] | .mdata _ a | .proj _ _ a => [a] | _ => []) ++ left
+    return out
+
+run_cmd liftTermElabM do
+  let env ← getEnv
+  let mut exported : Std.HashMap String Name := {}
+  let mut given : Array String := #[]
+  let mut classes := 0
+  for (n, _) in env.constants.map₁.toArray do
+    if !(`LeanPython).isPrefixOf (privateToUserName n) then continue
+    if let some (.str .anonymous e) := getExportNameFor? env n then exported := exported.insert e n
+    let code := codeOf env n
+    let new := namesAfter code "lean_register_external_class((void(*)(void*))" ++ namesAfter code "(void(*)(void*, b_lean_obj_arg))"
+    classes := classes + (code.splitOn "lean_register_external_class(").length - 1
+    given := given ++ new ++ namesAfter code "mi_register_deferred_free((mi_deferred_free_fun*)"
+  let known := given.toList.eraseDups
+  if classes != 3 || known.length != 5 then logError m!"what C calls when an object ends: {classes} kinds of objects, {known}"
+  let roots := known.filterMap (exported[·]?)
+  if roots.length != known.length then logError m!"some of {known} is no function of Lean"
+  let (seen, written, hooks) := runs env exported roots {} {} {}
+  let kindOf (n : Name) := (env.find? n).map (·.type.getAppFn.constName?.getD .anonymous)
+  let late := written.toArray.filter (kindOf · == some ``Late)
+  let other := written.toArray.filter (kindOf · != some ``Late)
+  if seen.size < 40 || late.size != 9 then logError m!"{seen.size} definitions, and the cells {late}: nine were known"
+  for n in other do logError m!"{n} is written by the end of an object, or by the allocator, between two statements: it must be a Late, not a {kindOf n}"
+  for n in hooks.toArray do logError m!"the end of an object runs what {n} holds, which is not known here"
+  -- the search finds a `Cell` that is written, and a hook
+  if !(runs env exported [``setObjClass] {} {} {}).2.1.contains ``classLeft then logError "a write is not seen"
+  if !(runs env exported [``callKw] {} {} {}).2.2.contains ``callHook then logError "a hook is not seen"
+
+/-- A read, the end of an object, the same read: with a `Cell` for `deadKeys` it was a theorem that both give the same, and this gives 0 and 1. -/
+@[noinline] def keyOf (g : Guard) (n : USize) : USize := g.key + n
+@[noinline] def ended (k : USize) : BaseIO (Nat × USize × Nat) := do
+  let g ← mkGuard k
+  let a ← deadKeys.get
+  let k := keyOf g a.size.toUSize
+  let b ← deadKeys.get
+  return (a.size, k, b.size)
+#eval show IO Unit from do
+  let (a, _, b) ← ended 4096
+  unless b == a + 1 do throw (.userError s!"{a}, then {b}: the object did not end between the reads, this test tells nothing")
+#guard_msgs (drop info) in #check_failure (Cell.get_state deadKeys)
