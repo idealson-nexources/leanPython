@@ -329,13 +329,7 @@ def makeFunction (fr : Frame) (code dflts kwd ann closure : Value) : M Value := 
   let run ← observedIn c fr.globals
   if caps.size != i.caps.size then raise "NotImplementedError" s!"closure of {i.name}"
   let ds ← match dflts with | .unbound => pure #[] | .tuple a => pure a | _ => typeError "defaults must be a tuple"
-  let an ← match ann with
-    | .unbound => pure .none
-    | .tuple a => do
-      let mut d := Dict.empty
-      for k in [0:a.size / 2] do d ← dictSet d a[2 * k]! a[2 * k + 1]!
-      pure (.dict (← mkU d))
-    | v => pure v
+  let an := if ann matches .unbound then .none else ann
   -- a function compiled from source may look names up in the namespace of the class around it
   let ns ← if !i.useNs then pure none else match fr.nsObj with
     | .unbound => pure (some (fr.ns.getD fr.globals))

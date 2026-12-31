@@ -877,7 +877,7 @@ def initFuncs : BaseIO Unit := do
   getF "__closure__" (fun d => return if d.caps.isEmpty then .none else .tuple (d.caps.map cellV)) none true
   regGet funcT "__annotations__" (fun v => do
     let r ← fr v
-    match (← (r.ref FuncData).get).ann with
+    match ← annotationsOf r with
     | .none => let d := Value.dict (← mkU Dict.empty); upd r ({ · with ann := d }); return d
     | a => return a) (some fun v x => do
     let r ← fr v

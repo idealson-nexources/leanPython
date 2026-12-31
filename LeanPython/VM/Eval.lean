@@ -2663,7 +2663,7 @@ def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     catch e => restore; throw e
   | .cls code p bases kw => evalClass fr code p bases kw
   | .annDict items => do
-    let mut d := Dict.empty
+    let mut a := Array.mkEmpty (2 * items.size)
     for (n, e) in items do
       let v ← match e with
         -- `*args: *Ts`: the one item of `Ts`
@@ -2672,8 +2672,8 @@ def evalRare (fr : @& Frame) (e : @& E) : M Value := do
           setPos p
           pure (← unpack x 1 false)[0]!
         | e => eval fr e
-      d := d.setStr (.plain n) v
-    newDict d
+      a := (a.push (mkText n)).push v
+    return .tuple a
   | .intr p op args => do
     let a ← args.mapM (eval fr ·)
     setPos p

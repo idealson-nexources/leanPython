@@ -1833,6 +1833,17 @@ def dictDel (r : U) (k : @& Value) : M (Option Value) := do
     return some v
   | none => return none
 
+/-- `func_get_annotation_dict`: the annotations of a function, whose dict is made when it is asked for; `None` if it has none. -/
+def annotationsOf (r : U) : M Value := do
+  match (← rdFunc r).ann with
+  | .tuple a => do
+    let mut d := Dict.empty
+    for k in [0:a.size / 2] do d ← dictSet d a[2 * k]! a[2 * k + 1]!
+    let v := Value.dict (← mkU d)
+    (r.ref FuncData).modify ({ · with ann := v })
+    return v
+  | v => return v
+
 -- ============================================================
 -- Text
 -- ============================================================

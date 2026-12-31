@@ -634,7 +634,9 @@ def functionAttr (p : USize) (tag : UInt64) (get : FuncData → M Value) : BaseI
 @[export PyFunction_GetClosure] def functionGetClosure (p : USize) : BaseIO USize := leaf 0 do
   if !((← fromC p) matches .func _) then badCall
   peek (p + func.func_closure)
-@[export PyFunction_GetAnnotations] def functionGetAnnotations (p : USize) : BaseIO USize := functionAttr p 7 fun d => return d.ann
+@[export PyFunction_GetAnnotations] def functionGetAnnotations (p : USize) : BaseIO USize := leaf 0 do
+  if let .func r ← fromC p then discard <| annotationsOf r
+  return ← functionAttr p 7 fun d => return d.ann
 def functionSet (p v : USize) (name what : String) (ok : Value → Bool) : BaseIO USize := int0 do
   let f ← fromC p
   if !(f matches .func _) then badCall

@@ -310,6 +310,7 @@ structure FuncData where
   doc : Value := .unbound
   /-- `unbound`: taken from the globals. -/
   module : Value := .unbound
+  /-- A dict; or the names and values, one after the other in a tuple, as `def` leaves them until somebody asks (`annotationsOf`). -/
   ann : Value := .none
   typeParams : Value := .none
   /-- `Dict` namespace for `useNs` code. -/

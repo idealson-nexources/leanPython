@@ -695,7 +695,7 @@ def visits (v : Value) : M (Array Value) := do
     let o := if (← rdDict d).live == 0 then o else o.push (.dict d)
     let o ← attrs v ["__closure__"] o
     let f ← rdFunc r
-    let o ← if f.ann matches .none then pure o else attrs v ["__annotations__"] o
+    let o ← pure (if f.ann matches .none then o else o.push f.ann)
     let o ← if f.typeParams matches .none then pure o else attrs v ["__type_params__"] o
     attrs v ["__qualname__"] o
   | .gen k r =>
