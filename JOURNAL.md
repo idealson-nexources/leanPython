@@ -350,3 +350,4 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 | All interpreters of a process share one lock | Lean's heap is common to them |
 | The former engine stays in the repository | asked for by the owner |
 | Speed and the last differences go on after the closing | asked for by the owner |
+- The profile made a third time, on `efcef1a4`. In the version before, `gc.collect` and `gc.small` had more instructions than in `4bbf4ad9`. Two codes and three profiles, twelve measures of each program (medians): the profile of `22d9ddaa` adds 1.2 % and 1.4 %, the code 0.6 % and 0.2 %; with the profile of now both are at 1.0 % and 0.4 %. `pickle.dumps` is the same everywhere: its 1.5 % was one measure. The 64 programs: 0.999. One measure of `gc.collect` differs by up to 2 % from the next with the same binary: compare medians.
