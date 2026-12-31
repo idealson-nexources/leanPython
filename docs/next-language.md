@@ -135,31 +135,7 @@ here:    odd plain
 `__eq__` said that the two keys differ, then says no more so. CPython finds the first of them. Here the general search does too, but a name that the interpreter itself looks for (`getStr?`, `setStr`) goes by `findStrU`, which tries first the place where a dict had this name last: the text behind.
 Two calls may give two places (`docs/kernel.md`, "What a function without an action promises"); no theorem speaks of such a key. To let `findOddPrim` answer `unsure` for a key of a subclass whose text is equal would give one place, still not CPython's, and slow down the dicts that have such keys.
 
-### 1.8 `super(C, o)` asks `o.__class__` again at each lookup
-
-```python
-class Up: far = 1
-class Down(Up): pass
-class P:
-    asked = 0
-    @property
-    def __class__(self):
-        P.asked += 1
-        return Down
-s = super(Down, P())
-s.far; s.far
-print(P.asked)
-```
-
-```text
-CPython: 1
-here:    4
-```
-
-CPython asks once, when the object `super` is made, and keeps the class that it found (`supercheck`, `obj_type`). Here `Value.super` keeps the class and the object only, so `superAttr` (`Obj.lean`) looks for the class of the object at each lookup, and asks `__class__` where the type of the object is no subclass of `C`.
-A `__class__` that has an effect, or that answers something else later, shows it; one that uses this same `super` gives a `RecursionError` here and a value in CPython. To correct: keep the class that was found beside the object.
-
-### 1.9 A `__getattribute__` written in the dict of `type`
+### 1.8 A `__getattribute__` written in the dict of `type`
 
 ```python
 import ctypes, gc
@@ -181,6 +157,27 @@ here:    True
 ```
 
 `PyType_Modified` reads the special methods again in the dict of the class, for `type` too (`Capi/TypeApi.lean`); CPython only forgets what it had looked up, and the slots stay as they were. Accepted: no program does this by an assignment.
+
+### 1.9 A `super` object that exists is not changed
+
+```python
+class A: x = "A"
+class B(A): x = "B"
+class C(B): pass
+class D(B): pass
+o = C(); s = super(B, o); o.__class__ = D
+super.__init__(s, B, o)
+print(s.__self_class__.__name__)
+```
+
+```text
+CPython: D
+here:    NotImplementedError: a super object that exists cannot take another class or object, nor its object with another __class__
+```
+
+`Value.super` is a value, so `super.__init__` on an object that is made already cannot give it other fields; it refuses. An instance of a subclass of `super`, or one of `super.__new__(super)`, has a cell and takes them. Smaller differences of the same kind:
+`super.__new__(super, A, o)` is filled at once where CPython waits for `__init__`; `super(B).__get__(None)` gives the object, not a `TypeError`; `gc.get_referrers(o)` does not find a `super` object.
+CPython asks `__class__` twice where the instruction `super().name` is specialized and the name is not found (`_PySuper_Lookup`, then a second `super`): once here.
 
 ## 2. Extensions in C
 

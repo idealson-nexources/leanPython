@@ -1099,20 +1099,21 @@ def initFuncs : BaseIO Unit := do
     if isS then reg t "__call__" fun a kw => do callKw (← set? a[0]!) (a.extract 1 a.size) kw
     if let .cls r := t then modCls r ({ · with hasDict := true })
   -- super
-  -- the class and the object that `super` is given
-  let given (a : Array Value) (kw : Kw) : M (Value × Value) := do
+  -- the class and the object that `super` is given, and the class by which it looks (`supercheck`)
+  let given (a : Array Value) (kw : Kw) : M (Value × Value × Value) := do
     if !kw.isEmpty then typeError "super() takes no keyword arguments"
-    let chk (c o : Value) : M Unit := do
+    let chk (c o : Value) : M Value := do
       if !(c matches .cls _) then typeError s!"super() argument 1 must be a type, not {← typeName c}"
-      if o matches .none then return
-      if o matches .cls _ then if ← isSubclassRaw o c then return
-      if ← isSubclassRaw (← typeOfM o) c then return
-      if let some k ← tryAttr o "__class__" then if k matches .cls _ then if ← isSubclassRaw k c then return
+      if o matches .none then return .none
+      if o matches .cls _ then if ← isSubclassRaw o c then return o
+      let t ← typeOfM o
+      if ← isSubclassRaw t c then return t
+      if let some k ← tryAttr o "__class__" then if k matches .cls _ then if ← isSubclassRaw k c then return k
       typeError "super(type, obj): obj must be an instance or subtype of type"
     match a.size with
     | 1 => do
       let some f ← curFrame.get | raise "RuntimeError" "super(): no current frame"
-      if f.code.info.params.isEmpty then raise "RuntimeError" "super(): no arguments"
+      if f.code.info.npos == 0 then raise "RuntimeError" "super(): no arguments"
       let self ← rawLoc f 0
       if self matches .unbound then raise "RuntimeError" "super(): arg[0] deleted"
       match f.code.info.slotNames.idxOf? "__class__" with
@@ -1120,38 +1121,36 @@ def initFuncs : BaseIO Unit := do
       | some i =>
         let c ← rawLoc f i
         if c matches .unbound then raise "RuntimeError" "super(): empty __class__ cell"
-        chk c self
-        return (c, self)
-    | 2 => chk a[1]! .none; return (a[1]!, .none)
-    | 3 => chk a[1]! a[2]!; return (a[1]!, a[2]!)
+        return (c, self, ← chk c self)
+    | 2 => return (a[1]!, .none, ← chk a[1]! .none)
+    | 3 => return (a[1]!, a[2]!, ← chk a[1]! a[2]!)
     | n => typeError s!"super() expected at most 2 arguments, got {n - 1}"
-  -- `__init__` gives them, into a cell, null before; what is most common has them at once, and no cell
+  -- `__init__` gives them, into a cell, null before; what is most common has them at once, and no cell: where `__class__` need not be asked for, since `__init__` comes after
   regStatic superT "__new__" fun a kw => do
-    if isCls a[0]! superT && a.size == 3 && (a[2]! matches .obj .. | .cls _) then let (c, o) ← given a kw; return .super c o
-    newObj a[0]! (.super (.cell (← mkU (Value.tuple #[]))) .unbound)
+    if isCls a[0]! superT && a.size == 3 && kw.isEmpty then if let .cls c := a[1]! then
+      match ← superFits c a[2]! with | .unbound => pure () | t => return .super a[1]! a[2]! t
+    newObj a[0]! (.super (.cell (← mkU (Value.tuple #[]))) .unbound .unbound)
   reg superT "__init__" fun a kw => do
     match a[0]! with
-    | .super c o => if a.size > 1 then
-        let (c', o') ← given a kw
-        if !((← c.is c') && (← o.is o')) then raise "NotImplementedError" "another class or object for a super object that exists"
-    | v => if let .super (.cell u) _ := v.prim then
-        let (c, o) ← given a kw
-        (u.ref Value).set (.tuple #[c, o])
+    | .super c o t =>
+        let (c', o', t') ← given a kw
+        if !((← c.is c') && (← o.is o') && (← t.is t')) then raise "NotImplementedError" "a super object that exists cannot take another class or object, nor its object with another __class__"
+    | v => if let .super (.cell u) _ _ := v.prim then
+        let (c, o, t) ← given a kw
+        (u.ref Value).set (.tuple #[c, o, t])
     return .none
-  regGet superT "__thisclass__" (fun v => do return match ← superOf v with | some (c, _) => c | _ => .none) none true
-  regGet superT "__self__" (fun v => do return match ← superOf v with | some (_, s) => s | _ => .none) none true
-  regGet superT "__self_class__" (fun v => do match ← superOf v with
-    | some (c, s) => if s matches .none then return .none else if s matches .cls _ then if ← isSubclassRaw s c then return s else typeOfM s else typeOfM s
-    | _ => return .none) none true
+  regGet superT "__thisclass__" (fun v => do return match ← superOf v with | some (c, _, _) => c | _ => .none) none true
+  regGet superT "__self__" (fun v => do return match ← superOf v with | some (_, s, _) => s | _ => .none) none true
+  regGet superT "__self_class__" (fun v => do return match ← superOf v with | some (_, _, t) => t | _ => .none) none true
   reg superT "__get__" fun a _ => do
     match ← superOf a[0]!, a[1]?.getD .none with
-    | some (c, .none), o => if o matches .none then return a[0]! else call (typeOf a[0]!) #[c, o]
+    | some (c, .none, _), o => if o matches .none then return a[0]! else call (typeOf a[0]!) #[c, o]
     | _, _ => return a[0]!
   if let .cls r := superT then modCls r ({ · with hasGetattribute := true })
   reg superT "__getattribute__" fun a _ => do
     let n ← strArg a[1]! "attribute name"
     let r ← match ← superOf a[0]! with
-      | some (c, s) => if s matches .none then objAttr a[0]! n else if n == "__class__" then pure (some (typeOf a[0]!)) else match ← superAttr c s n with
+      | some (c, s, t) => if s matches .none then objAttr a[0]! n else if n == "__class__" then pure (some (typeOf a[0]!)) else match ← superAttr c s t n with
         | some x => pure (some x)
         | none => objAttr a[0]! n
       | _ => objAttr a[0]! n

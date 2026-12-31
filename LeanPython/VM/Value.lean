@@ -557,7 +557,8 @@ inductive Value where
   | mproxy (v : Value)
   /-- Dict view: 0 keys, 1 values, 2 items; 4 more if the dict is an instance of a subclass (its sets are not made in the same way). -/
   | dview (kind : Nat) (r : U)
-  | super (cls self : Value)
+  /-- `super(cls, self)`; `type`: the class by which it looks, found when it is made (`supercheck`), `None` without `self`. -/
+  | super (cls self type : Value)
   /-- A text with a character that is written as two (`Points.lean`), and only such a text: `mkText` makes it. A `.str` has as many characters as code points. -/
   | wide (s : String)
   deriving Nonempty

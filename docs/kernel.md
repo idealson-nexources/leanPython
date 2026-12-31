@@ -1077,4 +1077,4 @@ Other cells that a run may change behind a law of the form "stays so":
   `genLeave` were made for that). `evalPairs` took more than 100 s before and one second after. Try a function alone, with trivial bodies for the 76 others,
   before the whole block.
 * An `if` that is bound (`let start ← if … then … else …`) and followed by two `match` can make that proof fail, or run out of time; not one of them alone. The `if` goes in an `@[inline]` function
-  of its own: `superStart` was made for that (`superAttr` and `getattr?`, `Obj.lean`), and the machine code of `superAttr` has nothing more for it.
+  of its own: `superAttr` (`Obj.lean`) needed one while it called `getattr?`, and its machine code had nothing more for it.

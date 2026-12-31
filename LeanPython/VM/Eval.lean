@@ -468,17 +468,11 @@ def jumpOf (fr : Frame) (e : Value) : BaseIO (Option Nat) := do
   return some l
 /-- Keeps the arguments of a call until its end has been told: what they release comes after. -/
 @[noinline] def keepArgs (a : @& Array Value) : BaseIO Unit := do if a.size > 0xFFFFFFFF then setPos 0
-/-- Does `super.__new__` take `self` for the class `c` without asking for its `__class__` (`supercheck`)? A class first counts as a subclass, then as an instance of its metaclass. -/
-@[noinline] def superFits (c : @& U) (self : @& Value) : BaseIO Bool := do
-  match self with
-  | .obj (.cls r) _ _ => inMro r c
-  | .cls r => if ← inMro r c then return true else match (← rdCls r).mcls with | .cls m => inMro m c | _ => return false
-  | _ => return false
 /-- `super()` with the arguments that the compiler of CPython leaves out: tools are told of a call without any. -/
 def callSuper (fr : Frame) (args : Array Value) : M Value := do
   if !(← tracing.get) then
     if h : args.size = 2 then if let .cls c := args[0] then
-      if ← superFits c args[1] then return .super args[0] args[1]
+      match ← superFits c args[1] with | .unbound => pure () | t => return .super args[0] args[1] t
     return ← call superT args
   if !(← Mon.wants Mon.call_) then return ← call superT args
   let off ← Mon.offAt fr.code.self Mon.call_ (← monPos fr)
@@ -834,28 +828,26 @@ class; `unbound` for all others (`clsAttr` says). -/
   | v@(.func _) | v@(.bi _ 0 _) | v@(.int _) | v@(.str _) | v@(.wide _) | v@(.bool _) | v@(.tuple _) | v@(.dict _) | v@(.list _) => return v
   | a@(.obj _ _ (.staticm _)) | a@(.obj _ _ (.classm _)) => wrapped a (.cls r)
   | _ => return .unbound
-/-- What `super(c, r).n(…)` calls for a class `r`, and whether `r` is its first argument, where no method need be bound: a static method of a class after `c` in the MRO
-of `r`, above all `__new__`, or, for a method of a metaclass, a function after `c` in the MRO of that; `unbound` for all others (`superAttr` says). -/
-@[noinline] def superOfCls (c r : @& U) (n : @& Nm) : BaseIO (Value × Bool) := do
+/-- What `super(c, r).n(…)` calls for a class `r` where it looks by the class `t`, and whether `r` is its first argument, where no method need be bound: if `t` is `r`, a static method of a class after `c` in its MRO,
+above all `__new__`; if `t` is a metaclass, a function after `c` in the MRO of that; `unbound` for all others (`superAttr` says). -/
+@[noinline] def superOfCls (c r t : @& U) (n : @& Nm) : BaseIO (Value × Bool) := do
   if n.h == classH then return (.unbound, false)
-  match ← mroStrAfter r c n.h n.s with
-  | f@(.bi _ 0 _) => return (f, false)
-  | .obj ac _ (.staticm u) => if isCls ac staticT then return (← (u.ref Value).get, false) else return (.unbound, false)
-  | .unbound =>
-    if ← inMro r c then return (.unbound, false)
-    let .cls m := (← rdCls r).mcls | return (.unbound, false)
-    match ← mroStrAfter m c n.h n.s with
-    | f@(.func _) | f@(.bi _ 1 _) | f@(.bi _ 2 _) => return (f, true)
+  if t.addr == r.addr then
+    match ← mroStrAfter r c n.h n.s with
+    | f@(.bi _ 0 _) => return (f, false)
+    | .obj ac _ (.staticm u) => if isCls ac staticT then return (← (u.ref Value).get, false) else return (.unbound, false)
     | _ => return (.unbound, false)
+  match ← mroStrAfter t c n.h n.s with
+  | f@(.func _) | f@(.bi _ 1 _) | f@(.bi _ 2 _) => return (f, true)
   | _ => return (.unbound, false)
 
 /-- `getattr`, with the most common cases first. -/
 def fetch (o : @& Value) (n : Nm) : M Value := do
   match o with
-  | .super (.cls c) s@(.obj (.cls r) _ _) =>
+  | .super (.cls c) s@(.obj ..) (.cls r) =>
     if n.s != "__class__" then if let f@(.func _) ← mroStrAfter r c n.h n.s then return .meth s f
     getattr o n
-  | .super (.cls c) s@(.cls r) => match ← superOfCls c r n with
+  | .super (.cls c) s@(.cls r) (.cls t) => match ← superOfCls c r t n with
     | (.unbound, _) => getattr o n
     | (f, self) => return if self then .meth s f else f
   | .obj (.cls cr) d _ =>
@@ -2389,13 +2381,13 @@ def evalB (fr : @& Frame) (e : @& E) : M Value := do
     | .obj .. => do match ← methStr o n.h n.s with
       | .unbound => callOther fr o n args p
       | f => callArgs fr f ((← argArr f (args.size + 5)).push o) args p
-    | .super (.cls c) s@(.obj (.cls r) _ _) =>
+    | .super (.cls c) s@(.obj ..) (.cls r) =>
       if n.h == classH then callOther fr o n args p else
       match ← mroStrAfter r c n.h n.s with
       | f@(.func _) => callArgs fr f ((← argArr f (args.size + 5)).push s) args p
       | _ => callOther fr o n args p
-    | .super (.cls c) s@(.cls r) =>
-      let (f, self) ← superOfCls c r n
+    | .super (.cls c) s@(.cls r) (.cls t) =>
+      let (f, self) ← superOfCls c r t n
       if f matches .unbound then callOther fr o n args p else
       let a ← argArr f (args.size + 5)
       callArgs fr f (if self then a.push s else a) args p
@@ -2733,7 +2725,8 @@ def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     let cls ← rawLoc fr c
     if cls matches .unbound then raise "RuntimeError" "super(): empty __class__ cell"
     if !(cls matches .cls _) then raise "RuntimeError" s!"super(): __class__ is not a type ({← typeName cls})"
-    if !(← tracing.get) then if let .cls k := cls then if ← superFits k self then return .super cls self
+    if !(← tracing.get) then if let .cls k := cls then
+      match ← superFits k self with | .unbound => pure () | t => return .super cls self t
     callSuper fr #[cls, self]
   | .fn code dflts kwd ann => do
     let i := code.info
