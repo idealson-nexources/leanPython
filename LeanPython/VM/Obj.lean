@@ -1879,14 +1879,14 @@ private opaque widen (a : Array Value) : Array Value
   let c := r.ref (Array Value)
   let a ← c.take
   -- the next array is twice as large: from 2 MB on it is tried (`sizeOk`)
-  if a.usize < 0x20000 then c.set (a.push v) else long c a v
+  if a.usize < 0x20000 then listSet c.ref (a.push v) else long c a v
 where
   @[noinline] long (c : Cell (Array Value)) (a : Array Value) (v : Value) : M Unit := do
-    if !(← isFull a) then c.set (a.push v)
-    else if ← hasRoom (a.usize * 16) then c.set (a.push v)
-    else if ← hasRoom (a.usize * 9 + 64) then c.set ((widen a).push v)
+    if !(← isFull a) then listSet c.ref (a.push v)
+    else if ← hasRoom (a.usize * 16) then listSet c.ref (a.push v)
+    else if ← hasRoom (a.usize * 9 + 64) then listSet c.ref ((widen a).push v)
     else
-      c.set a
+      listSet c.ref a
       outOfMemory
 
 /-- What values look like in memory: heads (`Gc.headOf`) of the value for each kind of object that CPython's collector follows, and of what some of

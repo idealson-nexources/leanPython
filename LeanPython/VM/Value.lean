@@ -74,8 +74,21 @@ private opaque cellGet {α : Type} [Nonempty α] (c : @& U) (w : ST.Internal.Voi
 -- On the cell of any other dict: 128, C code watches it (`PyDict_Watch`, `Capi/Observe.lean`), and has to know what is written before it is there. No
 -- program reaches the attributes of a code object as a dict, so that C cannot watch them; `watchTake` and `watchSet` are called for them, and find nothing.
 -- Lean sets the whole byte to 0 when it makes a cell; the two marks of a search of `Gc.lean` lie below it, in the size.
+/-- Is C to be called before this cell is read or written (1, 2, 128)? No code of the interpreter asks: `cellRead`, `cellTake` and `cellSet` look at the marks themselves. It stands here so that their types can speak of it. -/
+@[extern c inline "((uint8_t)((((lean_object*)#1)->m_other & 131) != 0))"]
+private opaque owedPrim (c : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Bool // o.state = w } := ⟨⟨false, w⟩, rfl⟩
+/-- What the cell holds in this world, read as `α`. -/
+noncomputable def content (α : Type) [Nonempty α] (c : U) (w : ST.Internal.Void IO.RealWorld) : α := (cellGet c w).1.val
+def isDue (c : @& U) : BaseIO Bool := fun w => (owedPrim c w).1
+noncomputable def dueC (c : U) (w : ST.Internal.Void IO.RealWorld) : Bool := (isDue c w).val
+/-- Every debt is as it was, and every other cell gives what it gave, read as anything. -/
+def Rest (c : U) (w w' : ST.Internal.Void IO.RealWorld) : Prop :=
+  (∀ d, dueC d w' = dueC d w) ∧ ∀ (α : Type) [Nonempty α] (d : U), d ≠ c → content α d w' = content α d w
+theorem Rest.refl (c : U) (w : ST.Internal.Void IO.RealWorld) : Rest c w w := ⟨fun _ => rfl, fun _ _ _ _ => rfl⟩
+-- **What the types of `cellRead`, `cellTake` and `cellSet` say is believed of their C**: of a cell on which nothing is owed, that no mark 1, 2, 128 of any cell and no other cell changes, and that a take gives what was there. The lines
+-- call C at the marks 1, 2, 128 only. What a write lets go of (`lean_dec`) runs no code of a program: its end is noted in cells that are `Late`, of which `content` is not asked, and in the mark 8, of which `dueC` does not speak.
 @[extern c inline "({ extern lean_object* lp_lent_in(size_t); lean_object* r_ = #3; if (__builtin_expect(r_->m_other & 1, 0)) lp_lent_in((size_t)r_); lean_object* v_ = ((lean_ref_object*)r_)->m_value; lean_inc(v_); v_; })"]
-private opaque cellRead {α : Type} [Nonempty α] (c : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld α // (cellGet c o.state).1.val = o.val } := ⟨⟨(cellGet c w).1.val, w⟩, rfl⟩
+private opaque cellRead {α : Type} [Nonempty α] (c : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld α // content α c o.state = o.val ∧ (dueC c w = false → o.state = w) } := ⟨⟨content α c w, w⟩, rfl, fun _ => rfl⟩
 -- For the cells that are `Late`: its type promises nothing.
 @[extern c inline "({ lean_object* v_ = ((lean_ref_object*)#3)->m_value; lean_inc(v_); v_; })"]
 private opaque lateGet {α : Type} [Nonempty α] (c : @& U) : BaseIO α
@@ -87,7 +100,7 @@ private opaque cellSet {α : Type} (c : @& U) (a : α) : BaseIO Unit
 -- (the seventh byte of the header is `m_other`: one instruction tests it, as before 128 was added)
 @[extern c inline "({ extern lean_object* lp_lent_in(size_t); extern lean_object* lp_watch_take(size_t); if (__builtin_expect(((uint8_t*)#3)[6] & 129, 0)) { lean_object* m_ = (lean_object*)#3; \
   if (m_->m_other & 1) lp_lent_in((size_t)m_); if (m_->m_other & 128) lp_watch_take((size_t)m_); } lean_object* o_ = ((lean_ref_object*)#3)->m_value; ((lean_ref_object*)#3)->m_value = lean_box(0); o_; })"]
-private opaque cellTake {α : Type} [Nonempty α] (c : @& U) : BaseIO α
+private opaque cellTake {α : Type} [Nonempty α] (c : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld α // dueC c w = false → o.val = content α c w ∧ Rest c w o.state } := ⟨⟨content α c w, w⟩, fun _ => ⟨rfl, .refl c w⟩⟩
 
 @[extern c inline "({ ((lean_object*)#1)->m_other &= 127; lean_box(0); })"] private opaque unwatchPrim (c : @& U) : BaseIO Unit
 
@@ -117,17 +130,26 @@ variable {α : Type}
 instance [Nonempty α] : Nonempty (Cell α) := ⟨⟨Classical.ofNonempty, inferInstance⟩⟩
 @[inline] private def getImpl [Nonempty α] (c : @& U) : BaseIO α := fun w => (cellGet c w).1
 @[noinline] private def setImpl (c : @& U) (a : α) : BaseIO Unit := cellSet c a
-@[noinline] private def takeImpl [Nonempty α] (c : @& U) : BaseIO α := cellTake c
+@[noinline] private def takeImpl [Nonempty α] (c : @& U) : BaseIO α := fun w => (cellTake c w).1
 @[inline] def get (c : Cell α) : BaseIO α := have := c.h; getImpl c.ref
 /-- **A read leaves the world as it was**: `cellGet` says it in its type, and what is believed there stands beside its code. -/
 theorem get_state (c : Cell α) (w : ST.Internal.Void IO.RealWorld) : (c.get w).state = w := have := c.h; (cellGet c.ref w).2
 /-- `get` for the items of a list, which C code may have changed in place. -/
 @[inline] def read (c : Cell α) : BaseIO α := have := c.h; fun w => (cellRead c.ref w).1
 /-- **After `read`, `get` gives the same.** -/
-theorem get_read (c : Cell α) (w : ST.Internal.Void IO.RealWorld) : (c.get (c.read w).state).val = (c.read w).val := have := c.h; (cellRead c.ref w).2
+theorem get_read (c : Cell α) (w : ST.Internal.Void IO.RealWorld) : (c.get (c.read w).state).val = (c.read w).val := by
+  have := c.h
+  exact (cellRead c.ref w).2.1
+/-- A cell on which nothing is owed: a read gives what is there and changes nothing. -/
+theorem read_free (c : Cell α) (w : ST.Internal.Void IO.RealWorld) (h : dueC c.ref w = false) : have := c.h; (c.read w).val = content α c.ref w ∧ (c.read w).state = w := by
+  have := c.h
+  have e := (cellRead (α := α) c.ref w).2
+  exact ⟨e.1.symm.trans (congrArg (content α c.ref) (e.2 h)), e.2 h⟩
 @[inline] def set (c : Cell α) (a : α) : BaseIO Unit := setImpl c.ref a
 /-- The value, out of the cell: another must be put back. -/
 @[inline] def take (c : Cell α) : BaseIO α := have := c.h; takeImpl c.ref
+/-- And a take gives what is there; the other cells and the debts stay. -/
+theorem take_free (c : Cell α) (w : ST.Internal.Void IO.RealWorld) (h : dueC c.ref w = false) : have := c.h; (c.take w).val = content α c.ref w ∧ Rest c.ref w (c.take w).state := have := c.h; (cellTake c.ref w).2 h
 /-- The content of the dict of a cell that ends with this. C code that watches the dict (mark 128) is not told: it would keep the content until the write that
 follows a `take`, and none does. It hears of the end by the guard. -/
 @[inline] def last (c : Cell α) : BaseIO α := do
@@ -563,6 +585,19 @@ inductive Value where
   deriving Nonempty
 
 instance : Inhabited Value := ⟨.none⟩
+
+/-- `w'` is `w` with these items in the cell `c`, and nothing else changed. -/
+def Wrote (c : U) (a : Array Value) (w w' : ST.Internal.Void IO.RealWorld) : Prop := content (Array Value) c w' = a ∧ Rest c w w'
+-- The write of a list. **The C of `cellSet`, letter for letter but for the numbers of the arguments** (`LeanPythonTest/Owed.lean` compares), with a type of its own: of a cell on which nothing is owed, that the world after is the one where these items stand there, *if there is such a world*.
+-- That there is one, no type says: it is the hypothesis `WorldMemory` of the theorems (`KernelMemory.lean`). For lists only: of a content of any type, there cannot always be one.
+open Classical in
+@[extern c inline "({ extern lean_object* lp_lent_out(size_t); extern size_t lp_watch_set(size_t, size_t); lean_object* a_ = #2; if (__builtin_expect(((lean_object*)#1)->m_other & 138, 0)) { lean_object* m_ = (lean_object*)#1; \
+  if (m_->m_other & 128) a_ = (lean_object*)lp_watch_set((size_t)m_, (size_t)a_); if (m_->m_other & 2) lp_lent_out((size_t)m_); if (m_->m_other & 8) m_->m_other ^= 24; } \
+  lean_object* o_ = ((lean_ref_object*)#1)->m_value; ((lean_ref_object*)#1)->m_value = a_; lean_dec(o_); lean_box(0); })"]
+private opaque listSetPrim (c : @& U) (a : Array Value) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Unit // dueC c w = false → (∃ v, Wrote c a w v) → Wrote c a w o.state } :=
+  if h : ∃ v, Wrote c a w v then ⟨⟨(), h.choose⟩, fun _ _ => h.choose_spec⟩ else ⟨⟨(), w⟩, fun _ e => absurd e h⟩
+@[noinline] def listSet (c : @& U) (a : Array Value) : BaseIO Unit := fun w => (listSetPrim c a w).1
+theorem listSet_wrote {c : U} {a : Array Value} {w v : ST.Internal.Void IO.RealWorld} (h : dueC c w = false) (e : Wrote c a w v) : Wrote c a w (listSet c a w).state := (listSetPrim c a w).2 h ⟨v, e⟩
 /-- A text without a mark, with the proof; as a pattern, `.str s`. The proof is no field of `Value` itself: `v@(.str _) => v` would make the value again, another object. -/
 @[match_pattern, inline] def Value.str (s : String) {h : Plain s} : Value := .text ⟨s, h⟩  -- one form: the definition
 /-- A literal: the kernel reads its characters. -/

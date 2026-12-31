@@ -22,10 +22,11 @@ writes into an object of Lean, with what it reads and what it writes; `tests/wri
 cell nor says why (`-- writes: …`). References are counted by all: "takes" means that the count of the argument passes to the place written, and what
 was there before is released (see the end).
 
-The four of `Cell` (`Value.lean`):
+The five of `Cell` (`Value.lean`):
 - `cellGet`: reads the content. Writes nothing.
 - `cellRead`: the same, but if C may have changed its copy of this list (mark 1), what C holds is put into the cell first: a read that writes.
 - `cellSet`: takes the new content. If the cell is anchored, it is marked as written; if C has a copy (mark 2), the copy is noted as out of date.
+- `listSetPrim`: the C of `cellSet`, for the items of a list, with a type that says what it writes.
 - `cellTake`: reads the content and leaves 0 in its place, for the time of a `Cell.modify`: whoever reads the cell meanwhile finds no value at all.
   No code of Python runs in between. Does not mark: the `cellSet` that follows does.
 

@@ -630,6 +630,21 @@ may be the value or "ask", by the place where some name was last found).
 That stops `put_` of `Writes`, `last_` and `mid_` of `Cuts`, all of `Hosts` but what is a read, and `code_is` of `Stands`. Others say what was put somewhere when the interpreter started, or when the module was imported: `fn` of `Ranges`, `cls` `new_` `init_` `newR` `initR` of `Ranged`, `found` and `record` of
 `ListMethod`. Others say what the end of a value leaves alone: `gone` of `Binds`, `let_go` of `Mods`. And the searches along the classes (`found_keeps` of `Binds`, `new_keeps`, `init_keeps`) may tell an extension that watches classes (`classSought`), whose code may write: that they leave what is told alone is said of runs without one.
 
+**The write of a list, under one hypothesis on the memory** (`VM/KernelMemory.lean`). The witness that is missing above is asked for, once: `WorldMemory`, *for every cell, every array of values and every world there is a world where the array stands in that cell and all else is as it was*. It speaks of
+no function, no length and no program, and it is believed, not proved. The rest is in types, each of a cell on which **nothing is owed to C** (none of the marks 1, 2, 128: `dueC`):
+
+| Primitive | What its type says then | Why the C does it |
+|---|---|---|
+| `cellRead` | the world stays | C is called behind the mark 1 only |
+| `cellTake` | what was there comes out; no debt and no other cell changes. Not what the cell holds until the write that follows: nothing | C is called behind the marks 1 and 128 only |
+| `listSetPrim`, the C of `cellSet` for lists | *if* there is a world that is the one before but for these items in this cell, the world after is such a one | it writes one word. What is let go of runs no code: its end is noted in cells that are `Late` |
+
+So `read_told` and `push_wrote`: `append` leaves the items with one more, and nothing else changed. An extension may have a reference to a list on which nothing is owed: the marks say what a read or a write has to do first, and only code of the C API sets them.
+*What "every other cell" covers.* The types speak of every handle. Two sorts of cells are not as they say, and nobody can see it: a `Late`, which the end of an object may write, whose handle no program has and no theorem names outside `Value.lean` (`LeanPythonTest/Reads.lean` looks for it), and whose reads promise nothing (`lateGet`);
+and a cell that has ended, whose memory serves again: who could read it would hold it, and it would not have ended.
+A type that promised the write without its condition would be `WorldMemory` in disguise; asked of contents of every type it would be false (there are more functions from worlds than worlds). `LeanPythonTest/Owed.lean` tries the C on cells with and without marks, `tests/mutants.py` makes it wrong in eight ways.
+No law of the bundles has been taken away by this yet: `grows` and `holds` of `Core` stand as before.
+
 **What the laws say of memory.** A new cell is none of those that live (`list_new`, `dict_new`, `exc_new`), in every world that is told, and that world is followed by one that is told (`list_`, `dict_`, `exc_`). So there is no last cell: `endless`. The model machines
 have cells without end for that reason: a machine with a finite memory obeys these bundles only with an `A` that tells none of its worlds, and then they say nothing of it. What the laws say of the interpreter is thus said of runs that find the memory they ask for: in the program, `mkCell` ends the process where there is none, and gives no answer. To say more, the laws would have to
 count the cells that are left, as `left` counts the objects before the next alert: `list_`, `dict_` and `exc_` would ask for room, and with them every theorem that makes an object. That is not done.

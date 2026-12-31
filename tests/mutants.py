@@ -1,4 +1,4 @@
-"""Is each belief about the C behind texts one that LeanPythonTest/Texts.lean can refute, and those about the read of a cell (`cellGet`) by LeanPythonTest/Reads.lean? The C is made wrong, one way at a time, and the file must not build.
+"""Is each belief about the C behind texts one that LeanPythonTest/Texts.lean can refute, and those about the read of a cell (`cellGet`) by LeanPythonTest/Reads.lean, about the read and the write of a list by LeanPythonTest/Owed.lean? The C is made wrong, one way at a time, and the file must not build.
 
   mutants.py COPY [name ...]    COPY: a copy of the repository, already built (`cp -r`, with .lake/build), which this writes in; 3 to 4 minutes for each way
 """
@@ -44,6 +44,15 @@ M=[ # name, file, function in C, old text, new text, what is wrong then
 ('cellGet a',V,'cellGet','lean_inc(v_);','lean_inc(v_); lean_inc(v_);','counts one reference too many'),
 ('cellGet b',V,'cellGet','lean_inc(v_);','if (!lean_is_scalar(v_) && lean_is_st(v_)) lean_inc(v_);','a shared object is not counted'),
 ('cellGet c',V,'cellGet','lean_inc(v_);','if (!lean_is_scalar(v_) && ((lean_object*)v_)->m_rc < 0) ((lean_object*)v_)->m_rc--; else lean_inc(v_);','a shared one is counted in two steps'),
+('cellRead a',V,'cellRead','m_other & 1,','m_other & 32,','a list that is due to be compared is read as it was'),
+('cellRead b',V,'cellRead','lean_inc(v_); v_;','lean_inc(v_); r_->m_other |= 2; v_;','a read makes a debt'),
+('cellRead c',V,'cellRead','lean_object* v_ = ((lean_ref_object*)r_)->m_value;','static lean_object* last_ = 0; static lean_object* at_ = 0; if (at_ != r_ || !last_) { at_ = r_; last_ = ((lean_ref_object*)r_)->m_value; lean_mark_persistent(last_); } lean_object* v_ = last_;','a stale read'),
+('cellTake a',V,'cellTake','((lean_ref_object*)#3)->m_value = lean_box(0); o_;','((lean_ref_object*)#3)->m_value = lean_box(0); ((lean_object*)#3)->m_other |= 1; o_;','a take makes a debt'),
+('cellTake b',V,'cellTake','((lean_ref_object*)#3)->m_value = lean_box(0); o_;','((lean_ref_object*)#3)->m_value = lean_box(0); if (!lean_is_scalar(o_) && lean_ptr_tag(o_) == 0) { static lean_object* p_ = 0; if (p_ && p_ != #3) p_->m_other |= 2; p_ = #3; lean_inc(p_); } o_;','a take of what is no array makes a debt on another cell'),
+('listSet a',V,'listSetPrim','((lean_ref_object*)#1)->m_value = a_;','((lean_ref_object*)#1)->m_value = lean_array_size(a_) ? lean_array_pop(a_) : a_;','the last item is lost'),
+('listSet b',V,'listSetPrim','((lean_ref_object*)#1)->m_value = a_;','static lean_object* p_ = 0; if (p_ && p_ != (lean_object*)#1) { lean_inc(a_); ((lean_ref_object*)p_)->m_value = a_; } else { p_ = (lean_object*)#1; lean_inc(p_); } ((lean_ref_object*)#1)->m_value = a_;','another cell is written too'),
+('listSet c',V,'listSetPrim','m_->m_other ^= 24; }','m_->m_other ^= 24; } ((lean_object*)#1)->m_other |= 2;','a write makes a debt'),
+('listSet d',V,'listSetPrim','((lean_object*)#1)->m_other & 138','((lean_object*)#1)->m_other & 136','C that waits for the write is not told'),
 ]
 only=sys.argv[2:]; missed=0
 for name,f,pr,old,new,why in M:
@@ -51,7 +60,7 @@ for name,f,pr,old,new,why in M:
     s=open(f).read(); k=s.index('private opaque '+pr+' '); i=s.rindex('@[extern',0,k)
     blk=s[i:k]; assert blk.count(old)==1,(name,blk.count(old))
     open(W+f,'w').write(s[:i]+blk.replace(old,new)+s[k:])
-    t=time.time(); test='Reads' if f==V else 'Texts'
+    t=time.time(); test='Reads' if pr=='cellGet' else 'Owed' if f==V else 'Texts'
     r=subprocess.run('lake build LeanPythonTest.'+test,shell=True,cwd=W,capture_output=True,text=True,timeout=1500)
     o=r.stdout+r.stderr
     # a failure elsewhere, a C that does not compile for example, says nothing

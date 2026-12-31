@@ -248,6 +248,8 @@ run_cmd liftTermElabM do
       found := found.push n
   asRead "says that the world stays" (found.map fun n => (privateToUserName n, hash (codeOf env n))) #[
     (`LeanPython.VM.plainPrim, 15673325586807624235), (`LeanPython.VM.frameObjPrim, 3204423884850838101), (`LeanPython.VM.usualPrim, 6173579683289369319),
+    -- `cellRead` says so of a cell on which nothing is owed: the call of C stands behind the mark 1; `owedPrim` is one byte of the header
+    (`LeanPython.VM.owedPrim, 11556497194067098735), (`LeanPython.VM.cellRead, 9670337580910734945),
     (`LeanPython.VM.cellGet, 4133580071886397470), (`LeanPython.VM.orderlyPrim, 10809202487913374108), (`LeanPython.VM.clsKindPrim, 17900079918988223344),
     (`LeanPython.VM.slotReadPrim, 14853704693178696837), (`LeanPython.VM.inMroPrim, 10318335049467037249), (`LeanPython.VM.keepPrim, 8589870492585542527)]
 
