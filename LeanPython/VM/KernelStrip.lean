@@ -38,11 +38,14 @@ end
 
 /-- `str` has at `n` the method whose function is `f`: values that are read once, where the run starts. `c`: the class, `r`: the cell of the record. -/
 structure Facts.TextMethod (X : Facts) (n : Nm) (sig : String) (f : Value → Array Value → M Value) (c r : U) : Prop where
+  /-- No more than the name of a cell: there is one (`str_class`). -/
   cls : strT = .cls c
   found : ∃ ci tag, X.classes c = some ci ∧ ci.has n = some (.bi tag 1 r)
   record : ∃ nf shown q, X.records r = some nf ∧ isCls strT nf.owner = true ∧ nf.fn = methodFn shown q sig f
+theorem str_class : ∃ c, strT = .cls c := strC.2
 /-- The signature that `Strings.lean` gives for the three. -/
 def stripSig : String := "chars=, /"
+theorem signed_strip : Signed stripSig 0 1 := .of (by decide)
 
 section
 variable {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (G : Ground X T Easy A) (K : Holds A) {s : Stock} {F : Frame → Option Vars} {d : Nat}

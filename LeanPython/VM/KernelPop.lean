@@ -141,11 +141,14 @@ end
 
 /-- **The laws of a list that gets shorter**, besides `Any.Ground`: of a list that is told, where the item that leaves is of the values whose end runs no code. `get`: `Cell.get`; `cut`: `cutItem`. -/
 structure Any.Cuts {W : Type} (m : Machine W Frame U) (get : U → Step W (Array Value)) (cut : U → Nat → Nat → W → W) (X : Facts) (A : Life → W → Prop) : Prop where
-  got : ∀ (L : Life) r w, L.isList r → A L w → (get r (m.rdList r w).2).1 = L.lists r ∧ (get r (get r (m.rdList r w).2).2).1 = L.lists r
   last_ : ∀ (L : Life) r w, L.isList r → 0 < (L.lists r).size → X.quiet L.isList L.isDict (L.lists r)[(L.lists r).size - 1]! → A L w → A (L.list r (L.lists r).pop) (cut r (L.lists r).size ((L.lists r).size - 1) w)
   mid_ : ∀ (L : Life) r k w, L.isList r → k + 1 < (L.lists r).size → X.quiet L.isList L.isDict (L.lists r)[k]! → A L w → A (L.list r ((L.lists r).eraseIdxIfInBounds k)) (cut r (L.lists r).size k w)
 /-- The laws, of the interpreter. -/
 abbrev Cuts (X : Facts) (A : Life → World → Prop) : Prop := Any.Cuts python (fun r => act (r.ref (Array Value)).get) (fun r n k => after (cutItem r n k)) X A
+/-- **No law: after `rdList`, `Cell.get` gives the same items**, once and again (`Cell.get_read`, `Cell.get_state`). -/
+theorem got_items (r : U) (w : World) : ((r.ref (Array Value)).get (after (rdList r) w)).val = (rdList r w).val ∧ ((r.ref (Array Value)).get (after (r.ref (Array Value)).get (after (rdList r) w))).val = (rdList r w).val := by
+  have one : ((r.ref (Array Value)).get (after (rdList r) w)).val = (rdList r w).val := Cell.get_read (r.ref (Array Value)) w
+  exact ⟨one, by unfold after; rw [Cell.get_state]; exact one⟩
 
 /-- The memory after the item `k` of the list `r` has left. -/
 noncomputable def Stock.cut (s : Stock) (r : U) (k : Nat) : Stock := { s with lists := s.lists.at r ((s.lists r).eraseIdxIfInBounds k) }
@@ -156,7 +159,7 @@ include G H
 theorem told_pops (is : s.isList r) : Pops r (X.quiet s.isList s.isDict) fun l => Any.Told A { s with lists := s.lists.at r l } F d where
   holds := fun l w ⟨c, a, _⟩ => (G.holds _ r w is a).trans (Heap.at_same ..)
   holds_keeps := fun l => Any.held_keeps (s := { s with lists := s.lists.at r l }) fun L => G.holds_keeps L r
-  got := fun l w ⟨c, a, _⟩ => by have := H.got _ r w is a; simp only [Heap.at_same] at this; exact this
+  got := fun l w ⟨c, a, _⟩ => by have h : (rdList r w).val = l := (G.holds _ r w is a).trans (Heap.at_same ..); rw [(got_items r w).1, (got_items r w).2, h]; exact ⟨rfl, rfl⟩
   got_keeps := fun l => Any.held_keeps (s := { s with lists := s.lists.at r l }) fun L => G.read L _
   last := fun l w lt e ⟨c, a, o⟩ => by
     have same : (s.lists.at r l) r = l := Heap.at_same ..
@@ -214,7 +217,6 @@ theorem shortens (names : Nat → U) (X : Facts) (ve : U) (args : Array Value) :
     · subst e; rw [Heap.at_same] at m; exact calm.lists u hu x (by rw [lists]; exact less x m)
     · rw [Heap.at_other _ _ e] at m; exact calm.lists u hu x (by rw [lists]; exact m)
   exact {
-    got := fun L r w _ h => ⟨congrFun h.1.1.1 r, congrFun h.1.1.1 r⟩
     last_ := fun L r w is lt e h => all L r _ _ w _ is e h (fun v m => by obtain ⟨i, _, rfl⟩ := Array.mem_iff_getElem.1 m; rw [Array.getElem_pop]; exact Array.getElem_mem _) (by rw [ite_eq_left (by simp; omega)])
     mid_ := fun L r k w is lt e h => all L r _ _ w _ is e h (fun v m => by
       rw [Array.eraseIdxIfInBounds] at m; split at m

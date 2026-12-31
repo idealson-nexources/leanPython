@@ -124,10 +124,10 @@ end
 cells hold the list does not matter: `L.lists` is a function of the cell. `put`: `putItem`. -/
 structure Any.Writes {W : Type} (m : Machine W Frame U) (put : U → Nat → Value → W → W) (X : Facts) (A : Life → W → Prop) : Prop where
   put_ : ∀ (L : Life) r k v w, L.isList r → k < (L.lists r).size → X.quiet L.isList L.isDict (L.lists r)[k]! → X.quiet L.isList L.isDict v → A L w → A (L.list r ((L.lists r).set! k v)) (put r k v w)
-  /-- `orderly`: a read of a word that C keeps. -/
-  order_keeps : ∀ (L : Life), Stays (A L) (Step.next m.mem.order)
 /-- The laws, of the interpreter. -/
 abbrev Writes (X : Facts) (A : Life → World → Prop) : Prop := Any.Writes python (fun r k v => after (putItem r k v)) X A
+/-- No law: `orderly` reads a word that C keeps (`orderly_state`). -/
+theorem order_keeps (P : World → Prop) : Keeps P orderly := fun w h => by show P (orderly w).state; rw [orderly_state]; exact h
 
 /-- The memory after `r[k] = v`: only the list `r` is another. -/
 noncomputable def Stock.put (s : Stock) (r : U) (k : Nat) (v : Value) : Stock := { s with lists := s.lists.at r ((s.lists r).set! k v) }
@@ -154,7 +154,7 @@ include G H
 theorem told_sets {r : U} (is : s.isList r) : Sets r (X.quiet s.isList s.isDict) (X.quiet s.isList s.isDict) fun l => Any.Told A { s with lists := s.lists.at r l } F d where
   holds := fun l w ⟨c, a, _⟩ => (G.holds _ r w is a).trans (Heap.at_same ..)
   holds_keeps := fun l => Any.held_keeps (s := { s with lists := s.lists.at r l }) fun L => G.holds_keeps L r
-  order_keeps := fun l => Any.held_keeps (s := { s with lists := s.lists.at r l }) fun L => H.order_keeps L
+  order_keeps := fun _ => order_keeps _
   write := fun l k v w lt old fits ⟨c, a, o⟩ => by
     have e : (s.lists.at r l) r = l := Heap.at_same ..
     have := H.put_ (Stock.life { s with lists := s.lists.at r l } c F d) r k v w is (by show k < ((s.lists.at r l) r).size; rw [e]; exact lt) (by show X.quiet _ _ ((s.lists.at r l) r)[k]!; rw [e]; exact old) fits a
@@ -349,7 +349,6 @@ theorem writes (names : Nat → U) (X : Facts) (ve : U) (args : Array Value) : A
       · exact calm.lists u hu x m
       · exact fits.mono a b
     · rw [Heap.at_other _ _ e] at m; exact calm.lists u hu x m
-  order_keeps L w h := h
 
 /-- **The law without its word on what stood there is refused.** Any value may go in, and any may be written over: then no world has anything told of a list that is not empty. `loud`: a class of which nothing is told, whose
 instances may have `__del__`. -/

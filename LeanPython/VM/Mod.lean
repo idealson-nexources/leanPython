@@ -16,23 +16,29 @@ structure Sig where
   ints : Array Bool := #[]
 deriving Inhabited
 
+/-- The parts of `l` between the characters `c`. On lists of characters, as all that `parseSig` does: the kernel calculates it (`Signed`, `KernelMethod.lean`), and not `String.splitOn`. -/
+def Sig.cutAt (c : Char) : List Char → List (List Char)
+  | [] => [[]]
+  | x :: l => if x == c then [] :: cutAt c l else match cutAt c l with | p :: r => (x :: p) :: r | [] => [[x]]
+/-- `r` with the part `p` of a signature; and was there a `*`? -/
+def Sig.add : Sig × Bool → List Char → Sig × Bool := fun (r, star) p =>
+  let gap (c : Char) := c == ' ' || c == '\t' || c == '\n' || c == '\r'
+  match ((p.dropWhile gap).reverse.dropWhile gap).reverse with
+  | [] => (r, star)
+  | ['/'] => ({ r with posonly := r.names.size }, star)
+  | ['*'] => ({ r with npos := r.names.size }, true)
+  | p =>
+    let name := p.takeWhile (· != '=')
+    let int := name.reverse.take 2 == ['i', ':']
+    let req := !p.contains '='
+    let r := { r with names := r.names.push (String.ofList (if int then name.takeWhile (· != ':') else name)), req := r.req.push req, ints := r.ints.push int }
+    (if req then { r with least := r.names.size } else r, star)
+
 /-- `"a, b=, /, c=, *, d="`: `=` marks optional parameters; a default after it is only for the reader. A name that ends with `:i` is that of a C `int`
 in a function that reads one argument after the other: the type of the first is then told before the absence of the second. -/
-def parseSig (s : String) : Sig := Id.run do
-  let mut r : Sig := {}
-  let mut star := false
-  for p in s.splitOn "," do
-    let p := p.trimAscii.toString
-    if p.isEmpty then continue
-    if p == "/" then r := { r with posonly := r.names.size }
-    else if p == "*" then r := { r with npos := r.names.size }; star := true
-    else
-      let name := (p.splitOn "=").headD p
-      let int := name.endsWith ":i"
-      r := { r with names := r.names.push (if int then (name.splitOn ":").headD name else name), req := r.req.push !(p.contains '='), ints := r.ints.push int }
-      if r.req.back! then r := { r with least := r.names.size }
-  if !star then r := { r with npos := r.names.size }
-  return r
+def parseSig (s : String) : Sig :=
+  let (r, star) := (Sig.cutAt ',' s.toList).foldl Sig.add ({}, false)
+  if star then r else { r with npos := r.names.size }
 
 def cInt (v : Value) : M Int := do
   let n ← index v

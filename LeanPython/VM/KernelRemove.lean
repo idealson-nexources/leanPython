@@ -12,6 +12,7 @@ local elab "registered " name:str i:num : term => registeredArg name.getString i
 /-- `list.remove`, as it is registered. -/
 def listTakeOut : Value → Array Value → M Value := registered "remove" 3
 def removeSig : String := registered "remove" 2
+theorem signed_remove : Signed removeSig 1 1 := .of (by decide)
 theorem listTakeOut_eq (r : U) (a : Array Value) (w : World) : view (listTakeOut (.list r) a) w = view (removeFrom r a[0]! 0) w := rfl
 
 /-- `v` and `x` are compared without a call: two texts, two integers, two `bytes`, two floats of which one is a number, `None` twice, a text and an integer. For others, `==` is asked of `eqv`, of which the kernel knows nothing. -/

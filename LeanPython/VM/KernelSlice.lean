@@ -12,6 +12,7 @@ local elab "registered " name:str i:num : term => registeredArg name.getString i
 /-- `list.copy`, as it is registered. -/
 def listCopy : Value → Array Value → M Value := registered "copy" 3
 def copySig : String := registered "copy" 2
+theorem signed_copy : Signed copySig 0 0 := .of (by decide)
 
 -- ------------------------------------------------------------
 -- Which items
@@ -181,7 +182,7 @@ theorem twin_call (H : Cuts X A) (K : Holds A) {f c c' : U} {fd : FuncData} {cop
   obtain ⟨t, ht, eq⟩ := list_method G (s := s0) (F := opened F fr s0.vars) (d := d + 1) (r := xs) (p := p) (q := q) M S other (as := []) (by simp) (by simp) (calls_iff.2 (Any.held_calls R (Any.on_ F fr _)))
     (does_loc (n := n0) (p := q1) L (σ := Vars.of #[.list xs]) (i := 0) (by rw [fc]; exact slots) nofun) (args := #[]) (fun w h => ⟨w, .nil _, h⟩) w hw
   obtain ⟨v, s', u, run, made, pu⟩ := makes_copied (P := fun s => Any.Told A s (opened F fr s.vars) (d + 1)) (s := s0) (news_iff.2 (Any.held_news R (G := fun σ => opened F fr σ))) more
-    (Any.held_keeps fun L => G.holds_keeps L xs) items (fun w ⟨_, a, _⟩ => (H.got _ xs w lx a).1) (Any.held_keeps fun L => G.read L _) _ t ht
+    (Any.held_keeps fun L => G.holds_keeps L xs) items (fun w ⟨_, a, _⟩ => (got_items xs w).1.trans (G.holds _ xs w lx a)) (Any.held_keeps fun L => G.read L _) _ t ht
   exact ⟨v, s', _, by rw [eq]; exact holding_ok run, made, Any.held_keeps (fun L => K.keep_ L _) u pu⟩
 end
 end LeanPython.VM.Kernel

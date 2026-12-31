@@ -4,12 +4,6 @@ import LeanPython.VM.KernelPop
 set_option autoImplicit false
 namespace LeanPython.VM.Kernel
 open Resume M
-open Lean Elab Term in
-/-- `holding` ends with it: an instruction of no effect that names the value, so that the compiler keeps it until there. It is private in `Value.lean`. -/
-local elab "keepPrim%" : term => return Lean.mkConst (Lean.mkPrivateNameCore `LeanPython.VM.Value `LeanPython.VM.keepPrim)
-/-- What `holding` does when `x` has ended. -/
-def keepOn (v : Value) : BaseIO Unit := keepPrim% v
-
 -- ------------------------------------------------------------
 -- What is registered
 -- ------------------------------------------------------------
@@ -34,12 +28,17 @@ structure Signed (sig : String) (least n : Nat) : Prop where
   least_ : (parseSig sig).least = least
   npos : (parseSig sig).npos = n
   names : (parseSig sig).names.size = n
+/-- **No hypothesis for a signature that stands in the source**: a calculation, which the kernel does. -/
+theorem Signed.of {sig : String} {least n : Nat} (h : (parseSig sig).least = least ∧ (parseSig sig).npos = n ∧ (parseSig sig).names.size = n) : Signed sig least n := ⟨h.1, h.2.1, h.2.2⟩
+theorem signed_pop : Signed popSig 0 1 := .of (by decide)
 /-- `list` has at `n` the method whose function is `f`: values that are read once, where the run starts. `c`: the class, `r`: the cell of the record. -/
 structure Facts.ListMethod (X : Facts) (n : Nm) (sig : String) (f : Value → Array Value → M Value) (c r : U) : Prop where
+  /-- No more than the name of a cell: there is one (`list_class`). -/
   cls : listT = .cls c
   found : ∃ ci tag, X.classes c = some ci ∧ ci.has n = some (.bi tag 1 r)
   record : ∃ nf shown q, X.records r = some nf ∧ isCls listT nf.owner = true ∧ nf.fn = methodFn shown q sig f
 
+theorem list_class : ∃ c, listT = .cls c := listC.2
 section
 variable {α : Type}
 theorem holding_ok {v : Value} {x : M α} {w t : World} {a : α} (run : view x w = .ok a t) : view (holding v x) w = .ok a (after (keepOn v) t) := by
@@ -60,6 +59,10 @@ structure Any.Holds {W : Type} (m : Machine W Frame U) (keep : Value → W → W
   waits : ∀ (L : Life) v w, A L (m.mem.take w).2 → (m.mem.take (keep v w)).1 = (m.mem.take w).1 ∧ A L (m.mem.take (keep v w)).2
 /-- The laws, of the interpreter. -/
 abbrev Holds (A : Life → World → Prop) : Prop := Any.Holds python (fun v => after (keepOn v)) A
+/-- **No hypothesis**: the instruction leaves the world as it was (`keepOn_state`), whatever is told. -/
+theorem holds_all (A : Life → World → Prop) : Holds A where
+  keep_ _ v w h := by unfold after; rw [keepOn_state]; exact h
+  waits _ v w h := by unfold after; rw [keepOn_state]; exact ⟨rfl, h⟩
 
 section
 variable {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (G : Ground X T Easy A) (K : Holds A) {s : Stock} {F : Frame → Option Vars} {d : Nat} {r : U}

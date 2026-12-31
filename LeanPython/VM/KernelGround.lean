@@ -484,14 +484,16 @@ theorem ground_make (more : 0 < L.left) (c : Value) (args : Array Value) : Leads
 end
 
 /-- **What tells that a name of the module still gives what it gave**: a program in Lean that stands for a function of Python asks it before it begins (`docs/resume.md`). `code r` reads the code object of the function `r`.
-Of `is` they say that one object is itself, of three kinds of objects that `Facts` tells of, and nothing of two objects, nor of other values: a number is not always itself. -/
+That one object is itself is no law: `Value.is_handle`, for all that has a cell. A number is not always itself, and nothing is said of it. -/
 structure Any.Stands {W : Type} (m : Machine W Frame U) (code : U → Step W Value) (X : Facts) (A : Life → W → Prop) : Prop where
   code_is : ∀ (L : Life) r fd w, X.funcs r = some fd → A L w → (code r w).1 = fd.code.self
-  func_same : ∀ (L : Life) r w, X.funcs r ≠ none → A L w → (m.is (.func r) (.func r) w).1 = true
-  built_same : ∀ (L : Life) tag r w, X.records r ≠ none → A L w → (m.is (.bi tag 0 r) (.bi tag 0 r) w).1 = true
-  code_same : ∀ (L : Life) r fd c a p w, X.funcs r = some fd → fd.code.self = .obj c a p → A L w → (m.is fd.code.self fd.code.self w).1 = true
 /-- The laws, of the interpreter. -/
 abbrev Stands (X : Facts) (A : Life → World → Prop) : Prop := Any.Stands python (fun r => act (do return (← rdFunc r).code.self)) X A
+/-- No laws: `is` of one function, one built-in function, one code object, with itself. -/
+theorem Stands.func_same {X : Facts} {A : Life → World → Prop} (_ : Stands X A) (L : Life) (r : U) (w : World) (_ : X.funcs r ≠ none) (_ : A L w) : (python.is (.func r) (.func r) w).1 = true := Value.is_handle rfl w
+theorem Stands.built_same {X : Facts} {A : Life → World → Prop} (_ : Stands X A) (L : Life) (tag : String) (r : U) (w : World) (_ : X.records r ≠ none) (_ : A L w) : (python.is (.bi tag 0 r) (.bi tag 0 r) w).1 = true := Value.is_handle rfl w
+theorem Stands.code_same {X : Facts} {A : Life → World → Prop} (_ : Stands X A) (L : Life) (r : U) (fd : FuncData) (c : Value) (a : U) (p : Value) (w : World) (_ : X.funcs r = some fd) (is : fd.code.self = .obj c a p) (_ : A L w) :
+    (python.is fd.code.self fd.code.self w).1 = true := by rw [is]; exact Value.is_handle rfl w
 /-- No law: a read of a cell. -/
 theorem Stands.code_keeps {X : Facts} {A : Life → World → Prop} (_ : Stands X A) (L : Life) (r : U) : Stays (A L) (act (do return (← rdFunc r).code.self : BaseIO Value)).next := get_keeps (r.ref FuncData) _
 
@@ -1053,8 +1055,5 @@ theorem old_own_refused (names : Nat → U) (apart : ∀ i j, names i = names j 
 theorem stands (names : Nat → U) (X : Facts) (ve : U) (args : Array Value) :
     Any.Stands (running X names ve args) (fun r w => (((X.funcs r).map (·.code.self)).getD .unbound, w)) X (Tells X names) where
   code_is _ _ _ _ is _ := by simp only [is, Option.map_some, Option.getD_some]
-  func_same _ _ _ _ _ := by simp [running]
-  built_same _ _ _ _ _ _ := by simp [running]
-  code_same _ _ _ _ _ _ _ _ _ _ := by simp [running]
 end Model
 end LeanPython.VM.Kernel

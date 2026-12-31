@@ -57,7 +57,7 @@ initialize ownDigitsPrim
 -- **Not of the cells that the end of an object, the allocator or a signal writes**: between two reads of one of these the compiler may let go of an object, and what its end writes would belong to no step. They are `Late`, read in another way.
 -- **The world is what the cells hold, and what waits; the counts of references are not in it**, and were not before: Lean takes and gives back references where the proofs see nothing (`let b := #[a]`). So what a primitive answers that
 -- looks at a count (`lean_is_exclusive`, `m_rc`) follows from no world, and a law on it has to be true whatever the counts are.
--- `cellRead` says nothing of the kind, and must not: where the mark 1 stands, it writes the cell.
+-- `cellRead` says nothing of the kind, and must not: where the mark 1 stands, it writes the cell. What it does say, that `cellGet` would then give the same, its last line does: it reads the same word, after that write.
 @[extern c inline "({ lean_object* v_ = ((lean_ref_object*)#3)->m_value; lean_inc(v_); v_; })"]
 private opaque cellGet {α : Type} [Nonempty α] (c : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld α // o.state = w } := ⟨⟨Classical.ofNonempty, w⟩, rfl⟩
 -- `m_other`, a byte of the header that the runtime does not use for cells, marks the cells of lists, dicts and sets that C code has a block for:
@@ -74,7 +74,10 @@ private opaque cellGet {α : Type} [Nonempty α] (c : @& U) (w : ST.Internal.Voi
 -- program reaches the attributes of a code object as a dict, so that C cannot watch them; `watchTake` and `watchSet` are called for them, and find nothing.
 -- Lean sets the whole byte to 0 when it makes a cell; the two marks of a search of `Gc.lean` lie below it, in the size.
 @[extern c inline "({ extern lean_object* lp_lent_in(size_t); lean_object* r_ = #3; if (__builtin_expect(r_->m_other & 1, 0)) lp_lent_in((size_t)r_); lean_object* v_ = ((lean_ref_object*)r_)->m_value; lean_inc(v_); v_; })"]
-private opaque cellRead {α : Type} [Nonempty α] (c : @& U) : BaseIO α
+private opaque cellRead {α : Type} [Nonempty α] (c : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld α // (cellGet c o.state).1.val = o.val } := ⟨⟨(cellGet c w).1.val, w⟩, rfl⟩
+-- For the cells that are `Late`: its type promises nothing.
+@[extern c inline "({ lean_object* v_ = ((lean_ref_object*)#3)->m_value; lean_inc(v_); v_; })"]
+private opaque lateGet {α : Type} [Nonempty α] (c : @& U) : BaseIO α
 @[extern c inline "({ extern lean_object* lp_lent_out(size_t); extern size_t lp_watch_set(size_t, size_t); lean_object* a_ = #3; if (__builtin_expect(((lean_object*)#2)->m_other & 138, 0)) { lean_object* m_ = (lean_object*)#2; \
   if (m_->m_other & 128) a_ = (lean_object*)lp_watch_set((size_t)m_, (size_t)a_); if (m_->m_other & 2) lp_lent_out((size_t)m_); if (m_->m_other & 8) m_->m_other ^= 24; } \
   lean_object* o_ = ((lean_ref_object*)#2)->m_value; ((lean_ref_object*)#2)->m_value = a_; lean_dec(o_); lean_box(0); })"]
@@ -118,7 +121,9 @@ instance [Nonempty α] : Nonempty (Cell α) := ⟨⟨Classical.ofNonempty, infer
 /-- **A read leaves the world as it was**: `cellGet` says it in its type, and what is believed there stands beside its code. -/
 theorem get_state (c : Cell α) (w : ST.Internal.Void IO.RealWorld) : (c.get w).state = w := have := c.h; (cellGet c.ref w).2
 /-- `get` for the items of a list, which C code may have changed in place. -/
-@[inline] def read (c : Cell α) : BaseIO α := have := c.h; cellRead c.ref
+@[inline] def read (c : Cell α) : BaseIO α := have := c.h; fun w => (cellRead c.ref w).1
+/-- **After `read`, `get` gives the same.** -/
+theorem get_read (c : Cell α) (w : ST.Internal.Void IO.RealWorld) : (c.get (c.read w).state).val = (c.read w).val := have := c.h; (cellRead c.ref w).2
 @[inline] def set (c : Cell α) (a : α) : BaseIO Unit := setImpl c.ref a
 /-- The value, out of the cell: another must be put back. -/
 @[inline] def take (c : Cell α) : BaseIO α := have := c.h; takeImpl c.ref
@@ -143,7 +148,7 @@ end Cell
 
 /-- **A cell that is written where no statement stands**: by the end of an object (the three functions that `lean_register_external_class` is given), by the allocator when it finds nothing more
 (`lp_low_memory`), by the handler of a signal. The compiler lets go of an object between two statements, where the proofs see nothing: two reads of such a cell with nothing between them may give
-two values. So it is no `Cell`, whose `get` says that the world is as it was: its read, `cellRead`, says nothing (`LeanPythonTest/Reads.lean` has the case; `tests/cells.py` looks at what those functions write).
+two values. So it is no `Cell`, whose `get` says that the world is as it was: its read, `lateGet`, says nothing (`LeanPythonTest/Reads.lean` has the case; `tests/cells.py` looks at what those functions write).
 Never make a `Cell` of its handle (`Late.ref`), which is for its address and for `attnPrim`. -/
 structure Late (α : Type) where
   ref : U
@@ -151,7 +156,7 @@ structure Late (α : Type) where
 namespace Late
 variable {α : Type}
 instance [Nonempty α] : Nonempty (Late α) := ⟨⟨Classical.ofNonempty, inferInstance⟩⟩
-@[inline] def get (c : Late α) : BaseIO α := have := c.h; cellRead c.ref
+@[inline] def get (c : Late α) : BaseIO α := have := c.h; lateGet c.ref
 @[inline] def set (c : Late α) (a : α) : BaseIO Unit := Cell.setImpl c.ref a
 @[inline] def modify (c : Late α) (f : α → α) : BaseIO Unit := do
   have := c.h
@@ -291,10 +296,12 @@ A key is here from then on until its guard is released, with the object. Nothing
 an object that is gone. -/
 initialize intact : Late (Std.HashSet USize) ← mkLate {}
 -- The place 6 of the pool, beside what the ends of frames read: does the order in which things end show?
-@[extern c inline "({ extern void* lp_pool_[8]; (uint8_t)(lp_pool_[6] != 0); })"] private opaque orderlyPrim (u : Unit) : BaseIO Bool
+@[extern c inline "({ extern void* lp_pool_[8]; (uint8_t)(lp_pool_[6] != 0); })"] private opaque orderlyPrim (u : Unit) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Bool // o.state = w } := ⟨⟨false, w⟩, rfl⟩
 @[extern c inline "({ extern void* lp_pool_[8]; lp_pool_[6] = (void*)(((size_t)lp_pool_[6] & ~(size_t)#1) | #2); lean_box(0); })"] private opaque setOrderlyPrim (clear bits : USize) : BaseIO Unit
 /-- Is there an object that a weak reference with a callback looks at, or has there been an instance with `__del__`? -/
-@[noinline] def orderly : BaseIO Bool := orderlyPrim ()
+@[noinline] def orderly : BaseIO Bool := fun w => (orderlyPrim () w).1
+/-- It reads one word of C. Those who write it (`setOrderlyPrim`) are steps, none of them in the end of an object: `LeanPythonTest/Reads.lean` looks. -/
+theorem orderly_state (w : ST.Internal.Void IO.RealWorld) : (orderly w).state = w := (orderlyPrim () w).2
 /-- There is an instance with `__del__`: from now on. -/
 @[noinline] def beOrderly : BaseIO Unit := setOrderlyPrim 0 2
 /-- The keys of the objects that a weak reference with a callback looked at, until they end. An import looks so at the lock of the module, which goes at once
@@ -895,8 +902,9 @@ type that has propositions or types inside: they are erased, and all have the sa
 /-- Is this very text the interned one? -/
 def isInterned (s : String) : BaseIO Bool := return (← sameStr (shareNm' s (hashStr s) true).s s).1
 @[inline] def sameBytes (a b : @& ByteArray) : BaseIO { r : Bool // r = true → a = b } := sameBytesPrim a b
-@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameCellPrim (a b : @& U) : BaseIO { r : Bool // r = true → a = b } := pure ⟨false, nofun⟩
-@[inline] def sameCell (a b : @& U) : BaseIO { r : Bool // r = true → a = b } := sameCellPrim a b
+@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameCellPrim (a b : @& U) : BaseIO { r : Bool // r = true ↔ a = b } := open Classical in pure ⟨decide (a = b), decide_eq_true_iff⟩
+/-- Both directions for a handle: it is an address and nothing else, never copied nor made again from what it holds, so that one handle has one address. A value may be made again (`.func r`, twice), and says less (`sameObj`). -/
+@[inline] def sameCell (a b : @& U) : BaseIO { r : Bool // r = true ↔ a = b } := sameCellPrim a b
 
 /-- Key equality decidable without running Python code; `none` if user code may be needed. -/
 @[inline] def keyEqFast : Value → Value → Option Bool
@@ -1770,7 +1778,7 @@ private abbrev Same (a b : Value) := BaseIO { r : Bool // r = true → OneObject
   if r then return ⟨r, fun t => .inl (congrArg f (h t))⟩ else isEqual f one x y
 @[inline] private def isCell {a b : Value} (x y : @& U) (hx : a.handle? = some x) (hy : b.handle? = some y) : Same a b := do
   let ⟨r, h⟩ ← sameCell x y
-  return ⟨r, fun t => .inr ⟨x, hx, h t ▸ hy⟩⟩
+  return ⟨r, fun t => .inr ⟨x, hx, h.1 t ▸ hy⟩⟩
 
 /-- The values of which there is one object each: `None`, `...`, `NotImplemented`, `True`, `False` and two marks. -/
 def Value.IsConst : Value → Prop
@@ -1800,14 +1808,15 @@ def Value.IsConst : Value → Prop
   | .desc _ x, .desc _ y => isCell x y rfl rfl
   | a, b => isConst a b
 
-@[extern c inline "((uint8_t)(lean_is_scalar(#1) || lean_is_scalar(#2)))"] private opaque anyConst (a b : @& Value) : BaseIO Bool
+@[extern c inline "((uint8_t)(lean_is_scalar(#1) || lean_is_scalar(#2)))"] private opaque anyConst (a b : @& Value) : BaseIO { r : Bool // r = true → a.IsConst ∨ b.IsConst } := pure ⟨false, nofun⟩
 /-- `a is b`: one object? An action, since equal values may be two objects. What is known of the answer: one object has one value, or one cell. What is not:
 that a value that is passed on stays the same object. That is for the compiler of Lean to keep, and for `tests/conformance/identity_*.py` to tell. -/
 @[inline] def Value.isSame (a b : @& Value) : BaseIO { r : Bool // r = true → OneObject a b } := do
   let ⟨r, h⟩ ← sameObj a b
   if r then return ⟨r, fun t => .inl (h t)⟩
   -- `None`, `...`, `NotImplemented` and the marks are no blocks
-  if ← anyConst a b then return ← isConst a b
+  let ⟨c, _⟩ ← anyConst a b
+  if c then return ← isConst a b
   isOther a b
 @[inline] def Value.is (a b : @& Value) : BaseIO Bool := return (← a.isSame b).1
 /-- **A constant is itself**, `None is None` and `True is True`: yes, in every world, whatever C answers of addresses. -/
@@ -1821,9 +1830,26 @@ theorem Value.is_const {v : Value} (c : v.IsConst) (w : ST.Internal.Void IO.Real
   rw [bind, bind]
   rcases (sameObj v v w).val with ⟨_ | _, _⟩
   · simp only [Bool.false_eq_true, ↓reduceIte, bind]
-    cases (anyConst v v _).val
+    rcases (anyConst v v _).val with ⟨_ | _, _⟩
     · exact other _
     · exact const _
+  · rfl
+/-- **What is known by a cell alone is itself**: a function, a built-in one, a class, an object, a list… In every world. A number, a text or a tuple is not always: it may be made again, at another place. -/
+theorem Value.is_handle {v : Value} {u : U} (h : v.handle? = some u) (w : ST.Internal.Void IO.RealWorld) : (v.is v w).val = true := by
+  have no : ¬v.IsConst := by cases v <;> simp [Value.handle?, Value.IsConst] at h ⊢
+  have cell {a b : Value} (x : U) (hx : a.handle? = some x) (hy : b.handle? = some x) (w) : (isCell x x hx hy w).val.1 = true := by
+    show (sameCell x x w).val.1 = true
+    exact (sameCell x x w).val.2.2 rfl
+  have other (w) : (isOther v v w).val.1 = true := by
+    unfold isOther; cases v <;> first | exact cell _ _ _ _ | simp [Value.handle?] at h
+  have bind {α β} (x : BaseIO α) (f : α → BaseIO β) (w) : (x >>= f) w = f (x w).val (x w).state := rfl
+  unfold Value.is Value.isSame
+  rw [bind, bind]
+  rcases (sameObj v v w).val with ⟨_ | _, _⟩
+  · simp only [Bool.false_eq_true, ↓reduceIte, bind]
+    rcases (anyConst v v _).val with ⟨_ | _, n⟩
+    · exact other _
+    · exact absurd (n rfl) (by simp [no])
   · rfl
 /-- Is it one of these objects? -/
 def Value.isIn (v : @& Value) (a : @& Array Value) : BaseIO Bool := a.anyM (·.is v)
@@ -2146,11 +2172,14 @@ private opaque restPrim (a : Array Value) : { r : Array Value // r = a.extract 1
 theorem restArr_eq (a : Array Value) : restArr a = a.extract 1 := (restPrim a).2
 
 @[extern c inline "({ __asm__ volatile(\"\" :: \"r\"(#1)); lean_box(0); })"]
-private opaque keepPrim (v : @& Value) : BaseIO Unit
+private opaque keepPrim (v : @& Value) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Unit // o.state = w } := ⟨⟨(), w⟩, rfl⟩
+/-- Names `v`, so that it stays until here. No instruction. -/
+@[inline] def keepOn (v : Value) : BaseIO Unit := fun w => (keepPrim v w).1
+theorem keepOn_state (v : Value) (w : ST.Internal.Void IO.RealWorld) : (keepOn v w).state = w := (keepPrim v w).2
 /-- `x`, during which `v` stays alive: its finalizer may only run afterwards. -/
 @[inline] def holding {α : Type} (v : Value) (x : M α) : M α := .of do
   let r ← x.run
-  keepPrim v
+  keepOn v
   return r
 
 @[extern c inline "({ const unsigned char* p_ = (const unsigned char*)lean_string_cstr(#1); size_t n_ = lean_string_size(#1) - 1, i_ = #2; int m_ = #3; size_t r_ = 0; \

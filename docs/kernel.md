@@ -387,7 +387,7 @@ For an item that is not the last, what `arrErase` does, which is C, is asked (`m
 
 `KernelMethod.lean`, **the way from `xs.m(…)` to the function**: `list_method` follows `evalB`, `callNat` (the method is found in the class, by `Ground`'s law of `mroStr`), the arguments, `callV` (the record), `bindSig` and `holding`, for a method in C of `list` of which all
 parameters are by position, but for `append`, which has its own way. `methodFn` is what `regS` registers (`registers`, by definition). `last_call`, `take_call`: `def last(xs): return xs.pop()` and `def take(xs, i): return xs.pop(i)`, from `callFunc`: the very item and
-the shorter list, or a new `IndexError` and the memory as it was, for any `i` of 64 bits and for a bool. Besides `Ground` and `Cuts` they ask what is read where the run starts (`Facts.ListMethod`, `Signed`), and the empty instruction at the end of `holding` (`Holds`). `Model.holds`, `Model.list_method_facts`.
+the shorter list, or a new `IndexError` and the memory as it was, for any `i` of 64 bits and for a bool. Besides `Ground` and `Cuts` they ask what is read where the run starts (`Facts.ListMethod`); `Signed` and `Holds`, which the statements name too, are proved (`signed_pop`, `holds_all`). `Model.holds`, `Model.list_method_facts`.
 What `restArr` and `padArr` give, which are C, stands in their types, as for `consArr` (`restArr_eq`, `padArr_eq`): the kernel needs no hypothesis any more, but **that the C gives this is trusted, not proved**, and tried on arrays that somebody else holds and on others.
 Not proved: `pop` with a wider integer (`OverflowError`), with `__index__`, with a wrong number of arguments; a method of another type than `list`.
 
@@ -552,6 +552,25 @@ were proved equal, and gave 0 and 1 (from `0240d9b4` back to `643f22ca`; no theo
 that the C code is given for the end of an object, follows all that they call, and fails if one writes a `Cell`, or runs a function that a cell holds. The program that gives 0 and 1 is there. What the handler of a signal writes (`attention`) is not found so: it is C (`sigOp`). The same holds
 for any primitive whose type would say that the world is as it was: true of its line of C is not enough, nobody may write between two statements what it reads.
 
+**Laws that are theorems since 31 December 2026**, and what each rests on. Four kinds of primitives say more in their types than they did; the line of C stands beside each (`VM/Value.lean`), and no proof ties them:
+
+| Law, now a theorem | What the type of the primitive says | Why the C does it |
+|---|---|---|
+| `func_same`, `built_same`, `code_same` of `Stands` (`Value.is_handle`) | `sameCell`: true *if and only if* the two handles are one; `anyConst`: true only if one of the two is a constructor without fields | it compares two addresses. A handle is an address, never copied: one handle has one. This is said of handles alone: `.func r`, made twice, is two objects of Lean, and `sameObj` says no more than before. A constructor without fields is what `lean_is_scalar` finds |
+| `order_keeps` of `Writes` (`orderly_state`) | `orderly` leaves the world | a read of one word of C. Its writer is a step like others; `LeanPythonTest/Reads.lean` looks that no end of an object is one |
+| `keep_`, `waits` of `Holds` (`holds_all`) | `keepOn` leaves the world | there is no instruction |
+| `got` of `Cuts` (`got_items`) | `cellRead`: `cellGet` after it gives the same | its last line reads the word that `cellGet` reads, behind its own write |
+
+And without any primitive: `Signed` (`parseSig` goes over a list of characters, which the kernel can do); `cls` of `ListMethod` can be had (`list_class`: the type of `mkClass` says that it gives a class); `sub` of `Ranged`, which stays a field, is proved where `c` is the class `range` (`sub_range`).
+
+**When a type must not say "the world is as it was".** Then two such steps with nothing between them are proved equal, their answers too. So the answer must depend on the arguments and on the world, and on nothing else. Three that only read, and may not say it:
+`stackLow` (the depth of the stack of the processor is no part of the world: a frame deeper, the same world, another answer); `samePtr` and `sameObj` of values (a value that is computed twice may stand at two places); `dictStr` (where a key that is no text has the hash of the name, the answer
+may be the value or "ask", by the place where some name was last found).
+
+**Laws that cannot be theorems as things are.** The world is opaque: no equation ties a write with a read, and a type that said "after this write, that read gives `a`" would need a witness, a world where the opaque `cellGet` gives `a`; there is none to show.
+That stops `put_` of `Writes`, `last_` and `mid_` of `Cuts`, all of `Hosts` but what is a read, and `code_is` of `Stands`. Others say what was put somewhere when the interpreter started, or when the module was imported: `fn` of `Ranges`, `cls` `new_` `init_` `newR` `initR` of `Ranged`, `found` and `record` of
+`ListMethod`. Others say what the end of a value leaves alone: `gone` of `Binds`, `let_go` of `Mods`. And the searches along the classes (`found_keeps` of `Binds`, `new_keeps`, `init_keeps`) may tell an extension that watches classes (`classSought`), whose code may write: that they leave what is told alone is said of runs without one.
+
 The kinds:
 
 * `C`: a law of C code, or of a cell: the kernel has no equation for it;
@@ -619,19 +638,17 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Any.Ground` | `begin_` `fill` `odd` | missing | as in `Shows` |
 | `Any.Ground` | `dicts` `adds` | part | `Dicts`, `Adds`, this one **given** that `nextIs` leaves what is told, which is proved |
 | `Any.Stands` | `code_is` | C | `rdFunc`, then its code object: a cell gives what was written |
-| `Any.Stands` | `func_same` `built_same` `code_same` | C | `is` of one object that is told, with itself: a function, a built-in function, a code object |
 | `Facts` | `funcs` `names` `records` `classes` `props` `limit` | start | tables of what is told |
 | `Any.Hosts` | `native_` `native_is` | C | `mkU`, then `rdFn`: the cell of a function in Lean gives what was put there, until another one is told |
 | `Any.Hosts` | `wait_` `taken_is` `taken_` | C | `mkU`, then `takeBody`: the cell of the program gives it once, when the program begins, and does not hold it any more |
 | `Any.Hosts` | `current_is` | C | `curFrame.get`: the frame that `enter` has put there, until it is no longer told |
 | `Any.Writes` | `put_` | C | `Cell.modify` with `Array.set!`: the cell of the list has the new items, and every other cell what it had. Asked only where what is written over, and what goes in, end without code: without that no world has it (`Model.old_write_refused`) |
-| `Any.Writes` | `order_keeps` | C | `orderly`: a read of a word that C keeps |
 | `Sets` | `holds` `holds_keeps` `order_keeps` `write` `let_go` `easy` | proved | `told_sets`, from `Ground` and `Writes` |
 | `RangeRecords` | `meta_` `native` `noNew` `tpNew` `mixed` `builtin` `keeps` `owner` `owner'` `others` `fn` | start | `range`, as the interpreter has made it: as in `Ranges` |
 | `Any.Ranged` | `extends RangeRecords` | part | `RangeRecords` |
 | `Any.Ranged` | `newR` `initR` | start | the records of `range.__new__` and `range.__init__`, among the facts of the run |
-| `Any.Ranged` | `hook` `cls` `new_` `init_` `sub` | start | what is read of `range`: the same all along, nobody writes in a built-in class |
-| `Any.Cuts` | `got` | C | `Cell.get` after `rdList`: the same items. Before `rdList`, code in C may have changed them in place |
+| `Any.Ranged` | `hook` `cls` `new_` `init_` | start | what is read of `range`: the same all along, nobody writes in a built-in class |
+| `Any.Ranged` | `sub` | proved | `sub_range`, where `c` is the class `range`: it is its own subclass. There is such a `c`: `range_class` |
 | `Any.Cuts` | `last_` | C | `Cell.modify` with `Array.pop` |
 | `Any.Cuts` | `mid_` | C | `Cell.modify` with `arrErase`, one move in C: what stood after the item is one place nearer |
 | `Walk` | `small` | domain | keys, values or pairs of a `dict`, not of an `OrderedDict` |
@@ -647,14 +664,14 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Any.LeavesOut` | `data` | start | the cell of the function holds its code and its default values. They hold with `Ground` in one memory: `Model.leavesOut` |
 | `Any.LeavesOut` | `plain_keeps` | C | a read |
 | `Stand` | `near` `inside` `same_` `left` `keys_` | proved | `stand_start`, `Stand.written` |
-| `Any.Holds` | `keep_` `waits` | C | the end of `holding`: an instruction of no effect that names the value; an exception that waits stays too |
+| `Any.Holds` | `keep_` `waits` | proved | `holds_all`: the end of `holding` is an instruction of no effect that names the value; the type of the primitive says that the world is as it was (`keepOn_state`) |
 | `Any.Binds` | `found` | C | `methStr` (`attrPrim`) for a function that the class has: that function, or nothing. Tried on eleven kinds of instances (`LeanPythonTest/Bind.lean`) |
-| `Any.Binds` | `found_keeps` | C | reads |
+| `Any.Binds` | `found_keeps` | C | reads, where no extension watches the classes |
 | `Any.Binds` | `gone` | C | `letGo`, a decrement: the end of a value whose end runs no code (`X.quiet`), as `ends` says of `letEnd` |
 | `Facts.ListMethod` | `cls` `found` `record` | start | the class `list` has the method, and its record holds the function that `regS` puts there: read of the running interpreter by a test, but for the function itself, which no test compares |
 | `Facts.TextMethod` | `cls` `found` `record` | start | the same of the class `str` |
 | `Roomy` | `=` | C | the question to the system whether there is room (`sizeOk.tryRoom`: `mmap`, then `munmap`), from 2 MB on, changes nothing of what is told |
-| `Signed` | `least_` `npos` `names` | missing | what `parseSig` reads in one text that stands in the source: a calculation without memory, which the kernel does not finish (`String.splitOn`) and a test does |
+| `Signed` | `least_` `npos` `names` | proved | `Signed.of` with `decide`: what `parseSig` reads in one text that stands in the source (`signed_pop`, `signed_remove`, `signed_copy`, `signed_strip`) |
 | `Pops` | `holds` `holds_keeps` `got` `got_keeps` `last` `mid` | proved | `told_pops`, from `Ground` and `Cuts` |
 | `Core` | `unhost` | domain | as `forget`, of that cell and of the frame that runs |
 | `Facts` | `hosts` | domain | programs in Lean that hold alone nothing whose end runs code: a closure is not looked into, so it is said of it where the theorem is used, **of that closure and not of all**: of one that alone holds an instance with `__del__` it is false (`Model.old_wait_program_refused`) |
@@ -675,7 +692,7 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Errors` | `exc_new` `exc_` | C | as in `Core` |
 | `Keeping` | `hook` `cls` `new_` `init_` `newD_` `initD_` `keeps` `owner` `others` | start | the record of the class, its `__new__` and its `__init__`, found by `lookupMro`: those of `BaseException`. True of `ValueError`, `KeyError`, `TypeError`…, not of `StopIteration`, `ImportError`, `OSError` (`LeanPythonTest/Runtime.lean`) |
 | `Keeping` | `first` | start | this `__init__` is the one that the interpreter kept when it started (`excInit`), compared by `samePtr` |
-| `Keeping` | `new_keeps` `init_keeps` `first_keeps` | C | reads |
+| `Keeping` | `new_keeps` `init_keeps` `first_keeps` | C | `lookupMro`, `samePtr`: reads, where no extension watches the classes |
 | `Keeping` | `hook_keeps` `cls_keeps` `newD_keeps` `initD_keeps` | proved | `get_keeps`: a read of a cell |
 | `Leaves` | `look` `pos` `leave` `back` `wait` | C | writes in cells and in the frame that ends |
 | `Leaves` | `other` | proved | `get_keeps`: a read of a cell |
@@ -713,7 +730,7 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Ranges` | `hook` `room` `cls` `new_` `init_` `newD_` `initD_` `sub` `meta_` `native` `noNew` `tpNew` `mixed` `builtin` `keeps` `owner` `owner'` `others` `fn` | start | `range`, as the interpreter has made it |
 | `Ranges` | `room_keeps` | C | reads of cells |
 | `Ranges` | `hook_keeps` `cls_keeps` `newD_keeps` `initD_keeps` | proved | `get_keeps`: a read of a cell |
-| `Ranges` | `new_keeps` `init_keeps` `sub_keeps` | C | `lookupMro`, `isSubclassRaw`: each one read of C |
+| `Ranges` | `new_keeps` `init_keeps` `sub_keeps` | C | `lookupMro`, `isSubclassRaw`: each one read of C, where no extension watches the classes |
 | `Near` | `size` `live` `hints` | start | of each dict that is told; the operations keep it (proved) |
 | `Cols` | `extends Near` | part |  |
 | `Cols` | `tight` | start | of each dict that is told; the operations keep it (proved) |
@@ -859,7 +876,7 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Ordinary` | `bare` `keys_` | start | the keys that its instances share |
 | `Classes` | `hook` `cls` `new_` `init_` `newD_` `owner` `others` | start | what `class C:` with an `__init__` made |
 | `Classes` | `hook_keeps` `cls_keeps` `newD_keeps` | proved | `get_keeps`: a read of a cell |
-| `Classes` | `new_keeps` `init_keeps` | C | `lookupMro`: one read of C |
+| `Classes` | `new_keeps` `init_keeps` | C | `lookupMro`: one read of C, where no extension watches the classes |
 | `Runner` | `size` | start | the function |
 | `Runner` | `news` | part | `News` |
 | `Runner` | `locals` | part | `Locals` |

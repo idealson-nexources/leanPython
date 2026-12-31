@@ -65,7 +65,8 @@ partial def below (env : Environment) (reads : Array Name) (n : Name) (s : NameS
 def gone : Array (Name × Name) := #[(``Any.Core, `untraced_keeps), (``Any.Core, `deep_keeps), (``Any.Core, `limit_keeps), (``Any.Core, `record_keeps), (``Any.Core, `prop_keeps), (``Any.Core, `handled_keeps),
   (``Any.Ground, `read), (``Any.Ground, `other), (``Any.Ground, `outer_keeps), (``Any.Grows, `closed_keeps), (``Any.Still, `untraced_keeps), (``Any.Leaves, `other), (``Any.Locals, `place), (``Any.Hands, `hook_keeps),
   (``Any.Classes, `hook_keeps), (``Any.Classes, `cls_keeps), (``Any.Classes, `newD_keeps), (``Any.Keeping, `hook_keeps), (``Any.Keeping, `cls_keeps), (``Any.Keeping, `newD_keeps), (``Any.Keeping, `initD_keeps),
-  (``Any.Hosts, `current_keeps), (``Any.Stands, `code_keeps), (``Any.LeavesOut, `data_keeps)]
+  (``Any.Hosts, `current_keeps), (``Any.Stands, `code_keeps), (``Any.LeavesOut, `data_keeps),
+  (``Any.Stands, `func_same), (``Any.Stands, `built_same), (``Any.Stands, `code_same)]
 
 run_cmd liftTermElabM do
   let env ← getEnv
@@ -200,6 +201,10 @@ run_cmd liftTermElabM do
   if seen.size < 40 || late.size != 9 then logError m!"{seen.size} definitions, and the cells {late}: nine were known"
   for n in other do logError m!"{n} is written by the end of an object, or by the allocator, between two statements: it must be a Late, not a {kindOf n}"
   for n in hooks.toArray do logError m!"the end of an object runs what {n} holds, which is not known here"
+  -- `orderly_state` says that `orderly` leaves the world: nobody may write between two statements the word that it reads
+  let orders (s : NameSet) := s.toArray.any fun n => ((codeOf env n).splitOn "lp_pool_[6] =").length > 1
+  if orders seen then logError "the end of an object writes what `orderly` reads"
+  if !orders (runs env exported [``beOrderly] {} {} {}).1 then logError "the write of what `orderly` reads is not seen"
   -- the search finds a `Cell` that is written, and a hook
   if !(runs env exported [``setObjClass] {} {} {}).2.1.contains ``classLeft then logError "a write is not seen"
   if !(runs env exported [``callKw] {} {} {}).2.2.contains ``callHook then logError "a hook is not seen"

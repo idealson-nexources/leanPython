@@ -60,6 +60,9 @@ structure Any.Ranged {W : Type} (k : Shop W) (b : Base W) (X : Facts) (A : Life 
   new_ : ∀ (L : Life) w, A L w → (k.new_ c w).1 = some (.bi "__new__" 0 new)
   init_ : ∀ (L : Life) w, A L w → (k.init_ c w).1 = some (.bi "__init__" n init)
   sub : ∀ (L : Life) w, A L w → (b.sub (.cls c) rangeT w).1 = true
+/-- `sub` is no hypothesis where `c` is the class `range`: it is its own subclass. And there is such a `c` (`range_class`). -/
+theorem sub_range {c : U} (is : rangeT = .cls c) (w : World) : (base.sub (.cls c) rangeT w).1 = true := by rw [← is]; exact isSubclassRaw_self rangeC w
+theorem range_class : ∃ c, rangeT = .cls c := rangeC.2
 /-- The same, of the interpreter. -/
 abbrev Ranged (X : Facts) (A : Life → World → Prop) : U → ClassData → U → U → NFn → NFn → Nat → Prop := Any.Ranged shop base X A
 

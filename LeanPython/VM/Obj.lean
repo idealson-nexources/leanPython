@@ -143,7 +143,7 @@ def mkObj (c prim : Value) : BaseIO Value := do
 
 /-- The dicts of the classes made here, by their addresses. -/
 initialize builtinNs : Cell (Std.HashSet USize) ← mkCell {}
-def mkType0 (name : String) (bases : Array Value) (module : String := "builtins") : BaseIO Value := do
+def mkTypeU (name : String) (bases : Array Value) (module : String := "builtins") : BaseIO U := do
   -- as in CPython, built-in classes have no `__module__` in their dictionary
   let empty := { Dict.empty with fwd := some Dict.ofClass }
   let ns ← mkU (if module == "builtins" then empty else empty.setStr "__module__" (mkText module))
@@ -162,7 +162,8 @@ def mkType0 (name : String) (bases : Array Value) (module : String := "builtins"
   clsGrew
   for b in bases do
     if let .cls br := b then modCls br fun c => { c with subs := c.subs.push (r.raw, 0) }
-  return .cls r
+  return r
+def mkType0 (name : String) (bases : Array Value) (module : String := "builtins") : BaseIO Value := return .cls (← mkTypeU name bases module)
 /-- `__doc__` of the built-in classes, looked up in a table when asked for (see `Objects.lean`). -/
 initialize lazyDocT : Value ← mkType0 "doc" #[]
 initialize lazyDoc : Value ← mkObj lazyDocT .unbound
@@ -173,27 +174,39 @@ def mkTypeB (name : String) (bases : Array Value) (module : String := "builtins"
   return c
 def mkType (name : String) (base : Option Value) (module : String := "builtins") : BaseIO Value := mkTypeB name base.toArray module
 
-initialize objectT : Value ← mkType "object" none
+/-- A class, known to be one: the kernel does not see into what `initialize` gives, but its type says this much. -/
+abbrev ClassValue := { v : Value // ∃ r, v = .cls r }
+instance : Nonempty ClassValue := ⟨⟨.cls (Classical.choice inferInstance), _, rfl⟩⟩
+def mkClass (name : String) (bases : Array Value) : BaseIO ClassValue := do
+  let r ← mkTypeU name bases
+  modDict (← rdCls r).ns (·.setStr "__doc__" lazyDoc)
+  return ⟨.cls r, r, rfl⟩
+initialize objectC : ClassValue ← mkClass "object" #[]
+def objectT : Value := objectC.1
 def newT (name : String) (module : String := "builtins") : BaseIO Value := mkType name (some objectT) module
-initialize typeT : Value ← newT "type"
+initialize typeC : ClassValue ← mkClass "type" #[objectT]
+def typeT : Value := typeC.1
 initialize noneT : Value ← newT "NoneType"
 initialize intT : Value ← newT "int"
 initialize boolT : Value ← mkType "bool" (some intT)
 initialize floatT : Value ← newT "float"
 initialize complexT : Value ← newT "complex"
-initialize strT : Value ← newT "str"
+initialize strC : ClassValue ← mkClass "str" #[objectT]
+def strT : Value := strC.1
 initialize bytesT : Value ← newT "bytes"
 initialize bytearrayT : Value ← newT "bytearray"
 initialize mviewT : Value ← newT "memoryview"
 initialize ellipsisT : Value ← newT "ellipsis"
 initialize notImplT : Value ← newT "NotImplementedType"
 initialize tupleT : Value ← newT "tuple"
-initialize listT : Value ← newT "list"
+initialize listC : ClassValue ← mkClass "list" #[objectT]
+def listT : Value := listC.1
 initialize dictT : Value ← newT "dict"
 initialize setT : Value ← newT "set"
 initialize fsetT : Value ← newT "frozenset"
 initialize sliceT : Value ← newT "slice"
-initialize rangeT : Value ← newT "range"
+initialize rangeC : ClassValue ← mkClass "range" #[objectT]
+def rangeT : Value := rangeC.1
 initialize funcT : Value ← newT "function"
 initialize biT : Value ← newT "builtin_function_or_method"
 initialize mdescT : Value ← newT "method_descriptor"
@@ -421,12 +434,16 @@ def shortName (v : @& Value) : BaseIO String := do clsName (← typeOfM v)
   | _ => return none
 
 def isCls (a b : Value) : Bool := match a, b with | .cls x, .cls y => x.addr == y.addr | _, _ => false
+/-- A class is itself. That two of them are not one is said nowhere: the kernel knows nothing of addresses. -/
+theorem isCls_self (c : ClassValue) : isCls c.1 c.1 = true := by obtain ⟨_, r, rfl⟩ := c; simp [isCls]
 def isSubclassRaw (a b : Value) : BaseIO Bool := do
   match a, b with
   | .cls x, .cls y =>
     if x.addr == y.addr then return true
     inMro x y
   | _, _ => return false
+/-- A class is a subclass of itself, in every world. -/
+theorem isSubclassRaw_self (c : ClassValue) (w : ST.Internal.Void IO.RealWorld) : (isSubclassRaw c.1 c.1 w).val = true := by obtain ⟨_, r, rfl⟩ := c; simp only [isSubclassRaw, beq_self_eq_true, ↓reduceIte]; rfl
 
 /-- The initializer of `BaseException`. -/
 initialize excInit : Cell Fn ← mkCell default
