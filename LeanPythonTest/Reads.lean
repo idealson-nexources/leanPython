@@ -264,49 +264,6 @@ run_cmd liftTermElabM do
   unless b == a + 1 do throw (.userError s!"{a}, then {b}: the object did not end between the reads, this test tells nothing")
 #guard_msgs (drop info) in #check_failure (Cell.get_state deadKeys)
 
-/-
-A function that is no action has one answer for the same arguments, whatever the world: Lean takes it so. One in C that looks at a count, into a cell or a guard, or at what it kept from another call may break that. A hash covers the text of a piece, not that of what it calls, which has its own line. These do, and were read: those that write in place an object that nobody else has, whose answer is the same either way (`setAtPrim` answers whether it did, which only `setAt` hears; that `setAt` gives the same is a law, `KernelDict`); those that keep a table of what they would compute again (`crcPrim`, `shareNmPrim`; `hashMemoPrim` may say
-"not there", which only the hash of a text hears) or give the address of a place of their own; `sigOp` and `closedOp`, which Lean calls through actions alone; and the search of a name, which reads a class (`docs/kernel.md`, "What a function without an action promises").
--/
-run_cmd liftTermElabM do
-  let env ← getEnv
-  let mut found := #[]
-  for (n, i) in env.constants.map₁.toArray do
-    if !(`LeanPython).isPrefixOf (privateToUserName n) then continue
-    let code := codeOf env n
-    unless ["m_rc", "m_value", "lean_is_exclusive", "lean_to_external", "static ", "lp_key_text(", "lp_find_str(", "lp_find_odd(", "lp_class_grew("].any fun w => (code.splitOn w).length > 1 do continue
-    let pure ← forallTelescopeReducing i.type fun xs r => do
-      let mut world := (r.find? fun e => e.isConstOf ``ST.Out || e.isConstOf ``BaseIO || e.isConstOf ``EIO).isSome
-      for x in xs do if (← inferType x).isAppOf ``ST.Internal.Void then world := true
-      return !world
-    if pure then found := found.push (privateToUserName n, hash code)
-  asRead "looks at a count, into a cell or at what it kept, in a function that is no action" found #[
-    (`LeanPython.VM.Ffi.closedOp, 10739522739074115127),
-    (`LeanPython.VM.Ffi.sigOp, 3045175987479889753),
-    (`LeanPython.VM.Capi.beforePrim, 18307718252514930117),
-    (`LeanPython.VM.Capi.headPrim, 12102338393050711537),
-    (`LeanPython.VM.shortestPrim, 5414769129390469188),
-    (`LeanPython.VM.printfPrim, 4489165416870721312),
-    (`LeanPython.VM.hashMemoPrim, 9196460773758488561),
-    (`LeanPython.VM.Dict.grown, 1751127418063635808),
-    (`LeanPython.VM.Dict.findStrPrim, 6636459249831120749),
-    (`LeanPython.VM.Dict.findOddPrim, 7445519858597027484),
-    (`LeanPython.VM.Zlib.crcPrim, 6544210286829092144),
-    (`LeanPython.VM.plainFloat, 11154968862220345584),
-    (`LeanPython.VM.widen, 2252040346436098770),
-    (`LeanPython.VM.Strings.dropBytePrim, 6715413616029467408),
-    (`LeanPython.VM.PickleMod.appendText, 8706457299182368571),
-    (`LeanPython.VM.consPrim, 7965979243293907749),
-    (`LeanPython.VM.padPrim, 6771070981365395080),
-    (`LeanPython.VM.Dict.addHashPrim, 5618511080550945355),
-    (`LeanPython.VM.Dict.setAtPrim, 4461970353130075988),
-    (`LeanPython.VM.restPrim, 13620625716240428867),
-    (`LeanPython.VM.textSplicePrim, 10984029556663295928),
-    (`LeanPython.VM.splicePrim, 13560919242998669731),
-    (`LeanPython.VM.spliceBPrim, 631006475000297069),
-    (`LeanPython.VM.Zlib.copyBackPrim, 16481891629439139616),
-    (`LeanPython.VM.shareNmPrim, 8775804142460798913), (`LeanPython.VM.Dict.keyTextPrim, 6702012675265369171), (`LeanPython.VM.Dict.findStrU, 6557850572876077047)]
-
 /- Nobody outside `Value.lean` takes the handle out of a `Late`: a `Cell` made of it would be read as one. -/
 run_cmd liftTermElabM do
   let env ← getEnv

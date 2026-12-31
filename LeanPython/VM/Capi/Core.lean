@@ -176,21 +176,21 @@ def cstr (p : USize) : BaseIO String := do
 @[extern c inline "({ lean_dec((lean_object*)#1); lean_box(0); })"] private opaque dropPrim (w : USize) : BaseIO Unit
 @[noinline] def dropWord (w : USize) : BaseIO Unit := do if w != 0 then dropPrim w
 
-@[extern c inline "((size_t)lean_ctor_get(#1, 0))"] private opaque field0 (v : @& Value) : USize
-@[extern c inline "((size_t)#1)"] private opaque ctorAddr (v : @& Value) : USize
+@[extern c inline "((size_t)lean_ctor_get(#1, 0))"] private opaque field0 (v : @& Value) : BaseIO USize
+@[extern c inline "((size_t)#1)"] private opaque ctorAddr (v : @& Value) : BaseIO USize
 
 /-- Address that tells a value from others while it lives, as `Value.is` does; 0 for constants and for the integers of which there is one each. -/
 @[noinline] def keyOf (v : @& Value) : BaseIO USize := do
   match v with
-  | .str _ | .wide _ | .bytes _ | .tuple _ => return field0 v
+  | .str _ | .wide _ | .bytes _ | .tuple _ => field0 v
   -- an object and its `__dict__`, a module and its own, have the same cell
   | .module r => return r.raw + 2
   | .obj _ r _ => return r.raw + 4
   | .list r | .dict r | .set r | .fset r | .bytearray r | .mview r | .cls r | .func r | .bi _ _ r | .cell r | .iter _ r | .gen _ r
   | .prop r | .staticm r | .classm r | .exc r | .weak r | .desc _ r | .opq r => return r.raw
   | .unbound | .dummy | .none | .bool _ | .ellipsis | .notImpl => return 0
-  | .int n => if oneInt n then return 0 else return ctorAddr v
-  | v => return ctorAddr v
+  | .int n => if oneInt n then return 0 else ctorAddr v
+  | v => ctorAddr v
 
 /-- `a && (← b)` runs `b` first whatever `a` is. This runs it only if `a` holds, for what may not be read otherwise (`tests/reads.py`). -/
 @[inline] def andAlso (a : Bool) (b : BaseIO Bool) : BaseIO Bool := if a then b else pure false

@@ -26,9 +26,9 @@ namespace LeanPython.VM.Tracemalloc
   if (!r_) { if (b_) o_->m_cs_sz |= 0x2000; else o_->m_other |= 32; } r_; })"] private opaque markPrim (a : USize) : BaseIO Bool
 /-- Mark an object as known; true if it was already, or is a constant of the interpreter. -/
 @[noinline] private def mark (a : USize) : BaseIO Bool := markPrim a
-@[extern c inline "({ lean_object* v_ = (lean_object*)#1; lean_is_scalar(v_) ? 0 : (size_t)lean_ctor_get(v_, 0); })"] private opaque fieldPrim (v : @& Value) : USize
+@[extern c inline "({ lean_object* v_ = (lean_object*)#1; lean_is_scalar(v_) ? 0 : (size_t)lean_ctor_get(v_, 0); })"] private opaque fieldPrim (v : @& Value) : BaseIO USize
 /-- Address of what a `str`, a `bytes` or a tuple holds. -/
-@[noinline] private def field (v : @& Value) : USize := fieldPrim v
+@[noinline] private def field (v : @& Value) : BaseIO USize := fieldPrim v
 @[extern c inline "({ lean_object* o_ = (lean_object*)#3; lean_inc(o_); o_; })"] private opaque heldPrim (α : Type) [Nonempty α] (a : USize) : BaseIO α
 @[noinline] private def held (α : Type) [Nonempty α] (a : USize) : BaseIO α := heldPrim α a
 
@@ -178,8 +178,9 @@ private def trace (from_ : Option Frame) (at_ : Nat) : BaseIO Nat := do
 private def kindOf (v : Value) : BaseIO (Kind × USize) := do
   if let some u := cell? v then return (.other, u.raw)
   if let .obj _ _ (.owned g _) := v then if (← g.block) != 0 then return (.other, 0)  -- memory of C, counted there
+  let a ← match v with | .str _ | .wide _ | .bytes _ | .tuple _ => field v | _ => pure 0
   return match v with
-  | .str _ | .wide _ => (.str, field v) | .bytes _ => (.bytes, field v) | .tuple _ => (.tuple, field v)
+  | .str _ | .wide _ => (.str, a) | .bytes _ => (.bytes, a) | .tuple _ => (.tuple, a)
   | .list r => (.list, r.raw) | .dict r => (.dict, r.raw) | .set r => (.set, r.raw) | .fset r => (.fset, r.raw)
   | .bytearray r => (.barr, r.raw)
   | .obj _ d _ => (.inst, d.raw)

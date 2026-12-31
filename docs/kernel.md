@@ -570,8 +570,29 @@ Three ways round that search, each looked at since:
 
 ### What a function without an action promises
 
-An `opaque` function that is no action answers the same for the same arguments: the logic takes it so, with no axiom and no law. Eleven functions in C counted references, asked whether something is held once, or read the key of a guard, which `disarm` takes away, and were such functions: `elemRefs` was equal to
-itself in all worlds, and gave 2, then 4, for the same array. They are actions now (`elemRefs`, `valueRefs`, `contentRefs`, the four `…Growth`, `isFull`, `Guard.key`, `Guard.block`, `refData`). One theorem, `does_textRoom`, used one without a word: it asks for it now (`Roomy.grows`). `setAtPrim`, which writes in place if it can and says whether it did, is heard by `setAt` alone; that `setAt` gives the same either way is a law (`KernelDict`). `LeanPythonTest/Reads.lean` lists the functions left that look at a count or into a cell, and fails on a new one. **One is left whose answer may change, `findStrU`**, the search of a name in a dict, where a key of a subclass of `str` has the hash of the name.
+An `opaque` function that is no action answers the same for the same arguments: the logic takes it so, with no axiom and no law. When its code is in C, or replaced, nobody proves it. All 165 of them were read, and `LeanPythonTest/PureC.lean` holds the closed list, each with the hash of its code: a new one, or a
+changed one, fails there until it is read. They fall in three:
+
+* **105 give what their arguments say** and nothing else (`ByteArray`, texts, numbers, arrays). Some write in place, in an object that nobody else has.
+* **37 give an address or a text that stays as long as the process** (`None` for C, the table of a type).
+* **23 do something else**, and each line says what, and why nothing false comes of it: memory for GMP; addresses of a text while it is hashed; searches that C alone calls; `sortPrim` and `decWidePrim`, which give up when memory is short, and whose callers do the same work the general way; `setAtPrim`, which says whether it wrote in
+place, and is heard by `setAt` alone; that `setAt` gives the same either way is a law (`KernelDict`). That is reading, not proof.
+
+**Sixteen were in no list, for the logic could say something false of them; they are actions now.** Could a published theorem draw a false equality from one? Every theorem of `VM/` was searched for them, statement and proof:
+
+| Functions | What the program did; what the logic said, by `rfl` or from `a = b` | Theorems that used one |
+|---|---|---|
+| `elemRefs`, `valueRefs`, `contentRefs` | count references: 2, then 4, for the same array; the logic: the same number in all worlds | none (`elemRefs` stands in the equation that Lean makes of `mkWeak`; nothing uses it) |
+| `textGrowth` | looks whether a text is held once, and at its room; the logic: the same | **one, `does_textRoom`**, and through it those of `+` and `+=` of texts. What they conclude was true: a read changes nothing that is told. But they did not say that they suppose it; now they do (`Roomy.grows`) |
+| `bytesGrowth`, `dictGrowth`, `arrayGrowth`, `isFull` | the same for bytes, dicts and arrays; the logic: the same | none |
+| `Guard.key`, `Guard.block` | read what a guard holds, which `disarm` takes away: a key, then 0; the logic: the same key for ever | none for `key`. `block` stands in the bodies of `truthy` and `iterOpt`, thus in their equations and in the theorems on `if`, `in` and `for`; these take the branches of numbers, texts, lists and dicts, where it is not called |
+| `refData` | reads an object of C at an address; the logic: the same for ever | none |
+| `ctorAddr`, `field0` (`VM/Capi/Core.lean`), `fieldPrim` (`tracemalloc`), `isAt`, `textMark` | the address of a value that is no handle: two for two equal integers; the logic: one address for equal values | none |
+
+`Roomy.grows` is thus **one more hypothesis**, of the theorems on `x + y` and `x += y` for texts alone (`does_textRoom`, `does_add_text`, `does_value_add`, `does_aug_text`). Their statements name `Roomy`, so that their text is the same and they ask for more; who gives a `Roomy` gives two proofs, not one. `len`, the calls, the lists, the dicts, the
+strips and the theorems on C do not use it.
+
+**One function is left whose answer may change and is heard by theorems, `findStrU`**, the search of a name in a dict, where a key of a subclass of `str` has the hash of the name.
 Such a key stops the search if its class has an `__eq__`, and then the answer is `unsure`; but a guess is tried first, the last place where some dict had this name, and it may find a plain text behind that key. So the same dict may answer `unsure`, then a place,
 and a class that gets an `__eq__` later changes the answer too. `findStr` gives one place all the same: the plain text if there is one (`findText`; until this page was reviewed it gave the first of the two, so that a write by the interpreter could go to
 either). The callers of `findStrU` itself ask the general way when it is `unsure`. The theorems on dicts allow both answers (`Tables.find`: `unsure`, or the place) and speak of keys that are texts and integers, for which the place is the same.

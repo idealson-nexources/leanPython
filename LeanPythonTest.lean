@@ -30,6 +30,7 @@ import LeanPythonTest.Divide
 import LeanPythonTest.Runtime
 import LeanPythonTest.Logic
 import LeanPythonTest.Reads
+import LeanPythonTest.PureC
 -- LeanSpec e2e tests are too slow for #eval (they use the interpreter at
 -- elaboration time). They are tested via `lake exe leanPython` in CI instead.
 -- import LeanPythonTest.LeanSpec

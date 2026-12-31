@@ -228,7 +228,7 @@ def attachCode (v : Value) : M Unit := do
 @[extern c inline "({ lean_dec((lean_object*)#1); lean_box(0); })"] private opaque dropDict (a : USize) : BaseIO Unit
 
 /-- Is this the content at the address? It lives up to this question, so that no later one can have come to its place. -/
-@[extern c inline "((uint8_t)((size_t)#1 == #2))"] private opaque isAt (d : @& Dict) (a : USize) : Bool
+@[extern c inline "((uint8_t)((size_t)#1 == #2))"] private opaque isAt (d : @& Dict) (a : USize) : BaseIO Bool
 
 /-- What makes `new` of `old`: the numbers of `PyDict_WatchEvent` for a key that is added (0), gets another value (1), is deleted (2). Only the end of the entries
 is not in the order of the others after one change; `move_to_end` changes nothing. -/
@@ -314,7 +314,7 @@ def setWatched (r new : USize) : BaseIO USize := do
     return new
   for (event, e) in what do tellChange s event e.k (if event == 2 then .unbound else e.v)
   let left ← peek (r + 8)
-  if isAt old left then return new
+  if ← isAt old left then return new
   let mut d ← contentAt left
   for (event, e) in what do
     if event == 4 then d := next

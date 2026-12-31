@@ -2259,14 +2259,14 @@ It ends when `placesOf`, the only writer, lets it go (as `recentPut` does). -/
 initialize textPlaces : Cell (Array TextPlaces) ← mkCell #[]
 /-- Which texts were asked for a place in their middle: their address and size. Nothing is true of a mark, whose text may be gone: it only decides whether a table is made now, never what is answered. -/
 initialize placesAsked : Cell (Array USize) ← mkCell (.replicate 16 0)
-@[extern c inline "((size_t)#1 ^ lean_string_size(#1) << 48)"] private opaque textMark (s : @& String) : USize
+@[extern c inline "((size_t)#1 ^ lean_string_size(#1) << 48)"] private opaque textMark (s : @& String) : BaseIO USize
 /-- The table of a text that is asked for the second time: the first time is a walk, and does not keep the text. -/
 @[noinline] private def placesOf (s : String) : BaseIO (Option { p : ByteArray // p = charPlaces s }) := do
   let l ← textPlaces.get
   for t in l do
     let r ← sameStr s t.1.1
     if e : r.1 = true then return some ⟨t.1.2, by rw [t.2, ← r.2 e]⟩
-  let k := textMark s
+  let k ← textMark s
   let h := ((k >>> 4) ^^^ (k >>> 12)).toNat % 16
   if (← placesAsked.get)[h]! != k then
     placesAsked.modify (·.set! h k)
