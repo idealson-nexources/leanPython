@@ -25,6 +25,10 @@ len(mmap.mmap(hole().fileno(),0))
 mmap.mmap(hole().fileno(),0)[-1]
 mmap.mmap(hole().fileno(),0)[:]
 mmap.mmap(hole().fileno(),0)[::2]
+mmap.mmap(-1,100)[3::2**62]
+mmap.mmap(-1,100)[::-2**62]
+mmap.mmap(-1,5000)[1:9:3]
+bytes(9)[::2**62], [1,2][::2**62], array.array('q',[1,2])[::-2**62], memoryview(b'ab')[::2**62].tobytes()
 hole().read()
 os.pread(hole().fileno(),T//10,0)
 os.read(os.open('/dev/zero',0),T)

@@ -231,7 +231,7 @@ def initMmap : BaseIO Unit := do
       sizeOk n
       if st == 1 then return .bytes (← m.read s.toNat n)
       let lo := min s (s + st * (n - 1 : Nat))
-      sizeOk (st.natAbs * n + n)
+      sizeOk (st.natAbs * (n - 1) + n)
       let b ← m.read lo.toNat ((st.natAbs * (n - 1)) + 1)
       return .bytes ((Array.range n).foldl (fun (o : ByteArray) (i : Nat) => o.push b[(s + st * i - lo).toNat]!) .empty)
     | k =>

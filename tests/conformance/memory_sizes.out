@@ -7,6 +7,10 @@ len(mmap.mmap(hole().fileno(),0)) -> OSError [Errno 9] Bad file descriptor
 mmap.mmap(hole().fileno(),0)[-1] -> OSError [Errno 9] Bad file descriptor
 mmap.mmap(hole().fileno(),0)[:] -> OSError [Errno 9] Bad file descriptor
 mmap.mmap(hole().fileno(),0)[::2] -> OSError [Errno 9] Bad file descriptor
+mmap.mmap(-1,100)[3::2**62] -> b'\x00'
+mmap.mmap(-1,100)[::-2**62] -> b'\x00'
+mmap.mmap(-1,5000)[1:9:3] -> b'\x00\x00\x00'
+bytes(9)[::2**62], [1,2][::2**62], array.array('q',[1,2])[::-2**62], memoryview(b'ab')[::2**62].tobytes() -> (b'\x00', [1], array('q', [2]), b'a')
 hole().read() -> MemoryError 
 os.pread(hole().fileno(),T//10,0) -> MemoryError 
 os.read(os.open('/dev/zero',0),T) -> MemoryError 
