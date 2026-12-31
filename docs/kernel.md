@@ -694,8 +694,7 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Any.Ground` | `puts` | C | `putAtPrim`, as `put` of `Fields`, over any value that is told: a list may end there, as in `ends`; or it gives up (an integer that has the hash of the name) |
 | `Any.Ground` | `lost` `find_keeps` `spot` `spot_keeps` | C | `dictStrPrim`, `strAtPrim`: a name that is not there, the place of one that is; or it gives up |
 | `Any.Ground` | `alone_keeps` | C | `aloneFwdPrim`: reads. Whatever it answers, `takeBack` does nothing to a dict whose `fwd` is empty (`told_back`) |
-| `Any.Ground` | `class_` | start | the record of a class says what `clsKind` says, and its name |
-| `Any.Ground` | `seek` | missing | `getattr?` is `partial`, **no equation**: that it gives nothing for a name that neither the instance nor its class has, where the class is `Simple` |
+| `Any.Ground` | `class_` | start | the record of a class says what `clsKind` says, bit by bit (`__dict__`, `__setattr__`, `__getattribute__`, `__getattr__`), and its name. `LeanPythonTest/Runtime.lean` compares the two for every class of a program, each bit being there and not there |
 | `Any.Ground` | `args_` | C | `rdExc`: the cell of an exception gives the arguments that were written |
 | `Any.Ground` | `empty` | start | `T` holds of the table of no key |
 | `Any.Ground` | `cut` | missing | the loop of `setContext` that cuts a cycle of contexts: `partial`, **no equation**. It runs where something besides the caller holds the exception that is raised (`heldHere`). Asked from what is handled only, as it is called |

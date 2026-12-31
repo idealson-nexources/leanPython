@@ -116,16 +116,18 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
   let .obj _ _ (.exc x) ← mkExc (excT "SystemExit") #[.int 3] | return "no exit"
   return s!"{← show_ a}, {← show_ b}, same {← a.is b}; d {← reprV d}; SystemExit {(← rdExc x).fields.live}"
 
--- `puts`, `lost`, `spot`, `class_`, `seek`: what they say of an instance, asked of the primitives themselves; then the operations that rest on them. `share` where the two arguments are one object, then two: the same list goes to both. An attribute
+-- `puts`, `lost`, `spot`, `class_`: what they say of an instance, asked of the primitives themselves; then the operations that rest on them. `share` where the two arguments are one object, then two: the same list goes to both. An attribute
 -- written over ends where nothing else holds it and stays where something does, no code runs, no alert is given, though an instance with `__del__` lives; a name keeps its place, one taken out and written again goes last. The two `AttributeError`s have one
--- text; only that of the read has `name` and `obj`. What `seek` says is not true of a class with `__getattr__`, which is not `Simple` (`G`).
-/-- info: "spots ([0, 1], true), record (true, false, Box), lost true, seek (none, (some 5)); one 4 true, two 7 true; ['items', 'size'] {'items': 0, 'size': 3} [1, 2, 9] false; again ['size', 'items'] [4]; read 'Box' object has no attribute 'z' 2, delete 'Box' object has no attribute 'z' 0, new true; {'size': 3, 'items': [4]}" -/
+-- text; only that of the read has `name` and `obj`. `class_` speaks of four `Bool`s of the record, `told_seek` rests on the last two: a class with `__getattr__` (`G`) has the last one, so it is not `Simple`, and there `getattr?` finds what the program answers (`seek`).
+/-- info: "spots ([0, 1], true), record (true, false, false, false, Box; false, true), lost true, seek (none, (some 5)); one 4 true, two 7 true; ['items', 'size'] {'items': 0, 'size': 3} [1, 2, 9] false; again ['size', 'items'] [4]; read 'Box' object has no attribute 'z' 2, delete 'Box' object has no attribute 'z' 0, new true; {'size': 3, 'items': [4]}" -/
 #guard_msgs in #eval withPython (program := "class D:\n    def __del__(self): pass\nkeep = D()\nclass Box:\n    def __init__(self, items, size):\n        self.items = items\n        self.size = size\nclass G(Box):\n    def __getattr__(self, n): return 5\ndef share(a, b, x):\n    a.items = b.items\n    a.items.append(x)\n    a.size = len(b.items)\n    return b.size\nxs = [1, 2]\nbox, other, last, g = Box([1, 2, 3], 7), Box([0], 5), Box(xs, 7), G([], 0)\n") fun m => do
   let box ← get m "box"
   let .obj (.cls c) d _ := box | return "no instance"
   let g ← get m "g"
   let spot (n : Nm) : M USize := (privately LeanPython.VM.strAtPrim) d n.h n.s
   let cd ← rdCls c
+  let .obj (.cls gc) _ _ := g | return "no instance"
+  let gd ← rdCls gc
   let spots := s!"spots ({[(← spot "items").toNat, (← spot "size").toNat]}, {(← spot "z") == Dict.nowhere})"
   let lost := (← dictStr d (Nm.of "z").h "z") matches .unbound
   let seek := s!"({← (← getattr? box "z").mapM reprV}, {← (← getattr? g "z").mapM reprV})"
@@ -155,7 +157,45 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
     let .obj _ _ (.exc x) := e | return "no exception"
     let said ← (← excArgs e).mapM strV
     return s!"{said[0]!} {(← rdExc x).fields.live}"
-  return s!"{spots}, record ({cd.hasDict}, {cd.hasSetattr}, {shownName cd}), lost {lost}, seek {seek}; one {← reprV one} {same}, two {← reprV two} {both}; {seen}; again {again}; read {← text r}, delete {← text r'}, new {!(← r.is r')}; {← reprV (.dict d)}"
+  return s!"{spots}, record ({cd.hasDict}, {cd.hasSetattr}, {cd.hasGetattribute}, {cd.hasGetattr}, {shownName cd}; {gd.hasGetattribute}, {gd.hasGetattr}), lost {lost}, seek {seek}; one {← reprV one} {same}, two {← reprV two} {both}; {seen}; again {again}; read {← text r}, delete {← text r'}, new {!(← r.is r')}; {← reprV (.dict d)}"
+
+-- `class_`: the four bits of `clsKind`, read in C, are the four `Bool`s of the record, for every class that there is after some imports: slots, exceptions, several bases, a method given or taken away once the class and its subclass are made, `__bases__` changed.
+/-- info: "wrong 0, bits seen [true, true, true, true], not on all [true, true, true, true]" -/
+#guard_msgs in #eval withPython (program := "import enum, typing, dataclasses, threading, collections
+class A: pass
+class S: __slots__ = ('x',)
+class G(A):
+    def __getattr__(s, n): return 1
+class T(A):
+    def __getattribute__(s, n): return 1
+class W(A):
+    def __setattr__(s, n, v): pass
+class All(G, T, W, Exception): pass
+class Late(A): pass
+class Under(Late): pass
+Late.__getattr__ = lambda s, n: 1
+class Gone(A): __getattr__ = lambda s, n: 1
+del Gone.__getattr__
+class E(Exception): pass
+E.__getattribute__ = lambda s, n: 1
+class R(A): pass
+R.__bases__ = (T,)
+seen = []; todo = [object]
+while todo:
+    c = todo.pop()
+    if c not in seen: seen.append(c); todo += type.__subclasses__(c)
+") fun m => do
+  let .list l ← get m "seen" | return "no list"
+  let mut (wrong, on, off) := (0, [false, false, false, false], [false, false, false, false])
+  for v in (← rdList l) do
+    let .cls r := v | return "no class"
+    let k ← clsKind r
+    let e ← rdCls r
+    let has := [e.hasDict, e.hasSetattr, e.hasGetattribute, e.hasGetattr]
+    if has != [!(k &&& 2 == 0), k &&& 4 != 0, k &&& 1 == 1, !(k &&& 8 == 0)] then wrong := wrong + 1
+    on := on.zipWith (· || ·) has
+    off := off.zipWith (fun a b => a || !b) has
+  return s!"wrong {wrong}, bits seen {on}, not on all {off}"
 
 -- **Where a key of the instance's dict is an integer that has the hash of the name, C gives up**: `find` (`.dummy`), `puts`, `none_`, `spot` (`Dict.unsure`), for a name that is there and for one that is not; `own` finds nothing. The hash of the texts
 -- is one of integers for these names (`hashOf`). The search made again in Lean is right: read, write, `del`, `AttributeError`, and an attribute that is new; the integers stay as they were, and `eqHook` holds `eqv` (`asks`: seen by what it says of two values).
