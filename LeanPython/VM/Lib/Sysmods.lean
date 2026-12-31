@@ -68,10 +68,11 @@ def inSet (s : PSet) (c : Value) : M Bool := do
   let general : M Bool := do setHas s (← wref c)
   let .cls r := c | general
   let some g := (← rdCls r).guard | general
+  let key ← g.key
   let (found, _) ← s.locate (← hashV c) c fun k _ => do
     let .weak w := k.prim | return false
     let w ← (w.ref WeakData).get
-    return w.alive && w.key == g.key
+    return w.alive && w.key == key
   if found then return true
   -- a class may be equal to others
   match ← lookupMro (← typeOfM c) "__eq__" with
@@ -722,9 +723,9 @@ def visits (v : Value) : M (Array Value) := do
   | .obj c _ _ =>
     if (cell? v).isSome then return ← allReferents v
     if (← flagsOf c) &&& 0x4000 == 0 then return #[]
-    if let .obj _ _ (.owned g .unbound) := v then if g.block != 0 then
+    if let .obj _ _ (.owned g .unbound) := v then if (← g.block) != 0 then
       -- the block shows all but the dict that Lean has, which comes before the class
-      let r ← (← blockRefs.get) g.block
+      let r ← (← blockRefs.get) (← g.block)
       let some d ← dictOf? v | return r
       if (← rdDict d).live == 0 || r.any (fun x => x matches .dict _) then return r
       let i := (r.findIdx? fun x => match x, c with | .cls a, .cls b => a.addr == b.addr | _, _ => false).getD r.size

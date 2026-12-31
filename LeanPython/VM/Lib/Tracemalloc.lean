@@ -175,12 +175,13 @@ private def trace (from_ : Option Frame) (at_ : Nat) : BaseIO Nat := do
   traces.modify (·.push (.tuple (fs.map fun (f, l) => .tuple #[mkText f, .int l]), key.2))
   return i
 
-private def kindOf (v : Value) : Kind × USize := if let some u := cell? v then (.other, u.raw) else match v with
+private def kindOf (v : Value) : BaseIO (Kind × USize) := do
+  if let some u := cell? v then return (.other, u.raw)
+  if let .obj _ _ (.owned g _) := v then if (← g.block) != 0 then return (.other, 0)  -- memory of C, counted there
+  return match v with
   | .str _ | .wide _ => (.str, field v) | .bytes _ => (.bytes, field v) | .tuple _ => (.tuple, field v)
   | .list r => (.list, r.raw) | .dict r => (.dict, r.raw) | .set r => (.set, r.raw) | .fset r => (.fset, r.raw)
   | .bytearray r => (.barr, r.raw)
-  -- memory of C, counted there
-  | .obj _ d (.owned g _) => if g.block != 0 then (.other, 0) else (.inst, d.raw)
   | .obj _ d _ => (.inst, d.raw)
   | .meth .. | .mproxy _ | .module _ => (.other, 0)
   | _ => match v.handle? with | some r => (.other, r.raw) | none => (.other, 0)
@@ -307,7 +308,7 @@ partial def seen (v : Value) : BaseIO Unit := do
     let v := cellV v
     todo.modify (·.pop)
     if let .meth s _ _ := v then todo.modify (·.push s); continue
-    let (kind, a) := kindOf v
+    let (kind, a) ← kindOf v
     if a == 0 || a &&& 1 != 0 then continue
     if ← mark a then continue
     -- a function makes the cells of its variables before it runs: they belong to the line of the call
@@ -369,7 +370,7 @@ def stop : BaseIO Unit := do
 
 /-- What this module makes to tell of the others is not told of. -/
 partial def ours (v : Value) : BaseIO Unit := do
-  let (_, a) := kindOf v
+  let (_, a) ← kindOf v
   if a == 0 || a &&& 1 != 0 then return
   if ← mark a then return
   match v with
@@ -391,8 +392,8 @@ def framesOf (t : Nat) : BaseIO Value := return (← traces.get)[t]?.elim .none 
 def blockTrace (domain : UInt32) (p : USize) : BaseIO Value := do
   match (← blocks.get)[(p, domain)]? with | some (_, t) => framesOf t | none => return .none
 def objTrace (v : Value) : BaseIO Value := do
-  if let .obj _ _ (.owned g _) := v then if g.block != 0 then return ← blockTrace 0 g.block
-  let (_, a) := kindOf v
+  if let .obj _ _ (.owned g _) := v then if (← g.block) != 0 then return ← blockTrace 0 (← g.block)
+  let (_, a) ← kindOf v
   let e ← find a
   if e == 0 then return .none
   framesOf ((← rd (e + 24)) >>> 8).toNat

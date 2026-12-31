@@ -651,7 +651,10 @@ def initBytes : BaseIO Unit := do
         sizeOk xs.size 10
         pure ⟨← xs.mapM byteOf⟩
     if xs.size > 0 then
-      sizeOk (← r.modifyGet fun b => (bytesGrowth b xs.size.toUSize, b)).toNat
+      let b ← r.take
+      let more ← bytesGrowth b xs.size.toUSize
+      r.set b
+      sizeOk more.toNat
       free v
       r.modify (· ++ xs)
     return .none

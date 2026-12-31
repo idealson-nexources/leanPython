@@ -50,7 +50,7 @@ def descrCheck (name : String) (c self : Value) : M Unit := do
 @[noinline] def sharedRefs (a : @& Array Value) : BaseIO USize := do
   match a[0]! with
   | v@(.obj _ d (.owned ..)) =>
-    let n := (elemRefs #[d] 0).toUInt32.toInt32.toInt
+    let n := (← elemRefs #[d] 0).toUInt32.toInt32.toInt
     if n ≤ 0 then return 0
     let p ← nativeOf v
     if p == 0 then return 0
@@ -61,7 +61,7 @@ def descrCheck (name : String) (c self : Value) : M Unit := do
       if off == 0 then pure 0 else if (← peek (p + (← dictAt p ty off))) != 0 then pure 1 else pure 0
     let bound : Int := if (← boundSelf.get) == d.raw then 1 else 0
     boundSelf.set 0
-    let k := (valueRefs a 0).toNat + n - 5 - own - bound
+    let k := (← valueRefs a 0).toNat + n - 5 - own - bound
     return if k > 0 then k.toNat.toUSize else 0
   | _ => return 0
 /-- The object of a method, during a call: C sees as many references as in CPython, for those that ask whether someone else has the object. -/

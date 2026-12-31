@@ -101,7 +101,7 @@ through `Throws`) say so since 29 December 2026: there is an exception, and this
 | `contains_text`, `does_in_text`, `does_value_in` (`VM/KernelText.lean`) | `x in t` and `x not in t` for two texts, whatever their forms: a bool that depends on the two texts and not on the world, which stays as it is; no code of the program runs. *Which* bool is `textIn`: for a text with a mark a search written in Lean, else one in C (`memmem`), of which nothing is proved. It is tried |
 | `divide_spec`, `divide_only`, `binop_div`, `does_div`, `does_assign_div`, `does_aug_div` (`VM/KernelDivide.lean`) | `x // y` and `x % y` for two integers and `y` not 0, as a value, in `v = x // y` and in `v //= y`: `x = y * q + r`, `r` between 0 and `y` on the side of `y`, and no other pair has this. The way by which `x % y` gives the object `x` itself for large integers is in it (`modGives_same`) |
 | `binop_div_zero`, `out_div_zero`, `out_assign_div_zero`, `out_aug_div_zero`, `told_div_zero`, `told_raise` (same file) | by 0: both operands are evaluated, then a new `ZeroDivisionError` with the text of CPython 3.12 (`divText`: one for `//`, one for `%`); the variable of `v //= 0` holds what it held, and the memory is as it was. That the name `ZeroDivisionError` leads to a class is asked, as for `IndexError`. Not of a bool, nor of a subclass of `int` |
-| `sizeOk_small`, `does_sizeOk`, `does_textRoom` (same file) | what asks for room does nothing up to 2 MB, in every world, without a hypothesis; above, it goes on, or raises `MemoryError` (`OrMemory`). `Roomy P`, asked for: the question to the system (`sizeOk.tryRoom`) keeps what is told of the world |
+| `sizeOk_small`, `does_sizeOk`, `does_textRoom` (same file) | `sizeOk` does nothing up to 2 MB, in every world, without a hypothesis (`textRoom` first looks at the text, at any size); above, it goes on, or raises `MemoryError` (`OrMemory`). `Roomy P`, asked for: the question to the system (`sizeOk.tryRoom`), and looking at what a text will take (`textGrowth`), keep what is told of the world |
 | `does_add_text`, `does_value_add` (same file) | `a + b` for two texts: a text that holds the one, then the other, or `MemoryError`; no code of the program runs. `binop` also with `inplace`; not a subclass of `str` |
 | `does_aug_text`, `view_toBaseIO` (same file) | the statement `s += t`, `s` a variable: it holds the one, then the other; or `MemoryError`, and then **it holds what it held**: the evaluator lets go of the text so that it can grow in place, and puts it back. Asked for: what makes that exception (`outOfMemory`) changes nothing of what is told, once the exception is taken; and `Roomy`. (When a function has run often, CPython 3.12 clears the variable there and stops when the program reads it: `tests/conformance/memory_append.py`) |
 | `truthy_text`, `cond_loc_text` (same file) | `if s:` for a text of either form: the answer depends on the text alone. `lenOpt` ends by `termination_by`, and has an equation: it was `partial` |
@@ -556,7 +556,32 @@ were proved equal, and gave 0 and 1 (from `0240d9b4` back to `643f22ca`; no theo
 that the C code is given for the end of an object, follows all that they call, and fails if one writes a `Cell`, or runs a function that a cell holds. The program that gives 0 and 1 is there. What the handler of a signal writes (`attention`) is not found so: it is C (`sigOp`). The same holds
 for any primitive whose type would say that the world is as it was: true of its line of C is not enough, nobody may write between two statements what it reads.
 
-**Laws that are theorems since 31 December 2026**, and what each rests on. Six primitives say more in their types than they did; the line of C stands beside each (`VM/Value.lean`, `VM/Code.lean`), and no proof ties them:
+Three ways round that search, each looked at since:
+
+* **A cell that is not a global one** (what a variable holds, the field of an object). The end of an object writes none: the one place found is `mkU`, which gives the handle of a cell that it has just made. `LeanPythonTest/Reads.lean` fails on a second one.
+* **The C itself.** Twelve pieces of C run there, named in the same test, which fails on a new one or on one that calls a function it was given. None calls an extension: the `tp_dealloc` of an object of C waits for a statement (`noteDead` only notes it),
+  and so do the lists lent to an extension: what C changed in its own copy comes back by `lookIn` (`Cell.read`, `take`, the return from C, the release of a block), all of them steps that promise nothing. One piece writes a cell, `attnSwap`, for `attention`, a `Late`. That each of the twelve does no more was read by a person, not proved.
+* **The other threads.** A thread writes a cell only while it has the turn (the GIL), and the turn is given in the places that `tests/turns.py` names, no other: each is an action that the logic knows nothing of, so no proof goes from one side of it to the
+  other. Two exceptions: `attention`, which a thread writes to ask for the turn; and `anyhow` (`Capi/State.lean`): C code that makes a thread state goes on without the turn after one second, and may write `stateCount` and `states'`, ordinary cells of which no
+  law speaks. The nine pieces of C whose types say that the world stays are in the test too, each with a number made from its text: whoever changes one has to read it again, and to write the new number.
+
+**The handle of a `Late` is private.** It was not: `(deadKeys.ref.ref _).get` made a `Cell` of a `Late`, two reads of it were proved equal, and gave 0 and 1. No source did so, and none does by accident now: `Late.casesOn` and `privately`, which would still give the handle, are refused by
+`LeanPythonTest/Reads.lean` outside `Value.lean`. One way is left that no check sees: `revive`, which takes an address and gives the cell there; given the address of a `Late` it would give its handle.
+
+### What a function without an action promises
+
+An `opaque` function that is no action answers the same for the same arguments: the logic takes it so, with no axiom and no law. Eleven functions in C counted references, asked whether something is held once, or read the key of a guard, which `disarm` takes away, and were such functions: `elemRefs` was equal to
+itself in all worlds, and gave 2, then 4, for the same array. They are actions now (`elemRefs`, `valueRefs`, `contentRefs`, the four `…Growth`, `isFull`, `Guard.key`, `Guard.block`, `refData`). One theorem, `does_textRoom`, used one without a word: it asks for it now (`Roomy.grows`). `setAtPrim`, which writes in place if it can and says whether it did, is heard by `setAt` alone; that `setAt` gives the same either way is a law (`KernelDict`). `LeanPythonTest/Reads.lean` lists the functions left that look at a count or into a cell, and fails on a new one. **One is left whose answer may change, `findStrU`**, the search of a name in a dict, where a key of a subclass of `str` has the hash of the name.
+Such a key stops the search if its class has an `__eq__`, and then the answer is `unsure`; but a guess is tried first, the last place where some dict had this name, and it may find a plain text behind that key. So the same dict may answer `unsure`, then a place,
+and a class that gets an `__eq__` later changes the answer too. `findStr` gives one place all the same: the plain text if there is one (`findText`; until this page was reviewed it gave the first of the two, so that a write by the interpreter could go to
+either). The callers of `findStrU` itself ask the general way when it is `unsure`. The theorems on dicts allow both answers (`Tables.find`: `unsure`, or the place) and speak of keys that are texts and integers, for which the place is the same.
+
+**`padArr`, `restArr`, `consArr`** say what they give, not that the world stays: an array is a value, which nobody changes while another holds it, so no step between can make the equation false. An extension writes in its own copy of a list, never in the array.
+
+**`excT name` is a class, for every name** (`excT_class`, no hypothesis): the table of the exceptions holds values with the proof that they are classes, as `listT` does. Which class it is, and what the laws ask of it (`mild`), no type says. The rules that take
+`excT "IndexError" = .cls err` keep it, for it names `err`; whoever applies them has an `err` by the theorem.
+
+**Laws that are theorems since 31 December 2026**, and what each rests on. Eleven primitives say more in their types than they did; the line of C stands beside each (`VM/Value.lean`, `VM/Code.lean`), and no proof ties them:
 
 | Law, now a theorem | What the type of the primitive says | Why the C does it |
 |---|---|---|
@@ -692,7 +717,8 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Topmost` | `obj` `into` `globals` `same` | domain | the frame of a module, whose built-in names are those that `__builtins__` says, where it says something |
 | `Facts.ListMethod` | `cls` `found` `record` | start | the class `list` has the method, and its record holds the function that `regS` puts there: read of the running interpreter by a test, but for the function itself, which no test compares |
 | `Facts.TextMethod` | `cls` `found` `record` | start | the same of the class `str` |
-| `Roomy` | `=` | C | the question to the system whether there is room (`sizeOk.tryRoom`: `mmap`, then `munmap`), from 2 MB on, changes nothing of what is told |
+| `Roomy` | `asks` | C | the question to the system whether there is room (`sizeOk.tryRoom`: `mmap`, then `munmap`), from 2 MB on, changes nothing of what is told |
+| `Roomy` | `grows` | C | looking at what a text will take when it grows (`textGrowth`: its count, its size, its room) changes nothing of what is told: it reads, and writes nothing |
 | `Signed` | `least_` `npos` `names` | proved | `Signed.of` with `decide`: what `parseSig` reads in one text that stands in the source (`signed_pop`, `signed_remove`, `signed_copy`, `signed_strip`) |
 | `Pops` | `holds` `holds_keeps` `got` `got_keeps` `last` `mid` | proved | `told_pops`, from `Ground` and `Cuts` |
 | `Core` | `unhost` | domain | as `forget`, of that cell and of the frame that runs |

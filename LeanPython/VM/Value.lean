@@ -53,7 +53,8 @@ initialize ownDigitsPrim
 -- thread. These accessors read and write the same reference objects without the marking.
 -- **What the type of `cellGet` says is believed of the line of C below**, not proved: that it leaves the world as it was (`o.state = w`; `Cell.get_state`, `Kernel.get_keeps`). The line writes no cell and no mark of a cell. It reads
 -- `m_value`, and counts one reference more to what stands there: `lean_inc` does nothing to a scalar nor to an object whose count is 0 or stuck, adds 1 for an object of one thread, and for one that threads share it changes the
--- count in one atomic step. Only the thread that has the turn reads or writes a cell, so that nobody writes `m_value` meanwhile.
+-- count in one atomic step. Only the thread that has the turn reads or writes a cell, so that nobody writes `m_value` meanwhile, but for one place:
+-- `anyhow` (`Capi/State.lean`) goes on without the turn after a second, for C code that makes a thread state, and may write `stateCount` and `states'`, of which no law speaks.
 -- **Not of the cells that the end of an object, the allocator or a signal writes**: between two reads of one of these the compiler may let go of an object, and what its end writes would belong to no step. They are `Late`, read in another way.
 -- **The world is what the cells hold, and what waits; the counts of references are not in it**, and were not before: Lean takes and gives back references where the proofs see nothing (`let b := #[a]`). So what a primitive answers that
 -- looks at a count (`lean_is_exclusive`, `m_rc`) follows from no world, and a law on it has to be true whatever the counts are.
@@ -149,9 +150,10 @@ end Cell
 /-- **A cell that is written where no statement stands**: by the end of an object (the three functions that `lean_register_external_class` is given), by the allocator when it finds nothing more
 (`lp_low_memory`), by the handler of a signal. The compiler lets go of an object between two statements, where the proofs see nothing: two reads of such a cell with nothing between them may give
 two values. So it is no `Cell`, whose `get` says that the world is as it was: its read, `lateGet`, says nothing (`LeanPythonTest/Reads.lean` has the case; `tests/cells.py` looks at what those functions write).
-Never make a `Cell` of its handle (`Late.ref`), which is for its address and for `attnPrim`. -/
+Its handle is private: a `Cell` made of it would be read as one (`U.ref`), and the proofs would be wrong again. What is written in C takes the `Late` itself, which is its handle when the program runs. -/
 structure Late (α : Type) where
-  ref : U
+  private mk ::
+  private ref : U
   h : Nonempty α
 namespace Late
 variable {α : Type}
@@ -177,6 +179,8 @@ end Late
 /-- Address of a handle; stable for the lifetime of the object, so usable as `id()`. -/
 unsafe def U.addrImpl (u : U) : USize := ptrAddrUnsafe u
 @[implemented_by U.addrImpl] opaque U.addr (u : U) : USize
+/-- Address of the value that it holds, for code in C. -/
+@[inline] def Late.addr {α : Type} (c : Late α) : BaseIO USize := do return U.addr c.ref + 8
 
 @[inline] def mkU {α : Type} (a : α) : BaseIO U := do return (← mkCell a).ref
 
@@ -214,18 +218,18 @@ initialize deadObjs : Late (Array (Cell Unit)) ← mkLate #[]
 initialize attention : Late Bool ← mkLate false
 /-- Read `attention`, which signal handlers change behind the compiler's back. It is never read in another way: see `refsWait`. -/
 @[extern c inline "(uint8_t)lean_unbox(*(lean_object* volatile*)((char*)(#1) + 8))"]
-private opaque attnPrim (r : @& U) : BaseIO UInt8
-@[inline] def attending : BaseIO Bool := do return (← attnPrim attention.ref) != 0
+private opaque attnPrim (r : @& Late Bool) : BaseIO UInt8
+@[inline] def attending : BaseIO Bool := do return (← attnPrim attention) != 0
 /-- The cell holds 2 when nothing waits but references to objects of C (`deadRefs`): any other cause writes `true` over it, a signal handler too, and so the change
 from one value to another is made in one step. -/
 @[extern c inline "((uint8_t)({ size_t o_ = (size_t)lean_box(#2); __atomic_compare_exchange_n((size_t*)((char*)(#1) + 8), &o_, (size_t)lean_box(#3), 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); }))"]
-private opaque attnSwap (r : @& U) (old new : UInt8) : BaseIO Bool
+private opaque attnSwap (r : @& Late Bool) (old new : UInt8) : BaseIO Bool
 /-- Does something wait that `attendHook` may have to deal with? -/
-@[inline] def hailed : BaseIO Bool := do return (← attnPrim attention.ref) == 1
+@[inline] def hailed : BaseIO Bool := do return (← attnPrim attention) == 1
 /-- A reference to an object of C waits. -/
-@[inline] def refsWait : BaseIO Unit := do discard <| attnSwap attention.ref 0 2
+@[inline] def refsWait : BaseIO Unit := do discard <| attnSwap attention 0 2
 /-- Does nothing else wait? Then `attention` is false from now on: what comes later sets it again. -/
-@[inline] def onlyRefs : BaseIO Bool := attnSwap attention.ref 2 0
+@[inline] def onlyRefs : BaseIO Bool := attnSwap attention 2 0
 /-- Something waits for `attendHook`, which `runPending` alone does not deal with: `attention` stays set until then. -/
 initialize owed : Late Bool ← mkLate false
 /-- Have the running thread call `attendHook` before its next statement. -/
@@ -394,8 +398,8 @@ private opaque reviveGuardPrim (a : USize) : BaseIO Guard
 /-- The other kind of guard is a reference to an object of C (`mkRef`, `Capi/Core.lean`): the address of that object. -/
 @[extern c inline "({ extern lean_object* lp_owner_free(size_t); extern lean_object* lp_guard_dead(size_t); lean_external_object* x_ = lean_to_external(#1); void(*f_)(void*) = x_->m_class->m_finalize; \
   f_ == (void(*)(void*))lp_owner_free || f_ == (void(*)(void*))lp_guard_dead || !x_->m_data ? 0 : *(size_t*)x_->m_data; })"]
-private opaque blockPrim (g : @& Guard) : USize
-@[noinline] def Guard.block (g : @& Guard) : USize := blockPrim g
+private opaque blockPrim (g : @& Guard) : BaseIO USize
+@[noinline] def Guard.block (g : @& Guard) : BaseIO USize := blockPrim g
 
 @[extern c inline "({ extern lean_object* lp_owner_free(size_t); lean_external_object* x_ = lean_to_external(#1); (uint8_t)(x_->m_class->m_finalize == (void(*)(void*))lp_owner_free && x_->m_data != 0); })"]
 private opaque ownsPrim (g : @& Guard) : BaseIO Bool
@@ -410,13 +414,13 @@ shows much later and somewhere else, and only for some places of the heap. So th
 @[extern c inline "({ lean_object* o_ = (lean_object*)#1; if (__builtin_expect(!(*(size_t*)o_ >> 48), 0)) lean_internal_panic(\"a cell was asked for after its end\"); lean_inc(o_); o_; })"]
 private opaque revivePrim (a : USize) : BaseIO U
 @[noinline] def revive (a : USize) : BaseIO U := revivePrim a
-@[extern c inline "((size_t)lean_to_external(#1)->m_data)"] private opaque keyPrim (g : @& Guard) : USize
-/-- Key given to `mkGuard`. -/
-@[noinline] def Guard.key (g : @& Guard) : USize := keyPrim g
+@[extern c inline "((size_t)lean_to_external(#1)->m_data)"] private opaque keyPrim (g : @& Guard) : BaseIO USize
+/-- Key given to `mkGuard`. An action: that of an owner is 0 once it is disarmed. -/
+@[noinline] def Guard.key (g : @& Guard) : BaseIO USize := keyPrim g
 
-@[extern c inline "((size_t)(lean_array_get_core(#1, #2)->m_rc))"] private opaque elemRefsPrim (a : @& Array U) (i : USize) : USize
-/-- Reference count of an array element, the array itself included. -/
-@[noinline] def elemRefs (a : @& Array U) (i : USize) : USize := elemRefsPrim a i
+@[extern c inline "((size_t)(lean_array_get_core(#1, #2)->m_rc))"] private opaque elemRefsPrim (a : @& Array U) (i : USize) : BaseIO USize
+/-- Reference count of an array element, the array itself included. An action: the same array has another answer later. -/
+@[noinline] def elemRefs (a : @& Array U) (i : USize) : BaseIO USize := elemRefsPrim a i
 
 -- Actions, as all that asks where a value stands: equal ones may stand in two places.
 @[extern c inline "((size_t)#1)"] opaque strAddr (a : @& String) : BaseIO USize
@@ -581,9 +585,9 @@ theorem mkText_plain {s : String} (h : Plain s) : mkText s = .str s (h := h) := 
   unfold mkText; rw [dite_eq_right this]
 theorem text_mkText (s : String) : (mkText s).text? = some s := by unfold mkText; split <;> rfl
 
-@[extern c inline "((size_t)(lean_is_scalar(lean_array_get_core(#1, #2)) ? 1 : lean_array_get_core(#1, #2)->m_rc))"] private opaque valueRefsPrim (a : @& Array Value) (i : USize) : USize
+@[extern c inline "((size_t)(lean_is_scalar(lean_array_get_core(#1, #2)) ? 1 : lean_array_get_core(#1, #2)->m_rc))"] private opaque valueRefsPrim (a : @& Array Value) (i : USize) : BaseIO USize
 /-- `elemRefs` for a value, whose cell other values may share. -/
-@[noinline] def valueRefs (a : @& Array Value) (i : USize) : USize := valueRefsPrim a i
+@[noinline] def valueRefs (a : @& Array Value) (i : USize) : BaseIO USize := valueRefsPrim a i
 
 /-- Outcome of an `M`, without allocation. Seen from Lean: `some (some a)` is a value; `some none` an exception, which is then in `pendErr`; `none` says that the
 computation never ends. This last one is for the logic alone (`VM/Recur.lean`): what never ends gives nothing back, so no program ever holds it.
@@ -1080,18 +1084,21 @@ private opaque findOddPrim (d : USize) (h : UInt64) (s : USize) : USize
 @[extern c inline "({ lean_object* d_ = (lean_object*)#1; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; size_t v_ = (size_t)-1; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); const uint64_t* hs_ = (const uint64_t*)lean_sarray_cptr(ix_); size_t n_ = *hs_++; const uint32_t* tb_ = (const uint32_t*)hs_; hs_ += n_ / 2; lean_object* ks_ = lean_ctor_get(d_, 6); size_t m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); static uint8_t w_[4096]; size_t j_ = n_ > 64 ? l_ : w_[h_ & 4095]; if (j_ < l_) { lean_object* k_ = lean_array_get_core(ks_, j_); if (!lean_is_scalar(k_) && lean_ptr_tag(k_) == 7 && lean_ctor_get(k_, 0) == S_ && lean_array_get_core(es_, j_) != lean_box(0)) v_ = j_; } if (v_ == (size_t)-1) for (;;) { size_t p_; if (n_) { p_ = tb_[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } if (hs_[p_] != h_ || p_ >= l_ || lean_array_get_core(es_, p_) == lean_box(0)) continue; lean_object* k_ = lean_array_get_core(ks_, p_); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) != 7) { extern size_t lp_find_odd(size_t, uint64_t, size_t); [[clang::noinline]] v_ = lp_find_odd((size_t)d_, h_, (size_t)S_); break; } if (lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = p_; if (n_ <= 64) w_[h_ & 4095] = (uint8_t)p_; break; } } v_; })"]
 private opaque findStrPrim (d : USize) (h : UInt64) (s : USize) : USize
 @[export lp_find_str] private def findStrAt (d : USize) (h : UInt64) (s : USize) : USize := findStrPrim d h s
-/-- Position of the key `s`; `nowhere` if there is none; `unsure` if a key that comes before it is no text, or has an `__eq__` of its own. -/
+/-- Position of the key `s`; `nowhere` if there is none; `unsure` if a key that comes before it is no text, or has an `__eq__` of its own. Its type says too much: where a key of a subclass of `str` has the hash of `s`,
+the answer may be a position or `unsure`, by the last place where some dict had this name (`w_`) and by what the class of that key is now (`docs/kernel.md`, "What a function without an action promises"). -/
 @[extern c inline "({ extern size_t lp_find_str(size_t, uint64_t, size_t); lp_find_str((size_t)#1, #2, (size_t)#3); })"]
 opaque findStrU (d : @& Dict) (h : UInt64) (s : @& String) : USize
 /-- Position of a key with the text `s`, whatever the `__eq__` of its class says: for names that the interpreter alone uses. -/
-@[noinline] partial def findText (d : Dict) (h : UInt64) (s : String) : Option Nat := go (d.seek h nowhere)
+@[noinline] partial def findText (d : Dict) (h : UInt64) (s : String) : Option Nat := go (d.seek h nowhere) Option.none
 where
-  go (i : USize) : Option Nat :=
-    if i == nowhere then Option.none else
+  -- a plain text comes first, wherever it stands: `findStrU` may have found it by its guess, past a key with an `__eq__` of its own, and the answer must be the same
+  go (i : USize) (odd : Option Nat) : Option Nat :=
+    if i == nowhere then odd else
     let p := (entryPrim d i).toNat
     match d.keyAt p.toUSize with
-    | .str t | .wide t | .obj _ _ (.str t) | .obj _ _ (.owned _ (.str t)) | .obj _ _ (.wide t) | .obj _ _ (.owned _ (.wide t)) => if t == s then some p else go (d.seek h i)
-    | _ => go (d.seek h i)
+    | .str t | .wide t => if t == s then some p else go (d.seek h i) odd
+    | .obj _ _ (.str t) | .obj _ _ (.owned _ (.str t)) | .obj _ _ (.wide t) | .obj _ _ (.owned _ (.wide t)) => go (d.seek h i) (if t == s then odd <|> some p else odd)
+    | _ => go (d.seek h i) odd
 @[inline] def findStr (d : Dict) (h : UInt64) (s : String) : Option Nat :=
   let i := findStrU d h s
   if i < unsure then some i.toNat else if i == nowhere then Option.none else d.findText h s
@@ -2139,7 +2146,7 @@ private opaque argArrPrim (f : @& Value) (n : @& Nat) : BaseIO (Array Value)
 -- writes: an array that nothing else has
 @[extern c inline "({ lean_object* a_ = #1; size_t n_ = lean_unbox(#2), s_ = lean_array_size(a_); if (s_ < n_) { if (!lean_is_exclusive(a_) || lean_array_capacity(a_) < n_) { lean_object* r_ = lean_mk_empty_array_with_capacity(#2); size_t k_ = 0; if (lean_is_exclusive(a_)) { for (; k_ < s_; k_++) lean_to_array(r_)->m_data[k_] = lean_to_array(a_)->m_data[k_]; lean_to_array(a_)->m_size = 0; } else for (; k_ < s_; k_++) { lean_object* e_ = lean_array_get_core(a_, k_); lean_inc(e_); lean_to_array(r_)->m_data[k_] = e_; } lean_dec(a_); a_ = r_; } for (size_t k_ = s_; k_ < n_; k_++) lean_to_array(a_)->m_data[k_] = lean_box(0); lean_to_array(a_)->m_size = n_; } a_; })"]
 private opaque padPrim (a : Array Value) (n : @& Nat) : { r : Array Value // r = a ++ Array.replicate (n - a.size) .unbound } := ⟨_, rfl⟩
-/-- `a` extended to `n` elements with `unbound`. -/
+/-- `a` extended to `n` elements with `unbound`. The type says it for every `n`; for one that no memory holds, the process ends, and there is no answer. -/
 @[noinline] def padArr (a : Array Value) (n : @& Nat) : Array Value := (padPrim a n).1
 theorem padArr_eq (a : Array Value) (n : Nat) : padArr a n = a ++ Array.replicate (n - a.size) .unbound := (padPrim a n).2
 

@@ -190,7 +190,9 @@ def exportOf (r : U) : BaseIO U := do
   | none => pure ()
   let t ← mkU (0 : Nat)
   if (← exportTab.get).size ≥ (← exportMax.get) then
-    exportTab.modify (·.filter fun _ ts => elemRefs ts 0 > 1)
+    let mut kept := {}
+    for (k, ts) in (← exportTab.modifyGet fun t => (t, {})) do if (← elemRefs ts 0) > 1 then kept := kept.insert k ts
+    exportTab.set kept
     exportMax.set (max 64 (2 * (← exportTab.get).size))
   exportTab.modify (·.insert r.addr #[t])
   return t
@@ -199,7 +201,7 @@ def exportedAt (a : USize) : BaseIO Bool := do
   match (← exportTab.get)[a]? with
   | none => return false
   | some ts =>
-    if elemRefs ts 0 > 1 then return true
+    if (← elemRefs ts 0) > 1 then return true
     exportTab.modify (·.erase a)
     return false
 /-- Is some view looking at the storage? -/

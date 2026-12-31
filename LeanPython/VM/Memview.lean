@@ -250,8 +250,8 @@ def initMemview : BaseIO Unit := do
   viewKeyHook.set fun v fresh => do
     let .mview r := v | return 0
     match (← (r.ref MView).get).guard with
-    | some g => return g.key
-    | none => let g ← fresh; (r.ref MView).modify ({ · with guard := some g }); return g.key
+    | some g => g.key
+    | none => let g ← fresh; (r.ref MView).modify ({ · with guard := some g }); g.key
   -- the last view of a buffer lent by a Python class is gone
   regEnd leaseT fun v => do
     let l ← payload Lease v

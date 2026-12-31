@@ -352,9 +352,9 @@ def sizeOf (v : Value) : M Value := do
 
 /-- What the references of C add to those that Lean counts. -/
 initialize cRefs : Cell (Value → BaseIO Int) ← mkCell fun _ => pure 0
-@[extern c inline "({ lean_object* p_ = lean_ctor_get(lean_array_get_core(#1, #2), 0); (uint32_t)(lean_is_scalar(p_) ? 0 : p_->m_rc < 0 ? -p_->m_rc : p_->m_rc); })"] private opaque contentRefsPrim (a : @& Array Value) (i : USize) : UInt32
+@[extern c inline "({ lean_object* p_ = lean_ctor_get(lean_array_get_core(#1, #2), 0); (uint32_t)(lean_is_scalar(p_) ? 0 : p_->m_rc < 0 ? -p_->m_rc : p_->m_rc); })"] private opaque contentRefsPrim (a : @& Array Value) (i : USize) : BaseIO UInt32
 /-- References to the contents of a `bytes` or a tuple, 0 for a constant of the interpreter. -/
-@[noinline] def contentRefs (a : @& Array Value) (i : USize) : UInt32 := contentRefsPrim a i
+@[noinline] def contentRefs (a : @& Array Value) (i : USize) : BaseIO UInt32 := contentRefsPrim a i
 
 /-- Current frame of every thread (set by the thread module). -/
 initialize framesHook : Cell (M (Array (Nat × Frame × Value))) ← mkCell do
@@ -593,19 +593,19 @@ def initSys (path : Array String) : M Unit := do
         | _ => none
       match u with
       | some u =>
-        let n := (elemRefs #[u] 0).toUInt32.toInt32.toInt
+        let n := (← elemRefs #[u] 0).toUInt32.toInt32.toInt
         -- not counted: it lives as long as the program
         if n ≤ 0 then return .int 0xFFFFFFFF
         -- what will call `__del__` refers to the object too
         let own ← match a[0]! with | .obj _ _ (.owned g _) => pure (if ← g.owns then 1 else 0) | _ => pure 0
-        return .int ((valueRefs a 0).toNat + (n - 2 - own) + (← (← cRefs.get) a[0]!))
+        return .int ((← valueRefs a 0).toNat + (n - 2 - own) + (← (← cRefs.get) a[0]!))
       | none =>
-        let k := valueRefs a 0
+        let k ← valueRefs a 0
         let single := match a[0]! with | .str s | .wide s => oneText s | .bytes b => b.size ≤ 1 | .tuple t => t.isEmpty | _ => false
         if single then return .int 0xFFFFFFFF
         if a[0]! matches .bytes _ | .tuple _ | .str _ | .wide _ then
           -- one object of Python may be several values here, which share its contents
-          let n := contentRefs a 0
+          let n ← contentRefs a 0
           if n != 0 && k != 0 && k < 0x7FFFFFFF then return .int (k.toNat + n.toNat - 1 + (← (← cRefs.get) a[0]!))
         else
           let own := match a[0]! with | .int n => !oneInt n | .float _ | .complex .. | .range .. | .slice .. => true | _ => false

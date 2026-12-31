@@ -322,7 +322,7 @@ def initExcs : BaseIO Unit := do
       regStatic (ex n) "__new__" same
   if let .cls r := ex "ExceptionGroup" then modDict (← rdCls r).ns (·.eraseStr "__init__")
   for c in excTypes.toList do
-    if let .cls r := c.2 then
+    if let .cls r := c.2.1 then
       if let some (.bi _ _ f) := (← rdDict (← rdCls r).ns).getStr? "__new__" then
         if !["OSError", "BaseExceptionGroup"].contains c.1 then (f.ref NFn).modify ({ · with keeps := true })
   if let some (.bi _ _ g) ← lookupMro baseExcT "__init__" then excInit.set (← rdFn g).fn

@@ -20,6 +20,8 @@ open Lean Elab Command Meta LeanPython.VM LeanPython.VM.Kernel
 #guard_msgs in #print axioms python_reads
 /-- info: 'LeanPython.VM.Kernel.Any.Ground.read' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Any.Ground.read
+/-- info: 'LeanPython.VM.excT_class' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms excT_class
 
 /-- The machine, the shop, the base of the interpreter: the steps of these that are one read of a cell, found by the proof. -/
 def readsOf (s : Name) (it : Expr) : MetaM (Array Name) := do
@@ -93,9 +95,9 @@ run_cmd liftTermElabM do
 What is believed of the line of C behind `Cell.get` (`cellGet`, `VM/Value.lean`), tried: the cell gives the same object each time, each read that is kept counts one reference, and once they are let go of the count is what it was.
 For an object of one thread, for one that threads share (`Runtime.markMultiThreaded`: its count goes down from -1, in atomic steps) and with four threads that read one cell at once, which no program of Python does; for one that never ends, whose count
 stays 0; and for a number.
-`elemRefs`, a function without an action, gives the count of an object: the counts are not in the world, nor anywhere in the logic.
+`elemRefs` gives the count of an object: an action that promises nothing, for the counts are not in the world.
 -/
-@[noinline] def count (a : Array U) : IO Int := return let n := (elemRefs a 0).toNat; if n < 2 ^ 63 then n else n - 2 ^ 64
+@[noinline] def count (a : Array U) : IO Int := return let n := (← elemRefs a 0).toNat; if n < 2 ^ 63 then n else n - 2 ^ 64
 unsafe def tried : IO Unit := do
   for (mark, step) in [("one thread", 1), ("shared", -1), ("persistent", 0)] do
     let u := (← mkCell 5).ref
@@ -140,7 +142,7 @@ def codeOf (env : Environment) (n : Name) : String :=
   | some d => " ".intercalate (d.entries.map fun | .inline _ p => p | .standard _ f => f | _ => "")
   | none => ""
 /-- What `Cell` and `Late` offer to write a cell, and their handles: who has one may write by it. -/
-def writers : Array Name := #[``Cell.set, ``Cell.modify, ``Cell.modifyGet, ``Cell.take, ``Cell.last, ``Cell.ref, ``Late.set, ``Late.modify, ``Late.modifyGet, ``Late.ref]
+def writers : Array Name := #[``Cell.set, ``Cell.modify, ``Cell.modifyGet, ``Cell.take, ``Cell.last, ``Cell.ref, ``Late.set, ``Late.modify, ``Late.modifyGet]
 /-- Is there a function or an action in this type, or in what a name in it stands for (`CallFn`)? -/
 partial def isCode (env : Environment) (t : Expr) : Bool := (t.find? fun e => e.isForall || match e with
   | .const c _ => c == ``BaseIO || c == ``M || (`LeanPython).isPrefixOf c && match env.find? c with | some (.defnInfo d) => isCode env d.value | _ => false
@@ -179,6 +181,11 @@ where
         | .app a b => [a, b] | .lam _ a b _ | .forallE _ a b _ => [a, b] | .letE _ a b c _ => [a, b, c] | .mdata _ a | .proj _ _ a => [a] | _ => []) ++ left
     return out
 
+/-- Pieces of C that somebody read for what is said of them, each with the hash of its text: a new one, or one whose text has changed, is to be read again before its number is put here. -/
+def asRead (what : String) (found known : Array (Name × UInt64)) : MetaM Unit := do
+  for (n, h) in found do unless known.contains (n, h) do logError m!"{n}: C that {what}; read it, then put (`{n}, {h})"
+  if found.size != known.size then logError m!"C that {what}: {found.size} pieces, {known.size} were known"
+
 run_cmd liftTermElabM do
   let env ← getEnv
   let mut exported : Std.HashMap String Name := {}
@@ -209,16 +216,105 @@ run_cmd liftTermElabM do
   -- the search finds a `Cell` that is written, and a hook
   if !(runs env exported [``setObjClass] {} {} {}).2.1.contains ``classLeft then logError "a write is not seen"
   if !(runs env exported [``callKw] {} {} {}).2.2.contains ``callHook then logError "a hook is not seen"
+  -- a write of a cell that is no global one (what a variable holds, the field of an object) says nothing above. There is one, of a cell that the same function has just made
+  let loose (s : NameSet) := s.toArray.filter fun n => match (env.find? n).bind (·.value? (allowOpaque := true)) with
+    | some v => (codeOf env n).isEmpty && v.getUsedConstants.any fun e => writers.contains e && (runs.subterms v e).any (!·.isConst)
+    | none => false
+  if loose seen != #[``mkU] then logError m!"{loose seen}: a cell that is not global is written by the end of an object (`mkU`, which gives the handle of the cell that it makes, was the only one)"
+  if (loose (runs env exported [``modCls] {} {} {}).1).isEmpty then logError "a write of a cell that is not global is not seen"
+  -- the C that runs there, piece by piece. None calls back what an extension gave (`tp_dealloc` waits for a statement: `noteDead`), none writes a cell but `attnSwap`, which is given `attention`
+  let pieces := seen.toArray.filterMap fun n => let c := codeOf env n; if c.isEmpty then none else some (privateToUserName n, hash c)
+  asRead "the end of an object runs" pieces #[
+    (`LeanPython.VM.Capi.freePrim, 16675883488311932341), (`LeanPython.VM.orderlyPrim, 10809202487913374108), (`LeanPython.VM.Capi.neg32, 15182563266862680175),
+    (`LeanPython.VM.Capi.strayFreePrim, 13941008380979834152), (`LeanPython.VM.Capi.poke, 3670466420850209264), (`LeanPython.VM.Ffi.peek, 3007782573946452560),
+    (`LeanPython.VM.Capi.dropPrim, 8599112589497912906), (`LeanPython.VM.attnSwap, 17846823803353915529), (`LeanPython.VM.Capi.tablePrim, 11107620387086316630),
+    (`LeanPython.VM.Capi.straysPrim, 18228634297904537538), (`LeanPython.VM.keepAsidePrim, 6682374082144125551), (`LeanPython.VM.fromWord, 2974686453376976318)]
+  for n in seen.toArray do
+    let code := codeOf env n
+    if (code.splitOn "lean_apply").length > 1 || (code.splitOn "))(").length > 1 && (code.splitOn "(*)(").length > 1 then logError m!"{n} calls a function that it was given"
+
+/-
+A type that says that the world stays is believed of the C beside it. Each of these pieces was read: it takes words out of memory and gives them, or does nothing. It writes nothing, lets go of nothing (whose end could write), makes nothing (the
+allocator could), asks nothing that is not in the world (a count, the depth of the stack, a static variable), and does not give the turn to another thread, which would write anything. A new one is to be read, then put here.
+-/
+run_cmd liftTermElabM do
+  let env ← getEnv
+  let mut found : Array Name := #[]
+  for (n, i) in env.constants.map₁.toArray do
+    if !(`LeanPython).isPrefixOf (privateToUserName n) || (codeOf env n).isEmpty then continue
+    let stays ← forallTelescopeReducing i.type fun xs r => return r.isAppOf ``Subtype && xs.size > 0 &&
+      ((r.getAppArgs[1]!.bindingBody!.find? fun e => e.isAppOfArity ``Eq 3 && e.getAppArgs[2]! == xs.back! && (e.getAppArgs[1]!.find? (·.isConstOf ``ST.Out.state)).isSome).isSome)
+    if stays then
+      found := found.push n
+  asRead "says that the world stays" (found.map fun n => (privateToUserName n, hash (codeOf env n))) #[
+    (`LeanPython.VM.plainPrim, 15673325586807624235), (`LeanPython.VM.frameObjPrim, 3204423884850838101), (`LeanPython.VM.usualPrim, 6173579683289369319),
+    (`LeanPython.VM.cellGet, 4133580071886397470), (`LeanPython.VM.orderlyPrim, 10809202487913374108), (`LeanPython.VM.clsKindPrim, 17900079918988223344),
+    (`LeanPython.VM.slotReadPrim, 14853704693178696837), (`LeanPython.VM.inMroPrim, 10318335049467037249), (`LeanPython.VM.keepPrim, 8589870492585542527)]
 
 /-- A read, the end of an object, the same read: with a `Cell` for `deadKeys` it was a theorem that both give the same, and this gives 0 and 1. -/
-@[noinline] def keyOf (g : Guard) (n : USize) : USize := g.key + n
+@[noinline] def keyOf (g : Guard) (n : USize) : BaseIO USize := return (← g.key) + n
 @[noinline] def ended (k : USize) : BaseIO (Nat × USize × Nat) := do
   let g ← mkGuard k
   let a ← deadKeys.get
-  let k := keyOf g a.size.toUSize
+  let k ← keyOf g a.size.toUSize
   let b ← deadKeys.get
   return (a.size, k, b.size)
 #eval show IO Unit from do
   let (a, _, b) ← ended 4096
   unless b == a + 1 do throw (.userError s!"{a}, then {b}: the object did not end between the reads, this test tells nothing")
 #guard_msgs (drop info) in #check_failure (Cell.get_state deadKeys)
+
+/-
+A function that is no action has one answer for the same arguments, whatever the world: Lean takes it so. One in C that looks at a count, into a cell or a guard, or at what it kept from another call may break that. A hash covers the text of a piece, not that of what it calls, which has its own line. These do, and were read: those that write in place an object that nobody else has, whose answer is the same either way (`setAtPrim` answers whether it did, which only `setAt` hears; that `setAt` gives the same is a law, `KernelDict`); those that keep a table of what they would compute again (`crcPrim`, `shareNmPrim`; `hashMemoPrim` may say
+"not there", which only the hash of a text hears) or give the address of a place of their own; `sigOp` and `closedOp`, which Lean calls through actions alone; and the search of a name, which reads a class (`docs/kernel.md`, "What a function without an action promises").
+-/
+run_cmd liftTermElabM do
+  let env ← getEnv
+  let mut found := #[]
+  for (n, i) in env.constants.map₁.toArray do
+    if !(`LeanPython).isPrefixOf (privateToUserName n) then continue
+    let code := codeOf env n
+    unless ["m_rc", "m_value", "lean_is_exclusive", "lean_to_external", "static ", "lp_key_text(", "lp_find_str(", "lp_find_odd(", "lp_class_grew("].any fun w => (code.splitOn w).length > 1 do continue
+    let pure ← forallTelescopeReducing i.type fun xs r => do
+      let mut world := (r.find? fun e => e.isConstOf ``ST.Out || e.isConstOf ``BaseIO || e.isConstOf ``EIO).isSome
+      for x in xs do if (← inferType x).isAppOf ``ST.Internal.Void then world := true
+      return !world
+    if pure then found := found.push (privateToUserName n, hash code)
+  asRead "looks at a count, into a cell or at what it kept, in a function that is no action" found #[
+    (`LeanPython.VM.Ffi.closedOp, 10739522739074115127),
+    (`LeanPython.VM.Ffi.sigOp, 3045175987479889753),
+    (`LeanPython.VM.Capi.beforePrim, 18307718252514930117),
+    (`LeanPython.VM.Capi.headPrim, 12102338393050711537),
+    (`LeanPython.VM.shortestPrim, 5414769129390469188),
+    (`LeanPython.VM.printfPrim, 4489165416870721312),
+    (`LeanPython.VM.hashMemoPrim, 9196460773758488561),
+    (`LeanPython.VM.Dict.grown, 1751127418063635808),
+    (`LeanPython.VM.Dict.findStrPrim, 6636459249831120749),
+    (`LeanPython.VM.Dict.findOddPrim, 7445519858597027484),
+    (`LeanPython.VM.Zlib.crcPrim, 6544210286829092144),
+    (`LeanPython.VM.plainFloat, 11154968862220345584),
+    (`LeanPython.VM.widen, 2252040346436098770),
+    (`LeanPython.VM.Strings.dropBytePrim, 6715413616029467408),
+    (`LeanPython.VM.PickleMod.appendText, 8706457299182368571),
+    (`LeanPython.VM.consPrim, 7965979243293907749),
+    (`LeanPython.VM.padPrim, 6771070981365395080),
+    (`LeanPython.VM.Dict.addHashPrim, 5618511080550945355),
+    (`LeanPython.VM.Dict.setAtPrim, 4461970353130075988),
+    (`LeanPython.VM.restPrim, 13620625716240428867),
+    (`LeanPython.VM.textSplicePrim, 10984029556663295928),
+    (`LeanPython.VM.splicePrim, 13560919242998669731),
+    (`LeanPython.VM.spliceBPrim, 631006475000297069),
+    (`LeanPython.VM.Zlib.copyBackPrim, 16481891629439139616),
+    (`LeanPython.VM.shareNmPrim, 8775804142460798913), (`LeanPython.VM.Dict.keyTextPrim, 6702012675265369171), (`LeanPython.VM.Dict.findStrU, 6557850572876077047)]
+
+/- Nobody outside `Value.lean` takes the handle out of a `Late`: a `Cell` made of it would be read as one. -/
+run_cmd liftTermElabM do
+  let env ← getEnv
+  let home := env.getModuleIdxFor? ``mkLate
+  let mut own : Nat := 0
+  for (n, i) in env.constants.map₁.toArray do
+    unless (`LeanPython).isPrefixOf (privateToUserName n) do continue
+    let some v := i.value? (allowOpaque := true) | continue
+    if v.getUsedConstants.any fun c => let c := privateToUserName c; (``Late).isPrefixOf c && (c.getString! ∈ ["ref", "mk", "rec", "casesOn", "recOn"]) then
+      if env.getModuleIdxFor? n == home then own := own + 1 else logError m!"{n} takes the handle out of a `Late`"
+  if own < 5 then logError m!"only {own} uses of the handle of a `Late` in `Value.lean`: the search finds nothing"

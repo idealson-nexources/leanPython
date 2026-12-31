@@ -448,11 +448,11 @@ private opaque refPrim (d : USize) : BaseIO Guard
   discard <| table 1 1 p g.addr
   return g
 @[extern c inline "({ extern lean_object* PyLean_ref_free(size_t); lean_external_object* x_ = lean_to_external(#1); x_->m_class->m_finalize == (void(*)(void*))PyLean_ref_free ? (size_t)x_->m_data : 0; })"]
-private opaque refData (g : @& Guard) : USize
+private opaque refData (g : @& Guard) : BaseIO USize
 /-- Address of the C object that a value stands for, or 0. -/
 def nativeOf (v : @& Value) : BaseIO USize := do
   match v with
-  | .obj _ _ (.owned g _) => let d := refData g; if d == 0 then return 0 else peek d
+  | .obj _ _ (.owned g _) => let d ← refData g; if d == 0 then return 0 else peek d
   | _ => return 0
 
 
@@ -1652,7 +1652,7 @@ where
     | .int n => if (← tyOf q) == (← intTy) then return (← readInt q) == n else return false
     | .float f => if (← tyOf q) == (← floatTy) then return (← peekF (q + Off.float.ob_fval)).toBits == f.toBits else return false
     | .cls r => return (← mirrorGet r.raw) == q
-    | .obj _ _ (.owned g _) => let d := refData g; if d == 0 then return false else return (← peek d) == q
+    | .obj _ _ (.owned g _) => let d ← refData g; if d == 0 then return false else return (← peek d) == q
     | .ellipsis => return q == ellipsisP ()
     | .complex a b => if (← tyOf q) == (← typeC complexT) then return (← peekF (q + Off.complex.cval)).toBits == a.toBits && (← peekF (q + Off.complex.cval + 8)).toBits == b.toBits else return false
     | _ =>
@@ -1952,7 +1952,7 @@ partial def native (p ty fl : USize) : M Value := .of do
     let g ← table 1 0 p 0
     if g != 0 && w != 0 then
       let g ← reviveGuard g
-      return .ok (.obj (← getV w) (← getU (← peek (refData g + 8))) (.owned g .unbound))
+      return .ok (.obj (← getV w) (← getU (← peek ((← refData g) + 8))) (.owned g .unbound))
   (nativeFirst p ty fl).run
 partial def nativeFirst (p ty fl : USize) : M Value := do
   -- one that Lean made has a value, the others are objects of C
@@ -1971,7 +1971,7 @@ partial def nativeFirst (p ty fl : USize) : M Value := do
   let g ← table 1 0 p 0
   if g != 0 then
     let g ← reviveGuard g
-    return .obj c (← getU (← peek (refData g + 8))) (.owned g pay)
+    return .obj c (← getU (← peek ((← refData g) + 8))) (.owned g pay)
   let off ← peek (ty + Off.ty.tp_dictoffset)
   let attrs ← if fl &&& fAttrs != 0 then do
       let w ← peek (extraAt p)
@@ -3244,7 +3244,7 @@ def start : M Unit := do
     let n := (s.drop 6).toString
     let n := if n == "EnvironmentError" || n == "IOError" then "OSError" else n
     let some c := excTypes[n]? | raise "SystemError" s!"no exception for {s}"
-    poke (← symAddr s) (← typeC c)
+    poke (← symAddr s) (← typeC c.1)
   -- plain variables
   let var (n : String) (v : USize) : BaseIO Unit := do poke (← symAddr n) v
   var "Py_Version" 0x030c10f0

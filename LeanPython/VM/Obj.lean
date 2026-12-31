@@ -281,23 +281,27 @@ def excTree : List (String × List String) :=
   ++ sub "Warning" ["BytesWarning", "DeprecationWarning", "EncodingWarning", "FutureWarning", "ImportWarning", "PendingDeprecationWarning",
     "ResourceWarning", "RuntimeWarning", "SyntaxWarning", "UnicodeWarning", "UserWarning"]
 
-initialize baseExcT : Value ← newT "BaseException"
-initialize excTypes : Std.HashMap String Value ← do
+initialize baseExcC : ClassValue ← mkClass "BaseException" #[objectT]
+def baseExcT : Value := baseExcC.1
+initialize excTypes : Std.HashMap String ClassValue ← do
   if let .cls r := baseExcT then modCls r ({ · with hasDict := true })
-  let mut m : Std.HashMap String Value := {}
-  m := m.insert "BaseException" baseExcT
-  for (n, bs) in excTree do m := m.insert n (← mkTypeB n (bs.toArray.filterMap (m[·]?)))
+  let mut m : Std.HashMap String ClassValue := {}
+  m := m.insert "BaseException" baseExcC
+  for (n, bs) in excTree do m := m.insert n (← mkClass n (bs.toArray.filterMap fun b => m[b]?.map (·.1)))
   -- most exceptions add nothing to the instances of their base
   let own := ["OSError", "SyntaxError", "SystemExit", "ImportError", "UnicodeDecodeError", "UnicodeEncodeError", "UnicodeTranslateError", "StopIteration",
     "NameError", "AttributeError", "BaseExceptionGroup"]
   for (n, bs) in excTree do
     if !own.contains n then
-      if let (some (.cls r), some (.cls b)) := (m[n]?, (bs.head?.bind (m[·]?) : Option Value)) then
+      if let (some ⟨.cls r, _⟩, some ⟨.cls b, _⟩) := (m[n]?, bs.head?.bind (m[·]?)) then
         let l := (← rdCls b).layout
         modCls r ({ · with layout := l })
   return m
 
-def excT (name : String) : Value := excTypes[name]?.getD baseExcT
+def excC (name : String) : ClassValue := excTypes[name]?.getD baseExcC
+@[inline] def excT (name : String) : Value := (excC name).1
+/-- **The name of an exception gives a class**, any name: the type of the table says it. Which class it is, no type says. -/
+theorem excT_class (name : String) : ∃ c, excT name = .cls c := (excC name).2
 
 /-- Instance attributes held in `ExcData.fields`, with their value when unset. -/
 def excFields : List (String × List String) :=
@@ -1442,7 +1446,7 @@ and a guard leads to no cell, so nothing changes for the collector. -/
 apart, which counts as one more. -/
 @[noinline] def dictShared (v : @& Value) : BaseIO Bool := do
   let .obj _ d p := v | return true
-  let c := (elemRefs #[d] 0).toUInt32.toInt32.toInt
+  let c := (← elemRefs #[d] 0).toUInt32.toInt32.toInt
   return c ≤ 0 || c > (if p matches .owned .. then 3 else 2)
 /-- Key of a memory view, whose state is defined later. -/
 initialize viewKeyHook : Cell (Value → BaseIO Guard → M USize) ← mkCell fun _ _ => pure 0
@@ -1454,13 +1458,13 @@ def guardKey (v : Value) (any := false) : M USize := do
   let fresh : BaseIO Guard := do mkGuard (← newKey)
   let use (old : Option Guard) (put : Guard → BaseIO Unit) : BaseIO USize := do
     match old with
-    | some g => return g.key
-    | none => let g ← fresh; put g; return g.key
+    | some g => g.key
+    | none => let g ← fresh; put g; g.key
   match v with
   | .obj (.cls c) d _ =>
     if any || (← rdCls c).hasWeak then
       let x ← rdDict d
-      if let some g := x.guard then return g.key
+      if let some g := x.guard then return ← g.key
       -- odd if a program may have its dict already. Later ones are apart (`instDict`), and counting would not tell: a weak reference that is asked
       -- gives a value of its own for the same object
       let k ← newKey
@@ -1612,7 +1616,7 @@ reference, the shared proxy, then the others, latest first. The interpreter's ow
 def weakList (key : USize) (own := false) : BaseIO (Array U) := do
   let ws := (← weakTab.get)[key]?.getD #[]
   -- references that only this table still knows are gone
-  let known := (Array.range ws.size).map fun i => decide (elemRefs ws i.toUSize > 1)
+  let known ← (Array.range ws.size).mapM fun i => return decide ((← elemRefs ws i.toUSize) > 1)
   let mut out := #[]
   let mut first := #[]
   for r in ws, k in known do
@@ -1832,28 +1836,28 @@ where @[noinline] ended : M Unit := do
 
 -- What the runtime asks for at once, in bytes, when something that is full gets a larger place. Small places come out of what is kept aside.
 @[extern c inline "({ lean_object* s_ = (lean_object*)#1; size_t z_ = lean_string_size(s_) + #2; !lean_is_exclusive(s_) ? 2 * z_ : z_ <= lean_string_capacity(s_) ? (size_t)0 : lean_string_capacity(s_) + z_; })"]
-private opaque textGrowth (s : @& String) (n : USize) : USize
+opaque textGrowth (s : @& String) (n : USize) : BaseIO USize
 @[extern c inline "({ lean_object* s_ = (lean_object*)#1; size_t z_ = lean_sarray_size(s_) + #2; lean_is_exclusive(s_) && z_ <= lean_sarray_capacity(s_) ? (size_t)0 : 2 * z_; })"]
-opaque bytesGrowth (s : @& ByteArray) (n : USize) : USize
+opaque bytesGrowth (s : @& ByteArray) (n : USize) : BaseIO USize
 -- For a dict the three pieces that `Dict.push` may make: values, keys, and the table, which is made again (`tablePrim`) or gets room for more hashes (`addHashPrim`).
 @[extern c inline "({ lean_object* d_ = (lean_object*)#1; lean_object* e_ = lean_ctor_get(d_, 0); size_t n_ = lean_array_size(e_), z_ = 0; \
   if (n_ >= 0x10000) { lean_object* k_ = lean_ctor_get(d_, 6); lean_object* t_ = lean_ctor_get(d_, 1); size_t N_ = *(size_t*)lean_sarray_cptr(t_), s_ = lean_sarray_size(t_), l_ = lean_unbox(lean_ctor_get(d_, 2)); \
     if (!lean_is_exclusive(e_) || n_ == lean_array_capacity(e_)) z_ += 16 * (n_ + 1); if (!lean_is_exclusive(k_) || lean_array_size(k_) == lean_array_capacity(k_)) z_ += 16 * (n_ + 1); \
     if ((n_ + 1) * 2 > N_) { size_t M_ = 32; while (M_ < 3 * (l_ + 1)) M_ *= 2; z_ += 4 * M_ + 12 * l_ + 24; } \
     else if (!lean_is_exclusive(t_) || s_ + 8 > lean_sarray_capacity(t_)) z_ += s_ + (s_ - 8 - 4 * N_) / 2 + 16; } z_; })"]
-private opaque dictGrowth (d : @& Dict) : USize
+private opaque dictGrowth (d : @& Dict) : BaseIO USize
 @[extern c inline "({ lean_object* a_ = (lean_object*)#1; size_t n_ = lean_array_size(a_); n_ < 0x10000 || n_ < lean_array_capacity(a_) ? (size_t)0 : 16 * (n_ + 1); })"]
-private opaque arrayGrowth (a : @& Array Value) : USize
+private opaque arrayGrowth (a : @& Array Value) : BaseIO USize
 /-- Raise `MemoryError` if there is no room to put `n` bytes after `s`. -/
-@[inline] def textRoom (s : @& String) (n : Nat) : M Unit := sizeOk (textGrowth s n.toUSize).toNat
-@[inline] def bytesRoom (s : @& ByteArray) (n : Nat) : M Unit := sizeOk (bytesGrowth s n.toUSize).toNat
+@[inline] def textRoom (s : @& String) (n : Nat) : M Unit := do sizeOk (← textGrowth s n.toUSize).toNat
+@[inline] def bytesRoom (s : @& ByteArray) (n : Nat) : M Unit := do sizeOk (← bytesGrowth s n.toUSize).toNat
 /-- The same for one more entry, one more item, one more element. -/
-@[inline] def dictRoom (r : U) : M Unit := do sizeOk (dictGrowth (← rdDict r)).toNat
-@[inline] def arrayRoom (a : @& Array Value) : M Unit := sizeOk (arrayGrowth a).toNat
+@[inline] def dictRoom (r : U) : M Unit := do sizeOk (← dictGrowth (← rdDict r)).toNat
+@[inline] def arrayRoom (a : @& Array Value) : M Unit := do sizeOk (← arrayGrowth a).toNat
 @[inline] def setRoom (s : @& PSet) : M Unit := do if s.tab.usize ≥ 0x10000 then sizeOk s.growth
 
 /-- Does one more element need another array? -/
-@[extern c inline "((uint8_t)(!lean_is_exclusive(#1) || lean_array_size(#1) == lean_array_capacity(#1)))"] private opaque isFull (a : @& Array Value) : Bool
+@[extern c inline "((uint8_t)(!lean_is_exclusive(#1) || lean_array_size(#1) == lean_array_capacity(#1)))"] private opaque isFull (a : @& Array Value) : BaseIO Bool
 -- writes: an array that nothing else has, which `listPush` puts back
 /-- The same array with room for 1/8 more, where Lean's own doubles it. -/
 @[extern c inline "({ lean_object* a_ = #1; size_t n_ = lean_array_size(a_); lean_object* w_ = lean_alloc_array(n_, n_ + n_ / 8 + 8); lean_object** p_ = lean_array_cptr(a_); lean_object** q_ = lean_array_cptr(w_); \
@@ -1867,7 +1871,7 @@ private opaque widen (a : Array Value) : Array Value
   if a.usize < 0x20000 then c.set (a.push v) else long c a v
 where
   @[noinline] long (c : Cell (Array Value)) (a : Array Value) (v : Value) : M Unit := do
-    if !isFull a then c.set (a.push v)
+    if !(← isFull a) then c.set (a.push v)
     else if ← hasRoom (a.usize * 16) then c.set (a.push v)
     else if ← hasRoom (a.usize * 9 + 64) then c.set ((widen a).push v)
     else
@@ -2150,8 +2154,9 @@ partial def runPending : BaseIO Unit := do
   -- a `tp_del` runs once the weak references are gone, and may bring the object back without them
   let legacyDel (v : Value) : BaseIO Unit := do
     if let .obj _ d _ := v then if let some g := (← rdDict d).guard then
-      intact.modify (·.insert g.key)
-      tell (← loosen g.key #[])
+      let k ← g.key
+      intact.modify (·.insert k)
+      tell (← loosen k #[])
     discard <| finalizeAgain v (.tuple #[v]) (← legacyEnd.get)
   -- what a key brings is for its place among the objects, if all have one (`guardDead`)
   let mut marks := 0
@@ -2177,7 +2182,7 @@ partial def runPending : BaseIO Unit := do
     match ← (o.ref.ref Value).get with
     | v@(.obj c d p) => do
       if let some g := (← rdDict d).guard then
-        for w in (← weakTab.get)[g.key]?.getD #[] do (w.ref WeakData).modify ({ · with own := 0 })
+        for w in (← weakTab.get)[← g.key]?.getD #[] do (w.ref WeakData).modify ({ · with own := 0 })
       let legacy ← isLegacy v
       let ends ← match c with | .cls r => (·.ends) <$> rdCls r | _ => pure #[]
       if let some f := ← lookupMro c "__del__" then
@@ -2391,7 +2396,7 @@ end
 reads its address. -/
 def weakHeld (key : USize) : BaseIO (Array U) := do
   let ws := (← weakTab.get)[key]?.getD #[]
-  let known := (Array.range ws.size).map fun i => decide (elemRefs ws i.toUSize > 1)
+  let known ← (Array.range ws.size).mapM fun i => return decide ((← elemRefs ws i.toUSize) > 1)
   let mut out := #[]
   for r in ws, k in known do
     if k then out := out.push r
@@ -2432,7 +2437,7 @@ where
   /-- The shared reference, or the shared proxy, that something else than the table still holds: there is one at most, as it is given again. -/
   held (ws : Array U) (i : Nat) : BaseIO (Option U) := do
     if h : i < ws.size then
-      if elemRefs ws i.toUSize > 1 then if (← (ws[i].ref WeakData).get).basic == basic then return some ws[i]
+      if (← elemRefs ws i.toUSize) > 1 then if (← (ws[i].ref WeakData).get).basic == basic then return some ws[i]
       held ws (i + 1)
     else return none
 
@@ -2835,9 +2840,10 @@ partial def allReferents (v : Value) : BaseIO (Array Value) := do
     let p ← (u.ref PropData).get
     return r ++ #[p.get, p.set, p.del, p.doc].filter fun x => !(x matches .none)
   | .obj c _ (.owned g _) =>
-    if g.block == 0 then return r
+    let b ← g.block
+    if b == 0 then return r
     -- `r` has the class already
-    return r ++ (← (← blockRefs.get) g.block).filter fun x => match x, c with | .cls a, .cls b => a.addr != b.addr | _, _ => true
+    return r ++ (← (← blockRefs.get) b).filter fun x => match x, c with | .cls a, .cls b => a.addr != b.addr | _, _ => true
   | _ => return r
 
 /-- Identity of a container, 0 for what refers to nothing, `none` for one rebuilt at each use. -/

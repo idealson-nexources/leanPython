@@ -364,7 +364,7 @@ def sigSetup : BaseIO Unit := do
 def initSignals : BaseIO Unit := do
   signalHook.set runSignals
   attendHook.modify fun old => do old; runSignals
-  discard <| (sigState 2 (← refValueAddr attention.ref))
+  discard <| (sigState 2 (← attention.addr))
   let ie ← mkExcClass "itimer_error" "signal" (excT "OSError")
   itimerErrorT.set ie
   let dflt ← fnS "_signal" "default_int_handler" "signalnum, frame, /" fun _ => do throw (← mkExc (excT "KeyboardInterrupt") #[])

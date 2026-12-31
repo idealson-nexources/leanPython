@@ -494,7 +494,7 @@ def giveDict (d new : @& U) (held : Bool) (whole : Value) (n : Nat) : BaseIO Uni
   let .obj _ d _ := v | return none
   if !(← notInCPrim d) then return none
   let x ← rdDict d
-  if match x.guard with | some g => g.key &&& 1 != 0 | none => true then if shared then return none
+  if ← match x.guard with | some g => pure ((← g.key) &&& 1 != 0) | none => pure true then if shared then return none
   let new ← mkU { x with slots := #[], guard := none, fwd := none }
   modDict d fun old => { Dict.empty with live := 1, slots := old.slots, guard := old.guard, fwd := some new }
   return some new
@@ -780,7 +780,7 @@ where
     if let .cls c := typeOf v then if !(← rdCls c).hasWeak then attrError "This object has no __weakref__"
     let .obj _ d _ := v | return .none
     let some g := (← rdDict d).guard | return .none
-    let some w := (← LeanPython.VM.weakList g.key)[0]? | return .none
+    let some w := (← LeanPython.VM.weakList (← g.key))[0]? | return .none
     let wd ← (w.ref WeakData).get
     weakSelf wd w
 

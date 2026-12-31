@@ -109,7 +109,10 @@ end
 def OrMemory {α : Type} (A : World → Prop) (x : M α) (a : α) (B : World → Prop) : Prop :=
   ∀ w, A w → (∃ t, view x w = .ok a t ∧ B t) ∨ ∃ u t, B u ∧ view (outOfMemory : M Unit) u = .err t ∧ view x w = .err t
 /-- What asks the system for room keeps `P`. Asked from 2 MB on only. -/
-def Roomy (P : World → Prop) : Prop := ∀ n, Keeps P (sizeOk.tryRoom n)
+structure Roomy (P : World → Prop) : Prop where
+  asks : ∀ n, Keeps P (sizeOk.tryRoom n)
+  /-- To see how much a text will take when it grows in place looks at the count of the text and at the room that it has: it writes nothing, and its answer follows from no world. -/
+  grows : ∀ s n, Keeps P (textGrowth s n)
 theorem memory_ends (w : World) {α : Type} : ∃ t, view (outOfMemory : M Unit) w = .err t ∧ view (outOfMemory : M α) w = .err t :=
   ⟨_, by unfold outOfMemory; simp only [view_bind, view_lift, End.next, view_throw]; rfl, by unfold outOfMemory; simp only [view_bind, view_lift, End.next, view_throw]⟩
 /-- **`sizeOk` does nothing for what is not large**, whatever the world. -/
@@ -128,9 +131,12 @@ theorem does_sizeOk (n each : Nat) : OrMemory P (sizeOk n each) () P := fun w pw
       cases (sizeOk.tryRoom (n * each) w).val <;> simp [view_pure]
     cases yes : (sizeOk.tryRoom (n * each) w).val
     · obtain ⟨t, stop, _⟩ := memory_ends (after (sizeOk.tryRoom (n * each)) w) (α := Unit)
-      exact .inr ⟨_, t, room _ w pw, stop, by rw [run, yes]; exact stop⟩
-    · exact .inl ⟨_, by rw [run, yes]; rfl, room _ w pw⟩
-theorem does_textRoom (s : String) (n : Nat) : OrMemory P (textRoom s n) () P := does_sizeOk room _ 1
+      exact .inr ⟨_, t, room.asks _ w pw, stop, by rw [run, yes]; exact stop⟩
+    · exact .inl ⟨_, by rw [run, yes]; rfl, room.asks _ w pw⟩
+theorem does_textRoom (s : String) (n : Nat) : OrMemory P (textRoom s n) () P := fun w pw => by
+  have run : view (textRoom s n) w = view (sizeOk (textGrowth s n.toUSize w).val.toNat) (after (textGrowth s n.toUSize) w) := by simp only [textRoom, view_bind, view_lift, End.next]
+  rw [run]
+  exact does_sizeOk room _ 1 _ (room.grows _ _ w pw)
 /-- **`a + b` for two texts gives a text that holds the one, then the other**, or raises `MemoryError`; no code of the program runs. `inplace`: `a += b`. -/
 theorem does_add_text {a b : Value} {x y : String} (ha : a.text? = some x) (hb : b.text? = some y) (inplace : Bool) : ∃ c : Value, c.text? = some (x ++ y) ∧ OrMemory P (binop .add a b inplace) c P := by
   have at_once (c : Value) (run : ∀ w, view (binop .add a b inplace) w = .ok c w) : OrMemory P (binop .add a b inplace) c P := fun w pw => .inl ⟨w, run w, pw⟩

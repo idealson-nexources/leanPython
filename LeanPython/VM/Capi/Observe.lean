@@ -295,7 +295,10 @@ def setWatched (r new : USize) : BaseIO USize := do
     | some d => if cell == r then pure d else return new
     | none => return new
   -- another one, at the place of a dict whose end was never told
-  if s.key == s.cell && old.guard.all (·.key != k) then return new
+  if s.key == s.cell then
+    match old.guard with
+    | some g => if (← g.key) != k then return new
+    | none => return new
   let next ← contentAt new
   -- its object got another `__dict__`, and nothing else has this one (`giveDict` in `Objects.lean`)
   let ends := old.fwd.isNone && next.fwd.isSome && old.live > 0 && next.live == 0

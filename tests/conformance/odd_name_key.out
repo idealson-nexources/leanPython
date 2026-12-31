@@ -1,0 +1,7 @@
+('plain', 'plain')
+('plain', 'plain') ['odd', 'plain', 'odd', 'function']
+('plain', 'plain') ['odd', 'plain', 'odd', 'function']
+('plain', 'plain') ['odd', 'plain', 'odd', 'function']
+plain 2
+again ['odd', 'again']
+['odd'] False

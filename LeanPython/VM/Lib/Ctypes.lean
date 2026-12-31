@@ -70,7 +70,7 @@ def sweepCopies : BaseIO Unit := do
   let c ← copies.get
   let mut n : Copies := {}
   for i in [0:c.srcs.size] do
-    if contentRefs c.srcs i.toUSize == 1 then continue
+    if (← contentRefs c.srcs i.toUSize) == 1 then continue
     if let .bytes b := c.srcs[i]! then
       let e := c.dsts[i]!
       n := { n with srcs := n.srcs.push (.bytes b), dsts := n.dsts.push e, idx := n.idx.insert (← dataPtr b) n.srcs.size, size := n.size + b.size + 200 }
@@ -358,7 +358,7 @@ def objPtr (v : Value) : BaseIO USize := do
       let all := (← objs.modifyGet fun t => (t, {})).toArray
       let mut keep : Std.HashMap Nat Value := {}
       for (k, x) in all do
-        let n := match cellOf x with | some u => (elemRefs #[u] 0).toNat | none => 99
+        let n ← match cellOf x with | some u => pure (← elemRefs #[u] 0).toNat | none => pure 99
         if n > 3 then keep := keep.insert k x
       objs.set keep
       objsMax.set (max 256 (2 * keep.size))

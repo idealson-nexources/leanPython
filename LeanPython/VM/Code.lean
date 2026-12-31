@@ -365,10 +365,10 @@ instance : Nonempty Ended := ⟨.clean⟩
   else { if (lean_array_capacity(a_) == 13) { if ((size_t)lp_pool_[5] < 64) { *(void**)a_ = lp_pool_[4]; lp_pool_[4] = a_; lp_pool_[5] = (void*)((size_t)lp_pool_[5] + 1); } else lean_free_object(a_); } else lean_free_object(a_); if ((size_t)lp_pool_[1] < 64) { *(void**)r_ = lp_pool_[0]; lp_pool_[0] = r_; lp_pool_[1] = (void*)((size_t)lp_pool_[1] + 1); } else lean_free_object(r_); k_ = 1; } } } \
   if (__builtin_expect(lean_is_scalar(e_), 1)) { for (; k_ < 9; k_++) lean_dec(lean_ctor_get(f_, k_)); if ((size_t)lp_pool_[3] < 64) { *(void**)f_ = lp_pool_[2]; lp_pool_[2] = f_; lp_pool_[3] = (void*)((size_t)lp_pool_[3] + 1); } else lean_free_object(f_); } } else lean_dec_ref(f_); \
   if (__builtin_expect(lean_is_scalar(e_) && *(lean_object* volatile*)&((lean_ref_object*)#2)->m_value != lean_box(0), 0)) e_ = lean_box(1); e_; })"]
-private opaque dropFramePrim (fr : Frame) (attention : @& U) : BaseIO Ended
+private opaque dropFramePrim (fr : Frame) (attention : @& Late Bool) : BaseIO Ended
 /-- Drop a frame that has returned: unless something keeps it, its variables are released from the first to the last, as CPython does (Lean
 would begin with the last), up to one whose end has consequences. -/
-@[inline] def dropFrame (fr : Frame) : BaseIO Ended := dropFramePrim fr attention.ref
+@[inline] def dropFrame (fr : Frame) : BaseIO Ended := dropFramePrim fr attention
 
 /-- Is this a usual call: positional arguments only, as many as there are parameters, of a function that needs nothing special, while nobody watches what runs? Nothing
 is counted. `CodeInfo`: the field 6 is `npos`, the bytes 2, 3, 4, 7, 8 are `simple`, `kind`, `useNs`, `coded`, `tracer`. -/
@@ -377,7 +377,7 @@ is counted. `CodeInfo`: the field 6 is `npos`, the bytes 2, 3, 4, 7, 8 are `simp
   !(lean_unbox(((lean_ref_object*)#4)->m_value) & 255) && !(lean_unbox(((lean_ref_object*)#5)->m_value) & 255)); })"]
 private opaque usualPrim (r : @& U) (args : @& Array Value) (kw : @& Kw) (tracing watching : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Bool // o.state = w } := ⟨⟨false, w⟩, rfl⟩
 @[noinline] def usualCall (r : @& U) (args : @& Array Value) (kw : @& Kw) (tracing watching : @& U) : BaseIO Bool := fun w => (usualPrim r args kw tracing watching w).1
-/-- It reads the content of three cells, nothing else: so what it says depends on the world, on the arguments and on nothing that the world does not have, and the world stays. -/
+/-- It reads the content of three cells, none of them a `Late` (whose handle nobody has), nothing else: so what it says depends on the world, on the arguments and on nothing that the world does not have, and the world stays. -/
 theorem usualCall_state (r : U) (args : Array Value) (kw : Kw) (a b : U) (w : ST.Internal.Void IO.RealWorld) : (usualCall r args kw a b w).state = w := (usualPrim r args kw a b w).2
 example : CodeKind.plain.ctorIdx = 0 := rfl
 /-- The same but for the arguments and the cells: a call of a function, no generator, that needs nothing special once its arguments are in their places. -/

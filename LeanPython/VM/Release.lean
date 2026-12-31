@@ -160,7 +160,7 @@ private partial def within (v : Value) : BaseIO Unit := do
       let x ← (d.ref Dict).last
       -- weak references hold what an instance of a subclass of `list`, `dict`… is made of
       if let some g := x.guard then
-        for w in (← weakTab.get)[g.key]?.getD #[] do (w.ref WeakData).modify ({ · with prim := .unbound })
+        for w in (← weakTab.get)[← g.key]?.getD #[] do (w.ref WeakData).modify ({ · with prim := .unbound })
       dict x
       match p with
       | .exc e =>
@@ -197,7 +197,7 @@ private partial def hidesInDict (r : @& U) (n : USize) : BaseIO Bool := do
 /-- The attributes of an instance: a weak reference with a callback may look at it. The guard is also there for other references, and for C code that watches the dict. -/
 private partial def hidesInObj (d : @& U) (n : USize) : BaseIO Bool := do
   if !(← cellAlonePrim d) then return false
-  if let some g := (← (d.ref Dict).get).guard then if (← watched.get).contains g.key then return true
+  if let some g := (← (d.ref Dict).get).guard then if (← watched.get).contains (← g.key) then return true
   hidesInDict d n
 private partial def hidesInFrames (tb : @& Value) (n : USize) : BaseIO Bool := do
   let .obj _ _ (.opq u) := tb | return false
