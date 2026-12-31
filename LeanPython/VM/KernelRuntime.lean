@@ -885,6 +885,25 @@ theorem makes_call {r : U} {fd : FuncData} {args : Array Value} {Φ : Value → 
   obtain ⟨z, all, deep', back⟩ := call_in_at r args #[] fr d0 v _ _ (Any.Past A t F fr) e.still e.still' w w1 w2 us op deep lim start u run ut ⟨_, _, ut⟩ e.ended
     (fun w => (R.written d0 w).1) e.look e.back e.calm
   exact ⟨v, t, z, all, is, Any.held_again R no deep' back⟩
+/-- **A callback leaves the frame of its caller.** `me` runs, and calls a value that is a function in Python. Whatever the body of this function is, if the laws can follow it to its end (`Makes`, in its own frame), the call ends in a world where the variables of `me` are what they were, and so are those of every frame that is told;
+`Φ` says what became of the lists. Nothing of the kind is asked of the callback: it follows, because a body is followed in a world that tells of all frames. Not here: a callback of which nothing is known, a built-in function, a class; and one that traces, whose body the laws do not follow. -/
+theorem callback_spares {me : Frame} {σ : Vars} (runs : F me = some σ) {h : U} {fd : FuncData} {args : Array Value} {Φ : Value → Stock → Prop} (fn : X.funcs h = some fd) (usual : Usual fd.code.info args.size)
+    (fits : ∀ v ∈ args, X.quiet s.isList s.isDict v) (room : d0 < X.limit)
+    (body : ∀ fr, F fr = none → fr.code = fd.code → fr.globals = fd.globals → fr.builtins = fd.builtins →
+      Makes (fun s => Any.Told A s (opened F fr s.vars) (d0 + 1)) { s with vars := Vars.of args } (bodyFrom fr fr.code.body 0) Φ) {w : World} (hw : Any.Told A s F d0 w) :
+    ∃ v s' t, view (callV me (.func h) args) w = .ok v t ∧ Φ v s' ∧ Any.Told A s' F d0 t ∧
+      ∀ i (n : String) (p : Nat), i < me.code.info.slotNames.size → σ i ≠ .unbound → ∃ u, view (eval me (.loc i n p)) t = .ok (σ i) u ∧ Any.Told A s' F d0 u := by
+  have on : F me ≠ none := by rw [runs]; nofun
+  have st := calls_iff.2 (Any.held_calls R (s := s) (d0 := d0) on)
+  have h1 := st.quiet_keeps _ hw
+  obtain ⟨v, s', t, run, is, ht⟩ := makes_call R fn usual fits room body _ (st.room_keeps _ h1)
+  refine ⟨v, s', t, ?_, is, ht, fun i n p lt some_ => ?_⟩
+  · rw [callV.eq_def]
+    simp only [view_bind, says_of attending _ _ (st.quiet _ hw), says_of stackLow _ _ (st.room _ h1), End.next, Bool.false_eq_true, ↓reduceIte]
+    rw [callFunc.eq_1] at run; exact run
+  · have same : opened F me σ = F := by funext f; unfold opened; split <;> simp_all
+    have loc := does_loc_eval (locals_iff.2 (Any.held_locals R (F := F) (fr := me) (s := s') (d0 := d0))) (n := n) (p := p) lt some_ t (by rw [same]; exact ht)
+    rw [same] at loc; exact loc
 end
 
 /-- The forms of the five functions, whatever the positions and the names of the variables are. -/

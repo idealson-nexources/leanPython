@@ -478,6 +478,8 @@ private def get (d : U) (n : String) : M Value := getattr (.module d) n
 #guard_msgs in #print axioms call_in_at
 /-- info: 'LeanPython.VM.Kernel.makes_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms makes_call
+/-- info: 'LeanPython.VM.Kernel.callback_spares' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms callback_spares
 /-- info: 'LeanPython.VM.Kernel.run_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms run_call
 /-- info: 'LeanPython.VM.Kernel.told_rows' depends on axioms: [propext, Classical.choice, Quot.sound] -/
