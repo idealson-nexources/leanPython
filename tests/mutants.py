@@ -1,11 +1,11 @@
-"""Is each belief about the C behind texts one that LeanPythonTest/Texts.lean can refute? The C is made wrong, one way at a time, and the file must not build.
+"""Is each belief about the C behind texts one that LeanPythonTest/Texts.lean can refute, and those about the read of a cell (`cellGet`) by LeanPythonTest/Reads.lean? The C is made wrong, one way at a time, and the file must not build.
 
   mutants.py COPY [name ...]    COPY: a copy of the repository, already built (`cp -r`, with .lake/build), which this writes in; 3 to 4 minutes for each way
 """
 import re, subprocess, sys, time
 if len(sys.argv) < 2: sys.exit(__doc__)
 W=sys.argv[1].rstrip('/')+'/'
-F='LeanPython/VM/Fast.lean'; T='LeanPython/VM/Text.lean'
+F='LeanPython/VM/Fast.lean'; T='LeanPython/VM/Text.lean'; V='LeanPython/VM/Value.lean'
 tail='(p_[i_] & 0xC0) != 0x80'; bad='(p_[i_] < 0x80 || p_[i_] >= 0xC3)'
 M=[ # name, file, function in C, old text, new text, what is wrong then
 ('hasByte a',F,'hasBytePrim','lean_string_size(#1) - 1','lean_string_size(#1)','the final zero is in the text'),
@@ -35,6 +35,9 @@ M=[ # name, file, function in C, old text, new text, what is wrong then
 ('memmem c',T,'strmem','lean_string_size(#2) - 1)','(lean_string_size(#2) - 1 > 16 ? 16 : lean_string_size(#2) - 1))','only 16 bytes compared'),
 ('memmem a',T,'strmem','#4 - #3','lean_string_size(#1) - 1 - #3','goes past hi'),
 ('memmem b',T,'strmem','LP_MEMMEM(a_ + #3, #4 - #3','LP_MEMMEM(a_, #4','begins before lo'),
+('cellGet a',V,'cellGet','lean_inc(v_);','lean_inc(v_); lean_inc(v_);','counts one reference too many'),
+('cellGet b',V,'cellGet','lean_inc(v_);','if (!lean_is_scalar(v_) && lean_is_st(v_)) lean_inc(v_);','a shared object is not counted'),
+('cellGet c',V,'cellGet','lean_inc(v_);','if (!lean_is_scalar(v_) && ((lean_object*)v_)->m_rc < 0) ((lean_object*)v_)->m_rc--; else lean_inc(v_);','a shared one is counted in two steps'),
 ]
 only=sys.argv[2:]; missed=0
 for name,f,pr,old,new,why in M:
@@ -42,13 +45,13 @@ for name,f,pr,old,new,why in M:
     s=open(f).read(); k=s.index('private opaque '+pr+' '); i=s.rindex('@[extern',0,k)
     blk=s[i:k]; assert blk.count(old)==1,(name,blk.count(old))
     open(W+f,'w').write(s[:i]+blk.replace(old,new)+s[k:])
-    t=time.time()
-    r=subprocess.run('lake build LeanPythonTest.Texts',shell=True,cwd=W,capture_output=True,text=True,timeout=1500)
+    t=time.time(); test='Reads' if f==V else 'Texts'
+    r=subprocess.run('lake build LeanPythonTest.'+test,shell=True,cwd=W,capture_output=True,text=True,timeout=1500)
     o=r.stdout+r.stderr
     # a failure elsewhere, a C that does not compile for example, says nothing
-    e=sorted(set(re.findall(r'error: LeanPythonTest/Texts\.lean:(\d+)',o)),key=int)
+    e=sorted(set(re.findall(rf'error: LeanPythonTest/{test}\.lean:(\d+)',o)),key=int)
     # the wrong C may also end the process
-    crash=re.search(r'Building LeanPythonTest\.Texts\b(?:.|\n)*?exited with code (1[3-9]\d)',o); missed+=not (e or crash)
+    crash=re.search(rf'Building LeanPythonTest\.{test}\b(?:.|\n)*?exited with code (1[3-9]\d)',o); missed+=not (e or crash)
     print(f"{name:14}| {why:38}| {'refuted at line '+', '.join(e) if e else f'refuted: crash, code {crash[1]}' if crash else 'NOT REFUTED'} | {time.time()-t:.0f} s",flush=True)
     open(W+f,'w').write(s)
 sys.exit(missed)

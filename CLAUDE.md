@@ -16,7 +16,7 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
 - `python3 tests/texts.py` — places that look at a text and forget one of its two forms (`docs/texts.md`)
 - `python3 tests/random_texts/compare.py CPYTHON LEANPYTHON [first last]` — random calls with surrogates and private characters, against CPython
 - `python3 tests/early.py` — what C may call before Lean has started, in a program that embeds, touches no value of Lean (after `lake build libpython`)
-- `python3 tests/mutants.py COPY [name ...]` — makes the C behind texts wrong, one way at a time, in a built copy: `LeanPythonTest/Texts.lean` must fail each time; slow
+- `python3 tests/mutants.py COPY [name ...]` — makes the C behind texts wrong, one way at a time, in a built copy: `LeanPythonTest/Texts.lean` must fail each time (`cellGet`: the read of a cell, and `Reads.lean`); slow
 - `LEANPYTHON_GCCHECK=1` — every collection is compared with a full search; for the tests, slow
 - `LEANPYTHON_GCSTATS=1` — each search of the collector says how many cells it went through, how many it left aside, and how many of these it read again
 - `python3 tests/arguments/compare.py CPYTHON LEANPYTHON [word ...]` — wrong arguments given to every function and method of the modules in C: which errors differ; `signatures.py` beside it: texts and signatures
