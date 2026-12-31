@@ -562,9 +562,13 @@ for any primitive whose type would say that the world is as it was: true of its 
 | `keep_`, `waits` of `Holds` (`holds_all`) | `keepOn` leaves the world | there is no instruction |
 | `got` of `Cuts` (`got_items`) | `cellRead`: `cellGet` after it gives the same | its last line reads the word that `cellGet` reads, behind its own write |
 | `usual_keeps` of `Core`, `plain_keeps` of `LeavesOut` | `usualCall`, `plainCall` leave the world | they read what three cells hold, and nothing else |
+| `kind_keeps` of `Core` (`clsKind_state`), `look` of `Ground` and of `Leaves`, `plain_keeps` of `Still` (`hasFrameObj_state`), `read_keeps` of `Locals` (`slotGet_state`), `sub_keeps` of `Ground` (`inMro_state`) | `clsKindPrim`, `frameObjPrim`, `slotReadPrim`, `inMroPrim` leave the world | each reads the words of one record, or of two cells one behind the other. `inMroPrim` compares addresses of handles, never of values |
+| `same` of `Core` | nothing new: `Value.is_handle` | one list is itself |
 
 And without any primitive: `Signed` (`parseSig` goes over a list of characters, which the kernel can do); `cls` of `ListMethod` can be had (`list_class`: the type of `mkClass` says that it gives a class); `sub` of `Ranged`, which stays a field, is proved where `c` is the class `range` (`sub_range`).
 `hook` of `Classes`, `Keeping`, `Ranges`, `Ranged` is gone with what it spoke of: `callV` calls `callAny` itself, not what a cell holds.
+
+`same_keeps` of `Core` stays a hypothesis: `x is y` asks first whether the two values stand at one place (`sameObj`), which no type may say anything of.
 
 **When a type must not say "the world is as it was".** Then two such steps with nothing between them are proved equal, their answers too. So the answer must depend on the arguments and on the world, and on nothing else. Three that only read, and may not say it:
 `stackLow` (the depth of the stack of the processor is no part of the world: a frame deeper, the same world, another answer); `samePtr` and `sameObj` of values (a value that is computed twice may stand at two places); `dictStr` (where a key that is no text has the hash of the name, the answer
@@ -598,7 +602,7 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Core` | `limit` | start | `sys.getrecursionlimit()` |
 | `Core` | `locals` | C | `slotGetPrim`, `slotSetPrim`, `slotIntPrim` |
 | `Core` | `glob` `built` `record` `prop` `sought` `kind` | start | what the module and the classes hold (`Facts`), or what an instance holds, read by `dictStrPrim`, `attrPrim`, `clsKindPrim`: that they read right is a law of C code |
-| `Core` | `glob_keeps` `built_keeps` `sought_keeps` `kind_keeps` `own_keeps` `holds` `holds_keeps` `same` `same_keeps` | C | reads |
+| `Core` | `glob_keeps` `built_keeps` `sought_keeps` `own_keeps` `holds` `holds_keeps` `same_keeps` | C | reads |
 | `Core` | `grows` | C | `Grows` |
 | `Core` | `tick` | C | `Gc.tick` 0: `tickPrim`, which counts one object, and each 1024th time writes `due` and `attention`. It is asked where `0 < L.left`, and takes one off: see "The budget" |
 | `Core` | `less` | domain | fewer objects can be told than there are before the next alert: a property of the `A` that is chosen |
@@ -619,13 +623,13 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Any.Ground` | `quiet` `untraced` `unwatched` | start | no signal waits, nothing traces, no `sys.monitoring`, and the next alert of the count is still to come: `L.left` says how far, 0 included |
 | `Any.Ground` | `outer` | domain | `genOuter` holds `None`: the run is in no generator that was resumed where an exception is handled |
 | `Any.Ground` | `pos` `back` `handling` `seen` `waits` `shape` `exc_aside` | C | a cell of the interpreter that is written or made leaves what is told, but for what `handling` writes, which is told; `waits`: written, then taken |
-| `Any.Ground` | `look` `leave` `dropped` | C | `hasFrameObj`, `leavePrim`, `dropFramePrim`: a frame that is told ends `.clean`, since its variables are `Quiet` |
+| `Any.Ground` | `leave` `dropped` | C | `leavePrim`, `dropFramePrim`: a frame that is told ends `.clean`, since its variables are `Quiet` |
 | `Any.Ground` | `settled` | domain | the frames that are told are no generator's, nor called by one that runs |
 | `Any.Ground` | `mark` | C | `markPos`: the position stands in the frame, beyond the variables |
 | `Any.Ground` | `data` `exc_traced` `exc_linked` | C | `rdExc`, and the two writes in the cell of an exception: its traceback and its context, whose end is told to run no code |
 | `Any.Ground` | `trace` | C | `mkObj` of a traceback: one object |
 | `Any.Ground` | `unsave` | domain | what is told of the end of a value may be left unsaid |
-| `Any.Ground` | `is_keeps` `holds_one` `sub_keeps` `more_keeps` `held_keeps` `keys_keeps` `text_keeps` | C | reads, and counts of references |
+| `Any.Ground` | `is_keeps` `holds_one` `more_keeps` `held_keeps` `keys_keeps` `text_keeps` | C | reads, and counts of references |
 | `Any.Ground` | `sub` | start | a class of `Facts.mild` is one of exceptions |
 | `Any.Ground` | `let_go` | C | `letGoPrim`, as in `Handles` |
 | `Any.Ground` | `ends` | C | `letEnd` of a value that is `Quiet`: no code runs, and what is told stays |
@@ -705,12 +709,14 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Keeping` | `first` | start | this `__init__` is the one that the interpreter kept when it started (`excInit`), compared by `samePtr` |
 | `Keeping` | `new_keeps` `init_keeps` `first_keeps` | C | `lookupMro`, `samePtr`: reads, where no extension watches the classes |
 | `Keeping` | `cls_keeps` `newD_keeps` `initD_keeps` | proved | `get_keeps`: a read of a cell |
-| `Leaves` | `look` `pos` `leave` `back` `wait` | C | writes in cells and in the frame that ends |
+| `Leaves` | `pos` `leave` `back` `wait` | C | writes in cells and in the frame that ends |
 | `Leaves` | `other` | proved | `get_keeps`: a read of a cell |
+| `Leaves` | `look` | proved | `hasFrameObj_state` |
 | `Leaves` | `drop` `go` | proved | `ground_leaves`: `endFrame`, `goOn`; that no finalizer runs is a choice of domain (`dropped` of `Any.Ground`) |
 | `Still` | `quiet` `untraced` `plain` | start | nothing traces, no signal waits, no program holds the frame |
-| `Still` | `quiet_keeps` `plain_keeps` `pos_keeps` | C | reads, and the write of the place |
+| `Still` | `quiet_keeps` `pos_keeps` | C | reads, and the write of the place |
 | `Still` | `untraced_keeps` | proved | `get_keeps`: a read of a cell |
+| `Still` | `plain_keeps` | proved | `hasFrameObj_state` |
 | `Steady` | `extends Still` | part |  |
 | `Steady` | `depth_keeps` `enter_keeps` | C | reads and writes of cells that `P` does not speak of |
 | `Steady` | `deep_keeps` `limit_keeps` | proved | `get_keeps`: a read of a cell |
@@ -775,18 +781,20 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Waits` | `=` | C | `pendErr` gives what was put there |
 | `Depths` | `=` | C | `depth` gives what was put there |
 | `Locals` | `still` | part | `Still` |
-| `Locals` | `read` `read_keeps` `put` `int` | C | `slotGetPrim`, `slotSetPrim`, `slotIntPrim` |
+| `Locals` | `read` `put` `int` | C | `slotGetPrim`, `slotSetPrim`, `slotIntPrim` |
 | `Locals` | `place` | proved | `get_keeps`: a read of a cell |
+| `Locals` | `read_keeps` | proved | `slotGet_state` |
 | `Slots` | `extends Locals` | part |  |
 | `Slots` | `steady` | part | `Steady` |
 | `Fields` | `dict` | part | `Dicts` |
 | `Fields` | `kind` `bare` | start | an ordinary class that has nothing by these names |
-| `Fields` | `kind_keeps` `bare_keeps` `own` `own_keeps` `find` `find_keeps` `put` `more_keeps` `held_keeps` | C | `clsKindPrim`, `attrPrim`, `dictStrPrim`, `putAtPrim` |
+| `Fields` | `bare_keeps` `own` `own_keeps` `find` `find_keeps` `put` `more_keeps` `held_keeps` | C | `clsKindPrim`, `attrPrim`, `dictStrPrim`, `putAtPrim` |
 | `Fields` | `asks` | start | `eqHook` has `eqv` |
 | `Fields` | `asks_keeps` | proved | `get_keeps`: a read of a cell |
 | `Fields` | `here` | domain | as `bare` of `Core` |
 | `Fields` | `next` | missing | `nextIs` is a definition: `nextIs_key` has the other half |
 | `Fields` | `next_keeps` | proved | `ground_next` |
+| `Fields` | `kind_keeps` | proved | `clsKind_state` |
 | `Adds` | `extends Fields` | part |  |
 | `Adds` | `hash` | domain | the hash that the compiler put with a name |
 | `Adds` | `name` | domain |  |
@@ -827,7 +835,8 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Hands` | `clear_keeps` `room_keeps` | C | reads |
 | `Hands` | `hook_keeps` | proved | `get_keeps`: a read of a cell |
 | `Property` | `look` | start | the class has a property there |
-| `Property` | `kind_keeps` `found_keeps` | C | reads |
+| `Property` | `found_keeps` | C | reads |
+| `Property` | `kind_keeps` | proved | `clsKind_state` |
 | `Through` | `wait` | C | `pendErr`, a cell |
 | `Through` | `other` | domain | the exception is no `AttributeError` |
 | `Through` | `other_keeps` | C | `isSubclassRaw`: one read of C |
@@ -853,7 +862,8 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Mixes` | `dict` | part | `Dicts` |
 | `Mixes` | `grows` | part | `Grows` |
 | `Mixes` | `holds` | start |  |
-| `Mixes` | `holds_keeps` `same` `same_keeps` | C |  |
+| `Mixes` | `holds_keeps` `same_keeps` | C |  |
+| `Mixes` | `same` | proved | `Value.is_handle` |
 | `Mixes` | `length` | part | `Length` |
 | `Mixes` | `target` | part | `Named` |
 | `Opened` | `extends Enters` | part |  |
@@ -868,7 +878,8 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Around` | `dict` | part | `Dicts` |
 | `Around` | `push` | C | as `Grows` |
 | `Around` | `holds` | start |  |
-| `Around` | `holds_keeps` `same` `same_keeps` | C |  |
+| `Around` | `holds_keeps` `same_keeps` | C |  |
+| `Around` | `same` | proved | `Value.is_handle` |
 | `Asks` | `extends Around` | part |  |
 | `Asks` | `prop` | part | `Property` |
 | `Asks` | `hands` | part | `Hands` |

@@ -445,6 +445,12 @@ def isSubclassRaw (a b : Value) : BaseIO Bool := do
 /-- A class is a subclass of itself, in every world. -/
 theorem isSubclassRaw_self (c : ClassValue) (w : ST.Internal.Void IO.RealWorld) : (isSubclassRaw c.1 c.1 w).val = true := by obtain ⟨_, r, rfl⟩ := c; simp only [isSubclassRaw, beq_self_eq_true, ↓reduceIte]; rfl
 
+theorem isSubclassRaw_state (a b : Value) (w : ST.Internal.Void IO.RealWorld) : (isSubclassRaw a b w).state = w := by
+  unfold isSubclassRaw; split
+  · split
+    · rfl
+    · exact inMro_state ..
+  · rfl
 /-- The initializer of `BaseException`. -/
 initialize excInit : Cell Fn ← mkCell default
 

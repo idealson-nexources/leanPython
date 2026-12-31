@@ -1992,12 +1992,17 @@ def nameHashes (l : Array String) : ByteArray × UInt64 :=
 @[extern c inline "({ lean_object* mro_ = lean_ctor_get(((lean_ref_object*)#1)->m_value, 3); size_t n_ = lean_array_size(mro_); uint8_t r_ = 0; \
   for (size_t i_ = 0; 2 * i_ < n_ && !r_; i_++) { lean_object* c_ = lean_array_cptr(mro_)[i_]; lean_object* e_ = lean_array_cptr(mro_)[n_ - 1 - i_]; \
     r_ = (!lean_is_scalar(c_) && lean_ctor_get(c_, 0) == #2) || (!lean_is_scalar(e_) && lean_ctor_get(e_, 0) == #2); } r_; })"]
-private opaque inMroPrim (c d : @& U) : BaseIO Bool
+private opaque inMroPrim (c d : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Bool // o.state = w } := ⟨⟨false, w⟩, rfl⟩
 /-- Is the class `d` in the MRO of the class `c`? It is looked for from both ends: the class that has the slots of the others is often one of the last. -/
-@[noinline] def inMro (c d : @& U) : BaseIO Bool := inMroPrim c d
+@[noinline] def inMro (c d : @& U) : BaseIO Bool := fun w => (inMroPrim c d w).1
+/-- It reads the record of `c`, and compares addresses of cells with that of `d`: the world stays. -/
+theorem inMro_state (c d : U) (w : ST.Internal.Void IO.RealWorld) : (inMro c d w).state = w := (inMroPrim c d w).2
 
 @[extern c inline "({ lean_object* a_ = ((lean_ref_object*)#1)->m_value; size_t i_ = lean_unbox(#2); lean_object* v_ = lean_box(0); if (i_ < lean_array_size(a_)) { v_ = lean_array_get_core(a_, i_); if (!lean_is_scalar(v_) && lean_ptr_tag(v_) == 25) v_ = ((lean_ref_object*)lean_ctor_get(v_, 0))->m_value; } lean_inc(v_); v_; })"]
-opaque slotGetPrim (c : @& U) (i : @& Nat) : BaseIO Value
+private opaque slotReadPrim (c : @& U) (i : @& Nat) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Value // o.state = w } := ⟨⟨.unbound, w⟩, rfl⟩
+/-- What stands in the slot: in the array that the cell holds, or in the cell of a variable that is captured. Two reads, nothing else: the world stays. -/
+@[inline] def slotGetPrim (c : @& U) (i : @& Nat) : BaseIO Value := fun w => (slotReadPrim c i w).1
+theorem slotGet_state (c : U) (i : Nat) (w : ST.Internal.Void IO.RealWorld) : (slotGetPrim c i w).state = w := (slotReadPrim c i w).2
 /-- Element of an `Array Value`; for a closure cell, what it holds. -/
 @[noinline] def slotGet (c : @& U) (i : @& Nat) : BaseIO Value := slotGetPrim c i
 
@@ -2107,10 +2112,12 @@ private opaque slotPutPrim (o : @& Value) (r : @& U) (v : @& Value) : BaseIO Boo
 @[noinline] def slotPut (o : @& Value) (r : @& U) (v : @& Value) : BaseIO Bool := slotPutPrim o r v
 
 @[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; uint8_t* p_ = (uint8_t*)(lean_ctor_obj_cptr(d_) + lean_ctor_num_objs(d_)); (uint8_t)(p_[2] | (p_[5] << 1) | (p_[3] << 2) | (p_[16] << 3)); })"]
-private opaque clsKindPrim (c : @& U) : BaseIO UInt8
+private opaque clsKindPrim (c : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld UInt8 // o.state = w } := ⟨⟨0, w⟩, rfl⟩
 /-- 1 if a class has a `__getattribute__` of its own, plus 2 if its instances have a `__dict__`, plus 4 for a `__setattr__`, plus 8 if it
 may have a `__getattr__`. -/
-@[noinline] def clsKind (c : @& U) : BaseIO UInt8 := clsKindPrim c
+@[noinline] def clsKind (c : @& U) : BaseIO UInt8 := fun w => (clsKindPrim c w).1
+/-- It reads the record of the class: the world stays. -/
+theorem clsKind_state (c : U) (w : ST.Internal.Void IO.RealWorld) : (clsKind c w).state = w := (clsKindPrim c w).2
 
 -- Blocks of memory that calls use again: a call needs four, which would otherwise go to the allocator and come back. `lp_pool_`: for each of three sizes the first free
 -- block, which begins with the address of the next one, and how many there are (64 at most). Sizes: 16 bytes (a cell, a `some`), a `Frame`, an array for 13 values.

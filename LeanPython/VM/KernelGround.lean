@@ -110,7 +110,6 @@ structure Any.Ground {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → 
   /-- What `Dict.finish` writes for the next display. Not any `f`: `begin_` takes what is there. -/
   shape : ∀ (L : Life) i d, T d → d.common = true → Stays (A L) (b.shapes (·.set! i d.keysOnly))
   -- the end of a frame
-  look : ∀ (L : Life) fr, Stays (A L) (m.frameObj fr).next
   leave : ∀ (L : Life) fr, L.frames fr ≠ none → L.now = none → Stays (A L) (m.leave fr)
   /-- **Of a frame that is told**: its variables end with it, unless something else holds it. What is told of them stays true: nobody reads them after that who does not hold the frame. -/
   dropped : ∀ (L : Life) fr w, L.frames fr ≠ none → A L w → (b.dropped fr w).1 = .clean ∧ A L (b.dropped fr w).2
@@ -127,7 +126,6 @@ structure Any.Ground {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → 
   /-- The chain of contexts is followed from its beginning, with the second walker there too: from elsewhere this walk may have no end. -/
   cut : ∀ (L : Life) ve e, X.mild ve → L.Met ve e → Stays (A L) (b.cut e L.handled L.handled false)
   sub : ∀ (L : Life) ve w, X.mild ve → A L w → (b.sub (.cls ve) baseExcT w).1 = true
-  sub_keeps : ∀ (L : Life) x y, Stays (A L) (b.sub x y).next
   let_go : ∀ (L : Life) ve e, X.mild ve → L.Met ve e → Stays (A L) (k.letGo e)
   exc_aside : ∀ (L : Life) (x : ExcData), Stays (A L) (b.new x).next
   /-- **The cell of an exception that the interpreter raises**, with the attributes that it gives it (`Extras`): a new one, which holds the arguments. `Core.exc_` says it of the one that `__new__` makes, without these attributes. -/
@@ -173,14 +171,18 @@ structure Any.Ground {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → 
 class Base.Reads {W : Type} (b : Base W) : Prop where
   read : ∀ {α : Type} [Nonempty α] (c : Cell α) w, b.read c w = w
   outer : ∀ w, (b.outer w).2 = w
+  sub : ∀ x y w, (b.sub x y w).2 = w
 instance base_reads : base.Reads where
   read _ := Cell.get_state _
   outer := Cell.get_state _
+  sub _ _ _ := isSubclassRaw_state ..
 section
 variable {W : Type} {m : Machine W Frame U} {k : Shop W} {i : U → U → Value → Instance W} {learn : U → U → Step W Bool} {share : U → W → W} {b : Base W} {X : Facts} {T : Dict → Prop} {Easy : Value → Prop}
   {A : Life → W → Prop}
 /-- **A read of a cell changes nothing that is told**: no field of `Any.Ground`, a theorem for the interpreter, whose `Cell.get` says it in its type. -/
 theorem Any.Ground.read [b.Reads] (_ : Any.Ground m k i learn share b X T Easy A) (L : Life) {α : Type} [Nonempty α] (c : Cell α) : Stays (A L) (b.read c) := fun w h => as_was (Base.Reads.read (b := b) c w) h
+theorem Any.Ground.look [m.Reads] (_ : Any.Ground m k i learn share b X T Easy A) (L : Life) (fr : Frame) : Stays (A L) (m.frameObj fr).next := fun w h => as_was (Machine.Reads.frameObj (m := m) fr w) h
+theorem Any.Ground.sub_keeps [b.Reads] (_ : Any.Ground m k i learn share b X T Easy A) (L : Life) (x y : Value) : Stays (A L) (b.sub x y).next := fun w h => as_was (Base.Reads.sub (b := b) x y w) h
 theorem Any.Ground.outer_keeps [b.Reads] (_ : Any.Ground m k i learn share b X T Easy A) (L : Life) : Stays (A L) b.outer.next := fun w h => as_was (Base.Reads.outer (b := b) w) h
 theorem Any.Ground.other [m.Reads] (_ : Any.Ground m k i learn share b X T Easy A) (L : Life) : Stays (A L) m.traceErr.next := fun w h => as_was (Machine.Reads.traceErr (m := m) w) h
 end
@@ -504,7 +506,7 @@ theorem runtime_reading (G : Reading read X T Easy A) : Any.Runtime (reading rea
   toCore := G.toCore
   dicts := G.dicts
   adds := G.adds fun L e h s => reading_next G L e h s
-  leaves L fr on now := let h := reading_leaves G L fr on now; ⟨h.look, h.pos, h.leave, h.drop, h.back, h.go, h.wait⟩
+  leaves L fr on now := let h := reading_leaves G L fr on now; ⟨h.pos, h.leave, h.drop, h.back, h.go, h.wait⟩
   thrown L fr on now := fun w h => reading_go G L _ (G.back L fr on now _ (G.pos L _ w h))
   shows L := {
     tables := G.tables _ _
@@ -928,6 +930,7 @@ noncomputable def idle (X : Facts) (names : Nat → U) (ve : U) (args : Array Va
 instance idle_reads (X : Facts) (names : Nat → U) (ve : U) (args : Array Value) : (idle X names ve args).Reads where
   read _ _ := rfl
   outer _ := rfl
+  sub _ _ _ := rfl
 
 /-- A cell of an exception of which nothing is told, whatever it holds. -/
 theorem aside_exc (names : Nat → U) (apart : ∀ i j, names i = names j → i = j) (X : Facts) (a : Array Value) (L : Life) : Stays (Tells X names L) ((makes X names).cellE a).next := fun w h => by
@@ -955,13 +958,13 @@ theorem ground (names : Nat → U) (apart : ∀ i j, names i = names j → i = j
     untraced := fun _ _ _ => rfl, unwatched := fun _ _ _ => rfl, pos := fun _ _ _ h => h, back := fun _ _ _ _ _ h => h
     handling := fun L v w s h => by show Tells X names _ { w.ends X (· = w.handled) with handled := v }; rw [h.2.old]; exact ⟨h.1, h.2.catch_ s⟩
     outer := fun _ _ _ => rfl, seen := fun _ _ _ h => h, waits := fun L e w h => by show Tells X names L ((storage X).take ((storage X).wait e w)).2; rw [h.2.wait]; exact h
-    shape := fun _ _ _ _ _ _ h => h, look := fun _ _ _ h => h, leave := fun _ _ _ _ _ h => h, dropped := fun L fr w o h => ⟨rfl, ends L fr o w h⟩
+    shape := fun _ _ _ _ _ _ h => h, leave := fun _ _ _ _ _ h => h, dropped := fun L fr w o h => ⟨rfl, ends L fr o w h⟩
     settled := fun L fr w o h => by obtain ⟨σ, is⟩ := Option.ne_none_iff_exists'.1 o; exact (h.1.2.1 fr σ is).2.2
     mark := fun _ _ _ _ _ h => h, data := fun L x w _ h => ⟨h.1, h.2.save fun v q => by rcases q with rfl | rfl <;> exact .small rfl⟩
     trace := fun L fr p t w _ _ _ h => ⟨⟨⟨h.1.1.1, h.1.1.2.1, h.1.1.2.2.1, by have := h.1.1.2.2.2; show L.left - 1 + w.ticks < 1024; omega⟩, h.1.2⟩, h.2.save fun v q => q ▸ .small rfl⟩
     unsave := fun _ _ _ h => ⟨h.1, h.2.less rfl h.2.1.2.2.2 (fun _ q => q) (fun _ q => q) (fun _ q => q) (fun _ _ q => q) fun _ => .inl⟩
     exc_traced := fun _ _ _ _ _ _ _ _ h => h, exc_linked := fun _ _ _ _ _ _ h => h, is_keeps := fun _ _ _ _ h => h, holds_one := fun _ _ _ h => h
-    cut := fun _ _ _ _ _ _ h => h, sub := fun _ _ _ _ _ => rfl, sub_keeps := fun _ _ _ _ h => h
+    cut := fun _ _ _ _ _ _ h => h, sub := fun _ _ _ _ _ => rfl
     let_go := fun L ve e mild met w h => by show Tells X names L (w.ends X (· = e)); rw [h.2.alone (h.2.met mild met)]; exact h
     exc_aside := fun L x w h => aside_exc names apart X x.args L w h
     raise_new := fun L _ a w h => R.exc_new L a w h, raise_ := fun L _ a w h q _ => R.exc_ L a w h q, puts := fun L c d p e n j v w is _ h _ at_ is' q => by
@@ -1056,4 +1059,5 @@ theorem stands (names : Nat → U) (X : Facts) (ve : U) (args : Array Value) :
     Any.Stands (running X names ve args) (fun r w => (((X.funcs r).map (·.code.self)).getD .unbound, w)) X (Tells X names) where
   code_is _ _ _ _ is _ := by simp only [is, Option.map_some, Option.getD_some]
 end Model
+
 end LeanPython.VM.Kernel

@@ -93,7 +93,6 @@ theorem lodged_calls (on : F fr ≠ none) : Calls fr (Any.Lodged A s F d h b fr)
   untraced := fun w ⟨_, a, _⟩ => (G.calls _ fr on).untraced w a
   plain := fun w ⟨_, a, _⟩ => (G.calls _ fr on).plain w a
   quiet_keeps := fun w ⟨c, a, o⟩ => ⟨c, G.quiet_keeps _ w a, o⟩
-  plain_keeps := fun w ⟨c, a, o⟩ => ⟨c, (G.calls _ fr on).plain_keeps w a, o⟩
   pos_keeps := fun p w ⟨c, a, o⟩ => ⟨c, (G.calls _ fr on).pos_keeps p w a, o⟩
   empty := fun f n w ⟨_, a, _⟩ => (G.calls _ fr on).empty f n w a
   empty_keeps := fun f n w ⟨c, a, o⟩ => ⟨c, (G.calls _ fr on).empty_keeps f n w a, o⟩

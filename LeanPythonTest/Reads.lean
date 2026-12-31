@@ -66,7 +66,8 @@ def gone : Array (Name × Name) := #[(``Any.Core, `untraced_keeps), (``Any.Core,
   (``Any.Ground, `read), (``Any.Ground, `other), (``Any.Ground, `outer_keeps), (``Any.Grows, `closed_keeps), (``Any.Still, `untraced_keeps), (``Any.Leaves, `other), (``Any.Locals, `place), (``Any.Hands, `hook_keeps),
   (``Any.Classes, `cls_keeps), (``Any.Classes, `newD_keeps), (``Any.Keeping, `cls_keeps), (``Any.Keeping, `newD_keeps), (``Any.Keeping, `initD_keeps),
   (``Any.Hosts, `current_keeps), (``Any.Stands, `code_keeps), (``Any.LeavesOut, `data_keeps), (``Any.LeavesOut, `plain_keeps), (``Any.Core, `usual_keeps),
-  (``Any.Stands, `func_same), (``Any.Stands, `built_same), (``Any.Stands, `code_same)]
+  (``Any.Stands, `func_same), (``Any.Stands, `built_same), (``Any.Stands, `code_same),
+  (``Any.Core, `kind_keeps), (``Any.Core, `same), (``Any.Ground, `look), (``Any.Ground, `sub_keeps), (``Any.Still, `plain_keeps), (``Any.Leaves, `look), (``Any.Locals, `read_keeps)]
 
 run_cmd liftTermElabM do
   let env ← getEnv

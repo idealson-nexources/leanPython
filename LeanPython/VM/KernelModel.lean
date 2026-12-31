@@ -128,6 +128,10 @@ def instanceOf (c d : U) (p : Value) : Instance World where
   asks w := ((eqHook.get w).val, after eqHook.get w)
   more := after (oneMore (.obj (.cls c) d p))
   held v := after (held v)
+/-- `Machine.Reads`, for what is said of a class: its kind is read of its record (`clsKind_state`). The other reads of `Instance` look a name up, and note where they found it. -/
+class KindReads {W : Type} (i : U → U → Value → Instance W) : Prop where
+  kind : ∀ c d p w, ((i c d p).kind w).2 = w
+instance kinds_of : KindReads instanceOf := ⟨fun c _ _ w => clsKind_state c w⟩
 
 theorem fields_iff (c d : U) (p : Value) (N : Nm → Prop) (T : Dict → Prop) (Fit Easy : Value → Prop) (D : Dict → World → Prop) :
     Fields c d p N T Fit Easy D ↔ Attrs interpreter (instanceOf c d p) d N T Fit Easy D :=

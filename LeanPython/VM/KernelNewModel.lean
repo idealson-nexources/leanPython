@@ -373,7 +373,7 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
       | succ n ih => show (Nat.repeat k.tick n w).1.made + 1 = _; rw [ih]; rfl
     show decide (1024 ≤ (Nat.repeat k.tick 1024 w).1.made) = true
     rw [all]; exact decide_eq_true (by omega)
-  · have still (s) : Any.Still m 0 (P s) := ⟨fun w h => decide_eq_false (by have := h.2.2.2.2.2; omega), fun _ _ => rfl, fun _ _ => rfl, fun _ h => h, fun _ h => h, fun _ _ h => h⟩
+  · have still (s) : Any.Still m 0 (P s) := ⟨fun w h => decide_eq_false (by have := h.2.2.2.2.2; omega), fun _ _ => rfl, fun _ _ => rfl, fun _ h => h, fun _ _ h => h⟩
     exact {
       size := rfl
       news := ⟨fun s o w h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, by have := h.2.2.2.2.2; show s.left - 1 + (w.1.made + 1) < 1024; omega⟩, fun s _ w p => free s w p, fun s a w p _ => ⟨p.1, by show w.1.lists.at _ _ = _; rw [p.2.1]; rfl, p.2.2.1, fun u h => more (s.less 1) w p u ((s.live_list ..).1 h), p.2.2.2.2⟩, fun s _ w p _ _ _ => free s w p,
@@ -381,7 +381,6 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
       locals := fun s => {
         still := fun _ => still _
         read := fun σ i w _ h => congrFun h.1 i
-        read_keeps := fun _ _ _ h => h
         put := fun σ i v w _ l _ h => by
           have l : light (w.1.vars 0 i) = true := by rw [h.1]; exact l
           simp only [m, old, Machine.beside, whole, l, ↓reduceIte]

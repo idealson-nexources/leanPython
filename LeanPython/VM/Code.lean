@@ -402,7 +402,10 @@ private opaque openPrim (r : @& U) (args : Array Value) (cur pos : @& U) : BaseI
 @[noinline] def openFrame (r : @& U) (args : Array Value) (cur pos : @& U) : BaseIO Frame := openPrim r args cur pos
 /-- Is there an object for this frame (`Dict`, in the place after its variables)? -/
 @[extern c inline "({ lean_object* a_ = ((lean_ref_object*)lean_ctor_get(#1, 0))->m_value; size_t n_ = lean_array_size(a_); lean_object* v_ = n_ < 2 ? lean_box(0) : lean_array_get_core(a_, n_ - 2); (uint8_t)(!lean_is_scalar(v_) && lean_ptr_tag(v_) == 13); })"]
-opaque hasFrameObj (fr : @& Frame) : BaseIO Bool
+private opaque frameObjPrim (fr : @& Frame) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Bool // o.state = w } := ⟨⟨false, w⟩, rfl⟩
+@[inline] def hasFrameObj (fr : @& Frame) : BaseIO Bool := fun w => (frameObjPrim fr w).1
+/-- It reads the cell of the variables: the world stays. -/
+theorem hasFrameObj_state (fr : Frame) (w : ST.Internal.Void IO.RealWorld) : (hasFrameObj fr w).state = w := (frameObjPrim fr w).2
 example : (Value.dict (Classical.choice inferInstance)).ctorIdx = 13 := rfl
 /-- `c.set (some fr)`, for `curFrame`. -/
 @[extern c inline "({ extern void* lp_pool_[8]; lean_object* c_ = (lean_object*)#1; lean_object* s_; if (lp_pool_[0]) { s_ = (lean_object*)lp_pool_[0]; lp_pool_[0] = *(void**)s_; lp_pool_[1] = (void*)((size_t)lp_pool_[1] - 1); s_->m_cs_sz = 16; } else s_ = lean_alloc_small_object(16); lean_set_st_header(s_, 1, 1); lean_inc(#2); lean_ctor_set(s_, 0, #2); \
