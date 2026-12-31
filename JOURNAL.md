@@ -344,6 +344,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **A callback leaves the variables of its caller** (`callback_spares`, L9): a theorem for every function in Python whose body the laws follow. It is not true of every call, even where nothing traces: `tests/conformance/callback_frame.py`, the same in CPython.
 - **Seven laws more are theorems** (third cycle, the rest of L1): four primitives that only read say it in their types (`clsKindPrim`, `frameObjPrim`, `slotReadPrim`, `inMroPrim`), and one list is itself (`Value.is_handle`). `same_keeps` stays: `x is y` looks first where the two values stand.
 - **What the laws say of memory** (L4, the reduced case): they have no last cell (`endless`), so a machine with a finite memory obeys them only where they tell none of its worlds; the price of laws that count cells is written beside ([docs/kernel.md](docs/kernel.md)).
+- **Witnesses** (C15, `VM/KernelFill.lean`): a loop that an `IndexError` ends, with what was written before; an assignment and `+=` for integers of any size.
 
 ## Decisions that still hold
 
