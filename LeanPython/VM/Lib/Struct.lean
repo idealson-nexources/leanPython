@@ -322,6 +322,7 @@ def Arr.fixed (a : Arr) : M Unit := noExports a.data "cannot resize an array tha
 def Arr.grow (a : Arr) (b : ByteArray) : M Unit := do
   if b.size == 0 then return
   a.fixed
+  if b.size > 0x40000 then sizeOk (2 * ((← (a.data.ref ByteArray).get).size + b.size))
   (a.data.ref ByteArray).modify (· ++ b)
 
 def arrFrombytes (a : Arr) (v : Value) : M Unit := do
@@ -598,13 +599,16 @@ def initArray : BaseIO Unit := do
     if !(← isInstance a[0]! arrayT) then typeError s!"can only append array (not \"{← typeName a[0]!}\") to array"
     let x ← arr v; let y ← arr a[0]!
     if x.tc != y.tc then typeError "bad argument type for built-in operation"
-    mkArr arrayT x.tc ((← x.bytes) ++ (← y.bytes))
+    let (p, q) := (← x.bytes, ← y.bytes)
+    sizeOk (p.size + q.size) 3
+    mkArr arrayT x.tc (p ++ q)
   regS arrayT "__iadd__" "other, /" fun v a => do
     if !(← isInstance a[0]! arrayT) then typeError s!"can only extend array with array (not \"{← typeName a[0]!}\")"
     arrExtend (← arr v) a[0]!; return v
   let rep (b : ByteArray) (n : Int) : M ByteArray := do
     if n * b.size > 0x7FFFFFFFFFFF then outOfMemory
-    return (Array.range n.toNat).foldl (fun (o : ByteArray) _ => o ++ b) .empty
+    sizeOk (n.toNat * b.size)
+    return repBytes b n
   for n in ["__mul__", "__rmul__"] do
     regS arrayT n "value, /" fun v a => do
       let k ← index a[0]!

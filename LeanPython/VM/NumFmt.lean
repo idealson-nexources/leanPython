@@ -99,7 +99,7 @@ private opaque shortestPrim (f : Float) : Nat × Nat × Int
 /-- Shortest digits that read back as `f` (f finite, positive): digits, how many, exponent of the first. -/
 @[noinline] def shortest (f : Float) : Nat × Nat × Int := shortestPrim f
 
-def rep (c : Char) (n : Nat) : String := "".pushn c n
+def rep (c : Char) (n : Nat) : String := repText (String.singleton c) n
 
 /-- Fixed-point text of the integer `q` with `dec` decimals. -/
 def withPoint (q dec : Nat) : String :=

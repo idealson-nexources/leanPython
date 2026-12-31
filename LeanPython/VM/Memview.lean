@@ -286,6 +286,7 @@ def initMemview : BaseIO Unit := do
     return .int (144 + 24 * (← (r.ref MView).get).shape.size : Nat)
   regS mviewT "tobytes" "order=" fun v a => do
     let m ← self v
+    sizeOk m.nbytes
     match a[0]! with
     | .unbound | .none | .str "C" => anew v (.bytes (← m.bytes))
     | .str "A" => if !m.cContig && m.fContig then fortran m else anew v (.bytes (← m.bytes))

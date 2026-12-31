@@ -255,14 +255,14 @@ def decWide (b : ByteArray) (be wide : Bool) (i : Nat) : Option String := if i �
 /-- Byte order: -1 little, 1 big, 0 native with a mark. -/
 def encUtf16 (s errors : String) (order : Int) (name : String) : M ByteArray :=
   let be := order > 0
-  if !(hasSurr s) then pure (encWide s be false (order == 0)) else
+  if !(hasSurr s) then do textOk s 2; return encWide s be false (order == 0) else
   encodeWith s name errors "surrogates not allowed" (fun c =>
     if isSurrN c then none else
     let n := c
     if n < 0x10000 then some (unit16 be n) else some (unit16 be (0xD800 + (n - 0x10000) / 1024) ++ unit16 be (0xDC00 + (n - 0x10000) % 1024)))
     (runs := false) (start := if order == 0 then ⟨#[0xFF, 0xFE]⟩ else .empty) (unit := 2)
 def encUtf32 (s errors : String) (order : Int) (name : String) : M ByteArray :=
-  if !(hasSurr s) then pure (encWide s (order > 0) true (order == 0)) else
+  if !(hasSurr s) then do textOk s 4; return encWide s (order > 0) true (order == 0) else
   encodeWith s name errors "surrogates not allowed" (fun c => if isSurrN c then none else some (unit32 (order > 0) c))
     (runs := false) (start := if order == 0 then ⟨#[0xFF, 0xFE, 0, 0]⟩ else .empty) (unit := 4)
 
@@ -384,6 +384,7 @@ def decUtf16 (b : ByteArray) (errors : String) (order : Int) (final : Bool) : M 
       if b.get! 0 == 0xFF && b.get! 1 == 0xFE then (-1, 2) else if b.get! 0 == 0xFE && b.get! 1 == 0xFF then (1, 2) else ((0 : Int), 0)
     else (order, 0)
   let be := order > 0
+  if b.size > 0x40000 then sizeOk b.size 3
   if let some s := decWide b be false start then return (ofRaw s, b.size, order)
   let name := if be then "utf-16-be" else "utf-16-le"
   let u (b : ByteArray) (i : Nat) := let x := (b.get! i).toNat; let y := (b.get! (i + 1)).toNat; if be then x * 256 + y else y * 256 + x
@@ -623,6 +624,8 @@ def encodeS (s : String) (enc errors : String) : M ByteArray := do
   | "utf_16" | "utf16" => encUtf16 s errors 0 "utf-16"
   | "utf_32" | "utf32" => encUtf32 s errors 0 "utf-32"
   | _ =>
+    -- the code points, in an array that grows by doubling
+    textOk s 24
     match ← (← codecHook.get) true (mkText s) enc errors with
     | .bytes b => return b
     | .bytearray r =>

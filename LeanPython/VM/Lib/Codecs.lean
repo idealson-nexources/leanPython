@@ -212,7 +212,7 @@ def initCodecs : BaseIO Unit := do
         errHandlers.modify (·.insert n a[1]!); return .none,
       ← f "lookup_error" "name, /" fun a => do
         match a[0]!.prim with | .str s | .wide s => discard <| encUtf8 s "strict"; lookupHandler s | _ => typeError s!"lookup_error() argument must be str, not {← typeName a[0]!}",
-      ← enc "utf_8_encode" encUtf8, ← enc "utf_7_encode" fun s _ => return encUtf7 s,
+      ← enc "utf_8_encode" encUtf8, ← enc "utf_7_encode" fun s _ => do textOk s 24; return encUtf7 s,
       ← enc "ascii_encode" fun s e => encNarrow s e true, ← enc "latin_1_encode" fun s e => encNarrow s e false,
       ← encO "utf_16_encode" fun s e o => encUtf16 s e o (if o == 0 then "utf-16" else if o < 0 then "utf-16-le" else "utf-16-be"),
       ← enc "utf_16_le_encode" fun s e => encUtf16 s e (-1) "utf-16-le", ← enc "utf_16_be_encode" fun s e => encUtf16 s e 1 "utf-16-be",

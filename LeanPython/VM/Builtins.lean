@@ -569,7 +569,7 @@ def initBuiltins : BaseIO Unit := do
   b "ascii" 1 1 fun a => do
     let r ← reprObj a[0]!
     let some s := r.prim.text? | return r
-    if s.utf8ByteSize == s.length then return r else return mkText (asciiText s)
+    if s.utf8ByteSize == s.length then return r else textOk s 12; return mkText (asciiText s)
   b "abs" 1 1 fun a => do
     match a[0]! with
     | v@(.int n) => return if n ≥ 0 then v else .int n.natAbs
@@ -733,9 +733,9 @@ def initBuiltins : BaseIO Unit := do
     if n < -0x80000000 || n > 0x7FFFFFFF then raise "OverflowError" "Python int too large to convert to C int"
     if n < 0 || n > 0x10FFFF then valueError "chr() arg not in range(0x110000)"
     return mkText (strN n.toNat)
-  b "bin" 1 1 fun a => return mkText (intPrefix (← index a[0]!) 2 "0b")
+  b "bin" 1 1 fun a => do let n ← index a[0]!; sizeOk n.natAbs.log2 16; return mkText (intPrefix n 2 "0b")
   b "oct" 1 1 fun a => return mkText (intPrefix (← index a[0]!) 8 "0o")
-  b "hex" 1 1 fun a => return mkText (intPrefix (← index a[0]!) 16 "0x")
+  b "hex" 1 1 fun a => do let n ← index a[0]!; sizeOk n.natAbs.log2 2; return mkText (intPrefix n 16 "0x")
   b "format" 1 2 fun a => do
     if let some s := a[1]? then if !(s.prim matches .str _ | .wide _) then typeError s!"format() argument 2 must be str, not {← if s matches .none then pure "None" else typeName s}"
     formatObj a[0]! (a[1]?.getD (.lit ""))

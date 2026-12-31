@@ -1148,6 +1148,7 @@ def initPosix : BaseIO Unit := do
       ← f "urandom" "size, /" fun a => do
         let n ← ssize a[0]!
         if n < 0 then valueError "negative argument not allowed"
+        sizeOk n.toNat
         return .bytes (← io (IO.getRandomBytes n.toNat.toUSize)),
       ← f "utime" "path, times=, *, ns=, dir_fd=, follow_symlinks=" fun a => do
         let p ← pathOf a[0]! "utime" (fd := true)

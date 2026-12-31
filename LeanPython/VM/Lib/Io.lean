@@ -484,6 +484,7 @@ def bioWrite (c : Cell BIO) (s : BIO) (b : ByteArray) : M Unit := do
   noExports s.data
   if b.size == 0 then return
   let n := (← (s.data.ref ByteArray).get).size
+  if b.size > 0x40000 then sizeOk (2 * (n + b.size))
   if s.pos > n then (s.data.ref ByteArray).modify fun d => d ++ repByte (s.pos - n) 0
   (s.data.ref ByteArray).modify fun d => if s.pos == d.size then d ++ b else b.copySlice 0 d s.pos b.size
   c.modify ({ · with pos := s.pos + b.size })
@@ -868,6 +869,7 @@ def initStringIO : BaseIO Unit := do
     let e := if e == 0 then size else e
     let e := if k ≥ 0 then min e (if size == s.n then s.bpos + k.toNat else if s.esc then forthP s.buf s.bpos k.toNat else (charsForth s.buf s.bpos.toUSize k.toNat.toUSize).toNat) else e
     let n := if size == s.n then e - s.bpos else if s.esc then lenP (String.Pos.Raw.extract s.buf ⟨s.bpos⟩ ⟨e⟩) else (strCount s.buf s.bpos.toUSize e.toUSize).toNat
+    if e - s.bpos > 0x40000 then sizeOk (e - s.bpos)
     c.set { s with pos := s.pos + n, bpos := e }
     return String.Pos.Raw.extract s.buf ⟨s.bpos⟩ ⟨e⟩
   regS t "readline" "size=, /" fun v a => do return mkText (← line v (← sizeArg a[0]!))
@@ -1419,6 +1421,7 @@ def textFlushW (c : Cell TextSt) : M Unit := do
 def textWrite (v : Value) (t : String) : M Unit := do
   let (c, s) ← textOpen v
   if !s.writable then unsup "not writable"
+  textOk t 3
   let nl := (s.nl.writenl.isSome || s.lineBuf) && hasByte t '\n'
   let t' := match s.nl.writenl with | some w => if nl then t.replace "\n" w else t | none => t
   let flush := s.lineBuf && (nl || hasByte t '\r')

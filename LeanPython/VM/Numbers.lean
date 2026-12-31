@@ -225,6 +225,7 @@ initialize do
     let o ← order "to_bytes" (dUnb a[1]! (.lit "big"))
     let sg ← optBool a[2]! false
     if len < 0 then valueError "length argument must be non-negative"
+    sizeOk len.toNat 3
     return .bytes (← intToBytes (← index v.prim) len.toNat o sg)
   regSClass intT "from_bytes" "bytes, byteorder='big', *, signed=False" fun cls a => do
     let v := a[0]!
