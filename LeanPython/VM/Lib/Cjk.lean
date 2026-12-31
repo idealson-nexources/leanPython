@@ -734,6 +734,7 @@ def push (out : ByteArray) (l : List Nat) : ByteArray := l.foldl (fun o u => o.p
 compiler, and took the stack of a thread. -/
 partial def decodeAll (c : Cdc) (b : ByteArray) (s : St) (st : Cell ErrState) (errors : String) (final : Bool) (i : Nat := 0) (out : String := "") : M (String × Nat × St) := do
   if i ≥ b.size then return (out, i, s) else
+  if out.utf8ByteSize > 0x40000 then textRoom out 0x100
   match c.dec b i s with
   | .out n l s => decodeAll c b s st errors final (i + n) (l.foldl pushN out)
   | .wrong => raise "RuntimeError" "internal codec error"
@@ -751,12 +752,14 @@ partial def decodeAll (c : Cdc) (b : ByteArray) (s : St) (st : Cell ErrState) (e
 mutual
 /-- Encode; unless `flush`, stop before a character that waits for the next one. -/
 partial def encodeAll (c : Cdc) (text : String) (s : St) (st : Cell ErrState) (errors : String) (flush reset : Bool) : M (ByteArray × Nat × St) := do
-  let (out, i, s) ← encodeFrom c text (points text) s st errors flush 0 .empty
+  textOk text 12
+  let (out, i, s) ← encodeFrom c text (pointsAt text) s st errors flush 0 .empty
   if !reset then return (out, i, s)
   let (l, s) := c.encReset s
   return (push out l, i, s)
 partial def encodeFrom (c : Cdc) (text : String) (a : Array Nat) (s : St) (st : Cell ErrState) (errors : String) (flush : Bool) (i : Nat) (out : ByteArray) : M (ByteArray × Nat × St) := do
   if i ≥ a.size then return (out, i, s) else
+  if out.size > 0x40000 then bytesRoom out 0x100
   match c.enc a i flush s with
   | .out n l s => encodeFrom c text a s st errors flush (i + n) (push out l)
   | .few => return (out, i, s)

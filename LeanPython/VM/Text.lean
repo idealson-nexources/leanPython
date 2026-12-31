@@ -377,7 +377,7 @@ def unLatin1 (s : String) : ByteArray := s.foldl (fun b c => b.push c.toNat.toUI
 
 def asciiText (s : String) : String :=
   foldP s (fun a n => if n < 127 then a.push (Char.ofNat n) else a ++ if n < 256 then "\\x" ++ hexPad n 2 else if n < 65536 then "\\u" ++ hexPad n 4 else "\\U" ++ hexPad n 8) ""
-def asciiV (v : Value) : M String := return asciiText (← reprV v)
+def asciiV (v : Value) : M String := do let s ← reprV v; textOk s 12; return asciiText s
 
 /-- `a ++ b`, or the one that is not empty: a text made of one other text alone is that text, as with `_PyUnicodeWriter`. -/
 @[inline] def addText (a b : String) : String := if b.isEmpty then a else if a.isEmpty then b else a ++ b
@@ -423,9 +423,8 @@ partial def percentQuick (fmt : @& String) (b : @& ByteArray) (xs : @& Array Val
 /-- `fmt % args` on text; `bytes` formatting goes through Latin-1. -/
 partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String := do
   let size : Value → Nat | .str s | .wide s => s.utf8ByteSize | .bytes b => 2 * b.size | _ => 0
-  let long : Value → Bool := fun v => size v > 0x40000
-  if match args with | .tuple a => a.any long | v => long v then
-    sizeOk (3 * (fmt.utf8ByteSize + match args with | .tuple a => a.foldl (fun n v => n + size v) 0 | v => size v))
+  let all := match args with | .tuple a => a.foldl (fun n v => n + size v) 0 | v => size v
+  if all > 0x40000 then sizeOk (3 * (fmt.utf8ByteSize + all))
   if !bytesMode then
     let xs := match args with | .tuple a => a | .int _ | .str _ | .wide _ | .float _ => #[args] | _ => #[.none]
     if let some s := percentQuick fmt fmt.toUTF8 xs 0 0 0 "" then return s
@@ -507,7 +506,7 @@ partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String 
     if !(idx < len) then few
     let v := if len < 0 then args else (tup.getD #[])[idx.toNat]!
     idx := idx + 1
-    sizeOk width
+    sizeOk width 4
     let zero := flags.contains '0'
     let alt := flags.contains '#'
     let cut (s : String) := match prec with | some p => if p ≥ lenP s then s else if hasEsc s then ((units s).extract 0 p).foldl (· ++ ·) "" else charSlice s 0 p | none => s
@@ -568,12 +567,14 @@ partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String 
             | r => typeError s!"__int__ returned non-int (type {← typeName r})"
           else match ← index? v with | some n => pure n | none => wrong
       let a := n.natAbs
+      if a.log2 > 0x40000 then sizeOk a.log2 5
       body ← match ty with
         | 'x' => pure (natBase a 16) | 'X' => pure (natBase a 16).toUpper | 'o' => pure (natBase a 8)
         | _ => intText a
       if alt && hex then pre := if ty == 'o' then "0o" else if ty == 'x' then "0x" else "0X"
       if let some p := prec then
         if p > 0x7FFFFFFF - 3 then raise "OverflowError" "precision too large"
+        if p > 0x40000 then sizeOk p 4
         body := rep '0' (p - body.length) ++ body
       sign := minus (n < 0)
       num := true
@@ -582,6 +583,7 @@ partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String 
           typeError ((if bytesMode then "float argument required" else "must be real number") ++ ", not " ++ (← typeName v))
         else toFloat v
       if prec.getD 0 > 0x7FFFFFFF - 1024 then valueError "precision too big"
+      if let some p := prec then if p > 0x40000 then sizeOk p 8
       let t := fmtFloatBody x ty.toLower (prec.getD 6) alt
       body := if ty.isUpper then t.toUpper else t
       sign := minus (isNegF x && !x.isNaN)
@@ -589,7 +591,7 @@ partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String 
     | c => bad c (i - 1)
     let size := sign.length + pre.length + lenP body
     let pad := width - size
-    if body.utf8ByteSize > 0x40000 then textRoom out (body.utf8ByteSize + pad + 8)
+    if out.utf8ByteSize + body.utf8ByteSize > 0x40000 then textRoom out (body.utf8ByteSize + pad + 8)
     if pad == 0 then out := addText (addText (addText out sign) pre) body
     else if left then out := out ++ sign ++ pre ++ body ++ rep ' ' pad
     else if num && zero then out := out ++ sign ++ pre ++ rep '0' pad ++ body
@@ -740,6 +742,7 @@ where
   go (auto : Cell (Option Nat)) (depth : Nat) (s : String) : M String := do
     if depth == 0 then valueError "Max string recursion exceeded"
     if !(hasChar s '{' || hasChar s '}') then return s
+    if s.utf8ByteSize > 0x40000 then sizeOk s.length 32
     let cs := (String.chars! s)
     let mut i := 0
     let mut acc := ""
@@ -756,7 +759,9 @@ where
         | some 'a' => pure (mkText (← asciiV v))
         | some c => valueError s!"Unknown conversion specifier {if c.toNat > 32 && c.toNat < 127 then c.toString else "\\x" ++ String.ofList (Nat.toDigits 16 c.toNat)}"
       let spec ← if it.nested then go auto (depth - 1) spec else pure spec
-      acc := addText acc (← formatV v spec)
+      let t ← formatV v spec
+      if acc.utf8ByteSize + t.utf8ByteSize > 0x40000 then textRoom acc t.utf8ByteSize
+      acc := addText acc t
     return acc
 
 -- ============================================================
@@ -774,7 +779,7 @@ def initStr : BaseIO Unit := do
   let conv (n : String) (f : String → String) := regN strT n 0 0 fun a => do
     let s ← selfS a
     -- text that is not ASCII grows character by character, some of these from an array of characters
-    if s.utf8ByteSize > 0x40000 then sizeOk s.utf8ByteSize (if (n == "upper" || n == "lower") && isAsciiS s then 1 else 20)
+    if s.utf8ByteSize > 0x40000 then sizeOk s.utf8ByteSize (if (n == "upper" || n == "lower") && isAsciiS s then 1 else 40)
     return mkText (f s)
   conv "upper" upperS
   conv "lower" lowerS
@@ -794,7 +799,7 @@ def initStr : BaseIO Unit := do
   test "isspace" isSpace
   regN strT "isascii" 0 0 fun a => return .bool (isAsciiS (← selfS a))
   regN strT "isprintable" 0 0 fun a => return .bool ((← selfS a).all isPrintable)
-  regN strT "isidentifier" 0 0 fun a => return .bool (isIdentS (← selfS a))
+  regN strT "isidentifier" 0 0 fun a => do let s ← selfS a; textOk s 1; return .bool (isIdentS s)
   regN strT "islower" 0 0 fun a => do let s ← selfS a; return .bool (s.any isLowerC && !s.any fun c => isUpperC c || isTitleC c)
   regN strT "isupper" 0 0 fun a => do let s ← selfS a; return .bool (s.any isUpperC && !s.any fun c => isLowerC c || isTitleC c)
   regN strT "istitle" 0 0 fun a => do
@@ -956,6 +961,7 @@ partial def toLatin (v : Value) : M Value := do
     | none => return v
 
 def unhex (s : String) : M ByteArray := do
+  textOk s 2
   if let some b := unhex? s.toUTF8 then return b
   let l := (String.chars! s)
   let bad {α : Type} (i : Nat) : M α := valueError s!"non-hexadecimal number found in fromhex() arg at position {i}"

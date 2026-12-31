@@ -154,6 +154,20 @@ private opaque repPrim (b : @& ByteArray) (n : USize) : ByteArray
 @[noinline] private def repU (b : @& ByteArray) (n : USize) : ByteArray := repPrim b n
 /-- `b`, `n` times; a new array even if it is empty, as in CPython. -/
 def repBytes (b : ByteArray) (n : Int) : ByteArray := repU b n.toNat.toUSize
+-- In one piece of the size of the result: to put the texts one after the other takes a block of twice the size next to one of the size, and keeps half of it empty: Lean has no `String` made with
+-- a given room.
+-- A result larger than what a machine can address ends the program, as any block that is refused: `sizeOk` comes first.
+@[extern c inline "({ size_t n_ = lean_string_size(#1) - 1, k_ = #2, z_; if (__builtin_mul_overflow(n_, k_, &z_) || z_ > (size_t)-1 >> 1) lean_internal_panic_out_of_memory(); \
+  lean_object* r_ = lean_alloc_object(sizeof(lean_string_object) + z_ + 1); lean_set_st_header(r_, LeanString, 0); lean_to_string(r_)->m_size = lean_to_string(r_)->m_capacity = z_ + 1; \
+  lean_to_string(r_)->m_length = lean_string_len(#1) * k_; char* o_ = lean_to_string(r_)->m_data; const char* p_ = lean_string_cstr(#1); \
+  if (n_ == 1) __builtin_memset(o_, p_[0], z_); else if (z_) { size_t d_ = n_; __builtin_memcpy(o_, p_, n_); \
+  while (d_ < z_) { size_t j_ = d_ < z_ - d_ ? d_ : z_ - d_; __builtin_memcpy(o_ + d_, o_, j_); d_ += j_; } } o_[z_] = 0; r_; })"]
+private opaque repTextPrim (s : @& String) (n : USize) : { r : String // r = Ref.rep s n.toNat } := ⟨Ref.rep s n.toNat, rfl⟩
+@[noinline] private def repTextU (s : @& String) (n : USize) : String := (repTextPrim s n).1
+/-- `s`, `n` times. -/
+def repText (s : String) (n : Nat) : String := repTextU s n.toUSize
+theorem repText_eq (s : String) (n : Nat) (h : n < USize.size) : repText s n = Ref.rep s n := by
+  unfold repText repTextU; rw [(repTextPrim s n.toUSize).2, USize.toNat_ofNat_of_lt' h]
 /-- `n` bytes `x`. -/
 def repByte (n : Nat) (x : UInt8) : ByteArray := repU ⟨#[x]⟩ n.toUSize
 

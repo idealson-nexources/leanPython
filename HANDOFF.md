@@ -44,7 +44,7 @@
 - **CPython 3.12.16 is the reference.** When a test and CPython disagree, the test is wrong. Expected outputs are recorded from CPython, never written by hand.
 - **Never an invented result.** What is not supported raises a clear error.
 - **What CPython writes in C is written in Lean; what it writes in Python is taken as it is.** `PythonLib/cpython` is never edited.
-- **The former engine stays**: `LeanPython/Interpreter/{Eval,Types}.lean`, `Runtime*`, `Stdlib*` are imported by nothing and kept on purpose.
+- **The former engine stays**: `LeanPython/Interpreter/{Eval,Types}.lean`, `Runtime*`, `Stdlib*` are imported by nothing and kept on purpose. `Interpreter/Eval.lean` does not compile since 21 December 2026 (`604b0f43`: three changes of `AST/Types.lean` that it did not follow); it is left as it is, on purpose.
 - **A result belongs to the binary that gave it.** After a rebuild, run the checks again: the last lot had two faults that only this showed.
 - **A crash that comes "sometimes" may be a fault of every run.** `tests/freed.py` builds an interpreter that refuses each use of a freed object; use it before you run a program a hundred times.
 - **Memory that a loop does not lose may be lost all the same.** A loop that drops its result at once gets the same address again, and hides what a table keyed by addresses keeps: hold the last thousand results (`KEEP=1` of `tests/packages/leaks.py`). And 100,000 requests did not show a server that stopped at 120,000.

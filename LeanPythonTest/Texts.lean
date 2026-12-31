@@ -79,6 +79,28 @@ def oddLists : List (List Nat) := [[]] ++ odd.map (fun a => [a]) ++ odd.flatMap 
 #guard oddLists.all fun l => l.any isSurrN || (let s := spell l; let raw := String.ofList (l.map Char.ofNat); rawOf s == raw && ofRaw raw == s)
 #guard oddLists.all fun a => oddLists.all fun b => ltP (spell a) (spell b) == decide (a < b)
 -- the byte asked for, each of the 256, in texts with characters of each length, and at each place of a long one
+
+-- Made at random, from few characters so that they are found often: the same numbers at each run.
+def drawn (seed : UInt64) (most : Nat) : String := Id.run do
+  let few := #['a', 'a', 'b', 'é', 'è', '日', '😀', '\x00', Char.ofNat surrBase, escC]
+  let mut x := seed * 0x9E3779B97F4A7C15 + 0x1234567
+  let mut out := ""
+  let next (x : UInt64) : UInt64 := let x := x ^^^ (x <<< 13); let x := x ^^^ (x >>> 7); x ^^^ (x <<< 17)
+  x := next x
+  for _ in [0:(x >>> 20).toNat % (most + 1)] do
+    x := next x
+    out := out.push few[(x >>> 33).toNat % few.size]!
+  return out
+def repOk (s : String) (n : Nat) : Bool := let r := repText s n; r == Ref.rep s n && r.length == n * s.length && r.utf8ByteSize == n * s.utf8ByteSize && r ++ "é" == Ref.rep s n ++ "é"
+#guard (texts ++ odd.map strN).all fun s => (List.range 9).all fun n => repOk s n
+#guard (List.range 600).all fun k => repOk (drawn k.toUInt64 12) (k % 41)
+-- `x in t`: C against the definition, which is lists of characters
+def hasOk (s p : String) : Bool := hasText s p == (Ref.find s p 0 s.length).isSome
+#guard (texts ++ odd.map strN).all fun s => (texts ++ odd.map strN).all fun p => hasOk s p && hasText (p ++ s ++ p) s && hasText s "" && !hasText "" (s ++ "a")
+#guard (List.range 3000).all fun k => hasOk (drawn k.toUInt64 40) (drawn (k + 7000).toUInt64 (k % 5))
+-- at the end, past it, and long ones that differ in one character
+#guard (List.range 200).all fun k => let s := drawn k.toUInt64 40; let p := s ++ drawn (k + 900).toUInt64 30
+  hasOk (s ++ p) p && hasOk p (p ++ "a") && hasOk (s ++ p ++ "b") (p ++ "a") && hasOk (s ++ "b" ++ p) ("a" ++ p) && !hasText p (p ++ "\x00")
 #guard (texts ++ odd.map strN).all fun s => (List.range 256).all fun b => hasByteS s b.toUInt8 == Ref.hasByte s b.toUInt8
 #guard (List.range 40).all fun i => (List.range (40 - i)).all fun j => let s := "".pushn 'a' i ++ strN 0xD800 ++ "".pushn 'b' j; hasByteS s 0xF4 && hasSurr s && !hasByteS s 0 && !hasByteS s 0xF5
 -- the reserved characters give their place to a block that is free, and come back

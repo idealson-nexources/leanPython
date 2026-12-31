@@ -75,6 +75,14 @@ example (s : String) (lo hi n : USize) (i j : Nat) (a : Ref.IsOffset s i lo) (b 
     (textCut s lo hi n).toList = (s.toList.take j).drop i := by rw [textCut_eq a b le h, Ref.part, String.toList_ofList]
 /-- info: 'LeanPython.VM.textCut_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms textCut_eq
+-- `s * n` made in one block of its size: what it holds stands in the type of the function, whose witness is the definition with lists.
+example (s : String) (n : Nat) (h : n < USize.size) : (repText s n).toList = (List.replicate n s.toList).flatten := by rw [repText_eq s n h, Ref.rep, String.toList_ofList]
+/-- info: 'LeanPython.VM.repText_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms repText_eq
+-- `x in t` without a copy of the two texts: the answer is that of the search in their bytes, which is what the theorems speak of (`textIn`).
+example (s p : String) : hasText s p = (findBytes s.toUTF8 p.toUTF8 0).isSome := hasText_eq s p
+/-- info: 'LeanPython.VM.hasText_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms hasText_eq
 -- `s.startswith(p, lo, hi)`, and the last place of `p`.
 example {s : String} {lo hi : Nat} (p : String) (a : From s lo hi) (b : To s lo hi) (f : Ref.Fits s) (l : hi ≤ s.length) :
     textBegins s p a.1 b.1 = Ref.begins s p lo hi := begins_span p a b f l

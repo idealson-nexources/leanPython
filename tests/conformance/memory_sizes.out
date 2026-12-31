@@ -1,0 +1,54 @@
+io.BytesIO().truncate(T) -> 1000000000000
+past(io.BytesIO(),T,b'x') -> MemoryError 
+past(io.BytesIO(b'abc'),T,b'x') -> MemoryError 
+past(io.StringIO(),T,'x') -> MemoryError 
+past(io.StringIO(),2**62,'x') -> OverflowError new buffer size too large
+len(mmap.mmap(hole().fileno(),0)) -> OSError [Errno 9] Bad file descriptor
+mmap.mmap(hole().fileno(),0)[-1] -> OSError [Errno 9] Bad file descriptor
+mmap.mmap(hole().fileno(),0)[:] -> OSError [Errno 9] Bad file descriptor
+mmap.mmap(hole().fileno(),0)[::2] -> OSError [Errno 9] Bad file descriptor
+mmap.mmap(-1,100)[3::2**62] -> b'\x00'
+mmap.mmap(-1,100)[::-2**62] -> b'\x00'
+mmap.mmap(-1,5000)[1:9:3] -> b'\x00\x00\x00'
+bytes(9)[::2**62], [1,2][::2**62], array.array('q',[1,2])[::-2**62], memoryview(b'ab')[::2**62].tobytes() -> (b'\x00', [1], array('q', [2]), b'a')
+hole().read() -> MemoryError 
+os.pread(hole().fileno(),T//10,0) -> MemoryError 
+os.read(os.open('/dev/zero',0),T) -> MemoryError 
+open('/dev/zero','rb').read(T) -> MemoryError 
+bytearray(T) -> MemoryError 
+bytes(T) -> MemoryError 
+bytearray(b'a').__imul__(T) -> MemoryError 
+'%*d'%(T,1) -> MemoryError 
+b'%*d'%(T,1) -> MemoryError 
+'%.*f'%(T,1.5) -> OverflowError Python int too large to convert to C int
+format(1,'1000000000000') -> MemoryError 
+'a'.ljust(T) -> MemoryError 
+'a'.zfill(T) -> MemoryError 
+b'a'.center(T) -> MemoryError 
+1<<10*T -> MemoryError 
+1<<2**62 -> MemoryError 
+1<<2**70 -> OverflowError too many digits in integer
+0<<2**70 -> 0
+list(range(T)) -> MemoryError 
+[0]*T -> MemoryError 
+(0,)*T -> MemoryError 
+list(itertools.repeat(0,T)) -> MemoryError 
+tuple(itertools.repeat(0,T)) -> MemoryError 
+bytes(itertools.repeat(0,T)) -> MemoryError 
+itertools.product(range(3),repeat=T) -> MemoryError 
+itertools.product([],repeat=T) -> MemoryError 
+itertools.permutations([1],T) -> MemoryError 
+itertools.combinations([1],T) -> MemoryError 
+itertools.combinations_with_replacement([1],T) -> MemoryError 
+itertools.tee([1],T) -> MemoryError 
+array.array('q',[1])*T -> MemoryError 
+(1).to_bytes(T,'big') -> MemoryError 
+os.urandom(T//10) -> MemoryError 
+random.randbytes(T//10) -> OverflowError Python int too large to convert to C int
+struct.pack('1000000000000x') -> MemoryError 
+struct.pack('1000000000000s',b'a') -> MemoryError 
+ctypes.create_string_buffer(T) -> MemoryError 
+'a'*T -> MemoryError 
+'a'.join(['']*T) -> MemoryError 
+0 -1 1 -1 0
+[0, 1, 1, 8, 1, 37, 200]

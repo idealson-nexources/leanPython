@@ -179,15 +179,23 @@ def handleErr (st : Cell ErrState) (h : String) (k : EKind) (enc : String) (cs :
 -- Encoders
 -- ============================================================
 
+/-- `points`, in an array that has room for all of them from the start: one that grows leaves behind it twice what it holds at the end. -/
+def pointsAt (s : String) : Array Nat := (s.foldl pointStep (Array.emptyWithCapacity s.length, false)).1
+theorem pointsAt_eq (s : String) : pointsAt s = points s := rfl
+
 /-- Encode character by character; runs of failing characters go to the error handler together when `runs`;
 `repl` encodes the characters that a handler returns, when `f` only knows those of the text. -/
 partial def encodeWith (s : String) (enc errors why : String) (f : Nat → Option ByteArray) (runs : Bool := true) (start : ByteArray := .empty) (unit : Nat := 1)
     (repl : Option (Nat → M (Option ByteArray)) := none) (own : List String := []) : M ByteArray := do
-  let cs := points s
+  textOk s 12
+  let cs := pointsAt s
   let st ← mkCell ({} : ErrState)
   let mut out := start
   let mut i := 0
+  -- where room is asked for again: until then no more than four bytes for each character
+  let mut asked := 0
   while Nat.blt i cs.size do
+    if Nat.ble asked i then bytesRoom out 0x40000; asked := i + 0x10000
     match f cs[i]! with
     | some b => out := out ++ b; i := i + 1
     | none =>
@@ -197,9 +205,11 @@ partial def encodeWith (s : String) (enc errors why : String) (f : Nat → Optio
       match rep with
       | .bytes b =>
         if b.size % unit != 0 then codecErr .enc enc (mkText s) i j why
+        bytesRoom out b.size
         out := out ++ b
       | .str r | .wide r =>
-        for c in points r do
+        textOk r 12
+        for c in pointsAt r do
           -- the Unicode encodings take ASCII only
           match ← (match repl with | some g => g c | none => pure (if enc.startsWith "utf-" && c > 127 then none else f c)) with
           | some b => out := out ++ b
@@ -255,14 +265,14 @@ def decWide (b : ByteArray) (be wide : Bool) (i : Nat) : Option String := if i �
 /-- Byte order: -1 little, 1 big, 0 native with a mark. -/
 def encUtf16 (s errors : String) (order : Int) (name : String) : M ByteArray :=
   let be := order > 0
-  if !(hasSurr s) then pure (encWide s be false (order == 0)) else
+  if !(hasSurr s) then do textOk s 2; return encWide s be false (order == 0) else
   encodeWith s name errors "surrogates not allowed" (fun c =>
     if isSurrN c then none else
     let n := c
     if n < 0x10000 then some (unit16 be n) else some (unit16 be (0xD800 + (n - 0x10000) / 1024) ++ unit16 be (0xDC00 + (n - 0x10000) % 1024)))
     (runs := false) (start := if order == 0 then ⟨#[0xFF, 0xFE]⟩ else .empty) (unit := 2)
 def encUtf32 (s errors : String) (order : Int) (name : String) : M ByteArray :=
-  if !(hasSurr s) then pure (encWide s (order > 0) true (order == 0)) else
+  if !(hasSurr s) then do textOk s 4; return encWide s (order > 0) true (order == 0) else
   encodeWith s name errors "surrogates not allowed" (fun c => if isSurrN c then none else some (unit32 (order > 0) c))
     (runs := false) (start := if order == 0 then ⟨#[0xFF, 0xFE, 0, 0]⟩ else .empty) (unit := 4)
 
@@ -327,7 +337,9 @@ partial def decodeWith (b0 : ByteArray) (enc errors : String) (final : Bool) (f 
   let mut b := b0
   let mut out := ""
   let mut i := start
+  let mut asked := 0
   while Nat.blt i b.size do
+    if Nat.ble asked i then textRoom out 0x40000; asked := i + 0x10000
     match f b i with
     | .ok n s =>
       if let some g := seen then g b i
@@ -336,12 +348,16 @@ partial def decodeWith (b0 : ByteArray) (enc errors : String) (final : Bool) (f 
     | .short n why =>
       if !final then break
       let (r, p, b') ← handleErr st errors .dec enc #[] (.bytes b) b i (i + n) why own
-      if let some r := r.text? then out := out ++ r
+      if let some r := r.text? then
+        textRoom out r.utf8ByteSize
+        out := out ++ r
       b := b'
       i := p
     | .bad n why =>
       let (r, p, b') ← handleErr st errors .dec enc #[] (.bytes b) b i (i + n) why own
-      if let some r := r.text? then out := out ++ r
+      if let some r := r.text? then
+        textRoom out r.utf8ByteSize
+        out := out ++ r
       b := b'
       i := p
   return (out, i)
@@ -384,6 +400,7 @@ def decUtf16 (b : ByteArray) (errors : String) (order : Int) (final : Bool) : M 
       if b.get! 0 == 0xFF && b.get! 1 == 0xFE then (-1, 2) else if b.get! 0 == 0xFE && b.get! 1 == 0xFF then (1, 2) else ((0 : Int), 0)
     else (order, 0)
   let be := order > 0
+  if b.size > 0x40000 then sizeOk b.size 3
   if let some s := decWide b be false start then return (ofRaw s, b.size, order)
   let name := if be then "utf-16-be" else "utf-16-le"
   let u (b : ByteArray) (i : Nat) := let x := (b.get! i).toNat; let y := (b.get! (i + 1)).toNat; if be then x * 256 + y else y * 256 + x
@@ -591,7 +608,9 @@ partial def decUtf7 (b0 : ByteArray) (errors : String) (final : Bool) : M (Strin
     | none => break
     | some (s, e, why) =>
       let (r, p, b') ← handleErr st errors .dec "utf7" #[] (.bytes b) b s e why
-      if let some r := r.text? then out := out ++ r
+      if let some r := r.text? then
+        textRoom out r.utf8ByteSize
+        out := out ++ r
       b := b'
       i := p
       surr := 0; nb := 0; bits := 0

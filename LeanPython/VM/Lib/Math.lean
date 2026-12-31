@@ -36,10 +36,10 @@ partial def isqrtN (n : Nat) : Nat :=
   let c := n.log2 / 2
   let rec go (d : Nat) : Nat :=
     -- `a` approximates the root of `n >>> 2 * (c - d)`
-    if d ≤ 25 then (n >>> (2 * (c - d))).toFloat.sqrt.toUInt64.toNat else
+    if d ≤ 25 then (shrN n (2 * (c - d))).toFloat.sqrt.toUInt64.toNat else
     let e := (d + 1) / 2
     let a := go e
-    (a <<< (d - e - 1)) + (n >>> (2 * c - e - d + 1)) / a
+    shlN a (d - e - 1) + shrN n (2 * c - e - d + 1) / a
   let a := go c
   if a * a > n then a - 1 else a
 
@@ -74,7 +74,7 @@ def logOf (f : Float → Float) (v : Value) : M Float := do
     let x := intToFloat n
     if x.isInf then
       let b := n.toNat.log2 + 1
-      return f (ratToFloat false n.toNat (1 <<< b)) + f 2 * b.toFloat
+      return f (ratToFloat false n.toNat (shlN 1 b)) + f 2 * b.toFloat
     return f x
   | none =>
     let x ← toFloat v

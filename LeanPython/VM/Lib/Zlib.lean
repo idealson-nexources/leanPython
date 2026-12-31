@@ -196,6 +196,8 @@ initialize do
     ← fnS "zlib" "decompress" "data, /, wbits=15, bufsize=16384" fun a => do
       let b ← bytesArg a[0]!
       if (← ssize (dUnb a[2]! (.int 1))) ≤ 0 then valueError "bufsize must be greater than zero"
+      -- the first buffer of CPython; none is made here
+      sizeOk (← ssize (dUnb a[2]! (.int 1))).toNat
       let some (wrap, wb) := wbitsOf (← cInt (dUnb a[1]! (.int 15))) true | zerr (-2) "while preparing to decompress data" (defaultMsg (-2))
       let c ← mkCell ({ s := { wrap, wbits := wb, check := if wrap == .gzip then 0 else 1 } } : DS)
       let out ← feed c b none "while decompressing data"

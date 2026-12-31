@@ -1,0 +1,144 @@
+array 1 18446744073709551616 v * n OverflowError cannot fit 'int' into an index-sized integer
+array 1 18446744073709551616 n * v OverflowError cannot fit 'int' into an index-sized integer
+array 1 18446744073709551616 v.__imul__(n) OverflowError cannot fit 'int' into an index-sized integer
+array 1 -18446744073709551616 v * n OverflowError cannot fit 'int' into an index-sized integer
+array 1 -18446744073709551616 n * v OverflowError cannot fit 'int' into an index-sized integer
+array 1 -18446744073709551616 v.__imul__(n) OverflowError cannot fit 'int' into an index-sized integer
+array 1 9223372036854775808 v * n OverflowError cannot fit 'int' into an index-sized integer
+array 1 9223372036854775808 n * v OverflowError cannot fit 'int' into an index-sized integer
+array 1 9223372036854775808 v.__imul__(n) OverflowError cannot fit 'int' into an index-sized integer
+array 1 True v * n array('q', [1])
+array 1 True n * v array('q', [1])
+array 1 True v.__imul__(n) array('q', [1])
+array 1 0 v * n array('q')
+array 1 0 n * v array('q')
+array 1 0 v.__imul__(n) array('q')
+array 1 -3 v * n array('q')
+array 1 -3 n * v array('q')
+array 1 -3 v.__imul__(n) array('q')
+array 0 18446744073709551616 v * n OverflowError cannot fit 'int' into an index-sized integer
+array 0 18446744073709551616 n * v OverflowError cannot fit 'int' into an index-sized integer
+array 0 18446744073709551616 v.__imul__(n) OverflowError cannot fit 'int' into an index-sized integer
+array 0 -18446744073709551616 v * n OverflowError cannot fit 'int' into an index-sized integer
+array 0 -18446744073709551616 n * v OverflowError cannot fit 'int' into an index-sized integer
+array 0 -18446744073709551616 v.__imul__(n) OverflowError cannot fit 'int' into an index-sized integer
+array 0 9223372036854775808 v * n OverflowError cannot fit 'int' into an index-sized integer
+array 0 9223372036854775808 n * v OverflowError cannot fit 'int' into an index-sized integer
+array 0 9223372036854775808 v.__imul__(n) OverflowError cannot fit 'int' into an index-sized integer
+array 0 True v * n array('q')
+array 0 True n * v array('q')
+array 0 True v.__imul__(n) array('q')
+array 0 0 v * n array('q')
+array 0 0 n * v array('q')
+array 0 0 v.__imul__(n) array('q')
+array 0 -3 v * n array('q')
+array 0 -3 n * v array('q')
+array 0 -3 v.__imul__(n) array('q')
+deque 1 18446744073709551616 v * n OverflowError cannot fit 'int' into an index-sized integer
+deque 1 18446744073709551616 n * v OverflowError cannot fit 'int' into an index-sized integer
+deque 1 18446744073709551616 v.__imul__(n) OverflowError cannot fit 'int' into an index-sized integer
+deque 1 -18446744073709551616 v * n OverflowError cannot fit 'int' into an index-sized integer
+deque 1 -18446744073709551616 n * v OverflowError cannot fit 'int' into an index-sized integer
+deque 1 -18446744073709551616 v.__imul__(n) OverflowError cannot fit 'int' into an index-sized integer
+deque 1 9223372036854775808 v * n OverflowError cannot fit 'int' into an index-sized integer
+deque 1 9223372036854775808 n * v OverflowError cannot fit 'int' into an index-sized integer
+deque 1 9223372036854775808 v.__imul__(n) OverflowError cannot fit 'int' into an index-sized integer
+deque 1 True v * n deque([1])
+deque 1 True n * v deque([1])
+deque 1 True v.__imul__(n) deque([1])
+deque 1 0 v * n deque([])
+deque 1 0 n * v deque([])
+deque 1 0 v.__imul__(n) deque([])
+deque 1 -3 v * n deque([])
+deque 1 -3 n * v deque([])
+deque 1 -3 v.__imul__(n) deque([])
+deque 0 18446744073709551616 v * n OverflowError cannot fit 'int' into an index-sized integer
+deque 0 18446744073709551616 n * v OverflowError cannot fit 'int' into an index-sized integer
+deque 0 18446744073709551616 v.__imul__(n) OverflowError cannot fit 'int' into an index-sized integer
+deque 0 -18446744073709551616 v * n OverflowError cannot fit 'int' into an index-sized integer
+deque 0 -18446744073709551616 n * v OverflowError cannot fit 'int' into an index-sized integer
+deque 0 -18446744073709551616 v.__imul__(n) OverflowError cannot fit 'int' into an index-sized integer
+deque 0 9223372036854775808 v * n OverflowError cannot fit 'int' into an index-sized integer
+deque 0 9223372036854775808 n * v OverflowError cannot fit 'int' into an index-sized integer
+deque 0 9223372036854775808 v.__imul__(n) OverflowError cannot fit 'int' into an index-sized integer
+deque 0 True v * n deque([])
+deque 0 True n * v deque([])
+deque 0 True v.__imul__(n) deque([])
+deque 0 0 v * n deque([])
+deque 0 0 n * v deque([])
+deque 0 0 v.__imul__(n) deque([])
+deque 0 -3 v * n deque([])
+deque 0 -3 n * v deque([])
+deque 0 -3 v.__imul__(n) deque([])
+bytearray 1 18446744073709551616 v * n OverflowError cannot fit 'int' into an index-sized integer
+bytearray 1 18446744073709551616 n * v OverflowError cannot fit 'int' into an index-sized integer
+bytearray 1 18446744073709551616 v.__imul__(n) OverflowError cannot fit 'int' into an index-sized integer
+bytearray 1 -18446744073709551616 v * n OverflowError cannot fit 'int' into an index-sized integer
+bytearray 1 -18446744073709551616 n * v OverflowError cannot fit 'int' into an index-sized integer
+bytearray 1 -18446744073709551616 v.__imul__(n) OverflowError cannot fit 'int' into an index-sized integer
+bytearray 1 9223372036854775808 v * n OverflowError cannot fit 'int' into an index-sized integer
+bytearray 1 9223372036854775808 n * v OverflowError cannot fit 'int' into an index-sized integer
+bytearray 1 9223372036854775808 v.__imul__(n) OverflowError cannot fit 'int' into an index-sized integer
+bytearray 1 True v * n bytearray(b'a')
+bytearray 1 True n * v bytearray(b'a')
+bytearray 1 True v.__imul__(n) bytearray(b'a')
+bytearray 1 0 v * n bytearray(b'')
+bytearray 1 0 n * v bytearray(b'')
+bytearray 1 0 v.__imul__(n) bytearray(b'')
+bytearray 1 -3 v * n bytearray(b'')
+bytearray 1 -3 n * v bytearray(b'')
+bytearray 1 -3 v.__imul__(n) bytearray(b'')
+list 1 18446744073709551616 v * n OverflowError cannot fit 'int' into an index-sized integer
+list 1 18446744073709551616 n * v OverflowError cannot fit 'int' into an index-sized integer
+list 1 18446744073709551616 v.__imul__(n) OverflowError cannot fit 'int' into an index-sized integer
+list 1 -18446744073709551616 v * n OverflowError cannot fit 'int' into an index-sized integer
+list 1 -18446744073709551616 n * v OverflowError cannot fit 'int' into an index-sized integer
+list 1 -18446744073709551616 v.__imul__(n) OverflowError cannot fit 'int' into an index-sized integer
+list 1 9223372036854775808 v * n OverflowError cannot fit 'int' into an index-sized integer
+list 1 9223372036854775808 n * v OverflowError cannot fit 'int' into an index-sized integer
+list 1 9223372036854775808 v.__imul__(n) OverflowError cannot fit 'int' into an index-sized integer
+list 1 True v * n [1]
+list 1 True n * v [1]
+list 1 True v.__imul__(n) [1]
+list 1 0 v * n []
+list 1 0 n * v []
+list 1 0 v.__imul__(n) []
+list 1 -3 v * n []
+list 1 -3 n * v []
+list 1 -3 v.__imul__(n) []
+tuple 1 18446744073709551616 v * n OverflowError cannot fit 'int' into an index-sized integer
+tuple 1 18446744073709551616 n * v OverflowError cannot fit 'int' into an index-sized integer
+tuple 1 -18446744073709551616 v * n OverflowError cannot fit 'int' into an index-sized integer
+tuple 1 -18446744073709551616 n * v OverflowError cannot fit 'int' into an index-sized integer
+tuple 1 9223372036854775808 v * n OverflowError cannot fit 'int' into an index-sized integer
+tuple 1 9223372036854775808 n * v OverflowError cannot fit 'int' into an index-sized integer
+tuple 1 True v * n (1,)
+tuple 1 True n * v (1,)
+tuple 1 0 v * n ()
+tuple 1 0 n * v ()
+tuple 1 -3 v * n ()
+tuple 1 -3 n * v ()
+str 1 18446744073709551616 v * n OverflowError cannot fit 'int' into an index-sized integer
+str 1 18446744073709551616 n * v OverflowError cannot fit 'int' into an index-sized integer
+str 1 -18446744073709551616 v * n OverflowError cannot fit 'int' into an index-sized integer
+str 1 -18446744073709551616 n * v OverflowError cannot fit 'int' into an index-sized integer
+str 1 9223372036854775808 v * n OverflowError cannot fit 'int' into an index-sized integer
+str 1 9223372036854775808 n * v OverflowError cannot fit 'int' into an index-sized integer
+str 1 True v * n a
+str 1 True n * v a
+str 1 0 v * n 
+str 1 0 n * v 
+str 1 -3 v * n 
+str 1 -3 n * v 
+bytes 1 18446744073709551616 v * n OverflowError cannot fit 'int' into an index-sized integer
+bytes 1 18446744073709551616 n * v OverflowError cannot fit 'int' into an index-sized integer
+bytes 1 -18446744073709551616 v * n OverflowError cannot fit 'int' into an index-sized integer
+bytes 1 -18446744073709551616 n * v OverflowError cannot fit 'int' into an index-sized integer
+bytes 1 9223372036854775808 v * n OverflowError cannot fit 'int' into an index-sized integer
+bytes 1 9223372036854775808 n * v OverflowError cannot fit 'int' into an index-sized integer
+bytes 1 True v * n b'a'
+bytes 1 True n * v b'a'
+bytes 1 0 v * n b''
+bytes 1 0 n * v b''
+bytes 1 -3 v * n b''
+bytes 1 -3 n * v b''

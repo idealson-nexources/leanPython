@@ -69,6 +69,7 @@ def subject (v : Value) : M (Subj × Bool × Option U) := do
       let (t, x) ← lastShort.get
       if t == s then return (x, false, none)
     else if let some (_, x) := (← lastSubj.get).find? fun (t, _) => t == s then return (x, false, none)
+    textOk s (if s.utf8ByteSize == s.length then 1 else 24)
     let x := if s.utf8ByteSize == s.length then Subj.narrow s.toUTF8 else .wide (points s)
     if short then lastShort.set (s, x) else lastSubj.modify (recentPut · s x)
     return (x, false, none)
@@ -171,6 +172,7 @@ def subx (pv repl s : Value) (count : Int) : M (Value × Nat) := do
   let r ← startRun pv s
   if count < 0 then return (whole s r, 0)
   let most := count.toNat.toUSize
+  if let .narrow b := r.subj then sizeOk b.size 14
   -- a text or bytes in place of each match
   match r.subj, t with
   | .narrow b, .inl (.str x) => if !r.isBytes && isAsciiS x then  -- one form: the other goes the general way

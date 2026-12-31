@@ -207,12 +207,13 @@ initialize do
   regS boolT "__invert__" "" fun v _ => unop .invert v.prim
   fl intT "bit_length" fun v => do let n := (← index v).natAbs; return if n == 0 then 0 else n.log2 + 1
   fl intT "bit_count" fun v => do
-    let mut n := (← index v).natAbs
-    let mut k := 0
-    for c in natBase n 16 |>.toList do
-      let d := (digitVal c).getD 0
-      k := k + d % 2 + d / 2 % 2 + d / 4 % 2 + d / 8
-    return k
+    let n := (← index v).natAbs
+    sizeOk (n.log2 / 8 + 1)
+    return ((putNat n (n.log2 / 8 + 1) true .empty).foldl (fun (k : UInt64) (c : UInt8) =>
+      let b : UInt64 := c.toUInt64
+      let b : UInt64 := b - ((b >>> (1 : UInt64)) &&& (0x55 : UInt64))
+      let b : UInt64 := (b &&& (0x33 : UInt64)) + ((b >>> (2 : UInt64)) &&& (0x33 : UInt64))
+      k + ((b + (b >>> (4 : UInt64))) &&& (0x0F : UInt64))) 0).toNat
   regS intT "is_integer" "" fun _ _ => return .bool true
   regS intT "as_integer_ratio" "" fun v _ => return .tuple #[← itself v, .int 1]
   regGet intT "numerator" itself
@@ -225,7 +226,9 @@ initialize do
     let o ← order "to_bytes" (dUnb a[1]! (.lit "big"))
     let sg ← optBool a[2]! false
     if len < 0 then valueError "length argument must be non-negative"
-    return .bytes (← intToBytes (← index v.prim) len.toNat o sg)
+    let n ← index v.prim
+    sizeOk len.toNat (if n < 0 then 6 else 3)
+    return .bytes (← intToBytes n len.toNat o sg)
   regSClass intT "from_bytes" "bytes, byteorder='big', *, signed=False" fun cls a => do
     let v := a[0]!
     let o ← order "from_bytes" (dUnb a[1]! (.lit "big"))

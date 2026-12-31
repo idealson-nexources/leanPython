@@ -5,12 +5,18 @@
 import re, subprocess, sys, time
 if len(sys.argv) < 2: sys.exit(__doc__)
 W=sys.argv[1].rstrip('/')+'/'
-F='LeanPython/VM/Fast.lean'; T='LeanPython/VM/Text.lean'; V='LeanPython/VM/Value.lean'
+F='LeanPython/VM/Fast.lean'; O='LeanPython/VM/Ops.lean'; T='LeanPython/VM/Text.lean'; V='LeanPython/VM/Value.lean'
 tail='(p_[i_] & 0xC0) != 0x80'; bad='(p_[i_] < 0x80 || p_[i_] >= 0xC3)'
 M=[ # name, file, function in C, old text, new text, what is wrong then
 ('hasByte a',F,'hasBytePrim','lean_string_size(#1) - 1','lean_string_size(#1)','the final zero is in the text'),
 ('hasByte b',F,'hasBytePrim','lean_string_size(#1) - 1','lean_string_size(#1) - 2','the last byte is not seen'),
 ('hasByte c',F,'hasBytePrim','(int)#2','(int)(#2 & 0x7F)','a byte of a longer character is taken for an ASCII one'),
+('repText a',F,'repTextPrim','lean_string_len(#1) * k_','z_','counts bytes for characters'),
+('repText b',F,'repTextPrim','__builtin_memcpy(o_ + d_, o_, j_)','__builtin_memcpy(o_ + d_, o_, j_ - 1)','the last byte is not written'),
+('repText c',F,'repTextPrim','n_ == 1','n_ <= 2','a character of two bytes is taken for one'),
+('hasText a',O,'hasTextPrim','lean_string_size(#1) - 1','lean_string_size(#1)','the final zero is in the text'),
+('hasText b',O,'hasTextPrim','lean_string_size(#1) - 1','lean_string_size(#1) - 2','the last byte is not seen'),
+('hasText c',O,'hasTextPrim','lean_string_size(#2) - 1)','(lean_string_size(#2) - 1 > 16 ? 16 : lean_string_size(#2) - 1))','only 16 bytes compared'),
 ('charsIn a',F,'charsPrim','x_ >> 6','x_ >> 5','word: wrong bit'),
 ('charsIn b',F,'charsPrim',tail,bad,'tail: a lead byte C2 is no start'),
 ('charsForth a',F,'forthPrim','i_ + 8 <= z_','i_ + 8 <= z_ + 1','the final zero counts as a character'),

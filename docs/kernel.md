@@ -570,10 +570,10 @@ Three ways round that search, each looked at since:
 
 ### What a function without an action promises
 
-An `opaque` function that is no action answers the same for the same arguments: the logic takes it so, with no axiom and no law. When its code is in C, or replaced, nobody proves it. All 166 of them were read, and `LeanPythonTest/PureC.lean` holds the closed list, each with the hash of its code: a new one, or a
+An `opaque` function that is no action answers the same for the same arguments: the logic takes it so, with no axiom and no law. When its code is in C, or replaced, nobody proves it. All 168 of them were read, and `LeanPythonTest/PureC.lean` holds the closed list, each with the hash of its code: a new one, or a
 changed one, fails there until it is read. It looks at what the interpreter is made of, `Interpreter/` included, but not at the two entry points (`Main.lean`, `LibPython.lean`), nor at `PythonLib/Start.lean`: their C is actions alone, by reading. The functions fall in three:
 
-* **105 give what their arguments say** and nothing else (`ByteArray`, texts, numbers, arrays). Some write in place, in an object that nobody else has.
+* **107 give what their arguments say** and nothing else (`ByteArray`, texts, numbers, arrays). Some write in place, in an object that nobody else has.
 * **37 give an address or a text that stays as long as the process** (`None` for C, the table of a type).
 * **24 do something else**, and each line says what, and why nothing false comes of it: memory for GMP; addresses of a text while it is hashed; searches that C alone calls; `sortPrim` and `decWidePrim`, which give up when memory is short, and whose callers do the same work the general way; `setAtPrim`, which says whether it wrote in
 place, and is heard by `setAt` alone; that `setAt` gives the same either way is a law (`KernelDict`). That is reading, not proof.

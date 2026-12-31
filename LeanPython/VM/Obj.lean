@@ -1835,7 +1835,7 @@ where @[noinline] ended : M Unit := do
   if (← keepAside 2) != 0 then outOfMemory
 
 -- What the runtime asks for at once, in bytes, when something that is full gets a larger place. Small places come out of what is kept aside.
-@[extern c inline "lean_usize_to_nat(({ lean_object* s_ = (lean_object*)#1; size_t z_ = lean_string_size(s_) + #2; !lean_is_exclusive(s_) ? 2 * z_ : z_ <= lean_string_capacity(s_) ? (size_t)0 : lean_string_capacity(s_) + z_; }))"]
+@[extern c inline "lean_usize_to_nat(({ lean_object* s_ = (lean_object*)#1; size_t z_ = lean_string_size(s_) + #2; !lean_is_exclusive(s_) ? 2 * z_ : z_ < lean_string_capacity(s_) ? (size_t)0 : lean_string_capacity(s_) + z_; }))"]
 opaque textGrowth (s : @& String) (n : USize) : BaseIO Nat
 @[extern c inline "lean_usize_to_nat(({ lean_object* s_ = (lean_object*)#1; size_t z_ = lean_sarray_size(s_) + #2; lean_is_exclusive(s_) && z_ <= lean_sarray_capacity(s_) ? (size_t)0 : 2 * z_; }))"]
 opaque bytesGrowth (s : @& ByteArray) (n : USize) : BaseIO Nat
@@ -1850,7 +1850,18 @@ private opaque dictGrowth (d : @& Dict) : BaseIO Nat
 private opaque arrayGrowth (a : @& Array Value) : BaseIO Nat
 /-- Raise `MemoryError` if there is no room to put `n` bytes after `s`. -/
 @[inline] def textRoom (s : @& String) (n : Nat) : M Unit := do sizeOk (← textGrowth s n.toUSize)
+/-- The same to make `n` times as many bytes as `s` has: said by who goes through a copy of a text, or makes one by putting pieces in it, where a block that is full is
+followed by one of twice the size. -/
+@[inline] def textOk (s : @& String) (n : Nat) : M Unit := do if s.utf8ByteSize > 0x40000 then sizeOk s.utf8ByteSize n
 @[inline] def bytesRoom (s : @& ByteArray) (n : Nat) : M Unit := do sizeOk (← bytesGrowth s n.toUSize)
+/-- The same for the bytes of a cell, which are taken out to be looked at: a reference more would make them look shared, and the answer would be a copy. -/
+def cellRoom (r : U) (n : Nat) : M Unit := do
+  if (← (r.ref ByteArray).get).size + n ≤ 0x40000 then return
+  if n > 0x1000000000 then outOfMemory
+  let b ← (r.ref ByteArray).take
+  let more ← bytesGrowth b n.toUSize
+  (r.ref ByteArray).set b
+  sizeOk more
 /-- The same for one more entry, one more item, one more element. -/
 @[inline] def dictRoom (r : U) : M Unit := do sizeOk (← dictGrowth (← rdDict r))
 @[inline] def arrayRoom (a : @& Array Value) : M Unit := do sizeOk (← arrayGrowth a)
