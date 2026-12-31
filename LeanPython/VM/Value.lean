@@ -866,6 +866,8 @@ variable of this expression. -/
 @[noinline] private def shareNm' (s : String) (h : UInt64) (look : Bool) : Nm := (shareNmPrim s h look).1
 @[inline] def shareNm (s : String) (h : UInt64) : Nm := shareNm' s h false
 def Nm.of (s : String) : Nm := shareNm s (hashStr s)
+/-- What the type of the primitive says: this text, and its hash. -/
+theorem Nm.of_eq (s : String) : Nm.of s = ⟨s, hashStr s⟩ := (shareNmPrim s (hashStr s) false).2
 /-- A text with its hash, as it is: for the key of a dict that is not to be interned (`f(**d)`, `json.loads`). -/
 def Nm.plain (s : String) : Nm := ⟨s, hashStr s⟩
 /-- `sys.intern`: the one text equal to this one. -/

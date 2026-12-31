@@ -71,6 +71,7 @@ through `Throws`) say so since 29 December 2026: there is an exception, and this
 | `run_in`, `run_in_err` | the same for whatever opens a frame and runs its body, however the arguments were put in their places |
 | `push_defaults`, `bind_completed` (`VM/KernelDefaults.lean`) | a call that leaves out the last arguments: `bindArgs` adds the last values that `def` has kept, in their order, **the same objects each time** |
 | `told_goes_short`, `pick_call` (same file) | such a call, from what its body does with the completed arguments: the premise and the conclusion are those of `told_goes` for a call that gives them all. Keywords, `*args`, captured variables: not covered |
+| `makes_def`, `def_ends`, `module_ends`, `Left.found`, `module_holds`, `loaded_finds` (`VM/KernelDef.lean`) | **the body of a module of `def`s ends**, by `None`, from the first statement to the last, and what it leaves: for each `def` a cell that none of those before has; and where the body ends, each name finds its own function, whose cell holds the code of the `def`, its defaults, its annotations, the names of the module and the built-in names (`module_holds`). `Facts.loaded`: so the names and the bodies that the theorems on calls ask for (`Finds`, `funcs`) are those that the body has made. The laws (`Any.Loads`) speak of one new cell, of one write of a name and of what a cell that was made holds, not of the run; they hold together in a model (`Model.loads`). Not proved: that the laws of the calls (`Ground`) hold in the world where the import ends; anything of the import before and behind the body (`importModule`, `sys.modules`, the parser, the compiler); a module with anything but `def`s at its top, or with a `def` that the rows `Header.Plain` and `Topmost` leave out: a default or an annotation that is no constant, a default of a parameter by name only, a name defined twice or that is there before |
 | `module_reaches`, `ends_module`, `goes_module`, `raised_module_arg` (`VM/KernelModule.lean`) | **`m.f(…)`** for a module: the module, its function, then the arguments, then the call. What an argument does to `m.f` comes too late; an argument that raises ends all of it |
 | `does_module_attr`, `fetch_module` (same file) | `m.x`. Not `None`, nor a name that the module has not (its `__getattr__`), nor `__dict__` and `__class__`: `getattr` answers for these |
 | `relay_call` (same file) | `def relay(x): return m.f(x)` does what `f` does, whose names are those of its own module |
@@ -668,6 +669,15 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Any.Binds` | `found` | C | `methStr` (`attrPrim`) for a function that the class has: that function, or nothing. Tried on eleven kinds of instances (`LeanPythonTest/Bind.lean`) |
 | `Any.Binds` | `found_keeps` | C | reads, where no extension watches the classes |
 | `Any.Binds` | `gone` | C | `letGo`, a decrement: the end of a value whose end runs no code (`X.quiet`), as `ends` says of `letEnd` |
+| `Any.Loads` | `quiet` | start | nobody asks for attention while the module is imported (a signal, another thread, the collector) |
+| `Any.Loads` | `quiet_keeps` `pos_keeps` | C | a read, and the write of the place |
+| `Any.Loads` | `watched_` `nobody` | start | no extension watches the functions, and nobody the instructions (`funcWatch`, `Compile.observing`) |
+| `Any.Loads` | `blank_keeps` `new_` `made` | C | `mkU`: a new cell is none of those that are told, and is told from there on |
+| `Any.Loads` | `holds` | C | the cell of a function that was made holds what it was given, whatever was made and written since |
+| `Any.Loads` | `ask_` `ask_keeps` | C | `dictStr` in the dict of the module, for a name that is told |
+| `Any.Loads` | `put_` | C | `putStr` of a name that was not there: it ends, and the name finds the function |
+| `Header.Plain` | `hash` `kw` `ns` `caps` `note` | domain | the `def`s that are spoken of: their defaults and their annotations are constants, no parameter by name only has a default, they stand in no class and in no function. `hash`: `Nm.of_hash` |
+| `Topmost` | `obj` `into` `globals` `same` | domain | the frame of a module, whose built-in names are those that `__builtins__` says, where it says something |
 | `Facts.ListMethod` | `cls` `found` `record` | start | the class `list` has the method, and its record holds the function that `regS` puts there: read of the running interpreter by a test, but for the function itself, which no test compares |
 | `Facts.TextMethod` | `cls` `found` `record` | start | the same of the class `str` |
 | `Roomy` | `=` | C | the question to the system whether there is room (`sizeOk.tryRoom`: `mmap`, then `munmap`), from 2 MB on, changes nothing of what is told |
