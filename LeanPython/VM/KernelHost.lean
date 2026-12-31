@@ -35,9 +35,10 @@ structure Any.Hosts {W : Type} (m : Machine W Frame U) (wait : (Frame → M Valu
   native_ : ∀ (L : Life) c w, A L w → A { L with host := some ((native c w).1, hosted c) } (native c w).2
   native_is : ∀ (L : Life) u x w, L.host = some (u, x) → A L w → (m.rdFn u w).1 = x
   current_is : ∀ (L : Life) fr w, L.now = some fr → A L w → (current w).1 = some fr
-  current_keeps : ∀ (L : Life), Stays (A L) current.next
 /-- The laws, of the interpreter. -/
 abbrev Hosts (X : Facts) (A : Life → World → Prop) : Prop := Any.Hosts python (fun b => act (mkU (some b))) (fun c => act (takeBody c)) (fun c => act (mkU (hosted c))) (act curFrame.get) X A
+/-- No law: a read of a cell. -/
+theorem Hosts.current_keeps {X : Facts} {A : Life → World → Prop} (_ : Hosts X A) (L : Life) : Stays (A L) (act curFrame.get).next := get_keeps _ _
 
 /-- A frame that runs, from the world where it was opened to that of the caller, by a value: `call_in` without the call. -/
 theorem frame_in {fr : Frame} {d : Nat} {v : Value} {P P' R : World → Prop} (still : Still fr P) (still' : Still fr P') {w t : World} (deep : Reads depth d w) (room : d < (recLimit.get (after depth.get w)).val)
@@ -92,7 +93,6 @@ theorem lodged_calls (on : F fr ≠ none) : Calls fr (Any.Lodged A s F d h b fr)
   untraced := fun w ⟨_, a, _⟩ => (G.calls _ fr on).untraced w a
   plain := fun w ⟨_, a, _⟩ => (G.calls _ fr on).plain w a
   quiet_keeps := fun w ⟨c, a, o⟩ => ⟨c, G.quiet_keeps _ w a, o⟩
-  untraced_keeps := fun w ⟨c, a, o⟩ => ⟨c, G.untraced_keeps _ w a, o⟩
   plain_keeps := fun w ⟨c, a, o⟩ => ⟨c, (G.calls _ fr on).plain_keeps w a, o⟩
   pos_keeps := fun p w ⟨c, a, o⟩ => ⟨c, (G.calls _ fr on).pos_keeps p w a, o⟩
   empty := fun f n w ⟨_, a, _⟩ => (G.calls _ fr on).empty f n w a
@@ -214,7 +214,6 @@ theorem hosts (names : Nat → U) (X : Facts) (ve : U) (args : Array Value) (spa
   current_is L fr w is h := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, now, _⟩ := h
     exact now _ is
-  current_keeps L w h := h
 /-- **`wait_` asks `X.hosts` of the program, and needs it**: one that is none of them gives the alert when it is let go of. -/
 theorem loud_program (names : Nat → U) (X : Facts) (ve : U) (args : Array Value) (spare : U) {b : Frame → M Value} (loud : ¬X.hosts b) (w : Store) :
     ((running X names ve args).attending (begins X spare (waits spare b w).2).2).1 = true := by

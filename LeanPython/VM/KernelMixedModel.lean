@@ -106,6 +106,30 @@ noncomputable def python : Machine World Frame U where
   body fr := fr.code.body
   size fr := fr.code.info.slotNames.size
 
+/-- **The cells that a machine reads without a change**: no law of the interpreter, for which it is proved (`python_reads`); asked of another machine by the theorems that speak of any. A bundle of laws has no field for these reads. -/
+class Machine.Reads {W F R : Type} (m : Machine W F R) : Prop where
+  tracing : ∀ w, (m.tracing w).2 = w
+  deep : ∀ w, (m.deep w).2 = w
+  limit : ∀ w, (m.limit w).2 = w
+  handled : ∀ w, (m.handled w).2 = w
+  traceErr : ∀ w, (m.traceErr w).2 = w
+  rdFn : ∀ r w, (m.rdFn r w).2 = w
+  rdProp : ∀ r w, (m.rdProp r w).2 = w
+  listOpen : ∀ w, (m.listOpen w).2 = w
+  getPos : ∀ w, (m.getPos w).2 = w
+  hook : ∀ w, (m.hook w).2 = w
+instance python_reads : python.Reads where
+  tracing := Cell.get_state _
+  deep := Cell.get_state _
+  limit := Cell.get_state _
+  handled := Cell.get_state _
+  traceErr := Cell.get_state _
+  rdFn _ := Cell.get_state _
+  rdProp _ := Cell.get_state _
+  listOpen := Cell.get_state _
+  getPos := Cell.get_state _
+  hook := Cell.get_state _
+
 namespace Any
 section
 variable {W F R : Type} (m : Machine W F R)
@@ -115,9 +139,10 @@ structure Still (fr : F) (P : W → Prop) : Prop where
   untraced : ∀ w, P w → (m.tracing w).1 = false
   plain : ∀ w, P w → (m.frameObj fr w).1 = false
   quiet_keeps : Stays P m.attending.next
-  untraced_keeps : Stays P m.tracing.next
   plain_keeps : Stays P (m.frameObj fr).next
   pos_keeps : ∀ p, Stays P (m.setPos p)
+variable {m} in
+theorem Still.untraced_keeps [m.Reads] {fr : F} {P : W → Prop} (_ : Still m fr P) : Stays P m.tracing.next := fun w h => as_was (Machine.Reads.tracing (m := m) w) h
 structure Calls (fr : F) (P : W → Prop) : Prop extends Still m fr P where
   empty : ∀ f n w, P w → (m.args f n w).1 = #[]
   empty_keeps : ∀ f n, Stays P (m.args f n).next
@@ -132,23 +157,26 @@ structure Leaves (fr : F) (P : W → Prop) : Prop where
   drop : Stays P (m.drop fr)
   back : Stays P (m.back fr)
   go : Stays P m.goOn
-  other : Stays P m.traceErr.next
   wait : ∀ e, Carries m P e
+variable {m} in
+theorem Leaves.other [m.Reads] {fr : F} {P : W → Prop} (_ : Leaves m fr P) : Stays P m.traceErr.next := fun w h => as_was (Machine.Reads.traceErr (m := m) w) h
 structure Locals (fr : F) (Fit : Value → Prop) (P : Vars → W → Prop) : Prop where
   still : ∀ σ, Still m fr (P σ)
-  place : ∀ σ, Stays (P σ) m.getPos.next
   read : ∀ σ i w, i < m.size fr → P σ w → (m.get fr i w).1 = σ i
   read_keeps : ∀ σ i, Stays (P σ) (m.get fr i).next
   put : ∀ σ i v w, i < m.size fr → light (σ i) = true → Fit v → P σ w → P (σ.set i v) (m.set fr i v w)
   int : ∀ σ i n w, i < m.size fr → Fit (.int n) → P σ w → P (if (m.setInt fr i n w).1 then σ.set i (.int n) else σ) (m.setInt fr i n w).2
+variable {m} in
+theorem Locals.place [m.Reads] {fr : F} {Fit : Value → Prop} {P : Vars → W → Prop} (_ : Locals m fr Fit P) (σ : Vars) : Stays (P σ) m.getPos.next := fun w h => as_was (Machine.Reads.getPos (m := m) w) h
 structure Grows (fr : F) (r : U) (Fit : Value → Prop) (P : Array Value → W → Prop) : Prop where
   still : ∀ l, Still m fr (P l)
   closed : ∀ l w, P l w → (m.listOpen w).1 = false
-  closed_keeps : ∀ l, Stays (P l) m.listOpen.next
   calm : ∀ l w, P l w → (m.hailed w).1 = false
   calm_keeps : ∀ l, Stays (P l) m.hailed.next
   let_go : ∀ l, Stays (P l) (m.mem.letGo .none)
   push : ∀ l v w, l.size < 0x20000 → Fit v → P l w → ∃ t, m.push r v w = some t ∧ P (l.push v) t
+variable {m} in
+theorem Grows.closed_keeps [m.Reads] {fr : F} {r : U} {Fit : Value → Prop} {P : Array Value → W → Prop} (_ : Grows m fr r Fit P) (l : Array Value) : Stays (P l) m.listOpen.next := fun w h => as_was (Machine.Reads.listOpen (m := m) w) h
 structure Steady (fr : F) (P : W → Prop) : Prop extends Still m fr P where
   deep_keeps : Stays P m.deep.next
   limit_keeps : Stays P m.limit.next
@@ -175,7 +203,8 @@ structure Hands (P : W → Prop) : Prop where
   room : ∀ w, P w → (m.stackLow w).1 = false
   room_keeps : Stays P m.stackLow.next
   hook : ∀ w, P w → (m.hook w).1 = callFunc
-  hook_keeps : Stays P m.hook.next
+variable {m} in
+theorem Hands.hook_keeps [m.Reads] {P : W → Prop} (_ : Hands m P) : Stays P m.hook.next := fun w h => as_was (Machine.Reads.hook (m := m) w) h
 structure Reader (i : Instance W) (n : Nm) (g : U) (P : W → Prop) : Prop where
   prop : Property m i n g P
   hands : Hands m P
@@ -301,22 +330,22 @@ section
 variable {fr : Frame} {P K K' Q : World → Prop} {Fit Easy Put : Value → Prop} {n : Nm} {v x : Value} {r g d c : U} {p : Value} {T : Dict → Prop} {N : Nm → Prop}
   {E EQ X : Value → World → Prop}
 
-/-- Two structures with the same fields. -/
-local macro "fields" : tactic => `(tactic| (constructor <;> (intro h; cases h; constructor <;> assumption)))
+/-- Two structures with the same fields, but for the reads of cells, which `Any` has as theorems. -/
+local macro "fields" : tactic => `(tactic| (constructor <;> (intro h; cases h; constructor <;> first | assumption | exact get_keeps _ _)))
 
 theorem still_iff : Still fr P ↔ Any.Still python fr P := by fields
 theorem calls_iff : Calls fr P ↔ Any.Calls python fr P :=
   ⟨fun h => ⟨still_iff.1 h.toStill, h.empty, h.empty_keeps, h.room, h.room_keeps⟩, fun h => ⟨still_iff.2 h.toStill, h.empty, h.empty_keeps, h.room, h.room_keeps⟩⟩
 theorem leaves_iff : Leaves fr P ↔ Any.Leaves python fr P := by fields
 theorem locals_iff {P : Vars → World → Prop} : Locals fr Fit P ↔ Any.Locals python fr Fit P :=
-  ⟨fun h => ⟨fun σ => still_iff.1 (h.still σ), h.place, h.read, h.read_keeps, h.put, h.int⟩, fun h => ⟨fun σ => still_iff.2 (h.still σ), h.place, h.read, h.read_keeps, h.put, h.int⟩⟩
+  ⟨fun h => ⟨fun σ => still_iff.1 (h.still σ), h.read, h.read_keeps, h.put, h.int⟩, fun h => ⟨fun σ => still_iff.2 (h.still σ), h.place, h.read, h.read_keeps, h.put, h.int⟩⟩
 theorem push_iff (r : U) (v : Value) (w t : World) : python.push r v w = some t ↔ M.view (listPush r v) w = .ok () t := by
   rw [← got_iff]; simp only [python]
   generalize got (M.view (listPush r v) w) = x
   simp only [Option.map_eq_some_iff, Prod.exists, exists_eq_right]
   exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨(), h⟩⟩
 theorem grows_iff {P : Array Value → World → Prop} : Grows fr r Fit P ↔ Any.Grows python fr r Fit P :=
-  ⟨fun h => ⟨fun l => still_iff.1 (h.still l), h.closed, h.closed_keeps, h.calm, h.calm_keeps, h.let_go, fun l v w s f k => (h.push l v w s f k).imp fun _ q => ⟨(push_iff ..).2 q.1, q.2⟩⟩,
+  ⟨fun h => ⟨fun l => still_iff.1 (h.still l), h.closed, h.calm, h.calm_keeps, h.let_go, fun l v w s f k => (h.push l v w s f k).imp fun _ q => ⟨(push_iff ..).2 q.1, q.2⟩⟩,
     fun h => ⟨fun l => still_iff.2 (h.still l), h.closed, h.closed_keeps, h.calm, h.calm_keeps, h.let_go, fun l v w s f k => (h.push l v w s f k).imp fun _ q => ⟨(push_iff ..).1 q.1, q.2⟩⟩⟩
 theorem steady_iff : Steady fr P ↔ Any.Steady python fr P :=
   ⟨fun h => ⟨still_iff.1 h.toStill, h.deep_keeps, h.limit_keeps, h.depth_keeps, h.enter_keeps⟩, fun h => ⟨still_iff.2 h.toStill, h.deep_keeps, h.limit_keeps, h.depth_keeps, h.enter_keeps⟩⟩
@@ -552,19 +581,29 @@ variable {wn : Nm} {wf g : U} {x : Nat → Value} {body : Nat → Block}
 
 /-- An exception waited and was taken. -/
 noncomputable abbrev carried (e : Value) (w : Whole) : Whole := (dicts.take (dicts.wait e w)).2
+instance whole_reads : (whole wn wf g x body).Reads where
+  tracing _ := rfl
+  deep _ := rfl
+  limit _ := rfl
+  handled _ := rfl
+  traceErr _ := rfl
+  listOpen _ := rfl
+  getPos _ := rfl
+  hook _ := rfl
+  rdFn _ _ := rfl
+  rdProp _ _ := rfl
 /-- What the operations that do nothing keep. -/
-theorem still_whole (f : Nat) (P : Whole → Prop) : Any.Still (whole wn wf g x body) f P := ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ h => h, fun _ h => h, fun _ h => h, fun _ _ h => h⟩
+theorem still_whole (f : Nat) (P : Whole → Prop) : Any.Still (whole wn wf g x body) f P := ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ h => h, fun _ h => h, fun _ _ h => h⟩
 theorem calls_whole (f : Nat) (P : Whole → Prop) : Any.Calls (whole wn wf g x body) f P := ⟨still_whole f P, fun _ _ _ _ => rfl, fun _ _ _ h => h, fun _ _ => rfl, fun _ h => h⟩
 theorem length_whole (f : Nat) (len : Nm) (P : Whole → Prop) (ne : key len ≠ key wn) : Any.Length (whole wn wf g x body) f len P :=
   ⟨"len", wf, fun _ _ => pure .none, ⟨fun _ _ => .inr ⟨rfl, fun _ _ => ite_eq_right ne⟩, fun _ h => h, fun _ h => h⟩, fun _ _ => rfl, fun _ h => h⟩
-theorem hands_whole (P : Whole → Prop) : Any.Hands (whole wn wf g x body) P := ⟨fun _ _ => rfl, fun _ h => h, fun _ _ => rfl, fun _ h => h, fun _ _ => rfl, fun _ h => h⟩
+theorem hands_whole (P : Whole → Prop) : Any.Hands (whole wn wf g x body) P := ⟨fun _ _ => rfl, fun _ h => h, fun _ _ => rfl, fun _ h => h, fun _ _ => rfl⟩
 theorem leaves_whole (f : Nat) (P : Whole → Prop) (wait : ∀ e, Stays P (carried e)) : Any.Leaves (whole wn wf g x body) f P :=
-  ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun _ h => h, fun _ h => h, fun _ h => h, fun _ h => h, wait⟩
+  ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun _ h => h, fun _ h => h, fun _ h => h, wait⟩
 /-- The variables of a frame, where the rest of what is known does not speak of them. -/
 theorem locals_whole {f : Nat} {P : Vars → Whole → Prop} (G : Whole → Prop) (is : ∀ σ w, P σ w ↔ w.vars f = σ ∧ G w)
     (free : ∀ w σ, G w → G { w with vars := fun j => if j = f then σ else w.vars j }) : Any.Locals (whole wn wf g x body) f (fun _ => True) P where
   still σ := still_whole f _
-  place _ _ h := h
   read σ i w _ h := by rw [is] at h; exact congrFun h.1 i
   read_keeps _ _ _ h := h
   put σ i v w _ old _ h := by
@@ -584,7 +623,6 @@ theorem grows_whole {f : Nat} {r : U} {h : Heap} {P : Array Value → Whole → 
     (free : ∀ w h, G w → G { w with lists := h }) : Any.Grows (whole wn wf g x body) f r (fun _ => True) P where
   still _ := still_whole f _
   closed _ _ _ := rfl
-  closed_keeps _ _ h := h
   calm _ _ _ := rfl
   calm_keeps _ _ h := h
   let_go _ _ h := h

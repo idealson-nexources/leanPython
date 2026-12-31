@@ -204,7 +204,6 @@ structure Core {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → U → 
   -- frames
   calls : ∀ (L : Life) fr, L.frames fr ≠ none → Calls m fr (A L)
   quiet_keeps : ∀ (L : Life), Stays (A L) m.attending.next
-  untraced_keeps : ∀ (L : Life), Stays (A L) m.tracing.next
   usual : ∀ (L : Life) r fd args w, X.funcs r = some fd → Usual fd.code.info args.size → A L w → (m.usual r args w).1 = true
   usual_keeps : ∀ (L : Life) r args, Stays (A L) (m.usual r args).next
   /-- The frame that a call opens, with the code of the function or one that is lent (`Loaned`). `open_` is the first case. -/
@@ -217,9 +216,7 @@ structure Core {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → U → 
   alone : ∀ (L : Life) w, A L w → (m.traceErr w).1 = none
   -- the depth
   deep : ∀ (L : Life) w, A L w → (m.deep w).1 = L.depth
-  deep_keeps : ∀ (L : Life), Stays (A L) m.deep.next
   limit : ∀ (L : Life) w, A L w → (m.limit w).1 = X.limit
-  limit_keeps : ∀ (L : Life), Stays (A L) m.limit.next
   deepen : ∀ (L : Life) d w, A L w → A { L with depth := d } (m.deepen d w)
   depth : ∀ (L : Life) d w, A L w → A { L with depth := d } (m.depth d w)
   written : ∀ d w, Deep m d (m.deepen d w) ∧ Deep m d (m.depth d w)
@@ -230,7 +227,6 @@ structure Core {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → U → 
   built : ∀ (L : Life) fr n v w, X.names fr.builtins n = some v → A L w → (m.built fr n w).1 = v
   built_keeps : ∀ (L : Life) fr n, Stays (A L) (m.built fr n).next
   record : ∀ (L : Life) r f w, X.records r = some f → A L w → (m.rdFn r w).1 = f
-  record_keeps : ∀ (L : Life) r, Stays (A L) (m.rdFn r).next
   -- lists
   grows : ∀ (L : Life) fr r, L.frames fr ≠ none → L.isList r → Grows m fr r (X.quiet L.isList L.isDict) fun l => A (L.list r l)
   holds : ∀ (L : Life) r w, L.isList r → A L w → (m.rdList r w).1 = L.lists r
@@ -266,7 +262,6 @@ structure Core {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → U → 
   own : ∀ (L : Life) c d p ci n v w, X.classes c = some ci → ci.has n = some v → NoSlot v → L.isDict d → Keyed (pairs (L.cells d)) → look (pairs (L.cells d)) (key n) = none → A L w → ((i c d p).own n w).1 = .unbound
   own_keeps : ∀ (L : Life) c d p n, Stays (A L) (Step.next ((i c d p).own n))
   prop : ∀ (L : Life) pr pd w, X.props pr = some pd → A L w → (m.rdProp pr w).1 = pd
-  prop_keeps : ∀ (L : Life) pr, Stays (A L) (m.rdProp pr).next
   hands : ∀ (L : Life), Hands m (A L)
   -- exceptions
   taken : ∀ e w, (m.mem.take (m.mem.wait e w)).1 = e
@@ -275,8 +270,17 @@ structure Core {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → U → 
   holds: what the dicts hold is of what stays told. -/
   unsaid : ∀ (L : Life) a d x args w, L.Saved X L.handled → (∀ r, L.isDict r → X.good T L.isList L.isDict (L.cells r)) → ¬L.isLive a → ¬L.isLive x → A (L.thrown a d x args) w → A L w
   handled : ∀ (L : Life) w, A L w → (m.handled w).1 = L.handled
-  handled_keeps : ∀ (L : Life), Stays (A L) m.handled.next
   saved : ∀ (L : Life) w, A L w → L.Saved X L.handled
+-- What a read of a cell of the interpreter leaves: no fields of `Core`, theorems (`Machine.Reads`), under the names that the fields had.
+section
+variable {W : Type} {m : Machine W Frame U} [m.Reads] {k : Shop W} {i : U → U → Value → Instance W} {learn : U → U → Step W Bool} {share : U → W → W} {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → W → Prop}
+theorem Core.untraced_keeps (_ : Core m k i learn share X T Easy A) (L : Life) : Stays (A L) m.tracing.next := fun w h => as_was (Machine.Reads.tracing (m := m) w) h
+theorem Core.deep_keeps (_ : Core m k i learn share X T Easy A) (L : Life) : Stays (A L) m.deep.next := fun w h => as_was (Machine.Reads.deep (m := m) w) h
+theorem Core.limit_keeps (_ : Core m k i learn share X T Easy A) (L : Life) : Stays (A L) m.limit.next := fun w h => as_was (Machine.Reads.limit (m := m) w) h
+theorem Core.record_keeps (_ : Core m k i learn share X T Easy A) (L : Life) (r : U) : Stays (A L) (m.rdFn r).next := fun w h => as_was (Machine.Reads.rdFn (m := m) r w) h
+theorem Core.prop_keeps (_ : Core m k i learn share X T Easy A) (L : Life) (r : U) : Stays (A L) (m.rdProp r).next := fun w h => as_was (Machine.Reads.rdProp (m := m) r w) h
+theorem Core.handled_keeps (_ : Core m k i learn share X T Easy A) (L : Life) : Stays (A L) m.handled.next := fun w h => as_was (Machine.Reads.handled (m := m) w) h
+end
 /-- The frame of a function, with its own code. -/
 theorem Core.open_ {W : Type} {m : Machine W Frame U} {k : Shop W} {i : U → U → Value → Instance W} {learn : U → U → Step W Bool} {share : U → W → W} {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → W → Prop}
     (R : Core m k i learn share X T Easy A) (L : Life) (r : U) (fd : FuncData) (args : Array Value) (w : W) (fn : X.funcs r = some fd) (usual : Usual fd.code.info args.size) (fits : ∀ v ∈ args, X.quiet L.isList L.isDict v) (h : A L w) :
@@ -342,16 +346,16 @@ theorem on_ (F : Frame → Option Vars) (fr : Frame) (σ : Vars) : opened F fr �
 end
 
 section
-variable {W : Type} {m : Machine W Frame U} {k : Shop W} {i : U → U → Value → Instance W} {learn : U → U → Step W Bool} {share : U → W → W} {X : Facts} {T : Dict → Prop} {Easy : Value → Prop}
+variable {W : Type} {m : Machine W Frame U} [m.Reads] {k : Shop W} [k.Reads] {i : U → U → Value → Instance W} {learn : U → U → Step W Bool} {share : U → W → W} {X : Facts} {T : Dict → Prop} {Easy : Value → Prop}
   {A : Life → W → Prop} (R : Runtime m k i learn share X T Easy A) {s : Stock} {F : Frame → Option Vars} {d0 : Nat} {fr : Frame}
 include R
 
+omit [m.Reads] [k.Reads] in
 theorem held_calls (on : F fr ≠ none) : Calls m fr (Told A s F d0) where
   quiet := held_is fun _ w a => (R.calls _ fr on).quiet w a
   untraced := held_is fun _ w a => (R.calls _ fr on).untraced w a
   plain := held_is fun _ w a => (R.calls _ fr on).plain w a
   quiet_keeps := held_keeps R.quiet_keeps
-  untraced_keeps := held_keeps R.untraced_keeps
   plain_keeps := fun w ⟨c, a, o⟩ => ⟨c, (R.calls _ fr on).plain_keeps w a, o⟩
   pos_keeps p := fun w ⟨c, a, o⟩ => ⟨c, (R.calls _ fr on).pos_keeps p w a, o⟩
   empty f n := held_is fun _ w a => (R.calls _ fr on).empty f n w a
@@ -364,7 +368,6 @@ theorem held_locals : Locals m fr (X.quiet s.isList s.isDict) fun σ => Told A s
   simp only [Life.frame, opened_opened] at l
   exact {
     still := fun σ => (held_calls R (on_ F fr σ)).toStill
-    place := fun σ w ⟨c, a, o⟩ => ⟨c, (l c).place σ w a, o⟩
     read := fun σ j w h ⟨c, a, _⟩ => (l c).read σ j w h a
     read_keeps := fun σ j w ⟨c, a, o⟩ => ⟨c, (l c).read_keeps σ j w a, o⟩
     put := fun σ j v w h q t ⟨c, a, o⟩ => ⟨c, (l c).put σ j v w h q t a, o⟩
@@ -375,11 +378,11 @@ theorem held_grows {r : U} (on : F fr ≠ none) (is : s.isList r) : Grows m fr r
   exact {
     still := fun l => (held_calls R on).toStill
     closed := fun l w ⟨c, a, _⟩ => (g c).closed l w a
-    closed_keeps := fun l w ⟨c, a, o⟩ => ⟨c, (g c).closed_keeps l w a, o⟩
     calm := fun l w ⟨c, a, _⟩ => (g c).calm l w a
     calm_keeps := fun l w ⟨c, a, o⟩ => ⟨c, (g c).calm_keeps l w a, o⟩
     let_go := fun l w ⟨c, a, o⟩ => ⟨c, (g c).let_go l w a, o⟩
     push := fun l v w h t ⟨c, a, o⟩ => by obtain ⟨t, e, a⟩ := (g c).push l v w h t a; exact ⟨t, e, c, a, o⟩ }
+omit [m.Reads] [k.Reads] in
 theorem held_named {n : Nm} {v : Value} {gl bu : U} (g : fr.globals = gl) (b : fr.builtins = bu) (f : X.Finds gl bu n v) : Named m fr n v (Told A s F d0) := by
   subst g b
   refine ⟨fun w ⟨c, a, _⟩ => ?_, held_keeps fun L => R.glob_keeps L fr n, held_keeps fun L => R.built_keeps L fr n⟩
@@ -390,6 +393,7 @@ theorem held_length {n : Nm} {gl bu : U} (g : fr.globals = gl) (b : fr.builtins 
   obtain ⟨tag, r, f, general, l, rec, one⟩ := f
   exact ⟨tag, r, general, held_named R g b l, held_is fun _ w a => by rw [R.record _ r f w rec a]; exact one, held_keeps fun L => R.record_keeps L r⟩
 
+omit [m.Reads] [k.Reads] in
 /-- The laws of a dict where only the pairs of the others are told. -/
 theorem raw_dicts {r : U} (is : s.isDict r) : Laws m.mem r (X.good T s.isList s.isDict) (X.quiet s.isList s.isDict) Easy (Raw A s F d0 r) := by
   have l (c) := R.dicts (s.life c F d0) r is
@@ -439,16 +443,19 @@ theorem raw_adds {c d : U} {p : Value} {ci : ClassFacts} (cls : X.classes c = so
     learn_keeps := fun e w ⟨q, a, o⟩ => ⟨q, (l q).learn_keeps e w a, o⟩
     share_keeps := fun x w ⟨e, ⟨q, a, o⟩, h⟩ => by obtain ⟨e, a, h⟩ := (l q).share_keeps x w ⟨e, a, h⟩; exact ⟨e, ⟨q, a, o⟩, h⟩ }
 
+omit [m.Reads] [k.Reads] in
 theorem held_handles {ve : U} {e : Value} (on : F fr ≠ none) (more : 0 < s.left) (mild : X.mild ve) (met : s.Met ve e) :
     Handles m k fr e (Told A s F d0) (Told A (s.less 1) F d0) (Told A ((s.less 1).catch_ e) F d0) := by
   have h (c) := R.handles (s.life c F d0) fr ve e on more mild met
   have h' (c) := R.drops ((s.less 1).life c F d0)
   exact ⟨⟨fun w ⟨c, a, o⟩ => ⟨c, (h c).caught w a, o⟩⟩, fun w ⟨c, a, o⟩ => ⟨c, (h c).enter w a, o⟩,
     fun w ⟨c, a, _⟩ u ⟨c', a', o'⟩ => ⟨c', (h' c ((s.less 1).life c' F d0) ve e mild met ⟨fun _ h => h, fun _ h => h, rfl⟩).leave w a u a', o'⟩, fun w ⟨c, a, o⟩ => ⟨c, (h c).let_go w a, o⟩⟩
+omit [m.Reads] [k.Reads] in
 theorem held_drops {ve : U} {e : Value} {s' : Stock} {F' : Frame → Option Vars} (mild : X.mild ve) (met : s.Met ve e) (under_ : s.Under s') :
     Drops k e (Told A s F d0) (Told A s' F' d0) (Told A (s'.catch_ e) F' d0) := by
   have h (c c') := R.drops (s.life c F d0) (s'.life c' F' d0) ve e mild met under_
   exact ⟨fun w ⟨c, a, _⟩ u ⟨c', a', o'⟩ => ⟨c', (h c c').leave w a u a', o'⟩, fun w ⟨c, a, o⟩ => ⟨c, (h c c).let_go w a, o⟩⟩
+omit [m.Reads] [k.Reads] in
 /-- What a dict that is told holds is of what is told. -/
 theorem held_good {c : U → Dict} {F : Frame → Option Vars} {d : Nat} {w : W} (h : A (s.life c F d) w) {r : U} (is : s.isDict r) : X.good T s.isList s.isDict (c r) := by
   have e : (s.life c F d).cell r (c r) = s.life c F d := by simp only [Life.cell, under_self]
@@ -481,6 +488,7 @@ theorem held_unsaid {a x : U} {args : Array Value} {s0 : Stock} {F0 : Frame → 
 omit R in
 /-- A new exception is told: with its arguments, and its attributes, which are none. -/
 theorem held_new {ve a x : U} {args : Array Value} (c : U → Dict) : ((s.thrown a x args).life c F d0).Met ve (.obj (.cls ve) a (.exc x)) := s.met_thrown ve a x args
+omit [m.Reads] [k.Reads] in
 /-- What unwinds a frame, and what passes a property, leave a new exception what it is, and what is told of the rest; the traceback is one object more. -/
 theorem held_unwinds {ve : U} {args : Array Value} (on : F fr ≠ none) (more : 2 ≤ s.left) (mild : X.mild ve) (e : Value) :
     Unwinds m fr e (Thrown (fun s => Told A s F d0) s ve args e) (Thrown (fun s => Told A s F d0) (s.less 1) ve args e) := by
@@ -488,17 +496,19 @@ theorem held_unwinds {ve : U} {args : Array Value} (on : F fr ≠ none) (more : 
   rintro w ⟨a, x, rfl, na, nx, was, c, h, o⟩
   refine ⟨a, x, rfl, na, nx, was.imp fun _ => fun ⟨c, a, o⟩ => ⟨c, R.less _ 1 _ a, o⟩, c, ?_, o⟩
   exact (R.unwinds _ fr ve _ on (Nat.sub_pos_of_lt more) mild (held_new c)).caught w h
+omit [m.Reads] [k.Reads] in
 theorem held_through {ve : U} {args : Array Value} (mild : X.mild ve) (e : Value) : Through m e (Thrown (fun s => Told A s F d0) s ve args e) where
   other := by rintro w ⟨a, x, rfl, na, nx, was, c, h, o⟩; exact (R.through _ ve _ mild (held_new c)).other w h
   other_keeps := by rintro w ⟨a, x, rfl, na, nx, was, c, h, o⟩; exact ⟨a, x, rfl, na, nx, was, c, (R.through _ ve _ mild (held_new c)).other_keeps w h, o⟩
   wait := by rintro w ⟨a, x, rfl, na, nx, was, c, h, o⟩; exact ⟨a, x, rfl, na, nx, was, c, (R.through _ ve _ mild (held_new c)).wait w h, o⟩
+omit [m.Reads] [k.Reads] in
 theorem held_hands : Hands m (Told A s F d0) where
   clear := held_is fun _ w a => (R.hands _).clear w a
   clear_keeps := held_keeps fun L => (R.hands L).clear_keeps
   room := held_is fun _ w a => (R.hands _).room w a
   room_keeps := held_keeps fun L => (R.hands L).room_keeps
   hook := held_is fun _ w a => (R.hands _).hook w a
-  hook_keeps := held_keeps fun L => (R.hands L).hook_keeps
+omit [m.Reads] [k.Reads] in
 theorem held_shows : Shows m k (X.good T s.isList s.isDict) (X.quiet s.isList s.isDict) (Told A s F d0) := by
   have q (c) := R.shows (s.life c F d0)
   exact {
@@ -511,12 +521,13 @@ theorem held_shows : Shows m k (X.good T s.isList s.isDict) (X.quiet s.isList s.
     next_keeps := fun d h t => held_keeps fun L => (R.shows L).next_keeps d h t
     fill := fun d t h v w ⟨c, a, _⟩ => (q c).fill d t h v w a
     odd := fun d v t ke p z w ⟨c, a, o⟩ => by obtain ⟨u, e, a⟩ := (q c).odd d v t ke p z w a; exact ⟨u, e, c, a, o⟩ }
+omit [m.Reads] [k.Reads] in
 theorem held_classes {c : U} {ci : ClassFacts} {qD : NFn} (cls : X.classes c = some ci) (simple : ci.Simple) (made : ci.ordinary = true) (rec : X.records ci.new_ = some qD) (owner : k.isObject qD.owner = true) :
     Classes m k c ci.init ci.new_ qD (X.good T s.isList s.isDict) (Told A s F d0) := by
   have l (c') := R.classes (s.life c' F d0) c ci qD cls simple made rec owner
-  exact ⟨held_is fun _ w a => (l _).hook w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).hook_keeps w a, o⟩, held_is fun _ w a => (l _).cls w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).cls_keeps w a, o⟩,
+  exact ⟨held_is fun _ w a => (l _).hook w a, held_is fun _ w a => (l _).cls w a,
     held_is fun _ w a => (l _).new_ w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).new_keeps w a, o⟩, held_is fun _ w a => (l _).init_ w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).init_keeps w a, o⟩,
-    held_is fun _ w a => (l _).newD_ w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).newD_keeps w a, o⟩, (l fun _ => .empty).owner, (l fun _ => .empty).others⟩
+    held_is fun _ w a => (l _).newD_ w a, (l fun _ => .empty).owner, (l fun _ => .empty).others⟩
 theorem held_reader {c d g : U} {p : Value} {ci : ClassFacts} {n : Nm} (cls : X.classes c = some ci) (simple : ci.Simple) (is : s.isDict d) (getter : ci.Getter X m.isProp n g)
     (no : look (s.dicts d) (key n) = none) : Reader m (i c d p) n g (Told A s F d0) := by
   obtain ⟨ac, aa, pr, pd, has, props, get, isP⟩ := getter
@@ -529,6 +540,7 @@ theorem held_reader {c d g : U} {p : Value} {ci : ClassFacts} {n : Nm} (cls : X.
     hands := held_hands R
     own := fun w ⟨q, a, o⟩ => R.own _ c d p ci n _ w cls has rfl is (o d is).2.1 (by rw [(o d is).2.2]; exact no) a
     own_keeps := held_keeps fun L => R.own_keeps L c d p n }
+omit [m.Reads] [k.Reads] in
 theorem held_news {G : Vars → Frame → Option Vars} : News k (X.good T) X.quiet fun s => Told A s (G s.vars) d0 where
   tick := fun s more w ⟨c, h, o⟩ => ⟨c, R.tick _ w more h, o⟩
   list_new := fun s a w ⟨c, h, _⟩ => R.list_new _ a w h
@@ -542,18 +554,21 @@ theorem held_news {G : Vars → Frame → Option Vars} : News k (X.good T) X.qui
     · simp only [Stock.dict, under_other _ _ q]; exact o u (hu.resolve_right q)
   light := fun _ _ _ h => .small h
 
+omit [m.Reads] [k.Reads] in
 theorem held_errors : Errors k X.quiet fun s => Told A s F d0 where
   exc_new := fun _ a w ⟨_, h, _⟩ => R.exc_new _ a w h
   exc_ := fun s a w ⟨c, h, o⟩ fits => ⟨c, R.exc_ (s.life c F d0) a w h fits, o⟩
+omit [m.Reads] [k.Reads] in
 theorem held_keeping {c : U} {ci : ClassFacts} {gD qD : NFn} (cls : X.classes c = some ci) (keeps : ci.keeps = true) (made : ci.ordinary = true) (rec : X.records ci.new_ = some qD) (rec' : X.records ci.init = some gD)
     (arg : qD.keeps = true) (owner : k.isObject qD.owner = false) (others : ∀ t ∈ Shortcuts, isCls (.cls c) t = false) :
     Keeping m k c ci.init ci.new_ gD qD (X.good T s.isList s.isDict) (Told A s F d0) := by
   have l (c') := R.keeping (s.life c' F d0) c ci qD gD cls keeps made rec rec' arg owner others
-  exact ⟨held_is fun _ w a => (l _).hook w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).hook_keeps w a, o⟩, held_is fun _ w a => (l _).cls w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).cls_keeps w a, o⟩,
+  exact ⟨held_is fun _ w a => (l _).hook w a, held_is fun _ w a => (l _).cls w a,
     held_is fun _ w a => (l _).new_ w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).new_keeps w a, o⟩, held_is fun _ w a => (l _).init_ w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).init_keeps w a, o⟩,
-    held_is fun _ w a => (l _).newD_ w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).newD_keeps w a, o⟩, held_is fun _ w a => (l _).initD_ w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).initD_keeps w a, o⟩,
+    held_is fun _ w a => (l _).newD_ w a, held_is fun _ w a => (l _).initD_ w a,
     held_is fun _ w a => (l _).first w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).first_keeps w a, o⟩, arg, owner, others⟩
 
+omit [m.Reads] [k.Reads] in
 /-- What keeps each world where the frame is told keeps `Q`: then the end of the call does. -/
 theorem leaves_from {Q : W → Prop} (h : ∀ f : W → W, (∀ L, L.frames fr ≠ none → L.now = none → Stays (A L) f) → Stays Q f) : Leaves m fr Q where
   look := h _ fun L o z => (R.leaves L fr o z).look
@@ -562,10 +577,10 @@ theorem leaves_from {Q : W → Prop} (h : ∀ f : W → W, (∀ L, L.frames fr �
   drop := h _ fun L o z => (R.leaves L fr o z).drop
   back := h _ fun L o z => (R.leaves L fr o z).back
   go := h _ fun L o z => (R.leaves L fr o z).go
-  other := h _ fun L o z => (R.leaves L fr o z).other
   wait := fun e => h _ fun L o z => (R.leaves L fr o z).wait e
 omit R in
 theorem past_stays {f : W → W} (h : ∀ L, L.frames fr ≠ none → L.now = none → Stays (A L) f) : Stays (Past A s F fr) f := fun _ ⟨n, σ, c, a, o⟩ => ⟨n, σ, c, h _ (on_ F fr σ) rfl _ a, o⟩
+omit [m.Reads] [k.Reads] in
 /-- The depth is told with the rest: what keeps the rest keeps the depth. -/
 theorem past_calm {f : W → W} (h : ∀ L, L.frames fr ≠ none → L.now = none → Stays (A L) f) : Stays (fun u => Deep m d0 u ∧ Past A s F fr u) f := by
   rintro u ⟨deep, n, σ, c, a, o⟩
@@ -598,6 +613,7 @@ theorem held_enters {r : U} {fd : FuncData} {args : Array Value} {w : W} (fn : X
     back := fun u ⟨_, σ, c, a, o⟩ => ⟨d0, σ, c, R.deepen _ d0 _ a, o⟩
     back' := fun u ⟨_, σ, c, a, o⟩ => ⟨d0, σ, c, R.depth _ d0 _ a, o⟩
     kept := held_left R }
+omit [m.Reads] [k.Reads] in
 /-- What the callee leaves is of the caller, whose frames are told as they were: the frame of the callee is told no more. -/
 theorem held_again {w : W} (no : F fr = none) (deep : Deep m d0 w) (h : Past A s F fr w) : Told A s F d0 w := by
   obtain ⟨n, σ, c, a, o⟩ := h
@@ -623,7 +639,6 @@ theorem held_quits {ve : U} {args : Array Value} {σ : Vars} (more : 2 ≤ s.lef
       untraced := fun w ⟨_, _, _, _, _, _, h⟩ => (still _).untraced w h
       plain := fun w ⟨_, _, _, _, _, _, h⟩ => (still _).plain w h
       quiet_keeps := fun w ⟨a, x, is, na, nx, was, h⟩ => ⟨a, x, is, na, nx, was, (still _).quiet_keeps w h⟩
-      untraced_keeps := fun w ⟨a, x, is, na, nx, was, h⟩ => ⟨a, x, is, na, nx, was, (still _).untraced_keeps w h⟩
       plain_keeps := fun w ⟨a, x, is, na, nx, was, h⟩ => ⟨a, x, is, na, nx, was, (still _).plain_keeps w h⟩
       pos_keeps := fun p w ⟨a, x, is, na, nx, was, h⟩ => ⟨a, x, is, na, nx, was, (still _).pos_keeps p w h⟩ },
       fun u ⟨_, _, _, _, _, _, c, a, _⟩ => R.alone _ _ (R.thrown _ _ on rfl _ (R.depth _ d0 _ a)), fun u ⟨a, x, is, na, nx, was, h⟩ => ⟨a, x, is, na, nx, was.imp fun _ q => ⟨_, _, q⟩, _, _, h⟩⟩
@@ -781,7 +796,7 @@ theorem held_opened {f c d dd g wf xs a e gl bu ve : U} {args : Array Value} {ci
   let last := (h.grow a (.int (weight ns ns.size))).grow e (.int 7)
   have z := enters (s.now last d l2) (fun t => ∃ σ, Told A (s.now last d l2) (opened F fr σ) (d0 + 1) t) (fun u h => h)
     ⟨fun w ⟨σ, q⟩ => (held_calls R (on σ)).quiet w q, fun w ⟨σ, q⟩ => (held_calls R (on σ)).untraced w q, fun w ⟨σ, q⟩ => (held_calls R (on σ)).plain w q,
-      fun w ⟨σ, q⟩ => ⟨σ, (held_calls R (on σ)).quiet_keeps w q⟩, fun w ⟨σ, q⟩ => ⟨σ, (held_calls R (on σ)).untraced_keeps w q⟩, fun w ⟨σ, q⟩ => ⟨σ, (held_calls R (on σ)).plain_keeps w q⟩,
+      fun w ⟨σ, q⟩ => ⟨σ, (held_calls R (on σ)).quiet_keeps w q⟩, fun w ⟨σ, q⟩ => ⟨σ, (held_calls R (on σ)).plain_keeps w q⟩,
       fun p w ⟨σ, q⟩ => ⟨σ, (held_calls R (on σ)).pos_keeps p w q⟩⟩
   rw [five_] at z
   refine ⟨fr, D, Past A (s.now last d l2) F fr, Thrown (fun s => Told A s (opened F fr (five (.list xs) (.dict dd) obj (.int (weight ns ns.size)) .unbound)) (d0 + 1)) ((s.now last d l2).less 1) ve args,
@@ -1182,6 +1197,17 @@ noncomputable def running (X : Facts) (names : Nat → U) (ve : U) (args : Array
   traceErr w := (none, w)
   body f := f.code.body
   size f := f.code.info.slotNames.size
+instance running_reads (X : Facts) (names : Nat → U) (ve : U) (args : Array Value) : (running X names ve args).Reads where
+  tracing _ := rfl
+  deep _ := rfl
+  limit _ := rfl
+  handled _ := rfl
+  traceErr _ := rfl
+  listOpen _ := rfl
+  getPos _ := rfl
+  hook _ := rfl
+  rdFn _ _ := rfl
+  rdProp _ _ := rfl
 
 open Classical in
 /-- The instance whose attributes are in the cell `d`. **Where an integer has the hash of the name, C gives up** (`Odd`), as in the interpreter.
@@ -1235,6 +1261,9 @@ noncomputable def makes (X : Facts) (names : Nat → U) : Shop Store where
   leave v w := { w.ends X (· = w.handled) with handled := match v with | .unbound => .none | v => v }
   letGo v w := w.ends X (· = v)
   call _ _ _ := none
+instance makes_reads (X : Facts) (names : Nat → U) : (makes X names).Reads where
+  hook _ := rfl
+  cls _ _ := rfl
 
 /-- `L` counts and names rightly: every told frame has a number that was given and is no generator's, every told cell a name that was given, the tables of the dicts are right, and the told exceptions have the arguments
 that are told, and so many objects can be made before the 1024th. -/
@@ -1364,7 +1393,7 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
   have empty' (l d) : X.good Right l d .empty := ⟨empty_, by simp [Dict.empty], by simp [Dict.empty]⟩
   have tables (l d) : Any.Tables (running X names ve args) (X.good Right l d) (X.quiet l d) := good_tables (fun _ h => h.1) (fun _ h => .small h) rfl rfl ⟨b0.small, b0.find, b0.push, b0.set, b0.erase⟩
   have still (fr L) : Any.Still (running X names ve args) fr (Tells X names L) := ⟨fun w h => by
-    have := h.1.1.2.2.2; show (w.alert || _) = false; rw [h.2.1.2.1]; exact decide_eq_false (by omega), fun _ _ => rfl, fun _ _ => rfl, fun _ h => h, fun _ h => h, fun _ h => h, fun _ _ h => h⟩
+    have := h.1.1.2.2.2; show (w.alert || _) = false; rw [h.2.1.2.1]; exact decide_eq_false (by omega), fun _ _ => rfl, fun _ _ => rfl, fun _ h => h, fun _ h => h, fun _ _ h => h⟩
   have calls (fr L) : Any.Calls (running X names ve args) fr (Tells X names L) := ⟨still _ _, fun _ _ _ _ => rfl, fun _ _ _ h => h, fun _ _ => rfl, fun _ h => h⟩
   have tick (L : Life) (w) (more : 0 < L.left) (h : Tells X names L w) : Tells X names (L.less 1) { w with ticks := w.ticks + 1 } :=
     ⟨⟨⟨h.1.1.1, h.1.1.2.1, h.1.1.2.2.1, by have := h.1.1.2.2.2; show L.left - 1 + (w.ticks + 1) < 1024; omega⟩, h.1.2⟩, h.2⟩
@@ -1431,7 +1460,6 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
     size := fun _ => rfl
     calls := fun _ _ _ => calls _ _
     quiet_keeps := fun _ _ h => h
-    untraced_keeps := fun _ _ h => h
     usual := fun _ _ _ _ _ fn u _ => by simp only [running, fn]; exact beq_iff_eq.2 u.2.2.2.2.2.symm
     usual_keeps := fun _ _ _ _ h => h
     hosted := fun L r fd c args w fn _ _ fits h => by
@@ -1469,13 +1497,11 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
     leaves := fun L fr on _ => ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun w h => by
       obtain ⟨σ, is⟩ := Option.ne_none_iff_exists'.1 on
       show Tells X names L (w.ends X fun v => ∃ i, v = w.vars fr i)
-      rw [Store.ends_none (by rintro _ ⟨i, rfl⟩; rw [(h.1.2.1 fr σ is).1]; exact (h.2.var is i).1)]; exact h, fun _ h => h, fun _ h => h, fun _ h => h, wait L⟩
+      rw [Store.ends_none (by rintro _ ⟨i, rfl⟩; rw [(h.1.2.1 fr σ is).1]; exact (h.2.var is i).1)]; exact h, fun _ h => h, fun _ h => h, wait L⟩
     thrown := fun _ _ _ _ _ h => h
     alone := fun _ _ _ => rfl
     deep := fun _ _ h => h.1.1.2.2.1
-    deep_keeps := fun _ _ h => h
     limit := fun _ _ _ => rfl
-    limit_keeps := fun _ _ h => h
     deepen := fun _ _ _ h => ⟨⟨⟨h.1.1.1, h.1.1.2.1, rfl, h.1.1.2.2.2⟩, h.1.2⟩, h.2⟩
     depth := fun _ _ _ h => ⟨⟨⟨h.1.1.1, h.1.1.2.1, rfl, h.1.1.2.2.2⟩, h.1.2⟩, h.2⟩
     written := fun _ _ => ⟨rfl, rfl⟩
@@ -1511,7 +1537,6 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
         · exact .inr rfl
       exact {
         still := fun _ => still _ _
-        place := fun _ _ h => h
         read := fun σ j w _ h => by
           have n := (h.2.var (opened_same L.frames fr σ) j).2
           show (match w.vars fr j with | .cell u => w.held u | v => v) = σ j
@@ -1534,11 +1559,9 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
     built := fun _ _ _ _ _ f _ => by simp [running, f]
     built_keeps := fun _ _ _ _ h => h
     record := fun _ _ _ _ f _ => by simp [running, f]
-    record_keeps := fun _ _ _ h => h
     grows := fun L fr r _ is => {
       still := fun _ => still _ _
       closed := fun _ _ _ => rfl
-      closed_keeps := fun _ _ h => h
       calm := fun _ _ _ => rfl
       calm_keeps := fun _ _ h => h
       let_go := fun _ w h => by show Tells X names _ (w.ends X (· = .none)); rw [h.2.alone (h.2.quiet (.small rfl))]; exact h
@@ -1658,10 +1681,10 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
       share_keeps := fun _ _ h => h }
     shows := fun _ => ⟨tables _ _, fun _ _ _ _ => empty' _ _, fun _ _ _ h => h, fun _ _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ _ _ h => h,
       fun _ _ _ _ _ _ _ _ _ h => (nomatch h), fun _ _ _ _ _ _ w h => ⟨w, rfl, h⟩⟩
-    classes := fun _ c ci qD cls simple _ rec owner => ⟨fun _ _ => rfl, fun _ h => h, fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty' _ _⟩, fun _ h => h, fun _ _ => by simp [makes, cls], fun _ h => h,
-      fun _ _ => by simp [makes, cls, simple.2.2.2.2], fun _ h => h, fun _ _ => by simp [running, rec], fun _ h => h, owner, rfl⟩
-    keeping := fun _ c ci qD gD cls keeps _ rec rec' arg owner others => ⟨fun _ _ => rfl, fun _ h => h, fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty' _ _⟩, fun _ h => h, fun _ _ => by simp [makes, cls], fun _ h => h,
-      fun _ _ => by simp [makes, cls, keeps], fun _ h => h, fun _ _ => by simp [running, rec], fun _ h => h, fun _ _ => by simp [running, rec'], fun _ h => h, fun _ _ => rfl, fun _ h => h, arg, owner, others⟩
+    classes := fun _ c ci qD cls simple _ rec owner => ⟨fun _ _ => rfl, fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty' _ _⟩, fun _ _ => by simp [makes, cls], fun _ h => h,
+      fun _ _ => by simp [makes, cls, simple.2.2.2.2], fun _ h => h, fun _ _ => by simp [running, rec], owner, rfl⟩
+    keeping := fun _ c ci qD gD cls keeps _ rec rec' arg owner others => ⟨fun _ _ => rfl, fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty' _ _⟩, fun _ _ => by simp [makes, cls], fun _ h => h,
+      fun _ _ => by simp [makes, cls, keeps], fun _ h => h, fun _ _ => by simp [running, rec], fun _ _ => by simp [running, rec'], fun _ _ => rfl, fun _ h => h, arg, owner, others⟩
     kind := fun _ _ _ _ _ _ cls _ => by simp [member, cls]
     kind_keeps := fun _ _ _ _ _ h => h
     sought := fun _ _ _ _ _ _ _ _ cls has _ => by simp [member, cls, has]
@@ -1673,15 +1696,13 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
       · split <;> rfl
     own_keeps := fun _ _ _ _ _ _ h => h
     prop := fun _ _ _ _ f _ => by simp [running, f]
-    prop_keeps := fun _ _ _ h => h
-    hands := fun _ => ⟨fun w h => by simp only [running, h.2.1.1], fun _ h => h, fun _ _ => rfl, fun _ h => h, fun _ _ => rfl, fun _ h => h⟩
+    hands := fun _ => ⟨fun w h => by simp only [running, h.2.1.1], fun _ h => h, fun _ _ => rfl, fun _ h => h, fun _ _ => rfl⟩
     unwinds := fun L _ _ _ _ more _ _ => ⟨fun w h => tick L w more h⟩
     through := fun L _ e _ _ => ⟨fun _ _ => rfl, fun _ h => h, wait L e⟩
     linked := fun _ _ _ _ _ _ h => h
     is_exc := fun _ _ _ w _ _ h => ⟨w, rfl, h⟩
     taken := fun _ _ => rfl
     handled := fun _ _ h => h.2.1.2.2.1
-    handled_keeps := fun _ _ h => h
     saved := fun _ _ h => h.2.1.2.2.2
     handles := fun L _ ve e _ more mild met => ⟨⟨fun w h => tick L w more h⟩, enter (M := L.less 1) mild met, fun w h u q => back (L := L.less 1) (M := L.less 1) rfl h.2.1.2.2.2 w h u q, let_go (L := L.less 1) mild met⟩
     drops := fun L M ve e mild met under_ => ⟨fun w h u q => back under_.2.2 (under_.2.2 ▸ h.2.1.2.2.2.under under_.1 under_.2.1) w h u q, fun w h => let_go (L := M) mild (met.under under_.1 under_.2.1) w h⟩

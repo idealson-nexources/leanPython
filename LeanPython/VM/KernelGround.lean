@@ -94,8 +94,6 @@ inductive Extras (Q : Value → Prop) (a : Array Value) : Dict → Prop where
 /-- **The laws of the primitives** besides `Core`: each speaks of one read or one write, and what is let go of by a write is told, or is what stood there and was let in by such a law. -/
 structure Any.Ground {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → U → Value → Instance W) (learn : U → U → Step W Bool) (share : U → W → W) (b : Base W) (X : Facts) (T : Dict → Prop)
     (Easy : Value → Prop) (A : Life → W → Prop) : Prop extends Any.Core m k i learn share X T Easy A where
-  /-- A read of a cell changes nothing that is told. -/
-  read : ∀ (L : Life) {α : Type} [Nonempty α] (c : Cell α), Stays (A L) (b.read c)
   quiet : ∀ (L : Life) w, A L w → (m.attending w).1 = false
   untraced : ∀ (L : Life) w, A L w → (m.tracing w).1 = false
   unwatched : ∀ (L : Life) w, A L w → (b.watching w).1 = false
@@ -106,11 +104,9 @@ structure Any.Ground {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → 
   handling : ∀ (L : Life) v w, L.Saved X v → A L w → A (L.catch_ v) (b.handling v w)
   /-- No generator that handles an exception is around this run. -/
   outer : ∀ (L : Life) w, A L w → (b.outer w).1 = .none
-  outer_keeps : ∀ (L : Life), Stays (A L) b.outer.next
   seen : ∀ (L : Life) t, Stays (A L) (b.seen t)
   /-- **`pendErr` holds nothing in the worlds that are told** (`Hands.clear`): the write alone leaves them, the write and the reading that takes it lead back. -/
   waits : ∀ (L : Life) e, Carries m (A L) e
-  other : ∀ (L : Life), Stays (A L) m.traceErr.next
   /-- What `Dict.finish` writes for the next display. Not any `f`: `begin_` takes what is there. -/
   shape : ∀ (L : Life) i d, T d → d.common = true → Stays (A L) (b.shapes (·.set! i d.keysOnly))
   -- the end of a frame
@@ -172,6 +168,22 @@ structure Any.Ground {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → 
   fill : ∀ (L : Life) d s (h : Plain s) v w, A L w → X.good T L.isList L.isDict d → Keyed (pairs d) → place d (.str s (h := h)) = none → (k.next d (hashStr s) s w).1 = true → v ≠ .unbound → X.quiet L.isList L.isDict v → d.vals.size < 0x10000 →
     X.good T L.isList L.isDict (d.fill v)
   odd : ∀ (L : Life) d v, T d → Keyed (pairs d) → plain v = true → m.mem.find d (hashOf v) v = Dict.unsure → ∀ w, A L w → ∃ t, k.find d v w = some (place d v, t) ∧ A L t
+
+/-- `Machine.Reads`, for `Base`: any cell. -/
+class Base.Reads {W : Type} (b : Base W) : Prop where
+  read : ∀ {α : Type} [Nonempty α] (c : Cell α) w, b.read c w = w
+  outer : ∀ w, (b.outer w).2 = w
+instance base_reads : base.Reads where
+  read _ := Cell.get_state _
+  outer := Cell.get_state _
+section
+variable {W : Type} {m : Machine W Frame U} {k : Shop W} {i : U → U → Value → Instance W} {learn : U → U → Step W Bool} {share : U → W → W} {b : Base W} {X : Facts} {T : Dict → Prop} {Easy : Value → Prop}
+  {A : Life → W → Prop}
+/-- **A read of a cell changes nothing that is told**: no field of `Any.Ground`, a theorem for the interpreter, whose `Cell.get` says it in its type. -/
+theorem Any.Ground.read [b.Reads] (_ : Any.Ground m k i learn share b X T Easy A) (L : Life) {α : Type} [Nonempty α] (c : Cell α) : Stays (A L) (b.read c) := fun w h => as_was (Base.Reads.read (b := b) c w) h
+theorem Any.Ground.outer_keeps [b.Reads] (_ : Any.Ground m k i learn share b X T Easy A) (L : Life) : Stays (A L) b.outer.next := fun w h => as_was (Base.Reads.outer (b := b) w) h
+theorem Any.Ground.other [m.Reads] (_ : Any.Ground m k i learn share b X T Easy A) (L : Life) : Stays (A L) m.traceErr.next := fun w h => as_was (Machine.Reads.traceErr (m := m) w) h
+end
 
 /-- The laws, of the interpreter. -/
 abbrev Ground (X : Facts) (T : Dict → Prop) (Easy : Value → Prop) (A : Life → World → Prop) : Prop :=
@@ -241,6 +253,7 @@ end
 
 /-- The interpreter, but for the reading of the cell of a list, which is `read`: the laws of this machine say nothing of `rdList` (`KernelLen.lean`). -/
 noncomputable abbrev reading (read : U → Step World (Array Value)) : Machine World Frame U := { python with rdList := read }
+instance reading_reads (read : U → Step World (Array Value)) : (reading read).Reads := { python_reads with }
 /-- Its laws. -/
 abbrev Reading (read : U → Step World (Array Value)) (X : Facts) (T : Dict → Prop) (Easy : Value → Prop) (A : Life → World → Prop) : Prop :=
   Any.Ground (reading read) shop instanceOf (fun c d => act (learn c d)) (fun d => after (Dict.shareIn d)) base X T Easy A
@@ -397,7 +410,7 @@ theorem reading_leaves (fr : Frame) (on : L.frames fr ≠ none) (now : L.now = n
     exact .pure _
   back := G.back L fr on now
   go := reading_go G L
-  other := G.other L
+  other := get_keeps _ _
   wait := G.waits L
 /-- What a clause does with an exception that is told, and what passes on through a `finally`. -/
 theorem reading_handles (more : 0 < L.left) (fr : Frame) (on : L.frames fr ≠ none) {ve : U} {e : Value} (mild : X.mild ve) (met : L.Met ve e) : Handles fr e (A L) (A (L.less 1)) (A ((L.less 1).catch_ e)) where
@@ -474,12 +487,13 @@ end
 Of `is` they say that one object is itself, of three kinds of objects that `Facts` tells of, and nothing of two objects, nor of other values: a number is not always itself. -/
 structure Any.Stands {W : Type} (m : Machine W Frame U) (code : U → Step W Value) (X : Facts) (A : Life → W → Prop) : Prop where
   code_is : ∀ (L : Life) r fd w, X.funcs r = some fd → A L w → (code r w).1 = fd.code.self
-  code_keeps : ∀ (L : Life) r, Stays (A L) (code r).next
   func_same : ∀ (L : Life) r w, X.funcs r ≠ none → A L w → (m.is (.func r) (.func r) w).1 = true
   built_same : ∀ (L : Life) tag r w, X.records r ≠ none → A L w → (m.is (.bi tag 0 r) (.bi tag 0 r) w).1 = true
   code_same : ∀ (L : Life) r fd c a p w, X.funcs r = some fd → fd.code.self = .obj c a p → A L w → (m.is fd.code.self fd.code.self w).1 = true
 /-- The laws, of the interpreter. -/
 abbrev Stands (X : Facts) (A : Life → World → Prop) : Prop := Any.Stands python (fun r => act (do return (← rdFunc r).code.self)) X A
+/-- No law: a read of a cell. -/
+theorem Stands.code_keeps {X : Facts} {A : Life → World → Prop} (_ : Stands X A) (L : Life) (r : U) : Stays (A L) (act (do return (← rdFunc r).code.self : BaseIO Value)).next := get_keeps (r.ref FuncData) _
 
 section
 variable {read : U → Step World (Array Value)} {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop}
@@ -488,7 +502,7 @@ theorem runtime_reading (G : Reading read X T Easy A) : Any.Runtime (reading rea
   toCore := G.toCore
   dicts := G.dicts
   adds := G.adds fun L e h s => reading_next G L e h s
-  leaves L fr on now := let h := reading_leaves G L fr on now; ⟨h.look, h.pos, h.leave, h.drop, h.back, h.go, h.other, h.wait⟩
+  leaves L fr on now := let h := reading_leaves G L fr on now; ⟨h.look, h.pos, h.leave, h.drop, h.back, h.go, h.wait⟩
   thrown L fr on now := fun w h => reading_go G L _ (G.back L fr on now _ (G.pos L _ w h))
   shows L := {
     tables := G.tables _ _
@@ -909,6 +923,9 @@ noncomputable def idle (X : Facts) (names : Nat → U) (ve : U) (args : Array Va
   spot d n w := (if Odd (w.cells d) n.h then Dict.unsure else ((place (w.cells d) (key n)).map Nat.toUSize).getD Dict.nowhere, w)
   alone _ w := (false, w)
   seek _ _ w := some (none, w)
+instance idle_reads (X : Facts) (names : Nat → U) (ve : U) (args : Array Value) : (idle X names ve args).Reads where
+  read _ _ := rfl
+  outer _ := rfl
 
 /-- A cell of an exception of which nothing is told, whatever it holds. -/
 theorem aside_exc (names : Nat → U) (apart : ∀ i j, names i = names j → i = j) (X : Facts) (a : Array Value) (L : Life) : Stays (Tells X names L) ((makes X names).cellE a).next := fun w h => by
@@ -932,10 +949,10 @@ theorem ground (names : Nat → U) (apart : ∀ i j, names i = names j → i = j
     show Tells X names L (w.ends X fun v => ∃ i, v = w.vars fr i)
     rw [Store.ends_none (by rintro _ ⟨i, rfl⟩; rw [(h.1.2.1 fr σ is).1]; exact (h.2.var is i).1)]; exact h
   { R.toCore with
-    read := fun _ _ _ _ _ h => h, quiet := fun L w h => by have := h.1.1.2.2.2; show (w.alert || _) = false; rw [h.2.1.2.1]; exact decide_eq_false (by omega)
+    quiet := fun L w h => by have := h.1.1.2.2.2; show (w.alert || _) = false; rw [h.2.1.2.1]; exact decide_eq_false (by omega)
     untraced := fun _ _ _ => rfl, unwatched := fun _ _ _ => rfl, pos := fun _ _ _ h => h, back := fun _ _ _ _ _ h => h
     handling := fun L v w s h => by show Tells X names _ { w.ends X (· = w.handled) with handled := v }; rw [h.2.old]; exact ⟨h.1, h.2.catch_ s⟩
-    outer := fun _ _ _ => rfl, outer_keeps := fun _ _ h => h, seen := fun _ _ _ h => h, waits := fun L e w h => by show Tells X names L ((storage X).take ((storage X).wait e w)).2; rw [h.2.wait]; exact h, other := fun _ _ h => h
+    outer := fun _ _ _ => rfl, seen := fun _ _ _ h => h, waits := fun L e w h => by show Tells X names L ((storage X).take ((storage X).wait e w)).2; rw [h.2.wait]; exact h
     shape := fun _ _ _ _ _ _ h => h, look := fun _ _ _ h => h, leave := fun _ _ _ _ _ h => h, dropped := fun L fr w o h => ⟨rfl, ends L fr o w h⟩
     settled := fun L fr w o h => by obtain ⟨σ, is⟩ := Option.ne_none_iff_exists'.1 o; exact (h.1.2.1 fr σ is).2.2
     mark := fun _ _ _ _ _ h => h, data := fun L x w _ h => ⟨h.1, h.2.save fun v q => by rcases q with rfl | rfl <;> exact .small rfl⟩
@@ -1036,7 +1053,6 @@ theorem old_own_refused (names : Nat → U) (apart : ∀ i j, names i = names j 
 theorem stands (names : Nat → U) (X : Facts) (ve : U) (args : Array Value) :
     Any.Stands (running X names ve args) (fun r w => (((X.funcs r).map (·.code.self)).getD .unbound, w)) X (Tells X names) where
   code_is _ _ _ _ is _ := by simp only [is, Option.map_some, Option.getD_some]
-  code_keeps _ _ _ h := h
   func_same _ _ _ _ _ := by simp [running]
   built_same _ _ _ _ _ _ := by simp [running]
   code_same _ _ _ _ _ _ _ _ _ _ := by simp [running]

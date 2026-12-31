@@ -208,12 +208,12 @@ theorem ground_selling (none_ : X.classes c = none) :
   { G with
     classes := fun L u ci qD h a b r o => by
       have g := G.classes L u ci qD h a b r o; have e := ne h
-      exact { hook := g.hook, hook_keeps := g.hook_keeps, cls := by rw [cls e]; exact g.cls, cls_keeps := by rw [cls e]; exact g.cls_keeps, new_ := by rw [new' e]; exact g.new_, new_keeps := by rw [new' e]; exact g.new_keeps
-              init_ := by rw [init' e]; exact g.init_, init_keeps := by rw [init' e]; exact g.init_keeps, newD_ := g.newD_, newD_keeps := g.newD_keeps, owner := g.owner, others := g.others }
+      exact { hook := g.hook, cls := by rw [cls e]; exact g.cls, new_ := by rw [new' e]; exact g.new_, new_keeps := by rw [new' e]; exact g.new_keeps
+              init_ := by rw [init' e]; exact g.init_, init_keeps := by rw [init' e]; exact g.init_keeps, newD_ := g.newD_, owner := g.owner, others := g.others }
     keeping := fun L u ci qD gD h a b r r' k o s => by
       have g := G.keeping L u ci qD gD h a b r r' k o s; have e := ne h
-      exact { hook := g.hook, hook_keeps := g.hook_keeps, cls := by rw [cls e]; exact g.cls, cls_keeps := by rw [cls e]; exact g.cls_keeps, new_ := by rw [new' e]; exact g.new_, new_keeps := by rw [new' e]; exact g.new_keeps
-              init_ := by rw [init' e]; exact g.init_, init_keeps := by rw [init' e]; exact g.init_keeps, newD_ := g.newD_, newD_keeps := g.newD_keeps, initD_ := g.initD_, initD_keeps := g.initD_keeps
+      exact { hook := g.hook, cls := by rw [cls e]; exact g.cls, new_ := by rw [new' e]; exact g.new_, new_keeps := by rw [new' e]; exact g.new_keeps
+              init_ := by rw [init' e]; exact g.init_, init_keeps := by rw [init' e]; exact g.init_keeps, newD_ := g.newD_, initD_ := g.initD_
               first := g.first, first_keeps := g.first_keeps, keeps := g.keeps, owner := g.owner, others := g.others }
     class_ := fun L u ci w h a => by rw [cls (ne h)]; exact G.class_ L u ci w h a }
 

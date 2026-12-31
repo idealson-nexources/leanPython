@@ -51,8 +51,14 @@ initialize ownDigitsPrim
 -- as shared between threads, and such values are copied on each update. That covers nearly the
 -- whole Python heap (`sys.modules`, classes, frames), while the interpreter runs on a single
 -- thread. These accessors read and write the same reference objects without the marking.
+-- **What the type of `cellGet` says is believed of the line of C below**, not proved: that it leaves the world as it was (`o.state = w`; `Cell.get_state`, `Kernel.get_keeps`). The line writes no cell and no mark of a cell. It reads
+-- `m_value`, and counts one reference more to what stands there: `lean_inc` does nothing to a scalar nor to an object whose count is 0 or stuck, adds 1 for an object of one thread, and for one that threads share it changes the
+-- count in one atomic step. Only the thread that has the turn reads or writes a cell, so that nobody writes `m_value` meanwhile.
+-- **The world is what the cells hold, and what waits; the counts of references are not in it**, and were not before: Lean takes and gives back references where the proofs see nothing (`let b := #[a]`). So what a primitive answers that
+-- looks at a count (`lean_is_exclusive`, `m_rc`) follows from no world, and a law on it has to be true whatever the counts are.
+-- `cellRead` says nothing of the kind, and must not: where the mark 1 stands, it writes the cell.
 @[extern c inline "({ lean_object* v_ = ((lean_ref_object*)#3)->m_value; lean_inc(v_); v_; })"]
-private opaque cellGet {α : Type} [Nonempty α] (c : @& U) : BaseIO α
+private opaque cellGet {α : Type} [Nonempty α] (c : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld α // o.state = w } := ⟨⟨Classical.ofNonempty, w⟩, rfl⟩
 -- `m_other`, a byte of the header that the runtime does not use for cells, marks the cells of lists, dicts and sets that C code has a block for:
 -- 1, C may have changed the block of this list since it was compared; 2, tell when the cell changes (`Capi/Core.lean`).
 -- 4, the object has a block that sleeps. For the collector (`Gc.lean`): 8, the cell is anchored; it becomes 16 when the cell is written.
@@ -104,10 +110,12 @@ private opaque searchPrim (h n p k : USize) : USize
 namespace Cell
 variable {α : Type}
 instance [Nonempty α] : Nonempty (Cell α) := ⟨⟨Classical.ofNonempty, inferInstance⟩⟩
-@[inline] private def getImpl [Nonempty α] (c : @& U) : BaseIO α := cellGet c
+@[inline] private def getImpl [Nonempty α] (c : @& U) : BaseIO α := fun w => (cellGet c w).1
 @[noinline] private def setImpl (c : @& U) (a : α) : BaseIO Unit := cellSet c a
 @[noinline] private def takeImpl [Nonempty α] (c : @& U) : BaseIO α := cellTake c
 @[inline] def get (c : Cell α) : BaseIO α := have := c.h; getImpl c.ref
+/-- **A read leaves the world as it was**: `cellGet` says it in its type, and what is believed there stands beside its code. -/
+theorem get_state (c : Cell α) (w : ST.Internal.Void IO.RealWorld) : (c.get w).state = w := have := c.h; (cellGet c.ref w).2
 /-- `get` for the items of a list, which C code may have changed in place. -/
 @[inline] def read (c : Cell α) : BaseIO α := have := c.h; cellRead c.ref
 @[inline] def set (c : Cell α) (a : α) : BaseIO Unit := setImpl c.ref a

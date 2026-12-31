@@ -94,15 +94,15 @@ variable (R : Any.Runtime (reading read) shop instanceOf (fun c d => act (learn 
 include R
 theorem read_calls (on : F fr ≠ none) (s : Stock) : Calls fr (Any.Told A s F d) :=
   let h := Any.held_calls R (s := s) (d0 := d) on
-  calls_iff.2 ⟨⟨h.quiet, h.untraced, h.plain, h.quiet_keeps, h.untraced_keeps, h.plain_keeps, h.pos_keeps⟩, h.empty, h.empty_keeps, h.room, h.room_keeps⟩
+  calls_iff.2 ⟨⟨h.quiet, h.untraced, h.plain, h.quiet_keeps, h.plain_keeps, h.pos_keeps⟩, h.empty, h.empty_keeps, h.room, h.room_keeps⟩
 theorem read_locals (s : Stock) : Locals fr (X.quiet s.isList s.isDict) fun σ => Any.Told A s (opened F fr σ) d :=
   let h := Any.held_locals R (s := s) (F := F) (fr := fr) (d0 := d)
   have c (σ) := (read_calls R (d := d) (Any.on_ F fr σ) s).toStill
-  locals_iff.2 ⟨fun σ => ⟨fun w h => (c σ).quiet w h, fun w h => (c σ).untraced w h, fun w h => (c σ).plain w h, (c σ).quiet_keeps, (c σ).untraced_keeps, (c σ).plain_keeps, (c σ).pos_keeps⟩, h.place, h.read, h.read_keeps, h.put, h.int⟩
+  locals_iff.2 ⟨fun σ => ⟨fun w h => (c σ).quiet w h, fun w h => (c σ).untraced w h, fun w h => (c σ).plain w h, (c σ).quiet_keeps, (c σ).plain_keeps, (c σ).pos_keeps⟩, h.read, h.read_keeps, h.put, h.int⟩
 theorem read_grows (on : F fr ≠ none) {r : U} (is : s.isList r) : Grows fr r (X.quiet s.isList s.isDict) fun l => Any.Told A { s with lists := s.lists.at r l } F d :=
   let h := Any.held_grows R (d0 := d) on is
   have c (l) := (read_calls R (d := d) on { s with lists := s.lists.at r l }).toStill
-  grows_iff.2 ⟨fun l => ⟨fun w h => (c l).quiet w h, fun w h => (c l).untraced w h, fun w h => (c l).plain w h, (c l).quiet_keeps, (c l).untraced_keeps, (c l).plain_keeps, (c l).pos_keeps⟩, h.closed, h.closed_keeps, h.calm, h.calm_keeps, h.let_go, by have p := h.push; dsimp only [reading] at p; exact p⟩
+  grows_iff.2 ⟨fun l => ⟨fun w h => (c l).quiet w h, fun w h => (c l).untraced w h, fun w h => (c l).plain w h, (c l).quiet_keeps, (c l).plain_keeps, (c l).pos_keeps⟩, h.closed, h.calm, h.calm_keeps, h.let_go, by have p := h.push; dsimp only [reading] at p; exact p⟩
 theorem read_named {n : Nm} {v : Value} (f : X.Finds fr.globals fr.builtins n v) : Named fr n v (Any.Told A s F d) :=
   let h := Any.held_named R (s := s) (F := F) (d0 := d) (fr := fr) rfl rfl f
   named_iff.2 ⟨h.1, h.2, h.3⟩
@@ -128,8 +128,8 @@ end
 
 section
 variable {read : U → Step World (Array Value)} {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} {s t : Stock} {F : Frame → Option Vars} {d : Nat}
-theorem still_python {fr : Frame} {P : World → Prop} (h : Any.Still (reading read) fr P) : Any.Still python fr P := ⟨h.quiet, h.untraced, h.plain, h.quiet_keeps, h.untraced_keeps, h.plain_keeps, h.pos_keeps⟩
-theorem leaves_python {fr : Frame} {P : World → Prop} (h : Any.Leaves (reading read) fr P) : Any.Leaves python fr P := ⟨h.look, h.pos, h.leave, h.drop, h.back, h.go, h.other, h.wait⟩
+theorem still_python {fr : Frame} {P : World → Prop} (h : Any.Still (reading read) fr P) : Any.Still python fr P := ⟨h.quiet, h.untraced, h.plain, h.quiet_keeps, h.plain_keeps, h.pos_keeps⟩
+theorem leaves_python {fr : Frame} {P : World → Prop} (h : Any.Leaves (reading read) fr P) : Any.Leaves python fr P := ⟨h.look, h.pos, h.leave, h.drop, h.back, h.go, h.wait⟩
 theorem enters_python {r : U} {args : Array Value} {d : Nat} {fr : Frame} {K K' Q : World → Prop} {w : World} (h : Any.Enters (reading read) r args d fr K K' Q w) : Any.Enters python r args d fr K K' Q w :=
   ⟨h.opened, still_python h.still, still_python h.still', h.ended, h.alone, leaves_python h.calm, h.look, h.traced, h.back, h.back', leaves_python h.kept⟩
 /-- **A call whose body ends by a value**, from the laws of any machine that reads lists in some way. After `makes_call`. -/

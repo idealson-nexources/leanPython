@@ -271,6 +271,9 @@ theorem call_plain (r : U) (args a : Array Value) (kw : Kw) (fd : FuncData) (fr 
 
 /-- `P` stays true when the primitive runs. What the primitives in C keep is said with it, as a hypothesis. -/
 def Keeps {α : Type} (P : World → Prop) (x : BaseIO α) : Prop := ∀ w, P w → P (after x w)
+theorem as_was {W : Type} {P : W → Prop} {w t : W} (same : t = w) (h : P w) : P t := by rw [same]; exact h
+/-- **To read a cell changes nothing that is told**, whatever is told: `Cell.get` says in its type that it leaves the world (`Cell.get_state`; what that means of counts of references is said there). Not so of `Cell.read`. -/
+theorem get_keeps {α : Type} (c : Cell α) (P : World → Prop) : Keeps P c.get := fun w h => as_was (c.get_state w) h
 /-- `x` leads from the worlds of `P` to those of `Q`: what it does costs something that `P` tells of, as one of the objects that can be made before the next alert. -/
 def Leads {α : Type} (P : World → Prop) (x : BaseIO α) (Q : World → Prop) : Prop := ∀ w, P w → Q (after x w)
 theorem Keeps.step {α : Type} {P : World → Prop} {x : BaseIO α} (k : Keeps P x) {w t : World} {a : α} (run : says x w = .ok a t) (h : P w) : P t := by

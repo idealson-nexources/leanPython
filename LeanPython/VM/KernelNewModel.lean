@@ -57,6 +57,14 @@ noncomputable def shop : Shop World where
   letGo e := after (letEnd e)
   call f a := called (callFunc f a #[])
 
+/-- `Machine.Reads`, for the cells that a call of a class reads. -/
+class Shop.Reads {W : Type} (k : Shop W) : Prop where
+  hook : ∀ w, (k.hook w).2 = w
+  cls : ∀ c w, (k.cls c w).2 = w
+instance shop_reads : shop.Reads where
+  hook := Cell.get_state _
+  cls _ := Cell.get_state _
+
 namespace Any
 variable {W F R : Type} (m : Machine W F R) (k : Shop W)
 structure News (T : Kinds Dict) (Fit : Kinds Value) (P : Stock → W → Prop) : Prop where
@@ -88,35 +96,41 @@ structure Shows (T : Dict → Prop) (Fit : Value → Prop) (P : W → Prop) : Pr
   odd : ∀ d v, T d → Keyed (pairs d) → plain v = true → m.mem.find d (hashOf v) v = Dict.unsure → ∀ w, P w → ∃ t, k.find d v w = some (place d v, t) ∧ P t
 structure Classes (c f q : U) (qD : NFn) (T : Dict → Prop) (P : W → Prop) : Prop where
   hook : ∀ w, P w → (k.hook w).1 = callAny
-  hook_keeps : Stays P k.hook.next
   cls : ∀ w, P w → Ordinary T (k.cls c w).1
-  cls_keeps : Stays P (k.cls c).next
   new_ : ∀ w, P w → (k.new_ c w).1 = some (.bi "__new__" 0 q)
   new_keeps : Stays P (k.new_ c).next
   init_ : ∀ w, P w → (k.init_ c w).1 = some (.func f)
   init_keeps : Stays P (k.init_ c).next
   newD_ : ∀ w, P w → (m.rdFn q w).1 = qD
-  newD_keeps : Stays P (m.rdFn q).next
   owner : k.isObject qD.owner = true
   others : k.isType (.cls c) = false
+section
+variable {m k} {c f q : U} {qD : NFn} {T : Dict → Prop} {P : W → Prop}
+theorem Classes.hook_keeps [k.Reads] (_ : Classes m k c f q qD T P) : Stays P k.hook.next := fun w h => as_was (Shop.Reads.hook (k := k) w) h
+theorem Classes.cls_keeps [k.Reads] (_ : Classes m k c f q qD T P) : Stays P (k.cls c).next := fun w h => as_was (Shop.Reads.cls (k := k) c w) h
+theorem Classes.newD_keeps [m.Reads] (_ : Classes m k c f q qD T P) : Stays P (m.rdFn q).next := fun w h => as_was (Machine.Reads.rdFn (m := m) q w) h
+end
 structure Keeping (c g q : U) (gD qD : NFn) (T : Dict → Prop) (P : W → Prop) : Prop where
   hook : ∀ w, P w → (k.hook w).1 = callAny
-  hook_keeps : Stays P k.hook.next
   cls : ∀ w, P w → Ordinary T (k.cls c w).1
-  cls_keeps : Stays P (k.cls c).next
   new_ : ∀ w, P w → (k.new_ c w).1 = some (.bi "__new__" 0 q)
   new_keeps : Stays P (k.new_ c).next
   init_ : ∀ w, P w → (k.init_ c w).1 = some (.bi "__init__" 2 g)
   init_keeps : Stays P (k.init_ c).next
   newD_ : ∀ w, P w → (m.rdFn q w).1 = qD
-  newD_keeps : Stays P (m.rdFn q).next
   initD_ : ∀ w, P w → (m.rdFn g w).1 = gD
-  initD_keeps : Stays P (m.rdFn g).next
   first : ∀ w, P w → (k.first gD.fn w).1 = true
   first_keeps : Stays P (k.first gD.fn).next
   keeps : qD.keeps = true
   owner : k.isObject qD.owner = false
   others : ∀ t ∈ Shortcuts, isCls (.cls c) t = false
+section
+variable {m k} {c g q : U} {gD qD : NFn} {T : Dict → Prop} {P : W → Prop}
+theorem Keeping.hook_keeps [k.Reads] (_ : Keeping m k c g q gD qD T P) : Stays P k.hook.next := fun w h => as_was (Shop.Reads.hook (k := k) w) h
+theorem Keeping.cls_keeps [k.Reads] (_ : Keeping m k c g q gD qD T P) : Stays P (k.cls c).next := fun w h => as_was (Shop.Reads.cls (k := k) c w) h
+theorem Keeping.newD_keeps [m.Reads] (_ : Keeping m k c g q gD qD T P) : Stays P (m.rdFn q).next := fun w h => as_was (Machine.Reads.rdFn (m := m) q w) h
+theorem Keeping.initD_keeps [m.Reads] (_ : Keeping m k c g q gD qD T P) : Stays P (m.rdFn g).next := fun w h => as_was (Machine.Reads.rdFn (m := m) g w) h
+end
 structure Handles (fr : F) (e : Value) (P Q : W → Prop) (In : W → Prop := Q) : Prop extends Unwinds m fr e P Q where
   enter : ∀ w, Q w → In (k.enter e w).2
   leave : ∀ w, Q w → ∀ u, In u → Q (k.leave (k.enter e w).1 u)
@@ -193,9 +207,9 @@ theorem shows_iff {P : World → Prop} : Shows T Put P ↔ Any.Shows python shop
       fun d k t ke p o w pw => (h.odd d k t ke p o w pw).imp fun _ q => ⟨(one ..).2 q.1, q.2⟩⟩,
     fun h => ⟨tables_iff.2 h.tables, h.begin_, h.begin_keeps, h.finish_keeps, h.more_keeps, h.held_keeps, h.next_keeps, h.fill,
       fun d k t ke p o w pw => (h.odd d k t ke p o w pw).imp fun _ q => ⟨(one ..).1 q.1, q.2⟩⟩⟩
-theorem classes_iff {P : World → Prop} : Classes c f q qD T P ↔ Any.Classes python shop c f q qD T P := by constructor <;> (intro h; cases h; constructor <;> assumption)
+theorem classes_iff {P : World → Prop} : Classes c f q qD T P ↔ Any.Classes python shop c f q qD T P := by constructor <;> (intro h; cases h; constructor <;> first | assumption | exact get_keeps _ _)
 theorem errors_iff : Errors Fit P ↔ Any.Errors shop Fit P := ⟨fun h => ⟨h.exc_new, h.exc_⟩, fun h => ⟨h.exc_new, h.exc_⟩⟩
-theorem keeping_iff {q : U} {gD : NFn} {P : World → Prop} : Keeping c f q gD qD T P ↔ Any.Keeping python shop c f q gD qD T P := by constructor <;> (intro h; cases h; constructor <;> assumption)
+theorem keeping_iff {q : U} {gD : NFn} {P : World → Prop} : Keeping c f q gD qD T P ↔ Any.Keeping python shop c f q gD qD T P := by constructor <;> (intro h; cases h; constructor <;> first | assumption | exact get_keeps _ _)
 theorem handles_iff {P Q In : World → Prop} : Handles fr x P Q In ↔ Any.Handles python shop fr x P Q In :=
   ⟨fun h => ⟨unwinds_iff.1 h.toUnwinds, h.enter, h.leave, h.let_go⟩, fun h => ⟨unwinds_iff.2 h.toUnwinds, h.enter, h.leave, h.let_go⟩⟩
 theorem drops_iff {P Q In : World → Prop} : Drops x P Q In ↔ Any.Drops shop x P Q In := ⟨fun h => ⟨h.leave, h.let_go⟩, fun h => ⟨h.leave, h.let_go⟩⟩
@@ -368,14 +382,13 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
       | succ n ih => show (Nat.repeat k.tick n w).1.made + 1 = _; rw [ih]; rfl
     show decide (1024 ≤ (Nat.repeat k.tick 1024 w).1.made) = true
     rw [all]; exact decide_eq_true (by omega)
-  · have still (s) : Any.Still m 0 (P s) := ⟨fun w h => decide_eq_false (by have := h.2.2.2.2.2; omega), fun _ _ => rfl, fun _ _ => rfl, fun _ h => h, fun _ h => h, fun _ h => h, fun _ _ h => h⟩
+  · have still (s) : Any.Still m 0 (P s) := ⟨fun w h => decide_eq_false (by have := h.2.2.2.2.2; omega), fun _ _ => rfl, fun _ _ => rfl, fun _ h => h, fun _ h => h, fun _ _ h => h⟩
     exact {
       size := rfl
       news := ⟨fun s o w h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, by have := h.2.2.2.2.2; show s.left - 1 + (w.1.made + 1) < 1024; omega⟩, fun s _ w p => free s w p, fun s a w p _ => ⟨p.1, by show w.1.lists.at _ _ = _; rw [p.2.1]; rfl, p.2.2.1, fun u h => more (s.less 1) w p u ((s.live_list ..).1 h), p.2.2.2.2⟩, fun s _ w p _ _ _ => free s w p,
         fun s d w p _ _ _ => ⟨p.1, p.2.1, put s w p _ _, fun u h => more (s.less 1) w p u ((s.live_dict ..).1 h), p.2.2.2.2⟩, fun _ _ _ _ => trivial⟩
       locals := fun s => {
         still := fun _ => still _
-        place := fun _ _ h => h
         read := fun σ i w _ h => congrFun h.1 i
         read_keeps := fun _ _ _ h => h
         put := fun σ i v w _ l _ h => by
@@ -393,8 +406,8 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
       calls := fun _ => ⟨still _, fun _ _ _ _ => rfl, fun _ _ _ h => h, fun _ _ => rfl, fun _ h => h⟩
       shows := fun s => ⟨tables, fun _ _ _ _ => empty_, fun _ _ _ h => h, fun _ _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ _ _ h => h,
         fun _ _ _ _ _ _ _ _ _ h => (nomatch h), fun _ _ _ _ _ _ w h => ⟨w, rfl, h⟩⟩
-      classes := fun s => ⟨fun _ _ => rfl, fun _ h => h, fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty_⟩, fun _ h => h, fun _ _ => rfl, fun _ h => h, fun _ _ => rfl, fun _ h => h,
-        fun _ _ => rfl, fun _ h => h, rfl, rfl⟩
+      classes := fun s => ⟨fun _ _ => rfl, fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty_⟩, fun _ _ => rfl, fun _ h => h, fun _ _ => rfl, fun _ h => h,
+        fun _ _ => rfl, rfl, rfl⟩
       gate_ := fun _ => ⟨fun _ _ => .inl (by simp [m]), fun _ h => h, fun _ h => h⟩
       mixed_ := fun _ => ⟨fun _ _ => .inl (by simp [m, ne]), fun _ h => h, fun _ h => h⟩
       value_ := fun _ => ⟨fun _ _ => .inl (by simp [m, ne', ne'']), fun _ h => h, fun _ h => h⟩

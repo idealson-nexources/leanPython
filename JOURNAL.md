@@ -332,6 +332,11 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **`x.m(…)` for an instance** (`VM/KernelBind.lean`): theorems, the interpreter is as it was. Both ways, that of `methStr` and that of `callOther` where `methStr` gives up. `LeanPythonTest/Bind.lean`: 440 instances of eleven kinds, two altered laws refuted.
 - **`len` of a list from the C that Lean writes** (`VM/KernelC.lean`, `KernelLen.lean`, `KernelLenCall.lean`, [docs/native-length.md](docs/native-length.md)): the interpreter is as it was. The C of `lenOne` is a term of Lean, and gives the size for any counts; a program that calls `len` no longer asks that the array read is the list told (`holds`), only that it has as many items (`native_iff`: nothing in Lean ties the memory that is spoken of to the real one). The tool that reads the C takes what is on its lists and refuses the rest, with the line. Neither the allocator nor a compiler is covered.
 
+## 31 December
+
+- **Decision of the owner: a read of a cell says in its type that it leaves the world as it was** (`cellGet`), as `padArr` says what its array is. 24 laws that the theorems asked for are theorems now, the six of the study of `len` among them; `LeanPythonTest/Reads.lean` fails if one comes back. What is believed is one line of C, justified beside it. Its C and its machine code are those of before. `Cell.read` is left out: it writes the cell where C has borrowed a list ([docs/kernel.md](docs/kernel.md), "Every hypothesis").
+- `lake test` crashed now and then in `Alert.lean`, before this change too (8 runs of 40 on a busy machine): the collector goes through every block of the allocator, and other threads of Lean's compiler made objects meanwhile. The file is elaborated by one thread now.
+
 ## Decisions that still hold
 
 | Decision | Reason |
@@ -340,6 +345,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 | Bytecode is not what runs in normal use | the tree is three to five times faster here |
 | Functions of the evaluator end with `partial_fixpoint` | one can prove something of them; the code is the one of `partial def` ([docs/kernel.md](docs/kernel.md)) |
 | `is` compares the address of the object in Lean, as an action | proofs then speak of identity without assuming anything of equal values ([docs/identity.md](docs/identity.md)) |
+| Counts of references are not in the world of the proofs | Lean takes and gives back references where no proof sees it; so a read of a cell leaves the world, and a law on what looks at a count must hold whatever it is |
 | All interpreters of a process share one lock | Lean's heap is common to them |
 | The former engine stays in the repository | asked for by the owner |
 | Speed and the last differences go on after the closing | asked for by the owner |

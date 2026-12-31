@@ -60,6 +60,16 @@ example (w : World) : (Value.none.is .none w).val = true ∧ ((Value.bool true).
   let b ← made 1000
   if (← sameObj a b).1 || (← a.is b) || !(← a.is a) then throw (.userError "two numbers made apart are one: this test tells nothing")
 
+/-
+A read of a cell. What is known of it stands in its type as well: the world after it is the world before (`cellGet`, `VM/Value.lean`), where the reason why the line of C does that stands. So two reads that follow each other give the same,
+and whatever a predicate tells is told after a read. Nothing says what the value is, nor that a cell gives what was written: these are laws (`docs/kernel.md`, kind `C`).
+Counts of references are not in the world: what looks at one (`BaseIO Bool`, `BaseIO USize`) is `opaque`, and no theorem may say what it answers from what the cells hold. `LeanPythonTest/Reads.lean` tries the line of C.
+-/
+example {α : Type} (c : Cell α) (w : World) : (c.get w).state = w := c.get_state w
+example {α : Type} (c : Cell α) (w : World) : (c.get (c.get w).state).val = (c.get w).val := by rw [c.get_state w]
+/-- info: 'LeanPython.VM.Cell.get_state' depends on axioms: [Classical.choice] -/
+#guard_msgs in #print axioms Cell.get_state
+
 -- A part of a text that a function written in C cuts is that part of its characters; Lean's three usual axioms, none of ours.
 example (s : String) (lo hi n : USize) (i j : Nat) (a : Ref.IsOffset s i lo) (b : Ref.IsOffset s j hi) (le : i ≤ j) (h : n.toNat = j - i) :
     (textCut s lo hi n).toList = (s.toList.take j).drop i := by rw [textCut_eq a b le h, Ref.part, String.toList_ofList]

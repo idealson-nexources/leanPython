@@ -2,6 +2,8 @@
 import LeanPython.Interpreter.Core
 import LeanPython.VM.KernelMutate
 set_option autoImplicit false
+-- The collector goes through every block of the allocator. Here it runs inside Lean's compiler, whose other threads would make objects meanwhile: one run in ten crashed when the machine was busy.
+set_option Elab.async false
 
 namespace AlertTest
 open LeanPython.VM LeanPython.Interpreter
