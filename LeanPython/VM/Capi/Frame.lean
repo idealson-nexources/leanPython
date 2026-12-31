@@ -635,7 +635,13 @@ def functionAttr (p : USize) (tag : UInt64) (get : FuncData → M Value) : BaseI
   if !((← fromC p) matches .func _) then badCall
   peek (p + func.func_closure)
 @[export PyFunction_GetAnnotations] def functionGetAnnotations (p : USize) : BaseIO USize := leaf 0 do
-  if let .func r ← fromC p then discard <| annotationsOf r
+  -- the dict takes the place of the tuple in the block too, where macros read it
+  if let .func r ← fromC p then
+    if (← rdFunc r).ann matches .tuple _ then
+      let q ← toC (← annotationsOf r)
+      let old ← peek (p + Off.func.func_annotations)
+      poke (p + Off.func.func_annotations) q
+      decRef? old
   return ← functionAttr p 7 fun d => return d.ann
 def functionSet (p v : USize) (name what : String) (ok : Value → Bool) : BaseIO USize := int0 do
   let f ← fromC p
