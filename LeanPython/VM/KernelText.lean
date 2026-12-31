@@ -135,7 +135,7 @@ theorem does_sizeOk (asks : ∀ n, Keeps P (sizeOk.tryRoom n)) (n each : Nat) : 
 variable (room : Roomy P)
 include room
 theorem does_textRoom (s : String) (n : Nat) : OrMemory P (textRoom s n) () P := fun w pw => by
-  have run : view (textRoom s n) w = view (sizeOk (textGrowth s n.toUSize w).val.toNat) (after (textGrowth s n.toUSize) w) := by simp only [textRoom, view_bind, view_lift, End.next]
+  have run : view (textRoom s n) w = view (sizeOk (textGrowth s n.toUSize w).val) (after (textGrowth s n.toUSize) w) := by simp only [textRoom, view_bind, view_lift, End.next]
   rw [run]
   exact does_sizeOk room.asks _ 1 _ (room.grows _ _ w pw)
 /-- **`a + b` for two texts gives a text that holds the one, then the other**, or raises `MemoryError`; no code of the program runs. `inplace`: `a += b`. -/

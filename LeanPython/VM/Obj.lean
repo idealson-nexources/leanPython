@@ -1835,25 +1835,25 @@ where @[noinline] ended : M Unit := do
   if (← keepAside 2) != 0 then outOfMemory
 
 -- What the runtime asks for at once, in bytes, when something that is full gets a larger place. Small places come out of what is kept aside.
-@[extern c inline "({ lean_object* s_ = (lean_object*)#1; size_t z_ = lean_string_size(s_) + #2; !lean_is_exclusive(s_) ? 2 * z_ : z_ <= lean_string_capacity(s_) ? (size_t)0 : lean_string_capacity(s_) + z_; })"]
-opaque textGrowth (s : @& String) (n : USize) : BaseIO USize
-@[extern c inline "({ lean_object* s_ = (lean_object*)#1; size_t z_ = lean_sarray_size(s_) + #2; lean_is_exclusive(s_) && z_ <= lean_sarray_capacity(s_) ? (size_t)0 : 2 * z_; })"]
-opaque bytesGrowth (s : @& ByteArray) (n : USize) : BaseIO USize
+@[extern c inline "lean_usize_to_nat(({ lean_object* s_ = (lean_object*)#1; size_t z_ = lean_string_size(s_) + #2; !lean_is_exclusive(s_) ? 2 * z_ : z_ <= lean_string_capacity(s_) ? (size_t)0 : lean_string_capacity(s_) + z_; }))"]
+opaque textGrowth (s : @& String) (n : USize) : BaseIO Nat
+@[extern c inline "lean_usize_to_nat(({ lean_object* s_ = (lean_object*)#1; size_t z_ = lean_sarray_size(s_) + #2; lean_is_exclusive(s_) && z_ <= lean_sarray_capacity(s_) ? (size_t)0 : 2 * z_; }))"]
+opaque bytesGrowth (s : @& ByteArray) (n : USize) : BaseIO Nat
 -- For a dict the three pieces that `Dict.push` may make: values, keys, and the table, which is made again (`tablePrim`) or gets room for more hashes (`addHashPrim`).
-@[extern c inline "({ lean_object* d_ = (lean_object*)#1; lean_object* e_ = lean_ctor_get(d_, 0); size_t n_ = lean_array_size(e_), z_ = 0; \
+@[extern c inline "lean_usize_to_nat(({ lean_object* d_ = (lean_object*)#1; lean_object* e_ = lean_ctor_get(d_, 0); size_t n_ = lean_array_size(e_), z_ = 0; \
   if (n_ >= 0x10000) { lean_object* k_ = lean_ctor_get(d_, 6); lean_object* t_ = lean_ctor_get(d_, 1); size_t N_ = *(size_t*)lean_sarray_cptr(t_), s_ = lean_sarray_size(t_), l_ = lean_unbox(lean_ctor_get(d_, 2)); \
     if (!lean_is_exclusive(e_) || n_ == lean_array_capacity(e_)) z_ += 16 * (n_ + 1); if (!lean_is_exclusive(k_) || lean_array_size(k_) == lean_array_capacity(k_)) z_ += 16 * (n_ + 1); \
     if ((n_ + 1) * 2 > N_) { size_t M_ = 32; while (M_ < 3 * (l_ + 1)) M_ *= 2; z_ += 4 * M_ + 12 * l_ + 24; } \
-    else if (!lean_is_exclusive(t_) || s_ + 8 > lean_sarray_capacity(t_)) z_ += s_ + (s_ - 8 - 4 * N_) / 2 + 16; } z_; })"]
-private opaque dictGrowth (d : @& Dict) : BaseIO USize
-@[extern c inline "({ lean_object* a_ = (lean_object*)#1; size_t n_ = lean_array_size(a_); n_ < 0x10000 || n_ < lean_array_capacity(a_) ? (size_t)0 : 16 * (n_ + 1); })"]
-private opaque arrayGrowth (a : @& Array Value) : BaseIO USize
+    else if (!lean_is_exclusive(t_) || s_ + 8 > lean_sarray_capacity(t_)) z_ += s_ + (s_ - 8 - 4 * N_) / 2 + 16; } z_; }))"]
+private opaque dictGrowth (d : @& Dict) : BaseIO Nat
+@[extern c inline "lean_usize_to_nat(({ lean_object* a_ = (lean_object*)#1; size_t n_ = lean_array_size(a_); n_ < 0x10000 || n_ < lean_array_capacity(a_) ? (size_t)0 : 16 * (n_ + 1); }))"]
+private opaque arrayGrowth (a : @& Array Value) : BaseIO Nat
 /-- Raise `MemoryError` if there is no room to put `n` bytes after `s`. -/
-@[inline] def textRoom (s : @& String) (n : Nat) : M Unit := do sizeOk (← textGrowth s n.toUSize).toNat
-@[inline] def bytesRoom (s : @& ByteArray) (n : Nat) : M Unit := do sizeOk (← bytesGrowth s n.toUSize).toNat
+@[inline] def textRoom (s : @& String) (n : Nat) : M Unit := do sizeOk (← textGrowth s n.toUSize)
+@[inline] def bytesRoom (s : @& ByteArray) (n : Nat) : M Unit := do sizeOk (← bytesGrowth s n.toUSize)
 /-- The same for one more entry, one more item, one more element. -/
-@[inline] def dictRoom (r : U) : M Unit := do sizeOk (← dictGrowth (← rdDict r)).toNat
-@[inline] def arrayRoom (a : @& Array Value) : M Unit := do sizeOk (← arrayGrowth a).toNat
+@[inline] def dictRoom (r : U) : M Unit := do sizeOk (← dictGrowth (← rdDict r))
+@[inline] def arrayRoom (a : @& Array Value) : M Unit := do sizeOk (← arrayGrowth a)
 @[inline] def setRoom (s : @& PSet) : M Unit := do if s.tab.usize ≥ 0x10000 then sizeOk s.growth
 
 /-- Does one more element need another array? -/

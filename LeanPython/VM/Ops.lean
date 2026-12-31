@@ -76,7 +76,7 @@ def truthy (v : @& Value) : M Bool := do
     | some f => truthy' (← call f #[v])
     | none => return true
   | .obj _ _ p =>
-    if let .owned g _ := p then if (← g.block) != 0 then if let some b ← (← nativeTruth.get) v then return b
+    if let .owned g _ := p then if ← g.hasBlock then if let some b ← (← nativeTruth.get) v then return b
     match ← special v "__bool__" with
     | some f => truthy' (← call f #[v])
     | none =>
@@ -646,7 +646,7 @@ def iterOpt (v : @& Value) : M (Option Value) := do
   | .iter .. | .gen 0 _ => return some v
   | .mproxy v => iterOpt v
   | _ =>
-    let own ← match v with | .obj _ _ (.owned g _) => if (← g.block) == 0 then pure none else (← nativeIter.get) v | _ => pure none
+    let own ← match v with | .obj _ _ (.owned g _) => if ← g.hasBlock then (← nativeIter.get) v else pure none | _ => pure none
     match ← (if own.isSome then pure own else specialQ v "__iter__") with
     | some f =>
       let i ← if own.isSome then pure f else call f #[v]
@@ -941,7 +941,7 @@ partial_fixpoint
 
 /-- `iterNext?` of an iterator that Lean does not know: its `__next__`. -/
 def nextOther (it : @& Value) : M (Option Value) := do
-    if let .obj _ _ (.owned g _) := it then if (← g.block) != 0 then
+    if let .obj _ _ (.owned g _) := it then if ← g.hasBlock then
       if let some v ← (← nativeNext.get) it true then return if v matches .unbound then none else some v
     match ← special it "__next__" with
     | some f => return some (← call f #[it])
@@ -1487,7 +1487,7 @@ partial_fixpoint
 where
   /-- By the identity. -/
   ofId (v : Value) : BaseIO UInt64 := do match v with
-    | .obj _ _ (.owned g _) => if (← g.block) != 0 then return (← g.block).toUInt64 >>> 4 else return ofInt ((← idOf v) / 16)
+    | .obj _ _ (.owned g _) => if ← g.hasBlock then return (← g.block).toUInt64 >>> 4 else return ofInt ((← idOf v) / 16)
     | .obj _ d _ => return d.addr.toUInt64 >>> 4
     | .cls r => return r.addr.toUInt64 >>> 4
     | _ => return ofInt ((← idOf v) / 16)
@@ -2689,7 +2689,7 @@ def contains (o x : @& Value) : M Bool := do
       | some p => return (findBytes (← whole) p 0).isSome
       | none => typeError s!"a bytes-like object is required, not '{← typeName x}'"
   | _ =>
-    if let .obj _ _ (.owned g _) := o then if (← g.block) != 0 then
+    if let .obj _ _ (.owned g _) := o then if ← g.hasBlock then
       if let some r ← (← nativeHas.get) o x then return r
     match ← special o "__contains__" with
     | some f => truthy (← call f #[o, x])

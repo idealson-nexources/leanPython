@@ -654,7 +654,7 @@ def initBytes : BaseIO Unit := do
       let b ← r.take
       let more ← bytesGrowth b xs.size.toUSize
       r.set b
-      sizeOk more.toNat
+      sizeOk more
       free v
       r.modify (· ++ xs)
     return .none

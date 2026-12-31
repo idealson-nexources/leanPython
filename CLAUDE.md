@@ -6,6 +6,7 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
 
 - `lake build` — build the LeanPython library and executable
 - `lake test` — run tests (builds LeanPythonTest driver; `#guard` failures = build errors); it reads the files of `references/leanSpec`
+- `lake build` builds none of the theorems (`VM/Kernel*.lean`): before proofs of another repository are run against this one, build them by name or run `lake test`, else they may read the `.olean` of an earlier revision; `lake build --no-build` with their names fails if one is not up to date
 - `lake exe leanPython` — run the interpreter
 - `./test_conformance.sh [name ...]` — compare `tests/conformance/*.py` with output recorded from CPython 3.12
 - `./test_cpython.sh [name ...]` — run CPython 3.12.16's own tests, e.g. `./test_cpython.sh test_dict`

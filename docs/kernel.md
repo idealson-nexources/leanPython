@@ -592,6 +592,9 @@ place, and is heard by `setAt` alone; that `setAt` gives the same either way is 
 `Roomy.grows` is thus **one more hypothesis**, of the theorems on `x + y` and `x += y` for texts alone (`does_textRoom`, `does_add_text`, `does_value_add`, `does_aug_text`). Their statements name `Roomy`, so that their text is the same and they ask for more; who gives a `Roomy` gives two proofs, not one. `len`, the calls, the lists, the dicts, the
 strips and the theorems on C do not use it.
 
+An action costs what a function does not, in `M`: its answer goes through `Res`, and a `USize` is an object there, a new one at each call (`bytes(range(256))` made one for each byte, and took a tenth more instructions). So the four `…Growth` give a `Nat`, which is no object when it is small, and
+`Guard.hasBlock` a yes or no.
+
 **One function is left whose answer may change and is heard by theorems, `findStrU`**, the search of a name in a dict, where a key of a subclass of `str` has the hash of the name.
 Such a key stops the search if its class has an `__eq__`, and then the answer is `unsure`; but a guess is tried first, the last place where some dict had this name, and it may find a plain text behind that key. So the same dict may answer `unsure`, then a place,
 and a class that gets an `__eq__` later, or loses it, changes the answer too. `findStr` prefers the plain text (`findText`), so that it gives one place while the odd key has an `__eq__`. **It may still give two when the class has lost it**: then the odd key itself is found, or, by a guess, the plain text behind it

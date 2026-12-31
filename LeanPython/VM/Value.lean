@@ -400,6 +400,8 @@ private opaque reviveGuardPrim (a : USize) : BaseIO Guard
   f_ == (void(*)(void*))lp_owner_free || f_ == (void(*)(void*))lp_guard_dead || !x_->m_data ? 0 : *(size_t*)x_->m_data; })"]
 private opaque blockPrim (g : @& Guard) : BaseIO USize
 @[noinline] def Guard.block (g : @& Guard) : BaseIO USize := blockPrim g
+/-- Is there one? In `M`, a yes or no is no new object; an address is (`docs/kernel.md`). -/
+@[inline] def Guard.hasBlock (g : @& Guard) : BaseIO Bool := return (← g.block) != 0
 
 @[extern c inline "({ extern lean_object* lp_owner_free(size_t); lean_external_object* x_ = lean_to_external(#1); (uint8_t)(x_->m_class->m_finalize == (void(*)(void*))lp_owner_free && x_->m_data != 0); })"]
 private opaque ownsPrim (g : @& Guard) : BaseIO Bool
