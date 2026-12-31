@@ -881,8 +881,8 @@ theorem makes_call {r : U} {fd : FuncData} {args : Array Value} {Φ : Value → 
   obtain ⟨z, all, deep', back⟩ := call_in_at r args #[] fr d0 v _ _ (Any.Past A t F fr) e.still e.still' w w1 w2 us op deep lim start u run ut ⟨_, _, ut⟩ e.ended
     (fun w => (R.written d0 w).1) e.look e.back e.calm
   exact ⟨v, t, z, all, is, Any.held_again R no deep' back⟩
-/-- **A callback leaves the frame of its caller.** `me` runs, and calls a value that is a function in Python. Whatever the body of this function is, if the laws can follow it to its end (`Makes`, in its own frame), the call ends in a world where the variables of `me` are what they were, and so are those of every frame that is told;
-`Φ` says what became of the lists. Nothing of the kind is asked of the callback: it follows, because a body is followed in a world that tells of all frames. Not here: a callback of which nothing is known, a built-in function, a class; and one that traces, whose body the laws do not follow. -/
+/-- **A callback leaves the frame of its caller.** `me` runs, and calls a value that is a function in Python. Whatever the body of this function is, if the laws can follow it to its end by a value (`Makes`, in its own frame), the call ends in a world where the variables of `me` are what they were, and so are those of every frame that is told;
+`Φ` says what became of the lists. Nothing of the kind is asked of the callback: it follows, because a body is followed in a world that tells of all frames. Not here: a callback of which nothing is known, a built-in function, a class; one that raises; one that `Usual` leaves out (captured variables, a generator, arguments left to their defaults); and one that traces, whose body the laws do not follow. -/
 theorem callback_spares {me : Frame} {σ : Vars} (runs : F me = some σ) {h : U} {fd : FuncData} {args : Array Value} {Φ : Value → Stock → Prop} (fn : X.funcs h = some fd) (usual : Usual fd.code.info args.size)
     (fits : ∀ v ∈ args, X.quiet s.isList s.isDict v) (room : d0 < X.limit)
     (body : ∀ fr, F fr = none → fr.code = fd.code → fr.globals = fd.globals → fr.builtins = fd.builtins →
