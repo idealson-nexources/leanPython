@@ -1,14 +1,14 @@
 import Lean
-import LeanPython.VM.Lib
+import LeanPython.Interpreter.Embed
 /-
 A function that is no action has one answer for the same arguments, whatever the world: Lean takes it so, with no axiom and no law. When its code is in C, nobody proves it.
-Here are **all** the functions of the interpreter that are written in C (`@[extern]`), or run another code than their own (`@[implemented_by]`), and are no actions. Each was read and is in one list:
+Here are **all** the functions of the interpreter (`Main.lean`, `LibPython.lean` and `PythonLib/Start.lean` apart, whose C is actions) that are written in C (`@[extern]`), or run another code than their own (`@[implemented_by]`), and are no actions. Each was read and is in one list:
 
-* `values`: the answer is made of the arguments alone. Those that write in place do so in an object that nobody else has, and answer the same either way; those that take an index without a check need it in range.
-* `links`: an address or a text that stays the same as long as the process, whatever is asked.
+* `values`: the answer is made of the arguments alone. Those that write in place do so in an object that nobody else has, and answer the same either way; those that take an index without a check need it in range, and those that take a count of characters need it right. The rounding of the processor is taken to be the usual one.
+* `links`: an address or a text that stays the same as long as the process, whatever is asked. A table that stands in the C itself (`headPrim`, `beforePrim`) is one for each place that calls it: each has one caller.
 * `others`: the answer or the effect is something else, with the reason why nothing false comes of it, or what is left.
 
-A new function, one whose text changed (the number is the hash of the text; what it calls has its own line or is a function of C), or one that is gone, fails here. To add one: read it, choose the list, put the line that the message gives.
+A new function, one whose text changed (the number is the hash of the text in C, or of the body that runs instead; what these call is not in it), or one that is gone, fails here. To add one: read it, choose the list, put the line that the message gives.
 What does not belong here at all: a function that counts references, tells the address of a value that is no handle, or reads a cell or a guard. It must be an action (`docs/kernel.md`, "What a function without an action promises").
 -/
 set_option autoImplicit false
@@ -65,7 +65,8 @@ def links : List (Name × UInt64) := [
   (`LeanPython.VM.Capi.typeCallP, 3718630497091952777), (`LeanPython.VM.Capi.typeTyP, 15847415710858366264), (`LeanPython.VM.Capi.visitPrim, 14362255131286672804),
   (`LeanPython.VM.threadsPrim, 3446298330729719770)]
 def others : List (Name × UInt64 × String) := [
-  (`LeanPython.VM.Dec.log10Digits, 4203654019303843234, "the digits that are kept from the last call, or computed: the same number; the definition beside it computes them"),
+  (`LeanPython.Interpreter.ownsLean, 12449636426218694480, "which end a guard was given, when it was made: nothing changes it"),
+  (`LeanPython.VM.Dec.log10Digits, 14085933634157381910, "the digits that are kept from the last call, or computed: the same number; the definition beside it computes them"),
   (`LeanPython.VM.Dict.findOddPrim, 7445519858597027484, "the same search past keys that are no plain texts, for C alone"),
   (`LeanPython.VM.Dict.findStrPrim, 6636459249831120749, "`findStrU`, named for C, which alone calls it"),
   (`LeanPython.VM.Dict.findStrU, 6557850572876077047, "what is left: `unsure` or the place, by what was asked before and by the class of a key (`docs/kernel.md`); its callers take either"),
@@ -74,8 +75,8 @@ def others : List (Name × UInt64 × String) := [
   (`LeanPython.VM.Dict.setAtPrim, 4461970353130075988, "writes in place if it can, and answers whether it did: `setAt` alone hears it, and gives the same dict either way (a law of `KernelDict`)"),
   (`LeanPython.VM.Ffi.closedOp, 10739522739074115127, "which descriptors were closed at the start: Lean calls it by `closedStd`, an action; the answer does not change"),
   (`LeanPython.VM.Ffi.sigOp, 3045175987479889753, "what the handler of signals keeps: Lean calls it by `sigState`, an action"),
-  (`LeanPython.VM.Tree.codeAt.unsafe_impl_2, 8078503195466200646, "the body of a function, read when it is asked for: `own` holds bytes that nobody writes, and the place is one of its own"),
-  (`LeanPython.VM.U.addr, 4995148831403638220, "the address of a handle, which is the handle: `sameCell`"),
+  (`LeanPython.VM.Tree.codeAt.unsafe_impl_2, 6242683189212046885, "the body of a function, read when it is asked for: `own` holds bytes that nobody writes, and the place is one of its own"),
+  (`LeanPython.VM.U.addr, 6592332969182531069, "the address of a handle, which is the handle: `sameCell`"),
   (`LeanPython.VM.addrPrim, 13380691319082528045, "the address of a handle, which is the handle"),
   (`LeanPython.VM.bytesData, 1480815241951694930, "the address of bytes: the same (`after`)"),
   (`LeanPython.VM.decWidePrim, 248097254833687611, "the text, or none: also when memory is short. Its callers decode one character after the other then, to the same text"),
@@ -98,7 +99,7 @@ def pieces : MetaM (Array (Name × UInt64 × String)) := do
     if !(`LeanPython).isPrefixOf u then continue
     let code := match getExternAttrData? env n with
       | some d => " ".intercalate (d.entries.map fun | ExternEntry.inline _ p => p | ExternEntry.standard _ f => f | _ => "")
-      | none => match Compiler.getImplementedBy? env n with | some m => toString (privateToUserName m) | none => ""
+      | none => match Compiler.getImplementedBy? env n with | some m => s!"{privateToUserName m} {(env.find? m).map fun (c : ConstantInfo) => (c.value! (allowOpaque := true)).hash}" | none => ""
     -- `ctorIdx` is made by the compiler, for the constructors of a type
     if code.isEmpty || u matches .str _ "ctorIdx" then continue
     let acts ← forallTelescopeReducing i.type fun xs r => do

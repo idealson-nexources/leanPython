@@ -119,10 +119,9 @@ theorem memory_ends (w : World) {α : Type} : ∃ t, view (outOfMemory : M Unit)
 theorem sizeOk_small {n each : Nat} (small : n * each ≤ 0x200000) (w : World) : view (sizeOk n each) w = .ok () w := by
   unfold sizeOk; simp only [show ¬ n * each > 0x200000 by omega, ↓reduceIte, view_pure]
 section
-variable {P : World → Prop} (room : Roomy P)
-include room
+variable {P : World → Prop}
 /-- Else it asks, and raises `MemoryError` if the answer is no. -/
-theorem does_sizeOk (n each : Nat) : OrMemory P (sizeOk n each) () P := fun w pw => by
+theorem does_sizeOk (asks : ∀ n, Keeps P (sizeOk.tryRoom n)) (n each : Nat) : OrMemory P (sizeOk n each) () P := fun w pw => by
   by_cases small : n * each ≤ 0x200000
   · exact .inl ⟨w, sizeOk_small small w, pw⟩
   · have run : view (sizeOk n each) w = if (sizeOk.tryRoom (n * each) w).val then .ok () (after (sizeOk.tryRoom (n * each)) w) else view (outOfMemory : M Unit) (after (sizeOk.tryRoom (n * each)) w) := by
@@ -131,12 +130,14 @@ theorem does_sizeOk (n each : Nat) : OrMemory P (sizeOk n each) () P := fun w pw
       cases (sizeOk.tryRoom (n * each) w).val <;> simp [view_pure]
     cases yes : (sizeOk.tryRoom (n * each) w).val
     · obtain ⟨t, stop, _⟩ := memory_ends (after (sizeOk.tryRoom (n * each)) w) (α := Unit)
-      exact .inr ⟨_, t, room.asks _ w pw, stop, by rw [run, yes]; exact stop⟩
-    · exact .inl ⟨_, by rw [run, yes]; rfl, room.asks _ w pw⟩
+      exact .inr ⟨_, t, asks _ w pw, stop, by rw [run, yes]; exact stop⟩
+    · exact .inl ⟨_, by rw [run, yes]; rfl, asks _ w pw⟩
+variable (room : Roomy P)
+include room
 theorem does_textRoom (s : String) (n : Nat) : OrMemory P (textRoom s n) () P := fun w pw => by
   have run : view (textRoom s n) w = view (sizeOk (textGrowth s n.toUSize w).val.toNat) (after (textGrowth s n.toUSize) w) := by simp only [textRoom, view_bind, view_lift, End.next]
   rw [run]
-  exact does_sizeOk room _ 1 _ (room.grows _ _ w pw)
+  exact does_sizeOk room.asks _ 1 _ (room.grows _ _ w pw)
 /-- **`a + b` for two texts gives a text that holds the one, then the other**, or raises `MemoryError`; no code of the program runs. `inplace`: `a += b`. -/
 theorem does_add_text {a b : Value} {x y : String} (ha : a.text? = some x) (hb : b.text? = some y) (inplace : Bool) : ∃ c : Value, c.text? = some (x ++ y) ∧ OrMemory P (binop .add a b inplace) c P := by
   have at_once (c : Value) (run : ∀ w, view (binop .add a b inplace) w = .ok c w) : OrMemory P (binop .add a b inplace) c P := fun w pw => .inl ⟨w, run w, pw⟩
