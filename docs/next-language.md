@@ -175,9 +175,10 @@ CPython: D
 here:    NotImplementedError: a super object that exists cannot take another class or object, nor its object with another __class__
 ```
 
-`Value.super` is a value, so `super.__init__` on an object that is made already cannot give it other fields; it refuses. An instance of a subclass of `super`, or one of `super.__new__(super)`, has a cell and takes them. Smaller differences of the same kind:
+`Value.super` is a value, so `super.__init__` on an object that is made already cannot give it other fields; it refuses. An instance of a subclass of `super`, or one that has no class to look by yet (`super.__new__(super)`, `super(B)`, `super(int, 3)`), has a cell and takes them. Smaller differences of the same kind:
 `super.__new__(super, A, o)` is filled at once where CPython waits for `__init__`; `super(B).__get__(None)` gives the object, not a `TypeError`; `gc.get_referrers(o)` does not find a `super` object.
 CPython asks `__class__` twice where the instruction `super().name` is specialized and the name is not found (`_PySuper_Lookup`, then a second `super`): once here.
+Of `super().x` without argument: where the first argument was deleted, CPython has `UnboundLocalError`, here `RuntimeError: super(): arg[0] deleted`, but CPython's error where the code is traced or monitored; where the cell `__class__` is still empty, `NameError` there, `RuntimeError: super(): empty __class__ cell` here. A code object whose number of arguments is changed by hand (`code.replace(co_argcount=0, co_kwonlyargcount=1)`) keeps the first argument that `super()` had when it was compiled; CPython raises `RuntimeError: super(): no arguments`.
 
 ## 2. Extensions in C
 
