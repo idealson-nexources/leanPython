@@ -359,7 +359,8 @@ def objPtr (v : Value) : BaseIO USize := do
       let mut keep : Std.HashMap Nat Value := {}
       for (k, x) in all do
         let n ← match cellOf x with | some u => pure (← elemRefs #[u] 0).toNat | none => pure 99
-        if n > 3 then keep := keep.insert k x
+        -- who holds the object may hold this very value (`py_object`), and then the cell in it is counted once
+        if n > 3 || (← valueRefs #[x] 0) > 2 then keep := keep.insert k x
       objs.set keep
       objsMax.set (max 256 (2 * keep.size))
     objs.modify (·.insert id v)
