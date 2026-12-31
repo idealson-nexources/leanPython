@@ -503,14 +503,17 @@ noncomputable def roomBench (K : Tools) (cells : Nat → U) : Bench Room where
   dict _ w := (cells w.made, { w with made := w.made + 1 })
   new a w := (cells w.made, { w with aliases := (open Classical in fun u => if u = cells w.made then some a else w.aliases u), made := w.made + 1 })
   held u w := ((w.aliases u).getD (Classical.choice inferInstance), w)
+/-- What is told of that memory, which has not looked up yet. -/
+def Room.Tells (cells : Nat → U) (D : Desk) (w : Room) : Prop :=
+  w.funcs = D.made.funcs ∧ w.names = D.made.names ∧ w.aliases = D.aliases ∧ (∀ u, w.funcs u ≠ none ∨ w.aliases u ≠ none → ∃ i, i < w.made ∧ u = cells i) ∧ D.left + w.ticks < 1024
 open Classical in
 /-- **The laws of `Notes` hold together**, those of `Loads` with them, whatever the tools are; and they hold of a module that has no function yet, whatever its dict has by its names (`__builtins__`, `__name__`), with room for 1023 objects, no more: at the next one that machine looks up. -/
-theorem notes (K : Tools) (cells : Nat → U) (apart : ∀ i j, cells i = cells j → i = j) : ∃ C : Desk → Room → Prop,
+theorem notes (K : Tools) (cells : Nat → U) (apart : ∀ i j, cells i = cells j → i = j) :
     Any.Notes K (roomBench K cells) (Any.Loads (fun w => (decide (1024 ≤ w.ticks), w)) (fun _ w => w) (fun n w => ((w.names n.s).getD .unbound, w)) (fun w => (cells w.made, { w with made := w.made + 1 }))
       (fun fd w => (cells w.made, { w with funcs := fun u => if u = cells w.made then some fd else w.funcs u, made := w.made + 1 }))
-      (fun n v w => some { w with names := fun m => if m = n.s then some v else w.names m }) (fun w => (false, w)) (fun w => (0, w)) (fun r w => ((w.funcs r).getD (Classical.choice inferInstance), w))) C ∧
-    ∀ names : String → Option Value, ∃ w, C ⟨1023, ⟨fun _ => none, names⟩, fun _ => none⟩ w := by
-  let C (D : Desk) (w : Room) : Prop := w.funcs = D.made.funcs ∧ w.names = D.made.names ∧ w.aliases = D.aliases ∧ (∀ u, w.funcs u ≠ none ∨ w.aliases u ≠ none → ∃ i, i < w.made ∧ u = cells i) ∧ D.left + w.ticks < 1024
+      (fun n v w => some { w with names := fun m => if m = n.s then some v else w.names m }) (fun w => (false, w)) (fun w => (0, w)) (fun r w => ((w.funcs r).getD (Classical.choice inferInstance), w))) (Room.Tells cells) ∧
+    ∀ names : String → Option Value, ∃ w, Room.Tells cells ⟨1023, ⟨fun _ => none, names⟩, fun _ => none⟩ w := by
+  let C := Room.Tells cells
   have old {D w u} (h : C D w) (is : w.funcs u ≠ none ∨ w.aliases u ≠ none) : ∃ i, i < w.made + 1 ∧ u = cells i := by obtain ⟨i, l, e⟩ := h.2.2.2.1 u is; exact ⟨i, by omega, e⟩
   have free {D w} (h : C D w) : w.funcs (cells w.made) = none ∧ w.aliases (cells w.made) = none := by
     constructor
@@ -518,7 +521,7 @@ theorem notes (K : Tools) (cells : Nat → U) (apart : ∀ i j, cells i = cells 
       obtain ⟨i, l, is⟩ := h.2.2.2.1 _ (.inl no); have := apart _ _ is; omega
     · refine Classical.byContradiction fun no => ?_
       obtain ⟨i, l, is⟩ := h.2.2.2.1 _ (.inr no); have := apart _ _ is; omega
-  refine ⟨C, {
+  refine ⟨{
     loads := fun n T => { quiet := fun I w h => (by have := h.2.2.2.2; simp only [decide_eq_false_iff_not]; omega), quiet_keeps := fun _ _ h => h, pos_keeps := fun _ _ _ h => h, watched_ := fun _ _ _ => rfl, nobody := fun _ _ _ => rfl
                           blank_keeps := fun _ _ h => ⟨h.1, h.2.1, h.2.2.1, fun _ => old h, h.2.2.2.2⟩, new_ := fun I fd w h => (by rw [← h.1]; exact (free h).1), made := ?_
                           holds := fun I r fd w is h => (by show (w.funcs r).getD _ = fd; rw [h.1, is]; rfl), ask_ := ?_, ask_keeps := fun _ _ _ h => h, put_ := ?_ }
