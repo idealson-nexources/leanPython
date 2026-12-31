@@ -17,7 +17,7 @@ inductive Op where
   | add | sub | and | or | shl | shr | eq | ne | lt | le
 
 mutual
-/-- An expression of C. `gt`: `a > b`, `a` first. `bool`: is it not 0. `block`: `({ …; e; })`. `fetchSub`: `atomic_fetch_sub_explicit`, relaxed. `err`: the address of `leanpy_err_`, no object. -/
+/-- An expression of C. `gt`: `a > b`, `a` first. `bool`: is it not 0. `block`: `({ …; e; })`. `fetchSub`: `atomic_fetch_sub_explicit`, relaxed, of an `int`: it wraps around, as C says of atomics. Operands and arguments are run from left to right: `tools/native_len.py` refuses C where the order could be seen. `err`: the address of `leanpy_err_`, no object. -/
 inductive E where
   | lit (n : BitVec 64)
   | var (i : Nat)
@@ -83,7 +83,9 @@ def V.fits : Ty → V → Bool
   | .ptr, .ptr .. => true
   | _, _ => false
 def truth (b : Bool) : V := .int (if b then 1 else 0)
-/-- An operator, in the type of its result (of its operands for a comparison). Where C says nothing of an overflow of signed integers, this wraps around. -/
+/-- A sum or a difference in a type. **An overflow of signed integers has no result**, as C says nothing of it; for a signed type of 64 bits nothing has one here. -/
+def fit (w : Nat) (s : Bool) (n : BitVec 64) : Option V := if s then (if w < 64 ∧ wrap w s n = n then some (.int n) else none) else some (.int (wrap w s n))
+/-- An operator, in the type of its result (of its operands for a comparison). `>>` of a signed integer keeps its sign, as clang does (C leaves it to the compiler). -/
 def Op.on : Op → Ty → V → V → Option V
   | .eq, _, .ptr a i, .ptr b j => some (truth (a == b && i == j))
   | .ne, _, .ptr a i, .ptr b j => some (truth !(a == b && i == j))
@@ -91,12 +93,12 @@ def Op.on : Op → Ty → V → V → Option V
   | .ne, _, .int a, .int b => some (truth (a != b))
   | .lt, .int _ s, .int a, .int b => some (truth (if s then a.slt b else a.ult b))
   | .le, .int _ s, .int a, .int b => some (truth (if s then a.sle b else a.ule b))
-  | .add, .int w s, .int a, .int b => some (.int (wrap w s (a + b)))
-  | .sub, .int w s, .int a, .int b => some (.int (wrap w s (a - b)))
+  | .add, .int w s, .int a, .int b => fit w s (a + b)
+  | .sub, .int w s, .int a, .int b => fit w s (a - b)
   | .and, .int w s, .int a, .int b => some (.int (wrap w s (a &&& b)))
   | .or, .int w s, .int a, .int b => some (.int (wrap w s (a ||| b)))
-  | .shl, .int w s, .int a, .int b => if b.toNat < w then some (.int (wrap w s (a <<< b.toNat))) else none
-  | .shr, .int w _, .int a, .int b => if b.toNat < w then some (.int (a >>> b.toNat)) else none
+  | .shl, .int w false, .int a, .int b => if b.toNat < w then some (.int (wrap w false (a <<< b.toNat))) else none
+  | .shr, .int w s, .int a, .int b => if b.toNat < w then some (.int (if s then a.sshiftRight b.toNat else a >>> b.toNat)) else none
   | _, _, _, _ => none
 /-- As a condition. -/
 def V.isTrue : V → Option Bool
@@ -138,7 +140,11 @@ def E.run (call : Calls) : E → Env → Mem → Option (V × Env × Mem)
       | (.next, r, m) => e.run call r m
       | _ => none
   | .fetchSub p x, r, m => (p.run call r m).bind fun
-      | (.ptr o k, r, m) => (x.run call r m).bind fun (y, r, m) => (m o k).bind fun v => (Op.on .sub (.int 32 true) v y).bind fun n => some (v, r, m.set o k n)
+      | (.ptr o k, r, m) => (x.run call r m).bind fun (y, r, m) => (m o k).bind fun
+        | .int v => match y with
+          | .int y => some (.int v, r, m.set o k (.int (wrap 32 true (v - y))))
+          | _ => none
+        | _ => none
       | _ => none
   | .unreachable, _, _ => none
 def Es.run (call : Calls) : Es → Env → Mem → Option (List V × Env × Mem)

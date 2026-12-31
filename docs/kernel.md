@@ -861,9 +861,9 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Any.Unread` | `laws` | part | every law of `Ground`, of a machine with **some** reading of lists: `holds` is asked of that reading, not of the one that runs ([native-length.md](native-length.md)) |
 | `Any.Unread` | `keeps` | C | `rdList` leaves what is told; nothing is said of what it reads |
 | `Any.Native` | `emitted` | C | what the C of `lenOne` gives in the semantics of `KernelC.lean`, `lenOne` gives: Lean's compiler, `@[extern]`, and the translation of the C |
-| `Any.Native` | `shape` | C | the memory of a told list holds a list of as many items (`C.Shape`, `C.Outside`) |
+| `Any.Native` | `shape` | C | the memory of a told list holds a list of as many items (`C.Shape`, `C.Outside`). With `emitted`, and `at_` free, it is `holds` for the sizes, no less: `Model.native_iff` |
 | `LeanPython.VM.Kernel.C.Shape` | `closure` `value` `tag` `cell` `held` `array` `shared` `size` `even` `apart` | C | the function, the value, the cell and the array are four objects with counts; the word `m_size` is the size |
-| `LeanPython.VM.Kernel.C.Shape` | `open_` | domain | no C code of an extension holds this list |
+| `LeanPython.VM.Kernel.C.Shape` | `open_` | domain | no C code of an extension holds this list; `holds` did not ask it |
 | `LeanPython.VM.Kernel.C.Shape` | `room` | start | two objects can still be made |
 | `LeanPython.VM.Kernel.C.Outside` | `function` `value` `cell` `array` | C | `lean_dec_ref_cold`: an object that something else holds stays |
 | `LeanPython.VM.Kernel.C.Outside` | `number` | C | `lean_big_size_t_to_int` |

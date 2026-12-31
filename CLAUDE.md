@@ -12,7 +12,7 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
 - `tests/capi/run.sh` — extension modules written for our tests, compiled with CPython's headers, against CPython's output
 - `python3 tests/reads.py`, `tests/writes.py`, `tests/cells.py`, `tests/turns.py` — checks of the source: reads made too early, writes that the collector would not hear of, global cells and whose they are (interpreter, thread, all), who may give the turn (the GIL)
 - `python3 tests/hypotheses.py` — the table of `docs/kernel.md` that says of each hypothesis of the theorems what kind it is, against the sources
-- `python3 tools/native_len.py --check`, `python3 tests/native/len.py` — the C of `len` for a list: is it still what `VM/KernelLenCode.lean` says; compiled, does it give what the evaluator gives (`docs/native-length.md`)
+- `python3 tools/native_len.py --check`, `python3 tests/native/len.py`, `tests/native/refused.py` — the C of `len` for a list: is it still what `VM/KernelLenCode.lean` says; compiled, does it give what the evaluator gives; what C the tool refuses (`docs/native-length.md`)
 - `python3 tests/texts.py` — places that look at a text and forget one of its two forms (`docs/texts.md`)
 - `python3 tests/random_texts/compare.py CPYTHON LEANPYTHON [first last]` — random calls with surrogates and private characters, against CPython
 - `python3 tests/early.py` — what C may call before Lean has started, in a program that embeds, touches no value of Lean (after `lake build libpython`)

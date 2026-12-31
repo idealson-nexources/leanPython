@@ -24,7 +24,7 @@ theorem Entry.Lists.gives {out : C.Calls} {Big : C.Mem → BitVec 64 → Nat →
   have := C.len_right o s 0 (by omega)
   rwa [is] at this
 
-/-- **What stands for the reading of a list**, where its C is known. `at_ w r`: the call of `lenOne` with the list `r` in the world `w`. -/
+/-- **What stands for the reading of a list**, where its C is known. `at_ w r`: the call of `lenOne` with the list `r` in the world `w`; that it is the call in the memory of the program that runs is meant, and said nowhere: see `Model.native_iff`. -/
 structure Any.Native {W : Type} (m : Machine W Frame U) (out : C.Calls) (Big : C.Mem → BitVec 64 → Nat → Prop) (at_ : W → U → Entry) (A : Life → W → Prop) : Prop where
   /-- **The compilers**: what the C gives, the program in Lean gives. -/
   emitted : ∀ r w n, (at_ w r).Gives out Big n → (m.rdList r w).1.size = n
@@ -46,7 +46,7 @@ theorem Any.Ground.unread (G : Any.Ground m k i learn share b X T Easy A) : Any.
 /-- **As many items are read as are told**, from the C. -/
 theorem Any.Native.size (N : Any.Native m out Big at_ A) (L : Life) (r : U) (w : W) (is : L.isList r) (h : A L w) (short : (L.lists r).size < 2 ^ 63) : (m.rdList r w).1.size = (L.lists r).size :=
   N.emitted r w _ ((N.shape L r w is h short).gives short)
-/-- **What `holds` said, and more, gives `shape`**: if the memory is that of a list, of any number of items, and the C gives what Lean gives, then the number is the one that is told. So who believed `holds` of the program that runs, and that its memory is right, believed `shape`. -/
+/-- **What `holds` said, and more, gives `shape`**: if the memory is that of a list, of any number of items, and the C gives what Lean gives, then the number is the one that is told. So who believed `holds` of the program that runs, and that its memory is right, believed `shape`. `valid` has `C.Shape.open_` in it: that no C code of an extension holds the list, which `holds` did not ask. -/
 theorem shape_of_holds (holds : ∀ (L : Life) r w, L.isList r → A L w → (m.rdList r w).1 = L.lists r) (emitted : ∀ r w n, (at_ w r).Gives out Big n → (m.rdList r w).1.size = n)
     (valid : ∀ (L : Life) r w, L.isList r → A L w → ∃ n, n < 2 ^ 63 ∧ (at_ w r).Lists out Big n) : Any.Native m out Big at_ A := ⟨emitted, fun L r w is h _ => by
   obtain ⟨n, short, l⟩ := valid L r w is h
@@ -220,6 +220,15 @@ theorem entry_gives {n n' : Nat} (g : (entry n).Gives elsewhere C.big n') : n = 
   · obtain ⟨v, m', run, _⟩ := g
     unfold entry at run; rw [ite_eq_right short] at run
     cases (show C.calls C.functions elsewhere 8 C.lenList [.ptr 2 0, .ptr 4 0] (fun _ _ => none) = none from rfl).symm.trans run
+
+/-- `emitted` with a memory that is made for it: **no hypothesis at all**, of any machine. -/
+theorem emitted_made {W : Type} (m : Machine W Frame U) (r : U) (w : W) (n : Nat) (g : (entry (m.rdList r w).1.size).Gives elsewhere C.big n) : (m.rdList r w).1.size = n := entry_gives g
+/-- **What `Native` says in the logic**: that as many items are read as are told, and no more. `out`, `Big` and `at_` are free: nothing ties `at_` to the memory of the program that runs, and the memory of a list with the size that is read (`entry`) will do.
+So a theorem that asks `Native` is one that asks `holds` of the sizes alone; that `at_` is the real memory is said in words, not in Lean. -/
+theorem native_iff {W : Type} {m : Machine W Frame U} {A : Life → W → Prop} :
+    (∃ out Big at_, Any.Native m out Big at_ A) ↔ ∀ (L : Life) r w, L.isList r → A L w → (L.lists r).size < 2 ^ 63 → (m.rdList r w).1.size = (L.lists r).size :=
+  ⟨fun ⟨_, _, _, N⟩ L r w is h short => N.size L r w is h short,
+    fun h => ⟨elsewhere, C.big, fun w r => entry (m.rdList r w).1.size, fun r w n g => emitted_made m r w n g, fun L r w is a short => by rw [h L r w is a short]; exact entry_lists short⟩⟩
 
 variable (names : Nat → U) (apart : ∀ i j, names i = names j → i = j) (X : Facts) (ve : U) (args : Array Value)
 /-- The machine of `ground`, but it reads the items of a list from the last to the first. -/

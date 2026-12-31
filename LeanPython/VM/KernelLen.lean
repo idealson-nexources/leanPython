@@ -37,13 +37,16 @@ variable {out : Calls} {m : Mem} {o : BitVec 64} {c : BitVec 32} {d : Nat}
 
 theorem run_get (h : Count m o c) : calls functions out (d + 1) lean_internal_get_rc [.ptr o 0] m = some (.int (c.signExtend 64), m) := by
   rw [enter rfl]; steps [lean_internal_get_rc.code, show m o 0 = _ from h, V.fits, wrap_count]
-theorem run_sub (h : Count m o c) : calls functions out (d + 1) lean_internal_sub_rc [.ptr o 0, .int 1#64] m = some (.void, m.set o 0 (.int ((c - 1#32).signExtend 64))) := by
+/-- One less than a count above 1: no overflow. -/
+theorem less_one (more : (1#32).slt c = true) : c.signExtend 64 - 1#64 = (c - 1#32).signExtend 64 := by
+  have lo : 1 < c.toInt := by simpa using BitVec.slt_iff_toInt_lt.1 more
+  have hi := BitVec.toInt_lt (x := c)
+  apply BitVec.eq_of_toInt_eq
+  rw [BitVec.toInt_signExtend_of_le (by decide), BitVec.toInt_sub, BitVec.toInt_sub, BitVec.toInt_signExtend_of_le (by decide)]
+  rw [show (1#64).toInt = 1 from rfl, show (1#32).toInt = 1 from rfl, Int.bmod_eq_of_le (by omega) (by omega), Int.bmod_eq_of_le (by omega) (by omega)]
+theorem run_sub (h : Count m o c) (more : (1#32).slt c = true) : calls functions out (d + 1) lean_internal_sub_rc [.ptr o 0, .int 1#64] m = some (.void, m.set o 0 (.int ((c - 1#32).signExtend 64))) := by
   rw [enter rfl]
-  have e : wrap 32 true (c.signExtend 64 - 1#64) = (c - 1#32).signExtend 64 := by
-    rw [wrap_is]; congr 1; apply BitVec.eq_of_toNat_eq
-    have := congrArg BitVec.toNat (low c)
-    simp only [BitVec.toNat_setWidth, BitVec.toNat_sub, BitVec.toNat_ofNat] at this ⊢; omega
-  steps [lean_internal_sub_rc.code, show m o 0 = _ from h, V.fits, wrap_count, Op.on, e]
+  steps [lean_internal_sub_rc.code, show m o 0 = _ from h, V.fits, wrap_count, Op.on, fit, less_one more]
 theorem run_add (h : Count m o c) : calls functions out (d + 1) lean_internal_add_rc [.ptr o 0, .int 1#64] m = some (.void, m.set o 0 (.int ((c + 1#32).signExtend 64))) := by
   rw [enter rfl]
   have e : wrap 32 true (wrap 32 true (wrap 32 false (wrap 32 false (c.signExtend 64) + wrap 32 false 1#64))) = (c + 1#32).signExtend 64 := by
@@ -51,7 +54,7 @@ theorem run_add (h : Count m o c) : calls functions out (d + 1) lean_internal_ad
     congr 1; apply BitVec.eq_of_toNat_eq
     have := c.isLt
     simp only [BitVec.toNat_setWidth, BitVec.toNat_add, BitVec.toNat_ofNat]; omega
-  steps [lean_internal_add_rc.code, show m o 0 = _ from h, V.fits, wrap_count, Op.on, e]
+  steps [lean_internal_add_rc.code, show m o 0 = _ from h, V.fits, wrap_count, Op.on, fit, e]
 theorem run_scalar : calls functions out (d + 1) lean_is_scalar [.ptr o 0] m = some (truth (o &&& 1#64 == 1#64), m) := by
   rw [enter rfl]; steps [lean_is_scalar.code, Op.on, wrap]
 theorem run_unbox : calls functions out (d + 1) lean_unbox [.ptr o 0] m = some (.int (o >>> 1), m) := by
@@ -70,7 +73,8 @@ theorem run_exclusive (h : Count m o c) : calls functions out (d + 3) lean_is_ex
 theorem run_mt (h : Count m o c) : ∃ b, calls functions out (d + 2) lean_is_unstuck_mt [.ptr o 0] m = some (truth b, m) ∧ (b = true → c ≠ 0#32) ∧ (b = false → c ≠ 0xFFFFFFFF#32) := by
   rw [enter rfl]
   refine ⟨(2415919104#64).ult (wrap 32 false (c.signExtend 64)), ?_, fun h e => by subst e; revert h; decide, fun h e => by subst e; revert h; decide⟩
-  steps [lean_is_unstuck_mt.code, run_get h, Op.on, show wrap 32 false (wrap 32 true (wrap 32 true (wrap 32 true 18446744071562067969#64 - 1#64) + 268435456#64)) = 2415919104#64 by decide]
+  steps [lean_is_unstuck_mt.code, run_get h, Op.on, show fit 32 true 18446744071562067969#64 = some (.int 18446744071562067969#64) from rfl, show fit 32 true 18446744071562067968#64 = some (.int 18446744071562067968#64) from rfl,
+    show fit 32 true 18446744071830503424#64 = some (.int 18446744071830503424#64) from rfl, show wrap 32 false 18446744071830503424#64 = 2415919104#64 by decide]
 
 /-- `lean_inc`: one more reference. The count is neither 1 nor -1 then: somebody else has the object too. -/
 theorem run_inc (even : o &&& 1#64 = 0#64) (h : Count m o c) :
@@ -117,7 +121,7 @@ theorem run_dec_ref (h : Count m o c) {P : Mem → Prop} (ever : c = 0#32 → P 
   have lt : (1#64).slt (c.signExtend 64) = (1#32).slt c := sext_lt 1#32 c
   have e : (c.signExtend 64 = 0#64) ↔ c = 0#32 := sext_inj (b := 0#32)
   by_cases p : (1#32).slt c = true
-  · exact ⟨_, by steps [lean_dec_ref.code, g, Op.on, lt, p, run_sub h], many p⟩
+  · exact ⟨_, by steps [lean_dec_ref.code, g, Op.on, lt, p, run_sub h p], many p⟩
   · by_cases z : c = 0#32
     · exact ⟨m, by steps [lean_dec_ref.code, g, Op.on, lt, p, e, z], ever z⟩
     · obtain ⟨v, m', eq, pm⟩ := cold z p

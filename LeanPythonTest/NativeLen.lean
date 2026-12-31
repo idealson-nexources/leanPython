@@ -80,6 +80,16 @@ theorem further_refuted : ¬Right (altered lean_array_size further) := fun h => 
 theorem nothing_refuted : ¬Right (altered lean_inc nothing) := fun h => absurd (h (memory 1 1 1 1 3) 3 (memory_shape ..) (by decide)) (by decide)
 theorem before_refuted : ¬Right (altered lenList before) := fun h => absurd (h (memory 1 1 1 1 3) 3 (memory_shape ..) (by decide)) (by decide)
 
+-- the operators where a sign matters, and an overflow of signed integers, of which C says nothing
+#guard Op.on .shr (.int 32 true) (.int (-1)) (.int 1) == some (.int (-1))
+#guard Op.on .shr (.int 32 true) (.int (-5)) (.int 1) == some (.int (-3))
+#guard Op.on .shr (.int 64 false) (.int (-1)) (.int 1) == some (.int 0x7fffffffffffffff)
+#guard Op.on .add (.int 32 true) (.int 2147483647) (.int 1) == none
+#guard Op.on .sub (.int 32 true) (.int (-2147483648)) (.int 1) == none
+#guard Op.on .add (.int 32 false) (.int 4294967295) (.int 1) == some (.int 0)
+
+/-- info: 'LeanPython.VM.Kernel.Model.native_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms native_iff
 /-- info: 'LeanPython.VM.Kernel.C.len_right' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms C.len_right
 /-- info: 'LeanPython.VM.Kernel.count_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/
