@@ -345,6 +345,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **Seven laws more are theorems** (third cycle, the rest of L1): four primitives that only read say it in their types (`clsKindPrim`, `frameObjPrim`, `slotReadPrim`, `inMroPrim`), and one list is itself (`Value.is_handle`). `same_keeps` stays: `x is y` looks first where the two values stand.
 - **What the laws say of memory** (L4, the reduced case): they have no last cell (`endless`), so a machine with a finite memory obeys them only where they tell none of its worlds; the price of laws that count cells is written beside ([docs/kernel.md](docs/kernel.md)).
 - **Witnesses** (C15, `VM/KernelFill.lean`): a loop that an `IndexError` ends, with what was written before; an assignment and `+=` for integers of any size.
+- The profile made again, on `bd6ba9b6` (once for the whole wave). Against `0240d9b4`, in instructions: 0.999 on the mean of the 64 programs; calls of classes 2 to 5 % less; `gc.small` 1.6 % more, seven measures alike, which is the profile (with the one before, the same code gives 1.000); nothing else over 1 %.
 
 ## Decisions that still hold
 
