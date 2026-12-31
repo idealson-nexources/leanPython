@@ -84,7 +84,10 @@ private def laws (d : U) (c : Value) : M Nat := do
   if isCls c typeT then wrong := wrong + 1
   if (← lookupMro typeT itemNm).isSome || (← lookupMro typeT classItemNm).isSome then wrong := wrong + 1
   let some (.bi _ 3 u) ← lookupMro c classItemNm | return wrong + 100
-  -- `getattr?` has no equation: here it is compared with `objAttr`
+  -- `type_`; that `getattr?` then does what `objAttr` does is `seek_look`, and what both give here is seen as well
+  match ← typeRecord with
+  | some d => if !d.builtin || d.hasGetattribute then wrong := wrong + 1
+  | none => return wrong + 100
   for a in [← getattr? c classItemNm, ← objAttr c classItemNm] do
     if let some (.meth s (.bi _ 3 v)) := a then if !(← s.is c) || v.addr != u.addr then wrong := wrong + 1 else pure ()
     else wrong := wrong + 1
@@ -161,6 +164,8 @@ private def statements (s : String) : M String := do
 
 /-- info: 'LeanPython.VM.Kernel.noted_holds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms noted_holds
+/-- info: 'LeanPython.VM.Kernel.seek_look' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms seek_look
 /-- info: 'LeanPython.VM.Kernel.Model.notes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Model.notes
 /-- info: 'LeanPython.VM.Kernel.free_alias_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/

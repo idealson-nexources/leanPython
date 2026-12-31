@@ -37,8 +37,7 @@ structure Bench (W : Type) where
   rdCls : U → Step W ClassData
   kind : Nm → Step W (Option Value)
   own : U → Step W (Option Value)
-  seek : U → W → Option (Option Value × W)
-  look : U → W → Option (Option Value × W)
+  type : Step W (Option ClassData)
   low : Step W Bool
   rdFn : U → Step W NFn
   hook : Step W (Value → Value → M Value)
@@ -48,6 +47,23 @@ structure Bench (W : Type) where
   held : U → Step W Alias
 /-- What a computation gives, and the world where it ends. -/
 def given {α : Type} (x : End α) : Option (α × World) := match x with | .ok a t => some (a, t) | _ => none
+/-- The record of the class `type`; `none` if `typeT` were no class. -/
+def typeRecord : BaseIO (Option ClassData) := match typeT with | .cls t => some <$> rdCls t | _ => pure none
+/-- **`getattr?` of a class whose metaclass is `type` is `objAttr`**, from the same world, where the record of `type` says that it is built in and has no `__getattribute__`. By the equation of `getattr?`. -/
+theorem seek_look {r : U} {n : Nm} {w : World} {d : ClassData} (plain : (rdCls r w).val.mcls = .unbound) (is : (typeRecord w).val = some d) (built : d.builtin = true) (own : d.hasGetattribute = false) :
+    view (getattr? (.cls r) n) w = view (objAttr (.cls r) n) w := by
+  have keep (u : U) : (rdCls u w).state = w := (u.ref ClassData).get_state w
+  obtain ⟨t, type_, flags⟩ : ∃ t, typeT = .cls t ∧ (rdCls t w).val = d := by
+    unfold typeRecord at is
+    generalize typeT = v at is
+    cases v with
+    | cls t => exact ⟨t, rfl, Option.some.inj is⟩
+    | _ => cases is
+  have ty : (typeOfM (.cls r) w).val = .cls t ∧ (typeOfM (.cls r) w).state = w := by
+    have e : typeOfM (.cls r) w = (match (rdCls r w).val.mcls with | .unbound => (pure typeT : BaseIO Value) | m => pure m) (rdCls r w).state := rfl
+    rw [e, plain]; exact ⟨type_, keep r⟩
+  rw [getattr?.eq_def]
+  simp only [view_bind, view_lift, End.next, ty.1, ty.2, flags, built, own, Bool.not_false, Bool.and_self, ↓reduceIte, keep]
 /-- Those of the interpreter, where the names of the module are in `g`, and the built-in names in `bu`. -/
 def bench (g bu : U) : Bench World where
   odd := act (oddOf g)
@@ -55,8 +71,7 @@ def bench (g bu : U) : Bench World where
   rdCls r := act (rdCls r)
   kind n := act (lookupMro typeT n)
   own r := act (lookupMro (.cls r) classItemNm)
-  seek r w := given (view (getattr? (.cls r) classItemNm) w)
-  look r w := given (view (objAttr (.cls r) classItemNm) w)
+  type := act typeRecord
   low := act stackLow
   rdFn u := act (rdFn u)
   hook := act aliasHook.get
@@ -66,7 +81,7 @@ def bench (g bu : U) : Bench World where
   held u := act (u.ref Alias).get
 
 /-- **The laws of the annotations**, over those of the import (`L`). `C`: the worlds of which a `Desk` tells.
-`seek_`: `getattr?` is a `partial def`, so it has no equation; for a class whose metaclass is `type` it is `objAttr`, by its text. `tick_`: what is counted here makes nobody look up while `left` is not 0; a collection comes only from there. -/
+`type_`: the class `type` is built in and has no `__getattribute__`, so that `getattr?` of a class is `objAttr` (`seek_look`). `tick_`: what is counted here makes nobody look up while `left` is not 0; a collection comes only from there. -/
 structure Any.Notes {W : Type} (K : Tools) (m : Bench W) (L : (Loading → W → Prop) → Prop) (C : Desk → W → Prop) : Prop where
   loads : ∀ n T, L fun I => C ⟨n, I, T⟩
   odd_ : ∀ D w, C D w → (m.odd w).1 = .unbound
@@ -78,7 +93,7 @@ structure Any.Notes {W : Type} (K : Tools) (m : Bench W) (L : (Loading → W →
   kind_keeps : ∀ D n, Stays (C D) (m.kind n).next
   own_ : ∀ D r tag u w, K.takes r = some (tag, u) → C D w → (m.own r w).1 = some (.bi tag 3 u)
   own_keeps : ∀ D r, Stays (C D) (m.own r).next
-  seek_ : ∀ D r x w, K.takes r = some x → C D w → m.seek r w = m.look r w
+  type_ : ∀ D w, C D w → ∃ d, (m.type w).1 = some d ∧ d.builtin = true ∧ d.hasGetattribute = false
   low_ : ∀ D w, C D w → (m.low w).1 = false
   low_keeps : ∀ D, Stays (C D) m.low.next
   hands_ : ∀ D r x w, K.takes r = some x → C D w → ToAlias (m.rdFn x.2 w).1
@@ -205,13 +220,9 @@ theorem makes_alias {r u : U} {tag : String} (takes : K.takes r = some (tag, u))
   have found : Does (C D) (tryAttr (.cls r) classItemNm) (some (.meth (.cls r) (.bi tag 3 u))) (C D) := by
     intro w h
     obtain ⟨t, run, ct⟩ := look w h
-    have same := H.seek_ D r _ w takes h
-    simp only [bench] at same
-    rw [run] at same
+    obtain ⟨d, is, built, own'⟩ := H.type_ D w h
     refine ⟨t, ?_, ct⟩
-    have run' : view (α := Option Value) (getattr? (.cls r) classItemNm) w = .ok (some (.meth (.cls r) (.bi tag 3 u))) t := by
-      generalize M.view (α := Option Value) _ w = x at same ⊢
-      cases x <;> simp_all [given]
+    have run' : view (α := Option Value) (getattr? (.cls r) classItemNm) w = .ok (some (.meth (.cls r) (.bi tag 3 u))) t := (seek_look (H.plain_ D r _ w takes h) is built own').trans run
     unfold tryAttr
     rw [view_bind]
     erw [view_tryCatch]
@@ -476,7 +487,7 @@ structure Room extends Shelf where
   aliases : U → Option Alias
   ticks : Nat
 /-- A class whose metaclass is `type`, without finalizer. -/
-noncomputable def plainClass : ClassData := { (Classical.choice inferInstance : ClassData) with mcls := .unbound, hasDel := false }
+noncomputable def plainClass : ClassData := { (Classical.choice inferInstance : ClassData) with mcls := .unbound, hasDel := false, builtin := true, hasGetattribute := false }
 /-- The steps of `X[Y]` on that machine, which takes its cells in turn from `cells`. -/
 noncomputable def roomBench (K : Tools) (cells : Nat → U) : Bench Room where
   odd w := (.unbound, w)
@@ -484,8 +495,7 @@ noncomputable def roomBench (K : Tools) (cells : Nat → U) : Bench Room where
   rdCls _ w := (plainClass, w)
   kind _ w := (none, w)
   own r w := ((K.takes r).map fun x => .bi x.1 3 x.2, w)
-  seek r w := some ((K.takes r).map fun x => .meth (.cls r) (.bi x.1 3 x.2), w)
-  look r w := some ((K.takes r).map fun x => .meth (.cls r) (.bi x.1 3 x.2), w)
+  type w := (some plainClass, w)
   low w := (false, w)
   rdFn _ w := ({ fn := fun a _ => do (← aliasHook.get) a[0]! a[1]!, owner := .none }, w)
   hook w := (fun o a => mkAlias o a, w)
@@ -513,7 +523,7 @@ theorem notes (K : Tools) (cells : Nat → U) (apart : ∀ i j, cells i = cells 
                           blank_keeps := fun _ _ h => ⟨h.1, h.2.1, h.2.2.1, fun _ => old h, h.2.2.2.2⟩, new_ := fun I fd w h => (by rw [← h.1]; exact (free h).1), made := ?_
                           holds := fun I r fd w is h => (by show (w.funcs r).getD _ = fd; rw [h.1, is]; rfl), ask_ := ?_, ask_keeps := fun _ _ _ h => h, put_ := ?_ }
     odd_ := fun _ _ _ => rfl, odd_keeps := fun _ _ h => h, built_ := fun D n v w k _ => (by simp [roomBench, k]), built_keeps := fun _ _ _ h => h, plain_ := fun _ _ _ _ _ _ => rfl, kind_ := fun _ _ _ _ _ => rfl, kind_keeps := fun _ _ _ h => h
-    own_ := fun D r tag u w k _ => (by simp [roomBench, k]), own_keeps := fun _ _ _ h => h, seek_ := fun _ _ _ _ _ _ => rfl, low_ := fun _ _ _ => rfl, low_keeps := fun _ _ h => h, hands_ := fun _ _ _ _ _ _ _ _ => rfl
+    own_ := fun D r tag u w k _ => (by simp [roomBench, k]), own_keeps := fun _ _ _ h => h, type_ := fun _ _ _ => ⟨_, rfl, rfl, rfl⟩, low_ := fun _ _ _ => rfl, low_keeps := fun _ _ h => h, hands_ := fun _ _ _ _ _ _ _ _ => rfl
     hook_ := fun _ _ _ => rfl, ends_ := fun _ _ _ => rfl
     tick_ := fun D w more h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, (by have := h.2.2.2.2; show D.left - 1 + (w.ticks + 1) < 1024; omega)⟩
     dict_keeps := fun _ _ _ h => ⟨h.1, h.2.1, h.2.2.1, fun _ => old h, h.2.2.2.2⟩
