@@ -163,6 +163,7 @@ partial def sPackMany (f : SFmt) (it : @& SItem) (args : @& Array Value) (k n : 
 /-- The bytes of `args`, less the first `skip`. -/
 def sPack (f : SFmt) (args : Array Value) (what : String) (skip : Nat := 0) : M ByteArray := do
   if args.size - skip != f.len then structErr s!"{what} expected {f.len} items for packing (got {args.size - skip})"
+  sizeOk f.size (if f.len == 1 then 2 else 1)
   let mut out := ByteArray.emptyWithCapacity f.size
   let mut k := skip
   for it in f.items do
@@ -322,7 +323,7 @@ def Arr.fixed (a : Arr) : M Unit := noExports a.data "cannot resize an array tha
 def Arr.grow (a : Arr) (b : ByteArray) : M Unit := do
   if b.size == 0 then return
   a.fixed
-  if b.size > 0x40000 then sizeOk (2 * ((← (a.data.ref ByteArray).get).size + b.size))
+  cellRoom a.data b.size
   (a.data.ref ByteArray).modify (· ++ b)
 
 def arrFrombytes (a : Arr) (v : Value) : M Unit := do
@@ -350,7 +351,6 @@ def arrExtend (a : Arr) (v : Value) (made := false) : M Unit := do
         match ← (arrPack a.tc x).toBaseIO with
         | .ok b => bytesRoom out b.size; out := out ++ b
         | .error e => a.grow out; throw e
-      sizeOk (2 * ((← a.bytes).size + out.size))
       return ← a.grow out
     let it ← getIter v
     repeat
@@ -411,7 +411,11 @@ def initArray : BaseIO Unit := do
       let (p, q, r) ← sliceNums p q r
       let b ← x.bytes
       let (st, step, k) ← sliceSpan p q r (b.size / n)
-      mkArr arrayT x.tc ((Array.range k).foldl (fun (o : ByteArray) (i : Nat) => b.copySlice ((st + step * (i : Int)).toNat * n) o o.size n (exact := false)) .empty)
+      sizeOk (k * n)
+      if step == 1 then return ← mkArr arrayT x.tc (b.extract (st.toNat * n) ((st.toNat + k) * n))
+      let mut o := ByteArray.emptyWithCapacity (k * n)
+      for i in [0:k] do o := b.copySlice ((st + step * (i : Int)).toNat * n) o o.size n (exact := false)
+      mkArr arrayT x.tc o
     | k =>
       let some i ← index? k | typeError "array indices must be integers"
       let b ← x.bytes
@@ -611,11 +615,11 @@ def initArray : BaseIO Unit := do
     return repBytes b n
   for n in ["__mul__", "__rmul__"] do
     regS arrayT n "value, /" fun v a => do
-      let k ← index a[0]!
+      let k ← asSsize a[0]!
       let x ← arr v
       mkArr arrayT x.tc (← rep (← x.bytes) k)
   regS arrayT "__imul__" "value, /" fun v a => do
-    let k ← index a[0]!
+    let k ← asSsize a[0]!
     let x ← arr v
     let b ← rep (← x.bytes) k
     if b.size != (← x.bytes).size then

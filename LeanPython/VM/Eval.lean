@@ -1701,7 +1701,7 @@ def augment (op : BinOp) (a b : @& Value) : M Value := do
     listExtend r b
     return a
   | .add, .bytearray r => if let some x ← bytesPlain? b then
-      if x.size > 0 then noExports r
+      if x.size > 0 then noExports r; cellRoom r x.size
       (r.ref ByteArray).modify (· ++ x)
       return a
   | .mult, .list r => if let some n ← index? b then

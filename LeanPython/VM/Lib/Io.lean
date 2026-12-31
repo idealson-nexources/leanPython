@@ -484,7 +484,8 @@ def bioWrite (c : Cell BIO) (s : BIO) (b : ByteArray) : M Unit := do
   noExports s.data
   if b.size == 0 then return
   let n := (← (s.data.ref ByteArray).get).size
-  if b.size > 0x40000 then sizeOk (2 * (n + b.size))
+  -- past the end there are zeros first, made apart: then two larger places, one after the other
+  if s.pos > n then sizeOk (4 * (s.pos + b.size)) else cellRoom s.data (s.pos + b.size - n)
   if s.pos > n then (s.data.ref ByteArray).modify fun d => d ++ repByte (s.pos - n) 0
   (s.data.ref ByteArray).modify fun d => if s.pos == d.size then d ++ b else b.copySlice 0 d s.pos b.size
   c.modify ({ · with pos := s.pos + b.size })
@@ -785,6 +786,7 @@ def sioWrite (c : Cell SIO) (t : String) : M Unit := do
   let t ← match s.dec with | some d => (do nlFeed (← payload NlDec d) t true) | none => pure t
   let t := match s.nl.writenl with | some w => t.replace "\n" w | none => t
   if t.isEmpty then return
+  if s.pos + t.length > 0x3FFFFFFFFFFFFFFE then raise "OverflowError" "new buffer size too large"
   if s.pos != s.n then sizeOk (3 * (s.buf.utf8ByteSize + s.pos + t.utf8ByteSize)) else if s.n != 0 then textRoom s.buf t.utf8ByteSize
   let k := lenP t
   if hasEsc t then c.modify ({ · with esc := true })

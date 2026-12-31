@@ -287,16 +287,17 @@ def initStr : BaseIO Unit := do
     let xs ← fastOr a[0]! (return "can only join an iterable")
     if h : xs.size = 1 then if xs[0].isText then return xs[0]
     let mut out := ""
+    if s.utf8ByteSize > 0x20000 then sizeOk (s.utf8ByteSize * (xs.size - 1)) 3
     for h : i in [0:xs.size] do
-      if i &&& 0xFFFF == 0xFFFF then sizeOk (3 * out.utf8ByteSize)
+      -- room is asked for once for the separator and the text, and for nothing small
       if i > 0 then out := out ++ s
       match xs[i] with
       | .str t | .wide t =>
-        if t.utf8ByteSize > 0x40000 then textRoom out t.utf8ByteSize
+        if out.utf8ByteSize > 0x20000 || t.utf8ByteSize > 0x20000 then textRoom out (t.utf8ByteSize + s.utf8ByteSize)
         out := out ++ t
       | v => match v.prim with
         | .str t | .wide t =>
-          if t.utf8ByteSize > 0x40000 then textRoom out t.utf8ByteSize
+          if out.utf8ByteSize > 0x20000 || t.utf8ByteSize > 0x20000 then textRoom out (t.utf8ByteSize + s.utf8ByteSize)
           out := out ++ t
         | _ => typeError s!"sequence item {i}: expected str instance, {← typeName v} found"
     return mkText out
@@ -546,6 +547,7 @@ def initBytes : BaseIO Unit := do
       let hold ← bufOf? v
       let xs ← fastOr a[0]! (return "can only join an iterable")
       if let (false, #[x@(.bytes _)]) := (ba, xs) then return x
+      sizeOk xs.size 8
       let mut parts := Array.mkEmpty xs.size
       for h : i in [0:xs.size] do
         match ← bytesPlain? xs[i] with
@@ -636,7 +638,7 @@ def initBytes : BaseIO Unit := do
   let m (n sig : String) (f : Value → Cell ByteArray → Array Value → M Value) := regS bytearrayT n sig fun v a => do f v (← ref v) a
   m "__iadd__" "value, /" fun v r a => do
     let some x ← bytesPlain? a[0]! | typeError s!"can't concat {← typeName a[0]!} to {← typeName v}"
-    if x.size != 0 then free v
+    if x.size != 0 then free v; cellRoom r.ref x.size
     r.modify (· ++ x)
     return v
   m "__imul__" "value, /" fun v r a => do
@@ -665,10 +667,7 @@ def initBytes : BaseIO Unit := do
         sizeOk xs.size 10
         pure ⟨← xs.mapM byteOf⟩
     if xs.size > 0 then
-      let b ← r.take
-      let more ← bytesGrowth b xs.size.toUSize
-      r.set b
-      sizeOk more
+      cellRoom r.ref xs.size
       free v
       r.modify (· ++ xs)
     return .none

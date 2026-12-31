@@ -734,7 +734,7 @@ def initBuiltins : BaseIO Unit := do
     if n < 0 || n > 0x10FFFF then valueError "chr() arg not in range(0x110000)"
     return mkText (strN n.toNat)
   b "bin" 1 1 fun a => do let n ← index a[0]!; sizeOk n.natAbs.log2 16; return mkText (intPrefix n 2 "0b")
-  b "oct" 1 1 fun a => return mkText (intPrefix (← index a[0]!) 8 "0o")
+  b "oct" 1 1 fun a => do let n ← index a[0]!; sizeOk n.natAbs.log2 5; return mkText (intPrefix n 8 "0o")
   b "hex" 1 1 fun a => do let n ← index a[0]!; sizeOk n.natAbs.log2 2; return mkText (intPrefix n 16 "0x")
   b "format" 1 2 fun a => do
     if let some s := a[1]? then if !(s.prim matches .str _ | .wide _) then typeError s!"format() argument 2 must be str, not {← if s matches .none then pure "None" else typeName s}"

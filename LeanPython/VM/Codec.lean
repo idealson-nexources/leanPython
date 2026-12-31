@@ -179,15 +179,23 @@ def handleErr (st : Cell ErrState) (h : String) (k : EKind) (enc : String) (cs :
 -- Encoders
 -- ============================================================
 
+/-- `points`, in an array that has room for all of them from the start: one that grows leaves behind it twice what it holds at the end. -/
+def pointsAt (s : String) : Array Nat := (s.foldl pointStep (Array.emptyWithCapacity s.length, false)).1
+theorem pointsAt_eq (s : String) : pointsAt s = points s := rfl
+
 /-- Encode character by character; runs of failing characters go to the error handler together when `runs`;
 `repl` encodes the characters that a handler returns, when `f` only knows those of the text. -/
 partial def encodeWith (s : String) (enc errors why : String) (f : Nat → Option ByteArray) (runs : Bool := true) (start : ByteArray := .empty) (unit : Nat := 1)
     (repl : Option (Nat → M (Option ByteArray)) := none) (own : List String := []) : M ByteArray := do
-  let cs := points s
+  textOk s 12
+  let cs := pointsAt s
   let st ← mkCell ({} : ErrState)
   let mut out := start
   let mut i := 0
+  -- where room is asked for again: until then no more than four bytes for each character
+  let mut asked := 0
   while Nat.blt i cs.size do
+    if Nat.ble asked i then bytesRoom out 0x40000; asked := i + 0x10000
     match f cs[i]! with
     | some b => out := out ++ b; i := i + 1
     | none =>
@@ -197,9 +205,11 @@ partial def encodeWith (s : String) (enc errors why : String) (f : Nat → Optio
       match rep with
       | .bytes b =>
         if b.size % unit != 0 then codecErr .enc enc (mkText s) i j why
+        bytesRoom out b.size
         out := out ++ b
       | .str r | .wide r =>
-        for c in points r do
+        textOk r 12
+        for c in pointsAt r do
           -- the Unicode encodings take ASCII only
           match ← (match repl with | some g => g c | none => pure (if enc.startsWith "utf-" && c > 127 then none else f c)) with
           | some b => out := out ++ b
@@ -327,7 +337,9 @@ partial def decodeWith (b0 : ByteArray) (enc errors : String) (final : Bool) (f 
   let mut b := b0
   let mut out := ""
   let mut i := start
+  let mut asked := 0
   while Nat.blt i b.size do
+    if Nat.ble asked i then textRoom out 0x40000; asked := i + 0x10000
     match f b i with
     | .ok n s =>
       if let some g := seen then g b i
@@ -336,12 +348,16 @@ partial def decodeWith (b0 : ByteArray) (enc errors : String) (final : Bool) (f 
     | .short n why =>
       if !final then break
       let (r, p, b') ← handleErr st errors .dec enc #[] (.bytes b) b i (i + n) why own
-      if let some r := r.text? then out := out ++ r
+      if let some r := r.text? then
+        textRoom out r.utf8ByteSize
+        out := out ++ r
       b := b'
       i := p
     | .bad n why =>
       let (r, p, b') ← handleErr st errors .dec enc #[] (.bytes b) b i (i + n) why own
-      if let some r := r.text? then out := out ++ r
+      if let some r := r.text? then
+        textRoom out r.utf8ByteSize
+        out := out ++ r
       b := b'
       i := p
   return (out, i)
@@ -592,7 +608,9 @@ partial def decUtf7 (b0 : ByteArray) (errors : String) (final : Bool) : M (Strin
     | none => break
     | some (s, e, why) =>
       let (r, p, b') ← handleErr st errors .dec "utf7" #[] (.bytes b) b s e why
-      if let some r := r.text? then out := out ++ r
+      if let some r := r.text? then
+        textRoom out r.utf8ByteSize
+        out := out ++ r
       b := b'
       i := p
       surr := 0; nb := 0; bits := 0
@@ -624,8 +642,6 @@ def encodeS (s : String) (enc errors : String) : M ByteArray := do
   | "utf_16" | "utf16" => encUtf16 s errors 0 "utf-16"
   | "utf_32" | "utf32" => encUtf32 s errors 0 "utf-32"
   | _ =>
-    -- the code points, in an array that grows by doubling
-    textOk s 24
     match ← (← codecHook.get) true (mkText s) enc errors with
     | .bytes b => return b
     | .bytearray r =>

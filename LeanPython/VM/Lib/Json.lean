@@ -272,6 +272,7 @@ structure Encoder where
 
 /-- `out` with the text of `v` after it. The text goes from one step to the next, which adds to it in place: nobody else has it. -/
 partial def encode (e : Encoder) (v : Value) (out : String) : M String := do
+  if out.utf8ByteSize > 0x40000 then textRoom out 0x100
   match v.prim with
   | .none => return out ++ "null"
   | .bool b => return out ++ (if b then "true" else "false")
@@ -334,7 +335,7 @@ where
   str (v : Value) (s : String) (out : String) : M String := do
     match e.fast with
     | some a =>
-      if s.utf8ByteSize > 0x40000 then sizeOk (3 * (s.utf8ByteSize + out.utf8ByteSize))
+      if out.utf8ByteSize + s.utf8ByteSize > 0x40000 then textRoom out (if s.utf8ByteSize > 0x40000 then 3 * s.utf8ByteSize else 6 * s.utf8ByteSize + 64)
       return quote s a out
     | none => match (← call e.encoder #[v]).prim with
       | .str r | .wide r => return out ++ r

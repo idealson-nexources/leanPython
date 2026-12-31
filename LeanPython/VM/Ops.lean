@@ -146,7 +146,7 @@ def bitop (f : Nat → Nat → Nat) (g : Bool → Bool → Bool) (a b : Int) : I
   | .ofNat x, .ofNat y => .ofNat (f x y)
   | _, _ =>
     let w := max (Nat.log2 a.natAbs) (Nat.log2 b.natAbs) + 2
-    let m : Int := (1 <<< w : Nat)
+    let m : Int := (shlN 1 w : Nat)
     let r := f (a % m).toNat (b % m).toNat
     if g (a < 0) (b < 0) then (r : Int) - m else r
 def iand := bitop Nat.land (· && ·)
@@ -239,17 +239,20 @@ def intOp (op : BinOp) (a b : Int) : M (Option Value) := do
   | .pow =>
     if b ≥ 0 then
       if a.natAbs ≤ 1 then return some (.int (if a == -1 then (if b % 2 == 0 then 1 else -1) else if b == 0 then 1 else a))
-      sizeOk (a.natAbs.log2 * b.toNat / 8)
-      return some (.int (a ^ b.toNat))
+      let bits := (a.natAbs.log2 + 1) * b.toNat
+      -- no number of GMP has more
+      if bits > 0x1FFFFFFFC0 then outOfMemory
+      sizeOk (bits / 8)
+      return some (.int (if b ≤ 0xFFFFFFFF then a ^ b.toNat else let p : Int := powN a.natAbs b.toNat; if a < 0 && b % 2 == 1 then -p else p))
     if a == 0 then zeroDiv "0.0 cannot be raised to a negative power"
     if (intToFloat a).isInf then raise "OverflowError" "int too large to convert to float"
     return some (.float (Float.pow (intToFloat a) (intToFloat b)))
   | .lShift => if b < 0 then valueError "negative shift count" else if a == 0 then return some (.int 0) else if b > 0x400000000 then hugeShift a b else do sizeOk (5 * b.toNat / 8); match a with
-    | .ofNat x => return some (.int (.ofNat (x <<< b.toNat)))
-    | _ => return some (.int (a * (1 <<< b.toNat : Nat)))
+    | .ofNat x => return some (.int (.ofNat (if b ≤ 0xFFFFFFFF then x <<< b.toNat else shlN x b.toNat)))
+    | _ => return some (.int (a * (shlN 1 b.toNat : Nat)))
   | .rShift => if b < 0 then valueError "negative shift count" else if b > a.natAbs.log2 then return some (.int (if a < 0 then -1 else 0)) else match a with
-    | .ofNat x => return some (.int (.ofNat (x >>> b.toNat)))
-    | _ => return some (.int (a.fdiv (1 <<< b.toNat : Nat)))
+    | .ofNat x => return some (.int (.ofNat (if b ≤ 0xFFFFFFFF then x >>> b.toNat else shrN x b.toNat)))
+    | _ => return some (.int (a.fdiv (shlN 1 b.toNat : Nat)))
   | .bitOr => return some (.int (ior a b))
   | .bitAnd => return some (.int (iand a b))
   | .bitXor => return some (.int (ixor a b))
@@ -321,7 +324,7 @@ def primOp (op : BinOp) (a b : Value) : M (Option Value) := do
       if x.isEmpty then return some b
       textRoom x y.utf8ByteSize; return some (.str (x ++ y) (h := hx.append hy))
     else return none
-  | .tuple x, .tuple y => if op == .add then sizeOk (x.size + y.size) 8; return some (.tuple (if x.isEmpty then y else x ++ y)) else return none
+  | .tuple x, .tuple y => if op == .add then sizeOk (x.size + y.size) 24; return some (.tuple (if x.isEmpty then y else x ++ y)) else return none
   | .list x, .list y => if op == .add then let (x, y) := (← rdList x, ← rdList y); sizeOk (x.size + y.size) 24; return some (← mkList (x ++ y)) else return none
   | .wide x, .str y | .str x, .wide y | .wide x, .wide y =>
     if op == .add then
@@ -1021,7 +1024,7 @@ def askLength (v : @& Value) (held : Nat := 0) (most : Int := 0x7FFFFFFFFFFFFFFF
     | .obj .. => pure true
     | .iter _ r => match ← (r.ref Iter).get with
       | .getitem o _ | .revSeq o _ _ => pure (o matches .obj ..)
-      | _ => pure false
+      | _ => pure (v matches .iter "repeat" _)
     | _ => pure false
   if !own then return 0
   let n ← lengthHint v 8
@@ -1069,6 +1072,7 @@ def listExtend (r : U) (v : @& Value) : M Unit := do
     let xs ← toArr v
     c.modify (· ++ xs)
   | _ =>
+    if let .bytes b := v then sizeOk (b.size + (← c.get).size) 24
     let it ← getIter v
     discard <| askLength v (← c.get).size
     repeat do
@@ -1894,8 +1898,8 @@ def listed (o : String) (es : Array String) (c : String) : M String := do
 mutual
 partial def reprV (v : @& Value) : M String := do
   match v with
-  | .wide s => return strRepr s
-  | .str s => if s.utf8ByteSize > 0x100000 then sizeOk s.utf8ByteSize; sizeOk (3 * escapedSize s.toUTF8); return strRepr s else return strRepr s
+  | .wide s => textOk s 24; return strRepr s
+  | .str s => if s.utf8ByteSize > 0x100000 then sizeOk s.utf8ByteSize; sizeOk (3 * if s.utf8ByteSize == s.length then escapedSize s.toUTF8 else shownSize s); return strRepr s else return strRepr s
   | .int n => intText n
   | .none => return "None"
   | .bool b => return if b then "True" else "False"
@@ -1903,15 +1907,20 @@ partial def reprV (v : @& Value) : M String := do
   | .complex a b => return complexRepr a b
   | .bytes b => if b.size > 0x100000 then sizeOk (3 * escapedSize b true); return bytesRepr b else return bytesRepr b
   | .bytearray r =>
-    let s := bytesRepr (← (r.ref ByteArray).get)
+    let b ← (r.ref ByteArray).get
+    if b.size > 0x40000 then sizeOk (7 * escapedSize b true)
+    let s := bytesRepr b
     -- `bytearray` escapes a single quote even between double ones
     return s!"bytearray({if s.startsWith "b\"" then s.replace "'" "\\'" else s})"
   | .ellipsis => return "Ellipsis"
   | .notImpl => return "NotImplemented"
+  -- a text for each item, and the array of these
   | .tuple a => recurse " while getting the repr of an object" do
+    sizeOk a.size 64
     let es ← a.mapM fun x => do memoryLeft; reprV x
     listed "(" es (if es.size == 1 then ",)" else ")")
   | .list r => withReprGuard v "[...]" <| recurse " while getting the repr of an object" do
+    sizeOk (← rdList r).size 64
     let mut out := #[]
     let mut i := 0
     -- items may change while their `__repr__` runs
@@ -1921,6 +1930,7 @@ partial def reprV (v : @& Value) : M String := do
       i := i + 1
     listed "[" out "]"
   | .dict r => withReprGuard v "{...}" <| recurse " while getting the repr of an object" do
+    sizeOk (← rdDict r).size 96
     let mut out := #[]
     let mut i := 0
     repeat
@@ -2151,6 +2161,7 @@ partial def formatV (v : @& Value) (spec : String) (name : Option String := none
     let sp ← liftE (parseSpec spec tn d)
     -- groups are put in a list of characters
     if sp.width > 0x2000 then sizeOk sp.width (if sp.sep.isSome || sp.ty == some 'n' then 100 else 4)
+    if let some p := sp.prec then if p > 0x40000 && p ≤ 0x7FFFFFFF then sizeOk p 8
     return sp
   let num (r : Except String String) : M String := match r with
     | .error m => if m.startsWith "\x00" then raise "OverflowError" (m.drop 1).toString else valueError m
@@ -2160,6 +2171,8 @@ partial def formatV (v : @& Value) (spec : String) (name : Option String := none
   | .str s => liftE (fmtStr (← get '<') s tn)  -- one form: without a mark by `swapOut`
   | .int n => do
     let sp ← get '>'
+    -- a digit for each bit, each three or each four
+    if n.natAbs.log2 > 0x40000 then sizeOk n.natAbs.log2 (match sp.ty with | some 'b' => 20 | some 'o' => 7 | _ => 5)
     if sp.ty matches none | some 'd' | some 'n' then discard <| intText n
     num (fmtInt sp n tn (← loc sp))
   | .bool b => do let sp ← get '>'; num (fmtInt sp (if b then 1 else 0) tn (← loc sp))

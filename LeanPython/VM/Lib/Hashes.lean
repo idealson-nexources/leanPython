@@ -31,6 +31,7 @@ def shakeLen (v : Value) : M Nat := do
   let n ← index v
   if n < 0 then valueError "value must be positive"
   if n ≥ 2 ^ 29 then valueError "length is too large"
+  sizeOk n.toNat 6
   return n.toNat
 
 /-- `digest` and `hexdigest`: `length` belongs to the classes of shake. -/

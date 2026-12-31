@@ -1854,6 +1854,14 @@ private opaque arrayGrowth (a : @& Array Value) : BaseIO Nat
 followed by one of twice the size. -/
 @[inline] def textOk (s : @& String) (n : Nat) : M Unit := do if s.utf8ByteSize > 0x40000 then sizeOk s.utf8ByteSize n
 @[inline] def bytesRoom (s : @& ByteArray) (n : Nat) : M Unit := do sizeOk (← bytesGrowth s n.toUSize)
+/-- The same for the bytes of a cell, which are taken out to be looked at: a reference more would make them look shared, and the answer would be a copy. -/
+def cellRoom (r : U) (n : Nat) : M Unit := do
+  if (← (r.ref ByteArray).get).size + n ≤ 0x40000 then return
+  if n > 0x1000000000 then outOfMemory
+  let b ← (r.ref ByteArray).take
+  let more ← bytesGrowth b n.toUSize
+  (r.ref ByteArray).set b
+  sizeOk more
 /-- The same for one more entry, one more item, one more element. -/
 @[inline] def dictRoom (r : U) : M Unit := do sizeOk (← dictGrowth (← rdDict r))
 @[inline] def arrayRoom (a : @& Array Value) : M Unit := do sizeOk (← arrayGrowth a)

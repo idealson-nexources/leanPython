@@ -5,6 +5,29 @@ set_option autoImplicit false
 
 namespace LeanPython.VM
 
+/-- `a <<< n`. The runtime of Lean ends the process where `n` does not fit in 32 bits. -/
+def shlN (a n : Nat) : Nat := if n ≤ 0xFFFFFFFF then a <<< n else shlN a (n - 0xFFFFFFFF) <<< 0xFFFFFFFF
+termination_by n
+theorem shlN_eq (a n : Nat) : shlN a n = a <<< n := by
+  fun_induction shlN a n with
+  | case1 => rfl
+  | case2 n h ih => rw [ih, ← Nat.shiftLeft_add]; exact congrArg (a <<< ·) (by omega)
+/-- `a >>> n`, the same way. -/
+def shrN (a n : Nat) : Nat := if n ≤ 0xFFFFFFFF then a >>> n else shrN (a >>> 0xFFFFFFFF) (n - 0xFFFFFFFF)
+termination_by n
+theorem shrN_eq (a n : Nat) : shrN a n = a >>> n := by
+  fun_induction shrN a n with
+  | case1 => rfl
+  | case2 a n h ih => rw [ih, ← Nat.shiftRight_add]; exact congrArg (a >>> ·) (by omega)
+/-- `a ^ n`, the same way: by halves until `n` fits. -/
+def powN (a n : Nat) : Nat := if n ≤ 0xFFFFFFFF then a ^ n else let h := powN a (n / 2); if n % 2 = 0 then h * h else h * h * a
+termination_by n
+theorem powN_eq (a n : Nat) : powN a n = a ^ n := by
+  fun_induction powN a n with
+  | case1 => rfl
+  | case2 n h h' e ih => show powN a (n / 2) * powN a (n / 2) = _; rw [ih, ← Nat.pow_add]; congr 1; omega
+  | case3 n h h' e ih => show powN a (n / 2) * powN a (n / 2) * a = _; rw [ih, ← Nat.pow_add, ← Nat.pow_succ]; congr 1; omega
+
 /-- `10 ^ (2 ^ k)`, from the largest power not above the square root of `n` down to `10 ^ 16`. -/
 partial def tenPowers (n : Nat) : List Nat := go (10 ^ 16) []
 where
@@ -68,7 +91,7 @@ def ratToFloat (neg : Bool) (num den : Nat) : Float :=
     return if neg then -f else f
   let sign : UInt64 := if neg then 0x8000000000000000 else 0
   let mut e : Int := (Nat.log2 num : Int) - Nat.log2 den - 52
-  let scaled (e : Int) : Nat × Nat := if e ≥ 0 then (num, den <<< e.toNat) else (num <<< (-e).toNat, den)
+  let scaled (e : Int) : Nat × Nat := if e ≥ 0 then (num, shlN den e.toNat) else (shlN num (-e).toNat, den)
   let (n, d) := scaled e
   if n / d < 0x10000000000000 then e := e - 1
   if e < -1074 then e := -1074
@@ -194,7 +217,7 @@ partial def natBase (n b : Nat) : String :=
   -- exactly 2^k digits
   let rec go (n k : Nat) : String :=
     if k ≤ 5 then let t := small n; "".pushn '0' (2 ^ k - t.length) ++ t
-    else if bits > 0 then let h := bits * 2 ^ (k - 1); go (n >>> h) (k - 1) ++ go (n % (1 <<< h)) (k - 1)
+    else if bits > 0 then let h := bits * 2 ^ (k - 1); go (shrN n h) (k - 1) ++ go (n % shlN 1 h) (k - 1)
     else let p := b ^ (2 ^ (k - 1)); go (n / p) (k - 1) ++ go (n % p) (k - 1)
   let k := (n.log2 / (if bits > 0 then bits else b.log2) + 1).log2 + 1
   ((go n k).dropWhile (· == '0')).toString
@@ -393,9 +416,8 @@ def unknownCode (t : Char) (tn : String) : String :=
   else s!"Unknown format code '\\x{natBase t.toNat 16}' for object of type '{tn}'"
 
 def groupBy (c : Char) (n : Nat) (s : String) : String :=
-  let l := s.toList
-  let k := l.length
-  String.ofList ((l.zipIdx.map fun (x, i) => if i > 0 && (k - i) % n == 0 then [c, x] else [x]).flatten)
+  let k := s.length
+  (s.foldl (fun (out, i) x => ((if i > 0 && (k - i) % n == 0 then out.push c else out).push x, i + 1)) ("", 0)).1
 
 def padTo (sp : Spec) (dflt : Char) (pre body : String) : String :=
   let n := pre.length + body.length
@@ -576,6 +598,10 @@ def strRepr (s : String) (ascii : Bool := false) : String :=
 /-- About how many bytes `repr` makes of a text, given as UTF-8, or of bytes. -/
 def escapedSize (b : ByteArray) (bytes : Bool := false) : Nat :=
   b.foldl (fun n x => n + (if x < 32 || x == 127 || (bytes && x > 126) then 4 else if x == 39 || x == 92 then 2 else 1)) 3
+
+/-- The same for a text that has other characters than ASCII, some of which are printed as they are. -/
+def shownSize (s : String) : Nat :=
+  s.foldl (fun n c => n + if isPrintable c then c.utf8Size + 1 else if c.toNat < 256 then 4 else if c.toNat < 65536 then 6 else 10) 3
 
 def bytesRepr (b : ByteArray) : String :=
   let has (n : UInt8) := b.foldl (fun h x => h || x == n) false

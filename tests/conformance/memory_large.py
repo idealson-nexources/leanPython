@@ -9,7 +9,21 @@ s = "ab" * (N // 2)
 b = b"ab" * (N // 2)
 e = "\xe9" * (N // 2)
 
-import base64, binascii, collections, array, io, json, pickle, re
+import base64, binascii, collections, array, decimal, hashlib, io, json, pickle, re
+
+p = "x" * 200_000
+t = (0,) * (N // 6)
+
+
+def past(f, n):
+    f.seek(n)
+    return f.write(b"x")
+
+
+def add(f, x):
+    f.seek(0, 2)
+    return f.write(x)
+
 
 CASES = """
 'a'*(2*N) | 'ab'*N | '\\xe9'*N | '\\ud800'*(N//4) | b'a'*(2*N) | s+s | s*3 | e*3 | b*3
@@ -25,6 +39,14 @@ array.array('q',bytes(N)) | array.array('q',[1])*(N//8) | collections.deque([0])
 json.dumps(s) | json.dumps([s]) | json.loads('"'+s+'"') | re.sub('a','bb',s[:N//4]) | re.split('z',s) | re.findall('zz',s)
 base64.b64encode(b) | base64.b64decode(b) | binascii.hexlify(b) | binascii.unhexlify(b) | pickle.dumps(b) | pickle.dumps(s)
 io.StringIO(s).readline() | io.BytesIO().write(b) | io.StringIO().write(s) | open('/dev/null','w').write(s)
+past(io.BytesIO(),10**12) | past(io.BytesIO(),2**62) | past(io.BytesIO(),2*N) | add(io.BytesIO(b),b'Z') | [add(x,b'x'*1000) for x in [io.BytesIO()] for _ in range(N//1000)]
+[x.frombytes(b'x'*1000) for x in [array.array('b')] for _ in range(N//1000)] | [x.extend(b'x'*1000) for x in [bytearray()] for _ in range(N//1000)] | bytearray(b'abc').__iadd__(b)
+s[:N//4].encode('koi8-r') | s[:N//4].encode('gbk') | s[:N//4].encode('unicode_escape') | (s[:N//2]+'\\ud800').encode('utf-8','surrogatepass') | ('\\u20ac'*(N//12)).encode('ascii','backslashreplace')
+b[:N//2].decode('cp1252') | b[:N//2].decode('unicode_escape') | b[:N//2].decode('gbk') | (b[:N//2]+b'\\xff').decode('utf-8','replace')
+t+(1,) | t+t | repr(t) | repr('\\U0010ffff'*(N//8)) | repr(e) | repr(bytearray(b)) | ascii(e) | array.array('q',bytes(N))[1:] | array.array('q',bytes(N))[::2] | memoryview(b)[::2].tobytes() | memoryview(b[:N//4]).tolist()
+hashlib.shake_128(b'').digest(2*N) | ''.join([p]*100) | p.join(['']*100) | ('%s'*100)%((p,)*100) | ('{0}'*100).format(p) | json.dumps([p]*100) | json.dumps([1]*(N//8))
+(-1).to_bytes(N,'big',signed=True) | oct(1<<3*N) | '%o'%(1<<3*N) | format(1<<3*N,'_o') | binascii.hexlify(b,':') | '%.12000000f'%1.5 | format(1.5,'.12000000f')
+format(decimal.Decimal('1e-99999999999'),'f') | format(decimal.Decimal('1e-1000000'),'f') | [1,2].__iadd__(b[:N//8])
 """
 
 
@@ -54,7 +76,7 @@ if os.path.exists("/proc/self/statm"):
     for case in CASES.replace("\n", "|").split("|"):
         if case := case.strip():
             code = compile(case, "case", "eval")
-            for k in 1, 2, 3, 4, 6, 9:
-                if end := under(code, k * N):
+            for k in 1, 2, 3, 4, 5.5, 6, 9:
+                if end := under(code, int(k * N)):
                     print(case, k, "ends with", end)
 print("done")

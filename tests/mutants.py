@@ -12,7 +12,7 @@ M=[ # name, file, function in C, old text, new text, what is wrong then
 ('hasByte b',F,'hasBytePrim','lean_string_size(#1) - 1','lean_string_size(#1) - 2','the last byte is not seen'),
 ('hasByte c',F,'hasBytePrim','(int)#2','(int)(#2 & 0x7F)','a byte of a longer character is taken for an ASCII one'),
 ('repText a',F,'repTextPrim','lean_string_len(#1) * k_','z_','counts bytes for characters'),
-('repText b',F,'repTextPrim','d_ < z_ - d_ ? d_ : z_ - d_','d_ < z_ - d_ ? d_ : z_ - d_ - 1','the last byte is not written'),
+('repText b',F,'repTextPrim','__builtin_memcpy(o_ + d_, o_, j_)','__builtin_memcpy(o_ + d_, o_, j_ - 1)','the last byte is not written'),
 ('repText c',F,'repTextPrim','n_ == 1','n_ <= 2','a character of two bytes is taken for one'),
 ('hasText a',O,'hasTextPrim','lean_string_size(#1) - 1','lean_string_size(#1)','the final zero is in the text'),
 ('hasText b',O,'hasTextPrim','lean_string_size(#1) - 1','lean_string_size(#1) - 2','the last byte is not seen'),

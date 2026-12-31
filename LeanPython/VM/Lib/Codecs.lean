@@ -96,12 +96,14 @@ def charmapEnc (s errors : String) (map : Value) : M Value := do
     | .int n => if n < 0 || n > 255 then typeError "character mapping must be in range(256)" else return some ⟨#[n.toNat.toUInt8]⟩
     | .bytes b => return some b
     | _ => typeError s!"character mapping must return integer, bytes or None, not {← typeName r}"
-  let cs := points s
+  textOk s 12
+  let cs := pointsAt s
+  let size := cs.size
   let mut memo : Std.HashMap Nat (Option ByteArray) := {}
   for c in cs do if !memo.contains c then memo := memo.insert c (← one c)
   let tab := memo
   let known (c : Nat) : Option ByteArray := (tab[c]?).join
-  return .tuple #[.bytes (← encodeWith s "charmap" errors "character maps to <undefined>" known (repl := some one) (own := ["strict", "replace", "ignore", "xmlcharrefreplace"])), .int cs.size]
+  return .tuple #[.bytes (← encodeWith s "charmap" errors "character maps to <undefined>" known (repl := some one) (own := ["strict", "replace", "ignore", "xmlcharrefreplace"])), .int size]
 
 /-- The last decoding table given as a string, taken apart. -/
 initialize lastTable : Cell (String × Array (Option String)) ← mkCell ("", #[])
@@ -119,8 +121,8 @@ partial def charmapDec (b : ByteArray) (errors : String) (map : Value) : M Value
     return ← finish t
   let mut tab : Array (Option String) := Array.replicate 256 none
   let mut seen := Array.replicate 256 false
-  for x in b.data do
-    let i := x.toNat
+  for k in [0:b.size] do
+    let i := (b.get! k).toNat
     if seen[i]! then continue
     seen := seen.set! i true
     let r ← match ← (try some <$> getitem map (.int i) catch e => if ← isExc e "LookupError" then pure none else throw e) with
@@ -218,7 +220,7 @@ def initCodecs : BaseIO Unit := do
       ← enc "utf_16_le_encode" fun s e => encUtf16 s e (-1) "utf-16-le", ← enc "utf_16_be_encode" fun s e => encUtf16 s e 1 "utf-16-be",
       ← encO "utf_32_encode" fun s e o => encUtf32 s e o (if o == 0 then "utf-32" else if o < 0 then "utf-32-le" else "utf-32-be"),
       ← enc "utf_32_le_encode" fun s e => encUtf32 s e (-1) "utf-32-le", ← enc "utf_32_be_encode" fun s e => encUtf32 s e 1 "utf-32-be",
-      ← enc "unicode_escape_encode" fun s _ => return encEscape s false, ← enc "raw_unicode_escape_encode" fun s _ => return encEscape s true,
+      ← enc "unicode_escape_encode" fun s _ => do textOk s 8; return encEscape s false, ← enc "raw_unicode_escape_encode" fun s _ => do textOk s 8; return encEscape s true,
       ← dec "utf_8_decode" (fun b e fin => decUtf8 b e fin), ← dec "utf_7_decode" decUtf7,
       ← f "ascii_decode" "data, errors=, /" fun a => withBytes a[0]! fun b => do return .tuple #[mkText (← decAscii b (← errs a[1]!)), .int b.size],
       ← f "latin_1_decode" "data, errors=, /" fun a => withBytes a[0]! fun b => return .tuple #[mkText (latin1' b), .int b.size],
