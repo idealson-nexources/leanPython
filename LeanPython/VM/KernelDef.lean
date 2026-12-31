@@ -48,13 +48,17 @@ structure Header where
   kw : Array (Option E) := #[]
   note : Option E := none
   an : Value := .none
-structure Header.Plain (d : Header) (fr : Frame) : Prop where
+/-- What is asked of a `def`, but for its annotations. -/
+structure Header.Bare (d : Header) : Prop where
   hash : d.name.h = hashOf (key d.name)
   kw : d.kw.any (·.isSome) = false
   ns : d.code.info.useNs = false
   caps : d.code.info.caps = #[]
+/-- What the annotations of a `def` run. -/
+def Header.notes (d : Header) (fr : Frame) : M Value := match d.note with | some a => eval fr a | none => pure .none
+structure Header.Plain (d : Header) (fr : Frame) : Prop extends d.Bare where
   /-- The annotations are constants, or there are none: they run nothing. -/
-  note : (match d.note with | some a => eval fr a | none => pure .none) = pure d.an
+  note : d.notes fr = pure d.an
 def Header.stmt (d : Header) : S := .assign #[.name d.name] (.fn d.code (d.vs.map .const) d.kw d.note)
 /-- What the function holds; `a`: the cell of its attributes, which are none. -/
 def Header.data (d : Header) (fr : Frame) (a : U) : FuncData :=
@@ -99,9 +103,9 @@ theorem does_builtins (is : I.names builtinsNm.s = some b) : Does (B I) (builtin
   · exact does_pure _
   · simp only [e, beq_self_eq_true, ↓reduceIte]; exact does_pure _
   · simp only [e, beq_self_eq_true, ↓reduceIte]; exact does_pure _
-/-- **The value of a `def` is a new function**, noted with what the statement says; that its cell holds this is the law `holds`. -/
-theorem makes_def (is : I.names builtinsNm.s = some b) {d : Header} (plain : d.Plain fr) {w : World} (h : B I w) :
-    ∃ r a t, view (evalRare fr (.fn d.code (d.vs.map .const) d.kw d.note)) w = .ok (.func r) t ∧ I.funcs r = none ∧ B (I.func r (d.data fr a)) t := by
+/-- The value of a `def` whose annotations end, by what the header says, in a world of which `B` tells. -/
+theorem makes_def_noted (is : I.names builtinsNm.s = some b) {d : Header} (plain : d.Bare) {v w : World} (note : view (d.notes fr) v = .ok d.an w) (h : B I w) :
+    ∃ r a t, view (evalRare fr (.fn d.code (d.vs.map .const) d.kw d.note)) v = .ok (.func r) t ∧ I.funcs r = none ∧ B (I.func r (d.data fr a)) t := by
   have new (a : U) : ∀ w, B I w → ∃ r t, view (liftM (newFunc (d.data fr a)) : M Value) w = .ok (.func r) t ∧ I.funcs r = none ∧ B (I.func r (d.data fr a)) t := fun w h => by
     have q := get_keeps funcWatch (B I) w h
     refine ⟨(mkU (d.data fr a) (after funcWatch.get w)).val, _, ?_, H.new_ I _ _ q, H.made I _ _ q⟩
@@ -126,31 +130,40 @@ theorem makes_def (is : I.names builtinsNm.s = some b) {d : Header} (plain : d.P
     erw [run3]
     exact run
   rw [evalRare.eq_def]
-  have note := plain.note
   simp only [consts_eq, pure_bind, plain.kw, Bool.false_eq_true, ↓reduceIte, plain.ns, Bool.not_false, plain.caps]
+  unfold Header.notes at note
   cases e : d.note with
-  | none => rw [e] at note; rw [← pure_same w note] at tail; simpa using tail
-  | some a => rw [e] at note; simp only at note ⊢; simp only [note, pure_bind]; simpa using tail
+  | none =>
+    simp only [e, view_pure, End.ok.injEq] at note
+    obtain ⟨is, rfl⟩ := note
+    rw [← is] at tail; simpa using tail
+  | some a =>
+    simp only [e] at note
+    simp only [view_bind (eval fr a), note, End.next]; simpa using tail
+/-- **The value of a `def` is a new function**, noted with what the statement says; that its cell holds this is the law `holds`. -/
+theorem makes_def (is : I.names builtinsNm.s = some b) {d : Header} (plain : d.Plain fr) {w : World} (h : B I w) :
+    ∃ r a t, view (evalRare fr (.fn d.code (d.vs.map .const) d.kw d.note)) w = .ok (.func r) t ∧ I.funcs r = none ∧ B (I.func r (d.data fr a)) t :=
+  makes_def_noted H top is plain.toBare (by rw [plain.note, view_pure]) h
 
 omit H in
 theorem assigns_name (n : Nm) (v : Value) : assign fr (.name n) v = putStr g n v := by
   rw [assign.eq_def]; simp only [top.obj, top.into]
-/-- **The statement `def` ends**: the name finds the new function. The name was not there. -/
-theorem def_ends (is : I.names builtinsNm.s = some b) {d : Header} (plain : d.Plain fr) (new : I.names d.name.s = some .unbound) {w : World} (h : B I w) :
-    ∃ r a t, view (execB fr d.stmt) w = .ok .next t ∧ I.funcs r = none ∧ B ((I.func r (d.data fr a)).name d.name.s (.func r)) t := by
-  obtain ⟨r, a, w1, run, no, h1⟩ := makes_def H top is plain h
+/-- The statement `def` ends, if its annotations do. -/
+theorem def_ends_noted (is : I.names builtinsNm.s = some b) {d : Header} (plain : d.Bare) (new : I.names d.name.s = some .unbound) {v w : World} (note : view (d.notes fr) v = .ok d.an w) (h : B I w) :
+    ∃ r a t, view (execB fr d.stmt) v = .ok .next t ∧ I.funcs r = none ∧ B ((I.func r (d.data fr a)).name d.name.s (.func r)) t := by
+  obtain ⟨r, a, w1, run, no, h1⟩ := makes_def_noted H top is plain note h
   have q := H.quiet _ _ h1
   have h2 := H.quiet_keeps _ _ h1
   obtain ⟨t, put, last⟩ := H.put_ _ d.name r _ plain.hash (by exact new) (by simp [Loading.func]) h2
   refine ⟨r, a, t, ?_, no, last⟩
   have wrote : view (putStr g d.name (.func r)) (after attending w1) = .ok () t := by
-    generalize view (putStr g d.name (.func r)) (after attending w1) = v at put ⊢
-    cases v with
+    generalize view (putStr g d.name (.func r)) (after attending w1) = x at put ⊢
+    cases x with
     | ok a t => simp only [passed, Option.some.injEq] at put; rw [put]
     | err t => cases put
     | never => cases put
-  have value : view (quick evalB fr (.fn d.code (d.vs.map .const) d.kw d.note)) w = .ok (.func r) w1 := by
-    show view (evalB fr _) w = _
+  have value : view (quick evalB fr (.fn d.code (d.vs.map .const) d.kw d.note)) v = .ok (.func r) w1 := by
+    show view (evalB fr _) v = _
     rw [evalB.eq_def]; exact run
   rw [Header.stmt, execB.eq_def]
   simp only [List.size_toArray, List.length_cons, List.length_nil, Nat.zero_add, ↓reduceDIte, List.getElem_toArray, List.getElem_cons_zero]
@@ -159,6 +172,10 @@ theorem def_ends (is : I.names builtinsNm.s = some b) {d : Header} (plain : d.Pl
   simp only [q', Bool.false_eq_true, ↓reduceIte, view_bind, assigns_name top]
   erw [wrote]
   exact view_pure ..
+/-- **The statement `def` ends**: the name finds the new function. The name was not there. -/
+theorem def_ends (is : I.names builtinsNm.s = some b) {d : Header} (plain : d.Plain fr) (new : I.names d.name.s = some .unbound) {w : World} (h : B I w) :
+    ∃ r a t, view (execB fr d.stmt) w = .ok .next t ∧ I.funcs r = none ∧ B ((I.func r (d.data fr a)).name d.name.s (.func r)) t :=
+  def_ends_noted H top is plain.toBare new (by rw [plain.note, view_pure]) h
 end
 
 /-- A module of `def`s, each with the place of its statement. -/
