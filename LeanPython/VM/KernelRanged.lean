@@ -1,4 +1,4 @@
-/- `range` found by a run: the class behind the name, and what is read of it. From `Any.Ground` and five values that are read (`Ranged`) come all the hypotheses of `Ranges`, in every world that is told; and they hold together with
+/- `range` found by a run: the class behind the name, and what is read of it. From `Any.Ground` and three values that are read (`Ranged`) come all the hypotheses of `Ranges`, in every world that is told; and they hold together with
 `Any.Ground`, `Any.Hosts` and `Any.Writes`, of one machine (`Model.joint`). `for i in range(len(xs)): xs[i] = xs[i] * 2`, from the call. After `KernelListSet.lean`; nothing of the program imports this file. `docs/kernel.md`. -/
 import LeanPython.VM.KernelListSet
 set_option autoImplicit false
@@ -26,8 +26,6 @@ structure RangeRecords (c : U) (cd : ClassData) (newD initD : NFn) : Prop where
 
 /-- **`Ranges`, of any machine**: `ranges_iff` for the interpreter. -/
 structure Any.Ranges {W F R : Type} (m : Machine W F R) (k : Shop W) (b : Base W) (c : U) (cd : ClassData) (new init : U) (newD initD : NFn) (n : Nat) (P : W → Prop) : Prop extends RangeRecords c cd newD initD where
-  hook : ∀ w, P w → (k.hook w).1 = callAny
-  hook_keeps : Stays P k.hook.next
   room : ∀ w, P w → (m.stackLow w).1 = false
   room_keeps : Stays P m.stackLow.next
   cls : ∀ w, P w → (k.cls c w).1 = cd
@@ -45,17 +43,16 @@ structure Any.Ranges {W F R : Type} (m : Machine W F R) (k : Shop W) (b : Base W
 
 theorem ranges_iff {c : U} {cd : ClassData} {new init : U} {newD initD : NFn} {n : Nat} {P : World → Prop} : Ranges c cd new init newD initD n P ↔ Any.Ranges python shop base c cd new init newD initD n P :=
   ⟨fun h => { meta_ := h.meta_, native := h.native, noNew := h.noNew, tpNew := h.tpNew, mixed := h.mixed, builtin := h.builtin, keeps := h.keeps, owner := h.owner, owner' := h.owner', others := h.others, fn := h.fn
-              hook := h.hook, hook_keeps := h.hook_keeps, room := h.room, room_keeps := h.room_keeps, cls := h.cls, cls_keeps := h.cls_keeps, new_ := h.new_, new_keeps := h.new_keeps, init_ := h.init_, init_keeps := h.init_keeps
+              room := h.room, room_keeps := h.room_keeps, cls := h.cls, cls_keeps := h.cls_keeps, new_ := h.new_, new_keeps := h.new_keeps, init_ := h.init_, init_keeps := h.init_keeps
               newD_ := h.newD_, newD_keeps := h.newD_keeps, initD_ := h.initD_, initD_keeps := h.initD_keeps, sub := h.sub, sub_keeps := h.sub_keeps },
    fun h => { meta_ := h.meta_, native := h.native, noNew := h.noNew, tpNew := h.tpNew, mixed := h.mixed, builtin := h.builtin, keeps := h.keeps, owner := h.owner, owner' := h.owner', others := h.others, fn := h.fn
-              hook := h.hook, hook_keeps := h.hook_keeps, room := h.room, room_keeps := h.room_keeps, cls := h.cls, cls_keeps := h.cls_keeps, new_ := h.new_, new_keeps := h.new_keeps, init_ := h.init_, init_keeps := h.init_keeps
+              room := h.room, room_keeps := h.room_keeps, cls := h.cls, cls_keeps := h.cls_keeps, new_ := h.new_, new_keeps := h.new_keeps, init_ := h.init_, init_keeps := h.init_keeps
               newD_ := h.newD_, newD_keeps := h.newD_keeps, initD_ := h.initD_, initD_keeps := h.initD_keeps, sub := h.sub, sub_keeps := h.sub_keeps }⟩
 
-/-- **What a run must know of `range`, besides `Ground`**: five values, read wherever something is told. That these reads change nothing that is told, that the stack has room, and what the two records are, `Ground` says. -/
+/-- **What a run must know of `range`, besides `Ground`**: three values, read wherever something is told. That these reads change nothing that is told, that the stack has room, and what the two records are, `Ground` says. -/
 structure Any.Ranged {W : Type} (k : Shop W) (b : Base W) (X : Facts) (A : Life → W → Prop) (c : U) (cd : ClassData) (new init : U) (newD initD : NFn) (n : Nat) : Prop extends RangeRecords c cd newD initD where
   newR : X.records new = some newD
   initR : X.records init = some initD
-  hook : ∀ (L : Life) w, A L w → (k.hook w).1 = callAny
   cls : ∀ (L : Life) w, A L w → (k.cls c w).1 = cd
   new_ : ∀ (L : Life) w, A L w → (k.new_ c w).1 = some (.bi "__new__" 0 new)
   init_ : ∀ (L : Life) w, A L w → (k.init_ c w).1 = some (.bi "__init__" n init)
@@ -73,10 +70,9 @@ include G
 theorem told_look (c : U) (n : Nm) : Keeps (Any.Told A s F d) (lookupMro (.cls c) n) := by
   refine Keeps.bind (x := mroStr c n.h n.s) (Any.held_keeps fun L => G.sought_keeps L c c .unbound n) fun v => ?_
   cases v <;> exact Keeps.pure _
-/-- **All of `Ranges`, wherever something is told**, from `Ground` and the five values. So one class, with one record, serves every call of `range` in a run. -/
+/-- **All of `Ranges`, wherever something is told**, from `Ground` and the three values. So one class, with one record, serves every call of `range` in a run. -/
 theorem told_ranges (H : Ranged X A c cd new init newD initD n) (s : Stock) (F : Frame → Option Vars) (d : Nat) : Ranges c cd new init newD initD n (Any.Told A s F d) := ranges_iff.2 {
   H.toRangeRecords with
-  hook := Any.held_is fun _ => H.hook _, hook_keeps := Any.held_keeps fun L => G.read L callHook
   room := Any.held_is fun _ => (G.hands _).room, room_keeps := Any.held_keeps fun L => (G.hands L).room_keeps
   cls := Any.held_is fun _ => H.cls _, cls_keeps := Any.held_keeps fun L => G.read L (c.ref ClassData)
   new_ := Any.held_is fun _ => H.new_ _, new_keeps := told_look G c "__new__"
@@ -211,11 +207,11 @@ theorem ground_selling (none_ : X.classes c = none) :
   { G with
     classes := fun L u ci qD h a b r o => by
       have g := G.classes L u ci qD h a b r o; have e := ne h
-      exact { hook := g.hook, cls := by rw [cls e]; exact g.cls, new_ := by rw [new' e]; exact g.new_, new_keeps := by rw [new' e]; exact g.new_keeps
+      exact { cls := by rw [cls e]; exact g.cls, new_ := by rw [new' e]; exact g.new_, new_keeps := by rw [new' e]; exact g.new_keeps
               init_ := by rw [init' e]; exact g.init_, init_keeps := by rw [init' e]; exact g.init_keeps, newD_ := g.newD_, owner := g.owner, others := g.others }
     keeping := fun L u ci qD gD h a b r r' k o s => by
       have g := G.keeping L u ci qD gD h a b r r' k o s; have e := ne h
-      exact { hook := g.hook, cls := by rw [cls e]; exact g.cls, new_ := by rw [new' e]; exact g.new_, new_keeps := by rw [new' e]; exact g.new_keeps
+      exact { cls := by rw [cls e]; exact g.cls, new_ := by rw [new' e]; exact g.new_, new_keeps := by rw [new' e]; exact g.new_keeps
               init_ := by rw [init' e]; exact g.init_, init_keeps := by rw [init' e]; exact g.init_keeps, newD_ := g.newD_, initD_ := g.initD_
               first := g.first, first_keeps := g.first_keeps, keeps := g.keeps, owner := g.owner, others := g.others }
     class_ := fun L u ci w h a => by rw [cls (ne h)]; exact G.class_ L u ci w h a }
@@ -231,9 +227,9 @@ theorem joint (none_ : X.classes c = none) (spare : U) (free : X.records spare =
   have new' : (selling X names c cd new init n).new_ c = fun w => (some (.bi "__new__" 0 new), w) := by funext w; simp [selling]
   have init' : (selling X names c cd new init n).init_ c = fun w => (some (.bi "__init__" n init), w) := by funext w; simp [selling]
   have G := ground_selling names apart X ve args c cd new init n none_
-  refine ⟨G, hosts names X ve args spare free, writes names X ve args, { is with newR, initR, hook := fun _ _ _ => rfl, cls := fun _ _ _ => by rw [cls], new_ := fun _ _ _ => by rw [new'], init_ := fun _ _ _ => by rw [init'], sub := fun _ _ _ => rfl },
+  refine ⟨G, hosts names X ve args spare free, writes names X ve args, { is with newR, initR, cls := fun _ _ _ => by rw [cls], new_ := fun _ _ _ => by rw [new'], init_ := fun _ _ _ => by rw [init'], sub := fun _ _ _ => rfl },
     fun s F d => { is with
-      hook := fun _ _ => rfl, hook_keeps := fun _ h => h, room := fun _ _ => rfl, room_keeps := fun _ h => h, cls := fun _ _ => by rw [cls], cls_keeps := by rw [cls]; exact fun _ h => h
+      room := fun _ _ => rfl, room_keeps := fun _ h => h, cls := fun _ _ => by rw [cls], cls_keeps := by rw [cls]; exact fun _ h => h
       new_ := fun _ _ => by rw [new'], new_keeps := by rw [new']; exact fun _ h => h, init_ := fun _ _ => by rw [init'], init_keeps := by rw [init']; exact fun _ h => h
       newD_ := Any.held_is fun _ w a => G.record _ _ _ w newR a, newD_keeps := fun _ h => h, initD_ := Any.held_is fun _ w a => G.record _ _ _ w initR a, initD_keeps := fun _ h => h
       sub := fun _ _ => rfl, sub_keeps := fun _ h => h }⟩

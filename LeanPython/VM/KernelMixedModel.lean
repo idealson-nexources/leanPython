@@ -118,6 +118,7 @@ class Machine.Reads {W F R : Type} (m : Machine W F R) : Prop where
   listOpen : ∀ w, (m.listOpen w).2 = w
   getPos : ∀ w, (m.getPos w).2 = w
   hook : ∀ w, (m.hook w).2 = w
+  usual : ∀ r a w, (m.usual r a w).2 = w
 instance python_reads : python.Reads where
   tracing := Cell.get_state _
   deep := Cell.get_state _
@@ -129,6 +130,7 @@ instance python_reads : python.Reads where
   listOpen := Cell.get_state _
   getPos := Cell.get_state _
   hook := Cell.get_state _
+  usual _ _ _ := usualCall_state ..
 
 namespace Any
 section
@@ -590,6 +592,7 @@ instance whole_reads : (whole wn wf g x body).Reads where
   listOpen _ := rfl
   getPos _ := rfl
   hook _ := rfl
+  usual _ _ _ := rfl
   rdFn _ _ := rfl
   rdProp _ _ := rfl
 /-- What the operations that do nothing keep. -/

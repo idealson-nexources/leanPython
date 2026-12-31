@@ -2202,6 +2202,136 @@ open Lean.Order
   · exact monotone_apply _ _ (monotone_apply _ _ h)
 end
 
+/-- `int(x)`, `float(x)` and `str(x)` of one plain argument, without going through `__new__`. -/
+@[noinline] def convQuick (c x : Value) : Option Value :=
+  match x with
+  | .int n =>
+    if isCls c intT then some x
+    else if isCls c strT then (if n.natAbs < 0x10000000000000000 then some (mkText (intStr n)) else none)
+    else if isCls c floatT then (if n.natAbs < 0x20000000000000 then some (.float (Float.ofInt n)) else none) else none
+  | .float f =>
+    if isCls c floatT then some x
+    else if isCls c intT then (if f.abs < 9e15 then some (.int f.toInt64.toInt) else none) else none
+  | .str s | .wide s =>
+    if isCls c strT then some x
+    else if isCls c intT then (if s.utf8ByteSize ≤ 18 then (plainNat? s).map fun n => .int n else none)
+    else if isCls c floatT then (let f := plainFloat s; if f.isNaN then none else some (.float f)) else none
+  | _ => none
+
+@[inline] def Value.isStatic (v : Value) : Bool := v matches .bi _ 0 _
+@[inline] def Value.static? (v : Value) : Option U := match v with | .bi _ 0 f => some f | _ => Option.none
+@[inline] def Value.isNew (v : Value) : Bool := v matches .bi "__new__" 0 _
+
+/-- The memory of an instance of `c`, and of its attributes, from the allocator of C code if there is one. -/
+@[noinline] def askBlocks (c : Value) : M Unit := do
+  if ← otherAlloc.get then if let .cls r := c then (← allocHook.get) (← rdCls r).hasDict
+
+/- What `instantiate` does before it calls anything of the program, in small steps, each of which is given what comes next. Apart, for the proof that `instantiate` is monotone, which doubles at each test (`docs/kernel.md`);
+inline: nothing is allocated, though the compiler copies what is short. -/
+namespace instantiate
+def isAbstract (c : Value) : BaseIO Bool := do match c with | .cls r => return let d := (← rdCls r); d.abstract || d.hadNew | _ => return false
+
+def finish (r : Value) : M Unit := do
+  if !(r matches .none) then typeError s!"__init__() should return None, not '{← typeName r}'"
+
+/-- The classes that are factories above all: of one argument. -/
+@[inline] def ofOne (next : M Value) (c : Value) (args : Array Value) (kw : Kw) : M Value := do
+  if args.size == 1 && kw.isEmpty then
+    if let some r := convQuick c args[0]! then return r
+    -- nobody else has the list while it is filled
+    if isCls c listT then return ← mkList (← toArr args[0]!)
+    if isCls c boolT then return .ofBool (← truthy args[0]!)
+    -- what its `__new__` does (`initWeak`); its `__init__` has nothing to do then
+    if isCls c weakT then return ← mkWeak c args[0]! .none 1
+  next
+
+/-- `list()`, `dict()`, `set()`, and `type`. -/
+@[inline] def ofNone (next : M Value) (c : Value) (args : Array Value) (kw : Kw) : M Value := do
+  if args.isEmpty && kw.isEmpty then
+    if isCls c listT then return ← mkList #[]
+    if isCls c dictT then return ← newDict Dict.empty
+    if isCls c setT then return ← newSet PSet.empty
+  if isCls c typeT && args.size != 3 then
+    if args.size == 1 && kw.isEmpty then return ← typeOfM args[0]!
+    typeError "type() takes 1 or 3 arguments"
+  next
+
+/-- `__new__`, and whether it is the one of `object`. -/
+@[inline] def newOf_ (next : Value → Bool → M Value) (c : Value) : M Value := do
+  let some found ← lookupMro c "__new__" | typeError s!"cannot create '{← qualName c}' instances"
+  let mut nw := found
+  let mut plain ← isObjectFn nw "__new__"
+  if let .cls r := c then
+    let cd ← rdCls r
+    if cd.noNew then typeError s!"cannot create '{← tpName c}' instances"
+    if plain && cd.hasDel then
+      if ((← (← nativeAttr.get) "no tp_new" c)).isSome then typeError s!"cannot create '{cd.fullName}' instances"
+    -- the class makes its instances in its own way, under the `__new__` of `object` or `dict`
+    if !(cd.tpNew matches .unbound) then if nw.isNew then
+      nw := cd.tpNew
+      plain := false
+  next nw plain
+
+/-- `__init__`; and an exception whose `__new__` and `__init__` only keep the arguments. -/
+@[inline] def initOf (next : Option Value → M Value) (c : Value) (args : Array Value) (kw : Kw) (nw : Value) (plain : Bool) : M Value := do
+  -- another `__new__` may change the class: `__init__` is looked up after it
+  let ini ← if plain || nw.isStatic then lookupMro c "__init__" else pure none
+  if kw.isEmpty && !plain then
+    if let some f := nw.static? then
+      if (← rdFn f).keeps then
+        if let some (.bi _ _ g) := ini then
+          if ← samePtr (← rdFn g).fn (← excInit.get) then return ← newObj c (.exc (← mkU ({ args } : ExcData)))
+  next ini
+
+/-- The common case, `object.__new__` and an `__init__` written in Python: `init o f`, where `o` is new and `f` is its `__init__`. -/
+@[inline] def common (init : Value → U → M Value) (next : M Value) (c : Value) (args : Array Value) (kw : Kw) (ini : Option Value) (plain : Bool) : M Value := do
+  if plain && !(← isAbstract c) then
+    if ← attending then askBlocks c
+    -- neither is written in Python
+    if args.isEmpty && kw.isEmpty then if let some i@(.bi ..) := ini then if let .cls r := c then
+      if ← isObjectFn i "__init__" then
+        let cd ← rdCls r
+        if !cd.builtin && !cd.hasDel && ((isCls cd.layout objectT) || (← cd.layout.is c)) then return ← newObj c .unbound
+    if let some (.func f) := ini then
+      return ← init (← newObj c .unbound) f
+  next
+
+/-- What is called for `__new__`. -/
+@[inline] def maker (next : Value → M Value) (c nw : Value) (plain : Bool) : M Value := do
+  let mut made := nw
+  if !plain then if let .cls cr := c then
+    let cd ← rdCls cr
+    if cd.mixed && !(cd.tpNew matches .unbound) then pure () else if cd.mixed then if let some f ← newOf c then made := f
+  next made
+
+/-- `all` for a type of C whose `__new__` has done everything; not those that may give an object of a subclass, whose `__init__` then runs. -/
+@[inline] def newIsAll (all next : M Value) (c : Value) (ini : Option Value) (plain : Bool) : M Value := do
+  if !plain && !isCls c strT && !isCls c bytesT then if let some i := ini then if let .cls r := c then if (← rdCls r).builtin then
+    if ← isObjectFn i "__init__" then return ← all
+  next
+
+section
+open Lean.Order
+variable {γ : Sort _} [PartialOrder γ] (c : Value) (args : Array Value) (kw : Kw) (nw : Value) (ini : Option Value) (plain : Bool)
+@[partial_fixpoint_monotone] theorem monotone_ofOne (next : γ → M Value) (h : monotone next) : monotone fun x => ofOne (next x) c args kw := by
+  unfold ofOne; repeat' first | exact h | monotonicity
+@[partial_fixpoint_monotone] theorem monotone_ofNone (next : γ → M Value) (h : monotone next) : monotone fun x => ofNone (next x) c args kw := by
+  unfold ofNone; repeat' first | exact h | monotonicity
+@[partial_fixpoint_monotone] theorem monotone_newOf_ (next : γ → Value → Bool → M Value) (h : monotone next) : monotone fun x => newOf_ (next x) c := by
+  unfold newOf_; repeat' first | exact monotone_apply _ _ (monotone_apply _ _ h) | monotonicity
+@[partial_fixpoint_monotone] theorem monotone_initOf (next : γ → Option Value → M Value) (h : monotone next) : monotone fun x => initOf (next x) c args kw nw plain := by
+  unfold initOf; repeat' first | exact monotone_apply _ _ h | monotonicity
+@[partial_fixpoint_monotone] theorem monotone_common (init : γ → Value → U → M Value) (next : γ → M Value) (h : monotone init) (k : monotone next) :
+    monotone fun x => common (init x) (next x) c args kw ini plain := by
+  unfold common; repeat' first | exact k | exact monotone_apply _ _ (monotone_apply _ _ h) | monotonicity
+@[partial_fixpoint_monotone] theorem monotone_maker (next : γ → Value → M Value) (h : monotone next) : monotone fun x => maker (next x) c nw plain := by
+  unfold maker; repeat' first | exact monotone_apply _ _ h | monotonicity
+@[partial_fixpoint_monotone] theorem monotone_newIsAll (all next : γ → M Value) (h : monotone all) (k : monotone next) : monotone fun x => newIsAll (all x) (next x) c ini plain := by
+  unfold newIsAll; repeat' first | exact h | exact k | monotonicity
+end
+end instantiate
+
+open instantiate in
 set_option maxHeartbeats 0 in
 mutual
 
@@ -2396,6 +2526,7 @@ def callV (fr : @& Frame) (f : Value) (a : Array Value) : M Value := do
     if h : 0 < a.size then if isCls (typeOf a[0]) nf.owner then nf.fn a #[] else callKw f a #[]
     else callKw f a #[]
   | .obj (.cls c) _ (.opq u) => do if c.addr == (← lruClass.get) then (← lruHook.get) u a else callKw f a #[]
+  | .cls _ => callAny f a #[]
   | _ => callKw f a #[]
 partial_fixpoint
 
@@ -4401,87 +4532,14 @@ def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) : M Next
       | _ => return .go ks flow
 partial_fixpoint
 
-end
-
-/-- `int(x)`, `float(x)` and `str(x)` of one plain argument, without going through `__new__`. -/
-@[noinline] def convQuick (c x : Value) : Option Value :=
-  match x with
-  | .int n =>
-    if isCls c intT then some x
-    else if isCls c strT then (if n.natAbs < 0x10000000000000000 then some (mkText (intStr n)) else none)
-    else if isCls c floatT then (if n.natAbs < 0x20000000000000 then some (.float (Float.ofInt n)) else none) else none
-  | .float f =>
-    if isCls c floatT then some x
-    else if isCls c intT then (if f.abs < 9e15 then some (.int f.toInt64.toInt) else none) else none
-  | .str s | .wide s =>
-    if isCls c strT then some x
-    else if isCls c intT then (if s.utf8ByteSize ≤ 18 then (plainNat? s).map fun n => .int n else none)
-    else if isCls c floatT then (let f := plainFloat s; if f.isNaN then none else some (.float f)) else none
-  | _ => none
-
-/-- The memory of an instance of `c`, and of its attributes, from the allocator of C code if there is one. -/
-@[noinline] def askBlocks (c : Value) : M Unit := do
-  if ← otherAlloc.get then if let .cls r := c then (← allocHook.get) (← rdCls r).hasDict
-
 /-- Call a class: `__new__` then `__init__`. -/
-def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
-  if args.size == 1 && kw.isEmpty then
-    if let some r := convQuick c args[0]! then return r
-    -- nobody else has the list while it is filled
-    if isCls c listT then return ← mkList (← toArr args[0]!)
-    if isCls c boolT then return .ofBool (← truthy args[0]!)
-    -- what its `__new__` does (`initWeak`); its `__init__` has nothing to do then
-    if isCls c weakT then return ← mkWeak c args[0]! .none 1
-  -- `list()`, `dict()`, `set()`, as factories above all
-  if args.isEmpty && kw.isEmpty then
-    if isCls c listT then return ← mkList #[]
-    if isCls c dictT then return ← newDict Dict.empty
-    if isCls c setT then return ← newSet PSet.empty
-  if isCls c typeT && args.size != 3 then
-    if args.size == 1 && kw.isEmpty then return ← typeOfM args[0]!
-    typeError "type() takes 1 or 3 arguments"
-  let some found ← lookupMro c "__new__" | typeError s!"cannot create '{← qualName c}' instances"
-  let mut nw := found
-  let mut plain ← isObjectFn nw "__new__"
-  if let .cls r := c then
-    let cd ← rdCls r
-    if cd.noNew then typeError s!"cannot create '{← tpName c}' instances"
-    if plain && cd.hasDel then
-      if ((← (← nativeAttr.get) "no tp_new" c)).isSome then typeError s!"cannot create '{cd.fullName}' instances"
-    -- the class makes its instances in its own way, under the `__new__` of `object` or `dict`
-    if !(cd.tpNew matches .unbound) then if nw matches .bi "__new__" 0 _ then
-      nw := cd.tpNew
-      plain := false
-  -- another `__new__` may change the class: `__init__` is looked up after it
-  let ini ← if plain || nw matches .bi _ 0 _ then lookupMro c "__init__" else pure none
-  if kw.isEmpty && !plain then
-    if let .bi _ 0 f := nw then
-      if (← rdFn f).keeps then
-        if let some (.bi _ _ g) := ini then
-          if ← samePtr (← rdFn g).fn (← excInit.get) then return ← newObj c (.exc (← mkU ({ args } : ExcData)))
-  -- the common case: `object.__new__` and an `__init__` written in Python
-  if plain && !(← isAbstract c) then
-    if ← attending then askBlocks c
-    -- neither is written in Python
-    if args.isEmpty && kw.isEmpty then if let some i@(.bi ..) := ini then if let .cls r := c then
-      if ← isObjectFn i "__init__" then
-        let cd ← rdCls r
-        if !cd.builtin && !cd.hasDel && ((isCls cd.layout objectT) || (← cd.layout.is c)) then return ← newObj c .unbound
-    if let some (.func f) := ini then
-      let o ← newObj c .unbound
-      finish (← callFuncB f (consArr o args) kw)
-      return o
-  let mut made := nw
-  if !plain then if let .cls cr := c then
-    let cd ← rdCls cr
-    if cd.mixed && !(cd.tpNew matches .unbound) then pure () else if cd.mixed then if let some f ← newOf c then made := f
-  let make ← match made with
-    | .bi _ 0 _ => pure made
-    | .obj .. | .desc .. => bindC nw
-    | f => pure f
-  -- a type of C whose `__new__` has done everything; not those that may give an object of a subclass, whose `__init__` then runs
-  if !plain && !isCls c strT && !isCls c bytesT then if let some i := ini then if let .cls r := c then if (← rdCls r).builtin then
-    if ← isObjectFn i "__init__" then return ← callKw make (consArr c args) kw
+def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value :=
+  ofOne (c := c) (args := args) (kw := kw) <| ofNone (c := c) (args := args) (kw := kw) <| newOf_ (c := c) fun nw plain => initOf (c := c) (args := args) (kw := kw) (nw := nw) (plain := plain) fun ini =>
+  common (c := c) (args := args) (kw := kw) (ini := ini) (plain := plain) (fun o f => do
+    finish (← callFuncB f (consArr o args) kw)
+    return o) <| maker (c := c) (nw := nw) (plain := plain) fun made => do
+  let make ← if made matches .obj .. | .desc .. then bindC nw else pure made
+  newIsAll (c := c) (ini := ini) (plain := plain) (callKw make (consArr c args) kw) do
   let o ← match make with
     | .func f => callFuncB f (consArr c args) kw
     | _ => callKw make (consArr c args) kw
@@ -4498,20 +4556,19 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
   | some (.func f) => finish (← callFuncB f (consArr o args) kw)
   | some f => finish (← callKw (← bind f o c) args kw)
   return o
+partial_fixpoint
 where
   bindC (f : Value) : M Value := do
     match f with
     | .obj ac _ (.staticm r) => if isCls ac staticT then (r.ref Value).get else through f ac
     | .obj ac _ _ => through f ac
     | _ => return f
+  partial_fixpoint
   through (f ac : Value) : M Value := do
     match ← lookupMro ac "__get__" with
       | some g => call g #[f, .none, c]
       | none => return f
-  isAbstract (c : Value) : BaseIO Bool := do match c with | .cls r => return let d := (← rdCls r); d.abstract || d.hadNew | _ => return false
-  finish (r : Value) : M Unit := do
-    if !(r matches .none) then typeError s!"__init__() should return None, not '{← typeName r}'"
-
+  partial_fixpoint
 def callAny (f : Value) (args : Array Value) (kw : Kw) : M Value := do
   match f with
   | .cls r =>
@@ -4533,11 +4590,13 @@ def callAny (f : Value) (args : Array Value) (kw : Kw) : M Value := do
     | some r => return r
     | none => byMethod
   | _ => byMethod
+partial_fixpoint
 where
   make (r : U) : M Value := do
     -- a type of C may have a `tp_vectorcall`, called in place of `tp_new` and `tp_init`
     if (← rdCls r).native then if let some v ← recurse " while calling a Python object" ((← nativeCall.get) f args kw) then return v
     instantiate f args kw
+  partial_fixpoint
   byMethod : M Value := do
     match ← special f "__call__" with
     | some g@(.func _) =>
@@ -4554,6 +4613,9 @@ where
         if let some g := (← rdDict d).getStr? n then if ← (if g matches .func _ | .bi .. | .cls _ | .meth .. then pure true else (·.isSome) <$> special g "__call__") then
           typeError s!"'module' object is not callable. Did you mean: '{n}.{n}(...)'?"
       typeError s!"'{← typeName f}' object is not callable"
+  partial_fixpoint
+
+end
 
 /-- Warn that a coroutine is dropped before being awaited. -/
 def warnUnawaited (v : Value) : M Unit := do

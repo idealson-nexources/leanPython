@@ -375,14 +375,17 @@ is counted. `CodeInfo`: the field 6 is `npos`, the bytes 2, 3, 4, 7, 8 are `simp
 @[extern c inline "({ lean_object* i_ = lean_ctor_get(lean_ctor_get(((lean_ref_object*)#1)->m_value, 0), 0); uint8_t* b_ = (uint8_t*)(lean_ctor_obj_cptr(i_) + lean_ctor_num_objs(i_)); \
   (uint8_t)(b_[2] && !(b_[3] | b_[4] | b_[7] | b_[8]) && lean_ctor_get(i_, 6) == lean_box(lean_array_size(#2)) && lean_array_size(#3) == 0 && \
   !(lean_unbox(((lean_ref_object*)#4)->m_value) & 255) && !(lean_unbox(((lean_ref_object*)#5)->m_value) & 255)); })"]
-private opaque usualPrim (r : @& U) (args : @& Array Value) (kw : @& Kw) (tracing watching : @& U) : BaseIO Bool
-@[noinline] def usualCall (r : @& U) (args : @& Array Value) (kw : @& Kw) (tracing watching : @& U) : BaseIO Bool := usualPrim r args kw tracing watching
+private opaque usualPrim (r : @& U) (args : @& Array Value) (kw : @& Kw) (tracing watching : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Bool // o.state = w } := ⟨⟨false, w⟩, rfl⟩
+@[noinline] def usualCall (r : @& U) (args : @& Array Value) (kw : @& Kw) (tracing watching : @& U) : BaseIO Bool := fun w => (usualPrim r args kw tracing watching w).1
+/-- It reads the content of three cells, nothing else: so what it says depends on the world, on the arguments and on nothing that the world does not have, and the world stays. -/
+theorem usualCall_state (r : U) (args : Array Value) (kw : Kw) (a b : U) (w : ST.Internal.Void IO.RealWorld) : (usualCall r args kw a b w).state = w := (usualPrim r args kw a b w).2
 example : CodeKind.plain.ctorIdx = 0 := rfl
 /-- The same but for the arguments and the cells: a call of a function, no generator, that needs nothing special once its arguments are in their places. -/
 @[extern c inline "({ lean_object* i_ = lean_ctor_get(lean_ctor_get(((lean_ref_object*)#1)->m_value, 0), 0); uint8_t* b_ = (uint8_t*)(lean_ctor_obj_cptr(i_) + lean_ctor_num_objs(i_)); \
   (uint8_t)(!(b_[3] | b_[4] | b_[7] | b_[8]) && !(lean_unbox(((lean_ref_object*)#2)->m_value) & 255) && !(lean_unbox(((lean_ref_object*)#3)->m_value) & 255)); })"]
-private opaque plainPrim (r : @& U) (tracing watching : @& U) : BaseIO Bool
-@[noinline] def plainCall (r : @& U) (tracing watching : @& U) : BaseIO Bool := plainPrim r tracing watching
+private opaque plainPrim (r : @& U) (tracing watching : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Bool // o.state = w } := ⟨⟨false, w⟩, rfl⟩
+@[noinline] def plainCall (r : @& U) (tracing watching : @& U) : BaseIO Bool := fun w => (plainPrim r tracing watching w).1
+theorem plainCall_state (r a b : U) (w : ST.Internal.Void IO.RealWorld) : (plainCall r a b w).state = w := (plainPrim r a b w).2
 
 /-- The frame of a usual call of the function `r`, with room for its variables; `cur`: `curFrame`, `pos`: `curPos`. `FuncData`: the field 0 is the code, 4 the globals, 13 the
 built-in names. The blocks are those of calls that have ended (`lp_pool_`). -/

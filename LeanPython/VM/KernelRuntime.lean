@@ -205,7 +205,6 @@ structure Core {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → U → 
   calls : ∀ (L : Life) fr, L.frames fr ≠ none → Calls m fr (A L)
   quiet_keeps : ∀ (L : Life), Stays (A L) m.attending.next
   usual : ∀ (L : Life) r fd args w, X.funcs r = some fd → Usual fd.code.info args.size → A L w → (m.usual r args w).1 = true
-  usual_keeps : ∀ (L : Life) r args, Stays (A L) (m.usual r args).next
   /-- The frame that a call opens, with the code of the function or one that is lent (`Loaned`). `open_` is the first case. -/
   hosted : ∀ (L : Life) r fd c args w, X.funcs r = some fd → Usual fd.code.info args.size → Loaned fd L.host c → (∀ v ∈ args, X.quiet L.isList L.isDict v) → A L w → L.frames { (m.opened r args w).1 with code := c } = none ∧
     (m.opened r args w).1.code = fd.code ∧ (m.opened r args w).1.globals = fd.globals ∧ (m.opened r args w).1.builtins = fd.builtins ∧ A (L.frame { (m.opened r args w).1 with code := c } (Vars.of args)) (m.opened r args w).2
@@ -275,6 +274,7 @@ structure Core {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → U → 
 section
 variable {W : Type} {m : Machine W Frame U} [m.Reads] {k : Shop W} {i : U → U → Value → Instance W} {learn : U → U → Step W Bool} {share : U → W → W} {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → W → Prop}
 theorem Core.untraced_keeps (_ : Core m k i learn share X T Easy A) (L : Life) : Stays (A L) m.tracing.next := fun w h => as_was (Machine.Reads.tracing (m := m) w) h
+theorem Core.usual_keeps (_ : Core m k i learn share X T Easy A) (L : Life) (r : U) (a : Array Value) : Stays (A L) (m.usual r a).next := fun w h => as_was (Machine.Reads.usual (m := m) r a w) h
 theorem Core.deep_keeps (_ : Core m k i learn share X T Easy A) (L : Life) : Stays (A L) m.deep.next := fun w h => as_was (Machine.Reads.deep (m := m) w) h
 theorem Core.limit_keeps (_ : Core m k i learn share X T Easy A) (L : Life) : Stays (A L) m.limit.next := fun w h => as_was (Machine.Reads.limit (m := m) w) h
 theorem Core.record_keeps (_ : Core m k i learn share X T Easy A) (L : Life) (r : U) : Stays (A L) (m.rdFn r).next := fun w h => as_was (Machine.Reads.rdFn (m := m) r w) h
@@ -525,7 +525,7 @@ omit [m.Reads] [k.Reads] in
 theorem held_classes {c : U} {ci : ClassFacts} {qD : NFn} (cls : X.classes c = some ci) (simple : ci.Simple) (made : ci.ordinary = true) (rec : X.records ci.new_ = some qD) (owner : k.isObject qD.owner = true) :
     Classes m k c ci.init ci.new_ qD (X.good T s.isList s.isDict) (Told A s F d0) := by
   have l (c') := R.classes (s.life c' F d0) c ci qD cls simple made rec owner
-  exact ⟨held_is fun _ w a => (l _).hook w a, held_is fun _ w a => (l _).cls w a,
+  exact ⟨held_is fun _ w a => (l _).cls w a,
     held_is fun _ w a => (l _).new_ w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).new_keeps w a, o⟩, held_is fun _ w a => (l _).init_ w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).init_keeps w a, o⟩,
     held_is fun _ w a => (l _).newD_ w a, (l fun _ => .empty).owner, (l fun _ => .empty).others⟩
 theorem held_reader {c d g : U} {p : Value} {ci : ClassFacts} {n : Nm} (cls : X.classes c = some ci) (simple : ci.Simple) (is : s.isDict d) (getter : ci.Getter X m.isProp n g)
@@ -563,7 +563,7 @@ theorem held_keeping {c : U} {ci : ClassFacts} {gD qD : NFn} (cls : X.classes c 
     (arg : qD.keeps = true) (owner : k.isObject qD.owner = false) (others : ∀ t ∈ Shortcuts, isCls (.cls c) t = false) :
     Keeping m k c ci.init ci.new_ gD qD (X.good T s.isList s.isDict) (Told A s F d0) := by
   have l (c') := R.keeping (s.life c' F d0) c ci qD gD cls keeps made rec rec' arg owner others
-  exact ⟨held_is fun _ w a => (l _).hook w a, held_is fun _ w a => (l _).cls w a,
+  exact ⟨held_is fun _ w a => (l _).cls w a,
     held_is fun _ w a => (l _).new_ w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).new_keeps w a, o⟩, held_is fun _ w a => (l _).init_ w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).init_keeps w a, o⟩,
     held_is fun _ w a => (l _).newD_ w a, held_is fun _ w a => (l _).initD_ w a,
     held_is fun _ w a => (l _).first w a, fun w ⟨c, a, o⟩ => ⟨c, (l c).first_keeps w a, o⟩, arg, owner, others⟩
@@ -1206,6 +1206,7 @@ instance running_reads (X : Facts) (names : Nat → U) (ve : U) (args : Array Va
   listOpen _ := rfl
   getPos _ := rfl
   hook _ := rfl
+  usual _ _ _ := rfl
   rdFn _ _ := rfl
   rdProp _ _ := rfl
 
@@ -1250,7 +1251,6 @@ noncomputable def makes (X : Facts) (names : Nat → U) : Shop Store where
   held _ := id
   next _ _ _ w := (false, w)
   find d v w := some (place d v, w)
-  hook w := (callAny, w)
   cls c w := (recorded (names 0) (X.classes c), w)
   new_ c w := ((X.classes c).map fun ci => .bi "__new__" 0 ci.new_, w)
   init_ c w := ((X.classes c).map fun ci => if ci.keeps then .bi "__init__" 2 ci.init else .func ci.init, w)
@@ -1262,7 +1262,6 @@ noncomputable def makes (X : Facts) (names : Nat → U) : Shop Store where
   letGo v w := w.ends X (· = v)
   call _ _ _ := none
 instance makes_reads (X : Facts) (names : Nat → U) : (makes X names).Reads where
-  hook _ := rfl
   cls _ _ := rfl
 
 /-- `L` counts and names rightly: every told frame has a number that was given and is no generator's, every told cell a name that was given, the tables of the dicts are right, and the told exceptions have the arguments
@@ -1461,7 +1460,6 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
     calls := fun _ _ _ => calls _ _
     quiet_keeps := fun _ _ h => h
     usual := fun _ _ _ _ _ fn u _ => by simp only [running, fn]; exact beq_iff_eq.2 u.2.2.2.2.2.symm
-    usual_keeps := fun _ _ _ _ h => h
     hosted := fun L r fd c args w fn _ _ fits h => by
       simp only [running, fn]
       let fr : Frame := { locals := Classical.choice inferInstance, globals := fd.globals, ns := none, code := c, builtins := fd.builtins, callPos := w.frames }
@@ -1681,9 +1679,9 @@ theorem runtime (names : Nat → U) (apart : ∀ i j, names i = names j → i = 
       share_keeps := fun _ _ h => h }
     shows := fun _ => ⟨tables _ _, fun _ _ _ _ => empty' _ _, fun _ _ _ h => h, fun _ _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ _ _ h => h,
       fun _ _ _ _ _ _ _ _ _ h => (nomatch h), fun _ _ _ _ _ _ w h => ⟨w, rfl, h⟩⟩
-    classes := fun _ c ci qD cls simple _ rec owner => ⟨fun _ _ => rfl, fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty' _ _⟩, fun _ _ => by simp [makes, cls], fun _ h => h,
+    classes := fun _ c ci qD cls simple _ rec owner => ⟨fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty' _ _⟩, fun _ _ => by simp [makes, cls], fun _ h => h,
       fun _ _ => by simp [makes, cls, simple.2.2.2.2], fun _ h => h, fun _ _ => by simp [running, rec], owner, rfl⟩
-    keeping := fun _ c ci qD gD cls keeps _ rec rec' arg owner others => ⟨fun _ _ => rfl, fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty' _ _⟩, fun _ _ => by simp [makes, cls], fun _ h => h,
+    keeping := fun _ c ci qD gD cls keeps _ rec rec' arg owner others => ⟨fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty' _ _⟩, fun _ _ => by simp [makes, cls], fun _ h => h,
       fun _ _ => by simp [makes, cls, keeps], fun _ h => h, fun _ _ => by simp [running, rec], fun _ _ => by simp [running, rec'], fun _ _ => rfl, fun _ h => h, arg, owner, others⟩
     kind := fun _ _ _ _ _ _ cls _ => by simp [member, cls]
     kind_keeps := fun _ _ _ _ _ h => h

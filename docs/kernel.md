@@ -4,7 +4,7 @@ What Lean knows of the functions that run a Python program, and what it does not
 `VM/Eval.lean` (the evaluator). Theorems: `VM/Kernel.lean`, `KernelExc.lean`, `KernelInt.lean`, `KernelLoop.lean`,
 `KernelFinally.lean`, `KernelCalls.lean`, each after the one before. Tests: `LeanPythonTest/Recursion.lean`, `LeanPythonTest/Kernel.lean`.
 
-A `partial def` is a name without a meaning in the logic: nothing can be proved of it. The 77 functions of the evaluator, which call each other, are now ordinary definitions
+A `partial def` is a name without a meaning in the logic: nothing can be proved of it. The 83 functions of the evaluator, which call each other, are now ordinary definitions
 that end with `partial_fixpoint`. The code that runs is the one that was compiled before; there is no second interpreter for proofs.
 
 ## What a computation is
@@ -190,8 +190,7 @@ loop over another object than a range or a list, a loop that goes over the varia
 That the class of an exception matches (`excMatches`, which has an equation) is a hypothesis still. A function that calls itself is not covered: the theorems on calls ask for what the called function
 does, which for a recursion needs an induction.
 
-**`range(n)`** is followed from the name to the function that `range.__new__` holds, through `callHook`, `callAny` and `instantiate`. What is asked of the worlds (`Ranges`): `callHook` holds
-`callAny`, which an `initialize` puts there, and the record of the class is the one of the interpreter; `LeanPythonTest/Kernel.lean` reads that record and finds each fact true.
+**`range(n)`** is followed from the name to the function that `range.__new__` holds, through `callAny` and `instantiate`. What is asked of the worlds (`Ranges`): the record of the class is the one of the interpreter; `LeanPythonTest/Kernel.lean` reads that record and finds each fact true.
 The function is `checkedNew rangeT Containers.rangeNew` (`Obj.lean`, `Containers.lean`), and `range_made` says that it gives `range(0, n)`: that is proved, no longer asked. What is asked is `Ranges.fn`,
 that the record of `range.__new__` holds this function. It is a fact of the same kind as the others of `Ranges`, except that no test can read it (functions have no equality): the test runs the
 function of the record on 0, 1, 3, -5 and 10^30. What `consArr` gives, which is C, stands in its type.
@@ -374,8 +373,8 @@ hold if one knows what the call gives (their hypothesis `index`); no theorem giv
 They ask `Ground` and `Writes`, nothing else but `len` for the last one. `LeanPythonTest/ListMutate.lean` tries them for one list under two names and for two; a program that reads twice after the write and one that writes in a copy are told apart from `watch`, and only where the two names are one list.
 **Outside**: a target with a star, a target over several lines (`.at_`), `xs[i] += v` where the item is not an integer.
 
-`KernelRanged.lean`: `Ranges` was asked in each world. `told_ranges` gives it in all that are told, from `Ground` and five values that are read of the class (`Ranged`): the hook, the record, `__new__`, `__init__`, and that the class is
-under `rangeT`. That these reads change nothing is proved from `Ground`. `ranges_iff`: `Ranges` said of any machine.
+`KernelRanged.lean`: `Ranges` was asked in each world. `told_ranges` gives it in all that are told, from `Ground` and three values that are read of the class (`Ranged`): the record, `__new__`, `__init__`; that the class is
+under `rangeT` is proved where it is `rangeT` (`sub_range`). That these reads change nothing is proved from `Ground`. `ranges_iff`: `Ranges` said of any machine.
 **`Model.joint`**: `Ground`, `Hosts`, `Writes`, `Ranged` and `Ranges` hold together on one machine and in the same worlds, for any facts that tell nothing of the class but the records of its two functions. The machine is that of `Model.ground` with one class more in what it reads (`selling`).
 The former one has no `range`: every class that it knows is one written in Python, and `Ranges` asks for a record that says `builtin` (`Model.unsold`).
 `Model.joint_world` has besides a module where the names and the functions are found, and a world to begin with where a list lives.
@@ -552,7 +551,7 @@ were proved equal, and gave 0 and 1 (from `0240d9b4` back to `643f22ca`; no theo
 that the C code is given for the end of an object, follows all that they call, and fails if one writes a `Cell`, or runs a function that a cell holds. The program that gives 0 and 1 is there. What the handler of a signal writes (`attention`) is not found so: it is C (`sigOp`). The same holds
 for any primitive whose type would say that the world is as it was: true of its line of C is not enough, nobody may write between two statements what it reads.
 
-**Laws that are theorems since 31 December 2026**, and what each rests on. Four kinds of primitives say more in their types than they did; the line of C stands beside each (`VM/Value.lean`), and no proof ties them:
+**Laws that are theorems since 31 December 2026**, and what each rests on. Six primitives say more in their types than they did; the line of C stands beside each (`VM/Value.lean`, `VM/Code.lean`), and no proof ties them:
 
 | Law, now a theorem | What the type of the primitive says | Why the C does it |
 |---|---|---|
@@ -560,8 +559,10 @@ for any primitive whose type would say that the world is as it was: true of its 
 | `order_keeps` of `Writes` (`orderly_state`) | `orderly` leaves the world | a read of one word of C. Its writer is a step like others; `LeanPythonTest/Reads.lean` looks that no end of an object is one |
 | `keep_`, `waits` of `Holds` (`holds_all`) | `keepOn` leaves the world | there is no instruction |
 | `got` of `Cuts` (`got_items`) | `cellRead`: `cellGet` after it gives the same | its last line reads the word that `cellGet` reads, behind its own write |
+| `usual_keeps` of `Core`, `plain_keeps` of `LeavesOut` | `usualCall`, `plainCall` leave the world | they read what three cells hold, and nothing else |
 
 And without any primitive: `Signed` (`parseSig` goes over a list of characters, which the kernel can do); `cls` of `ListMethod` can be had (`list_class`: the type of `mkClass` says that it gives a class); `sub` of `Ranged`, which stays a field, is proved where `c` is the class `range` (`sub_range`).
+`hook` of `Classes`, `Keeping`, `Ranges`, `Ranged` is gone with what it spoke of: `callV` calls `callAny` itself, not what a cell holds.
 
 **When a type must not say "the world is as it was".** Then two such steps with nothing between them are proved equal, their answers too. So the answer must depend on the arguments and on the world, and on nothing else. Three that only read, and may not say it:
 `stackLow` (the depth of the stack of the processor is no part of the world: a frame deeper, the same world, another answer); `samePtr` and `sameObj` of values (a value that is computed twice may stand at two places); `dictStr` (where a key that is no text has the hash of the name, the answer
@@ -588,7 +589,7 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 |---|---|---|---|
 | `Core` | `body` `size` | domain | true of the interpreter by definition (`rfl`): they tie `Machine` to the code of a frame |
 | `Core` | `calls` `quiet_keeps` | start | nothing traces, no signal waits, no program holds a frame, the stack is not short; that the question for a signal leaves this is a law of C code |
-| `Core` | `usual` `usual_keeps` `hosted` `enter` | C | `usualPrim`, `openPrim`, `enterPrim`: **the primitives that stop the proof of the frames**. `hosted`: the frame that is opened, with the code of the function (`Core.open_`, a theorem) or with a block that only calls a function in Lean (`Loaned`) |
+| `Core` | `usual` `hosted` `enter` | C | `usualPrim`, `openPrim`, `enterPrim`: **the primitives that stop the proof of the frames**. `hosted`: the frame that is opened, with the code of the function (`Core.open_`, a theorem) or with a block that only calls a function in Lean (`Loaned`) |
 | `Core` | `forget` | domain | what is not told any more may be anything: a property of the `A` that is chosen |
 | `Core` | `alone` | start | no exception of a trace function waits (`traceErr`) |
 | `Core` | `deep` `deepen` `depth` `written` | C | a cell gives what was written, and a write in one leaves the others |
@@ -647,7 +648,7 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `RangeRecords` | `meta_` `native` `noNew` `tpNew` `mixed` `builtin` `keeps` `owner` `owner'` `others` `fn` | start | `range`, as the interpreter has made it: as in `Ranges` |
 | `Any.Ranged` | `extends RangeRecords` | part | `RangeRecords` |
 | `Any.Ranged` | `newR` `initR` | start | the records of `range.__new__` and `range.__init__`, among the facts of the run |
-| `Any.Ranged` | `hook` `cls` `new_` `init_` | start | what is read of `range`: the same all along, nobody writes in a built-in class |
+| `Any.Ranged` | `cls` `new_` `init_` | start | what is read of `range`: the same all along, nobody writes in a built-in class |
 | `Any.Ranged` | `sub` | proved | `sub_range`, where `c` is the class `range`: it is its own subclass. There is such a `c`: `range_class` |
 | `Any.Cuts` | `last_` | C | `Cell.modify` with `Array.pop` |
 | `Any.Cuts` | `mid_` | C | `Cell.modify` with `arrErase`, one move in C: what stood after the item is one place nearer |
@@ -662,7 +663,6 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Optional` | `usual` `nkw` `var` `kws` `cells` `caps` `own` `few` | domain | positional parameters only, nothing captured, no C function in the place of the code, no more default values than parameters |
 | `Any.LeavesOut` | `short` `plain` | C | `usualPrim` refuses a call that has not all its arguments, `plainPrim` takes it while nobody watches. Tried on the functions of the modules that are loaded (`LeanPythonTest/LeftOut.lean`) |
 | `Any.LeavesOut` | `data` | start | the cell of the function holds its code and its default values. They hold with `Ground` in one memory: `Model.leavesOut` |
-| `Any.LeavesOut` | `plain_keeps` | C | a read |
 | `Stand` | `near` `inside` `same_` `left` `keys_` | proved | `stand_start`, `Stand.written` |
 | `Any.Holds` | `keep_` `waits` | proved | `holds_all`: the end of `holding` is an instruction of no effect that names the value; the type of the primitive says that the world is as it was (`keepOn_state`) |
 | `Any.Binds` | `found` | C | `methStr` (`attrPrim`) for a function that the class has: that function, or nothing. Tried on eleven kinds of instances (`LeanPythonTest/Bind.lean`) |
@@ -690,10 +690,10 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Module` | `other` `keys` | domain | as `names` |
 | `Any.Raising` | `=` | proved | `raising_of`, for a class called by its name with one constant, where `Facts.Keeps` says that the class only keeps its arguments: `ValueError(…)` makes **a new exception, another one in each world**, with these arguments, and leaves what is told as it was |
 | `Errors` | `exc_new` `exc_` | C | as in `Core` |
-| `Keeping` | `hook` `cls` `new_` `init_` `newD_` `initD_` `keeps` `owner` `others` | start | the record of the class, its `__new__` and its `__init__`, found by `lookupMro`: those of `BaseException`. True of `ValueError`, `KeyError`, `TypeError`…, not of `StopIteration`, `ImportError`, `OSError` (`LeanPythonTest/Runtime.lean`) |
+| `Keeping` | `cls` `new_` `init_` `newD_` `initD_` `keeps` `owner` `others` | start | the record of the class, its `__new__` and its `__init__`, found by `lookupMro`: those of `BaseException`. True of `ValueError`, `KeyError`, `TypeError`…, not of `StopIteration`, `ImportError`, `OSError` (`LeanPythonTest/Runtime.lean`) |
 | `Keeping` | `first` | start | this `__init__` is the one that the interpreter kept when it started (`excInit`), compared by `samePtr` |
 | `Keeping` | `new_keeps` `init_keeps` `first_keeps` | C | `lookupMro`, `samePtr`: reads, where no extension watches the classes |
-| `Keeping` | `hook_keeps` `cls_keeps` `newD_keeps` `initD_keeps` | proved | `get_keeps`: a read of a cell |
+| `Keeping` | `cls_keeps` `newD_keeps` `initD_keeps` | proved | `get_keeps`: a read of a cell |
 | `Leaves` | `look` `pos` `leave` `back` `wait` | C | writes in cells and in the frame that ends |
 | `Leaves` | `other` | proved | `get_keeps`: a read of a cell |
 | `Leaves` | `drop` `go` | proved | `ground_leaves`: `endFrame`, `goOn`; that no finalizer runs is a choice of domain (`dropped` of `Any.Ground`) |
@@ -727,9 +727,9 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Owns` | `calls` | part | `Calls` |
 | `Owns` | `var` `row` `holds` | start | what the variable and the two lists hold |
 | `Owns` | `var_keeps` `row_keeps` `holds_keeps` | C | reads |
-| `Ranges` | `hook` `room` `cls` `new_` `init_` `newD_` `initD_` `sub` `meta_` `native` `noNew` `tpNew` `mixed` `builtin` `keeps` `owner` `owner'` `others` `fn` | start | `range`, as the interpreter has made it |
+| `Ranges` | `room` `cls` `new_` `init_` `newD_` `initD_` `sub` `meta_` `native` `noNew` `tpNew` `mixed` `builtin` `keeps` `owner` `owner'` `others` `fn` | start | `range`, as the interpreter has made it |
 | `Ranges` | `room_keeps` | C | reads of cells |
-| `Ranges` | `hook_keeps` `cls_keeps` `newD_keeps` `initD_keeps` | proved | `get_keeps`: a read of a cell |
+| `Ranges` | `cls_keeps` `newD_keeps` `initD_keeps` | proved | `get_keeps`: a read of a cell |
 | `Ranges` | `new_keeps` `init_keeps` `sub_keeps` | C | `lookupMro`, `isSubclassRaw`: each one read of C, where no extension watches the classes |
 | `Near` | `size` `live` `hints` | start | of each dict that is told; the operations keep it (proved) |
 | `Cols` | `extends Near` | part |  |
@@ -874,8 +874,8 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Shows` | `odd` | missing | the loop of `Dict.find` after an unsure look is `partial`; the rest of `find` is proved (`Shows.find`) |
 | `Ordinary` | `meta_` `native` `noNew` `tpNew` `hasDel` `nslots` `abstract_` `hadNew` | start | a class made by `class C:` |
 | `Ordinary` | `bare` `keys_` | start | the keys that its instances share |
-| `Classes` | `hook` `cls` `new_` `init_` `newD_` `owner` `others` | start | what `class C:` with an `__init__` made |
-| `Classes` | `hook_keeps` `cls_keeps` `newD_keeps` | proved | `get_keeps`: a read of a cell |
+| `Classes` | `cls` `new_` `init_` `newD_` `owner` `others` | start | what `class C:` with an `__init__` made |
+| `Classes` | `cls_keeps` `newD_keeps` | proved | `get_keeps`: a read of a cell |
 | `Classes` | `new_keeps` `init_keeps` | C | `lookupMro`: one read of C, where no extension watches the classes |
 | `Runner` | `size` | start | the function |
 | `Runner` | `news` | part | `News` |
@@ -918,7 +918,7 @@ A field `∀ w, P w → (x w).val = v` names `v` before the world. It cannot hol
 |---|---|---|
 | a new cell | `Throws` (was `val`), `Any.Raising`, `News`, `Runtime.list_new` …, `Runtime.open_`, `Enters.opened`, `Misses` | no with one value: each says now "there is", in each world. `Misses` and `raises_getitem` name none |
 | a cell that `P` tells of | `reads`, `holds`, `read`, `var`, `row`, `deep`, `limit`, `clear`, `untraced`, `alone`, `Waits`, `Depths` | yes: `P` says what is in it |
-| a hook (`callHook`, `funcHook`, `eqHook`) | `hook` of `Classes`, `Ranges`, `Hands`; `asks` of `Fields` | yes: written once, when the interpreter starts |
+| a hook (`funcHook`, `eqHook`) | `hook` of `Hands`; `asks` of `Fields` | yes: written once, when the interpreter starts |
 | a record (`rdFn`, `rdCls`, `rdProp`) | `record`, `prop`, `newD_`, `initD_`, `Ranges.cls` | yes, while nobody makes a weak reference to it, or a subclass of the class: the record holds these too. Of a class of the program, whose record learns keys, only `Ordinary` is asked |
 | what a signal or another thread writes | `quiet`, `calm`, `closed` | only of a run where no signal comes and no thread waits: `P` stays true at each step, so it speaks of the future too |
 | the stack of the processor | `room` of `Calls`, `Hands`, `Ranges` | only if the stack is large enough for as many calls as the recursion limit allows: the depth that `P` tells is a count, and `stackLow` does not read it |
@@ -966,9 +966,9 @@ Other cells that a run may change behind a law of the form "stays so":
   one of them stops there; it does not become wrong. Only what calls itself is unknown: `Dict.find` and `setContext`, `partial` as they are, have equations, and the loops inside them
   (`find.from_`, `setContext.cut`) have none. `cut` alone can have one, in the order that Lean has for `BaseIO` (`MonadTail`); but that order does not tell what never ends from an outcome, so that a proof must also
   say that the walk ends, and any new command in `Eval.lean` makes the compiler order the locals of what follows otherwise: the C is not the same letter for letter. `partial_fixpoint` for `from_` would need the order of `Recur.lean` before `Value.lean`: a new file for `M` under both, and every module compiled again.
-* values made by an `initialize`: `excTypes`, so what `excT "ValueError"` is; it is a fact on the start, like what `callHook` holds. The call of an exception class, through `callAny` and
+* values made by an `initialize`: `excTypes`, so what `excT "ValueError"` is; it is a fact on the start, like what `funcHook` holds. The call of an exception class, through `callAny` and
   `instantiate`, has equations.
-* functions reached through a cell (`callHook`, `attendHook`, built-in functions kept in values): what the cell holds is a hypothesis on the world. The body of a function made in an
+* functions reached through a cell (`funcHook`, `attendHook`, built-in functions kept in values; `callV` calls a class without one since 31 December 2026): what the cell holds is a hypothesis on the world. The body of a function made in an
   `initialize` cannot even be named.
 * the primitives of `Cell`, in C: `docs/identity.md`. Lean knows no equation for them; what a proof needs of them is a hypothesis in its statement, never an `axiom`.
 * that the compiled code does what the definitions say: the compiler of Lean, the C compiler and the `@[extern]` functions are trusted (`LeanPythonTest/Logic.lean` lists those that

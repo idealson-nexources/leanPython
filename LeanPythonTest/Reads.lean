@@ -64,14 +64,14 @@ partial def below (env : Environment) (reads : Array Name) (n : Name) (s : NameS
 /-- The fields that went away: `(bundle, field)`. The names are theorems now. -/
 def gone : Array (Name × Name) := #[(``Any.Core, `untraced_keeps), (``Any.Core, `deep_keeps), (``Any.Core, `limit_keeps), (``Any.Core, `record_keeps), (``Any.Core, `prop_keeps), (``Any.Core, `handled_keeps),
   (``Any.Ground, `read), (``Any.Ground, `other), (``Any.Ground, `outer_keeps), (``Any.Grows, `closed_keeps), (``Any.Still, `untraced_keeps), (``Any.Leaves, `other), (``Any.Locals, `place), (``Any.Hands, `hook_keeps),
-  (``Any.Classes, `hook_keeps), (``Any.Classes, `cls_keeps), (``Any.Classes, `newD_keeps), (``Any.Keeping, `hook_keeps), (``Any.Keeping, `cls_keeps), (``Any.Keeping, `newD_keeps), (``Any.Keeping, `initD_keeps),
-  (``Any.Hosts, `current_keeps), (``Any.Stands, `code_keeps), (``Any.LeavesOut, `data_keeps),
+  (``Any.Classes, `cls_keeps), (``Any.Classes, `newD_keeps), (``Any.Keeping, `cls_keeps), (``Any.Keeping, `newD_keeps), (``Any.Keeping, `initD_keeps),
+  (``Any.Hosts, `current_keeps), (``Any.Stands, `code_keeps), (``Any.LeavesOut, `data_keeps), (``Any.LeavesOut, `plain_keeps), (``Any.Core, `usual_keeps),
   (``Any.Stands, `func_same), (``Any.Stands, `built_same), (``Any.Stands, `code_same)]
 
 run_cmd liftTermElabM do
   let env ← getEnv
   let reads := (← readsOf ``Machine (mkConst ``python)) ++ (← readsOf ``Shop (mkConst ``shop)) ++ (← readsOf ``Base (mkConst ``base))
-  if reads.size != 16 then logError m!"steps that are one read of a cell: {reads}"
+  if reads.size != 15 then logError m!"steps that are one read of a cell: {reads}"
   -- `Cell.read`, which `rdList` is, may write: nothing of the kind is known of it, and nothing may be
   if reads.contains ``Machine.rdList then logError "`rdList` is not `Cell.get`"
   for asked in [``Any.Core, ``Any.Ground, ``Any.Hosts, ``Any.Writes, ``Any.Cuts, ``Any.Stands, ``Any.LeavesOut, ``Any.Binds, ``Any.Holds, ``Any.Unread, ``Any.Native] do

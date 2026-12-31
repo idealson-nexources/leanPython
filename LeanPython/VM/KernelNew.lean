@@ -297,8 +297,6 @@ structure Ordinary (T : Dict → Prop) (cd : ClassData) : Prop where
   keys_ : T (if cd.keys.ks.isEmpty then cd.keys else cd.keys.like cd.keys.ks.size)
 /-- What the interpreter finds of the class `c`: its record, the `__new__` of `object` and its own `__init__`, `f`. -/
 structure Classes (c f q : U) (qD : NFn) (T : Dict → Prop) (P : World → Prop) : Prop where
-  hook : ∀ w, P w → (callHook.get w).val = callAny
-  hook_keeps : Keeps P callHook.get
   cls : ∀ w, P w → Ordinary T (rdCls c w).val
   cls_keeps : Keeps P (rdCls c)
   new_ : ∀ w, P w → (lookupMro (.cls c) "__new__" w).val = some (.bi "__new__" 0 q)
@@ -369,17 +367,13 @@ theorem makes_instance {x y : Value} {s2 : U → Stock} (news : News T Fit P) (m
   simp [-bind_pure_comp]
   refine makes_then low ?_
   simp [-bind_pure_comp]
-  unfold callKw
-  refine makes_then low ?_
-  simp [-bind_pure_comp]
-  refine makes_then (does_read k0.hook k0.hook_keeps) ?_
   unfold callAny
   simp [-bind_pure_comp]
   refine makes_from k0.cls k0.cls_keeps fun _ k1 => ?_
   simp [k1.meta_, callAny.make, -bind_pure_comp]
   refine makes_from k0.cls k0.cls_keeps fun _ k1 => ?_
   simp [k1.native, -bind_pure_comp]
-  unfold instantiate
+  unfold instantiate instantiate.ofOne instantiate.ofNone instantiate.newOf_ instantiate.initOf instantiate.common instantiate.maker instantiate.newIsAll
   simp [k0.others, -bind_pure_comp]
   refine makes_then (does_read k0.new_ k0.new_keeps) ?_
   simp [-bind_pure_comp]
@@ -420,8 +414,6 @@ abbrev Shortcuts : List Value := [typeT, boolT, intT, strT, floatT, listT, weakT
 /-- What the interpreter finds of `c`, a class of exceptions whose `__new__` and `__init__` are those of `BaseException`: its record, `__new__` (the record `q`) and `__init__` (`g`). `first`:
 `instantiate` compares the function of this `__init__` with the one that it kept when the interpreter started (`excInit`). -/
 structure Keeping (c g q : U) (gD qD : NFn) (T : Dict → Prop) (P : World → Prop) : Prop where
-  hook : ∀ w, P w → (callHook.get w).val = callAny
-  hook_keeps : Keeps P callHook.get
   cls : ∀ w, P w → Ordinary T (rdCls c w).val
   cls_keeps : Keeps P (rdCls c)
   new_ : ∀ w, P w → (lookupMro (.cls c) "__new__" w).val = some (.bi "__new__" 0 q)
@@ -477,17 +469,13 @@ theorem makes_error (news : News T Fit P) (errors : Errors Fit P) (more : 0 < s.
   simp [-bind_pure_comp]
   refine makes_then low ?_
   simp [-bind_pure_comp]
-  unfold callKw
-  refine makes_then low ?_
-  simp [-bind_pure_comp]
-  refine makes_then (does_read k0.hook k0.hook_keeps) ?_
   unfold callAny
   simp [-bind_pure_comp]
   refine makes_from k0.cls k0.cls_keeps fun _ k1 => ?_
   simp [k1.meta_, o typeT (by simp), callAny.make, -bind_pure_comp]
   refine makes_from k0.cls k0.cls_keeps fun _ k1 => ?_
   simp [k1.native, -bind_pure_comp]
-  unfold instantiate
+  unfold instantiate instantiate.ofOne instantiate.ofNone instantiate.newOf_ instantiate.initOf instantiate.common instantiate.maker instantiate.newIsAll
   simp [convQuick_none k0.others, o, -bind_pure_comp]
   refine makes_then (does_read k0.new_ k0.new_keeps) ?_
   simp [-bind_pure_comp]
@@ -507,9 +495,9 @@ theorem makes_error (news : News T Fit P) (errors : Errors Fit P) (more : 0 < s.
   intro w pw
   obtain ⟨e, s', t, run, h, pt⟩ := rest _ (k0.first_keeps w pw)
   refine ⟨e, s', t, ?_, h, pt⟩
-  simp only [view_bind, view_lift, End.next, k0.first w pw, ↓reduceIte]
+  change view _ (samePtr gD.fn (excInit.get w).val (excInit.get w).state).state = _ at run
   simp only [view_bind, view_lift, End.next] at run
-  exact run
+  simp only [view_bind, view_lift, End.next, k0.first w pw, ↓reduceIte, run, view_pure]
 
 /-- **`ValueError("…")` in a program**, a name and a constant: a new exception, `Thrown`. -/
 theorem makes_raised (news : News T Fit P) (errors : Errors Fit P) (more : 0 < s.left) (k : ∀ s : Stock, Keeping c g q gD qD (T s.isList s.isDict) (P s)) (calls : ∀ s, Calls fr (P s)) {n : Nm} {p p' : Nat} (named : Named fr n (.cls c) (P s)) (v : Value) (fits : Fit s.isList s.isDict v) (w : World)

@@ -49,10 +49,10 @@ theorem bind_completed {fd : FuncData} {n : Nat} (o : Optional fd n) {args : Arr
 structure Any.LeavesOut {W : Type} (usual_ : U → Array Value → Step W Bool) (plain_ : U → Step W Bool) (data_ : U → Step W FuncData) (X : Facts) (A : Life → W → Prop) : Prop where
   short : ∀ (L : Life) r fd n args w, X.funcs r = some fd → Optional fd n → args.size < n → A L w → (usual_ r args w).1 = false
   plain : ∀ (L : Life) r fd n w, X.funcs r = some fd → Optional fd n → A L w → (plain_ r w).1 = true
-  plain_keeps : ∀ (L : Life) r, Stays (A L) (plain_ r).next
   data : ∀ (L : Life) r fd w, X.funcs r = some fd → A L w → (data_ r w).1.code = fd.code ∧ (data_ r w).1.defaults = fd.defaults ∧ (data_ r w).1.vector = fd.vector
 abbrev LeavesOut (X : Facts) (A : Life → World → Prop) : Prop := Any.LeavesOut (fun r a => act (usualCall r a #[] tracing.ref Mon.watching.ref)) (fun r => act (plainCall r tracing.ref Mon.watching.ref)) (fun r => act (r.ref FuncData).get) X A
-/-- No law: a read of a cell. -/
+/-- No laws: reads of cells. -/
+theorem LeavesOut.plain_keeps {X : Facts} {A : Life → World → Prop} (_ : LeavesOut X A) (L : Life) (r : U) : Stays (A L) (act (plainCall r tracing.ref Mon.watching.ref)).next := fun w h => as_was (plainCall_state ..) h
 theorem LeavesOut.data_keeps {X : Facts} {A : Life → World → Prop} (_ : LeavesOut X A) (L : Life) (r : U) : Stays (A L) (act (r.ref FuncData).get).next := get_keeps _ _
 
 section
@@ -125,7 +125,6 @@ theorem Model.leavesOut (names : Nat → U) (X : Facts) (ve : U) (args : Array V
     have := opt.usual.2.2.2.2.2
     exact beq_eq_false_iff_ne.2 (by omega)
   plain := fun _ _ _ _ _ _ _ _ => rfl
-  plain_keeps := fun _ _ _ h => h
   data := fun _ _ _ _ fn _ => by simp only [fn, Option.getD_some, and_self]
 
 /-- `def pick(x, y=…): return y`. -/

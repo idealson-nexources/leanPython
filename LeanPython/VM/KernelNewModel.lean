@@ -17,7 +17,6 @@ structure Shop (W : Type) where
   held : Value → W → W
   next : Dict → UInt64 → String → Step W Bool
   find : Dict → Value → W → Option (Option Nat × W)
-  hook : Step W CallFn
   cls : U → Step W ClassData
   new_ : U → Step W (Option Value)
   init_ : U → Step W (Option Value)
@@ -45,7 +44,6 @@ noncomputable def shop : Shop World where
   held v := after (held v)
   next d h s := act (d.nextIs h s)
   find d k w := got (M.view (d.find (hashOf k) k eqv) w)
-  hook := act callHook.get
   cls c := act (rdCls c)
   new_ c := act (lookupMro (.cls c) "__new__")
   init_ c := act (lookupMro (.cls c) "__init__")
@@ -59,10 +57,8 @@ noncomputable def shop : Shop World where
 
 /-- `Machine.Reads`, for the cells that a call of a class reads. -/
 class Shop.Reads {W : Type} (k : Shop W) : Prop where
-  hook : ∀ w, (k.hook w).2 = w
   cls : ∀ c w, (k.cls c w).2 = w
 instance shop_reads : shop.Reads where
-  hook := Cell.get_state _
   cls _ := Cell.get_state _
 
 namespace Any
@@ -95,7 +91,6 @@ structure Shows (T : Dict → Prop) (Fit : Value → Prop) (P : W → Prop) : Pr
   fill : ∀ d s (h : Plain s) v w, P w → T d → Keyed (pairs d) → place d (.str s (h := h)) = none → (k.next d (hashStr s) s w).1 = true → v ≠ .unbound → Fit v → d.vals.size < 0x10000 → T (d.fill v)
   odd : ∀ d v, T d → Keyed (pairs d) → plain v = true → m.mem.find d (hashOf v) v = Dict.unsure → ∀ w, P w → ∃ t, k.find d v w = some (place d v, t) ∧ P t
 structure Classes (c f q : U) (qD : NFn) (T : Dict → Prop) (P : W → Prop) : Prop where
-  hook : ∀ w, P w → (k.hook w).1 = callAny
   cls : ∀ w, P w → Ordinary T (k.cls c w).1
   new_ : ∀ w, P w → (k.new_ c w).1 = some (.bi "__new__" 0 q)
   new_keeps : Stays P (k.new_ c).next
@@ -106,12 +101,10 @@ structure Classes (c f q : U) (qD : NFn) (T : Dict → Prop) (P : W → Prop) : 
   others : k.isType (.cls c) = false
 section
 variable {m k} {c f q : U} {qD : NFn} {T : Dict → Prop} {P : W → Prop}
-theorem Classes.hook_keeps [k.Reads] (_ : Classes m k c f q qD T P) : Stays P k.hook.next := fun w h => as_was (Shop.Reads.hook (k := k) w) h
 theorem Classes.cls_keeps [k.Reads] (_ : Classes m k c f q qD T P) : Stays P (k.cls c).next := fun w h => as_was (Shop.Reads.cls (k := k) c w) h
 theorem Classes.newD_keeps [m.Reads] (_ : Classes m k c f q qD T P) : Stays P (m.rdFn q).next := fun w h => as_was (Machine.Reads.rdFn (m := m) q w) h
 end
 structure Keeping (c g q : U) (gD qD : NFn) (T : Dict → Prop) (P : W → Prop) : Prop where
-  hook : ∀ w, P w → (k.hook w).1 = callAny
   cls : ∀ w, P w → Ordinary T (k.cls c w).1
   new_ : ∀ w, P w → (k.new_ c w).1 = some (.bi "__new__" 0 q)
   new_keeps : Stays P (k.new_ c).next
@@ -126,7 +119,6 @@ structure Keeping (c g q : U) (gD qD : NFn) (T : Dict → Prop) (P : W → Prop)
   others : ∀ t ∈ Shortcuts, isCls (.cls c) t = false
 section
 variable {m k} {c g q : U} {gD qD : NFn} {T : Dict → Prop} {P : W → Prop}
-theorem Keeping.hook_keeps [k.Reads] (_ : Keeping m k c g q gD qD T P) : Stays P k.hook.next := fun w h => as_was (Shop.Reads.hook (k := k) w) h
 theorem Keeping.cls_keeps [k.Reads] (_ : Keeping m k c g q gD qD T P) : Stays P (k.cls c).next := fun w h => as_was (Shop.Reads.cls (k := k) c w) h
 theorem Keeping.newD_keeps [m.Reads] (_ : Keeping m k c g q gD qD T P) : Stays P (m.rdFn q).next := fun w h => as_was (Machine.Reads.rdFn (m := m) q w) h
 theorem Keeping.initD_keeps [m.Reads] (_ : Keeping m k c g q gD qD T P) : Stays P (m.rdFn g).next := fun w h => as_was (Machine.Reads.rdFn (m := m) g w) h
@@ -257,6 +249,7 @@ def Machine.beside (m : Machine W F R) : Machine (W × X) F R where
   stackLow := both (m.stackLow)
   listOpen := both (m.listOpen)
   hailed := both (m.hailed)
+  hook := both (m.hook)
   frameObj a := both (m.frameObj a)
   setPos a := fun w => (m.setPos a w.1, w.2)
   getPos := both (m.getPos)
@@ -271,7 +264,6 @@ def Machine.beside (m : Machine W F R) : Machine (W × X) F R where
   rdFn a := both (m.rdFn a)
   is a b := both (m.is a b)
   refusal := both (m.refusal)
-  hook := both (m.hook)
   isProp := m.isProp
   rdProp a := both (m.rdProp a)
   noAttr a := both (m.noAttr a)
@@ -334,7 +326,6 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
     finish := fun _ _ _ => id, more := fun _ => id, held := fun _ => id
     next := fun _ _ _ w => (false, w)
     find := fun d v w => some (place d v, w)
-    hook := fun w => (callAny, w)
     cls := fun _ w => (cd, w)
     new_ := fun _ w => (some (.bi "__new__" 0 f), w)
     init_ := fun _ w => (some (.func f), w)
@@ -406,7 +397,7 @@ theorem run_witness (cells : Nat → U) (apart : ∀ i j, cells i = cells j → 
       calls := fun _ => ⟨still _, fun _ _ _ _ => rfl, fun _ _ _ h => h, fun _ _ => rfl, fun _ h => h⟩
       shows := fun s => ⟨tables, fun _ _ _ _ => empty_, fun _ _ _ h => h, fun _ _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ _ _ h => h,
         fun _ _ _ _ _ _ _ _ _ h => (nomatch h), fun _ _ _ _ _ _ w h => ⟨w, rfl, h⟩⟩
-      classes := fun s => ⟨fun _ _ => rfl, fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty_⟩, fun _ _ => rfl, fun _ h => h, fun _ _ => rfl, fun _ h => h,
+      classes := fun s => ⟨fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, empty_⟩, fun _ _ => rfl, fun _ h => h, fun _ _ => rfl, fun _ h => h,
         fun _ _ => rfl, rfl, rfl⟩
       gate_ := fun _ => ⟨fun _ _ => .inl (by simp [m]), fun _ h => h, fun _ h => h⟩
       mixed_ := fun _ => ⟨fun _ _ => .inl (by simp [m, ne]), fun _ h => h, fun _ h => h⟩

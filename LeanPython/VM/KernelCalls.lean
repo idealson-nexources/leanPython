@@ -366,8 +366,6 @@ end
 
 /-- What the interpreter finds of the class `range`, `c`, in the worlds of `P`: its record `cd`, its `__new__` (the record `new`) and its `__init__`, which is the one of `object`. -/
 structure Ranges (c : U) (cd : ClassData) (new init : U) (newD initD : NFn) (k : Nat) (P : World → Prop) : Prop where
-  hook : ∀ w, P w → (callHook.get w).val = callAny
-  hook_keeps : Keeps P callHook.get
   room : ∀ w, P w → (stackLow w).val = false
   room_keeps : Keeps P stackLow
   cls : ∀ w, P w → (rdCls c w).val = cd
@@ -412,12 +410,13 @@ theorem objectFn {P : World → Prop} (n name : String) (k : Nat) (r : U) (D : N
   show (n == name && isCls (rdFn r w).val.owner objectT) = _
   rw [val w pw]
 
+attribute [simp] Value.isStatic Value.static? Value.isNew
 /-- `instantiate`: this function is called, and nothing after it. -/
 theorem range_instantiate {c : U} {cd : ClassData} {new init : U} {newD initD : NFn} {k : Nat} {P : World → Prop} (h : Ranges c cd new init newD initD k P) (n : Int) :
     Does P (instantiate (.cls c) #[.int n] #[]) (.range 0 n 1) P := by
   have o (t : Value) (m : t ∈ [typeT, boolT, intT, strT, floatT, listT, weakT, bytesT]) : isCls (.cls c) t = false := h.others t m
   have cls : Does P (liftM (rdCls c)) cd P := does_read h.cls h.cls_keeps
-  unfold instantiate
+  unfold instantiate instantiate.ofOne instantiate.ofNone instantiate.newOf_ instantiate.initOf instantiate.common instantiate.maker instantiate.newIsAll
   simp [convQuick, o, -bind_pure_comp]
   refine does_bind (does_read h.new_ h.new_keeps) ?_
   simp [-bind_pure_comp]
@@ -476,13 +475,9 @@ theorem does_range {fr : Frame} {A P : World → Prop} {p : Nat} {f x : E} {c : 
   simp [-bind_pure_comp]
   refine does_bind (does_read h.room h.room_keeps) ?_
   simp [-bind_pure_comp]
-  unfold callKw
-  refine does_bind (does_read h.room h.room_keeps) ?_
-  simp [-bind_pure_comp]
-  refine does_bind (does_read h.hook h.hook_keeps) ?_
   exact range_any h n
 
-/-- **For any integers `x` and `n`**, `weighted(x)` of `KernelLoop.lean`, whose loop is `for i in range(n)`, ends and gives `n * |x|`. The call of `range` is followed too: the name, `callHook`,
+/-- **For any integers `x` and `n`**, `weighted(x)` of `KernelLoop.lean`, whose loop is `for i in range(n)`, ends and gives `n * |x|`. The call of `range` is followed too: the name,
 `callAny`, `instantiate`, `range_new`. -/
 theorem call_weighted (r : U) (fr : Frame) (d : Nat) (x n : Int) (c : U) (cd : ClassData) (new init : U) (newD initD : NFn)
     (k : Nat) (Fit : Value → Prop) (P : Vars → World → Prop) (slots : Slots fr Fit P)
