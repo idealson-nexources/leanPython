@@ -1060,4 +1060,32 @@ theorem stands (names : Nat → U) (X : Facts) (ve : U) (args : Array Value) :
   code_is _ _ _ _ is _ := by simp only [is, Option.map_some, Option.getD_some]
 end Model
 
+/-- The cells of `n` new empty lists, one after the other, and the world after them. -/
+def rowOf {W : Type} (cell : Array Value → W → U × W) : Nat → W → List U × W
+  | 0, w => ([], w)
+  | n + 1, w => ((cell #[] w).1 :: (rowOf cell n (cell #[] w).2).1, (rowOf cell n (cell #[] w).2).2)
+/-- **The laws have no end of cells**: from a world that is told, a machine makes as many lists as one likes, in cells that are all different, none of those that lived, and all alive at the end, where a world is told again. So a machine that has a last cell obeys the
+laws only with an `A` that tells none of its worlds, and then they say nothing of it. A model with a finite memory needs other laws: a budget of cells, as `left` is one for the counter of the collector. -/
+theorem endless {W : Type} {m : Machine W Frame U} {k : Shop W} {i : U → U → Value → Instance W} {learn : U → U → Step W Bool} {share : U → W → W} {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → W → Prop}
+    (C : Any.Core m k i learn share X T Easy A) (n : Nat) : ∀ {L : Life} {w : W}, A L w → (rowOf k.cell n w).1.length = n ∧ (rowOf k.cell n w).1.Nodup ∧ (∀ r ∈ (rowOf k.cell n w).1, ¬L.isLive r) ∧
+      ∃ L', A L' (rowOf k.cell n w).2 ∧ (∀ r, L.isList r → L'.isList r) ∧ ∀ r ∈ (rowOf k.cell n w).1, L'.isList r := by
+  induction n with
+  | zero => exact fun h => ⟨rfl, .nil, nofun, _, h, fun _ l => l, nofun⟩
+  | succ n ih =>
+    intro L w h
+    have new := C.list_new L #[] w h
+    obtain ⟨len, once, other, L', told, still, all⟩ := ih (C.list_ L #[] w h (by simp))
+    refine ⟨congrArg (· + 1) len, List.nodup_cons.2 ⟨fun is => other _ is (.inl (.inr rfl)), once⟩, fun r m => ?_, L', told, fun r l => still r (.inl l), fun r m => ?_⟩
+    · rcases List.mem_cons.1 m with rfl | m
+      · exact new
+      · intro live
+        refine other r m ?_
+        rcases live with a | a | a
+        · exact .inl (.inl a)
+        · exact .inr (.inl a)
+        · exact .inr (.inr a)
+    · rcases List.mem_cons.1 m with rfl | m
+      · exact still _ (.inr rfl)
+      · exact all r m
+
 end LeanPython.VM.Kernel
