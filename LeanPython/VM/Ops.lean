@@ -2374,10 +2374,14 @@ def Text.slice (t : Text) (sp : Int × Int × Nat) : BaseIO Value := do
     if h : Ref.Fits t.1 ∧ st.toNat + n ≤ t.1.length then return .str r.1 (h := by rw [r.2 h.1 h.2]; exact t.2.part _ _)
     return mkText r.1
   return mkText (← strSlice t.1 sp)
-/-- Is there room for what `Text.slice` makes of a large text? With a step: the bytes of the text, those that are taken, and their text; characters one by one if they are not ASCII. -/
+/-- Is there room for what `Text.slice` makes of a large text? With a step, of the part from the first to the last that is taken: its text
+unless it is the whole, its bytes, those that are taken, and their text; characters one by one if they are not ASCII. -/
 @[noinline] def sliceRoom (s : String) (sp : Int × Int × Nat) : M Unit := do
   if sp.2.1 == 1 then sizeOk (min s.utf8ByteSize (4 * sp.2.2))
-  else if isAsciiS s then sizeOk (2 * sp.2.2 + s.utf8ByteSize) else sizeOk (s.length + sp.2.2) 24
+  else
+    let span := sp.2.1.natAbs * (sp.2.2 - 1) + 1
+    let part := if span < s.length then min s.utf8ByteSize (4 * span) else 0
+    if isAsciiS s then sizeOk (2 * sp.2.2 + span + min part span) else sizeOk ((span + sp.2.2) * 24 + part)
 /-- The text of one character. -/
 def charV (c : Char) : Value := if h : c = escC then .wide (String.singleton c) else .str (String.singleton c) (h := .one h)
 

@@ -28,7 +28,8 @@ What a type says about its instances, in bits of `tp_flags` that CPython leaves 
    40 mirrors; 41 natives with a payload in the prefix; 42 natives with their `attrs` in the prefix.
 Borrowed references (PyDict_GetItem, PyDict_Next...): the mirror of the container keeps the mirrors it lent (`lend container item`); PyList/PyTuple items are in ob_item.
 Lists: mirror keeps a reference to the `Array` it was filled from, so any change made by Lean copies the array and shows by its address (O(1));
-   changes by C (PyList_SET_ITEM) show by comparing ob_item with the last copy. `allocated` = size always, so that Cython never appends by itself.
+   changes by C (PyList_SET_ITEM) show by comparing ob_item with the last copy. `allocated` is the room of `ob_item`,
+   which moves only as in `list_resize`: C may keep its address as long as the size does not change (`listOut`, `tests/capi/kept.c`).
 Errors: `current_exception` of a real PyThreadState block is the truth while C runs.
 Exported Lean functions: `@[export PyX] def ... : BaseIO USize := api 0 do ...` : a Lean exception becomes the current one and the result NULL.
 Addresses of our own symbols: `sym? "PyLong_Type"`: the executable exports `Py*` and `_Py*` (link option), so internal functions are called `PyLean_*`.
@@ -90,6 +91,7 @@ Nothing is done before the first load of a .so (`start`).
 ## Known limits
 - An `int` out of -5..256 or a `float` has no identity in Lean: crossing twice gives two addresses for one object. Read twice from the same container
   (`ob_item`, or a loan of `lend`) it keeps one address while the container's mirror lives.
+- An item that Python takes out of a list whose block C has ends when C runs next, not at once: the block still has a reference to it (`listOut`), and its `__del__` waits.
 - **Objects without a prefix** (`Guest`, in `Core.lean`): of a built-in type, in memory that `PyObject_Malloc` did not give. The words before them are neither read nor written; a table has
   them by address, with the value first read, which stays the same object as long as the fields do not change. They are found where a library is loaded (`findStatics`: its data that may be
   written has a count of `PyObject_HEAD_INIT` and the address of a built-in type) and in `PyObject_Init`, `PyObject_InitVar` (static data, or an address that `malloc` gave). `fromC` asks `apart`, the

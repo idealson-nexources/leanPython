@@ -353,6 +353,10 @@ A `finally` that a `return`, `break` or `continue` goes through is compiled once
 `tests/final/counted.py` shows it for one cycle of each kind. Left: `gc.garbage` has neither the cell and the tuple of a function (they are counted) nor the dict, tuples and descriptors of a class (counted);
 a list iterator in its own list and a slot wrapper bound to an object are not counted; a suspended generator that holds itself is collected here, not in CPython.
 
+### `__loader__` while a module is being imported
+
+`dict(globals())["__loader__"]`, `globals().items()` in the body of a module that is imported give `None` until the name is read (`__loader__`), where CPython gives the loader. After the import, and in a script, with `-c` or `-m`, both are the same.
+
 ### `_testcapi.type_get_version`
 
 It reads `tp_version_tag` from memory: 0 here until something asks for a version (`type_assign_version`), where CPython gives one at the first read of an attribute. To do the same, each search in a class

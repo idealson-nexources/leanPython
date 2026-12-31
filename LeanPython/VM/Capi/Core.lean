@@ -1425,7 +1425,8 @@ partial def followSize (p : USize) (v : Value) (r : U) (room : USize) : BaseIO U
     markCell r.raw 2 0
   | _ => discard <| addNode p r 1 room
 
-/-- Write the items of a list into its block. -/
+/-- Write the items of a list into its block. As in `list_resize`, they stay where they are as long as there is room and at least half of it is used: C code
+may have kept the address (`ob_item`), which only a change of size could move. -/
 partial def listOut (n : USize) (a : Array Value) : BaseIO Unit := do
   let p ← peek (n + 16)
   let oldW ← peek (n + 24)
@@ -1444,24 +1445,28 @@ partial def listOut (n : USize) (a : Array Value) : BaseIO Unit := do
     else poke (items + i * 8) (← partC x)
     i := i + 1
   crowd.set many
-  poke (p + Off.list.ob_item) items
-  poke (p + Off.list.allocated) a.usize
-  poke (p + Off.var.ob_size) a.usize
   let size := a.usize
-  poke (n + 24) (← ownPrim a)
-  let snap ← calloc ((size + 1) * 8)
-  memcpy snap items (size * 8)
-  let oldSnap ← peek (n + 32)
-  poke (n + 32) snap
-  poke (n + 40) size
-  noteItems n 0
-  poke (n + 48) (size + 1)
-  cfree oldSnap
+  let cap ← if oldItems == 0 then pure 0 else peek (p + Off.list.allocated)
   -- the end of an object may run code: not in the middle of this
   for j in [0:oldSize.toNat] do
     let q ← peek (oldItems + j.toUSize * 8)
     if q != 0 then lateRefs.modify (·.push q)
-  cfree oldItems
+  if size ≤ cap && (cap >>> 1) ≤ size then memcpy oldItems items (size * 8)
+  else
+    let cap := if size > cap && cap != 0 then (size + (size >>> 3) + 6) &&& (0 - 4) else size
+    let its ← calloc ((cap + 1) * 8)
+    memcpy its items (size * 8)
+    poke (p + Off.list.ob_item) its
+    poke (p + Off.list.allocated) cap
+    cfree oldItems
+  poke (p + Off.var.ob_size) size
+  poke (n + 24) (← ownPrim a)
+  let oldSnap ← peek (n + 32)
+  poke (n + 32) items
+  poke (n + 40) size
+  noteItems n 0
+  poke (n + 48) (size + 1)
+  cfree oldSnap
   dropWord oldW
 
 /-- Borrowed reference to the type of a class, which stays for ever. -/
