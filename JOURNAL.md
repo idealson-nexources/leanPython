@@ -330,6 +330,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **`xs.remove(x)`** (`VM/KernelRemove.lean`): theorems. `list.remove` was written again (`removeFrom`, `VM/Containers.lean`): the same answers, an equation, and one read of the list for each item instead of two; the last item leaves by `Array.pop`. In instructions, for a list of 30: 0.53 to 0.58 for numbers and texts, 0.90 for lists, 0.97 for instances; 0.40 for 3000 integers.
 - **`a < b < c`** (`VM/KernelChain.lean`): theorems, the interpreter is as it was. `LeanPythonTest/Chain.lean`: 18432 comparisons of integers and bools, 728 lists.
 - **`x.m(…)` for an instance** (`VM/KernelBind.lean`): theorems, the interpreter is as it was. Both ways, that of `methStr` and that of `callOther` where `methStr` gives up. `LeanPythonTest/Bind.lean`: 440 instances of eleven kinds, two altered laws refuted.
+- **`len` of a list from the C that Lean writes** (`VM/KernelC.lean`, `KernelLen.lean`, `KernelLenCall.lean`, [docs/native-length.md](docs/native-length.md)): the interpreter is as it was. The C of `lenOne` is a term of Lean, and gives the size for any counts; a program that calls `len` no longer asks that the array read is the list told (`holds`), but that its memory is well formed and that the compilers keep the meaning. Neither the allocator nor a compiler is covered.
 
 ## Decisions that still hold
 

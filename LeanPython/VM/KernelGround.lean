@@ -239,11 +239,21 @@ theorem Safe.toBaseIO {x : M α} (s : Safe P x) : Keeps P x.toBaseIO := fun w h 
 theorem Keeps.ite {c : Prop} [Decidable c] {x y : BaseIO α} (one : Keeps P x) (two : Keeps P y) : Keeps P (if c then x else y) := by split <;> assumption
 end
 
+/-- The interpreter, but for the reading of the cell of a list, which is `read`: the laws of this machine say nothing of `rdList` (`KernelLen.lean`). -/
+noncomputable abbrev reading (read : U → Step World (Array Value)) : Machine World Frame U := { python with rdList := read }
+/-- Its laws. -/
+abbrev Reading (read : U → Step World (Array Value)) (X : Facts) (T : Dict → Prop) (Easy : Value → Prop) (A : Life → World → Prop) : Prop :=
+  Any.Ground (reading read) shop instanceOf (fun c d => act (learn c d)) (fun d => after (Dict.shareIn d)) base X T Easy A
+
+theorem reading_self : reading python.rdList = python := by
+  unfold reading; generalize python = m; cases m; rfl
+theorem reading_ground {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} : Reading python.rdList X T Easy A = Ground X T Easy A := by unfold Reading; rw [reading_self]
+
 section
-variable {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (G : Ground X T Easy A) (L : Life)
+variable {read : U → Step World (Array Value)} {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (G : Reading read X T Easy A) (L : Life)
 include G
 
-theorem ground_get {α : Type} [Nonempty α] (c : Cell α) : Keeps (A L) c.get := G.read L c
+theorem reading_get {α : Type} [Nonempty α] (c : Cell α) : Keeps (A L) c.get := G.read L c
 
 omit G in
 /-- **`keptFrame`** of a frame that is told is this frame: neither it nor its caller is that of a generator that runs. -/
@@ -256,22 +266,22 @@ theorem kept_same {fr : Frame} (settled : Settled fr) : keptFrame fr = pure fr :
 variable (more : 0 < L.left)
 include more
 /-- An instance is one object, its attributes. -/
-theorem ground_attrs (c : U) : Leads (A L) (newAttrsOf c) (A (L.less 1)) := by
+theorem reading_attrs (c : U) : Leads (A L) (newAttrsOf c) (A (L.less 1)) := by
   unfold newAttrsOf
   refine .bind (fun w h => G.tick L w more h) fun _ => ?_
   exact Keeps.bind (G.read _ _) fun _ => .bind (x := mkCell _) (G.aside _ _) fun _ => .pure _
-theorem ground_newAttrs : Leads (A L) newAttrs (A (L.less 1)) := by
+theorem reading_newAttrs : Leads (A L) newAttrs (A (L.less 1)) := by
   unfold newAttrs
   exact .bind (fun w h => G.tick L w more h) fun _ => G.aside _ _
-theorem ground_obj (c x : Value) : Leads (A L) (mkObj c x) (A (L.less 1)) := by
+theorem reading_obj (c x : Value) : Leads (A L) (mkObj c x) (A (L.less 1)) := by
   unfold mkObj
   split
-  · exact .bind (ground_attrs G L more _) fun _ => Keeps.pure _
-  · exact .bind (ground_newAttrs G L more) fun _ => Keeps.pure _
+  · exact .bind (reading_attrs G L more _) fun _ => Keeps.pure _
+  · exact .bind (reading_newAttrs G L more) fun _ => Keeps.pure _
 
 /-- **`caughtAt`**: the frame and the position in the traceback of the exception, and the exception that was handled in its context, change nothing that is told: neither its arguments nor another
 exception, nor a variable of the frame, whose position stands beyond them. **The traceback is one object**, or none after a `finally` that raises again: `less` says one for both. -/
-theorem ground_caught (fr : Frame) (on : L.frames fr ≠ none) {ve : U} {e : Value} (is : L.Met ve e) : Leads (A L) (caughtAt fr e) (A (L.less 1)) := by
+theorem reading_caught (fr : Frame) (on : L.frames fr ≠ none) {ve : U} {e : Value} (is : L.Met ve e) : Leads (A L) (caughtAt fr e) (A (L.less 1)) := by
   intro w0 h0
   have settled := G.settled L fr w0 on h0
   revert w0 h0
@@ -313,7 +323,7 @@ theorem ground_caught (fr : Frame) (on : L.frames fr ≠ none) {ve : U} {e : Val
     exact .pure _
 omit more
 /-- **`setContext`** of the exception that is handled: the same, but for `cut`, and no object is made. -/
-theorem ground_linked {ve : U} {e : Value} (mild : X.mild ve) (is : L.Met ve e) : Keeps (A L) (setContext e L.handled) := by
+theorem reading_linked {ve : U} {e : Value} (mild : X.mild ve) (is : L.Met ve e) : Keeps (A L) (setContext e L.handled) := by
   intro w0 h0
   have saved : L.Ends X L.handled := .inl (G.saved L w0 h0)
   revert w0 h0
@@ -326,7 +336,7 @@ theorem ground_linked {ve : U} {e : Value} (mild : X.mild ve) (is : L.Met ve e) 
   dsimp only [Value.prim]
   exact .bind (G.holds_one L _) fun _ => .ite (.bind cut fun _ => write) write
 /-- **`toExc`** of an exception is this exception. -/
-theorem ground_is_exc {ve : U} {e : Value} (mild : X.mild ve) (is : L.Met ve e) : Does (A L) (toExc e) e (A L) := by
+theorem reading_is_exc {ve : U} {e : Value} (mild : X.mild ve) (is : L.Met ve e) : Does (A L) (toExc e) e (A L) := by
   obtain ⟨a, x, rfl, -, -⟩ := is
   unfold toExc
   refine does_bind (does_read (fun w h => G.sub L ve w mild h) (G.sub_keeps L _ _)) ?_
@@ -347,7 +357,7 @@ omit G in
 theorem is_none_eq (v : Value) (w : World) [Decidable (v = .none)] : (v.is .none w).val = decide (v = .none) := by
   rw [Bool.eq_iff_iff, is_none_iff, decide_eq_true_iff]
 /-- **`enterHandler`**: the exception is handled from here on, and what was handled before is given back, or `unbound` in its place where nothing was. -/
-theorem ground_enter {ve : U} {e : Value} (mild : X.mild ve) (is : L.Met ve e) (w : World) (h : A L w) :
+theorem reading_enter {ve : U} {e : Value} (mild : X.mild ve) (is : L.Met ve e) (w : World) (h : A L w) :
     A (L.catch_ e) (after (enterHandler e) w) ∧ ((enterHandler e w).val = L.handled ∨ (enterHandler e w).val = .unbound ∧ L.handled = .none) := by
   have all : Gives (A L) (enterHandler e) fun v u => A (L.catch_ e) u ∧ (v = L.handled ∨ v = .unbound ∧ L.handled = .none) := by
     unfold enterHandler
@@ -361,7 +371,7 @@ theorem ground_enter {ve : U} {e : Value} (mild : X.mild ve) (is : L.Met ve e) (
     | true => exact ⟨h, .inr ⟨rfl, is_none yes⟩⟩
     | false => exact ⟨h, .inl rfl⟩
   exact all w h
-theorem ground_leave {M : Life} {e s : Value} (saved : M.Saved X M.handled) (is : s = M.handled ∨ s = .unbound ∧ M.handled = .none) : Leads (A (M.catch_ e)) (leaveHandler s) (A M) := by
+theorem reading_leave {M : Life} {e s : Value} (saved : M.Saved X M.handled) (is : s = M.handled ∨ s = .unbound ∧ M.handled = .none) : Leads (A (M.catch_ e)) (leaveHandler s) (A M) := by
   have put : Leads (A (M.catch_ e)) (curExc.set M.handled) (A M) := fun w h => G.handling (M.catch_ e) M.handled w saved h
   refine Gives.leads ?_
   unfold leaveHandler
@@ -372,12 +382,12 @@ theorem ground_leave {M : Life} {e s : Value} (saved : M.Saved X M.handled) (is 
     · next z => rcases saved with y | ⟨_, _, _, _, y, _⟩ <;> rw [y] at z <;> cases z
     · exact put
   · exact .bind_is (G.read _ _) (fun w h => (G.outer _ w h).trans o.symm) put
-theorem ground_go : Keeps (A L) goOn := by
+theorem reading_go : Keeps (A L) goOn := by
   unfold goOn
   refine .bind_is (G.read L _) (G.unwatched L) ?_
   simp only [Bool.false_eq_true, ↓reduceIte]
   exact .pure _
-theorem ground_leaves (fr : Frame) (on : L.frames fr ≠ none) (now : L.now = none) : Leaves fr (A L) where
+theorem reading_leaves (fr : Frame) (on : L.frames fr ≠ none) (now : L.now = none) : Leaves fr (A L) where
   look := G.look L fr
   pos := G.pos L _
   leave := G.leave L fr on now
@@ -386,29 +396,29 @@ theorem ground_leaves (fr : Frame) (on : L.frames fr ≠ none) (now : L.now = no
     refine .bind_is (fun w h => (G.dropped L fr w on h).2) (fun w h => (G.dropped L fr w on h).1) ?_
     exact .pure _
   back := G.back L fr on now
-  go := ground_go G L
+  go := reading_go G L
   other := G.other L
   wait := G.waits L
 /-- What a clause does with an exception that is told, and what passes on through a `finally`. -/
-theorem ground_handles (more : 0 < L.left) (fr : Frame) (on : L.frames fr ≠ none) {ve : U} {e : Value} (mild : X.mild ve) (met : L.Met ve e) : Handles fr e (A L) (A (L.less 1)) (A ((L.less 1).catch_ e)) where
-  caught := ground_caught G L more fr on met
-  enter w h := (ground_enter G (L.less 1) mild met w h).1
-  leave w h := ground_leave G (G.saved _ w h) (ground_enter G (L.less 1) mild met w h).2
+theorem reading_handles (more : 0 < L.left) (fr : Frame) (on : L.frames fr ≠ none) {ve : U} {e : Value} (mild : X.mild ve) (met : L.Met ve e) : Handles fr e (A L) (A (L.less 1)) (A ((L.less 1).catch_ e)) where
+  caught := reading_caught G L more fr on met
+  enter w h := (reading_enter G (L.less 1) mild met w h).1
+  leave w h := reading_leave G (G.saved _ w h) (reading_enter G (L.less 1) mild met w h).2
   let_go := G.let_go (L.less 1) _ _ mild met
-theorem ground_passes (more : 0 < L.left) (fr : Frame) (on : L.frames fr ≠ none) {ve : U} {e : Value} (mild : X.mild ve) (met : L.Met ve e) : Passes fr e (A L) (A (L.less 1)) (A ((L.less 1).catch_ e)) where
-  toHandles := ground_handles G L more fr on mild met
+theorem reading_passes (more : 0 < L.left) (fr : Frame) (on : L.frames fr ≠ none) {ve : U} {e : Value} (mild : X.mild ve) (met : L.Met ve e) : Passes fr e (A L) (A (L.less 1)) (A ((L.less 1).catch_ e)) where
+  toHandles := reading_handles G L more fr on mild met
   wait := G.waits _ _
   mark p := G.mark (L.less 1) fr p on
   done := G.seen _ true
-theorem ground_drops (M : Life) {ve : U} {e : Value} (mild : X.mild ve) (met : L.Met ve e) (under_ : L.Under M) : Drops e (A L) (A M) (A (M.catch_ e)) where
+theorem reading_drops (M : Life) {ve : U} {e : Value} (mild : X.mild ve) (met : L.Met ve e) (under_ : L.Under M) : Drops e (A L) (A M) (A (M.catch_ e)) where
   leave w h := by
-    have e := (ground_enter G L mild met w h).2
+    have e := (reading_enter G L mild met w h).2
     rw [under_.2.2] at e
-    exact ground_leave G (under_.2.2 ▸ (G.saved L w h).under under_.1 under_.2.1) e
+    exact reading_leave G (under_.2.2 ▸ (G.saved L w h).under under_.1 under_.2.1) e
   let_go := G.let_go M _ _ mild (met.under under_.1 under_.2.1)
-theorem ground_begin (h : UInt64) (n : Nat) : Keeps (A L) (Dict.begin h n) := by
+theorem reading_begin (h : UInt64) (n : Nat) : Keeps (A L) (Dict.begin h n) := by
   unfold Dict.begin; exact .bind (G.read L _) fun _ => .pure _
-theorem ground_finish (d : Dict) (h : UInt64) (n : Nat) (right : X.good T L.isList L.isDict d) : Keeps (A L) (Dict.finish d h n) := by
+theorem reading_finish (d : Dict) (h : UInt64) (n : Nat) (right : X.good T L.isList L.isDict d) : Keeps (A L) (Dict.finish d h n) := by
   unfold Dict.finish
   refine .bind (G.read L _) fun _ => .bind (G.keys_keeps L _ _) fun _ => ?_
   split
@@ -416,7 +426,7 @@ theorem ground_finish (d : Dict) (h : UInt64) (n : Nat) (right : X.good T L.isLi
     simp only [Bool.and_eq_true] at c
     exact G.shape L _ d right.1 c.2
   · exact .pure _
-theorem ground_next (d : Dict) (h : UInt64) (s : String) : Keeps (A L) (d.nextIs h s) := by
+theorem reading_next (d : Dict) (h : UInt64) (s : String) : Keeps (A L) (d.nextIs h s) := by
   unfold Dict.nextIs
   dsimp only
   split
@@ -425,14 +435,39 @@ theorem ground_next (d : Dict) (h : UInt64) (s : String) : Keeps (A L) (d.nextIs
     · exact .pure _
   · exact .pure _
 /-- **`mkExc`**: a new exception, as the `KeyError` of `d[k]`, changes nothing that is told, and is one object. -/
-theorem ground_make (more : 0 < L.left) (c : Value) (args : Array Value) : Leads (A L) (mkExc c args) (A (L.less 1)) := by
+theorem reading_make (more : 0 < L.left) (c : Value) (args : Array Value) : Leads (A L) (mkExc c args) (A (L.less 1)) := by
   have made (f : Dict) : Leads (A L) (mkExcF c args f) (A (L.less 1)) := by
     unfold mkExcF
-    exact .bind (ground_newAttrs G L more) fun _ => Keeps.bind (G.exc_aside _ _) fun _ => .pure _
+    exact .bind (reading_newAttrs G L more) fun _ => Keeps.bind (G.exc_aside _ _) fun _ => .pure _
   unfold mkExc
   split
   · exact .past (G.read L _) fun _ => made _
   · exact made _
+end
+
+-- The same, of the interpreter.
+section
+variable {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (G : Ground X T Easy A) (L : Life)
+include G
+theorem ground_get {α : Type} [Nonempty α] (c : Cell α) : Keeps (A L) c.get := reading_get (reading_ground.mpr G) L c
+theorem ground_attrs (more : 0 < L.left) (c : U) : Leads (A L) (newAttrsOf c) (A (L.less 1)) := reading_attrs (reading_ground.mpr G) L more c
+theorem ground_newAttrs (more : 0 < L.left) : Leads (A L) newAttrs (A (L.less 1)) := reading_newAttrs (reading_ground.mpr G) L more
+theorem ground_obj (more : 0 < L.left) (c x : Value) : Leads (A L) (mkObj c x) (A (L.less 1)) := reading_obj (reading_ground.mpr G) L more c x
+theorem ground_caught (more : 0 < L.left) (fr : Frame) (on : L.frames fr ≠ none) {ve : U} {e : Value} (is : L.Met ve e) : Leads (A L) (caughtAt fr e) (A (L.less 1)) := reading_caught (reading_ground.mpr G) L more fr on is
+theorem ground_linked {ve : U} {e : Value} (mild : X.mild ve) (is : L.Met ve e) : Keeps (A L) (setContext e L.handled) := reading_linked (reading_ground.mpr G) L mild is
+theorem ground_is_exc {ve : U} {e : Value} (mild : X.mild ve) (is : L.Met ve e) : Does (A L) (toExc e) e (A L) := reading_is_exc (reading_ground.mpr G) L mild is
+theorem ground_enter {ve : U} {e : Value} (mild : X.mild ve) (is : L.Met ve e) (w : World) (h : A L w) :
+    A (L.catch_ e) (after (enterHandler e) w) ∧ ((enterHandler e w).val = L.handled ∨ (enterHandler e w).val = .unbound ∧ L.handled = .none) := reading_enter (reading_ground.mpr G) L mild is w h
+theorem ground_leave {M : Life} {e s : Value} (saved : M.Saved X M.handled) (is : s = M.handled ∨ s = .unbound ∧ M.handled = .none) : Leads (A (M.catch_ e)) (leaveHandler s) (A M) := reading_leave (reading_ground.mpr G) saved is
+theorem ground_go : Keeps (A L) goOn := reading_go (reading_ground.mpr G) L
+theorem ground_leaves (fr : Frame) (on : L.frames fr ≠ none) (now : L.now = none) : Leaves fr (A L) := reading_leaves (reading_ground.mpr G) L fr on now
+theorem ground_handles (more : 0 < L.left) (fr : Frame) (on : L.frames fr ≠ none) {ve : U} {e : Value} (mild : X.mild ve) (met : L.Met ve e) : Handles fr e (A L) (A (L.less 1)) (A ((L.less 1).catch_ e)) := reading_handles (reading_ground.mpr G) L more fr on mild met
+theorem ground_passes (more : 0 < L.left) (fr : Frame) (on : L.frames fr ≠ none) {ve : U} {e : Value} (mild : X.mild ve) (met : L.Met ve e) : Passes fr e (A L) (A (L.less 1)) (A ((L.less 1).catch_ e)) := reading_passes (reading_ground.mpr G) L more fr on mild met
+theorem ground_drops (M : Life) {ve : U} {e : Value} (mild : X.mild ve) (met : L.Met ve e) (under_ : L.Under M) : Drops e (A L) (A M) (A (M.catch_ e)) := reading_drops (reading_ground.mpr G) L M mild met under_
+theorem ground_begin (h : UInt64) (n : Nat) : Keeps (A L) (Dict.begin h n) := reading_begin (reading_ground.mpr G) L h n
+theorem ground_finish (d : Dict) (h : UInt64) (n : Nat) (right : X.good T L.isList L.isDict d) : Keeps (A L) (Dict.finish d h n) := reading_finish (reading_ground.mpr G) L d h n right
+theorem ground_next (d : Dict) (h : UInt64) (s : String) : Keeps (A L) (d.nextIs h s) := reading_next (reading_ground.mpr G) L d h s
+theorem ground_make (more : 0 < L.left) (c : Value) (args : Array Value) : Leads (A L) (mkExc c args) (A (L.less 1)) := reading_make (reading_ground.mpr G) L more c args
 end
 
 /-- **What tells that a name of the module still gives what it gave**: a program in Lean that stands for a function of Python asks it before it begins (`docs/resume.md`). `code r` reads the code object of the function `r`.
@@ -447,32 +482,35 @@ structure Any.Stands {W : Type} (m : Machine W Frame U) (code : U → Step W Val
 abbrev Stands (X : Facts) (A : Life → World → Prop) : Prop := Any.Stands python (fun r => act (do return (← rdFunc r).code.self)) X A
 
 section
-variable {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop} (G : Ground X T Easy A)
-include G
-/-- **The laws of `Any.Runtime`, from those of the primitives.** -/
-theorem runtime_of : Runtime X T Easy A where
+variable {read : U → Step World (Array Value)} {X : Facts} {T : Dict → Prop} {Easy : Value → Prop} {A : Life → World → Prop}
+/-- **The laws of `Any.Runtime`, from those of the primitives**, whatever reads the lists. -/
+theorem runtime_reading (G : Reading read X T Easy A) : Any.Runtime (reading read) shop instanceOf (fun c d => act (learn c d)) (fun d => after (Dict.shareIn d)) X T Easy A where
   toCore := G.toCore
   dicts := G.dicts
-  adds := G.adds fun L e h s => ground_next G L e h s
-  leaves L fr on now := leaves_iff.1 (ground_leaves G L fr on now)
-  thrown L fr on now := fun w h => ground_go G L _ (G.back L fr on now _ (G.pos L _ w h))
+  adds := G.adds fun L e h s => reading_next G L e h s
+  leaves L fr on now := let h := reading_leaves G L fr on now; ⟨h.look, h.pos, h.leave, h.drop, h.back, h.go, h.other, h.wait⟩
+  thrown L fr on now := fun w h => reading_go G L _ (G.back L fr on now _ (G.pos L _ w h))
   shows L := {
     tables := G.tables _ _
     begin_ := G.begin_ L
-    begin_keeps := ground_begin G L
-    finish_keeps := ground_finish G L
+    begin_keeps := reading_begin G L
+    finish_keeps := reading_finish G L
     more_keeps := G.more_keeps L
     held_keeps := G.held_keeps L
-    next_keeps := ground_next G L
+    next_keeps := reading_next G L
     fill := G.fill L
     odd := fun d v t => G.odd L d v t.1 }
-  unwinds L fr _ _ on more _ met := ⟨ground_caught G L more fr on met⟩
-  linked L _ _ mild met := ground_linked G L mild met
+  unwinds L fr _ _ on more _ met := ⟨reading_caught G L more fr on met⟩
+  linked L _ _ mild met := reading_linked G L mild met
   is_exc L _ _ w mild is h := by
-    obtain ⟨t, run, h⟩ := ground_is_exc G L mild is w h
+    obtain ⟨t, run, h⟩ := reading_is_exc G L mild is w h
     exact ⟨t, by rw [← got_iff] at run; simp only [python]; exact run, h⟩
-  handles L fr _ _ on more mild met := handles_iff.1 (ground_handles G L more fr on mild met)
-  drops L M _ _ mild met under_ := drops_iff.1 (ground_drops G L M mild met under_)
+  handles L fr _ _ on more mild met := let h := handles_iff.1 (reading_handles G L more fr on mild met); ⟨⟨h.caught⟩, h.enter, h.leave, h.let_go⟩
+  drops L M _ _ mild met under_ := drops_iff.1 (reading_drops G L M mild met under_)
+/-- **And of the interpreter.** -/
+theorem runtime_of (G : Ground X T Easy A) : Runtime X T Easy A := by
+  have := runtime_reading (reading_ground.mpr G)
+  rwa [reading_self] at this
 end
 
 section
