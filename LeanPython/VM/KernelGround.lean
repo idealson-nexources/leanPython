@@ -42,16 +42,6 @@ structure Base (W : Type) where
   spot : U → Nm → Step W USize
   /-- Is `__dict__` a cell that nothing else holds any more (`aloneFwdPrim`)? -/
   alone : U → Step W Bool
-  /-- `getattr?`, which is `partial`: the kernel does not see its body. -/
-  seek : Value → Nm → W → Option (Option Value × W)
-
-/-- The value of an ending that is one. -/
-def valued {α : Type} : End α → Option (α × World)
-  | .ok a t => some (a, t)
-  | _ => none
-theorem valued_is {α : Type} {e : End α} {a : α} {t : World} (h : valued e = some (a, t)) : e = .ok a t := by
-  cases e <;> simp [valued] at h
-  obtain ⟨rfl, rfl⟩ := h; rfl
 
 /-- `contextOf` of an exception, `None` of anything else: what `setContext` follows. -/
 def nextContext (v : Value) : BaseIO Value := do if let .exc r := v.prim then return contextOf (← rdExc r) else return .none
@@ -78,12 +68,10 @@ noncomputable def base : Base World where
   shapes f := after (Dict.shapes.modify f)
   spot d n := act ((privately LeanPython.VM.strAtPrim) d n.h n.s)
   alone d := act ((within LeanPython.VM.Obj LeanPython.VM.aloneFwdPrim) d)
-  seek o n w := valued (view (getattr? o n) w)
 
 /-- The values that an exception may be given for its traceback and its context: `None`, an exception that is told, and those whose end is told to run no code. -/
 def Life.Ends (X : Facts) (L : Life) (v : Value) : Prop := L.Saved X v ∨ L.safe v
 
-theorem base_seek (o : Value) (n : Nm) (w : World) : base.seek o n w = valued (view (getattr? o n) w) := by with_unfolding_all rfl
 /-- What `tpName` makes of the record of a class. -/
 def shownName (d : ClassData) : String := if (d.builtin || d.native) && (!d.openT || d.name == "AST" || d.name == "Generic") && d.module != "builtins" then d.module ++ "." ++ d.name else d.name
 /-- The attributes that the interpreter gives an exception that it raises: those that `excInitFields` makes of its arguments, or `name` and `obj`, of an `AttributeError` (`noAttr`), for an object that is told. -/
@@ -152,11 +140,8 @@ structure Any.Ground {W : Type} (m : Machine W Frame U) (k : Shop W) (i : U → 
     (b.spot d n w).1 = ((place (L.cells d) (key n)).map Nat.toUSize).getD Dict.nowhere ∨ (b.spot d n w).1 = Dict.unsure
   spot_keeps : ∀ (L : Life) d n, Stays (A L) (b.spot d n).next
   alone_keeps : ∀ (L : Life) d, Stays (A L) (b.alone d).next
-  /-- The record of a class says what `clsKind` says, and its name. -/
-  class_ : ∀ (L : Life) c ci w, X.classes c = some ci → A L w → (k.cls c w).1.hasDict = !(ci.kind &&& 2 == 0) ∧ (k.cls c w).1.hasSetattr = (ci.kind &&& 4 != 0) ∧ ∀ s, ci.name = some s → shownName (k.cls c w).1 = s
-  /-- **`getattr?` of a name that neither the instance nor its class has**: nothing, and no code of the program runs. -/
-  seek : ∀ (L : Life) c d p ci (n : Nm) w, X.classes c = some ci → ci.Simple → ci.free n → L.isDict d → A L w → Keyed (pairs (L.cells d)) → Kernel.look (pairs (L.cells d)) (key n) = none →
-    ∃ t, b.seek (.obj (.cls c) d p) n w = some (none, t) ∧ A L t
+  /-- The record of a class says what `clsKind` says, bit by bit, and its name. -/
+  class_ : ∀ (L : Life) c ci w, X.classes c = some ci → A L w → (k.cls c w).1.hasDict = !(ci.kind &&& 2 == 0) ∧ (k.cls c w).1.hasSetattr = (ci.kind &&& 4 != 0) ∧ (k.cls c w).1.hasGetattribute = (ci.kind &&& 1 == 1) ∧ (k.cls c w).1.hasGetattr = !(ci.kind &&& 8 == 0) ∧ ∀ s, ci.name = some s → shownName (k.cls c w).1 = s
   -- the displays of dicts
   begin_ : ∀ (L : Life) h n w, A L w → X.good T L.isList L.isDict (k.begin_ h n w).1
   more_keeps : ∀ (L : Life) v, Stays (A L) (k.more v)
@@ -650,7 +635,7 @@ theorem told_here (is : s.isDict r) : Gives (Any.Told A s F d) (rdDict r) fun e 
   obtain ⟨e, eu, _⟩ := h
   have ds := told_dicts G (F := F) (d := d) is
   rw [ds.reads e w eu]; exact ((runtime_of G).bare e (ds.right e w eu).1).1
-theorem told_class (cls : X.classes c = some ci) : Gives (Any.Told A s F d) (rdCls c) fun e t => (e.hasDict = !(ci.kind &&& 2 == 0) ∧ e.hasSetattr = (ci.kind &&& 4 != 0) ∧ ∀ s, ci.name = some s → shownName e = s) ∧ Any.Told A s F d t :=
+theorem told_class (cls : X.classes c = some ci) : Gives (Any.Told A s F d) (rdCls c) fun e t => (e.hasDict = !(ci.kind &&& 2 == 0) ∧ e.hasSetattr = (ci.kind &&& 4 != 0) ∧ e.hasGetattribute = (ci.kind &&& 1 == 1) ∧ e.hasGetattr = !(ci.kind &&& 8 == 0) ∧ ∀ s, ci.name = some s → shownName e = s) ∧ Any.Told A s F d t :=
   fun w h => ⟨let ⟨_, a, _⟩ := h; G.class_ _ c ci w cls a, Any.held_keeps (fun L => G.read L (c.ref ClassData)) w h⟩
 theorem told_back (is : s.isDict r) : Keeps (Any.Told A s F d) ((within LeanPython.VM.Obj LeanPython.VM.takeBack) r) := by
   show Keeps _ (do
@@ -679,7 +664,7 @@ theorem told_free (cls : X.classes c = some ci) (free : ci.free n) : Gives (Any.
     by show Any.Told A s F d (after (match (mroStr c n.h n.s w).val with | .unbound => pure none | v => pure (some v) : BaseIO (Option Value)) (after (mroStr c n.h n.s) w)); rw [v]; exact k⟩
 /-- What an error calls the class of the instance. -/
 theorem told_named (cls : X.classes c = some ci) {cn : String} (name : ci.name = some cn) {p : Value} : Gives (Any.Told A s F d) (typeName (.obj (.cls c) r p)) fun o t => o = cn ∧ Any.Told A s F d t := fun w h =>
-  let ⟨⟨_, _, q⟩, k⟩ := told_class G cls w h; ⟨q _ name, k⟩
+  let ⟨⟨_, _, _, _, q⟩, k⟩ := told_class G cls w h; ⟨q _ name, k⟩
 omit G in
 /-- A step whose value is known. -/
 theorem step_of {α β : Type} {P : World → Prop} {x : BaseIO α} {a : α} {f : α → M β} {w : World} (g : Gives P x fun b t => b = a ∧ P t) (h : P w) : ∃ t, view (liftM x >>= f) w = view (f a) t ∧ P t :=
@@ -832,8 +817,21 @@ theorem told_undeleted {ve : U} {cn : String} (error : excT "AttributeError" = .
 /-- `getattr?` finds nothing: neither the instance nor its class has the name. -/
 theorem told_seek (cls : X.classes c = some ci) (simple : ci.Simple) (is : s.isDict r) (free : ci.free n) (none_ : look (s.dicts r) (key n) = none) :
     Does (Any.Told A s F d) (getattr? (.obj (.cls c) r .unbound) n) none (Any.Told A s F d) := fun w ⟨c', a, o⟩ => by
-  obtain ⟨t, seek, a⟩ := G.seek _ c r .unbound ci n w cls simple free is a (o r is).2.1 (by rw [show pairs _ = _ from (o r is).2.2]; exact none_)
-  exact ⟨t, valued_is ((base_seek ..).symm.trans seek), c', a, o⟩
+  obtain ⟨⟨_, _, own, late, _⟩, h1⟩ := told_class G cls w ⟨c', a, o⟩
+  obtain ⟨no, h2⟩ := told_free G cls free _ h1
+  obtain ⟨at_, h3⟩ := told_dictOf G cls simple is (p := .unbound) _ h2
+  obtain ⟨t, run, h4⟩ := told_unasked G cls simple is free.1 none_ _ h3
+  have plain_ : view (objAttr (.obj (.cls c) r .unbound) n) (after (rdCls c) w) = .ok none t := by
+    unfold objAttr
+    simp only [typeOf, view_bind, view_lift (lookupMro (.cls c) n), End.next, no, view_lift (dictOf? _), at_, run, view_pure]
+  refine ⟨t, ?_, h4⟩
+  rw [getattr?.eq_def]
+  rw [simple.1] at own
+  rw [simple.2.2.2.1] at late
+  simp only [typeOfM, typeOf, view_bind, view_quiet, view_lift (rdCls c), End.next, own, late]
+  cases (rdCls c w).val.builtin with
+  | true => simp only [Bool.not_false, Bool.and_self, ↓reduceIte, plain_]
+  | false => simp only [Bool.false_and, Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte, Option.isNone_none, view_bind, view_quiet, view_pure, view_cases, plain_, End.next]
 /-- `getattr`, for a name that neither the instance nor its class has: `noAttr`. -/
 theorem told_noAttr {ve : U} {cn : String} (error : excT "AttributeError" = .cls ve) (more : 0 < s.left) (cls : X.classes c = some ci) (simple : ci.Simple) (tame : X.tame c) (name : ci.name = some cn) (is : s.isDict r)
     (free : ci.free n) (none_ : look (s.dicts r) (key n) = none) :
@@ -926,7 +924,6 @@ noncomputable def idle (X : Facts) (names : Nat → U) (ve : U) (args : Array Va
   shapes _ := id
   spot d n w := (if Odd (w.cells d) n.h then Dict.unsure else ((place (w.cells d) (key n)).map Nat.toUSize).getD Dict.nowhere, w)
   alone _ w := (false, w)
-  seek _ _ w := some (none, w)
 instance idle_reads (X : Facts) (names : Nat → U) (ve : U) (args : Array Value) : (idle X names ve args).Reads where
   read _ _ := rfl
   outer _ := rfl
@@ -981,7 +978,6 @@ theorem ground (names : Nat → U) (apart : ∀ i j, names i = names j → i = j
     spot := fun L d n w is _ h _ => by simp only [idle, h.1.1.2.1 d is]; split <;> simp
     spot_keeps := fun _ _ _ _ h => h, alone_keeps := fun _ _ _ h => h
     class_ := fun L c ci w cls _ => by simp [makes, recorded, cls, shownName]; intro s q; rw [q]; rfl
-    seek := fun _ _ _ _ _ _ w _ _ _ _ h _ _ => ⟨w, rfl, h⟩
     args_ := fun L x a w is h => by show ((w.excs x).getD #[]) = a; rw [h.1.2.2.2.2 x a is]; rfl
     ends := fun L v q w h => by show Tells X names L (w.ends X (· = v)); rw [h.2.alone (h.2.quiet q)]; exact h
     empty := ⟨cols_empty.1, by simp [Dict.empty], bare_empty⟩, dicts := R.dicts, adds := fun _ => R.adds

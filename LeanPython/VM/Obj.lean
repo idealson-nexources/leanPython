@@ -3,6 +3,7 @@ import LeanPython.VM.Code
 import LeanPython.VM.Release
 import LeanPython.VM.Gc
 import LeanPython.VM.NumFmt
+import LeanPython.VM.Recur
 import Std.Data.HashMap
 import Std.Data.HashSet
 set_option autoImplicit false
@@ -1037,12 +1038,15 @@ def tellAttr (v : Value) (name : String) (e : Value) : M Unit := do
 /-- An attribute of the function written in C that a method has. -/
 @[noinline] def ofNative (f : @& Value) (name : Nm) : M (Option Value) := objAttr (boundFn f) name
 
+/-- Whose order `superAttr` follows. A function of its own only for the proof that `superAttr` has an equation (`partial_fixpoint`): written there, this `if` before two `match` makes Lean's search for that proof fail. It is put in place by the compiler. -/
+@[inline] def superStart (asCls : Bool) (self : Value) : BaseIO Value := if asCls then pure self else typeOfM self
+
 mutual
-partial def superAttr (c self : Value) (name : Nm) : M (Option Value) := do
+def superAttr (c self : Value) (name : Nm) : M (Option Value) := do
   -- inside a metaclass, `self` is a class used as an instance
   let isC := self matches .cls _
   let asCls ← if isC then isSubclassRaw self c else pure false
-  let start ← if asCls then pure self else typeOfM self
+  let start ← superStart asCls self
   let .cls r := start | return none
   let .cls cr := c | return none
   let mut r := r
@@ -1061,8 +1065,9 @@ partial def superAttr (c self : Value) (name : Nm) : M (Option Value) := do
         | none => return some a
       | x => return some x
     | a => return some a
+partial_fixpoint
 
-partial def getattr? (v : @& Value) (name : Nm) : M (Option Value) := do
+def getattr? (v : @& Value) (name : Nm) : M (Option Value) := do
   match v with
   | .super c s =>
     if !(s matches .none) then
@@ -1122,6 +1127,7 @@ partial def getattr? (v : @& Value) (name : Nm) : M (Option Value) := do
     | none => match last with
       | some g => fallback g
       | none => return none
+partial_fixpoint
 end
 
 def getattr (v : @& Value) (name : Nm) : M Value := do

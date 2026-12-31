@@ -1256,6 +1256,8 @@ def recorded (ns : U) (ci : Option ClassFacts) : ClassData where
   mcls := .unbound
   hasDict := ci.elim true fun c => !(c.kind &&& 2 == 0)
   hasSetattr := ci.elim false fun c => c.kind &&& 4 != 0
+  hasGetattribute := ci.elim false fun c => c.kind &&& 1 == 1
+  hasGetattr := ci.elim false fun c => !(c.kind &&& 8 == 0)
 
 open Classical in
 /-- New cells are taken from `names`, in turn. What was handled is let go of when another exception is. -/

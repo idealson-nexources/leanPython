@@ -1,0 +1,26 @@
+150 __getattr__ 147 RecursionError: maximum recursion depth exceeded
+150 __getattribute__ 147 RecursionError: maximum recursion depth exceeded
+150 property 147 RecursionError: maximum recursion depth exceeded
+150 super 147 RecursionError: maximum recursion depth exceeded
+150 metaclass 147 RecursionError: maximum recursion depth exceeded
+150 module 147 RecursionError: maximum recursion depth exceeded
+150 __class__ 147 RecursionError: maximum recursion depth exceeded
+1000 __getattr__ 997 RecursionError: maximum recursion depth exceeded
+1000 __getattribute__ 997 RecursionError: maximum recursion depth exceeded
+1000 property 997 RecursionError: maximum recursion depth exceeded
+1000 super 997 RecursionError: maximum recursion depth exceeded
+1000 metaclass 997 RecursionError: maximum recursion depth exceeded
+1000 module 997 RecursionError: maximum recursion depth exceeded
+1000 __class__ 997 RecursionError: maximum recursion depth exceeded
+5000 __getattr__ 4997 RecursionError: maximum recursion depth exceeded
+5000 __getattribute__ 4997 RecursionError: maximum recursion depth exceeded
+5000 property 4997 RecursionError: maximum recursion depth exceeded
+5000 super 4997 RecursionError: maximum recursion depth exceeded
+5000 metaclass 4997 RecursionError: maximum recursion depth exceeded
+5000 module 4997 RecursionError: maximum recursion depth exceeded
+5000 __class__ 4997 RecursionError: maximum recursion depth exceeded
+('Stands', True) Upper
+__name__ 'upper'
+__doc__ 'Return a copy of the string converted t
+ABC
+299

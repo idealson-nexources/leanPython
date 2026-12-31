@@ -135,6 +135,53 @@ here:    odd plain
 `__eq__` said that the two keys differ, then says no more so. CPython finds the first of them. Here the general search does too, but a name that the interpreter itself looks for (`getStr?`, `setStr`) goes by `findStrU`, which tries first the place where a dict had this name last: the text behind.
 Two calls may give two places (`docs/kernel.md`, "What a function without an action promises"); no theorem speaks of such a key. To let `findOddPrim` answer `unsure` for a key of a subclass whose text is equal would give one place, still not CPython's, and slow down the dicts that have such keys.
 
+### 1.8 `super(C, o)` asks `o.__class__` again at each lookup
+
+```python
+class Up: far = 1
+class Down(Up): pass
+class P:
+    asked = 0
+    @property
+    def __class__(self):
+        P.asked += 1
+        return Down
+s = super(Down, P())
+s.far; s.far
+print(P.asked)
+```
+
+```text
+CPython: 1
+here:    4
+```
+
+CPython asks once, when the object `super` is made, and keeps the class that it found (`supercheck`, `obj_type`). Here `Value.super` keeps the class and the object only, so `superAttr` (`Obj.lean`) looks for the class of the object at each lookup, and asks `__class__` where the type of the object is no subclass of `C`.
+A `__class__` that has an effect, or that answers something else later, shows it; one that uses this same `super` gives a `RecursionError` here and a value in CPython. To correct: keep the class that was found beside the object.
+
+### 1.9 A `__getattribute__` written in the dict of `type`
+
+```python
+import ctypes, gc
+seen = []
+old = type.__dict__["__getattribute__"]
+def asked(c, n):
+    seen.append(n)
+    return old(c, n)
+names = [x for x in gc.get_referents(type.__dict__) if type(x) is dict][0]
+names["__getattribute__"] = asked
+ctypes.pythonapi.PyType_Modified(ctypes.py_object(type))
+list[int]
+print("__class_getitem__" in seen)
+```
+
+```text
+CPython: False
+here:    True
+```
+
+`PyType_Modified` reads the special methods again in the dict of the class, for `type` too (`Capi/TypeApi.lean`); CPython only forgets what it had looked up, and the slots stay as they were. Accepted: no program does this by an assignment.
+
 ## 2. Extensions in C
 
 | Subject | What happens | Where |
@@ -205,6 +252,21 @@ It follows `tp_traverse` (`visits`, `Lib/Sysmods.lean`; `tests/conformance/gc_re
 - names that CPython gives to a constructor in C and not to the class: `sha3_224()` for each of `sha3_*` and `shake_*`, `make_encoder()`, `lru_cache()`, `teedataobject`;
 - "an integer is required" where C does not ask for `__index__`: `__setstate__` of iterators, `os.major`, `os.minor`, `os.makedev`;
 - a path that is refused: "expected str, bytes or os.PathLike object" or "open: path should be string, bytes or os.PathLike", function by function.
+
+A method of a method, more than 100 deep: the error names the class `method`, not that of the function at the end (`getattr.go`, `Obj.lean`, stops there).
+
+```python
+import types
+f = "abc".upper
+for _ in range(101): f = types.MethodType(f, 1)
+try: f.no_such
+except AttributeError as e: print(e)
+```
+
+```text
+CPython: 'builtin_function_or_method' object has no attribute 'no_such'
+here:    'method' object has no attribute 'no_such'
+```
 
 ### 3.9 A buffer that is written only at the end
 
