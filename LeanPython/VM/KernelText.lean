@@ -63,7 +63,7 @@ end
 -- `x in t`, `x not in t`
 -- ------------------------------------------------------------
 
-/-- What `x in t` answers for two texts: a function of what they hold and of their forms, **not of the world**. `findPoints` is written in Lean; `findBytes` asks C (`memmem`), of which the kernel knows nothing more:
+/-- What `x in t` answers for two texts: a function of what they hold and of their forms, **not of the world**. `findPoints` is written in Lean; `findBytes` asks C (`memmem`), of which the kernel knows nothing more (`hasText`, which runs, gives the same answer by its type):
 no theorem here says for which texts the answer is yes. -/
 def textIn (t x : Value) : Bool :=
   match t, x with
@@ -74,7 +74,7 @@ def textIn (t x : Value) : Bool :=
 /-- **`x in t` for two texts gives a bool, leaves the world as it is, and runs no code of the program.** -/
 theorem contains_text {t x : Value} {s p : String} (ht : t.text? = some s) (hx : x.text? = some p) (w : World) : view (contains t x) w = .ok (textIn t x) w := by
   rw [contains.eq_def]
-  rcases text_forms ht with rfl | ⟨_, rfl⟩ <;> rcases text_forms hx with rfl | ⟨_, rfl⟩ <;> simp only [Value.prim, textIn, view_pure] <;> rfl
+  rcases text_forms ht with rfl | ⟨_, rfl⟩ <;> rcases text_forms hx with rfl | ⟨_, rfl⟩ <;> simp only [Value.prim, textIn, view_pure, hasText_eq] <;> rfl
 /-- `in`, or `not in`. -/
 def inTest (op : CmpOp) (x t : Value) : Bool := match op with | .in_ => textIn t x | _ => !textIn t x
 theorem compareOp_in {op : CmpOp} (two : op = .in_ ∨ op = .notIn) {t x : Value} {s p : String} (hx : x.text? = some p) (ht : t.text? = some s) (w : World) :

@@ -484,6 +484,8 @@ def bioWrite (c : Cell BIO) (s : BIO) (b : ByteArray) : M Unit := do
   noExports s.data
   if b.size == 0 then return
   let n := (← (s.data.ref ByteArray).get).size
+  -- past the end there are zeros first, made apart: then two larger places, one after the other
+  if s.pos > n then sizeOk (4 * (s.pos + b.size)) else cellRoom s.data (s.pos + b.size - n)
   if s.pos > n then (s.data.ref ByteArray).modify fun d => d ++ repByte (s.pos - n) 0
   (s.data.ref ByteArray).modify fun d => if s.pos == d.size then d ++ b else b.copySlice 0 d s.pos b.size
   c.modify ({ · with pos := s.pos + b.size })
@@ -784,6 +786,7 @@ def sioWrite (c : Cell SIO) (t : String) : M Unit := do
   let t ← match s.dec with | some d => (do nlFeed (← payload NlDec d) t true) | none => pure t
   let t := match s.nl.writenl with | some w => t.replace "\n" w | none => t
   if t.isEmpty then return
+  if s.pos + t.length > 0x3FFFFFFFFFFFFFFE then raise "OverflowError" "new buffer size too large"
   if s.pos != s.n then sizeOk (3 * (s.buf.utf8ByteSize + s.pos + t.utf8ByteSize)) else if s.n != 0 then textRoom s.buf t.utf8ByteSize
   let k := lenP t
   if hasEsc t then c.modify ({ · with esc := true })
@@ -868,6 +871,7 @@ def initStringIO : BaseIO Unit := do
     let e := if e == 0 then size else e
     let e := if k ≥ 0 then min e (if size == s.n then s.bpos + k.toNat else if s.esc then forthP s.buf s.bpos k.toNat else (charsForth s.buf s.bpos.toUSize k.toNat.toUSize).toNat) else e
     let n := if size == s.n then e - s.bpos else if s.esc then lenP (String.Pos.Raw.extract s.buf ⟨s.bpos⟩ ⟨e⟩) else (strCount s.buf s.bpos.toUSize e.toUSize).toNat
+    if e - s.bpos > 0x40000 then sizeOk (e - s.bpos)
     c.set { s with pos := s.pos + n, bpos := e }
     return String.Pos.Raw.extract s.buf ⟨s.bpos⟩ ⟨e⟩
   regS t "readline" "size=, /" fun v a => do return mkText (← line v (← sizeArg a[0]!))
@@ -1419,6 +1423,7 @@ def textFlushW (c : Cell TextSt) : M Unit := do
 def textWrite (v : Value) (t : String) : M Unit := do
   let (c, s) ← textOpen v
   if !s.writable then unsup "not writable"
+  textOk t 3
   let nl := (s.nl.writenl.isSome || s.lineBuf) && hasByte t '\n'
   let t' := match s.nl.writenl with | some w => if nl then t.replace "\n" w else t | none => t
   let flush := s.lineBuf && (nl || hasByte t '\r')

@@ -157,8 +157,11 @@ def MView.bytes (m : MView) : BaseIO ByteArray := do
     let n := m.nbytes
     if m.off == 0 && n == b.size then return ← if let .cell r := m.store then cellBytes r else pure b
     return b.extract m.off.toNat (m.off.toNat + n)
-  let out := m.offsets.foldl (fun (o : ByteArray) k => b.copySlice k o o.size m.item) (ByteArray.emptyWithCapacity m.nbytes)
-  return out
+  let mut out := ByteArray.emptyWithCapacity m.nbytes
+  if h : m.shape.size = 1 then
+    for i in [0:m.shape[0]] do out := b.copySlice (m.off + m.strides[0]! * (i : Int)).toNat out out.size m.item
+    return out
+  return m.offsets.foldl (fun (o : ByteArray) k => b.copySlice k o o.size m.item) out
 
 /-- A view without pointers: itself, or a copy. -/
 def MView.compact (m : MView) : BaseIO MView := do
@@ -390,6 +393,7 @@ initialize viewSet : Cell (U → Value → Value → M Unit) ← mkCell fun _ _ 
 partial def viewList (m : MView) : M Value := do
   let c := viewChar m.format
   if (nativeSize c).isNone then raise "NotImplementedError" s!"memoryview: unsupported format {m.format}"
+  sizeOk (m.nbytes + m.nbytes / max 1 m.item * 48)
   let m ← m.compact
   let b ← m.store.get
   let rec go (d : Nat) (o : Int) : BaseIO Value := do
@@ -399,6 +403,7 @@ partial def viewList (m : MView) : M Value := do
 def viewItems (m : MView) : M (Array Value) := do
   let c := viewChar m.format
   if (nativeSize c).isNone then raise "NotImplementedError" s!"memoryview: unsupported format {m.format}"
+  sizeOk (m.nbytes + m.nbytes / max 1 m.item * 48)
   let m ← m.compact
   let b ← m.store.get
   return m.offsets.map fun o => (unpackItem c b o m.item).getD .none

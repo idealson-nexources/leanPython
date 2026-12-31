@@ -146,7 +146,7 @@ def bitop (f : Nat → Nat → Nat) (g : Bool → Bool → Bool) (a b : Int) : I
   | .ofNat x, .ofNat y => .ofNat (f x y)
   | _, _ =>
     let w := max (Nat.log2 a.natAbs) (Nat.log2 b.natAbs) + 2
-    let m : Int := (1 <<< w : Nat)
+    let m : Int := (shlN 1 w : Nat)
     let r := f (a % m).toNat (b % m).toNat
     if g (a < 0) (b < 0) then (r : Int) - m else r
 def iand := bitop Nat.land (· && ·)
@@ -239,17 +239,20 @@ def intOp (op : BinOp) (a b : Int) : M (Option Value) := do
   | .pow =>
     if b ≥ 0 then
       if a.natAbs ≤ 1 then return some (.int (if a == -1 then (if b % 2 == 0 then 1 else -1) else if b == 0 then 1 else a))
-      sizeOk (a.natAbs.log2 * b.toNat / 8)
-      return some (.int (a ^ b.toNat))
+      let bits := (a.natAbs.log2 + 1) * b.toNat
+      -- no number of GMP has more
+      if bits > 0x1FFFFFFFC0 then outOfMemory
+      sizeOk (bits / 8)
+      return some (.int (if b ≤ 0xFFFFFFFF then a ^ b.toNat else let p : Int := powN a.natAbs b.toNat; if a < 0 && b % 2 == 1 then -p else p))
     if a == 0 then zeroDiv "0.0 cannot be raised to a negative power"
     if (intToFloat a).isInf then raise "OverflowError" "int too large to convert to float"
     return some (.float (Float.pow (intToFloat a) (intToFloat b)))
-  | .lShift => if b < 0 then valueError "negative shift count" else if a == 0 then return some (.int 0) else if b > 0x400000000 then hugeShift a b else do sizeOk (3 * b.toNat / 8); match a with
-    | .ofNat x => return some (.int (.ofNat (x <<< b.toNat)))
-    | _ => return some (.int (a * (1 <<< b.toNat : Nat)))
+  | .lShift => if b < 0 then valueError "negative shift count" else if a == 0 then return some (.int 0) else if b > 0x400000000 then hugeShift a b else do sizeOk (5 * b.toNat / 8); match a with
+    | .ofNat x => return some (.int (.ofNat (if b ≤ 0xFFFFFFFF then x <<< b.toNat else shlN x b.toNat)))
+    | _ => return some (.int (a * (shlN 1 b.toNat : Nat)))
   | .rShift => if b < 0 then valueError "negative shift count" else if b > a.natAbs.log2 then return some (.int (if a < 0 then -1 else 0)) else match a with
-    | .ofNat x => return some (.int (.ofNat (x >>> b.toNat)))
-    | _ => return some (.int (a.fdiv (1 <<< b.toNat : Nat)))
+    | .ofNat x => return some (.int (.ofNat (if b ≤ 0xFFFFFFFF then x >>> b.toNat else shrN x b.toNat)))
+    | _ => return some (.int (a.fdiv (shlN 1 b.toNat : Nat)))
   | .bitOr => return some (.int (ior a b))
   | .bitAnd => return some (.int (iand a b))
   | .bitXor => return some (.int (ixor a b))
@@ -321,8 +324,8 @@ def primOp (op : BinOp) (a b : Value) : M (Option Value) := do
       if x.isEmpty then return some b
       textRoom x y.utf8ByteSize; return some (.str (x ++ y) (h := hx.append hy))
     else return none
-  | .tuple x, .tuple y => if op == .add then sizeOk (x.size + y.size) 8; return some (.tuple (if x.isEmpty then y else x ++ y)) else return none
-  | .list x, .list y => if op == .add then let (x, y) := (← rdList x, ← rdList y); sizeOk (x.size + y.size) 8; return some (← mkList (x ++ y)) else return none
+  | .tuple x, .tuple y => if op == .add then sizeOk (x.size + y.size) 24; return some (.tuple (if x.isEmpty then y else x ++ y)) else return none
+  | .list x, .list y => if op == .add then let (x, y) := (← rdList x, ← rdList y); sizeOk (x.size + y.size) 24; return some (← mkList (x ++ y)) else return none
   | .wide x, .str y | .str x, .wide y | .wide x, .wide y =>
     if op == .add then
       if y.isEmpty then return some a
@@ -345,7 +348,9 @@ where
       if let .int n := (match a with | .int _ => a | _ => b) then
         -- number of items, bytes used by each, error when there are too many
         let (k, w, long) ← match a, b with
-          | .str s, _ | _, .str s | .wide s, _ | _, .wide s => pure (s.length, 1, "repeated string is too long")
+          | .str s, _ | _, .str s | .wide s, _ | _, .wide s =>
+            -- the bytes, once the characters are not too many
+            if s.length * n.toNat > 0x7FFFFFFFFFFFFFFF then pure (s.length, 1, "repeated string is too long") else pure (s.utf8ByteSize, 1, "")
           | .tuple s, _ | _, .tuple s => pure (s.size, 8, "")
           | .list s, _ | _, .list s => pure ((← rdList s).size, 8, "")
           | .bytes s, _ | _, .bytes s => pure (s.size, 1, "repeated bytes are too long")
@@ -357,8 +362,8 @@ where
         sizeOk (k * n.toNat) w
     match op, a, b with
     | .mult, .int n, .str s | .mult, .str s, .int n =>  -- one form: the other is below
-      return some (mkText (if n == 1 then s else if s.length == 1 then rep (s.toList.head!) n.toNat else if s.isEmpty then s else Nat.fold n.toNat (fun _ _ acc => acc ++ s) ""))
-    | .mult, .int n, .wide s | .mult, .wide s, .int n => return some (if n == 1 then .wide s else if n ≤ 0 then .lit "" else .wide (Nat.fold n.toNat (fun _ _ acc => acc ++ s) ""))
+      return some (mkText (if n == 1 || s.isEmpty then s else repText s n.toNat))
+    | .mult, .int n, .wide s | .mult, .wide s, .int n => return some (if n == 1 then .wide s else if n ≤ 0 then .lit "" else .wide (repText s n.toNat))
     | .mult, .int n, .tuple s | .mult, .tuple s, .int n => return some (if n == 1 then (if a matches .tuple _ then a else b) else .tuple (repArr s n))
     | .mult, .int n, .list s | .mult, .list s, .int n =>
       let s ← rdList s
@@ -1019,7 +1024,7 @@ def askLength (v : @& Value) (held : Nat := 0) (most : Int := 0x7FFFFFFFFFFFFFFF
     | .obj .. => pure true
     | .iter _ r => match ← (r.ref Iter).get with
       | .getitem o _ | .revSeq o _ _ => pure (o matches .obj ..)
-      | _ => pure false
+      | _ => pure (v matches .iter "repeat" _)
     | _ => pure false
   if !own then return 0
   let n ← lengthHint v 8
@@ -1044,6 +1049,8 @@ def toArr (v : @& Value) (held : Nat := 0) : M (Array Value) := do
     sizeOk (rangeLen a b s) 40
     return (Array.range (rangeLen a b s)).map fun (i : Nat) => .int (a + s * (i : Int))
   | _ =>
+    -- the array grows by doubling
+    if let .bytes b := v then sizeOk b.size 24
     let it ← getIter v
     discard <| askLength v held
     drain it
@@ -1065,6 +1072,7 @@ def listExtend (r : U) (v : @& Value) : M Unit := do
     let xs ← toArr v
     c.modify (· ++ xs)
   | _ =>
+    if let .bytes b := v then sizeOk (b.size + (← c.get).size) 24
     let it ← getIter v
     discard <| askLength v (← c.get).size
     repeat do
@@ -1890,8 +1898,8 @@ def listed (o : String) (es : Array String) (c : String) : M String := do
 mutual
 partial def reprV (v : @& Value) : M String := do
   match v with
-  | .wide s => return strRepr s
-  | .str s => if s.utf8ByteSize > 0x100000 then sizeOk (3 * escapedSize s.toUTF8); return strRepr s else return strRepr s
+  | .wide s => textOk s 24; return strRepr s
+  | .str s => if s.utf8ByteSize > 0x100000 then sizeOk s.utf8ByteSize; sizeOk (3 * if s.utf8ByteSize == s.length then escapedSize s.toUTF8 else shownSize s); return strRepr s else return strRepr s
   | .int n => intText n
   | .none => return "None"
   | .bool b => return if b then "True" else "False"
@@ -1899,15 +1907,20 @@ partial def reprV (v : @& Value) : M String := do
   | .complex a b => return complexRepr a b
   | .bytes b => if b.size > 0x100000 then sizeOk (3 * escapedSize b true); return bytesRepr b else return bytesRepr b
   | .bytearray r =>
-    let s := bytesRepr (← (r.ref ByteArray).get)
+    let b ← (r.ref ByteArray).get
+    if b.size > 0x40000 then sizeOk (7 * escapedSize b true)
+    let s := bytesRepr b
     -- `bytearray` escapes a single quote even between double ones
     return s!"bytearray({if s.startsWith "b\"" then s.replace "'" "\\'" else s})"
   | .ellipsis => return "Ellipsis"
   | .notImpl => return "NotImplemented"
+  -- a text for each item, and the array of these
   | .tuple a => recurse " while getting the repr of an object" do
+    sizeOk a.size 64
     let es ← a.mapM fun x => do memoryLeft; reprV x
     listed "(" es (if es.size == 1 then ",)" else ")")
   | .list r => withReprGuard v "[...]" <| recurse " while getting the repr of an object" do
+    sizeOk (← rdList r).size 64
     let mut out := #[]
     let mut i := 0
     -- items may change while their `__repr__` runs
@@ -1917,6 +1930,7 @@ partial def reprV (v : @& Value) : M String := do
       i := i + 1
     listed "[" out "]"
   | .dict r => withReprGuard v "{...}" <| recurse " while getting the repr of an object" do
+    sizeOk (← rdDict r).size 96
     let mut out := #[]
     let mut i := 0
     repeat
@@ -2145,7 +2159,9 @@ partial def formatV (v : @& Value) (spec : String) (name : Option String := none
   let tn ← match name with | some n => pure n | none => typeName v
   let get (d : Char) : M Spec := do
     let sp ← liftE (parseSpec spec tn d)
-    sizeOk sp.width
+    -- groups are put in a list of characters
+    if sp.width > 0x2000 then sizeOk sp.width (if sp.sep.isSome || sp.ty == some 'n' then 100 else 4)
+    if let some p := sp.prec then if p > 0x40000 && p ≤ 0x7FFFFFFF then sizeOk p 8
     return sp
   let num (r : Except String String) : M String := match r with
     | .error m => if m.startsWith "\x00" then raise "OverflowError" (m.drop 1).toString else valueError m
@@ -2155,6 +2171,8 @@ partial def formatV (v : @& Value) (spec : String) (name : Option String := none
   | .str s => liftE (fmtStr (← get '<') s tn)  -- one form: without a mark by `swapOut`
   | .int n => do
     let sp ← get '>'
+    -- a digit for each bit, each three or each four
+    if n.natAbs.log2 > 0x40000 then sizeOk n.natAbs.log2 (match sp.ty with | some 'b' => 20 | some 'o' => 7 | _ => 5)
     if sp.ty matches none | some 'd' | some 'n' then discard <| intText n
     num (fmtInt sp n tn (← loc sp))
   | .bool b => do let sp ← get '>'; num (fmtInt sp (if b then 1 else 0) tn (← loc sp))
@@ -2356,6 +2374,10 @@ def Text.slice (t : Text) (sp : Int × Int × Nat) : BaseIO Value := do
     if h : Ref.Fits t.1 ∧ st.toNat + n ≤ t.1.length then return .str r.1 (h := by rw [r.2 h.1 h.2]; exact t.2.part _ _)
     return mkText r.1
   return mkText (← strSlice t.1 sp)
+/-- Is there room for what `Text.slice` makes of a large text? With a step: the bytes of the text, those that are taken, and their text; characters one by one if they are not ASCII. -/
+@[noinline] def sliceRoom (s : String) (sp : Int × Int × Nat) : M Unit := do
+  if sp.2.1 == 1 then sizeOk (min s.utf8ByteSize (4 * sp.2.2))
+  else if isAsciiS s then sizeOk (2 * sp.2.2 + s.utf8ByteSize) else sizeOk (s.length + sp.2.2) 24
 /-- The text of one character. -/
 def charV (c : Char) : Value := if h : c = escC then .wide (String.singleton c) else .str (String.singleton c) (h := .one h)
 
@@ -2414,7 +2436,10 @@ def getitem (o i : @& Value) : M Value := do
       return mkText ((List.range n).foldl (fun o (k : Nat) => o ++ u[(st + step * (k : Nat)).toNat]!) "")
     | _ => return mkText u[← normIdx (← needIdx i "string") u.size "string"]!
   | .text t => match i with  -- one form: the other is above
-    | .slice x y z => t.slice (← copySpan x y z t.1.length 1)
+    | .slice x y z => do
+      let sp ← copySpan x y z t.1.length 1
+      if t.1.utf8ByteSize > 0x40000 then sliceRoom t.1 sp
+      t.slice sp
     | _ => return charV (← strAt t.1 (← normIdx (← needIdx i "string") t.1.length "string"))
   | .bytes b => match i with
     | .slice x y z => return .bytes (bytesPart b (← copySpan x y z b.size 1))
@@ -2607,6 +2632,14 @@ def findBytes (s p : ByteArray) (i : Nat) : Option Nat :=
   if i + p.size > s.size then none else
   let r := memmem s p i.toUSize
   if r == (0 : USize) - 1 then none else some r.toNat
+-- The same question for two texts, without a copy of either: `x in t` had no other need of memory. The type says that the answer is that of `findBytes`; that it is one more search
+-- with `memmem`, in the same bytes, is what is trusted (`LeanPythonTest/Texts.lean` compares it with the definition with lists). Lean has no search in a `String` but one character
+-- at a time; and to refuse a copy that has no room would give `x in t` an error that its theorem (`contains_text`) and CPython do not have.
+@[extern c inline "(uint8_t)({ \n%:ifdef __APPLE__\nextern size_t lp_memmem(size_t, size_t, size_t, size_t);\n%:define LP_MEMMEM(a, b, c, d) ((void*)lp_memmem((size_t)(a), b, (size_t)(c), d))\n%:else\nextern void* memmem(const void*, size_t, const void*, size_t);\n%:define LP_MEMMEM memmem\n%:endif\n LP_MEMMEM(lean_string_cstr(#1), lean_string_size(#1) - 1, lean_string_cstr(#2), lean_string_size(#2) - 1) != 0; })"]
+private opaque hasTextPrim (s p : @& String) : { r : Bool // r = (findBytes s.toUTF8 p.toUTF8 0).isSome } := ⟨_, rfl⟩
+/-- Is `p` in `s`? -/
+@[noinline] def hasText (s p : @& String) : Bool := (hasTextPrim s p).1
+theorem hasText_eq (s p : String) : hasText s p = (findBytes s.toUTF8 p.toUTF8 0).isSome := (hasTextPrim s p).2
 
 /-- Place of `p` in `s`, from `i` on. -/
 def findPoints (s p : Array Nat) (i : Nat) : Option Nat :=
@@ -2663,7 +2696,7 @@ def contains (o x : @& Value) : M Bool := do
     return (← setFindIn (r.ref PSet) x).1
   | .dview _ _ | .mview _ => iterHas
   | .str s => match x.prim with  -- one form: the other is below
-    | .str p => return (findBytes s.toUTF8 p.toUTF8 0).isSome
+    | .str p => return hasText s p
     | .wide _ => return false
     | _ => typeError s!"'in <string>' requires string as left operand, not {← typeName x}"
   | .wide s => match x.prim with

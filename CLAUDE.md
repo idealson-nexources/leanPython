@@ -76,7 +76,7 @@ LeanPython/
   Interpreter.lean, Interpreter/Core.lean — entry points: interpret (from Lean), runProgram (from the CLI)
   Interpreter/Places.lean — where a program that embeds finds its library (`getpath.py`); Interpreter/Cli.lean — options and environment; Interpreter/Embed.lean — `Py_Initialize`, `PyConfig`… (from C)
   Lexer/, Parser/, AST/ — first lexer and parser, kept for their tests; the VM only uses `AST/Types`
-  Interpreter/{Eval,Types}.lean, Runtime/, Stdlib/ — former engine, no longer imported by anything (kept on purpose)
+  Interpreter/{Eval,Types}.lean, Runtime/, Stdlib/ — former engine, no longer imported by anything (kept on purpose; `Eval.lean` does not compile since `604b0f43`, 21 December 2026, which changed `AST/Types.lean`: not to be repaired)
 PythonLib.lean, PythonLib/Embed.lean — embed the Python library at build time (`Start.lean`: keeps the Lean compiler out of the executable)
 PythonLib/cpython/   — the pure Python part of CPython 3.12.16's `Lib`, unmodified: do not edit
 PythonLib/src/       — searched first: replacements of third-party packages, helpers (`_excprint`, `_repl`, `_embedded`)

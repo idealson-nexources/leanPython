@@ -571,10 +571,10 @@ Three ways round that search, each looked at since:
 
 ### What a function without an action promises
 
-An `opaque` function that is no action answers the same for the same arguments: the logic takes it so, with no axiom and no law. When its code is in C, or replaced, nobody proves it. All 166 of them were read, and `LeanPythonTest/PureC.lean` holds the closed list, each with the hash of its code: a new one, or a
+An `opaque` function that is no action answers the same for the same arguments: the logic takes it so, with no axiom and no law. When its code is in C, or replaced, nobody proves it. All 168 of them were read, and `LeanPythonTest/PureC.lean` holds the closed list, each with the hash of its code: a new one, or a
 changed one, fails there until it is read. It looks at what the interpreter is made of, `Interpreter/` included, but not at the two entry points (`Main.lean`, `LibPython.lean`), nor at `PythonLib/Start.lean`: their C is actions alone, by reading. The functions fall in three:
 
-* **105 give what their arguments say** and nothing else (`ByteArray`, texts, numbers, arrays). Some write in place, in an object that nobody else has.
+* **107 give what their arguments say** and nothing else (`ByteArray`, texts, numbers, arrays). Some write in place, in an object that nobody else has.
 * **37 give an address or a text that stays as long as the process** (`None` for C, the table of a type).
 * **24 do something else**, and each line says what, and why nothing false comes of it: memory for GMP; addresses of a text while it is hashed; searches that C alone calls; `sortPrim` and `decWidePrim`, which give up when memory is short, and whose callers do the same work the general way; `setAtPrim`, which says whether it wrote in
 place, and is heard by `setAt` alone; that `setAt` gives the same either way is a law (`KernelDict`). That is reading, not proof.
@@ -599,7 +599,7 @@ An action costs what a function does not, in `M`: its answer goes through `Res`,
 **One function is left whose answer may change and is heard by theorems, `findStrU`**, the search of a name in a dict, where a key of a subclass of `str` has the hash of the name.
 Such a key stops the search if its class has an `__eq__`, and then the answer is `unsure`; but a guess is tried first, the last place where some dict had this name, and it may find a plain text behind that key. So the same dict may answer `unsure`, then a place,
 and a class that gets an `__eq__` later, or loses it, changes the answer too. `findStr` prefers the plain text (`findText`), so that it gives one place while the odd key has an `__eq__`. **It may still give two when the class has lost it**: then the odd key itself is found, or, by a guess, the plain text behind it
-(a review ran the case: 0, then 1). A write by the interpreter may go to either, and after `del S.__eq__` a name so doubled may be read otherwise than CPython reads it; no other case is known. The callers of `findStrU` itself ask the general way when it is `unsure`. The theorems on dicts allow both answers (`Tables.find`: `unsure`, or the place) and speak of keys that are texts and integers, for which the place is the same.
+(a review ran the case: 0, then 1). A write by the interpreter may go to either, and after `del S.__eq__` a name so doubled may be read otherwise than CPython reads it (`docs/next-language.md`, 1.7); no other case is known. The callers of `findStrU` itself ask the general way when it is `unsure`. The theorems on dicts allow both answers (`Tables.find`: `unsure`, or the place) and speak of keys that are texts and integers, for which the place is the same.
 
 **`padArr`, `restArr`, `consArr`** say what they give, not that the world stays: an array is a value, which nobody changes while another holds it, so no step between can make the equation false. An extension writes in its own copy of a list, never in the array.
 

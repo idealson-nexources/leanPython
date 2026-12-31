@@ -73,6 +73,7 @@ def hexVal (c : UInt8) : Nat :=
 /-- The string whose opening quote is before `start`. -/
 partial def scanStr (d : Doc) (start : USize) (strict : Bool) : M String := do
   let i := runEnd d.s start
+  if i - start > 0x40000 then sizeOk (i - start).toNat 3
   if d.at i == 34 then
     d.done (i + 1)
     return cut d.s start i
@@ -271,6 +272,7 @@ structure Encoder where
 
 /-- `out` with the text of `v` after it. The text goes from one step to the next, which adds to it in place: nobody else has it. -/
 partial def encode (e : Encoder) (v : Value) (out : String) : M String := do
+  if out.utf8ByteSize > 0x40000 then textRoom out 0x100
   match v.prim with
   | .none => return out ++ "null"
   | .bool b => return out ++ (if b then "true" else "false")
@@ -332,7 +334,9 @@ where
     encode e x (out ++ e.keySep)
   str (v : Value) (s : String) (out : String) : M String := do
     match e.fast with
-    | some a => return quote s a out
+    | some a =>
+      if out.utf8ByteSize + s.utf8ByteSize > 0x40000 then textRoom out (if s.utf8ByteSize > 0x40000 then 3 * s.utf8ByteSize else 6 * s.utf8ByteSize + 64)
+      return quote s a out
     | none => match (← call e.encoder #[v]).prim with
       | .str r | .wide r => return out ++ r
       | r => typeError s!"encoder() must return a string, not {← typeName r}"
@@ -362,6 +366,7 @@ initialize encoderT : Value ← mkCls "_json" "Encoder"
 initialize do
   let enc (n : String) (ascii : Bool) := fnS "_json" n "s, /" fun a => do
     let some s := a[0]!.prim.text? | typeError s!"first argument must be a string, not {← typeName a[0]!}"
+    textOk s 3
     return mkText (quote s ascii)
   let (_, basic) ← enc "encode_basestring" false
   let (_, ascii) ← enc "encode_basestring_ascii" true

@@ -172,6 +172,7 @@ def toB64 (b : ByteArray) (nl : Bool) : ByteArray := Id.run do
 
 def ofB64 (b : ByteArray) (strict : Bool) : M ByteArray := do
   if strict && b.size > 0 && b[0]! == 61 then err "Leading padding not allowed"
+  sizeOk b.size
   let mut o := ByteArray.emptyWithCapacity (b.size / 4 * 3 + 3)
   let mut quad := 0
   let mut left : UInt8 := 0
@@ -323,6 +324,7 @@ def mask32 (v : Value) (d : Nat := 0) : M UInt32 := do
 initialize do
   let hexlify (n : String) := fnS "binascii" n "data, sep=, bytes_per_sep=1" fun a => do
     let b ← bytesArg a[0]!
+    sizeOk b.size (if a[1]! matches .unbound then 6 else 18)
     if a[1]! matches .unbound then return .bytes (hexStr b).toUTF8
     let r ← call (← getattr (.bytes b) "hex") (if a[2]! matches .unbound then #[a[1]!] else #[a[1]!, a[2]!])
     return .bytes (← strV r).toUTF8
@@ -338,7 +340,7 @@ initialize do
   defMod "binascii" do return [("Error", errorT), ("Incomplete", incompleteT),
     ← hexlify "hexlify", ← hexlify "b2a_hex", ← unhexlify "unhexlify", ← unhexlify "a2b_hex",
     ← fnS "binascii" "a2b_base64" "data, /, *, strict_mode=False" fun a => do let b ← ascii a[0]!; return .bytes (← ofB64 b (← flag a[1]! false)),
-    ← fnS "binascii" "b2a_base64" "data, /, *, newline=True" fun a => do let b ← bytesArg a[0]!; return .bytes (toB64 b (← flag a[1]! true)),
+    ← fnS "binascii" "b2a_base64" "data, /, *, newline=True" fun a => do let b ← bytesArg a[0]!; sizeOk b.size 2; return .bytes (toB64 b (← flag a[1]! true)),
     ← fnS "binascii" "a2b_uu" "data, /" fun a => do return .bytes (← ofUU (← ascii a[0]!)),
     ← fnS "binascii" "b2a_uu" "data, /, *, backtick=False" fun a => do let b ← bytesArg a[0]!; return .bytes (← toUU b (← flag a[1]! false)),
     ← fnS "binascii" "a2b_qp" "data, header=False" fun a => do let b ← ascii a[0]!; return .bytes (ofQP b (← flag a[1]! false)),

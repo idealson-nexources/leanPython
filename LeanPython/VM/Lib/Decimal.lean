@@ -399,6 +399,10 @@ def fmt (v : Value) (a : Array Value) : M Value := do
         valueError "invalid decimal point or unsupported combination of LC_CTYPE and LC_NUMERIC"
       return strN (Ffi.u32 o 0)
     sp := { sp with dot := ← text 0, sep := ← text 8, grouping := (← Ffi.cstrAt (← Ffi.peek (l + 16))).data.toList.map (·.toNat) }
+  -- the characters of the result, most of which may be zeros; they go through a list
+  let ty := sp.type.toLower
+  let size := sp.width + sp.prec.getD 0 + (if n.kind matches .fin then n.n + (if ty == 'f' || ty == '%' then n.e.natAbs else 0) else 0)
+  if sp.width ≤ Dec.maxPrec && sp.prec.getD 0 ≤ Dec.maxPrec && size > 0x4000 && n.n + n.e ≤ Dec.tooBig then sizeOk size 100
   match Dec.format n sp x with
   | some s => return mkText s
   | none => valueError "format specification exceeds internal limits of _decimal"

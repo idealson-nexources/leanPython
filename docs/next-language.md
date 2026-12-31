@@ -113,6 +113,28 @@ here:    False <class 'PyCapsule'>
 
 `_socket.CAPI`, `_curses._C_API` and `datetime.datetime_CAPI` are there from the start, and get what C code asks for when the C API starts (`capsules`, `Mod.lean`; `offer`, `Capi/Capsule.lean`). `unicodedata._ucnhash_CAPI` has only its name: `PyCapsule_Import` refuses it. `pyexpat.expat_CAPI` is absent: it is a table of the functions of the expat library, and the parser here is written in Lean. In CPython only `_elementtree` uses it; an extension of someone else that asks for it (`PyCapsule_Import("pyexpat.expat_CAPI", 0)`, `PyExpat_CAPSULE_NAME` of `pyexpat.h`) gets an `AttributeError` when it is imported. The other names and constants of the modules in C were compared with CPython's on Linux (Ubuntu 24.04) on 25 December 2026: none is missing.
 
+### 1.7 A name that stands twice in a dict, after `del S.__eq__`
+
+```python
+class S(str):
+    __hash__ = str.__hash__
+    def __eq__(self, other): return False
+
+d = {S("__name__"): "odd"}
+d["__name__"] = "plain"
+del S.__eq__
+exec("def f(): pass", d)
+print(d["__name__"], d["f"].__module__)
+```
+
+```text
+CPython: odd odd
+here:    odd plain
+```
+
+`__eq__` said that the two keys differ, then says no more so. CPython finds the first of them. Here the general search does too, but a name that the interpreter itself looks for (`getStr?`, `setStr`) goes by `findStrU`, which tries first the place where a dict had this name last: the text behind.
+Two calls may give two places (`docs/kernel.md`, "What a function without an action promises"); no theorem speaks of such a key. To let `findOddPrim` answer `unsure` for a key of a subclass whose text is equal would give one place, still not CPython's, and slow down the dicts that have such keys.
+
 ## 2. Extensions in C
 
 | Subject | What happens | Where |

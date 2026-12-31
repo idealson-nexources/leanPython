@@ -1020,7 +1020,9 @@ def initPosix : BaseIO Unit := do
       ← f "read" "fd, length, /" fun a => do
         let n ← ssize a[1]!
         if n < 0 then osErrN 22
-        return .bytes (← fdRead (← cInt a[0]!) (min n.toNat 0x7ffff000)),
+        let fd ← cInt a[0]!
+        sizeOk n.toNat
+        return .bytes (← fdRead fd (min n.toNat 0x7ffff000)),
       ← f "write" "fd, data, /" fun a => do
         let fd ← cInt a[0]!
         withBytes a[1]! fun b => return .int (← fdWrite fd b),
@@ -1148,6 +1150,7 @@ def initPosix : BaseIO Unit := do
       ← f "urandom" "size, /" fun a => do
         let n ← ssize a[0]!
         if n < 0 then valueError "negative argument not allowed"
+        sizeOk n.toNat
         return .bytes (← io (IO.getRandomBytes n.toNat.toUSize)),
       ← f "utime" "path, times=, *, ns=, dir_fd=, follow_symlinks=" fun a => do
         let p ← pathOf a[0]! "utime" (fd := true)

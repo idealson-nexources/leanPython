@@ -273,6 +273,7 @@ def saveInt (j : Job) (n : Int) : M Unit := do
 
 def saveBytes (j : Job) (v : Value) (b : ByteArray) (payload : Option Value) : M Unit := do
   let n := b.size
+  if n > 0x40000 then sizeOk (3 * (n + (← j.p.out.get).size))
   let h ← if n < 256 then pure ⟨#[0x43, n.toUInt8]⟩ else if n < 0x100000000 then pure (⟨#[0x42]⟩ ++ le n 4)
     else if j.proto ≥ 4 then pure (⟨#[0x8E]⟩ ++ le n 8)
     else raise "OverflowError" "serializing a bytes object larger than 4 GiB requires pickle protocol 4 or higher"
@@ -473,6 +474,7 @@ partial def saveAny (j : Job) (v : Value) (persSave : Bool := false) : M Unit :=
       p.out.modify (· ++ rawEscape s)
       p.out.modify (·.push 10)
     else
+      if s.utf8ByteSize > 0x40000 then sizeOk (3 * (s.utf8ByteSize + (← p.out.get).size))
       let b ← if hasSurr s then encUtf8 s "surrogatepass" else pure s.toUTF8
       let n := b.size
       let h ← if n < 256 && j.proto ≥ 4 then pure ⟨#[0x8C, n.toUInt8]⟩ else if n < 0x100000000 then pure (⟨#[0x58]⟩ ++ le n 4)

@@ -227,6 +227,8 @@ def rfindAt (s p : String) (lo hi : USize) : USize := offer s (rfind s p (index 
 theorem rfindAt_ok {s p : String} (f : Fits s) {i j : Nat} {a b : USize} (h : IsOffset s i a) (g : IsOffset s j b) : Found s (rfind s p i j) (rfindAt s p a b) := by
   rw [rfindAt, h.idx, g.idx]; exact offer_ok f _ fun k e => Nat.le_trans (rfind_le e).2 g.1
 -- A byte of the UTF-8 of a text
+/-- `s`, `n` times: what `repText` gives. -/
+def rep (s : String) (n : Nat) : String := String.ofList (List.replicate n s.toList).flatten
 /-- Is the byte `b` in the UTF-8 of the text? -/
 def hasByte (s : String) (b : UInt8) : Bool := s.toList.any fun c => (String.utf8EncodeChar c).contains b
 

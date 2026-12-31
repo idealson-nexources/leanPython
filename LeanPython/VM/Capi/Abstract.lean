@@ -53,7 +53,7 @@ def deeper {α : Type} (act : M α) (units : Nat := 1) : M α := do
   let r ← reprObj (← fromC o)
   let some s := r.prim.text? | return r
   let plain : Bool := s.all fun (c : Char) => c.toNat < 128
-  if plain then return r else return mkText (asciiText s)
+  if plain then return r else textOk s 12; return mkText (asciiText s)
 @[export PyObject_Bytes] def objectBytes (o : USize) : BaseIO USize := obj do
   if o == 0 then return .bytes "<NULL>".toUTF8
   let v ← fromC o

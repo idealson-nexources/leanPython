@@ -262,6 +262,7 @@ def initStr : BaseIO Unit := do
     m n "sep, /" fun s a => do
       let p ← needStr a[0]!
       if p.isEmpty then valueError "empty separator"
+      textOk s 3
       match (cuts s.toUTF8 p.toUTF8 (some 1) right) with
       | #[x, y] => return .tuple #[ofUtf x, mkText p, ofUtf y]
       | _ => return .tuple (if right then #[.lit "", .lit "", mkText s] else #[mkText s, .lit "", .lit ""])
@@ -286,13 +287,18 @@ def initStr : BaseIO Unit := do
     let xs ← fastOr a[0]! (return "can only join an iterable")
     if h : xs.size = 1 then if xs[0].isText then return xs[0]
     let mut out := ""
+    if s.utf8ByteSize > 0x20000 then sizeOk (s.utf8ByteSize * (xs.size - 1)) 3
     for h : i in [0:xs.size] do
-      if i &&& 0xFFFF == 0xFFFF then sizeOk (3 * out.utf8ByteSize)
+      -- room is asked for once for the separator and the text, and for nothing small
       if i > 0 then out := out ++ s
       match xs[i] with
-      | .str t | .wide t => out := out ++ t
+      | .str t | .wide t =>
+        if out.utf8ByteSize > 0x20000 || t.utf8ByteSize > 0x20000 then textRoom out (t.utf8ByteSize + s.utf8ByteSize)
+        out := out ++ t
       | v => match v.prim with
-        | .str t | .wide t => out := out ++ t
+        | .str t | .wide t =>
+          if out.utf8ByteSize > 0x20000 || t.utf8ByteSize > 0x20000 then textRoom out (t.utf8ByteSize + s.utf8ByteSize)
+          out := out ++ t
         | _ => typeError s!"sequence item {i}: expected str instance, {← typeName v} found"
     return mkText out
   for (n, k) in [("ljust", '<'), ("rjust", '>'), ("center", '^')] do
@@ -308,9 +314,11 @@ def initStr : BaseIO Unit := do
     return mkText (if s.startsWith "-" || s.startsWith "+" then (s.take 1).toString ++ rep '0' n ++ (s.drop 1).toString else rep '0' n ++ s)
   m "removeprefix" "prefix, /" fun s a => do
     let p ← needStr a[0]! "removeprefix() argument must be str"
+    textOk s 1
     return mkText (if !p.isEmpty && p.isPrefixOf s then (s.drop p.length).toString else s)
   m "removesuffix" "suffix, /" fun s a => do
     let p ← needStr a[0]! "removesuffix() argument must be str"
+    textOk s 1
     return mkText (if !p.isEmpty && s.endsWith p then (s.dropEnd p.length).toString else s)
   m "expandtabs" "tabsize=" fun s a => do
     let n := (← if a[0]! matches .unbound then pure 8 else cInt a[0]!).toNat
@@ -330,6 +338,7 @@ def initStr : BaseIO Unit := do
   m "translate" "table, /" fun s a => do
     -- a dictionary that sends ASCII to ASCII, as `fast_translate` finds out
     if let .dict _ := a[0]! then if s.utf8ByteSize > 64 && isAsciiS s then
+      textOk s 2
       let b := s.toUTF8
       let used := usedBytes b
       let mut t := ByteArray.emptyWithCapacity 256
@@ -343,7 +352,11 @@ def initStr : BaseIO Unit := do
         | _ => break
       if t.size == 256 then return mkText (mapText s t)
     let mut out := ""
+    let mut k := 0
+    if s.utf8ByteSize > 0x40000 then sizeOk s.length 32
     for c in points s do
+      if k &&& 0xFFFF == 0xFFFF then sizeOk (3 * out.utf8ByteSize)
+      k := k + 1
       let v ← try getitem a[0]! (.int c) catch e => if ← isExc e "LookupError" then pure .unbound else throw e
       match v.prim with
       | .unbound => out := pushN out c
@@ -391,7 +404,7 @@ def swT : ByteArray := byteTable fun x => if isUp x then lo x else up x
 def upSet : ByteArray := byteSet isUp
 def loSet : ByteArray := byteSet isLo
 def titleB (b : ByteArray) : ByteArray :=
-  (b.data.foldl (fun (o, prev) x => if isUp x || isLo x then (o.push (if prev then lo x else up x), true) else (o.push x, false)) (ByteArray.emptyWithCapacity b.size, false)).1
+  (b.foldl (fun (o, prev) x => if isUp x || isLo x then (o.push (if prev then lo x else up x), true) else (o.push x, false)) (ByteArray.emptyWithCapacity b.size, false)).1
 
 def bytesOf (v : Value) : M ByteArray := do
   match ← bufOf? v 0 with
@@ -429,7 +442,7 @@ def initBytes : BaseIO Unit := do
     -- the bytes are read by `f`, once it has converted its arguments: `__index__` and `__buffer__` may change a `bytearray`. For `find`, `index`, `count`,
     -- `startswith` and their like CPython notes the address and the size before: after a change of size it reads memory that it gave back.
     let late (n sig : String) (f : M ByteArray → Array Value → M Value) := regS c n sig fun v a => do anew v (← f (get v) a)
-    let conv (n : String) (f : ByteArray → ByteArray) := m n "" fun b _ => do wrap (f b)
+    let conv (n : String) (f : ByteArray → ByteArray) := m n "" fun b _ => do sizeOk b.size 6; wrap (f b)
     conv "upper" (mapBytes · upT)
     conv "lower" (mapBytes · loT)
     conv "swapcase" (mapBytes · swT)
@@ -520,6 +533,7 @@ def initBytes : BaseIO Unit := do
         let s ← s
         let i := if l then skipClass s t 0 else 0
         let e := if r then max i (backClass s t s.size) else s.size
+        sizeOk (e - i)
         wrap (cut s i e)
     late "replace" "old, new, count=, /" fun s a => do
       let old ← bytesOf a[0]!
@@ -533,6 +547,7 @@ def initBytes : BaseIO Unit := do
       let hold ← bufOf? v
       let xs ← fastOr a[0]! (return "can only join an iterable")
       if let (false, #[x@(.bytes _)]) := (ba, xs) then return x
+      sizeOk xs.size 8
       let mut parts := Array.mkEmpty xs.size
       for h : i in [0:xs.size] do
         match ← bytesPlain? xs[i] with
@@ -577,10 +592,10 @@ def initBytes : BaseIO Unit := do
     late "expandtabs" "tabsize=" fun s a => do
       let n := (← if a[0]! matches .unbound then pure 8 else cInt a[0]!).toNat
       let s ← s
-      let (size, _) := s.data.foldl (fun (k, c) ch => if ch == 9 then if n == 0 then (k, c) else (k + (n - c % n), c + (n - c % n)) else (k + 1, if ch == 10 || ch == 13 then 0 else c + 1)) (0, 0)
+      let (size, _) := s.foldl (fun (k, c) ch => if ch == 9 then if n == 0 then (k, c) else (k + (n - c % n), c + (n - c % n)) else (k + 1, if ch == 10 || ch == 13 then 0 else c + 1)) (0, 0)
       if size > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "result too long"
       sizeOk size 3
-      wrap (s.data.foldl (fun (s, c) ch =>
+      wrap (s.foldl (fun (s, c) ch =>
         if ch == 9 then let k := if n == 0 then 0 else n - c % n; (s ++ repByte k 32, c + k)
         else (s.push ch, if ch == 10 || ch == 13 then 0 else c + 1)) (ByteArray.empty, 0)).1
     regS c "decode" "encoding=, errors=" fun v a => do
@@ -600,6 +615,7 @@ def initBytes : BaseIO Unit := do
         pure (some t)
       let del ← if a[1]! matches .unbound then pure ByteArray.empty else bytesOf a[1]!
       let s ← s
+      sizeOk s.size 2
       let kept := if del.size == 0 then s else let d := usedBytes del; s.foldl (fun o x => if d.get! x.toNat == 1 then o else o.push x) (ByteArray.emptyWithCapacity s.size)
       let r := match t with | some t => mapBytes kept t | none => kept
       wrap (if r == s then s else r)
@@ -622,7 +638,7 @@ def initBytes : BaseIO Unit := do
   let m (n sig : String) (f : Value → Cell ByteArray → Array Value → M Value) := regS bytearrayT n sig fun v a => do f v (← ref v) a
   m "__iadd__" "value, /" fun v r a => do
     let some x ← bytesPlain? a[0]! | typeError s!"can't concat {← typeName a[0]!} to {← typeName v}"
-    if x.size != 0 then free v
+    if x.size != 0 then free v; cellRoom r.ref x.size
     r.modify (· ++ x)
     return v
   m "__imul__" "value, /" fun v r a => do
@@ -651,10 +667,7 @@ def initBytes : BaseIO Unit := do
         sizeOk xs.size 10
         pure ⟨← xs.mapM byteOf⟩
     if xs.size > 0 then
-      let b ← r.take
-      let more ← bytesGrowth b xs.size.toUSize
-      r.set b
-      sizeOk more
+      cellRoom r.ref xs.size
       free v
       r.modify (· ++ xs)
     return .none
@@ -702,7 +715,7 @@ def initBytes : BaseIO Unit := do
       let b ← match v.prim with
         | .mview _ => pure ((← bytesAny? v).getD .empty)
         | _ => bytesOf v
-      sizeOk b.size (if a[0]! matches .unbound then 2 else 4)
+      sizeOk b.size (if a[0]! matches .unbound then 2 else 12)
       if a[0]! matches .unbound then return mkText (hexStr b)
       if (← pyLen a[0]!) != 1 then valueError "sep must be length 1."
       let sep ← match a[0]!.prim with

@@ -277,7 +277,7 @@ def initDeque : BaseIO Unit := do
     return r
   regS dequeT "__iadd__" "other, /" fun v a => do extend (← dq v) a[0]! false; return v
   let times (v n : Value) (inplace : Bool) : M Value := do
-    let k ← index n
+    let k ← asSsize n
     let r ← if inplace then pure v else copy v
     let c ← dq r
     let d ← c.get
@@ -288,6 +288,7 @@ def initDeque : BaseIO Unit := do
     -- what is repeated is what the object says that it holds, unless there is only one item
     let xs ← if n == 1 || isCls (typeOf r) dequeT then pure d.toArray else toArr r
     let k := match d.max with | some m => min k ((m + n - 1) / n) | none => k
+    sizeOk (n * k.toNat) 56
     c.modify fun d => limit d (d.toArray ++ repArr xs (k - 1))
     return r
   regS dequeT "__mul__" "n, /" fun v a => times v a[0]! false

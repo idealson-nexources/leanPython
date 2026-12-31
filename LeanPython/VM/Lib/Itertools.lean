@@ -209,6 +209,8 @@ def initItertools : BaseIO Unit := do
       let r ← ssize a[1]!
       if r < 0 then valueError "r must be non-negative"
       let r := r.toNat
+      -- room for `r` places, even where nothing will come
+      sizeOk r 8
       let n := pool.size
       let dead := if repl then n == 0 && r > 0 else r > n
       let last ← mkCell #[]
@@ -241,6 +243,7 @@ def initItertools : BaseIO Unit := do
       | v => match v.prim with
         | .int k => if k < 0 then valueError "r must be non-negative" else pure k.toNat
         | _ => typeError "Expected int as r"
+    sizeOk r 8
     let last ← mkCell #[]
     mk c "permutations" (if r > n then #[.tuple pool, .int r, .none] else
         #[.tuple pool, .int r, ints (Array.range n), ints ((Array.range r).map (n - ·)), .bool true]) fun st => .of (.ok <$> permNext st last)
@@ -302,6 +305,7 @@ def initItertools : BaseIO Unit := do
     let args := a.extract 1 a.size
     if args.size * n.toNat > 0xFFFFFFFFFFFFFFF then raise "OverflowError" "repeat argument too large"
     let ps ← if n == 0 then pure #[] else args.mapM fun x => return Value.tuple (← toArr x)
+    sizeOk (ps.size * n.toNat) 8
     let pools := if ps.isEmpty then #[] else repArr ps n
     prod a[0]! pools
   reduce "product" fun v s => do
@@ -641,6 +645,7 @@ def initItertools : BaseIO Unit := do
         let n ← match a[1]! with | .unbound => pure 2 | v => ssize v
         if n < 0 then valueError "n must be >= 0"
         if n == 0 then return .tuple #[]
+        sizeOk n.toNat 8
         let it ← getIter a[0]!
         let first ← match ← tryAttr it "__copy__" with
           | some _ => pure it
