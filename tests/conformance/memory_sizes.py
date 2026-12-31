@@ -79,3 +79,14 @@ for case in CASES.split("\n"):
 # Counts of bits that do not fit in 32 bits, where the numbers are small enough.
 print((1 << 40) >> 10**12, -5 >> 10**12, 1 ** (5 * 10**9), (-1) ** (5 * 10**9 + 1), 0 << 5 * 10**9)
 print([n.bit_count() for n in (0, 1, -1, 255, 256, -(10**30), 2**200 - 1)])
+
+# What is asked for is what is used, not what the specification or the distance could need.
+from decimal import Decimal
+for n, spec in [("1e-1000000000", ".2f"), ("1e-1000000000", ".2%"), ("1.5", ".2000000000g"), ("1.5", ".2000000000"), ("nan", ".2000000000f"), ("-inf", ".2000000000f"), ("1e-20", ".2000000000")]:
+    print(n, spec, format(Decimal(n), spec))
+with tempfile.TemporaryFile() as f:
+    f.truncate(10**11)
+    with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+        print(m[::10**10], m[5::-1], m[::-3 * 10**10], m[10:1000:65])
+x = "ab\xe9" * 100000
+print(len(x[::7]), x[1:30:3], x[-1:-40:-4], x[200000:200040:5], ("ab" * 200000)[3:40:3])

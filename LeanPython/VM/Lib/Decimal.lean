@@ -401,7 +401,8 @@ def fmt (v : Value) (a : Array Value) : M Value := do
     sp := { sp with dot := ← text 0, sep := ← text 8, grouping := (← Ffi.cstrAt (← Ffi.peek (l + 16))).data.toList.map (·.toNat) }
   -- the characters of the result, most of which may be zeros; they go through a list
   let ty := sp.type.toLower
-  let size := sp.width + sp.prec.getD 0 + (if n.kind matches .fin then n.n + (if ty == 'f' || ty == '%' then n.e.natAbs else 0) else 0)
+  -- what is asked for (`prec`) is written only by `e`, `f` and `%`, of a number; an exponent below what `f` shows is not
+  let size := sp.width + n.n + (if !(n.kind matches .fin) then 0 else if ty == 'f' || ty == '%' then n.e.toNat + sp.prec.getD (-n.e).toNat else if ty == 'e' then sp.prec.getD 0 else 0)
   if sp.width ≤ Dec.maxPrec && sp.prec.getD 0 ≤ Dec.maxPrec && size > 0x4000 && n.n + n.e ≤ Dec.tooBig then sizeOk size 100
   match Dec.format n sp x with
   | some s => return mkText s

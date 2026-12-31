@@ -52,3 +52,12 @@ ctypes.create_string_buffer(T) -> MemoryError
 'a'.join(['']*T) -> MemoryError 
 0 -1 1 -1 0
 [0, 1, 1, 8, 1, 37, 200]
+1e-1000000000 .2f 0.00
+1e-1000000000 .2% 0.00%
+1.5 .2000000000g 1.5
+1.5 .2000000000 1.5
+nan .2000000000f NaN
+-inf .2000000000f -Infinity
+1e-20 .2000000000 1E-20
+b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00' b'\x00\x00\x00\x00\x00\x00' b'\x00\x00\x00\x00' b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+42858 bbbbbbbbbb ébaébaébaé ébaébaéb babababababab
