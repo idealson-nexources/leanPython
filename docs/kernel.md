@@ -1077,3 +1077,5 @@ Other cells that a run may change behind a law of the form "stays so":
 * The proof of monotonicity splits every `match`. It gets slow when tests that do not recur stand between two recursive calls: put them in a function of their own (`dictAnd`, `answered`,
   `genLeave` were made for that). `evalPairs` took more than 100 s before and one second after. Try a function alone, with trivial bodies for the 76 others,
   before the whole block.
+* An `if` that is bound (`let start ← if … then … else …`) and followed by two `match` can make that proof fail, or run out of time; not one of them alone. The `if` goes in an `@[inline]` function
+  of its own: `superStart` was made for that (`superAttr` and `getattr?`, `Obj.lean`), and the machine code of `superAttr` has nothing more for it.
