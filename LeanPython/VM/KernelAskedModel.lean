@@ -1,6 +1,6 @@
 import LeanPython.VM.KernelAskedRun
 set_option autoImplicit false
-/-! **The answers that `Entry.asks` lists can all be given at once**, for every module of these functions, every function of it and every call that has a meaning: in the small machine of `KernelClientModel.lean`, as long as the recursion limit leaves room. Of the interpreter it is not shown. `docs/kernel.md`. -/
+/-! **The answers that `Entry.asks` lists can all be given at once**, for every module of these functions, every function of it and every call that has a meaning: in the small machine of `KernelClientModel.lean`, as long as the recursion limit leaves room (the machine does not count arguments, so calls that the interpreter refuses are among them). Of the interpreter it is not shown. `docs/kernel.md`. -/
 namespace LeanPython.VM.Kernel
 open M
 namespace Asked
@@ -266,7 +266,7 @@ theorem table_given : ∀ (l : List (Fun × U)), (∀ a ∈ l, a ∈ fs) → ∀
       have ne : C.ρ j ≠ C.ρ w.made := fun e => by have := apart _ _ e; omega
       exact ite_eq_right ne
     · exact ⟨fun d vs h k w x h' aw dw deep => (before n f e).1 d vs h k w x h' aw dw (by simp at deep; omega), (before n f e).2⟩
-/-- **For every module of these functions and every call that has a meaning, all that `CallStatement` supposes is true at once** in a machine: the memory, the lists at the start, and every answer that is listed. Supposed of the cells: that there are as many as are asked for (`apart`).
+/-- **For every module of these functions and every call that has a meaning, all that `CallStatement` supposes is true at once** in a machine: the memory, the lists at the start, and every answer that is listed. The machine does not count arguments: calls that the interpreter refuses are among them. Supposed of the cells: that they are without end and all different (`apart`).
 So the lists that `Entry.asks` makes have no contradiction in them. **It is not shown of the interpreter.** -/
 theorem call_together {n : Nm} {f : Entry} (is : table C fs n = some f) {vs : List Item} {h h' : Lists} {x : Item} (means : f.means vs h = some (x, h')) {d : Nat} (deep : d + fs.length ≤ limit) :
     ∃ w, Any.Memory (tiny C fs limit) ∧ Told (tiny C fs limit) C h w ∧ Along (tiny C fs limit) (f.asks d vs h fun _ _ => .done) w := by
