@@ -292,6 +292,10 @@ Two threads that share `enumerate(o)`, `iter(o)` or `reversed(o)`, whose items c
 
 A program that uses the methods of `dict` on an `OrderedDict` (`dict.__delitem__(od, k)`, `dict.popitem(od)`, `dict.__setitem__(od, k, v)`) breaks the list of keys that CPython keeps beside the table: iterating then raises `KeyError`, gives a key that is gone or leaves out one that is there, depending on the place of the key in the table. Here only `repr` raises for a key that is gone, and the rest follows the table.
 
+`from m import *` where an item of `m.__all__` is an instance of a subclass of `str`: CPython stores the name under that object, `starNames` (`Eval.lean`) under its text; seen by who looks at the type of the key, or at `e.name` of the error for a name that is missing.
+
+`print(a, b)` takes the text of every argument before it writes the first; CPython writes `a` before it asks `b` for its text, which shows when `b.__str__` prints or raises.
+
 ### 3.10 A bytearray changed by an argument of the method that searches it
 
 ```python

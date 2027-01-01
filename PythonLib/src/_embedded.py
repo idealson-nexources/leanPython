@@ -75,6 +75,24 @@ def _make(ext):
     return EmbeddedFinder
 
 
+_busy = {}
+
+
+def _begun(name):
+    """This module was being loaded when `importlib` started: its `__spec__` says so until `_ended`, whatever becomes of the module."""
+    module = sys.modules.get(name)
+    spec = module.__dict__.get("__spec__") if isinstance(module, type(sys)) else None
+    if type(spec) is _boot.ModuleSpec:
+        spec._initializing = True
+        _busy[name] = spec
+
+
+def _ended(name):
+    spec = _busy.pop(name, None)
+    if spec is not None:
+        spec._initializing = False
+
+
 def _fix(name, module):
     """Give a module loaded at start-up the attributes importlib would have set."""
     path = getattr(module, "__file__", None)
@@ -83,6 +101,7 @@ def _fix(name, module):
         if spec is not None and spec.loader_state.filename == path:
             module.__spec__ = spec
             module.__loader__ = spec.loader
+            spec._initializing = False
             return
     if not isinstance(path, str):
         if name in sys.builtin_module_names:
@@ -90,6 +109,9 @@ def _fix(name, module):
             # `_decimal` calls itself `decimal`; see `setup`
             spec.name = name
             _boot._init_module_attrs(spec, module)
+            # CPython does not load these two, and nothing sets it there
+            if name not in ("sys", "builtins"):
+                spec._initializing = False
         return
     loader = _ext.SourceFileLoader(name, path)
     if name in ("__main__", "__mp_main__"):
@@ -98,6 +120,7 @@ def _fix(name, module):
     spec = _ext.spec_from_file_location(name, path, loader=loader, submodule_search_locations=module.__dict__.get("__path__"))
     module.__spec__ = spec
     module.__loader__ = loader
+    spec._initializing = False
     if spec.cached:
         module.__cached__ = spec.cached
 
@@ -188,7 +211,7 @@ def setup(boot, ext, old, root):
     sys.path_hooks.insert(0, EmbeddedFinder)
     for name in old + [__name__]:
         module = sys.modules.get(name)
-        if module is not None and module.__dict__.get("__spec__") is None:
+        if isinstance(module, type(sys)) and module.__dict__.get("__spec__") is None:
             _fix(name, module)
     # debuggers skip the frames of the import system by this name
     globals()["__name__"] = "importlib._embedded"
@@ -201,5 +224,12 @@ def setup(boot, ext, old, root):
     zipimport.__loader__ = boot.FrozenImporter
     # what was loaded since `old` was made (`zipimport` needs `time`): `_bootstrap._setup` came too early for it
     for name, module in list(sys.modules.items()):
-        if name not in old and module.__dict__.get("__spec__") is None:
+        if name not in old and isinstance(module, type(sys)) and module.__dict__.get("__spec__") is None:
             _fix(name, module)
+    # `_setup` gave the modules in C a `__spec__`; CPython has loaded them by it, but for these
+    for name, module in list(sys.modules.items()):
+        if name not in ("sys", "builtins", "_imp", "_frozen_importlib", "importlib._bootstrap") and isinstance(module, type(sys)):
+            spec = module.__dict__.get("__spec__")
+            # no other: the program may have put anything into `sys.modules` and into a module
+            if type(spec) is boot.ModuleSpec:
+                spec.__dict__.setdefault("_initializing", False)
