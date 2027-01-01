@@ -43,3 +43,9 @@ test_math\.\S*test_sumprod_stress | limit | slower: 254 s on an M1 Pro, beyond a
 test_lib2to3\.\S*test_all_project_files | limit | slower: 106 s alone on an M1 Pro, beyond a limit of 120 s when others run
 # With a machine where /nonexistent exists CPython fails too (seen on 26 December 2026); with another name in its place both pass.
 test_posixpath\.\S*test_realpath_invalid_paths | cpython | the machine has a directory `/nonexistent`, which the test takes for missing
+# The next two fail with CPython 3.12.16 too, on the same machine and with the same runner (1 January 2027); `docs/cpython-failures.md` compares all.
+test_urllib\.\S*test_url_host_with_(control_char|newline_header_injection)_rejected | cpython | a proxy is set in the environment (`http_proxy`…): without it both pass
+test_socket\.\S*VSOCK\S*testStream | cpython | the machine has `/dev/vsock` and no device behind it
+test_hashlib\.\S*test_sha256_update_over_4gb | limit | slower: 4 GB to hash go beyond the 20 s for a test when others run; it passes with LIMIT=900
+test_tokenize\.\S*test_random_files | limit | slower: some files go beyond the 20 s for a test when others run; it passes with LIMIT=900
+test_unparse\.\S*DirectoryTestCase.test_files | limit | slower: the files of the library go beyond the 20 s for a test when others run; it passes with LIMIT=900
