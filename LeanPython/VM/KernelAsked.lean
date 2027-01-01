@@ -2,7 +2,7 @@ import LeanPython.VM.KernelClientRunModel
 import LeanPython.VM.KernelCalls
 import LeanPython.VM.KernelDivide
 set_option autoImplicit false
-/-! **What a call reads, listed by a program and not by hand.** For the functions of a module made of `return`, `xs.append(e)`, `if` on one comparison of two integers, `v = e` for a variable of the function, integers, `+`, `-`, `*`, `//`, `%`, `-e`, the six comparisons of two integers, `len(xs)`, `xs[i]` and calls of the functions written before, `Entry.asks` lists the steps of a call and every answer of C that it reads (but what it reads in a list: that is what has to be proved), in the order of the evaluator. Besides these, for each variable that is written, that its cell is none of the lists (`free`): a fact of the memory, which the call does not read. `v += e` and `a = b = e` are not among these programs. As `steps` of `KernelClientRun.lean` does for one function.
+/-! **What a call reads, listed by a program and not by hand.** For the functions of a module made of `return`, `xs.append(e)`, `if` on one comparison of two integers, `v = e` for a variable of the function, integers, `+`, `-`, `*`, `//`, `%`, `-e`, the six comparisons of two integers, `len(xs)`, `xs[i]`, `[a, b]` and calls of the functions written before, `Entry.asks` lists the steps of a call and every answer of C that it reads (but what it reads in a list: that is what has to be proved), in the order of the evaluator. Besides these, facts of the memory, which the call does not read: where a variable is written, unless it is an integer in place, that its cell is none of the lists (`free`), and that the cell of a new list is none that is known (`new`). `v += e` and `a = b = e` are not among these programs. (`KernelClientRun.lean` has such a list for one function, written by hand.)
 The list is data: the statement says what it means of any machine, and a test goes through the same one in the interpreter. No predicate on worlds, no law. `docs/kernel.md`. -/
 namespace LeanPython.VM.Kernel
 open M
@@ -27,6 +27,8 @@ inductive Tm where
   | len (p : Nat) (n : Nm) (q : Nat) (a : Tm)
   | item (p : Nat) (a k : Tm)
   | call (p : Nat) (g : Nm) (q : Nat) (args : Tm)
+  /-- `[a, b, …]`: a new list. -/
+  | list (as : Tm)
   | nil
   | cons (a rest : Tm)
 mutual
@@ -41,6 +43,7 @@ def Tm.code : Tm → E
   | .len p n q a => .call p (.glob n q) #[a.code]
   | .item p a k => .sub p a.code k.code
   | .call p g q as => .call p (.glob g q) as.codes.toArray
+  | .list as => .list as.codes.toArray
   | .nil | .cons .. => .const .none
 def Tm.codes : Tm → List E
   | .cons a r => a.code :: r.codes
@@ -82,6 +85,7 @@ def Tm.bare : Tm → Tm
   | .len _ n _ a => .len 0 ⟨n.s, 0⟩ 0 a.bare
   | .item _ a k => .item 0 a.bare k.bare
   | .call _ g _ as => .call 0 ⟨g.s, 0⟩ 0 as.bare
+  | .list as => .list as.bare
   | .nil => .nil
   | .cons a r => .cons a.bare r.bare
 def Body.bare : Body → Body
@@ -113,6 +117,7 @@ def read : Nat → E → Option Tm
       | _ => none
       else (readAll (read k) as.toList).map (.call p n q)
     | .sub p a j => (read k a).bind fun a => (read k j).map (.item p a)
+    | .list es => (readAll (read k) es.toList).map .list
     | _ => none
 /-- The statements of a block: the first argument bounds their number, and the depth of blocks and expressions. -/
 def readBody : Nat → List S → Option Body
@@ -171,6 +176,7 @@ theorem read_code : ∀ (k : Nat) (e : E) (t : Tm), read k e = some t → t.code
     · simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
       obtain ⟨a, one, b, two, rfl⟩ := h
       simp only [Tm.code, ih _ _ one, ih _ _ two]
+    · obtain ⟨a, all, rfl⟩ := Option.map_eq_some_iff.1 h; simp only [Tm.code, readAll_codes ih all]
     · cases h
 theorem readBody_codes : ∀ (k : Nat) (l : List S) (b : Body), readBody k l = some b → b.codes = l
   | 0, _, _, h => by cases h
@@ -212,63 +218,69 @@ def Item.value (ρ : Nat → U) : Item → Value
   | .int n => .int n
   | .bool b => .bool b
   | .list i => .list (ρ i)
-/-- What the lists hold. -/
-abbrev Lists := Nat → Array Item
-def Lists.push (h : Lists) (i : Nat) (x : Item) : Lists := fun j => if j = i then (h i).push x else h j
+/-- How many lists are told, and what each holds. -/
+structure Lists where
+  n : Nat
+  has : Nat → Array Item
+instance : CoeFun Lists fun _ => Nat → Array Item := ⟨Lists.has⟩
+def Lists.push (h : Lists) (i : Nat) (x : Item) : Lists := ⟨h.n, fun j => if j = i then (h i).push x else h j⟩
+/-- One more list, whose number is the next one. -/
+def Lists.new (h : Lists) (xs : List Item) : Lists := ⟨h.n + 1, fun j => if j = h.n then xs.toArray else h j⟩
+/-- Every list that is named, by the arguments or within a list, is one of those that are told. A number that is not there yet would be that of a list which the call makes: no real call names one, and `CallStatement` supposes of such a call what never is. -/
+def Lists.Within (h : Lists) (vs : List Item) : Prop := (∀ i, .list i ∈ vs → i < h.n) ∧ ∀ j < h.n, ∀ i, .list i ∈ h j → i < h.n
 /-- The meaning of a function: its value and the lists after, where it has one. -/
 abbrev Meaning := List Item → Lists → Option (Item × Lists)
 /-- The variables of a function: the arguments are the first ones. -/
 abbrev Env := Nat → Option Item
 def Env.of (vs : List Item) : Env := fun i => vs[i]?
 def Env.put (env : Env) (i : Nat) (x : Item) : Env := fun j => if j = i then some x else env j
-/-- How many lists are told. -/
-abbrev Scope := Nat
 
 mutual
-def Tm.run (n : Scope) (T : Nm → Option Meaning) (env : Env) : Tm → Lists → Option (Item × Lists)
+def Tm.run (T : Nm → Option Meaning) (env : Env) : Tm → Lists → Option (Item × Lists)
   | .int m, h => some (.int m, h)
   | .loc i _ _, h => (env i).map (·, h)
-  | .arith _ op a b, h => (a.run n T env h).bind fun (x, h) => (b.run n T env h).bind fun (y, h) => match x, y with
+  | .arith _ op a b, h => (a.run T env h).bind fun (x, h) => (b.run T env h).bind fun (y, h) => match x, y with
     | .int i, .int j => if threeOps op then some (.int (intArith op i j), h) else none
     | _, _ => none
-  | .div _ op a b, h => (a.run n T env h).bind fun (x, h) => (b.run n T env h).bind fun (y, h) => match x, y with
+  | .div _ op a b, h => (a.run T env h).bind fun (x, h) => (b.run T env h).bind fun (y, h) => match x, y with
     | .int i, .int j => if divides op ∧ j ≠ 0 then some (.int (divArith op i j), h) else none
     | _, _ => none
-  | .neg _ a, h => (a.run n T env h).bind fun (x, h) => match x with
+  | .neg _ a, h => (a.run T env h).bind fun (x, h) => match x with
     | .int i => some (.int (-i), h)
     | _ => none
-  | .cmp _ op a b, h => (a.run n T env h).bind fun (x, h) => (b.run n T env h).bind fun (y, h) => match x, y with
+  | .cmp _ op a b, h => (a.run T env h).bind fun (x, h) => (b.run T env h).bind fun (y, h) => match x, y with
     | .int i, .int j => if ordered op then some (.bool (intTest op i j), h) else none
     | _, _ => none
-  | .len _ _ _ a, h => (a.run n T env h).bind fun (x, h) => match x with
-    | .list i => if i < n then some (.int (h i).size, h) else none
+  | .len _ _ _ a, h => (a.run T env h).bind fun (x, h) => match x with
+    | .list i => if i < h.n then some (.int (h i).size, h) else none
     | _ => none
-  | .item _ a k, h => (a.run n T env h).bind fun (x, h) => (k.run n T env h).bind fun (y, h) => match x, y with
-    | .list i, .int j => if i < n then (spot j (h i).size).map fun m => ((h i)[m]!, h) else none
+  | .item _ a k, h => (a.run T env h).bind fun (x, h) => (k.run T env h).bind fun (y, h) => match x, y with
+    | .list i, .int j => if i < h.n then (spot j (h i).size).map fun m => ((h i)[m]!, h) else none
     | _, _ => none
-  | .call _ g _ as, h => (T g).bind fun f => (as.runs n T env h).bind fun (vs, h) => f vs h
+  | .call _ g _ as, h => (T g).bind fun f => (as.runs T env h).bind fun (vs, h) => f vs h
+  | .list as, h => (as.runs T env h).bind fun (vs, h) => if vs.length ≤ 0x20000 then some (.list h.n, h.new vs) else none
   | .nil, _ | .cons .., _ => none
-def Tm.runs (n : Scope) (T : Nm → Option Meaning) (env : Env) : Tm → Lists → Option (List Item × Lists)
+def Tm.runs (T : Nm → Option Meaning) (env : Env) : Tm → Lists → Option (List Item × Lists)
   | .nil, h => some ([], h)
-  | .cons a r, h => (a.run n T env h).bind fun (x, h) => (r.runs n T env h).bind fun (vs, h) => some (x :: vs, h)
+  | .cons a r, h => (a.run T env h).bind fun (x, h) => (r.runs T env h).bind fun (vs, h) => some (x :: vs, h)
   | _, _ => none
 end
 /-- A block: the value that it returns, if it returns; the variables and the lists after. -/
-def Body.run (n : Scope) (T : Nm → Option Meaning) : Body → Env → Lists → Option (Option Item × Env × Lists)
+def Body.run (T : Nm → Option Meaning) : Body → Env → Lists → Option (Option Item × Env × Lists)
   | .done, env, h => some (none, env, h)
-  | .ret a, env, h => (a.run n T env h).map fun (x, h) => (some x, env, h)
-  | .push _ _ xs app a rest, env, h => (xs.run n T env h).bind fun (x, h) => (a.run n T env h).bind fun (v, h) => match x with
-    | .list i => if i < n ∧ (h i).size < 0x20000 ∧ app.h = appendH then rest.run n T env (h.push i v) else none
+  | .ret a, env, h => (a.run T env h).map fun (x, h) => (some x, env, h)
+  | .push _ _ xs app a rest, env, h => (xs.run T env h).bind fun (x, h) => (a.run T env h).bind fun (v, h) => match x with
+    | .list i => if i < h.n ∧ (h i).size < 0x20000 ∧ app.h = appendH then rest.run T env (h.push i v) else none
     | _ => none
-  | .put i a rest, env, h => (a.run n T env h).bind fun (x, h) => rest.run n T (env.put i x) h
-  | .cond _ op a b yes _ _ no _ _ rest, env, h => (a.run n T env h).bind fun (x, h) => (b.run n T env h).bind fun (y, h) => match x, y with
-    | .int i, .int j => if ordered op then (if intTest op i j then yes.run n T env h else no.run n T env h).bind fun
+  | .put i a rest, env, h => (a.run T env h).bind fun (x, h) => rest.run T (env.put i x) h
+  | .cond _ op a b yes _ _ no _ _ rest, env, h => (a.run T env h).bind fun (x, h) => (b.run T env h).bind fun (y, h) => match x, y with
+    | .int i, .int j => if ordered op then (if intTest op i j then yes.run T env h else no.run T env h).bind fun
       | (some v, e, h) => some (some v, e, h)
-      | (none, e, h) => rest.run n T e h
+      | (none, e, h) => rest.run T e h
       else none
     | _, _ => none
 /-- A function whose statements end without `return` gives `None`: it has no meaning here. -/
-def Fun.run (n : Scope) (T : Nm → Option Meaning) (f : Fun) : Meaning := fun vs h => (f.body.run n T (.of vs) h).bind fun (x, _, h) => x.map (·, h)
+def Fun.run (T : Nm → Option Meaning) (f : Fun) : Meaning := fun vs h => (f.body.run T (.of vs) h).bind fun (x, _, h) => x.map (·, h)
 
 -- ------------------------------------------------------------
 -- What it reads
@@ -281,6 +293,8 @@ inductive Look where
   | quiet | down
   | closed | stack
   | slot (fr : Frame) (i : Nat) (v : Value)
+  /-- The cell of a new list: it is this one, which is none of the others, nor one of the three where the interpreter writes at each call. -/
+  | new (r c : U) (lists : List U)
   | name (fr : Frame) (n : Nm) (v : Value)
   /-- The record of `len`. -/
   | counts (q : U)
@@ -289,11 +303,13 @@ inductive Look where
   /-- The frame that is made has this code, and its variables stand in none of these lists. -/
   | code (fr : Frame) (f : Fun) | fresh (fr : Frame) (lists : List U)
   | plain (fr : Frame) | clean (fr : Frame)
-  /-- The variable of number `i` is not one that stands in one of these cells; where it is written, and where an integer is, if that one cannot be written in place. -/
+  /-- The variable of number `i` is not one that stands in one of these cells; where it is written, and where an integer is, if that one cannot be written in place. And its frame does not have its variables in one of them. -/
   | free (fr : Frame) (i : Nat) (lists : List U) | freeInt (fr : Frame) (i : Nat) (n : Int) (lists : List U)
 /-- A step of which nothing is asked. -/
 inductive Move where
   | depth (d : Nat) | enter (fr : Frame) | pos (n : Nat) | quiet | down | stack | name (fr : Frame) (n : Nm) | args (f : Value) (n : Nat) | none | leave (fr : Frame) | drop (fr : Frame)
+  /-- An object is counted, for the collector. -/
+  | tick
   /-- A variable is written. An integer is written over the one that stands there, if nothing else holds it. -/
   | put (fr : Frame) (i : Nat) (v : Value) | putInt (fr : Frame) (i : Nat) (n : Int)
 /-- The steps of a call: a tree, for what follows speaks of the frame that was made. `no`: this program has no such list. -/
@@ -303,14 +319,16 @@ inductive Acts where
   | move (m : Move) (k : Acts)
   | push (r : U) (v : Value) (k : Acts)
   | opened (f : U) (args : Array Value) (k : Frame → Acts)
+  /-- A list is made of these items. -/
+  | made (a : Array Value) (k : U → Acts)
 
-/-- What surrounds a call: the lists that are told, and the cell of the record of `len`, with its tag. -/
+/-- What surrounds a call: the cells of the lists, and the cell of the record of `len`, with its tag. -/
 structure Ctx where
-  n : Scope
+  /-- The cell of each list, by its number. Of a list that the call makes, the cell is the one that comes out when it is made: that is among the answers. So nothing is said of a call where a list that is no more gives its cell to a new one. -/
   ρ : Nat → U
   tag : String
   len : U
-def Ctx.lists (C : Ctx) : List U := (List.range C.n).map C.ρ
+def Ctx.lists (C : Ctx) (h : Lists) : List U := (List.range h.n).map C.ρ
 
 /-- The steps of a call, and then `k` of its value and of the lists. -/
 abbrev Steps := List Item → Lists → (Item → Lists → Acts) → Acts
@@ -347,10 +365,10 @@ def Tm.asks : Tm → Lists → (Item → Lists → Acts) → Acts
     | .int i, .int j => if ordered op then if atOnce op then k (.bool (intTest op i j)) h else .move (.pos p) (k (.bool (intTest op i j)) h) else .no
     | _, _ => .no
   | .len p n _ a, h, k => .look (.name fr n (.bi C.tag 0 C.len)) (.move (.name fr n) (.look (.counts C.len) (a.asks h fun x h => match x with
-    | .list i => if i < C.n then ready p (k (.int (h i).size) h) else .no
+    | .list i => if i < h.n then ready p (k (.int (h i).size) h) else .no
     | _ => .no)))
   | .item p a j, h, k => a.asks h fun x h => j.asks h fun y h => match x, y with
-    | .list i, .int j => if i < C.n then match spot j (h i).size with
+    | .list i, .int j => if i < h.n then match spot j (h i).size with
       | some m => if 0 ≤ j then k (h i)[m]! h else .move (.pos p) (k (h i)[m]! h)
       | none => .no
       else .no
@@ -359,6 +377,7 @@ def Tm.asks : Tm → Lists → (Item → Lists → Acts) → Acts
     | some f => .look (.name fr g (.func f.ref)) (.move (.name fr g) (.look (.noArgs (.func f.ref) (as.codes.length + 4)) (.move (.args (.func f.ref) (as.codes.length + 4))
         (as.allAsks h fun vs h => ready p (f.asks d vs h k)))))
     | none => .no
+  | .list as, h, k => as.allAsks h fun vs h => if vs.length ≤ 0x20000 then .move .tick (.made (vs.map (·.value C.ρ)).toArray fun r => .look (.new r (C.ρ h.n) (C.lists h)) (k (.list h.n) (h.new vs))) else .no
   | .nil, _, _ | .cons .., _, _ => .no
 /-- Of the arguments, from the first to the last. -/
 def Tm.allAsks : Tm → Lists → (List Item → Lists → Acts) → Acts
@@ -368,19 +387,19 @@ def Tm.allAsks : Tm → Lists → (List Item → Lists → Acts) → Acts
 end
 end
 /-- The steps of writing `x`, the value of `a`, in the variable of number `i`. The evaluator looks at the flag after a value, but for `+`, `-` and `*` on two integers, which it does itself. -/
-def Tm.puts (C : Ctx) (fr : Frame) (i : Nat) (a : Tm) (x : Item) (k : Acts) : Acts := match a, x with
-  | .arith .., .int n => .look (.freeInt fr i n C.lists) (.move (.putInt fr i n) k)
+def Tm.puts (C : Ctx) (fr : Frame) (i : Nat) (a : Tm) (x : Item) (h : Lists) (k : Acts) : Acts := match a, x with
+  | .arith .., .int n => .look (.freeInt fr i n (C.lists h)) (.move (.putInt fr i n) k)
   | .arith .., _ => .no
-  | .div .., x => .look (.free fr i C.lists) (.move (.put fr i (x.value C.ρ)) k)
-  | _, x => quiet (.look (.free fr i C.lists) (.move (.put fr i (x.value C.ρ)) k))
+  | .div .., x => .look (.free fr i (C.lists h)) (.move (.put fr i (x.value C.ρ)) k)
+  | _, x => quiet (.look (.free fr i (C.lists h)) (.move (.put fr i (x.value C.ρ)) k))
 /-- Those of the statements of a block, from the one of number `i`; and then `k` of the value, if the block returned. -/
 def Body.asks (C : Ctx) (T : Nm → Option Entry) (fr : Frame) (d : Nat) : Array Nat → Body → Nat → Env → Lists → (Option Item → Env → Lists → Acts) → Acts
   | _, .done, _, env, h, k => k none env h
   | lines, .ret a, i, env, h, k => quiet (.move (.pos lines[i]!) (a.asks C T fr d env h fun x h => quiet (k (some x) env h)))
   | lines, .push _ q xs app a rest, i, env, h, k => quiet (.move (.pos lines[i]!) (xs.asks C T fr d env h fun x h => .move (.pos q) (quiet (.look .closed (a.asks C T fr d env h fun v h => match x with
-    | .list j => if j < C.n ∧ (h j).size < 0x20000 ∧ app.h = appendH then .push (C.ρ j) (v.value C.ρ) (.move .none (.look .down (.move .down (rest.asks C T fr d lines (i + 1) env (h.push j v) k)))) else .no
+    | .list j => if j < h.n ∧ (h j).size < 0x20000 ∧ app.h = appendH then .push (C.ρ j) (v.value C.ρ) (.move .none (.look .down (.move .down (rest.asks C T fr d lines (i + 1) env (h.push j v) k)))) else .no
     | _ => .no)))))
-  | lines, .put j a rest, i, env, h, k => quiet (.move (.pos lines[i]!) (a.asks C T fr d env h fun x h => a.puts C fr j x (rest.asks C T fr d lines (i + 1) (env.put j x) h k)))
+  | lines, .put j a rest, i, env, h, k => quiet (.move (.pos lines[i]!) (a.asks C T fr d env h fun x h => a.puts C fr j x h (rest.asks C T fr d lines (i + 1) (env.put j x) h k)))
   | lines, .cond _ op a b yes ys _ no ns _ rest, i, env, h, k => quiet (.move (.pos lines[i]!) (quiet (a.asks C T fr d env h fun x h => b.asks C T fr d env h fun y h => match x, y with
     | .int m, .int n =>
       let next : Option Item → Env → Lists → Acts := fun
@@ -391,14 +410,14 @@ def Body.asks (C : Ctx) (T : Nm → Option Entry) (fr : Frame) (d : Nat) : Array
 /-- Those of a call of `f`, whose cell is `r`, from the question whether the call is a usual one to the end of its frame. -/
 def Fun.asks (C : Ctx) (T : Nm → Option Entry) (f : Fun) (r : U) (d : Nat) : Steps := fun vs h k =>
   let args := (vs.map (·.value C.ρ)).toArray
-  .look (.usual r args) (.opened r args fun fr => .look (.fresh fr C.lists) (.look (.code fr f) (.look (.depth d) (.look (.room d) (.move (.depth (d + 1)) (.move (.enter fr) (.look .untraced
+  .look (.usual r args) (.opened r args fun fr => .look (.fresh fr (C.lists h)) (.look (.code fr f) (.look (.depth d) (.look (.room d) (.move (.depth (d + 1)) (.move (.enter fr) (.look .untraced
     (f.body.asks C T fr (d + 1) f.lines 0 (.of vs) h fun x _ h => match x with
-    | some x => quiet (.move (.depth d) (.look (.plain fr) (.move (.pos fr.callPos) (.move (.leave fr) (.look (.clean fr) (.move (.drop fr) (k x h)))))))
+    | some x => quiet (.move (.depth d) (.look (.plain fr) (.move (.pos fr.callPos) (.move (.leave fr) (.look (.clean fr) (.look (.fresh fr (C.lists h)) (.move (.drop fr) (k x h))))))))
     | none => .no))))))))
 /-- The functions of a module, the last one first: each may call those after it in this list, which were written before it. -/
 def table (C : Ctx) : List (Fun × U) → Nm → Option Entry
   | [], _ => none
-  | (f, r) :: l, n => if n.s = f.name then some ⟨r, f.asks C (table C l) r, f.run C.n fun n => (table C l n).map Entry.means⟩ else table C l n
+  | (f, r) :: l, n => if n.s = f.name then some ⟨r, f.asks C (table C l) r, f.run fun n => (table C l n).map Entry.means⟩ else table C l n
 
 -- ------------------------------------------------------------
 -- What it says of a machine
@@ -411,12 +430,16 @@ structure Machine (W : Type) extends CallPrims W where
   tryInt : U → Nat → Int → Step W Bool
   /-- The variable of this number stands in this cell: another function shares it. -/
   shared : U → Nat → U → W → Prop
+  tick : W → W
+  made : Array Value → Step W U
 /-- Those of the interpreter that runs. -/
 noncomputable def real : Machine World where
   toCallPrims := realPrims
   put c i v := after (slotSet c i v)
   tryInt c i n := act (slotIntPrim c i n)
   shared c i d w := (content (Array Value) c w)[i]? = some (.cell d)
+  tick := after (Gc.tick 0)
+  made a := act (listNew a)
 section
 variable {W : Type} (p : Machine W)
 /-- The answer is that one, in the world `w`. -/
@@ -437,8 +460,9 @@ def Look.true_ (w : W) : Look → Prop
   | .fresh fr lists => fr.locals.ref ∉ lists
   | .plain fr => (p.frameObj fr w).1 = false
   | .clean fr => (p.dropped fr w).1 = .clean
-  | .free fr i lists => ∀ d ∈ lists, ¬ p.shared fr.locals.ref i d w
-  | .freeInt fr i n lists => (p.tryInt fr.locals.ref i n w).1 = false → ∀ d ∈ lists, ¬ p.shared fr.locals.ref i d (p.tryInt fr.locals.ref i n w).2
+  | .new r c lists => r = c ∧ c ∉ lists ∧ c ≠ LeanPython.VM.depth.ref ∧ c ≠ curFrame.ref ∧ c ≠ curPos.ref
+  | .free fr i lists => fr.locals.ref ∉ lists ∧ ∀ d ∈ lists, ¬ p.shared fr.locals.ref i d w
+  | .freeInt fr i n lists => fr.locals.ref ∉ lists ∧ ((p.tryInt fr.locals.ref i n w).1 = false → ∀ d ∈ lists, ¬ p.shared fr.locals.ref i d (p.tryInt fr.locals.ref i n w).2)
 /-- The world after. -/
 noncomputable def Move.after (w : W) : Move → W
   | .depth d => p.deepen d w
@@ -452,6 +476,7 @@ noncomputable def Move.after (w : W) : Move → W
   | .none => p.endNone w
   | .leave fr => p.leave fr w
   | .drop fr => (p.dropped fr w).2
+  | .tick => p.tick w
   | .put fr i v => p.put fr.locals.ref i v w
   | .putInt fr i n => if (p.tryInt fr.locals.ref i n w).1 then (p.tryInt fr.locals.ref i n w).2 else p.put fr.locals.ref i (.int n) (p.tryInt fr.locals.ref i n w).2
 /-- **Every answer that is read from `w` on is the one of the list**, each in the world that the steps before it lead to. -/
@@ -462,19 +487,20 @@ def Along : Acts → W → Prop
   | .move m k, w => Along k (m.after p w)
   | .push r v k, w => ∀ t, p.push r v w t → Along k t
   | .opened f args k, w => Along (k (p.opened f args w).1) (p.opened f args w).2
-/-- The lists hold these items, and nothing is owed on them. -/
-def Told (C : Ctx) (h : Lists) (w : W) : Prop := ∀ i < C.n, p.due (C.ρ i) w = false ∧ p.content (C.ρ i) w = (h i).map (·.value C.ρ)
+  | .made a k, w => Along (k (p.made a w).1) (p.made a w).2
+/-- The lists hold these items, and nothing is owed on them; and there is a cell on which nothing is owed, which says something only where there is no list. -/
+def Told (C : Ctx) (h : Lists) (w : W) : Prop := (∃ c, p.due c w = false) ∧ ∀ i < h.n, p.due (C.ρ i) w = false ∧ p.content (C.ρ i) w = (h i).map (·.value C.ρ)
 end
 /-- The lists are so many cells, and none of them is one of the three where the interpreter writes at each call. -/
-structure Ctx.Own (C : Ctx) : Prop where
-  once : ∀ i < C.n, ∀ j < C.n, C.ρ i = C.ρ j → i = j
-  none_ : ∀ i < C.n, C.ρ i ≠ depth.ref ∧ C.ρ i ≠ curFrame.ref ∧ C.ρ i ≠ curPos.ref
+structure Ctx.Own (C : Ctx) (h : Lists) : Prop where
+  once : ∀ i < h.n, ∀ j < h.n, C.ρ i = C.ρ j → i = j
+  none_ : ∀ i < h.n, C.ρ i ≠ depth.ref ∧ C.ρ i ≠ curFrame.ref ∧ C.ρ i ≠ curPos.ref
 
-/-- **For every module of this kind, every function of it and every call that has a meaning**, with as many arguments as parameters and no call but of functions written before: if the answers that the call reads are those that `Entry.asks` lists, `callFunc` gives what the function means, and the lists hold what it says.
+/-- **For every module of this kind, every function of it and every call that has a meaning**, with as many arguments as parameters and no call but of functions written before: if the answers that the call reads are those that `Entry.asks` lists, `callFunc` gives what the function means, and the lists hold what it says, the new ones too.
 Supposed besides: `WorldMemory`, and that the lists are as told where the call begins. **No step says what a list holds after the start**, and the list of the steps is made from the meaning of what came before, never read from the world. An argument of a call inside may be a length or an item that the meaning computed: what is supposed there is that the new frame holds the arguments that it was given. That the evaluator computed these very ones is for the proof. -/
 def CallStatement : Prop :=
-  WorldMemory → ∀ {C : Ctx} {fs : List (Fun × U)} {n : Nm} {f : Entry} {d : Nat} {vs : List Item} {h : Lists} {w : World}, C.Own → table C fs n = some f → Told real C h w →
+  WorldMemory → ∀ {C : Ctx} {fs : List (Fun × U)} {n : Nm} {f : Entry} {d : Nat} {vs : List Item} {h : Lists} {w : World}, C.Own h → table C fs n = some f → Told real C h w →
   Along real (f.asks d vs h fun _ _ => .done) w →
-  ∃ x h' t, f.means vs h = some (x, h') ∧ view (callFunc f.ref (vs.map (·.value C.ρ)).toArray #[]) w = .ok (x.value C.ρ) t ∧ Told real C h' t
+  ∃ x h' t, f.means vs h = some (x, h') ∧ view (callFunc f.ref (vs.map (·.value C.ρ)).toArray #[]) w = .ok (x.value C.ρ) t ∧ C.Own h' ∧ Told real C h' t
 end Asked
 end LeanPython.VM.Kernel

@@ -24,9 +24,10 @@ private def one : Value → Value → Bool
 def loose (fr : Frame) (i : Nat) (lists : List U) : BaseIO Bool := do
   return match (← fr.locals.get)[i]? with | some (.cell d) => lists.all fun r => r.raw != d.raw | _ => true
 def see : Look → BaseIO Bool
-  | .free fr i lists => loose fr i lists
+  | .new r c lists => return r.raw == c.raw && lists.all fun d => d.raw != c.raw && c.raw != depth.ref.raw && c.raw != curFrame.ref.raw && c.raw != curPos.ref.raw
+  | .free fr i lists => return (← loose fr i lists) && lists.all fun r => r.raw != fr.locals.ref.raw
   -- the integer is not written yet, so this is looked at before, and whatever the answer will be: more than what the list asks
-  | .freeInt fr i _ lists => loose fr i lists
+  | .freeInt fr i _ lists => return (← loose fr i lists) && lists.all fun r => r.raw != fr.locals.ref.raw
   | .depth d => return (← depth.get) == d
   | .room d => return d < (← recLimit.get)
   | .untraced => return !(← tracing.get)
@@ -53,11 +54,12 @@ def act : Move → BaseIO Unit
   | .pos n => setPos n
   | .none => letEnd .none
   | .leave fr => leaveFrame curFrame.ref fr
+  | .tick => Gc.tick 0
   | .put fr i v => slotSet fr.locals.ref i v
   | .putInt fr i n => do unless ← slotIntPrim fr.locals.ref i n do slotSet fr.locals.ref i (.int n)
   | .quiet | .down | .stack | .name .. | .args .. | .drop _ => pure ()
 /-- Goes through the steps. `loud`: the flag is raised before the look of this number (from 1) among those at the flag. It gives how many looks there are, and how many at the flag. -/
-partial def go (loud : Nat) (k : Acts) (looks flags : Nat) : ExceptT String BaseIO (Nat × Nat) := do
+partial def go (cells : IO.Ref (Array U)) (loud : Nat) (k : Acts) (looks flags : Nat) : ExceptT String BaseIO (Nat × Nat) := do
   match k with
   | .done => return (looks, flags)
   | .no => throw "no list for this call"
@@ -65,12 +67,16 @@ partial def go (loud : Nat) (k : Acts) (looks flags : Nat) : ExceptT String Base
     let flag := l matches .quiet || l matches .down
     if flag && flags + 1 == loud then alert
     unless ← see l do throw (if flag then s!"the flag, {flags + 1}" else s!"the answer {looks + 1}")
-    go loud k (looks + 1) (if flag then flags + 1 else flags)
-  | .move m k => do act m; go loud k looks flags
+    go cells loud k (looks + 1) (if flag then flags + 1 else flags)
+  | .move m k => do act m; go cells loud k looks flags
   | .push r v k => do
     match ← (listPush r v).toBaseIO with | .ok _ => pure () | .error _ => throw "append"
-    go loud k looks flags
-  | .opened f args k => do go loud (k (← openFrame f args curFrame.ref curPos.ref)) looks flags
+    go cells loud k looks flags
+  | .made a k => do
+    let r ← listNew a
+    cells.modify (·.push r)
+    go cells loud (k r) looks flags
+  | .opened f args k => do go cells loud (k (← openFrame f args curFrame.ref curPos.ref)) looks flags
 
 /-- Runs `act` in a module made of `source`, told what the names are. -/
 def withModule (source : String) (act : (String → M Value) → M String) : BaseIO String := do
@@ -85,6 +91,12 @@ def withModule (source : String) (act : (String → M Value) → M String) : Bas
   let r ← match r with | .ok s => pure s | .error e => match ← (formatExc.headline e).toBaseIO with | .ok m => pure m | .error _ => pure "exception"
   discard <| finish.toBaseIO
   return r
+/-- The cells of the lists that are new in `last`, found from the value `v` that should be `x`. One that cannot be reached so gets none, and the trial then fails: it is for programs that give the lists that they make. -/
+partial def learn (cells : IO.Ref (Array U)) (last : Lists) (x : Item) (v : Value) : BaseIO Unit := do
+  let .list i := x | return
+  let .list r := v | return
+  if (← cells.get)[i]?.any (·.raw == depth.ref.raw) then cells.modify (·.set! i r)
+  for x in last i, v in ← rdList r do learn cells last x v
 /-- **Every step of the calls of `names`' last function, in the interpreter.** `calls`: the arguments, and what the lists hold. -/
 def tryAsked (source : String) (names : List String) (calls : List (List Item × List (List Int))) : BaseIO String := withModule source fun get => do
   attention.set false
@@ -96,28 +108,39 @@ def tryAsked (source : String) (names : List String) (calls : List (List Item ×
   let .bi tag 0 q ← getattr (.module b) (.plain "len") | valueError "no len"
   let mut told := #[]
   for (vs, ls) in calls do
-    let h : Lists := fun i => ((ls[i]?.getD []).map Item.int).toArray
-    let make : M Asked.Ctx := do
+    let h : Lists := ⟨ls.length, fun i => ((ls[i]?.getD []).map Item.int).toArray⟩
+    let make : M (Asked.Ctx × IO.Ref (Array U)) := do
       let cells ← ls.toArray.mapM fun (l : List Int) => return (← mkCell ((l.map Value.int).toArray)).ref
-      return { n := ls.length, ρ := fun i => cells[i]?.getD q, tag, len := q }
+      let cells ← IO.mkRef cells
+      -- a list that the call makes has its number before it has its cell: this is read once the list is made, or the trial fails
+      return ({ ρ := fun i => unsafe unsafeBaseIO do return (← cells.get)[i]?.getD q, tag, len := q }, cells)
     let steps (C : Asked.Ctx) : M Acts := do
       let some e := table C fs.reverse (.plain (names.getLast?.getD "")) | valueError "no function in the table"
       return e.asks (← depth.get) vs h fun _ _ => .done
-    let C ← make
+    let (C, cells) ← make
     let some e := table C fs.reverse (.plain (names.getLast?.getD "")) | valueError "no function in the table"
     let some (x, last) := e.means vs h | valueError "no meaning"
-    let check (C : Asked.Ctx) (what : String) : M Unit := for i in [0:C.n] do
+    let check (C : Asked.Ctx) (what : String) : M Unit := for i in [0:last.n] do
       unless (← rdList (C.ρ i)) |>.isEqv ((last i).map (·.value C.ρ)) one do valueError s!"{what}: the list {i}"
-    let (looks, flags) ← match ← (go 0 (← steps C) 0 0).run with | .ok n => pure n | .error what => valueError what
+    let (looks, flags) ← match ← (go cells 0 (← steps C) 0 0).run with | .ok n => pure n | .error what => valueError what
     check C "the steps"
     -- the call itself
-    let C ← make
-    unless one (← callFunc e.ref (vs.map (·.value C.ρ)).toArray #[]) (x.value C.ρ) do valueError "the call gives something else"
+    let (C, cells) ← make
+    let v ← callFunc e.ref (vs.map (·.value C.ρ)).toArray #[]
+    -- of the lists that the call made, those that can be reached from its value get their cells here
+    cells.modify fun a => a ++ Array.replicate (last.n - a.size) depth.ref
+    learn cells last x v
+    let met := (← cells.get).map (·.raw)
+    for i in [0:met.size] do
+      if met[i]! == depth.ref.raw then valueError "a list that the call made is not in its value"
+      for j in [0:i] do if met[i]! == met[j]! then valueError "one list where there should be two"
+    unless one v (x.value C.ρ) do valueError "the call gives something else"
     check C "the call"
     -- the flag, before each look at it
     let d ← depth.get; let fr ← curFrame.get
     for k in [1:flags + 1] do
-      match ← (go k (← steps (← make)) 0 0).run with
+      let (C, cells) ← make
+      match ← (go cells k (← steps C) 0 0).run with
       | .ok _ => valueError s!"a flag that is up is not seen, {k}"
       | .error what => unless what == s!"the flag, {k}" do valueError what
       attention.set false; depth.set d; curFrame.set fr
@@ -136,7 +159,7 @@ def f(xs, ys, x):
     put(ys, x).append(len(xs))
     return last(put(xs, len(ys) + x)) + len(ys)
 "
-/-- info: "95, 27; 95, 27; 95, 27" -/
+/-- info: "99, 27; 99, 27; 99, 27" -/
 #guard_msgs in #eval tryAsked steps_ ["put", "last", "f"] [([.list 0, .list 1, .int 5], [[1, 2], []]), ([.list 0, .list 0, .int (-3)], [[7]]), ([.list 1, .list 0, .int 0], [[], [4, 5, 6]])]
 -- an index out of the list: no meaning, so no list of steps; and a program that is none of these
 /-- info: "ValueError: no meaning" -/
@@ -144,7 +167,7 @@ def f(xs, ys, x):
 /-- info: "ValueError: f: not one of these programs" -/
 #guard_msgs in #eval tryAsked "def f(x):\n    if x: return 1\n    return 2\n" ["f"] [([.int 1], [])]
 -- a name that leads elsewhere when the call begins is seen: `len` is another function
-/-- info: "ValueError: the answer 34" -/
+/-- info: "ValueError: the answer 35" -/
 #guard_msgs in #eval tryAsked (steps_ ++ "\ndef len(x): return 0\n") ["put", "last", "f"] [([.list 0, .list 1, .int 5], [[1, 2], []])]
 
 /-- `if`, with and without `else`, one in another, one that returns and one that does not; the six comparisons, as conditions and as values; `-` and `*`. -/
@@ -196,7 +219,7 @@ def g(xs, a, b):
         xs.append(six(xs, b, a))
     return a >= b
 "
-/-- info: "328, 108; 315, 103; 343, 113; 335, 112" -/
+/-- info: "338, 108; 325, 103; 354, 113; 345, 112" -/
 #guard_msgs in #eval tryAsked branches ["add", "six", "put", "both", "effects", "g"] [([.list 0, .int 1, .int 5], [[]]), ([.list 0, .int 4, .int 4], [[1]]), ([.list 0, .int 9, .int 4], [[]]), ([.list 0, .int 6, .int (-4)], [[]])]
 -- two functions that the reader takes and that have no meaning for these arguments: one ends without `return`, one compares a list
 /-- info: "ValueError: no meaning" -/
@@ -256,13 +279,13 @@ def least(xs, a):
     xs.append(m)
     return m
 "
-/-- info: "176, 64; 176, 64; 176, 64" -/
+/-- info: "179, 64; 179, 64; 179, 64" -/
 #guard_msgs in #eval tryAsked variables ["parts", "h"] [([.list 0, .int 17, .int 5], [[]]), ([.list 0, .int (-17), .int 5], [[1]]), ([.list 0, .int 170000000000000000000, .int (-7)], [[3, 4]])]
 -- a division by zero has no meaning here
 /-- info: "ValueError: no meaning" -/
 #guard_msgs in #eval tryAsked variables ["parts"] [([.int 1, .int 0], [])]
 -- the block of `else` and the other one, each writing the same variable
-/-- info: "24, 10; 25, 10" -/
+/-- info: "25, 10; 26, 10" -/
 #guard_msgs in #eval tryAsked variables ["least"] [([.list 0, .int (-4)], [[]]), ([.list 0, .int 4], [[]])]
 /-- A function that shares a variable is refused, for its `lambda`: so `free` is never at risk in these trials. -/
 def sharing : String := "
@@ -288,3 +311,54 @@ def f(a):
     b = c = a
     return b
 " ["f"] [([.int 1], [])]
+
+/-- New lists: empty, with what calls give, one in another, in a variable, written after, and two that hold the same. -/
+def news : String := "
+def issue(log):
+    number = len(log) * 10 + 1
+    log.append(number)
+    return number
+
+def line(a, b, c):
+    return [a, b, c]
+
+def report(log):
+    return line(len(log), issue(log), [issue(log), len(log)])
+
+def pair(log, x):
+    ys = []
+    ys.append(x)
+    zs = [ys, report(log), ys]
+    if len(ys) == 1:
+        ys = [x]
+    ys.append(len(zs))
+    zs.append(ys)
+    return zs
+"
+/-- info: "105, 27; 105, 27" -/
+#guard_msgs in #eval tryAsked news ["issue", "line", "report"] [([.list 0], [[]]), ([.list 0], [[7, 8]])]
+/-- info: "167, 50; 167, 50" -/
+#guard_msgs in #eval tryAsked news ["issue", "line", "report", "pair"] [([.list 0, .int 4], [[]]), ([.list 0, .list 0], [[7, 8]])]
+/-- info: "ValueError: f: not one of these programs" -/
+#guard_msgs in #eval tryAsked "
+def f(xs):
+    return [*xs]
+" ["f"] [([.list 0], [[]])]
+-- no list at the start, a new list that is an argument of `append`, of `len`, and one that is read and written again
+/-- info: "55, 16" -/
+#guard_msgs in #eval tryAsked "
+def inner(x):
+    return [[x], []]
+
+def f(x):
+    xs = inner(x)
+    xs[1].append([])
+    xs[0].append(len(xs[1]))
+    return [xs, xs[0]]
+" ["inner", "f"] [([.int 3], [])]
+-- a list that is no more when the call ends: this trial cannot tell its cell
+/-- info: "ValueError: a list that the call made is not in its value" -/
+#guard_msgs in #eval tryAsked "
+def f(x):
+    return len([x])
+" ["f"] [([.int 3], [])]

@@ -175,6 +175,8 @@ structure Small where
   depth : Nat
   flag : Bool
   coming : Bool := false
+  /-- How many lists are told: for a machine that makes some (`KernelAskedModel.lean`). -/
+  next : Nat := 0
 /-- How a machine is wrong, or not. -/
 inductive Fault where
   | none
@@ -309,7 +311,7 @@ theorem small_start (calm : Bool) (fault : Fault) (coming : Bool) (ok : calm = t
   have ne : names 1 ≠ names 0 := fun e => by have := apart _ _ e; omega
   let H : Heap := (Heap.at (fun _ => #[]) (names 1) b).at (names 0) a
   let s : Stock := { vars := Vars.of #[], lists := H, dicts := fun _ => [], isList := fun r => r = names 0 ∨ r = names 1, isDict := fun _ => False, excs := fun _ => none, left := 0 }
-  refine ⟨s, ⟨H, fun _ => false, fun _ => Vars.of #[], 2, 0, false, coming⟩, .inl rfl, .inr rfl, Heap.at_same .., (Heap.at_other _ _ ne).trans (Heap.at_same ..), rfl, rfl, fun _ => Dict.empty,
+  refine ⟨s, ⟨H, fun _ => false, fun _ => Vars.of #[], 2, 0, false, coming, 0⟩, .inl rfl, .inr rfl, Heap.at_same .., (Heap.at_other _ _ ne).trans (Heap.at_same ..), rfl, rfl, fun _ => Dict.empty,
     ⟨fun r is => ?_, ⟨rfl, rfl, fun _ _ on => (nomatch on), fun r is => ?_, Nat.le_refl _, ok⟩, ⟨names 0, rfl⟩, fun _ _ => ⟨rfl, rfl⟩⟩, fun _ is => is.elim⟩
   · have : ∃ i, r = names i := is.elim (⟨0, ·⟩) (⟨1, ·⟩)
     obtain ⟨i, rfl⟩ := this

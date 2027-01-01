@@ -92,7 +92,7 @@ noncomputable def facts (b : Body) (tag : String) (q : U) (g : Array Value → K
   { funcs := fun _ => some { fd with code := .mk fd.code.info (.pure b.code) .none }, names := fun _ _ => some (.bi tag 0 q), records := fun _ => some { (default : NFn) with one := some (lenOne g) }
     classes := fun _ => none, props := fun _ => none, limit, mild := fun _ => False, tame := fun _ => False }
 /-- The world where it is called: two lists, nothing owed, and a signal on its way or not. -/
-def atCall (H : Heap) (d : Nat) (coming : Bool) : Small := ⟨H, fun _ => false, fun _ => Vars.of #[], 2, d, false, coming⟩
+def atCall (H : Heap) (d : Nat) (coming : Bool) : Small := ⟨H, fun _ => false, fun _ => Vars.of #[], 2, d, false, coming, 0⟩
 
 section
 variable {names : Nat → U} (apart : ∀ i j, names i = names j → i = j) (none_ : ∀ i, names i ≠ depth.ref ∧ names i ≠ curFrame.ref ∧ names i ≠ curPos.ref)
