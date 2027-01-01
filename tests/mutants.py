@@ -76,6 +76,7 @@ M=[ # name, file, function in C, old text, new text, what is wrong then
 ('alone','LeanPython/VM/Eval.lean','alonePrim','"((uint8_t)(!lean_is_scalar(#2) && lean_is_exclusive(#2)))"','"({ lean_object* l_ = (lean_object*)#2; if (!lean_is_scalar(l_) && lean_ptr_tag(l_) == 12) lean_ctor_get(l_, 0)->m_other |= 2; (uint8_t)(!lean_is_scalar(#2) && lean_is_exclusive(#2)); })"','the list that is asked about is owed'),
 ('open','LeanPython/VM/Code.lean','openPrim','size_t s_ = lean_array_size(a_), n_','size_t s_ = lean_array_size(a_); if (s_) { lean_object* l_ = lean_array_get_core(a_, 0); if (!lean_is_scalar(l_) && lean_ptr_tag(l_) == 12) lean_ctor_get(l_, 0)->m_other |= 2; } size_t n_','the first argument, a list, is owed'),
 # no C: the end of a value, in Lean
+('refFree','LeanPython/VM/Capi/Core.lean',None,'  else noteDead d\n  dropWord attrs','  else decRef p\n  dropWord attrs','the end of an object of C runs its C'),
 ('letGo','LeanPython/VM/Release.lean',None,'| .list r => if ← cellAlonePrim r then lastFirst','| .list r => if ← pure true then lastFirst','a list that something else holds is emptied'),
 ]
 only=sys.argv[2:]; missed=0

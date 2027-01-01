@@ -258,6 +258,34 @@ def tryEnds (seed : Nat) : IO Unit := do
   if raised < 20 then throw (.userError s!"{seed}: nothing ended: {raised}")
 #eval do for s in [0:20] do tryEnds s
 
+/--
+What is written over holds **an object of an extension**, and a list. If C has other references, one goes; if this was the last, the object waits for the next safe point, and the flag is raised. In neither case does its `tp_dealloc` run here, which might write
+in any list: that of this type is no address, so that a call would end the process.
+-/
+def tryForeign : IO Unit := do
+  let fail {α : Type} (s : String) : IO α := throw (.userError s)
+  let type ← Capi.calloc 1024
+  Capi.poke (type + Capi.Off.ty.tp_dealloc) 1
+  let list := (← mkCell #[Value.int 5]).ref
+  let c := (← mkCell (#[] : Array Value)).ref
+  for (count, what) in [(1, 0), (1, 1), (1, 2), (2, 0), (2, 1), (2, 2)] do
+    let p ← Capi.calloc 64
+    Capi.poke p (Nat.toUSize count); Capi.poke (p + 8) type
+    listSet c #[.obj objectT (← mkU Dict.empty) (.owned (← Capi.mkRef p (← mkU Dict.empty)) .none), .list list]
+    attention.set false
+    let before ← seen list
+    if what == 0 then listSet c #[.int 1] else if what == 1 then (c.ref (Array Value)).set #[.int 1] else
+      discard <| (c.ref (Array Value)).take
+      listSet c #[.int 1]
+    unless (← seen list) == before && ints (← rdList c) == #[1] do fail s!"{count}, {what}: a list changed"
+    unless (← Ffi.peek p) == 1 do fail s!"{count}, {what}: the references of C: {← Ffi.peek p}"
+    unless (← attending) == (count == 1) do fail s!"{count}, {what}: the flag"
+    -- those that wait are taken out again, before a safe point calls that address
+    unless (← Capi.dropDead (· == p)) == (if count == 1 then 1 else 0) do fail s!"{count}, {what}: how many wait"
+    Capi.cfree p
+  Capi.cfree type
+#eval tryForeign
+
 /-- The mark 128: those who watch are told before a take, and before a write, once, and of the right cell; where it does not stand nobody is called. -/
 def tryWatched : IO Unit := do
   let told ← mkCell (#[] : Array (USize × USize))
