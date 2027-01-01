@@ -226,7 +226,7 @@ instance : CoeFun Lists fun _ => Nat → Array Item := ⟨Lists.has⟩
 def Lists.push (h : Lists) (i : Nat) (x : Item) : Lists := ⟨h.n, fun j => if j = i then (h i).push x else h j⟩
 /-- One more list, whose number is the next one. -/
 def Lists.new (h : Lists) (xs : List Item) : Lists := ⟨h.n + 1, fun j => if j = h.n then xs.toArray else h j⟩
-/-- Every list that is named, by the arguments or within a list, is one of those that are told. A number that is not there yet would be that of a list which the call makes: no real call names one, and `CallStatement` supposes of such a call what never is. -/
+/-- Every list that is named, by the arguments or within a list, is one of those that are told. A number that is not there yet may be that of a list which the call makes, and then `CallStatement` supposes what never is. This asks more than that: a list that is merely not told is refused too. Only `call_together` needs it. -/
 def Lists.Within (h : Lists) (vs : List Item) : Prop := (∀ i, .list i ∈ vs → i < h.n) ∧ ∀ j < h.n, ∀ i, .list i ∈ h j → i < h.n
 /-- The meaning of a function: its value and the lists after, where it has one. -/
 abbrev Meaning := List Item → Lists → Option (Item × Lists)
