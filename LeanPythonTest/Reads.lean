@@ -225,6 +225,8 @@ run_cmd liftTermElabM do
   -- the C that runs there, piece by piece. None calls back what an extension gave (`tp_dealloc` waits for a statement: `noteDead`), none writes a cell but `attnSwap`, which is given `attention`
   let pieces := seen.toArray.filterMap fun n => let c := codeOf env n; if c.isEmpty then none else some (privateToUserName n, hash c)
   asRead "the end of an object runs" pieces #[
+    -- a new cell, the C of `IO.mkRef`; `cellGet` and `owedPrim` stand in its type only
+    (`LeanPython.VM.newPrim, 14288476296572802119), (`LeanPython.VM.cellGet, 4133580071886397470), (`LeanPython.VM.owedPrim, 11556497194067098735),
     (`LeanPython.VM.Capi.freePrim, 16675883488311932341), (`LeanPython.VM.orderlyPrim, 10809202487913374108), (`LeanPython.VM.Capi.neg32, 15182563266862680175),
     (`LeanPython.VM.Capi.strayFreePrim, 13941008380979834152), (`LeanPython.VM.Capi.poke, 3670466420850209264), (`LeanPython.VM.Ffi.peek, 3007782573946452560),
     (`LeanPython.VM.Capi.dropPrim, 8599112589497912906), (`LeanPython.VM.attnSwap, 17846823803353915529), (`LeanPython.VM.Capi.tablePrim, 11107620387086316630),
@@ -252,6 +254,32 @@ run_cmd liftTermElabM do
     (`LeanPython.VM.owedPrim, 11556497194067098735), (`LeanPython.VM.cellRead, 9670337580910734945),
     (`LeanPython.VM.cellGet, 4133580071886397470), (`LeanPython.VM.orderlyPrim, 10809202487913374108), (`LeanPython.VM.clsKindPrim, 17900079918988223344),
     (`LeanPython.VM.slotReadPrim, 14853704693178696837), (`LeanPython.VM.inMroPrim, 10318335049467037249), (`LeanPython.VM.keepPrim, 8589870492585542527)]
+
+/-
+The other types that say something of the world after: that no debt or no list changes, what a write leaves (`Rest`, `Still`, `Lists`, `Wrote`). **This is the whole list of what is believed of C in that way.** Each was read for this: it runs no program and no code of an
+extension where nothing is owed, and does not give the turn. What it may call is named; the marks 1, 2, 128 stand before `lp_lent_…` and `lp_watch_…`, `lp_let_go` is Lean (`Release.lean`) and is looked at above, `lp_gc_due` sets two flags, `lp_class_sought` gives a class of an extension its version tag (`Capi/Watch.lean`). Each is tried in `Owed.lean`, and made wrong by `tests/mutants.py`.
+-/
+run_cmd liftTermElabM do
+  let env ← getEnv
+  let mut found : Array Name := #[]
+  for (n, i) in env.constants.map₁.toArray do
+    if !(`LeanPython).isPrefixOf (privateToUserName n) || (codeOf env n).isEmpty then continue
+    if ← forallTelescopeReducing i.type fun _ r => return r.isAppOf ``Subtype && (r.getAppArgs[1]!.find? fun e => [``_root_.LeanPython.VM.Lists, ``_root_.LeanPython.VM.Still, ``Rest, ``Wrote].any e.isConstOf).isSome then found := found.push n
+  asRead "says what it leaves alone" (found.map fun n => (privateToUserName n, hash (codeOf env n))) #[
+    (`LeanPython.VM.Gc.tickPrim, 1713414624795287252), (`LeanPython.VM.aloneFwdPrimW, 4792436095427927533), (`LeanPython.VM.alonePrim, 15901332821507734224),
+    (`LeanPython.VM.attnPrimW, 14289778818745177892), (`LeanPython.VM.attrPrim, 10028307368003690402), (`LeanPython.VM.cellSet, 14695832785809733887),
+    (`LeanPython.VM.cellTake, 13035211058990412954), (`LeanPython.VM.dictStrPrim, 16305418633847792837), (`LeanPython.VM.dropFramePrim, 14205325827203846381),
+    (`LeanPython.VM.enterPrim, 10988669219069351139), (`LeanPython.VM.hasAtPrim, 9506319234351644828), (`LeanPython.VM.heldW, 5772407772382001073),
+    (`LeanPython.VM.latePrim, 4133580071886397470), (`LeanPython.VM.leavePrim, 18329790985248772358), (`LeanPython.VM.letGoPrimW, 16940969408532675108),
+    (`LeanPython.VM.listNewPrim, 14288476296572802119), (`LeanPython.VM.listSetPrim, 16762615539462780827), (`LeanPython.VM.newPrim, 14288476296572802119),
+    (`LeanPython.VM.oneMoreW, 14406607914757109210), (`LeanPython.VM.openPrim, 12913328112045526681), (`LeanPython.VM.putAtPrim, 2538311288107172227),
+    (`LeanPython.VM.sameArrPrim, 6547463884906304501), (`LeanPython.VM.sameBytesPrim, 6547463884906304501), (`LeanPython.VM.sameCellPrim, 6547463884906304501),
+    (`LeanPython.VM.sameObjPrim, 6547463884906304501), (`LeanPython.VM.sameStrPrim, 6547463884906304501), (`LeanPython.VM.setPosPrimW, 6552928997696748166),
+    (`LeanPython.VM.slotIntPrimW, 10435998537234909329), (`LeanPython.VM.slotSetPrim, 17530100291058384528), (`LeanPython.VM.strAtPrimW, 4183587495132172615)]
+  for n in found do
+    for w in ((codeOf env n).splitOn "lp_").drop 1 do
+      let w := (w.takeWhile fun c => c.isAlphanum || c == '_').toString
+      if !["lent_in", "lent_out", "watch_take", "watch_set", "let_go", "gc_due", "pool_", "find_str", "find_odd", "class_sought"].contains w then logError m!"{n} calls lp_{w}: may it run a program?"
 
 /-- A read, the end of an object, the same read: with a `Cell` for `deadKeys` it was a theorem that both give the same, and this gives 0 and 1. -/
 @[noinline] def keyOf (g : Guard) (n : USize) : BaseIO USize := return (← g.key) + n

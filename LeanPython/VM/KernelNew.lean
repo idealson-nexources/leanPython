@@ -97,8 +97,8 @@ end
 would run one when it is let go of. -/
 structure News (T : Kinds Dict) (Fit : Kinds Value) (P : Stock → World → Prop) : Prop where
   tick : ∀ s : Stock, 0 < s.left → Leads (P s) (Gc.tick 0) (P (s.less 1))
-  list_new : ∀ s (a : Array Value) w, P s w → ¬s.live (mkU a w).val
-  list_ : ∀ (s : Stock) (a : Array Value) w, P (s.less 1) w → (∀ v ∈ a, Fit s.isList s.isDict v) → P (s.list (mkU a w).val a) (after (mkU a) w)
+  list_new : ∀ s (a : Array Value) w, P s w → ¬s.live (listNew a w).val
+  list_ : ∀ (s : Stock) (a : Array Value) w, P (s.less 1) w → (∀ v ∈ a, Fit s.isList s.isDict v) → P (s.list (listNew a w).val a) (after (listNew a) w)
   dict_new : ∀ s (d : Dict) w, P s w → T s.isList s.isDict d → Cols d → Keyed (pairs d) → ¬s.live (mkU d w).val
   dict_ : ∀ (s : Stock) (d : Dict) w, P (s.less 1) w → T s.isList s.isDict d → Cols d → Keyed (pairs d) → P (s.dict (mkU d w).val (pairs d)) (after (mkU d) w)
   light : ∀ l d v, light v = true → Fit l d v

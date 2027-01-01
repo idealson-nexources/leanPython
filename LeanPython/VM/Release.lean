@@ -19,7 +19,7 @@ initialize releasing : Cell Nat ← mkCell 0
 initialize weakTab : Cell (Std.HashMap USize (Array U)) ← mkCell {}
 /-- Weak references with a callback whose container went after an object had ended: they live until the callbacks are called, as they do in CPython if the object
 stands before them in the order of its end. -/
-initialize heldRefs : Cell (Array Value) ← mkCell #[]
+initialize heldRefs : Late (Array Value) ← mkLate #[]
 /-- The types `frame` and `traceback` by address, which `Obj.lean` makes. -/
 initialize frameClass : Cell USize ← mkCell 0
 initialize tracebackClass : Cell USize ← mkCell 0

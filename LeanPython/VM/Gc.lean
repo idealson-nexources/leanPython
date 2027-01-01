@@ -74,8 +74,8 @@ holds it, and a changed copy otherwise.
 They write numbers, which refer to nothing:
 - `iterStepPrim` (`Code.lean`): the place of an iterator, if nothing else holds its state; reads the item at that place.
 - `putStatusPrim` (`Eval.lean`): the status of a generator, also in a state that is shared.
-- `slotIntPrim` (`Value.lean`): a small integer in a slot, into the value that is there, if nothing else holds it.
-- `setPosPrim` (`Obj.lean`): the content of a cell that holds a number (`curPos`, `depth`).
+- `slotIntPrimW` (`Value.lean`): a small integer in a slot, into the value that is there, if nothing else holds it.
+- `setPosPrimW` (`Obj.lean`): the content of a cell that holds a number (`curPos`, `depth`).
 
 They write a mark into a header, which only their own readers look at:
 - `unwatchPrim` (`Value.lean`): takes the mark 128 (C watches it) from the dict of an object that ends.
@@ -1681,8 +1681,8 @@ initialize due : Cell Bool ← mkCell false
 every 1024 objects. The biggest `n` asks how many were counted since, also when that went on after the time to collect; the one before, whether that time came.
 With the highest bit alone, the rest of `n` is how many may remain at most: what was counted stays counted. -/
 @[extern c inline "({ extern lean_object* lp_gc_due(); static size_t left_ = 200000, all_ = 200000; size_t n_ = #1; if (n_ == (size_t)-1) n_ = all_ - left_; else if (n_ == (size_t)-2) n_ = left_ == 0 || left_ > all_; else if (n_ >> 63) { n_ = n_ << 1 >> 1; if (left_ - 1 >= n_) { all_ -= left_ - n_; left_ = n_; } } else if (n_) left_ = all_ = n_; else if ((--left_ & 1023) == 0) lp_gc_due(); n_; })"]
-private opaque tickPrim (n : USize) : BaseIO USize
-@[noinline] private def tickAny (n : USize) : BaseIO USize := tickPrim n
+private opaque tickPrim (n : USize) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld USize // Lists (fun _ => False) w o.state } := ⟨⟨0, w⟩, .refl _ w⟩
+@[noinline] private def tickAny (n : USize) : BaseIO USize := fun w => (tickPrim n w).1
 def tick (n : USize) : BaseIO Unit := discard <| tickAny n
 /-- Objects counted since the last collection. -/
 def made : BaseIO USize := tickAny (0 - 1)

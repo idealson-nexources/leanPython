@@ -4,8 +4,9 @@ set_option autoImplicit false
 namespace LeanPython.VM.Kernel
 open M
 
-/-- **Worlds can hold the items of a list, whatever they are, with all other cells as they were.** A hypothesis on the memory: it speaks of no function, no length and no program. It cannot be asked of contents of every type (Cantor). -/
-def WorldMemory : Prop := ∀ (c : U) (a : Array Value) (w : World), ∃ v, Wrote c a w v
+/-- **Worlds can hold the items of a list, whatever they are, with all other cells as they were.** A hypothesis on the memory: it speaks of no function, no length and no program. It cannot be asked of contents of every type (Cantor), nor if a `Value` held a function of the world: a test looks at its constructors.
+Asked only where nothing is owed to C, and of lists as long as `listPush` writes in place. -/
+def WorldMemory : Prop := ∀ (c : U) (a : Array Value) (w : World), dueC c w = false → a.size ≤ 0x20000 → ∃ v, Wrote c a w v
 
 /-- What was written stands on what was written before, in the same cell. -/
 theorem wrote_after {c : U} {a : Array Value} {w v t : World} (r : Rest c w v) (h : Wrote c a v t) : Wrote c a w t :=
@@ -14,6 +15,11 @@ theorem wrote_after {c : U} {a : Array Value} {w v t : World} (r : Rest c w v) (
 /-- **A list that is read**, on which nothing is owed to C: its items, and the same world. -/
 theorem read_told (r : U) (w : World) (free : dueC r w = false) : (rdList r w).val = content (Array Value) r w ∧ (rdList r w).state = w :=
   Cell.read_free (r.ref (Array Value)) w free
+
+/-- **A new list** holds what it was given, in a cell on which nothing is owed; no debt and no other cell changes. `c`: that nothing is owed on some cell. -/
+theorem new_wrote (M : WorldMemory) {c : U} {w : World} (free : dueC c w = false) (a : Array Value) (small : a.size ≤ 0x20000) :
+    dueC (listNew a w).val w = false ∧ Wrote (listNew a w).val a w (listNew a w).state :=
+  let ⟨_, e⟩ := M c a w free small; listNew_wrote free e
 
 /-- **`append`** writes the items with one more, and nothing else. -/
 theorem push_wrote (M : WorldMemory) (r : U) (v : Value) (w : World) (free : dueC r w = false) (short : (content (Array Value) r w).size < 0x20000) :
@@ -28,6 +34,6 @@ theorem push_wrote (M : WorldMemory) (r : U) (v : Value) (w : World) (free : due
     simp only [listPush, view_bind, view_lift, End.next]
     rw [val]
     exact (congrFun (congrArg view (ite_eq_left small)) _).trans (view_lift ..)
-  · obtain ⟨u, e⟩ := M r ((content (Array Value) r w).push v) ((r.ref (Array Value)).take w).state
+  · obtain ⟨u, e⟩ := M r ((content (Array Value) r w).push v) ((r.ref (Array Value)).take w).state free' (by rw [Array.size_push]; exact short)
     exact wrote_after rest (listSet_wrote free' e)
 end LeanPython.VM.Kernel

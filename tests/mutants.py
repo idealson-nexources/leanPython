@@ -1,4 +1,4 @@
-"""Is each belief about the C behind texts one that LeanPythonTest/Texts.lean can refute, and those about the read of a cell (`cellGet`) by LeanPythonTest/Reads.lean, about the read and the write of a list by LeanPythonTest/Owed.lean? The C is made wrong, one way at a time, and the file must not build.
+"""Is each belief about the C behind texts one that LeanPythonTest/Texts.lean can refute, and those about the read of a cell (`cellGet`) by LeanPythonTest/Reads.lean, about the lists (their read, their write, what leaves them alone) by LeanPythonTest/Owed.lean? The C is made wrong, one way at a time, and the file must not build.
 
   mutants.py COPY [name ...]    COPY: a copy of the repository, already built (`cp -r`, with .lake/build), which this writes in; 3 to 4 minutes for each way
 """
@@ -53,14 +53,38 @@ M=[ # name, file, function in C, old text, new text, what is wrong then
 ('listSet b',V,'listSetPrim','((lean_ref_object*)#1)->m_value = a_;','static lean_object* p_ = 0; if (p_ && p_ != (lean_object*)#1) { lean_inc(a_); ((lean_ref_object*)p_)->m_value = a_; } else { p_ = (lean_object*)#1; lean_inc(p_); } ((lean_ref_object*)#1)->m_value = a_;','another cell is written too'),
 ('listSet c',V,'listSetPrim','m_->m_other ^= 24; }','m_->m_other ^= 24; } ((lean_object*)#1)->m_other |= 2;','a write makes a debt'),
 ('listSet d',V,'listSetPrim','((lean_object*)#1)->m_other & 138','((lean_object*)#1)->m_other & 136','C that waits for the write is not told'),
+('strAt',V,'strAtPrimW', 'lp_find_str((size_t)d_, #2, (size_t)#3); })', '({ size_t p_ = lp_find_str((size_t)d_, #2, (size_t)#3); if (p_ < (size_t)-2) { lean_object* l_ = lean_array_get_core(lean_ctor_get(d_, 0), p_); if (!lean_is_scalar(l_) && lean_ptr_tag(l_) == 12) lean_ctor_get(l_, 0)->m_other |= 2; } p_; }); })', 'the list that is found is owed'),
+('hasAt',V,'hasAtPrim', 'uint8_t r_ = 0;', 'uint8_t r_ = 0; { lean_object* l_ = (lean_object*)#3; if (!lean_is_scalar(l_) && lean_ptr_tag(l_) == 12) lean_ctor_get(l_, 0)->m_other |= 2; }', 'the list that is compared is owed'),
+('putAt',V,'putAtPrim', 'if (!lean_is_scalar(o_)) {', 'if (!lean_is_scalar(o_)) { if (!lean_is_scalar(o_) && lean_ptr_tag(o_) == 12) lean_ctor_get(o_, 0)->m_other |= 2;', 'the list that is written over is owed'),
+('attr',V,'attrPrim', 'lean_inc(v_); odd_:;', 'if (!lean_is_scalar(v_) && lean_ptr_tag(v_) == 12) lean_ctor_get(v_, 0)->m_other |= 2; lean_inc(v_); odd_:;', 'the list that is found is owed'),
+('aloneFwd',"LeanPython/VM/Obj.lean",'aloneFwdPrimW', 'uint8_t r_ = 0;', 'uint8_t r_ = 0; if (!lean_is_scalar(d_) && lean_array_size(lean_ctor_get(d_, 0))) { lean_object* l_ = lean_array_get_core(lean_ctor_get(d_, 0), 0); if (!lean_is_scalar(l_) && lean_ptr_tag(l_) == 12) lean_ctor_get(l_, 0)->m_other |= 2; }', 'the first value of the dict, a list, is owed'),
+('slotSet',V,'slotSetPrim','if (!lean_is_scalar(v_)) { if','if (!lean_is_scalar(v_)) { if (!lean_is_scalar(v_) && lean_ptr_tag(v_) == 12) lean_ctor_get(v_, 0)->m_other |= 2; if','the list that is written over is owed'),
+('slotInt',V,'slotIntPrimW','uint8_t r_ = 0;','uint8_t r_ = 0; if (lean_array_size(a_)) { lean_object* l_ = lean_array_get_core(a_, 0); if (!lean_is_scalar(l_) && lean_ptr_tag(l_) == 12) lean_ctor_get(l_, 0)->m_other |= 2; }','the first variable, a list, is owed'),
+('cellSet',V,'cellSet','lean_dec(o_);','if (!lean_is_scalar(o_) && lean_ptr_tag(o_) == 12) lean_ctor_get(o_, 0)->m_other |= 2; lean_dec(o_);','the list that is written over is owed'),
+('sameObj',V,'sameObjPrim','((uint8_t)(#1 == #2))','({ lean_object* l_ = (lean_object*)#1; if (!lean_is_scalar(l_) && lean_ptr_tag(l_) == 12) lean_ctor_get(l_, 0)->m_other |= 2; (uint8_t)(#1 == #2); })','the list that is compared is owed'),
+('setPos','LeanPython/VM/Obj.lean','setPosPrimW','r_->m_value = p_;','r_->m_value = p_; ((lean_object*)r_)->m_other |= 2;','the cell that is written is owed'),
+('enter','LeanPython/VM/Code.lean','enterPrim','((lean_ref_object*)c_)->m_value = s_;','((lean_ref_object*)c_)->m_value = s_; c_->m_other |= 2;','the cell that is written is owed'),
+('leave','LeanPython/VM/Code.lean','leavePrim','((lean_ref_object*)c_)->m_value = b_;','((lean_ref_object*)c_)->m_value = b_; c_->m_other |= 2;','the cell that is written is owed'),
+('dropFrame','LeanPython/VM/Code.lean','dropFramePrim','if (lean_is_scalar(x_)) continue;','if (lean_is_scalar(x_)) continue; if (!lean_is_scalar(x_) && lean_ptr_tag(x_) == 12) lean_ctor_get(x_, 0)->m_other |= 2;','a list among the variables is owed'),
+('takeWatch',V,'cellTake','[6] & 129, 0)','[6] & 1, 0)','those who watch are not told of a take'),
+('setWatch',V,'listSetPrim','->m_other & 138','->m_other & 10','those who watch are not told of a write'),
+('new',V,'newPrim','@[extern "lean_st_mk_ref"]','@[extern c inline "({ lean_object* r_ = lean_st_mk_ref(#2); r_->m_other |= 2; r_; })"]','a new cell is owed'),
+('listNew',V,'listNewPrim','@[extern "lean_st_mk_ref"]','@[extern c inline "({ lean_object* r_ = lean_st_mk_ref(#1); r_->m_other |= 2; r_; })"]','a new list is owed'),
+('dictStr',V,'dictStrPrim','lean_inc(v_);','if (!lean_is_scalar(v_) && lean_ptr_tag(v_) == 12) lean_ctor_get(v_, 0)->m_other |= 2; lean_inc(v_);','the list that is found is owed'),
+('held','LeanPython/VM/Obj.lean','heldW','"lean_box(0)"','"({ lean_object* l_ = (lean_object*)#1; if (!lean_is_scalar(l_) && lean_ptr_tag(l_) == 12) lean_ctor_get(l_, 0)->m_other |= 2; lean_box(0); })"','the list that is held is owed'),
+('oneMore','LeanPython/VM/Obj.lean','oneMoreW','"(lean_inc(#1), #1)"','"({ lean_object* l_ = (lean_object*)#1; if (!lean_is_scalar(l_) && lean_ptr_tag(l_) == 12) lean_ctor_get(l_, 0)->m_other |= 2; lean_inc(l_); l_; })"','the list that is counted is owed'),
+('alone','LeanPython/VM/Eval.lean','alonePrim','"((uint8_t)(!lean_is_scalar(#2) && lean_is_exclusive(#2)))"','"({ lean_object* l_ = (lean_object*)#2; if (!lean_is_scalar(l_) && lean_ptr_tag(l_) == 12) lean_ctor_get(l_, 0)->m_other |= 2; (uint8_t)(!lean_is_scalar(#2) && lean_is_exclusive(#2)); })"','the list that is asked about is owed'),
+('open','LeanPython/VM/Code.lean','openPrim','size_t s_ = lean_array_size(a_), n_','size_t s_ = lean_array_size(a_); if (s_) { lean_object* l_ = lean_array_get_core(a_, 0); if (!lean_is_scalar(l_) && lean_ptr_tag(l_) == 12) lean_ctor_get(l_, 0)->m_other |= 2; } size_t n_','the first argument, a list, is owed'),
+# no C: the end of a value, in Lean
+('letGo','LeanPython/VM/Release.lean',None,'| .list r => if ← cellAlonePrim r then lastFirst','| .list r => if ← pure true then lastFirst','a list that something else holds is emptied'),
 ]
 only=sys.argv[2:]; missed=0
 for name,f,pr,old,new,why in M:
     if only and not any(name.startswith(o) for o in only): continue
-    s=open(f).read(); k=s.index('private opaque '+pr+' '); i=s.rindex('@[extern',0,k)
+    s=open(f).read(); k=s.index('private opaque '+pr+' ') if pr else len(s); i=s.rindex('@[extern',0,k) if pr else 0
     blk=s[i:k]; assert blk.count(old)==1,(name,blk.count(old))
     open(W+f,'w').write(s[:i]+blk.replace(old,new)+s[k:])
-    t=time.time(); test='Reads' if pr=='cellGet' else 'Owed' if f==V else 'Texts'
+    t=time.time(); test='Reads' if pr=='cellGet' else 'Texts' if f in (F,O,T) else 'Owed'
     r=subprocess.run('lake build LeanPythonTest.'+test,shell=True,cwd=W,capture_output=True,text=True,timeout=1500)
     o=r.stdout+r.stderr
     # a failure elsewhere, a C that does not compile for example, says nothing

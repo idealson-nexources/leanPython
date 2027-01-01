@@ -365,10 +365,10 @@ instance : Nonempty Ended := ⟨.clean⟩
   else { if (lean_array_capacity(a_) == 13) { if ((size_t)lp_pool_[5] < 64) { *(void**)a_ = lp_pool_[4]; lp_pool_[4] = a_; lp_pool_[5] = (void*)((size_t)lp_pool_[5] + 1); } else lean_free_object(a_); } else lean_free_object(a_); if ((size_t)lp_pool_[1] < 64) { *(void**)r_ = lp_pool_[0]; lp_pool_[0] = r_; lp_pool_[1] = (void*)((size_t)lp_pool_[1] + 1); } else lean_free_object(r_); k_ = 1; } } } \
   if (__builtin_expect(lean_is_scalar(e_), 1)) { for (; k_ < 9; k_++) lean_dec(lean_ctor_get(f_, k_)); if ((size_t)lp_pool_[3] < 64) { *(void**)f_ = lp_pool_[2]; lp_pool_[2] = f_; lp_pool_[3] = (void*)((size_t)lp_pool_[3] + 1); } else lean_free_object(f_); } } else lean_dec_ref(f_); \
   if (__builtin_expect(lean_is_scalar(e_) && *(lean_object* volatile*)&((lean_ref_object*)#2)->m_value != lean_box(0), 0)) e_ = lean_box(1); e_; })"]
-private opaque dropFramePrim (fr : Frame) (attention : @& Late Bool) : BaseIO Ended
+private opaque dropFramePrim (fr : Frame) (attention : @& Late Bool) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Ended // Lists (· = fr.locals.ref) w o.state } := ⟨⟨.clean, w⟩, .refl _ w⟩
 /-- Drop a frame that has returned: unless something keeps it, its variables are released from the first to the last, as CPython does (Lean
 would begin with the last), up to one whose end has consequences. -/
-@[inline] def dropFrame (fr : Frame) : BaseIO Ended := dropFramePrim fr attention
+@[inline] def dropFrame (fr : Frame) : BaseIO Ended := fun w => (dropFramePrim fr attention w).1
 
 /-- Is this a usual call: positional arguments only, as many as there are parameters, of a function that needs nothing special, while nobody watches what runs? Nothing
 is counted. `CodeInfo`: the field 6 is `npos`, the bytes 2, 3, 4, 7, 8 are `simple`, `kind`, `useNs`, `coded`, `tracer`. -/
@@ -398,8 +398,8 @@ built-in names. The blocks are those of calls that have ended (`lp_pool_`). -/
   lean_object *r_, *f_; if (lp_pool_[0]) { r_ = (lean_object*)lp_pool_[0]; lp_pool_[0] = *(void**)r_; lp_pool_[1] = (void*)((size_t)lp_pool_[1] - 1); r_->m_cs_sz = 16; } else r_ = lean_alloc_small_object(16); lean_set_st_header(r_, LeanRef, 0); ((lean_ref_object*)r_)->m_value = a_; \
   if (lp_pool_[2]) { f_ = (lean_object*)lp_pool_[2]; lp_pool_[2] = *(void**)f_; lp_pool_[3] = (void*)((size_t)lp_pool_[3] - 1); f_->m_cs_sz = 80; } else f_ = lean_alloc_small_object(80); lean_set_st_header(f_, 0, 9); lean_inc(gl_); lean_inc(cd_); lean_inc(bi_); lean_inc(ba_); lean_inc(at_); lean_ctor_set(f_, 0, r_); lean_ctor_set(f_, 1, gl_); lean_ctor_set(f_, 2, lean_box(0)); \
   lean_ctor_set(f_, 3, cd_); lean_ctor_set(f_, 4, ba_); lean_ctor_set(f_, 5, at_); lean_ctor_set(f_, 6, lean_box(0)); lean_ctor_set(f_, 7, bi_); lean_ctor_set(f_, 8, lean_box(2)); f_; })"]
-private opaque openPrim (r : @& U) (args : Array Value) (cur pos : @& U) : BaseIO Frame
-@[noinline] def openFrame (r : @& U) (args : Array Value) (cur pos : @& U) : BaseIO Frame := openPrim r args cur pos
+private opaque openPrim (r : @& U) (args : Array Value) (cur pos : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Frame // Lists (· = o.val.locals.ref) w o.state } := ⟨⟨Classical.ofNonempty, w⟩, .refl _ w⟩
+@[noinline] def openFrame (r : @& U) (args : Array Value) (cur pos : @& U) : BaseIO Frame := fun w => (openPrim r args cur pos w).1
 /-- Is there an object for this frame (`Dict`, in the place after its variables)? -/
 @[extern c inline "({ lean_object* a_ = ((lean_ref_object*)lean_ctor_get(#1, 0))->m_value; size_t n_ = lean_array_size(a_); lean_object* v_ = n_ < 2 ? lean_box(0) : lean_array_get_core(a_, n_ - 2); (uint8_t)(!lean_is_scalar(v_) && lean_ptr_tag(v_) == 13); })"]
 private opaque frameObjPrim (fr : @& Frame) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Bool // o.state = w } := ⟨⟨false, w⟩, rfl⟩
@@ -410,13 +410,13 @@ example : (Value.dict (Classical.choice inferInstance)).ctorIdx = 13 := rfl
 /-- `c.set (some fr)`, for `curFrame`. -/
 @[extern c inline "({ extern void* lp_pool_[8]; lean_object* c_ = (lean_object*)#1; lean_object* s_; if (lp_pool_[0]) { s_ = (lean_object*)lp_pool_[0]; lp_pool_[0] = *(void**)s_; lp_pool_[1] = (void*)((size_t)lp_pool_[1] - 1); s_->m_cs_sz = 16; } else s_ = lean_alloc_small_object(16); lean_set_st_header(s_, 1, 1); lean_inc(#2); lean_ctor_set(s_, 0, #2); \
   if (c_->m_other & 8) c_->m_other ^= 24; lean_object* o_ = ((lean_ref_object*)c_)->m_value; ((lean_ref_object*)c_)->m_value = s_; lean_dec(o_); lean_box(0); })"]
-private opaque enterPrim (c : @& U) (fr : @& Frame) : BaseIO Unit
-@[noinline] def enterFrame (c : @& U) (fr : @& Frame) : BaseIO Unit := enterPrim c fr
+private opaque enterPrim (c : @& U) (fr : @& Frame) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Unit // Lists (· = c) w o.state } := ⟨⟨(), w⟩, .refl _ w⟩
+@[noinline] def enterFrame (c : @& U) (fr : @& Frame) : BaseIO Unit := fun w => (enterPrim c fr w).1
 /-- `c.set fr.back`, for `curFrame`. -/
 @[extern c inline "({ extern void* lp_pool_[8]; lean_object* c_ = (lean_object*)#1; lean_object* b_ = lean_ctor_get(#2, 4); lean_inc(b_); if (c_->m_other & 8) c_->m_other ^= 24; lean_object* o_ = ((lean_ref_object*)c_)->m_value; \
   ((lean_ref_object*)c_)->m_value = b_; if (!lean_is_scalar(o_)) { if (lean_is_exclusive(o_)) { lean_object* x_ = lean_ctor_get(o_, 0); if ((size_t)lp_pool_[1] < 64) { *(void**)o_ = lp_pool_[0]; lp_pool_[0] = o_; lp_pool_[1] = (void*)((size_t)lp_pool_[1] + 1); } else lean_free_object(o_); lean_dec(x_); } else lean_dec_ref(o_); } lean_box(0); })"]
-private opaque leavePrim (c : @& U) (fr : @& Frame) : BaseIO Unit
-@[noinline] def leaveFrame (c : @& U) (fr : @& Frame) : BaseIO Unit := leavePrim c fr
+private opaque leavePrim (c : @& U) (fr : @& Frame) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Unit // Lists (· = c) w o.state } := ⟨⟨(), w⟩, .refl _ w⟩
+@[noinline] def leaveFrame (c : @& U) (fr : @& Frame) : BaseIO Unit := fun w => (leavePrim c fr w).1
 
 structure TbData where
   frame : Frame

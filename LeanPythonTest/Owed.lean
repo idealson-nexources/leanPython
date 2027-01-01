@@ -1,12 +1,17 @@
 import Lean
+import LeanPython.Interpreter.Core
 import LeanPython.VM.Lib
 import LeanPython.VM.KernelMemory
+import LeanPython.VM.KernelDict
 /-
 What the types of the read, the take and the write of a list promise of their C (`cellRead`, `cellTake`, `listSetPrim`, `VM/Value.lean`), tried on cells that are looked at in another way: the word of the content and the byte of the marks, out of memory.
 Of a cell on which nothing is owed to C: it is the one that changes, as said, and no mark 1, 2, 128 of any cell does. Of one on which something is owed: C is called (`lookIn`, `lookOut` take the mark away).
 -/
 set_option autoImplicit false
-open Lean LeanPython.VM LeanPython.VM.Kernel
+open Lean LeanPython.VM LeanPython.VM.Kernel LeanPython.Interpreter
+
+local elab "within " m:ident n:ident : term => do
+  Meta.mkConstWithFreshMVarLevels (mkPrivateNameCore m.getId n.getId)
 
 /-- info: 'LeanPython.VM.Kernel.push_wrote' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms push_wrote
@@ -95,6 +100,181 @@ def tryTakes : IO Unit := do
   for c in sets do one "set" c
   for c in classes do one "class" c
 #eval tryTakes
+
+/--
+What looks for a name in a dict or in an instance, puts a value there, or lets one go (`strAtPrim`, `hasAtPrim`, `putAtPrim`, `attrPrim`, `aloneFwdPrim`, `lp_let_go`): **no list changes** (`Lists`). The lists stand where that C passes: they are the
+values of the names, and what is let go holds them; a dict and an instance have them too. Each is also held here, so that none ends. Half of the turns run with the order of CPython on (`orderly`), where `lp_let_go` takes apart what ends.
+-/
+def tryNames (seed : Nat) : IO Unit := do
+  let mut g := mkStdGen seed
+  if seed % 2 == 1 then beOrderly
+  let lists ← (Array.range 12).mapM fun (i : Nat) => (return (← mkCell #[Value.int i, .int 7]).ref : IO U)
+  let none_ := (← mkCell (#[] : Array Value)).ref
+  let list (i : Nat) := Value.list (lists.getD i none_)
+  let names := (Array.range 12).map fun i => Nm.of s!"n{i}"
+  let name (i : Nat) := names.getD i (Nm.of "")
+  let d := (← mkCell Dict.empty.keysOnly).ref
+  let run {α : Type} (x : M α) : IO α := do match ← x.toBaseIO with | .ok a => pure a | .error _ => throw (.userError "an exception")
+  for i in [0:12] do run (putStr d (name i) (list i))
+  -- a class that has lists too, and an instance of it
+  let ns := (← mkCell Dict.empty.keysOnly).ref
+  let attrs := (Array.range 12).map fun i => Nm.of s!"c{i}"
+  for i in [0:12] do run (putStr ns (attrs.getD i (Nm.of "")) (list i))
+  let .cls base := objectT | throw (.userError "object")
+  let cls := (← mkCell (← rdCls base)).ref
+  modCls cls ({ · with ns := ns, mro := #[.cls cls, objectT], hasDict := true, builtin := false })
+  clsGrew
+  let o := Value.obj (.cls cls) d .unbound
+  let found (what : String) (v : Value) (i : Nat) : IO Unit := do
+    let .list r := v | throw (.userError s!"{what}: not found, so that nothing is tried")
+    unless r.raw == (lists.getD i none_).raw || what != "in the class" do throw (.userError s!"{what}: another list")
+  for step in [0:400] do
+    let (i, g1) := randNat g 0 11; let (j, g2) := randNat g1 0 11; let (what, g3) := randNat g2 0 7; g := g3
+    let before ← lists.mapM seen
+    let n := name i
+    match what with
+    | 0 => discard <| (privately LeanPython.VM.strAtPrim) d n.h n.s
+    | 1 => discard <| hasAt d i (list j)
+    | 2 => run (putStr d n (list j))
+    | 3 =>
+      found "in the instance" (← ownStr o n.h n.s) i
+      let n := attrs.getD i (Nm.of "")
+      found "in the class" (← mroStr cls n.h n.s) i
+    | 4 => discard <| methStr o n.h n.s
+    | 5 =>
+      discard <| (within LeanPython.VM.Obj LeanPython.VM.aloneFwdPrim) d
+      discard <| dictStr d n.h n.s
+      held (← oneMore (list j))
+      discard <| (within LeanPython.VM.Eval LeanPython.VM.alone) (list j)
+    -- a bound method whose object goes with it: `endOf` takes apart only what has something like that in it
+    | 6 => letEnd (.tuple #[list i, .tuple #[list j], .meth (.tuple #[.int step]) .none none])
+    | _ =>
+      let e := (← mkCell Dict.empty.keysOnly).ref
+      run (putStr e n (list i))
+      letEnd (.obj objectT e (.tuple #[list j, .meth (.tuple #[.int step]) .none none]))
+    let after ← lists.mapM seen
+    for k in [0:12] do
+      let ((v, m), (v', m')) := (before[k]!, after[k]!)
+      unless v == v' && m &&& 131 == m' &&& 131 do throw (.userError s!"{seed}: step {step}, {what}: the list {k} changed, or its marks: {m}, {m'}")
+#eval do for s in [0:20] do tryNames s
+
+/--
+The variables of a call, the frame that runs, a position, a cell of any kind, and the questions whether two objects are one (`slotSetPrim`, `slotIntPrim`, `openPrim`, `enterPrim`, `leavePrim`, `dropFramePrim`, `setPosPrim`, `cellSet`, `same…Prim`, `attnPrim`, `tickPrim`):
+again no list changes, though the lists are the variables and what is written over; and nothing is owed on the cells that are written themselves. Lists are held here too, so that none ends.
+-/
+def tryCalls (f : U) (seed : Nat) : IO Unit := do
+  let mut g := mkStdGen seed
+  if seed % 2 == 1 then beOrderly
+  let lists ← (Array.range 8).mapM fun (i : Nat) => (return (← mkCell #[Value.int i, .int 7]).ref : IO U)
+  let none_ := (← mkCell (#[] : Array Value)).ref
+  let list (i : Nat) := Value.list (lists.getD i none_)
+  -- a variable, one that a closure has, a number
+  let captured := (← mkCell (list 0)).ref
+  let vars := (← mkCell #[list 1, .cell captured, .int 5]).ref
+  let any := (← mkCell (list 2)).ref
+  let pos := (← mkCell (0 : Nat)).ref
+  let running := (← mkCell (none : Option Frame)).ref
+  let others := #[vars, captured, any, pos, running]
+  for step in [0:400] do
+    let (i, g1) := randNat g 0 7; let (j, g2) := randNat g1 0 7; let (what, g3) := randNat g2 0 8; g := g3
+    let before ← lists.mapM seen
+    match what with
+    | 0 => slotSet vars 0 (list i)
+    | 1 => slotSet vars 1 (list i)
+    | 2 => discard <| slotIntPrim vars 2 step; discard <| slotIntPrim vars 0 step
+    | 3 => setPosPrim pos step
+    | 4 => (any.ref Value).set (list i)
+    | 5 =>
+      let fr ← openFrame f #[list i, list j] running pos
+      enterFrame running fr
+      leaveFrame running fr
+      discard <| dropFrame fr
+    | 6 =>
+      let fr ← openFrame f #[list i, .tuple #[list j, .meth (.tuple #[.int step]) .none none]] running pos
+      slotSet fr.locals.ref 0 (list j)
+      discard <| dropFrame fr
+    | 7 => if (← sameObj (list i) (list j)).val then throw (.userError "two objects that are one"); discard <| (list i).is (list j)
+    | _ => discard attending; discard hailed; Gc.tick 0
+    let after ← lists.mapM seen
+    for k in [0:8] do
+      let ((v, m), (v', m')) := (before[k]!, after[k]!)
+      unless v == v' && m &&& 131 == m' &&& 131 do throw (.userError s!"{seed}: step {step}, {what}: the list {k} changed, or its marks: {m}, {m'}")
+    for c in others do if (← seen c).2 &&& 131 != 0 then throw (.userError s!"{seed}: step {step}, {what}: a debt on the cell that is written")
+private def withFunc (act : U → M Unit) : BaseIO String := do
+  hosted.set true
+  hereIsMain
+  config.set { argv := #[""] }
+  let r ← (do
+    start (← libPath)
+    runSource "def f(a, b): return a\n" "t.py" none
+    let some (.module d) := (← rdDict sysModules).getStr? "__main__" | return "no __main__"
+    let .func f ← getattr (.module d) "f" | return "no function"
+    act f; return "ok" : M String).toBaseIO
+  let r ← match r with | .ok s => pure s | .error e => match ← (formatExc.headline e).toBaseIO with | .ok m => pure m | .error _ => pure "exception"
+  discard <| finish.toBaseIO
+  return r
+/-- info: "ok" -/
+#guard_msgs in #eval withFunc fun f => do for s in [0:20] do match ← (tryCalls f s).toBaseIO with | .ok _ => pure () | .error e => valueError (toString e)
+
+/--
+What is written over, or taken, may hold **the last reference to an object whose end is noted** (an owner, as of an instance with `__del__`; a guard, as of a weak reference), and lists that have debts of their own. Its end writes cells that are `Late`, and the flag `attention`:
+no list changes, and no mark. That the flag is raised is why the types say nothing of it.
+-/
+def tryEnds (seed : Nat) : IO Unit := do
+  let mut g := mkStdGen seed
+  if seed % 2 == 1 then beOrderly
+  let lists ← (Array.range 8).mapM fun (i : Nat) => (return (← mkCell #[Value.int i, .int 7]).ref : IO U)
+  let none_ := (← mkCell (#[] : Array Value)).ref
+  for i in [0:8] do if i % 4 == 1 then Capi.markCell (lists.getD i none_).raw 1 0 else if i % 4 == 2 then Capi.markCell (lists.getD i none_).raw 2 0
+  let c := (← mkCell (#[] : Array Value)).ref
+  let mut raised := 0
+  for step in [0:300] do
+    let (i, g1) := randNat g 0 7; let (what, g2) := randNat g1 0 3; g := g2
+    let mut last := Value.list (lists.getD i none_)
+    if what == 0 then last := .owned (← mkOwner (← mkU step)) .none
+    else if what == 1 then last := .meth (.int step) .none (some (← mkGuard step.toUSize))
+    else if what == 2 then last := .list (← mkU #[last])
+    listSet c #[last, .list (lists.getD i none_)]
+    last := .none
+    attention.set false
+    let before ← lists.mapM seen
+    if step % 3 == 0 then discard <| (c.ref (Array Value)).take; listSet c #[.int step]
+    else if step % 3 == 1 then listSet c #[.int step]
+    else (c.ref (Array Value)).set #[.int step]
+    if ← attending then raised := raised + 1
+    unless (← lists.mapM seen) == before do throw (.userError s!"{seed}: step {step}, {what}: the end of what was written over changed a list, or its marks")
+    unless (← seen c).2 &&& 131 == 0 && ints (← rdList c) == #[(step : Int)] do throw (.userError s!"{seed}: step {step}: not what was written")
+  if raised < 20 then throw (.userError s!"{seed}: nothing ended: {raised}")
+#eval do for s in [0:20] do tryEnds s
+
+/-- The mark 128: those who watch are told before a take, and before a write, once, and of the right cell; where it does not stand nobody is called. -/
+def tryWatched : IO Unit := do
+  let told ← mkCell (#[] : Array (USize × USize))
+  let (oldTake, oldSet) := (← watchTake.get, ← watchSet.get)
+  watchTake.set fun r => told.modify (·.push (r, 0))
+  watchSet.set fun r new => do told.modify (·.push (r, 1)); return new
+  let a := (← mkCell #[Value.int 1]).ref
+  let b := (← mkCell #[Value.int 2]).ref
+  Capi.markCell a.raw 128 0
+  for c in [a, b] do
+    let x ← (c.ref (Array Value)).take
+    listSet c (x.push (.int 3))
+    (c.ref (Array Value)).set #[.int 4]
+  let got ← told.get
+  watchTake.set oldTake; watchSet.set oldSet
+  unless got == #[(a.raw, 0), (a.raw, 1), (a.raw, 1)] do throw (.userError s!"those who watch were told {got.map (·.2)}")
+#eval tryWatched
+
+/-- A new cell: nothing is owed on it, it holds what it was given, no list changes (`newPrim`, `listNewPrim`). -/
+def tryNew : IO Unit := do
+  let mut lists : Array U := #[]
+  for i in [0:500] do
+    let before ← lists.mapM seen
+    let c ← if i % 2 == 0 then listNew #[.int i] else mkU #[Value.int i]
+    unless (← seen c).2 &&& 131 == 0 && ints (← rdList c) == #[(i : Int)] do throw (.userError s!"{i}: a new cell")
+    unless (← lists.mapM seen) == before do throw (.userError s!"{i}: a new cell changed a list")
+    lists := lists.push c
+#eval tryNew
 
 /- The C of the write of a list is that of `cellSet`, but for the numbers of the arguments. -/
 run_cmd do
