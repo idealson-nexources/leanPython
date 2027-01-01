@@ -1903,40 +1903,52 @@ def absName (globals : U) (m : String) (level : Nat) : M String := do
   let base := ".".intercalate (parts.take (parts.length + 1 - level))
   return if m.isEmpty then base else base ++ "." ++ m
 
-/-- Import the submodules of `m` named in the list of a `from … import`; `inAll` when it is `m.__all__`. -/
-partial def submodules (m : Value) (full : String) (names : Array Value) (inAll : Bool := false) : M Unit := do
-  let find (n : String) : M (Option Value) := do match m with | .module d => (← rdDict d).ask n | _ => tryAttr m n
-  if !inAll && (← find "__path__").isNone then return
+/-- Has it a `__path__`? Then the names of a `from … import` may be submodules. A module without one is asked by its `__getattr__`. -/
+def isPackage (m : Value) : M Bool := do
+  if let .module d := m then
+    let d ← rdDict d
+    if (← d.ask "__path__").isSome then return true
+    if (← d.ask "__getattr__").isNone then return false
+  return (← tryAttr m "__path__").isSome
+/-- Import the submodules of `m`, a package, that the list of a `from … import` names; `inAll` when it is `m.__all__`: `_handle_fromlist` of `importlib`. -/
+partial def submodules (m : Value) (names : Array Value) (inAll : Bool := false) : M Unit := do
+  let own : M String := do strV (← getattr m "__name__")
   for x in names do
     let some x := x.prim.text?
-      | typeError s!"Item in {if inAll then full ++ ".__all__" else "``from list''"} must be str, not {← typeName x}"
+      | do
+        let list ← if inAll then (· ++ ".__all__") <$> own else pure "``from list''"
+        typeError s!"Item in {list} must be str, not {← typeName x}"
     if x == "*" then
-      if !inAll then if let some a := ← find "__all__" then submodules m full (← toArr a) true
+      if !inAll then if (← tryAttr m "__all__").isSome then submodules m (← toArr (← getattr m "__all__")) true
     else if (← tryAttr m x).isNone then
-      let sub := full ++ "." ++ x
+      let sub := (← own) ++ "." ++ x
       try discard <| (← importHook.get) sub
       catch e =>
         let blocked := (← rdDict sysModules).getStr? sub matches some .none
         if blocked || !((← isExc e "ModuleNotFoundError") && (match ← excField e "name" with | .str s | .wide s => s == sub | _ => false)) then throw e
 
+/-- Does the `__spec__` of what stands for a module say that it is still being loaded? No error comes from the question. -/
+def specBusy (m : Value) : M Bool := do
+  try return (← getattr (← getattr m "__spec__") "_initializing") matches .bool true catch _ => return false
 /-- `from md import n` -/
 def importAttr (md : Value) (n : String) : M Value := do
   if let some v ← tryAttr md n then return v
-  let name ← match ← tryAttr md "__name__" with | some (.str s) | some (.wide s) => pure (some s) | _ => pure none
+  let name ← try pure (← getattr md "__name__").text? catch _ => pure none
   if let some m := name then
     if let some v := (← rdDict sysModules).getStr? (m ++ "." ++ n) then return v
   let mn := name.getD "<unknown module name>"
-  let file ← tryAttr md "__file__"
-  let (path, ft) := match file with | some (.str s) | some (.wide s) => (mkText s, s) | _ => (.none, "unknown location")
-  let starting ← match md with
+  -- the file is that of the dict of a module; nothing else has one
+  let file ← match md with
+    | .module d => pure ((← rdDict d).getStr? "__file__")
+    | _ => if ← isSubclassRaw (typeOf md) moduleT then match ← dictOf? md with | some d => pure ((← rdDict d).getStr? "__file__") | none => pure none else pure none
+  let (path, ft) := match file.bind (fun f => f.text?) with | some s => (mkText s, s) | none => (.none, "unknown location")
+  let starting ← if path matches .none then pure false else match md with
     | .module d => isInitializing d
-    | _ => match ← tryAttr md "__spec__" with
-      | some sp => pure ((← tryAttr sp "_initializing").any (· matches .bool true))
-      | none => pure false
+    | _ => specBusy md
   let msg := if starting then
       s!"cannot import name {strRepr n} from partially initialized module {strRepr mn} (most likely due to a circular import) ({ft})"
     else s!"cannot import name {strRepr n} from {strRepr mn} ({ft})"
-  throw (← mkExcF (excT "ImportError") #[mkText msg] (Dict.ofStrs [("msg", mkText msg), ("name", mkText mn), ("path", path), ("name_from", mkText n)]))
+  throw (← mkExcF (excT "ImportError") #[mkText msg] (Dict.ofStrs [("msg", mkText msg), ("name", (name.map mkText).getD .none), ("path", path), ("name_from", mkText n)]))
 
 /-- `from … import *` -/
 def starNames (md : Value) : M (Array String) := do
@@ -3580,7 +3592,7 @@ def doImport (fr : @& Frame) (n : String) (fromlist : Value) (level : Nat) : M V
     | .tuple names =>
       let m ← hook full
       -- submodules named in the list are imported too
-      submodules m full names
+      if ← isPackage m then submodules m names
       return m
     | _ => return .none
   | f =>
@@ -5046,8 +5058,8 @@ def auditImport (name : String) : M Unit := do
 def importWarm (boot : Value) (name : String) : M Value := do
   if let some m := (← rdDict sysModules).getStr? name then
     if !(m matches .none) then
-      if let .module d := m then
-        if ← isInitializing d then discard <| callMeth boot "_lock_unlock_module" #[mkText name]
+      let busy ← match m with | .module d => isInitializing d | _ => specBusy m
+      if busy then discard <| callMeth boot "_lock_unlock_module" #[mkText name]
       return m
   auditImport name
   try callMeth boot "_find_and_load" #[mkText name, (← rdDict builtinsD).getStr? "__import__" |>.getD .none]
@@ -5169,6 +5181,7 @@ partial def importModule (name : String) : M Value := do
     if m matches .none then
       let msg := s!"import of {name} halted; None in sys.modules"
       throw (← mkExcF (excT "ModuleNotFoundError") #[mkText msg] (Dict.ofStrs [("msg", mkText msg), ("name", mkText name)]))
+    if !(m matches .module _) then discard <| specBusy m
     return m
   if boot matches .none then
     -- names that are not text need the encoding of file names

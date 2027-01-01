@@ -17,7 +17,7 @@ noncomputable def Loading.func (I : Loading) (r : U) (fd : FuncData) : Loading :
 def Loading.name (I : Loading) (n : String) (v : Value) : Loading := { I with names := fun m => if m = n then some v else I.names m }
 
 /-- **The laws of a module that is being imported**: of a cell that is made, of a name that is written and read in one dict, and of who may disturb. `I` says what has been made; nothing is supposed of the run itself.
-`new_`: the cell of a function is none of those that were made before and are told. `put_`: of a name that was not there; the write ends, for no key of the dict must be asked if it is equal. -/
+`new_`: the cell of a function is none of those that were made before and are told. `write_`: of any value, under a name that has nothing (`unbound`) or a light value, which ends without code; the write ends, for no key of the dict must be asked if it is equal. -/
 structure Any.Loads {W : Type} (attending : Step W Bool) (setPos : Nat → W → W) (ask : Nm → Step W Value) (blank : Step W U) (new : FuncData → Step W U) (put : Nm → Value → W → Option W)
     (watched : Step W Bool) (observing : Step W Nat) (rd : U → Step W FuncData) (B : Loading → W → Prop) : Prop where
   quiet : ∀ I w, B I w → (attending w).1 = false
@@ -32,7 +32,7 @@ structure Any.Loads {W : Type} (attending : Step W Bool) (setPos : Nat → W →
   holds : ∀ I r fd w, I.funcs r = some fd → B I w → (rd r w).1 = fd
   ask_ : ∀ I (n : Nm) v w, n.h = hashOf (key n) → I.names n.s = some v → B I w → (ask n w).1 = v
   ask_keeps : ∀ I n, Stays (B I) (ask n).next
-  put_ : ∀ I (n : Nm) r w, n.h = hashOf (key n) → I.names n.s = some .unbound → I.funcs r ≠ none → B I w → ∃ t, put n (.func r) w = some t ∧ B (I.name n.s (.func r)) t
+  write_ : ∀ I (n : Nm) u v w, n.h = hashOf (key n) → I.names n.s = some u → light u = true → v ≠ .unbound → B I w → ∃ t, put n v w = some t ∧ B (I.name n.s v) t
 
 /-- The world where a program that gives nothing ends, by a value. -/
 def passed (x : End Unit) : Option World := match x with | .ok _ t => some t | _ => none
@@ -154,7 +154,7 @@ theorem def_ends_noted (is : I.names builtinsNm.s = some b) {d : Header} (plain 
   obtain ⟨r, a, w1, run, no, h1⟩ := makes_def_noted H top is plain note h
   have q := H.quiet _ _ h1
   have h2 := H.quiet_keeps _ _ h1
-  obtain ⟨t, put, last⟩ := H.put_ _ d.name r _ plain.hash (by exact new) (by simp [Loading.func]) h2
+  obtain ⟨t, put, last⟩ := H.write_ _ d.name .unbound (.func r) _ plain.hash (by exact new) rfl nofun h2
   refine ⟨r, a, t, ?_, no, last⟩
   have wrote : view (putStr g d.name (.func r)) (after attending w1) = .ok () t := by
     generalize view (putStr g d.name (.func r)) (after attending w1) = x at put ⊢
@@ -284,7 +284,7 @@ theorem loads (cells : Nat → U) (apart : ∀ i j, cells i = cells j → i = j)
   let B (I : Loading) (w : Shelf) : Prop := w.funcs = I.funcs ∧ w.names = I.names ∧ ∀ u, w.funcs u ≠ none → ∃ i, i < w.made ∧ u = cells i
   have old {I w u} (h : B I w) (is : w.funcs u ≠ none) : ∃ i, i < w.made + 1 ∧ u = cells i := by obtain ⟨i, l, e⟩ := h.2.2 u is; exact ⟨i, by omega, e⟩
   refine ⟨B, { quiet := fun _ _ _ => rfl, quiet_keeps := fun _ _ h => h, pos_keeps := fun _ _ _ h => h, watched_ := fun _ _ _ => rfl, nobody := fun _ _ _ => rfl
-               blank_keeps := fun _ _ h => ⟨h.1, h.2.1, fun _ => old h⟩, new_ := ?_, made := ?_, holds := fun I r fd w is h => (by show (w.funcs r).getD _ = fd; rw [h.1, is]; rfl), ask_ := ?_, ask_keeps := fun _ _ _ h => h, put_ := ?_ }, ⟨fun _ => none, fun _ => some .unbound, 0⟩, rfl, rfl, nofun⟩
+               blank_keeps := fun _ _ h => ⟨h.1, h.2.1, fun _ => old h⟩, new_ := ?_, made := ?_, holds := fun I r fd w is h => (by show (w.funcs r).getD _ = fd; rw [h.1, is]; rfl), ask_ := ?_, ask_keeps := fun _ _ _ h => h, write_ := ?_ }, ⟨fun _ => none, fun _ => some .unbound, 0⟩, rfl, rfl, nofun⟩
   · intro I fd w h
     rw [← h.1]
     cases e : w.funcs (cells w.made) with
@@ -300,9 +300,9 @@ theorem loads (cells : Nat → U) (apart : ∀ i j, cells i = cells j → i = j)
   · intro I n v w _ is h
     show (w.names n.s).getD .unbound = v
     rw [h.2.1, is]; rfl
-  · intro I n r w _ _ _ h
+  · intro I n u v w _ _ _ _ h
     refine ⟨_, rfl, h.1, ?_, h.2.2⟩
-    show (fun m => if m = n.s then some (.func r) else w.names m) = _
+    show (fun m => if m = n.s then some v else w.names m) = _
     rw [h.2.1]; rfl
 end Model
 end LeanPython.VM.Kernel

@@ -1993,7 +1993,10 @@ partial def reprV (v : @& Value) : M String := do
     match get "__spec__" with
     | .none =>
       let name ← match d.getStr? "__name__" with | some n => reprV n | none => pure "'?'"
-      match d.getStr? "__file__" with
+      let file ← match d.getStr? "__file__" with
+        | some f => pure (some f)
+        | none => if (d.getStr? "__getattr__").isSome then tryAttr v "__file__" else pure none
+      match file with
       | some f => return s!"<module {name} from {← reprV f}>"
       | none => match get "__loader__" with
         | .none => return s!"<module {name}>"

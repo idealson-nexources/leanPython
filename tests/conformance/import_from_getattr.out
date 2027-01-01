@@ -1,0 +1,128 @@
+from lazy import x
+  asked lazy __path__
+  asked lazy x
+   [('x', 5)]
+from lazy import x, y as z
+  asked lazy __path__
+  asked lazy x
+  asked lazy y
+   [('x', 5), ('z', 6)]
+from lazy import nothing
+  asked lazy __path__
+  asked lazy nothing
+   ImportError cannot import name 'nothing' from 'lazy' (unknown location) None nothing
+   []
+import lazy; lazy.x
+  asked lazy x
+  asked lazy __file__
+   [('lazy', <module 'lazy'>)]
+from pack import x
+  asked pack __path__
+  asked pack x
+  asked pack x
+   [('x', 5)]
+from pack import nothing
+  asked pack __path__
+  asked pack nothing
+  asked pack __path__
+  asked pack nothing
+   ImportError cannot import name 'nothing' from 'pack' (unknown location) None nothing
+   []
+from pack import sub
+  asked pack __path__
+  asked pack sub
+  asked pack sub
+  asked pack.sub __file__
+   [('sub', <module 'pack.sub'>)]
+import pack.sub as s; print(type(s).__name__)
+  asked pack sub
+module
+  asked pack.sub __file__
+   [('s', <module 'pack.sub'>)]
+from real import x
+  asked real x
+  asked real x
+   [('x', 5)]
+from real import nothing
+  asked real nothing
+  asked real nothing
+   ImportError cannot import name 'nothing' from 'real' (unknown location) None nothing
+   []
+from star import *
+  asked star __path__
+  asked star __all__
+  asked star x
+  asked star y
+   [('x', 1), ('y', 2)]
+from starred import *
+  asked starred __path__
+  asked starred __all__
+  asked starred __all__
+  asked starred x
+  asked starred __all__
+  asked starred x
+   [('x', 1)]
+from badall import *
+  asked badall __path__
+  asked badall __all__
+  asked badall __all__
+  asked badall x
+   TypeError Item in badall.__all__ must be str, not int None None
+   []
+from plain import *
+  asked plain __path__
+  asked plain __all__
+   [('a', 1)]
+  asked lazy __path__
+lazy
+  asked pack __path__
+  asked pack x
+  asked pack nothing
+  asked pack __path__
+pack
+  asked pack __path__
+  asked pack x
+Item in ``from list'' must be str, not int
+from named import nothing
+  asked named __path__
+  asked named nothing
+   ModuleNotFoundError No module named 'other' None None
+   []
+from nameless import nothing
+  asked nameless __path__
+  asked nameless nothing
+  asked nameless __name__
+   AttributeError __name__ None None
+   []
+from nameless import nothing
+   ImportError cannot import name 'nothing' from '<unknown module name>' (unknown location) None nothing
+   []
+from angry import x
+  asked angry __path__
+   ValueError __path__ None None
+   []
+from sub import x
+  asked Lazy __path__
+  asked Lazy x
+   [('x', 7)]
+from sub import nothing
+  asked Lazy __path__
+  asked Lazy nothing
+   ImportError cannot import name 'nothing' from 'sub' (unknown location) None nothing
+   []
+from thing import nothing
+  asked Thing __spec__
+  asked Thing __path__
+  asked Thing nothing
+   ImportError cannot import name 'nothing' from 'thing' (unknown location) None nothing
+   []
+from placed import nothing
+  asked placed __path__
+  asked placed nothing
+   ImportError cannot import name 'nothing' from 'placed' (/placed.py) /placed.py nothing
+   []
+from placed import nothing
+  asked placed __path__
+  asked placed nothing
+   ImportError cannot import name 'nothing' from 'placed' (unknown location) None nothing
+   []
