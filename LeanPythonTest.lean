@@ -22,6 +22,7 @@ import LeanPythonTest.ListWrites
 import LeanPythonTest.ListMade
 import LeanPythonTest.Defs
 import LeanPythonTest.Notes
+import LeanPythonTest.Cantor
 import LeanPythonTest.Consts
 import LeanPythonTest.Imports
 import LeanPythonTest.Fill

@@ -17,9 +17,10 @@ noncomputable def Loading.func (I : Loading) (r : U) (fd : FuncData) : Loading :
 def Loading.name (I : Loading) (n : String) (v : Value) : Loading := { I with names := fun m => if m = n then some v else I.names m }
 
 /-- **The laws of a module that is being imported**: of a cell that is made, of a name that is written and read in one dict, and of who may disturb. `I` says what has been made; nothing is supposed of the run itself.
+`F`: the codes of the functions that may be made, those of the `def`s of the module. **A list, and not every code**: a code may hold a function of the world (`Origin.tree`), and no world could hold them all, by Cantor's argument; the laws would be false together (`LeanPythonTest/Carries.lean`).
 `new_`: the cell of a function is none of those that were made before and are told. `write_`: of any value, under a name that has nothing (`unbound`) or a light value, which ends without code; the write ends, for no key of the dict must be asked if it is equal. -/
 structure Any.Loads {W : Type} (attending : Step W Bool) (setPos : Nat → W → W) (ask : Nm → Step W Value) (blank : Step W U) (new : FuncData → Step W U) (put : Nm → Value → W → Option W)
-    (watched : Step W Bool) (observing : Step W Nat) (rd : U → Step W FuncData) (B : Loading → W → Prop) : Prop where
+    (watched : Step W Bool) (observing : Step W Nat) (rd : U → Step W FuncData) (F : List Code) (B : Loading → W → Prop) : Prop where
   quiet : ∀ I w, B I w → (attending w).1 = false
   quiet_keeps : ∀ I, Stays (B I) attending.next
   pos_keeps : ∀ I p, Stays (B I) (setPos p)
@@ -27,7 +28,7 @@ structure Any.Loads {W : Type} (attending : Step W Bool) (setPos : Nat → W →
   nobody : ∀ I w, B I w → (observing w).1 = 0
   blank_keeps : ∀ I, Stays (B I) blank.next
   new_ : ∀ I fd w, B I w → I.funcs (new fd w).1 = none
-  made : ∀ I fd w, B I w → B (I.func (new fd w).1 fd) (new fd w).2
+  made : ∀ I fd w, fd.code ∈ F → B I w → B (I.func (new fd w).1 fd) (new fd w).2
   /-- What ties `funcs` with the memory: the cell holds this function, whatever was made and written since. -/
   holds : ∀ I r fd w, I.funcs r = some fd → B I w → (rd r w).1 = fd
   ask_ : ∀ I (n : Nm) v w, n.h = hashOf (key n) → I.names n.s = some v → B I w → (ask n w).1 = v
@@ -37,8 +38,8 @@ structure Any.Loads {W : Type} (attending : Step W Bool) (setPos : Nat → W →
 /-- The world where a program that gives nothing ends, by a value. -/
 def passed (x : End Unit) : Option World := match x with | .ok _ t => some t | _ => none
 /-- The laws, of the interpreter, for the module whose names are in `g`. -/
-abbrev Loads (g : U) (B : Loading → World → Prop) : Prop :=
-  Any.Loads (act attending) (fun p => after (setPos p)) (fun n => act (dictStr g n.h n.s)) (act (mkU Dict.empty)) (fun fd => act (mkU fd)) (fun n v w => passed (view (putStr g n v) w)) (act (do return (← funcWatch.get).isSome)) (act Compile.observing.get) (fun r => act (rdFunc r)) B
+abbrev Loads (F : List Code) (g : U) (B : Loading → World → Prop) : Prop :=
+  Any.Loads (act attending) (fun p => after (setPos p)) (fun n => act (dictStr g n.h n.s)) (act (mkU Dict.empty)) (fun fd => act (mkU fd)) (fun n v w => passed (view (putStr g n v) w)) (act (do return (← funcWatch.get).isSome)) (act Compile.observing.get) (fun r => act (rdFunc r)) F B
 
 /-- One `def` at the top of a module: constants for defaults, no variable of another function. `note`, `an`: its annotations, and what they give. -/
 structure Header where
@@ -81,7 +82,7 @@ theorem consts_eq (fr : Frame) (vs : Array Value) : (vs.map E.const).mapM (eval 
     | cons v r ih => simp only [List.map_cons, List.mapM_cons, one, pure_bind, ih]
   rw [← Array.toArray_toList (xs := vs.map E.const), List.mapM_toArray, Array.toList_map, this]; simp
 section
-variable {g : U} {B : Loading → World → Prop} (H : Loads g B) {fr : Frame} {b : Value} (top : Topmost fr g b) {I : Loading}
+variable {F : List Code} {g : U} {B : Loading → World → Prop} (H : Loads F g B) {fr : Frame} {b : Value} (top : Topmost fr g b) {I : Loading}
 include H
 theorem no_watch {w : World} (h : B I w) : (funcWatch.get w).val.isNone = true := by
   have : (funcWatch.get w).val.isSome = false := H.watched_ I w h
@@ -104,11 +105,11 @@ theorem does_builtins (is : I.names builtinsNm.s = some b) : Does (B I) (builtin
   · simp only [e, beq_self_eq_true, ↓reduceIte]; exact does_pure _
   · simp only [e, beq_self_eq_true, ↓reduceIte]; exact does_pure _
 /-- The value of a `def` whose annotations end, by what the header says, in a world of which `B` tells. -/
-theorem makes_def_noted (is : I.names builtinsNm.s = some b) {d : Header} (plain : d.Bare) {v w : World} (note : view (d.notes fr) v = .ok d.an w) (h : B I w) :
+theorem makes_def_noted (is : I.names builtinsNm.s = some b) {d : Header} (plain : d.Bare) (known : d.code ∈ F) {v w : World} (note : view (d.notes fr) v = .ok d.an w) (h : B I w) :
     ∃ r a t, view (evalRare fr (.fn d.code (d.vs.map .const) d.kw d.note)) v = .ok (.func r) t ∧ I.funcs r = none ∧ B (I.func r (d.data fr a)) t := by
   have new (a : U) : ∀ w, B I w → ∃ r t, view (liftM (newFunc (d.data fr a)) : M Value) w = .ok (.func r) t ∧ I.funcs r = none ∧ B (I.func r (d.data fr a)) t := fun w h => by
     have q := get_keeps funcWatch (B I) w h
-    refine ⟨(mkU (d.data fr a) (after funcWatch.get w)).val, _, ?_, H.new_ I _ _ q, H.made I _ _ q⟩
+    refine ⟨(mkU (d.data fr a) (after funcWatch.get w)).val, _, ?_, H.new_ I _ _ q, H.made I _ _ known q⟩
     rw [view_lift]
     unfold newFunc
     show End.ok ((if (funcWatch.get w).val.isNone = true then (do return .func (← mkU (d.data fr a)) : BaseIO Value) else _) _).val ((if (funcWatch.get w).val.isNone = true then (do return .func (← mkU (d.data fr a)) : BaseIO Value) else _) _).state = _
@@ -141,17 +142,17 @@ theorem makes_def_noted (is : I.names builtinsNm.s = some b) {d : Header} (plain
     simp only [e] at note
     simp only [view_bind (eval fr a), note, End.next]; simpa using tail
 /-- **The value of a `def` is a new function**, noted with what the statement says; that its cell holds this is the law `holds`. -/
-theorem makes_def (is : I.names builtinsNm.s = some b) {d : Header} (plain : d.Plain fr) {w : World} (h : B I w) :
+theorem makes_def (is : I.names builtinsNm.s = some b) {d : Header} (plain : d.Plain fr) (known : d.code ∈ F) {w : World} (h : B I w) :
     ∃ r a t, view (evalRare fr (.fn d.code (d.vs.map .const) d.kw d.note)) w = .ok (.func r) t ∧ I.funcs r = none ∧ B (I.func r (d.data fr a)) t :=
-  makes_def_noted H top is plain.toBare (by rw [plain.note, view_pure]) h
+  makes_def_noted H top is plain.toBare known (by rw [plain.note, view_pure]) h
 
 omit H in
 theorem assigns_name (n : Nm) (v : Value) : assign fr (.name n) v = putStr g n v := by
   rw [assign.eq_def]; simp only [top.obj, top.into]
 /-- The statement `def` ends, if its annotations do. -/
-theorem def_ends_noted (is : I.names builtinsNm.s = some b) {d : Header} (plain : d.Bare) (new : I.names d.name.s = some .unbound) {v w : World} (note : view (d.notes fr) v = .ok d.an w) (h : B I w) :
+theorem def_ends_noted (is : I.names builtinsNm.s = some b) {d : Header} (plain : d.Bare) (known : d.code ∈ F) (new : I.names d.name.s = some .unbound) {v w : World} (note : view (d.notes fr) v = .ok d.an w) (h : B I w) :
     ∃ r a t, view (execB fr d.stmt) v = .ok .next t ∧ I.funcs r = none ∧ B ((I.func r (d.data fr a)).name d.name.s (.func r)) t := by
-  obtain ⟨r, a, w1, run, no, h1⟩ := makes_def_noted H top is plain note h
+  obtain ⟨r, a, w1, run, no, h1⟩ := makes_def_noted H top is plain known note h
   have q := H.quiet _ _ h1
   have h2 := H.quiet_keeps _ _ h1
   obtain ⟨t, put, last⟩ := H.write_ _ d.name .unbound (.func r) _ plain.hash (by exact new) rfl nofun h2
@@ -173,9 +174,9 @@ theorem def_ends_noted (is : I.names builtinsNm.s = some b) {d : Header} (plain 
   erw [wrote]
   exact view_pure ..
 /-- **The statement `def` ends**: the name finds the new function. The name was not there. -/
-theorem def_ends (is : I.names builtinsNm.s = some b) {d : Header} (plain : d.Plain fr) (new : I.names d.name.s = some .unbound) {w : World} (h : B I w) :
+theorem def_ends (is : I.names builtinsNm.s = some b) {d : Header} (plain : d.Plain fr) (known : d.code ∈ F) (new : I.names d.name.s = some .unbound) {w : World} (h : B I w) :
     ∃ r a t, view (execB fr d.stmt) w = .ok .next t ∧ I.funcs r = none ∧ B ((I.func r (d.data fr a)).name d.name.s (.func r)) t :=
-  def_ends_noted H top is plain.toBare new (by rw [plain.note, view_pure]) h
+  def_ends_noted H top is plain.toBare known new (by rw [plain.note, view_pure]) h
 end
 
 /-- A module of `def`s, each with the place of its statement. -/
@@ -214,30 +215,30 @@ theorem Left.found {fr : Frame} {l : List (Header × Nat)} {I J : Loading} (h : 
     · exact ih once.2 x m
 
 section
-variable {g : U} {B : Loading → World → Prop} (H : Loads g B) {fr : Frame} {b : Value} (top : Topmost fr g b)
+variable {F : List Code} {g : U} {B : Loading → World → Prop} (H : Loads F g B) {fr : Frame} {b : Value} (top : Topmost fr g b)
 include H top
 /-- **The import of a module of `def`s ends, and gives nothing**; what it leaves is `Left`. The module has none of these names before; each is written once. -/
 theorem module_ends (susp : Bool) (all : List (Header × Nat)) : ∀ (l : List (Header × Nat)) (i : Nat), all.drop i = l → ∀ (I : Loading), I.names builtinsNm.s = some b →
-    (∀ d ∈ l, d.1.Plain fr ∧ I.names d.1.name.s = some .unbound ∧ d.1.name.s ≠ builtinsNm.s) → (l.map (·.1.name.s)).Nodup → ∀ w, B I w →
+    (∀ d ∈ l, d.1.Plain fr ∧ I.names d.1.name.s = some .unbound ∧ d.1.name.s ≠ builtinsNm.s) → (∀ d ∈ l, d.1.code ∈ F) → (l.map (·.1.name.s)).Nodup → ∀ w, B I w →
     ∃ J t, view (bodyFrom fr (Header.block all susp) i) w = .ok .none t ∧ Left fr l I J ∧ B J t
-  | [], i, at_, I, _, _, _, w, h => by
+  | [], i, at_, I, _, _, _, _, w, h => by
     refine ⟨I, w, ?_, .nil I, h⟩
     have : all.length ≤ i := List.drop_eq_nil_iff.1 at_
     rw [Header.block, bodyFrom.eq_1]
     simp only [List.size_toArray, List.length_map, dite_eq_right (show ¬i < all.length by omega), view_pure]
-  | (d, p) :: l, i, at_, I, is, plain, once, w, h => by
+  | (d, p) :: l, i, at_, I, is, plain, known, once, w, h => by
     have lt : i < all.length := Nat.lt_of_not_le fun le => by rw [List.drop_eq_nil_of_le le] at at_; cases at_
     rw [List.drop_eq_getElem_cons lt] at at_
     obtain ⟨this, rest⟩ := List.cons.inj at_
     simp only [List.map_cons, List.nodup_cons, List.mem_map, not_exists, not_and] at once
     have q : (attending w).val = false := H.quiet I w h
     have h1 := H.pos_keeps I (all.map (·.2)).toArray[i]! _ (H.quiet_keeps I w h)
-    obtain ⟨r, a, t, run, new, h2⟩ := def_ends H top is (plain _ List.mem_cons_self).1 (plain _ List.mem_cons_self).2.1 h1
+    obtain ⟨r, a, t, run, new, h2⟩ := def_ends H top is (plain _ List.mem_cons_self).1 (known _ List.mem_cons_self) (plain _ List.mem_cons_self).2.1 h1
     have more := module_ends susp all l (i + 1) rest ((I.func r (d.data fr a)).name d.name.s (.func r))
       (by show (if _ = _ then _ else I.names _) = _; rw [ite_eq_right fun e => (plain _ List.mem_cons_self).2.2 e.symm]; exact is)
       (fun x m => ⟨(plain x (List.mem_cons_of_mem _ m)).1, by
         show (if _ = _ then _ else I.names _) = _
-        rw [ite_eq_right fun e => once.1 x m e]; exact (plain x (List.mem_cons_of_mem _ m)).2.1, (plain x (List.mem_cons_of_mem _ m)).2.2⟩) once.2 t h2
+        rw [ite_eq_right fun e => once.1 x m e]; exact (plain x (List.mem_cons_of_mem _ m)).2.1, (plain x (List.mem_cons_of_mem _ m)).2.2⟩) (fun x m => known x (List.mem_cons_of_mem _ m)) once.2 t h2
     obtain ⟨J, u, go, left, last⟩ := more
     refine ⟨J, u, ?_, .cons new left, last⟩
     rw [Header.block] at go ⊢
@@ -260,28 +261,65 @@ theorem loaded_finds {fr : Frame} {l : List (Header × Nat)} {I J : Loading} (h 
   obtain ⟨r, a, name, func⟩ := h.found once d m
   exact ⟨r, a, .inl (by simp only [Facts.loaded, ↓reduceIte]; exact name), func⟩
 /-- **The same, of the memory itself**, in the world where the import ends: the search of the name in the dict of the module gives a function, and a read of its cell gives the code of the `def`, its defaults, its annotations, the names of the module and the built-in names. -/
-theorem module_holds {g : U} {B : Loading → World → Prop} (H : Loads g B) {fr : Frame} {b : Value} (top : Topmost fr g b) (susp : Bool) {l : List (Header × Nat)} {I : Loading} (is : I.names builtinsNm.s = some b)
+theorem module_holds {g : U} {B : Loading → World → Prop} {fr : Frame} {b : Value} (top : Topmost fr g b) (susp : Bool) {l : List (Header × Nat)} (H : Loads (l.map (·.1.code)) g B) {I : Loading} (is : I.names builtinsNm.s = some b)
     (plain : ∀ d ∈ l, d.1.Plain fr ∧ I.names d.1.name.s = some .unbound ∧ d.1.name.s ≠ builtinsNm.s) (once : (l.map (·.1.name.s)).Nodup) {w : World} (h : B I w) :
     ∃ t, view (bodyFrom fr (Header.block l susp) 0) w = .ok .none t ∧ ∀ d ∈ l, ∃ r a, (dictStr g d.1.name.h d.1.name.s t).val = .func r ∧ (rdFunc r t).val = d.1.data fr a := by
-  obtain ⟨J, t, run, left, last⟩ := module_ends H top susp l l 0 rfl I is plain once w h
+  obtain ⟨J, t, run, left, last⟩ := module_ends H top susp l l 0 rfl I is plain (fun _ m => List.mem_map_of_mem m) once w h
   refine ⟨t, run, fun d m => ?_⟩
   obtain ⟨r, a, name, func⟩ := left.found once d m
   exact ⟨r, a, H.ask_ J d.1.name _ t (plain d m).1.hash name last, H.holds J r _ t func last⟩
 
 namespace Model
+/-- **What the machine keeps of a function**: the place of its code in `F`, and the rest. No code, and so no function of the world: a memory of these fits in the world, and one of `FuncData` does not (`LeanPythonTest/Cantor.lean`). -/
+structure Stored (F : List Code) where
+  code : Fin F.length
+  defaults : Array Value
+  kwDefaults : Value
+  caps : Array Value
+  globals : U
+  attrs : U
+  name : String
+  qual : String
+  doc : Value
+  module : Value
+  ann : Value
+  typeParams : Value
+  ns : Option U
+  builtins : U
+  guard : Option Guard
+  noDefaults : Bool
+  vector : USize
+  version : Nat
+def Stored.data {F : List Code} (s : Stored F) : FuncData :=
+  { code := F[s.code], defaults := s.defaults, kwDefaults := s.kwDefaults, caps := s.caps, globals := s.globals, attrs := s.attrs, name := s.name, qual := s.qual, doc := s.doc, module := s.module, ann := s.ann, typeParams := s.typeParams, ns := s.ns, builtins := s.builtins, guard := s.guard, noDefaults := s.noDefaults, vector := s.vector, version := s.version }
+theorem Stored.all {F : List Code} {fd : FuncData} (known : fd.code ∈ F) : ∃ s : Stored F, s.data = fd := by
+  obtain ⟨i, l, e⟩ := List.getElem_of_mem known
+  refine ⟨⟨⟨i, l⟩, fd.defaults, fd.kwDefaults, fd.caps, fd.globals, fd.attrs, fd.name, fd.qual, fd.doc, fd.module, fd.ann, fd.typeParams, fd.ns, fd.builtins, fd.guard, fd.noDefaults, fd.vector, fd.version⟩, ?_⟩
+  cases fd; simp only [Stored.data] at e ⊢; simp [e]
+open Classical in
+/-- A function whose code is not in `F` is not kept. -/
+noncomputable def Stored.of (F : List Code) (fd : FuncData) : Option (Stored F) := if h : fd.code ∈ F then some (Classical.choose (Stored.all h)) else none
+theorem Stored.of_data {F : List Code} {fd : FuncData} (known : fd.code ∈ F) : (Stored.of F fd).map Stored.data = some fd := by
+  simp only [Stored.of, known, ↓reduceDIte, Option.map_some]; exact congrArg some (Classical.choose_spec (Stored.all known))
 /-- A memory where functions are made, and one dict of names. -/
-structure Shelf where
-  funcs : U → Option FuncData
+structure Shelf (F : List Code) where
+  kept : U → Option (Stored F)
   names : String → Option Value
   made : Nat
+/-- The functions that are kept, as they were given. -/
+def Shelf.funcs {F : List Code} (w : Shelf F) (u : U) : Option FuncData := (w.kept u).map Stored.data
+open Classical in
+theorem Shelf.funcs_new {F : List Code} (w : Shelf F) (c : U) {fd : FuncData} (known : fd.code ∈ F) :
+    (fun u => (if u = c then Stored.of F fd else w.kept u).map Stored.data) = fun u => if u = c then some fd else w.funcs u := by
+  funext u; by_cases e : u = c <;> simp [e, Stored.of_data known, Shelf.funcs]
 open Classical in
 /-- **The laws of `Loads` hold together**, on a machine that takes its cells from `cells`, in turn; and they hold of a module that has nothing yet, so that `module_ends` speaks of something. -/
-theorem loads (cells : Nat → U) (apart : ∀ i j, cells i = cells j → i = j) : ∃ B : Loading → Shelf → Prop,
+theorem loads (cells : Nat → U) (apart : ∀ i j, cells i = cells j → i = j) (F : List Code) : ∃ B : Loading → Shelf F → Prop,
     Any.Loads (fun w => (false, w)) (fun _ w => w) (fun n w => ((w.names n.s).getD .unbound, w)) (fun w => (cells w.made, { w with made := w.made + 1 }))
-      (fun fd w => (cells w.made, { w with funcs := fun u => if u = cells w.made then some fd else w.funcs u, made := w.made + 1 }))
-      (fun n v w => some { w with names := fun m => if m = n.s then some v else w.names m }) (fun w => (false, w)) (fun w => (0, w)) (fun r w => ((w.funcs r).getD (Classical.choice inferInstance), w)) B ∧
+      (fun fd w => (cells w.made, { w with kept := fun u => if u = cells w.made then Stored.of F fd else w.kept u, made := w.made + 1 }))
+      (fun n v w => some { w with names := fun m => if m = n.s then some v else w.names m }) (fun w => (false, w)) (fun w => (0, w)) (fun r w => ((w.funcs r).getD (Classical.choice inferInstance), w)) F B ∧
     ∃ w, B ⟨fun _ => none, fun _ => some .unbound⟩ w := by
-  let B (I : Loading) (w : Shelf) : Prop := w.funcs = I.funcs ∧ w.names = I.names ∧ ∀ u, w.funcs u ≠ none → ∃ i, i < w.made ∧ u = cells i
+  let B (I : Loading) (w : Shelf F) : Prop := w.funcs = I.funcs ∧ w.names = I.names ∧ ∀ u, w.funcs u ≠ none → ∃ i, i < w.made ∧ u = cells i
   have old {I w u} (h : B I w) (is : w.funcs u ≠ none) : ∃ i, i < w.made + 1 ∧ u = cells i := by obtain ⟨i, l, e⟩ := h.2.2 u is; exact ⟨i, by omega, e⟩
   refine ⟨B, { quiet := fun _ _ _ => rfl, quiet_keeps := fun _ _ h => h, pos_keeps := fun _ _ _ h => h, watched_ := fun _ _ _ => rfl, nobody := fun _ _ _ => rfl
                blank_keeps := fun _ _ h => ⟨h.1, h.2.1, fun _ => old h⟩, new_ := ?_, made := ?_, holds := fun I r fd w is h => (by show (w.funcs r).getD _ = fd; rw [h.1, is]; rfl), ask_ := ?_, ask_keeps := fun _ _ _ h => h, write_ := ?_ }, ⟨fun _ => none, fun _ => some .unbound, 0⟩, rfl, rfl, nofun⟩
@@ -290,13 +328,14 @@ theorem loads (cells : Nat → U) (apart : ∀ i j, cells i = cells j → i = j)
     cases e : w.funcs (cells w.made) with
     | none => rfl
     | some _ => obtain ⟨i, l, is⟩ := h.2.2 _ (by rw [e]; nofun); have := apart _ _ is; omega
-  · intro I fd w h
+  · intro I fd w known h
+    have same := w.funcs_new (cells w.made) known
     refine ⟨?_, h.2.1, fun u is => ?_⟩
-    · show (fun u => if u = cells w.made then some fd else w.funcs u) = _
-      rw [h.1]; rfl
+    · show (fun u => (if u = cells w.made then Stored.of F fd else w.kept u).map Stored.data) = _
+      rw [same, h.1]; rfl
     · by_cases e : u = cells w.made
       · exact ⟨w.made, Nat.lt_succ_self _, e⟩
-      · exact old h (by simpa [e] using is)
+      · exact old h (by simpa [Shelf.funcs, e] using is)
   · intro I n v w _ is h
     show (w.names n.s).getD .unbound = v
     rw [h.2.1, is]; rfl

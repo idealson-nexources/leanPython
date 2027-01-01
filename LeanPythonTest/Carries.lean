@@ -9,18 +9,29 @@ open Lean Meta
 open LeanPython.VM (U World M Value Cell)
 
 /-- What is looked at so far, and what was found. -/
-private structure Seen where
+structure Seen where
   types : Array Expr := #[]
   faults : Array String := #[]
+  /-- Only the functions that are given a world: of another, what it is given and what it gives are looked at. -/
+  world : Bool := false
 /-- Looks at the type `t` of what stands at `place`. A proof is nothing; a handle is not followed; a function is a fault, and so is whatever the search does not understand, a type without constructors among them. -/
-private partial def look (handles : List Expr) (t : Expr) (place : String) : StateRefT Seen MetaM Unit := do
+partial def look (handles : List Expr) (t : Expr) (place : String) : StateRefT Seen MetaM Unit := do
   if ← isProp t then return
   let fault (what : String) : StateRefT Seen MetaM Unit := modify fun s => { s with faults := s.faults.push s!"{place}: {what}" }
   let t ← instantiateMVars t
   for h in handles do if ← withReducible (isDefEq t h) then return
   let t ← withTransparency .all (whnf t)
   for h in handles do if t == (← withTransparency .all (whnf h)) then return
-  if t.isForall then return ← fault "a function"
+  if t.isForall then
+    unless (← get).world do return ← fault "a function"
+    if (← get).types.contains t then return
+    modify fun s => { s with types := s.types.push t }
+    let w ← withTransparency .all (whnf (mkConst ``World))
+    return ← forallBoundedTelescope t (some 1) fun xs b => do
+      let d ← xs[0]!.fvarId!.getType
+      if (← withTransparency .all (whnf d)) == w then return ← fault "a function of the world"
+      look handles d place
+      look handles b place
   if t.isSort then return ← fault "a type"
   if (← get).types.contains t then return
   modify fun s => { s with types := s.types.push t }
@@ -34,10 +45,10 @@ private partial def look (handles : List Expr) (t : Expr) (place : String) : Sta
         let d ← f.fvarId!.getDecl
         look handles d.type s!"{place} > {c.componentsRev.head!}.{d.userName.eraseMacroScopes}"
 /-- The types that were looked at, and the faults. The handles: `U`, and what a guard is, an object of C. -/
-private def search (t : Expr) : MetaM Seen := do
+def search (t : Expr) (world := false) : MetaM Seen := do
   let handles := [mkConst ``U, ← mkAppM ``NonemptyType.type #[mkConst ``LeanPython.VM.GuardPointed [0]]]
-  return (← (look handles t (toString (← ppExpr t))).run {}).2
-private def faults (n : Name) : MetaM String := return "; ".intercalate (← search (mkConst n)).faults.toList
+  return (← (look handles t (toString (← ppExpr t))).run { world }).2
+def faults (n : Name) : MetaM String := return "; ".intercalate (← search (mkConst n)).faults.toList
 
 /-- info: "" -/
 #guard_msgs in #eval faults ``Value
