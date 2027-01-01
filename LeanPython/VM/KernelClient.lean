@@ -67,10 +67,10 @@ def Shelved (A : Life → World → Prop) (L : Life) (w : World) : Prop := Apart
 
 /-- **The flag `attention` is as it was**, and says for what it is raised as it did. -/
 def FlagStays (w t : World) : Prop := (attending t).val = (attending w).val ∧ (hailed t).val = (hailed w).val
-/-- **`A` follows an `append`**: where the items of a told list were written with one more, which is a value that is told, no other cell changed, and the flag stands as it did, `A` holds of what is told then. It supposes the write and runs no function; a choice of `A`, which may tell what the lists hold and need not.
+/-- **`A` follows an `append`**: of the world that this `append` leads to, and of no other, where the items of the told list stand with one more, which is a value that is told, no other cell changed, and the flag is as it was: `A` holds of what is told then. A choice of `A`, which may tell what the lists hold and need not.
 Of the interpreter it asks more than it seems: what `A` says by other primitives (the stack, a trace, an object for a frame) has to be true after the write too, and no type says that these do not look at a list. In `Core` that is in `grows`. -/
 def Follows (X : Facts) (A : Life → World → Prop) : Prop :=
-  ∀ (L : Life) r v w t, L.isList r → X.quiet L.isList L.isDict v → (L.lists r).size < 0x20000 → Shelved A L w → Wrote r ((L.lists r).push v) w t → FlagStays w t → A (L.list r ((L.lists r).push v)) t
+  ∀ (L : Life) r v w t, L.isList r → X.quiet L.isList L.isDict v → (L.lists r).size < 0x20000 → Shelved A L w → view (listPush r v) w = .ok () t → Wrote r ((L.lists r).push v) w t → FlagStays w t → A (L.list r ((L.lists r).push v)) t
 /-- **The variables of a new frame are no list that is told.** A law of a new cell, as `Core.list_new`, but not one of `Ground`: of an `A` that tells only of lists that live. -/
 def NewFrame (X : Facts) (A : Life → World → Prop) : Prop := ∀ (L : Life) r fd args w, X.funcs r = some fd → Usual fd.code.info args.size → (∀ v ∈ args, X.quiet L.isList L.isDict v) → A L w →
   ¬ L.isList (openFrame r args curFrame.ref curPos.ref w).val.locals.ref
@@ -132,7 +132,7 @@ theorem shelves_told (M : WorldMemory) {Outside : World → World → Prop} (fol
     obtain ⟨free, holds⟩ := h.2.2.2 r is
     obtain ⟨t, run, wrote⟩ := push_wrote M r v w free (by rw [holds]; exact short)
     rw [holds] at wrote
-    refine ⟨t, run, h.1, follows L r v w t is fits short h wrote (spares L r v w t is fits short h run (alone L r v w t is fits short h run)), ⟨r, (wrote.2.1 r).trans free⟩, fun q iq => ⟨(wrote.2.1 q).trans (h.2.2.2 q iq).1, ?_⟩⟩
+    refine ⟨t, run, h.1, follows L r v w t is fits short h run wrote (spares L r v w t is fits short h run (alone L r v w t is fits short h run)), ⟨r, (wrote.2.1 r).trans free⟩, fun q iq => ⟨(wrote.2.1 q).trans (h.2.2.2 q iq).1, ?_⟩⟩
     by_cases e : q = r
     · subst e; exact wrote.1.trans (Heap.at_same ..).symm
     · exact (wrote.2.2 _ q e).trans ((h.2.2.2 q iq).2.trans (Heap.at_other _ _ e).symm)

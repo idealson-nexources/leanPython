@@ -111,7 +111,7 @@ def Any.Undisturbed (Outside : W → W → Prop) : Prop :=
 structure Any.Given : Prop where
   laws : Any.CallLaws p X A
   memory : ∀ c a w, p.due c w = false → a.size ≤ 0x20000 → ∃ v, p.wrote c a w v
-  follows : ∀ (L : Life) r v w t, L.isList r → X.quiet L.isList L.isDict v → (L.lists r).size < 0x20000 → Any.Shelved p A L w → p.wrote r ((L.lists r).push v) w t → Any.FlagStays p w t → A (L.list r ((L.lists r).push v)) t
+  follows : ∀ (L : Life) r v w t, L.isList r → X.quiet L.isList L.isDict v → (L.lists r).size < 0x20000 → Any.Shelved p A L w → p.push r v w t → p.wrote r ((L.lists r).push v) w t → Any.FlagStays p w t → A (L.list r ((L.lists r).push v)) t
 
 /-- `Lists P`. -/
 def Any.Stay (P : U → Prop) (w v : W) : Prop := ∀ d, p.due d w = false → p.due d v = false ∧ (¬ P d → p.content d v = p.content d w)
@@ -175,6 +175,8 @@ structure Small where
   depth : Nat
   flag : Bool
   coming : Bool := false
+  /-- How many lists are told: for a machine that makes some (`KernelAskedModel.lean`). -/
+  next : Nat := 0
 /-- How a machine is wrong, or not. -/
 inductive Fault where
   | none
@@ -182,6 +184,8 @@ inductive Fault where
   | loud
   /-- The first frame has its variables in the cell of the first list. -/
   | shared
+  /-- The write of the position empties the second list. -/
+  | stray
 deriving DecidableEq
 open Classical in
 /-- The cell of the variables of the frame that is made where `i` cells are taken. The cells 0 and 1 are those of the two lists. -/
@@ -195,7 +199,7 @@ noncomputable def small (fault : Fault) (names : Nat → U) (X : Facts) : CallPr
   attending w := (w.flag, w)
   tracing w := (false, w)
   frameObj _ w := (false, w)
-  setPos _ w := w
+  setPos _ w := if fault = .stray then { w with lists := w.lists.at (names 1) #[] } else w
   args _ _ w := (#[], w)
   stackLow w := (false, w)
   usual _ _ w := (true, w)
@@ -237,9 +241,9 @@ theorem small_cell (fault : Fault) (r : U) (as : Array Value) (w : Small) : ((sm
 /-- **Whatever the fault is, all but the three premises that have a name of their own**: the laws, the memory, and that `A` follows a write. -/
 theorem small_given (calm : Bool) (fault : Fault) : Any.Given (small fault names X) X (Small.told calm fault names) := by
   have at_ := small_cell (names := names) X fault
-  refine ⟨?_, fun c a w _ _ => ⟨{ w with lists := w.lists.at c a }, rfl, id⟩, fun L r x w v is _ _ t h same => ?_⟩
+  refine ⟨?_, fun c a w _ _ => ⟨{ w with lists := w.lists.at c a }, rfl, id⟩, fun L r x w v is _ _ t _ h same => ?_⟩
   · exact {
-      quiet := fun _ _ h => h.1, quiet_keeps := fun _ _ h => h, untraced := fun _ _ _ => rfl, plain := fun _ _ _ _ _ => rfl, pos := fun _ _ _ h => h
+      quiet := fun _ _ h => h.1, quiet_keeps := fun _ _ h => h, untraced := fun _ _ _ => rfl, plain := fun _ _ _ _ _ => rfl, pos := fun _ _ w h => by show Small.told _ _ _ _ (if fault = .stray then { w with lists := w.lists.at (names 1) #[] } else w); split <;> exact h
       empty := fun _ _ _ _ _ _ => rfl, empty_keeps := fun _ _ _ _ _ h => h, room := fun _ _ _ _ => rfl, room_keeps := fun _ _ _ h => h, usual := fun _ _ _ _ _ _ _ _ => rfl
       opens := fun L r fd as w fn _ _ h => by
         have no (fr : Frame) (e : fr.locals.ref = frameCell fault names w.made) : L.frames fr = none := by
@@ -265,11 +269,12 @@ theorem small_given (calm : Bool) (fault : Fault) : Any.Given (small fault names
       record := fun _ _ _ _ e _ => by simp [small, e], unopened := fun _ _ _ _ _ _ => rfl, calm := fun _ _ _ _ _ h => h.1, calm_keeps := fun _ _ _ _ _ h => h, let_go := fun _ _ _ _ _ h => h }
   · rw [show v = _ from h.1]; exact ⟨same.1.trans t.2.1.1, t.2.1.2.1, t.2.1.2.2.1, t.2.1.2.2.2.1, t.2.1.2.2.2.2.1, fun q => Bool.eq_false_iff.2 fun c => by have := h.2 c; rw [t.2.1.2.2.2.2.2 q] at this; cases this⟩
 omit apart in
-/-- **What the types of the primitives say is true of each machine**, its fault or not. -/
-theorem small_promises (fault : Fault) : Any.Promises (small fault names X) := by
+/-- **What the types of the primitives say is true of each machine** but the one where the write of the position is wrong. -/
+theorem small_promises {fault : Fault} (right : fault ≠ .stray) : Any.Promises (small fault names X) := by
   have same (P : U → Prop) (w : Small) : Any.Stay (small fault names X) P w w := fun _ h => ⟨h, fun _ => rfl⟩
   exact {
-    attending := same _, setPos := fun _ => same _, args := fun _ _ => same _, stackLow := same _, deepen := fun _ _ _ h => ⟨h, fun _ => rfl⟩
+    attending := same _, setPos := fun _ w => by show Any.Stay _ _ w (if fault = .stray then _ else w); rw [ite_eq_right right]; exact same _ w
+    args := fun _ _ => same _, stackLow := same _, deepen := fun _ _ _ h => ⟨h, fun _ => rfl⟩
     opened := fun r a w d h => ⟨h, fun ne => by
       rw [small_cell] at ne
       show (if fault = .shared then w.lists.at (frameCell fault names w.made) a else w.lists) d = w.lists d
@@ -306,7 +311,7 @@ theorem small_start (calm : Bool) (fault : Fault) (coming : Bool) (ok : calm = t
   have ne : names 1 ≠ names 0 := fun e => by have := apart _ _ e; omega
   let H : Heap := (Heap.at (fun _ => #[]) (names 1) b).at (names 0) a
   let s : Stock := { vars := Vars.of #[], lists := H, dicts := fun _ => [], isList := fun r => r = names 0 ∨ r = names 1, isDict := fun _ => False, excs := fun _ => none, left := 0 }
-  refine ⟨s, ⟨H, fun _ => false, fun _ => Vars.of #[], 2, 0, false, coming⟩, .inl rfl, .inr rfl, Heap.at_same .., (Heap.at_other _ _ ne).trans (Heap.at_same ..), rfl, rfl, fun _ => Dict.empty,
+  refine ⟨s, ⟨H, fun _ => false, fun _ => Vars.of #[], 2, 0, false, coming, 0⟩, .inl rfl, .inr rfl, Heap.at_same .., (Heap.at_other _ _ ne).trans (Heap.at_same ..), rfl, rfl, fun _ => Dict.empty,
     ⟨fun r is => ?_, ⟨rfl, rfl, fun _ _ on => (nomatch on), fun r is => ?_, Nat.le_refl _, ok⟩, ⟨names 0, rfl⟩, fun _ _ => ⟨rfl, rfl⟩⟩, fun _ is => is.elim⟩
   · have : ∃ i, r = names i := is.elim (⟨0, ·⟩) (⟨1, ·⟩)
     obtain ⟨i, rfl⟩ := this
@@ -324,12 +329,12 @@ theorem given_together (a b : Array Value) :
     (Any.Given p X A ∧ Any.NewFrame p X A ∧ Any.Spares p X A Small.came ∧ Any.Undisturbed p X A Small.came) ∧ Any.Promises p ∧
     ∃ (s : Stock) (w : Small), s.isList (names 0) ∧ s.isList (names 1) ∧ s.lists (names 0) = a ∧ s.lists (names 1) = b ∧ Any.Told (Any.Shelved p A) s (fun _ => none) 0 w :=
   let ⟨s, w, h0, h1, h2, h3, _, _, h⟩ := small_start apart X true .none false (fun _ => rfl) a b none_
-  ⟨⟨small_given apart X true .none, small_frame apart X true nofun, small_spares X true nofun, small_alone X .none⟩, small_promises X .none, s, w, h0, h1, h2, h3, h⟩
+  ⟨⟨small_given apart X true .none, small_frame apart X true nofun, small_spares X true nofun, small_alone X .none⟩, small_promises X nofun, s, w, h0, h1, h2, h3, h⟩
 
 /-- **A machine where `append` itself raises the flag**: all the other premises are true, `Undisturbed` too, and `Spares` is false. -/
 theorem loud_refused : let p := small .loud names X; let A := Small.told true .loud names
     Any.Given p X A ∧ Any.NewFrame p X A ∧ Any.Undisturbed p X A Small.came ∧ Any.Promises p ∧ ¬ Any.Spares p X A Small.came := by
-  refine ⟨small_given apart X true .loud, small_frame apart X true nofun, small_alone X .loud, small_promises X .loud, fun h => ?_⟩
+  refine ⟨small_given apart X true .loud, small_frame apart X true nofun, small_alone X .loud, small_promises X nofun, fun h => ?_⟩
   obtain ⟨s, w, is, _, a, _, no, _, c, t, _⟩ := small_start apart X true .loud false (fun _ => rfl) #[] #[] none_
   have e : w.lists (names 0) = #[] := ((t.2.2.2 _ is).2).trans a
   have := (h (s.life c (fun _ => none) 0) (names 0) (.int 1) w _ is (.small rfl) (by show (s.lists (names 0)).size < _; rw [a]; simp) t ⟨by rw [e]; simp, rfl⟩ fun q => by have c : w.coming = true := q.1; rw [no] at c; cases c).1
@@ -337,7 +342,7 @@ theorem loud_refused : let p := small .loud names X; let A := Small.told true .l
 /-- **A machine where a signal comes during the `append`**: all the other premises are true, `Spares` too, and `Undisturbed` is false. So the two are not one. -/
 theorem signal_refused : let p := small .none names X; let A := Small.told false .none names
     Any.Given p X A ∧ Any.NewFrame p X A ∧ Any.Spares p X A Small.came ∧ Any.Promises p ∧ ¬ Any.Undisturbed p X A Small.came := by
-  refine ⟨small_given apart X false .none, small_frame apart X false nofun, small_spares X false nofun, small_promises X .none, fun h => ?_⟩
+  refine ⟨small_given apart X false .none, small_frame apart X false nofun, small_spares X false nofun, small_promises X nofun, fun h => ?_⟩
   obtain ⟨s, w, is, _, a, _, yes, _, c, t, _⟩ := small_start apart X false .none true nofun #[] #[] none_
   have e : w.lists (names 0) = #[] := ((t.2.2.2 _ is).2).trans a
   exact h (s.life c (fun _ => none) 0) (names 0) (.int 1) w _ is (.small rfl) (by show (s.lists (names 0)).size < _; rw [a]; simp) t ⟨by rw [e]; simp, rfl⟩ ⟨yes, rfl⟩
@@ -348,7 +353,7 @@ theorem shared_refused {f : U} {fd : FuncData} (fn : X.funcs f = some fd) (usual
   have small3 : ∀ (l d : U → Prop), ∀ v ∈ #[Value.int 1, .int 2, .int 3], X.quiet l d v := fun l d v m => by
     simp only [List.mem_toArray, List.mem_cons, List.not_mem_nil, or_false] at m; rcases m with rfl | rfl | rfl <;> exact .small rfl
   obtain ⟨s, w, is, _, a, _, _, made, told⟩ := small_start apart X true .shared false (fun _ => rfl) #[] #[] none_
-  refine ⟨small_given apart X true .shared, small_spares X true nofun, small_alone X .shared, small_promises X .shared, fun h => ?_, s, w, is, told, ?_⟩
+  refine ⟨small_given apart X true .shared, small_spares X true nofun, small_alone X .shared, small_promises X nofun, fun h => ?_, s, w, is, told, ?_⟩
   · obtain ⟨c, t, _⟩ := told
     exact h (s.life c (fun _ => none) 0) f fd #[.int 1, .int 2, .int 3] w fn usual (small3 _ _) t.2.1 (by rw [small_cell, made]; simpa [frameCell] using is)
   · rw [a]; simp [small, frameCell, made, Heap.at]

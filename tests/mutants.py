@@ -1,6 +1,8 @@
 """Is each belief about the C behind texts one that LeanPythonTest/Texts.lean can refute, and those about the read of a cell (`cellGet`) by LeanPythonTest/Reads.lean, about the lists (their read, their write, what leaves them alone) by LeanPythonTest/Owed.lean? The C is made wrong, one way at a time, and the file must not build.
 
-  mutants.py COPY [name ...]    COPY: a copy of the repository, already built (`cp -r`, with .lake/build), which this writes in; 3 to 4 minutes for each way
+  mutants.py COPY [I/N] [name ...]    COPY: a copy of the repository, already built (`cp -r`, with .lake/build), which this writes in; 3 to 4 minutes for each way
+                                      I/N: one part of N (0/2 and 1/2, each in its own copy)
+Refuted: a trial that ran the C failed, or the process ended. Not refuted: nothing failed, the build stopped before the trial, or only a check that reads the source refused.
 """
 import re, subprocess, sys, time
 if len(sys.argv) < 2: sys.exit(__doc__)
@@ -83,8 +85,18 @@ M=[ # name, file, function in C, old text, new text, what is wrong then
 ('letGo','LeanPython/VM/Release.lean',None,'| .list r => if ← cellAlonePrim r then lastFirst','| .list r => if ← pure true then lastFirst','a list that something else holds is emptied'),
 ]
 only=sys.argv[2:]; missed=0
-for name,f,pr,old,new,why in M:
+part=[int(x) for x in only[0].split('/')] if only and re.fullmatch(r'\d+/\d+',only[0]) else None
+if part: only=only[1:]
+# the C as it is must pass, else nothing below says anything
+r=subprocess.run('lake build LeanPythonTest.Texts LeanPythonTest.Reads LeanPythonTest.Owed',shell=True,cwd=W,capture_output=True,text=True)
+if r.returncode: sys.exit('the copy does not pass before anything is made wrong:\n'+(r.stdout+r.stderr)[-1500:])
+def trial(test,n):
+    # does line `n` of the test run the C (`#eval`, `#guard`), or does it only read the source (`run_cmd`, `#print axioms`)?
+    l=open(f'{W}LeanPythonTest/{test}.lean').read().split('\n')[n-1]
+    return bool(re.search(r'#eval|#guard(?!_msgs)',l))
+for number,(name,f,pr,old,new,why) in enumerate(M):
     if only and not any(name.startswith(o) for o in only): continue
+    if part and number%part[1]!=part[0]: continue
     s=open(f).read(); k=s.index('private opaque '+pr+' ') if pr else len(s); i=s.rindex('@[extern',0,k) if pr else 0
     blk=s[i:k]; assert blk.count(old)==1,(name,blk.count(old))
     open(W+f,'w').write(s[:i]+blk.replace(old,new)+s[k:])
@@ -94,9 +106,9 @@ for name,f,pr,old,new,why in M:
     # a failure elsewhere, a C that does not compile for example, says nothing
     e=sorted(set(re.findall(rf'error: LeanPythonTest/{test}\.lean:(\d+)',o)),key=int)
     # the wrong C may also end the process
-    crash=re.search(rf'Building LeanPythonTest\.{test}\b(?:.|\n)*?exited with code (1[3-9]\d)',o); missed+=not (e or crash)
+    crash=re.search(rf'Building LeanPythonTest\.{test}\b(?:.|\n)*?exited with code (1[3-9]\d)',o); ran=[x for x in e if trial(test,int(x))]; missed+=not (ran or crash)
     # a proof that does not hold any more stops the build before the test: said, and not counted as a refutation
     other=', '.join(sorted(set(re.findall(r'error: (LeanPython/\S+?\.lean):\d+',o)))); other=f': the build stops at {other}' if other else ''
-    print(f"{name:14}| {why:38}| {'refuted at line '+', '.join(e) if e else f'refuted: crash, code {crash[1]}' if crash else 'NOT REFUTED' + other} | {time.time()-t:.0f} s",flush=True)
+    print(f"{name:14}| {why:38}| {'refuted at line '+', '.join(e) if ran else 'ONLY THE SOURCE IS REFUSED, line '+', '.join(e) if e else f'refuted: crash, code {crash[1]}' if crash else 'NOT REFUTED' + other} | {time.time()-t:.0f} s",flush=True)
     open(W+f,'w').write(s)
 sys.exit(missed)
