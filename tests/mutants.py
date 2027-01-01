@@ -77,8 +77,8 @@ M=[ # name, file, function in C, old text, new text, what is wrong then
 ('open','LeanPython/VM/Code.lean','openPrim','size_t s_ = lean_array_size(a_), n_','size_t s_ = lean_array_size(a_); if (s_) { lean_object* l_ = lean_array_get_core(a_, 0); if (!lean_is_scalar(l_) && lean_ptr_tag(l_) == 12) lean_ctor_get(l_, 0)->m_other |= 2; } size_t n_','the first argument, a list, is owed'),
 ('argArr','LeanPython/VM/Value.lean','argArrPrim','r_ = lean_alloc_array(0, c_); r_;','r_ = lean_alloc_array(0, c_); if (!lean_is_scalar(f_) && lean_ptr_tag(f_) == 12) lean_ctor_get(f_, 0)->m_other |= 2; r_;','a list that is called is owed'),
 ('shared','LeanPython/VM/Code.lean','openPrim','lean_ctor_set(f_, 0, r_);','{ lean_object* l_ = s_ ? lean_array_get_core(a_, 0) : lean_box(0); if (!lean_is_scalar(l_) && lean_ptr_tag(l_) == 12) { lean_object* c_ = lean_ctor_get(l_, 0); lean_inc(c_); r_ = c_; } } lean_ctor_set(f_, 0, r_);','the variables of a frame stand in the cell of a list'),
-# no C: the end of a value, and `append`, in Lean
-('pushFlag','LeanPython/VM/Obj.lean',None,'  if a.usize < 0x20000 then listSet c.ref (a.push v) else long c a v','  if a.usize < 0x20000 then (do listSet c.ref (a.push v); attention.set true) else long c a v','`append` raises the flag'),
+('pushFlag','LeanPython/VM/Value.lean','listSetPrim','lean_dec(o_); lean_box(0); })"','lean_dec(o_); { extern lean_object* lp_gc_due(); lp_gc_due(); } lean_box(0); })"','the write of `append` raises the flag'),
+# no C: the end of a value, in Lean
 ('refFree','LeanPython/VM/Capi/Core.lean',None,'  else noteDead d\n  dropWord attrs','  else decRef p\n  dropWord attrs','the end of an object of C runs its C'),
 ('letGo','LeanPython/VM/Release.lean',None,'| .list r => if ← cellAlonePrim r then lastFirst','| .list r => if ← pure true then lastFirst','a list that something else holds is emptied'),
 ]
@@ -95,6 +95,8 @@ for name,f,pr,old,new,why in M:
     e=sorted(set(re.findall(rf'error: LeanPythonTest/{test}\.lean:(\d+)',o)),key=int)
     # the wrong C may also end the process
     crash=re.search(rf'Building LeanPythonTest\.{test}\b(?:.|\n)*?exited with code (1[3-9]\d)',o); missed+=not (e or crash)
-    print(f"{name:14}| {why:38}| {'refuted at line '+', '.join(e) if e else f'refuted: crash, code {crash[1]}' if crash else 'NOT REFUTED'} | {time.time()-t:.0f} s",flush=True)
+    # a proof that does not hold any more stops the build before the test: said, and not counted as a refutation
+    other=', '.join(sorted(set(re.findall(r'error: (LeanPython/\S+?\.lean):\d+',o)))); other=f': the build stops at {other}' if other else ''
+    print(f"{name:14}| {why:38}| {'refuted at line '+', '.join(e) if e else f'refuted: crash, code {crash[1]}' if crash else 'NOT REFUTED' + other} | {time.time()-t:.0f} s",flush=True)
     open(W+f,'w').write(s)
 sys.exit(missed)
