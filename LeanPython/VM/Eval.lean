@@ -1910,45 +1910,74 @@ def isPackage (m : Value) : M Bool := do
     if (← d.ask "__path__").isSome then return true
     if (← d.ask "__getattr__").isNone then return false
   return (← tryAttr m "__path__").isSome
-/-- Import the submodules of `m`, a package, that the list of a `from … import` names; `inAll` when it is `m.__all__`: `_handle_fromlist` of `importlib`. -/
-partial def submodules (m : Value) (names : Array Value) (inAll : Bool := false) : M Unit := do
-  let own : M String := do strV (← getattr m "__name__")
-  for x in names do
-    let some x := x.prim.text?
+/-- Import the submodules of `m`, a package, that the list of a `from … import` names; `inAll` when it is `m.__all__`: `_handle_fromlist` of `importlib`.
+A list that grows meanwhile is read to its end. -/
+partial def submodules (m : Value) (names : Value) (inAll : Bool := false) : M Unit := do
+  let own : M String := do formatV (← getattr m "__name__") ""
+  forEach names fun v => do
+    let some x := v.prim.text?
       | do
-        let list ← if inAll then (· ++ ".__all__") <$> own else pure "``from list''"
-        typeError s!"Item in {list} must be str, not {← typeName x}"
+        let list ← if inAll then (· ++ ".__all__") <$> (do strV (← getattr m "__name__")) else pure "``from list''"
+        typeError s!"Item in {list} must be str, not {← typeName v}"
     if x == "*" then
-      if !inAll then if (← tryAttr m "__all__").isSome then submodules m (← toArr (← getattr m "__all__")) true
+      if !inAll then if (← tryAttr m "__all__").isSome then submodules m (← getattr m "__all__") true
     else if (← tryAttr m x).isNone then
-      let sub := (← own) ++ "." ++ x
-      try discard <| (← importHook.get) sub
+      let sub := (← own) ++ "." ++ (← formatV v "")
+      try
+        discard <| (← importHook.get) sub
+        -- `__import__` gives the first package of the name, and imports it if it is not there
+        discard <| (← importHook.get) (sub.splitOn ".").head!
       catch e =>
         let blocked := (← rdDict sysModules).getStr? sub matches some .none
-        if blocked || !((← isExc e "ModuleNotFoundError") && (match ← excField e "name" with | .str s | .wide s => s == sub | _ => false)) then throw e
+        if blocked || !((← isExc e "ModuleNotFoundError") && (match (← excField e "name").prim with | .str s | .wide s => s == sub | _ => false)) then throw e
+    return true
 
 /-- Does the `__spec__` of what stands for a module say that it is still being loaded? No error comes from the question. -/
 def specBusy (m : Value) : M Bool := do
-  try return (← getattr (← getattr m "__spec__") "_initializing") matches .bool true catch _ => return false
+  try
+    let some b ← tryAttr (← getattr m "__spec__") "_initializing" | return false
+    truthy b
+  catch _ => return false
+/-- Is this module still being loaded? One whose `__spec__` is not in its dict is asked by its `__getattr__`; before `importlib` runs, `__spec__` is `None`. -/
+def moduleBusy (m : Value) : M Bool := do
+  let .module r := m | specBusy m
+  let d ← rdDict r
+  match d.getStr? "__spec__" with
+  | some (.obj _ x _) => match (← rdDict x).getStr? "_initializing" with
+    | some (.bool b) => return b
+    | _ => specBusy m
+  | some .none => isInitializing r
+  | some _ => specBusy m
+  | none => if (← d.ask "__getattr__").isSome then specBusy m else isInitializing r
+/-- Wait for the module `m`, found in `sys.modules` under this name, if it is still being loaded (`import_ensure_initialized`). -/
+def waitModule (m : Value) (name : String) : M Unit := do
+  let boot ← warmMod.get
+  if !(boot matches .module _) then
+    -- nobody to wait for: only a `__spec__` of the program is asked
+    if let .module r := m then if (← rdDict r).getStr? "__spec__" matches some .none then return
+    discard <| specBusy m
+  else if ← moduleBusy m then discard <| callMeth boot "_lock_unlock_module" #[mkText name]
 /-- `from md import n` -/
 def importAttr (md : Value) (n : String) : M Value := do
   if let some v ← tryAttr md n then return v
-  let name ← try pure (← getattr md "__name__").text? catch _ => pure none
-  if let some m := name then
-    if let some v := (← rdDict sysModules).getStr? (m ++ "." ++ n) then return v
-  let mn := name.getD "<unknown module name>"
+  -- a name of a subclass of `str` is one, and is shown by its own `__repr__`
+  let name ← try getattr md "__name__" catch _ => pure .none
+  let known := name.prim.text?
+  if let some m := known then
+    let full := m ++ "." ++ n
+    if let some v := (← rdDict sysModules).getStr? full then
+      if !(v matches .none) then waitModule v full
+      return v
+  let mn ← if known.isSome then reprV name else pure "'<unknown module name>'"
   -- the file is that of the dict of a module; nothing else has one
   let file ← match md with
     | .module d => pure ((← rdDict d).getStr? "__file__")
     | _ => if ← isSubclassRaw (typeOf md) moduleT then match ← dictOf? md with | some d => pure ((← rdDict d).getStr? "__file__") | none => pure none else pure none
-  let (path, ft) := match file.bind (fun f => f.text?) with | some s => (mkText s, s) | none => (.none, "unknown location")
-  let starting ← if path matches .none then pure false else match md with
-    | .module d => isInitializing d
-    | _ => specBusy md
-  let msg := if starting then
-      s!"cannot import name {strRepr n} from partially initialized module {strRepr mn} (most likely due to a circular import) ({ft})"
-    else s!"cannot import name {strRepr n} from {strRepr mn} ({ft})"
-  throw (← mkExcF (excT "ImportError") #[mkText msg] (Dict.ofStrs [("msg", mkText msg), ("name", (name.map mkText).getD .none), ("path", path), ("name_from", mkText n)]))
+  let path := match file with | some f => if f.prim.text?.isSome then f else .none | none => .none
+  let msg ← if path matches .none then pure s!"cannot import name {strRepr n} from {mn} (unknown location)" else do
+    let start := if ← moduleBusy md then s!"partially initialized module {mn} (most likely due to a circular import)" else mn
+    pure s!"cannot import name {strRepr n} from {start} ({← strV path})"
+  throw (← mkExcF (excT "ImportError") #[mkText msg] (Dict.ofStrs [("msg", mkText msg), ("name", if known.isSome then name else .none), ("path", path), ("name_from", mkText n)]))
 
 /-- `from … import *` -/
 def starNames (md : Value) : M (Array String) := do
@@ -1956,10 +1985,10 @@ def starNames (md : Value) : M (Array String) := do
     let n ← match ← tryAttr md "__name__" with | some (.str s) | some (.wide s) => pure s | _ => typeError "module __name__ must be a string"
     typeError s!"{if what == "a" then s!"Item in {n}.__all__" else s!"Key in {n}.__dict__"} must be str, not {← typeName v}"
   match ← tryAttr md "__all__" with
-    | some a => (← match a with | .tuple _ | .list _ => toArr a | _ => byIndex a).mapM fun | .str s | .wide s => pure s | v => bad "a" v
+    | some a => (← match a with | .tuple _ | .list _ => toArr a | _ => byIndex a).mapM fun v => match v.prim with | .str s | .wide s => pure s | _ => bad "a" v
     | none => do
       let some d ← tryAttr md "__dict__" | raise "ImportError" "from-import-* object has no __dict__ and no __all__"
-      let ks ← (← toArr (← callMeth d "keys" #[])).mapM fun | .str s | .wide s => pure s | v => bad "k" v
+      let ks ← (← toArr (← callMeth d "keys" #[])).mapM fun v => match v.prim with | .str s | .wide s => pure s | _ => bad "k" v
       return ks.filter fun s => !s.startsWith "_"
 where
   /-- By `PySequence_GetItem`, until `IndexError`. -/
@@ -3588,11 +3617,11 @@ def doImport (fr : @& Frame) (n : String) (fromlist : Value) (level : Nat) : M V
     match fromlist with
     | .none =>
       let m ← hook full
-      if (full.splitOn ".").length == 1 then return m else return ← hook (full.splitOn ".").head!
-    | .tuple names =>
+      if !hasChar full '.' then return m else return ← hook (full.splitOn ".").head!
+    | .tuple _ =>
       let m ← hook full
       -- submodules named in the list are imported too
-      if ← isPackage m then submodules m names
+      if ← isPackage m then submodules m fromlist
       return m
     | _ => return .none
   | f =>
@@ -5054,13 +5083,8 @@ def auditImport (name : String) : M Unit := do
     let d ← rdDict sysD
     audit "import" (#[mkText name, .none] ++ #["path", "meta_path", "path_hooks"].map fun (n : String) => (d.getStr? n).getD .none)
 
-/-- Module of that name through `importlib`. -/
+/-- The module of that name, which is not in `sys.modules`, through `importlib`. -/
 def importWarm (boot : Value) (name : String) : M Value := do
-  if let some m := (← rdDict sysModules).getStr? name then
-    if !(m matches .none) then
-      let busy ← match m with | .module d => isInitializing d | _ => specBusy m
-      if busy then discard <| callMeth boot "_lock_unlock_module" #[mkText name]
-      return m
   auditImport name
   try callMeth boot "_find_and_load" #[mkText name, (← rdDict builtinsD).getStr? "__import__" |>.getD .none]
   catch e => trimImport e; throw e
@@ -5173,16 +5197,15 @@ def writePyc (c : Code) (path place : String) (head : ByteArray) : M Unit := do
 partial def importModule (name : String) : M Value := do
   if name.isEmpty then valueError "Empty module name"
   let boot ← warmMod.get
-  let atStart := startNames.contains name || !(boot matches .module _) && keptNames.contains name
-  if boot matches .module _ then
-    if !atStart then return ← importWarm boot name
-    if let some m := (← rdDict sysModules).getStr? name then if !(m matches .none) then return ← importWarm boot name
   if let some m := (← rdDict sysModules).getStr? name then
     if m matches .none then
+      if boot matches .module _ then if !startNames.contains name then return ← importWarm boot name
       let msg := s!"import of {name} halted; None in sys.modules"
       throw (← mkExcF (excT "ModuleNotFoundError") #[mkText msg] (Dict.ofStrs [("msg", mkText msg), ("name", mkText name)]))
-    if !(m matches .module _) then discard <| specBusy m
+    waitModule m name
     return m
+  let atStart := startNames.contains name || !(boot matches .module _) && keptNames.contains name
+  if boot matches .module _ then if !atStart then return ← importWarm boot name
   if boot matches .none then
     -- names that are not text need the encoding of file names
     if hasSurr name || isFrozen name || name == "importlib" || name.startsWith "importlib." then
@@ -5214,12 +5237,15 @@ partial def importModule (name : String) : M Value := do
       let isRoot (d : Value) : Bool := match d with | .str s | .wide s => s == root | _ => false
       dirs := dirs.filter (!isRoot ·) ++ dirs.filter isRoot
   else
-    let p ← importModule parent
+    let p ← match (← rdDict sysModules).getStr? parent with | some p => pure p | none => importModule parent
     if let some m := (← rdDict sysModules).getStr? name then return m
     -- the package may have started `importlib`, by reading its `__spec__`: what it holds is loaded by it from here on
     if !(boot matches .module _) && (← warmMod.get) matches .module _ then return ← importModule name
     match ← tryAttr p "__path__" with
-    | some l => dirs ← toArr l
+    | some l =>
+      -- `importlib` reads the `__spec__` of the package next
+      if !(p matches .module _) then discard <| getattr p "__spec__"
+      dirs ← toArr l
     | none => notFoundErr name s!"; {strRepr parent} is not a package"
   let cwd := (← io IO.currentDir).toString
   let mut found := none
@@ -5282,6 +5308,10 @@ where
     if parts.length > 1 then
       if let some p := (← rdDict sysModules).getStr? (".".intercalate parts.dropLast) then setattr p parts.getLast! m
     return m
+  /-- The module is loaded, or has failed: if `importlib` started meanwhile, its `__spec__` says so. -/
+  ended : M Unit := do
+    if (← warmMod.get) matches .module _ then
+      if let some e := (← rdDict sysModules).getStr? "_embedded" then discard <| callMeth e "_ended" #[mkText name]
   /-- What `importlib` would have set, if it runs by now: it may have started meanwhile. -/
   specified (d : U) (m : Value) : M Value := do
     if (← rdDict d).getStr? "__spec__" matches some .none then if (← warmMod.get) matches .module _ then
@@ -5297,16 +5327,19 @@ where
     let saved ← curExc.get
     curExc.set .none
     importing.modify (name :: ·)
+    let early := (← warmMod.get) matches .none
     try
       let c ← get
       audit "exec" #[c.self]
       discard <| runModule c d
     catch e =>
       importing.modify (·.erase name)
+      if early then ended
       modDict sysModules (·.eraseStr name)
       curExc.set saved
       throw e
     importing.modify (·.erase name)
+    if early then ended
     curExc.set saved
     -- a module may replace itself
     return ((← rdDict sysModules).getStr? name).getD m
@@ -5332,6 +5365,7 @@ def warmUp : M Unit := do
     let emb ← importModule "_embedded"
     discard <| callMeth emb "setup" #[boot, ext, ← mkList (old.map mkText), mkText (← libRoot.get)]
     warmMod.set boot
+    for n in ← importing.get do discard <| callMeth emb "_begun" #[mkText n]
   catch e => warmMod.set .none; throw e
 
 initialize

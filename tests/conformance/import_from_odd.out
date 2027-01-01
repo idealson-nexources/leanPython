@@ -1,0 +1,198 @@
+from n import z
+   ImportError cannot import name 'z' from S! (unknown location) S! None
+   []
+from n import z
+   [('z', 5)]
+from n import w
+   ModuleNotFoundError No module named 's-fmt' 's-fmt' None
+   []
+from n import w
+   ModuleNotFoundError No module named 's-fmt' 's-fmt' None
+   []
+from o import z
+   ImportError cannot import name 'z' from 'o' (s-str) 'o' S!
+   []
+from o import z
+   ImportError cannot import name 'z' from '<unknown module name>' (s-str) None S!
+   []
+from q import *
+   [('aa', 1)]
+from q import *
+   TypeError 'int' object is not iterable None None
+   []
+TypeError 'int' object is not iterable
+q
+q
+TypeError Item in ``from list'' must be str, not int
+q
+TypeError Item in ``from list'' must be str, not int
+import a
+  asked a __spec__
+   [('a', 'MODULE')]
+from a import x
+  asked a __spec__
+  asked a __path__
+  asked a x
+   [('x', 1)]
+from a import nothing
+  asked a __spec__
+  asked a __path__
+  asked a nothing
+   ImportError cannot import name 'nothing' from 'a' (unknown location) 'a' None
+   []
+from a import nothing
+  asked a __spec__
+  asked a __path__
+  asked a nothing
+  asked a __spec__
+   ImportError cannot import name 'nothing' from 'a' (/f) 'a' '/f'
+   []
+from b import nothing
+  asked b __path__
+  asked b nothing
+   ImportError cannot import name 'nothing' from partially initialized module 'b' (most likely due to a circular import) (/b) 'b' '/b'
+   []
+from b import nothing
+  asked b __path__
+  asked b nothing
+   ImportError cannot import name 'nothing' from partially initialized module 'b' (most likely due to a circular import) (/b) 'b' '/b'
+   []
+from b import nothing
+  interrupted _initializing
+  asked b __path__
+  asked b nothing
+  interrupted _initializing
+   ImportError cannot import name 'nothing' from 'b' (/b) 'b' '/b'
+   []
+import b
+  interrupted _initializing
+   [('b', 'MODULE')]
+from b import nothing
+  bool
+  asked b __path__
+  asked b nothing
+  bool
+   ImportError cannot import name 'nothing' from 'b' (/b) 'b' '/b'
+   []
+from g import z
+  get __spec__
+  get __path__
+  get z
+  get __name__
+   ImportError cannot import name 'z' from 'g' (unknown location) 'g' None
+   []
+from g import z
+  get __spec__
+  get __path__
+  get z
+  get __name__
+  get __path__
+  get __spec__
+  get z
+  get __name__
+   ImportError cannot import name 'z' from 'g' (unknown location) 'g' None
+   []
+from g import *
+  get __spec__
+  get __path__
+  get __all__
+  get __all__
+  get __dict__
+   []
+() {}
+  asked r __file__
+<module 'r'>
+() {'__file__': '/x'}
+  asked r __file__
+<module 'r' from '/x'>
+() {'__loader__': 3}
+  asked r __file__
+<module 'r'>
+() {'__spec__': 0}
+  asked r __file__
+<module 'r'>
+('__loader__',) {}
+  asked r __loader__
+  asked r __file__
+<module 'r'>
+('__loader__',) {'__file__': '/x'}
+  asked r __loader__
+  asked r __file__
+<module 'r' from '/x'>
+('__loader__',) {'__loader__': 3}
+  asked r __loader__
+  asked r __file__
+<module 'r' (3)>
+('__loader__',) {'__spec__': 0}
+  asked r __loader__
+  asked r __file__
+<module 'r'>
+('__spec__',) {}
+  asked r __spec__
+  asked r __file__
+<module 'r'>
+('__spec__',) {'__file__': '/x'}
+  asked r __spec__
+  asked r __file__
+<module 'r' from '/x'>
+('__spec__',) {'__loader__': 3}
+  asked r __spec__
+  asked r __file__
+<module 'r'>
+('__spec__',) {'__spec__': 0}
+  asked r __spec__
+  asked r __file__
+<module 'r'>
+('__name__',) {}
+  asked r __name__
+  asked r __file__
+<module '?'>
+('__name__',) {'__file__': '/x'}
+  asked r __name__
+  asked r __file__
+<module '?' from '/x'>
+('__name__',) {'__loader__': 3}
+  asked r __name__
+  asked r __file__
+<module '?'>
+('__name__',) {'__spec__': 0}
+  asked r __name__
+  asked r __file__
+<module '?'>
+('__spec__', '__loader__', '__name__') {}
+  asked r __loader__
+  asked r __spec__
+  asked r __name__
+  asked r __file__
+<module '?'>
+('__spec__', '__loader__', '__name__') {'__file__': '/x'}
+  asked r __loader__
+  asked r __spec__
+  asked r __name__
+  asked r __file__
+<module '?' from '/x'>
+('__spec__', '__loader__', '__name__') {'__loader__': 3}
+  asked r __loader__
+  asked r __spec__
+  asked r __name__
+  asked r __file__
+<module '?' (3)>
+('__spec__', '__loader__', '__name__') {'__spec__': 0}
+  asked r __loader__
+  asked r __spec__
+  asked r __name__
+  asked r __file__
+<module '?'>
+<module 'k' from None>
+<module 'k' from None>
+<module 'k' (4)>
+'int' object has no attribute 'name'
+from pack import *
+   [('a', 'MODULE'), ('b', 'MODULE')]
+True cannot import name 'later' from partially initialized module 'ca' (most likely due to a circular import) (/ca.py) False False False
+False
+cannot import name 'no' from 'lazy1' (/l)
+False None
+division by zero False
+thread
+{} importlib.util

@@ -1989,20 +1989,19 @@ partial def reprV (v : @& Value) : M String := do
       (← warmHook.get)
       m ← rdDict d
     let d := m
-    let get (n : String) := match d.getStr? n with | some .none | none => Value.none | some v => v
-    match get "__spec__" with
-    | .none =>
-      let name ← match d.getStr? "__name__" with | some n => reprV n | none => pure "'?'"
-      let file ← match d.getStr? "__file__" with
-        | some f => pure (some f)
-        | none => if (d.getStr? "__getattr__").isSome then tryAttr v "__file__" else pure none
-      match file with
-      | some f => return s!"<module {name} from {← reprV f}>"
-      | none => match get "__loader__" with
-        | .none => return s!"<module {name}>"
-        | l => return s!"<module {name} ({← reprV l})>"
-    | sp =>
-      let at_ (n : String) : M Value := return (← tryAttr sp n).getD .none
+    let lazy := (d.getStr? "__getattr__").isSome
+    let get (n : String) : M (Option Value) := match d.getStr? n with | some x => pure (some x) | none => if lazy then tryAttr v n else pure none
+    let loader ← get "__loader__"
+    let sp := (← get "__spec__").getD .none
+    if !(← truthy sp) then
+      let name ← match ← get "__name__" with | some n => pure n | none => pure (.lit "?")
+      match ← get "__file__" with
+      | some f => return s!"<module {← reprV name} from {← reprV f}>"
+      | none => match loader.getD .none with
+        | .none => return s!"<module {← reprV name}>"
+        | l => return s!"<module {← reprV name} ({← reprV l})>"
+    else
+      let at_ (n : String) : M Value := getattr sp n
       let name ← match ← at_ "name" with | .none => pure "'?'" | n => reprV n
       match ← at_ "origin" with
       | .none => match ← at_ "loader" with
