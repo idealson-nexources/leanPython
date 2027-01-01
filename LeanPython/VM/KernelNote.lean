@@ -524,7 +524,7 @@ theorem notes (K : Tools) (cells : Nat → U) (apart : ∀ i j, cells i = cells 
   refine ⟨{
     loads := fun n T => { quiet := fun I w h => (by have := h.2.2.2.2; simp only [decide_eq_false_iff_not]; omega), quiet_keeps := fun _ _ h => h, pos_keeps := fun _ _ _ h => h, watched_ := fun _ _ _ => rfl, nobody := fun _ _ _ => rfl
                           blank_keeps := fun _ _ h => ⟨h.1, h.2.1, h.2.2.1, fun _ => old h, h.2.2.2.2⟩, new_ := fun I fd w h => (by rw [← h.1]; exact (free h).1), made := ?_
-                          holds := fun I r fd w is h => (by show (w.funcs r).getD _ = fd; rw [h.1, is]; rfl), ask_ := ?_, ask_keeps := fun _ _ _ h => h, put_ := ?_ }
+                          holds := fun I r fd w is h => (by show (w.funcs r).getD _ = fd; rw [h.1, is]; rfl), ask_ := ?_, ask_keeps := fun _ _ _ h => h, write_ := ?_ }
     odd_ := fun _ _ _ => rfl, odd_keeps := fun _ _ h => h, built_ := fun D n v w k _ => (by simp [roomBench, k]), built_keeps := fun _ _ _ h => h, plain_ := fun _ _ _ _ _ _ => rfl, kind_ := fun _ _ _ _ _ => rfl, kind_keeps := fun _ _ _ h => h
     own_ := fun D r tag u w k _ => (by simp [roomBench, k]), own_keeps := fun _ _ _ h => h, type_ := fun _ _ _ => ⟨_, rfl, rfl, rfl⟩, low_ := fun _ _ _ => rfl, low_keeps := fun _ _ h => h, hands_ := fun _ _ _ _ _ _ _ _ => rfl
     hook_ := fun _ _ _ => rfl, ends_ := fun _ _ _ => rfl
@@ -543,9 +543,9 @@ theorem notes (K : Tools) (cells : Nat → U) (apart : ∀ i j, cells i = cells 
   · intro I n v w _ is h
     show (w.names n.s).getD .unbound = v
     rw [h.2.1, is]; rfl
-  · intro I n r w _ _ _ h
+  · intro I n u v w _ _ _ _ h
     refine ⟨_, rfl, h.1, ?_, h.2.2.1, h.2.2.2.1, h.2.2.2.2⟩
-    show (fun m => if m = n.s then some (.func r) else w.names m) = _
+    show (fun m => if m = n.s then some v else w.names m) = _
     rw [h.2.1]; rfl
   · intro D a w h
     refine ⟨h.1, h.2.1, ?_, fun u is => ?_, h.2.2.2.2⟩
