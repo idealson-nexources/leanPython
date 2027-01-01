@@ -661,7 +661,23 @@ Not said, and false in general: that a write leaves the flag `attention` alone. 
 
 *What is told of the lists, without a law* (`VM/KernelWithLists.lean`). `WithLists A` is `A`, and of each list that is told: nothing is owed on it, and the read of the interpreter gives these items. `WithLists.read`: `len` and the others read them. `WithLists.step`: a step whose type says `Lists P` leaves them. `WithLists.append` and `WithLists.new`, under `WorldMemory`:
 a write and a new list give them. Supposed besides: that `A` does not depend on what the lists hold (`Blind`), which speaks of `A` and of no function. What a write must leave for `A`, the flag `attention` for one, is a parameter (`Same`) and is not proved.
-The laws `grows` and `holds` of `Core` still stand as hypotheses: to get them for `WithLists A`, each other law has to be shown for it by `WithLists.step`. Those that write in a dict, or in a cell of the interpreter, will need that nothing is owed there either.
+
+*A whole call, without these laws* (`VM/KernelClient.lean`). `append_and_count_shelved`: `def f(xs, ys, x): xs.append(x); return len(ys)`, from `callFunc`, for two lists or one list given twice. `CallLaws` has the laws that its proof uses: none says by itself what a list holds or what `append` leaves, and `call_laws` proves each of them from `Ground`. `CallLaws.shelved`: they
+hold with the lists told by the read (`Shelved`, which is `WithLists` and `Apart`), for each step leaves the lists by the type of its primitive. `shelves_told`: `holds`, `holds_keeps` and the write of `append` (`Shelves`) are then theorems.
+Supposed besides, **none of it from `Ground`**, and visible in the statement:
+
+* `WorldMemory`;
+* `Follows`: `A` holds after an `append`, where the write is given: that the items are those with one more, that no other cell changed, and that the flag `attention` stands as it did. Of the interpreter it asks that what `A` says by other primitives (the stack, a trace) is true after the write too, which no type says;
+* **`Spares`: `append` of a told value, on a short list, does not raise `attention` itself**. Not proved; tried on the C (`LeanPythonTest/Owed.lean`, mutant `pushFlag`);
+* **`Undisturbed`: nothing else raises it during that `append`**: no signal, no other thread, no callback, no finalizer. A hypothesis on the run;
+* **`NewFrame`: the variables of the frame that is opened are no list that is told**, for the calls that the theorem speaks of. A law of a new cell, as `list_new`; it asks of `A` that the lists which are told live. Not proved; tried (mutant `shared`);
+* where the call begins, nothing is owed on the lists that are told, and none of them is a cell that the call writes (`Apart`, which speaks of handles alone).
+
+What the types of the primitives promise is believed of their C, as everywhere here. That nothing is owed on the cells of the interpreter is not asked: the laws of these cells (`deep`, `deepen`, `enter`…) are still laws, in `CallLaws`, asked of `A`.
+The form of these premises has no contradiction in it: all of them are true at once of a small machine, with a world where the call may begin (`Model.given_together`, `VM/KernelClientModel.lean`), and of the interpreter the same words are the premises of the theorem (`given_real`). In that machine nothing is freed and no cell is used again; it is no picture of `World`, and no `A` is shown for the interpreter.
+**Each of the three is needed, and none is another**: `Model.loud_refused`, `Model.signal_refused` and `Model.shared_refused` are machines where all the other premises are true, with what the types say, and one is false: `append` raises the flag, a signal comes during it, the first frame has its variables in the cell of a told list, which then does not read as it is told.
+
+The laws `grows` and `holds` of `Core` still stand as hypotheses for the other programs: to get them for `WithLists A`, each other law has to be shown for it by `WithLists.step`. Those that write in a dict, or in a cell of the interpreter, will need that nothing is owed there either.
 
 **What the laws say of memory.** A new cell is none of those that live (`list_new`, `dict_new`, `exc_new`; for the import, `new_` of `Any.Loads`), in every world that is told, and that world is followed by one that is told (`list_`, `dict_`, `exc_`). So there is no last cell: `endless`. The model machines
 have cells without end for that reason: a machine with a finite memory obeys these bundles only with an `A` that tells none of its worlds, and then they say nothing of it. What the laws say of the interpreter is thus said of runs that find the memory they ask for: in the program, `mkCell` ends the process where there is none, and gives no answer. To say more, the laws would have to
@@ -708,6 +724,14 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Model.Calm` | `lists` `dicts` `excs` | proved | no hypothesis: what is true of the worlds of the model |
 | `Runtime` | `extends Core` | part |  |
 | `Runtime` | `leaves` `thrown` `unwinds` `linked` `is_exc` `handles` `drops` `shows` `dicts` `adds` | proved | `runtime_of`, from `Any.Ground`: `caughtAt`, `setContext`, `toExc`, `enterHandler`, `leaveHandler`, `goOn`, `endFrame`, `Dict.begin`, `Dict.finish`, `nextIs`, `mkExc` are followed. The first ones speak of frames and of exceptions that are told |
+| `CallLaws` | `quiet` `quiet_keeps` `untraced` `plain` `pos` `empty` `empty_keeps` `room` `room_keeps` `usual` `opens` `deep` `limit` `deepen` `enter` `leave` `dropped` `forget` `var` `glob` `glob_keeps` `built` `built_keeps` `record` `unopened` `calm` `calm_keeps` `let_go` | part | laws of `Ground`, all of them (`call_laws`): those that a call of `append_and_count` uses |
+| `Shelves` | `holds` `holds_keeps` `push` | proved | `shelves_told`, from `WorldMemory`, `Follows`, `Spares` and `Undisturbed` |
+| `Any.Given` | `laws` | part | `Any.CallLaws` |
+| `Any.Given` | `memory` `follows` | domain | `WorldMemory`, the hypothesis on the memory; `Follows`, of the `A` that is chosen |
+| `NewFrame` | `=` | C | a definition: the variables of a new frame are a new cell. **Not proved** |
+| `Spares` | `=` | C | a definition: `append` leaves the flag `attention`. **Not proved** |
+| `Undisturbed` | `=` | start | a definition: nothing else raises the flag during that `append` |
+| `Any.Promises` | `attending` `setPos` `args` `stackLow` `opened` `deepen` `enter` `leave` `dropped` `look` `hailed` `endNone` `rdList` `wrote` `push` | proved | `promises_real`, from the types of the primitives |
 | `Any.Ground` | `extends Any.Core` | part |  |
 | `Any.Ground` | `quiet` `untraced` `unwatched` | start | no signal waits, nothing traces, no `sys.monitoring`, and the next alert of the count is still to come: `L.left` says how far, 0 included |
 | `Any.Ground` | `outer` | domain | `genOuter` holds `None`: the run is in no generator that was resumed where an exception is handled |

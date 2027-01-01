@@ -9,7 +9,7 @@ open M
 def WithLists (A : Life → World → Prop) (L : Life) (w : World) : Prop :=
   A L w ∧ (∃ c, dueC c w = false) ∧ ∀ r, L.isList r → dueC r w = false ∧ content (Array Value) r w = L.lists r
 
-/-- **`A` does not depend on what the lists hold**: a hypothesis on `A`, not on a function. `Same`: what a write has to leave besides, for `A`. -/
+/-- **`A` follows a write in a list**, whatever is written: a hypothesis on `A`, not on a function. `A` need not tell what the lists hold; one that does may follow too. `Same`: what a write has to leave besides, for `A`. -/
 def Blind (Same : World → World → Prop) (A : Life → World → Prop) : Prop :=
   ∀ (L : Life) (r : U) (a : Array Value) (w v : World), L.isList r → Wrote r a w v → Same w v → A L w → A (L.list r a) v
 

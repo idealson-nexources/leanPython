@@ -76,7 +76,9 @@ M=[ # name, file, function in C, old text, new text, what is wrong then
 ('alone','LeanPython/VM/Eval.lean','alonePrim','"((uint8_t)(!lean_is_scalar(#2) && lean_is_exclusive(#2)))"','"({ lean_object* l_ = (lean_object*)#2; if (!lean_is_scalar(l_) && lean_ptr_tag(l_) == 12) lean_ctor_get(l_, 0)->m_other |= 2; (uint8_t)(!lean_is_scalar(#2) && lean_is_exclusive(#2)); })"','the list that is asked about is owed'),
 ('open','LeanPython/VM/Code.lean','openPrim','size_t s_ = lean_array_size(a_), n_','size_t s_ = lean_array_size(a_); if (s_) { lean_object* l_ = lean_array_get_core(a_, 0); if (!lean_is_scalar(l_) && lean_ptr_tag(l_) == 12) lean_ctor_get(l_, 0)->m_other |= 2; } size_t n_','the first argument, a list, is owed'),
 ('argArr','LeanPython/VM/Value.lean','argArrPrim','r_ = lean_alloc_array(0, c_); r_;','r_ = lean_alloc_array(0, c_); if (!lean_is_scalar(f_) && lean_ptr_tag(f_) == 12) lean_ctor_get(f_, 0)->m_other |= 2; r_;','a list that is called is owed'),
-# no C: the end of a value, in Lean
+('shared','LeanPython/VM/Code.lean','openPrim','lean_ctor_set(f_, 0, r_);','{ lean_object* l_ = s_ ? lean_array_get_core(a_, 0) : lean_box(0); if (!lean_is_scalar(l_) && lean_ptr_tag(l_) == 12) { lean_object* c_ = lean_ctor_get(l_, 0); lean_inc(c_); r_ = c_; } } lean_ctor_set(f_, 0, r_);','the variables of a frame stand in the cell of a list'),
+# no C: the end of a value, and `append`, in Lean
+('pushFlag','LeanPython/VM/Obj.lean',None,'  if a.usize < 0x20000 then listSet c.ref (a.push v) else long c a v','  if a.usize < 0x20000 then (do listSet c.ref (a.push v); attention.set true) else long c a v','`append` raises the flag'),
 ('refFree','LeanPython/VM/Capi/Core.lean',None,'  else noteDead d\n  dropWord attrs','  else decRef p\n  dropWord attrs','the end of an object of C runs its C'),
 ('letGo','LeanPython/VM/Release.lean',None,'| .list r => if ← cellAlonePrim r then lastFirst','| .list r => if ← pure true then lastFirst','a list that something else holds is emptied'),
 ]

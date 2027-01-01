@@ -58,7 +58,12 @@ def tryLists (seed : Nat) : IO Unit := do
       let a ← rdList c
       unless ints a == model[i]! do fail s!"step {step}: a read gives {ints a}, {model[i]!} was written"
     | 2 =>
+      -- `Spares` (`VM/KernelClient.lean`): `append` leaves the flag as it was, raised or not. No signal and no other thread here
+      if step % 3 == 0 then alert
+      let (waits, calls) := (← attending, ← hailed)
       match ← (listPush c (.int step)).toBaseIO with | .ok _ => pure () | .error _ => fail "append"
+      unless due || ((← attending) == waits && (← hailed) == calls) do fail s!"step {step}: append raised the flag"
+      attention.set false
       model := model.modify i (·.push step)
     | _ =>
       let a := (Array.range (step % 7)).map fun k => Int.ofNat (step * k)
@@ -199,6 +204,8 @@ def tryCalls (f : U) (seed : Nat) : IO Unit := do
     | 4 => (any.ref Value).set (list i)
     | 5 =>
       let fr ← openFrame f #[list i, list j] running pos
+      -- `NewFrame` (`VM/KernelClient.lean`)
+      if lists.any (·.raw == fr.locals.ref.raw) then throw (.userError "the variables of a new frame stand in the cell of a list")
       enterFrame running fr
       leaveFrame running fr
       discard <| dropFrame fr

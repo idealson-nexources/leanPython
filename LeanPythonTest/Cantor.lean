@@ -49,6 +49,8 @@ import LeanPython.VM.KernelStrip
 import LeanPython.VM.KernelText
 import LeanPython.VM.KernelWalkModel
 import LeanPython.VM.KernelWithLists
+import LeanPython.VM.KernelClient
+import LeanPython.VM.KernelClientModel
 set_option autoImplicit false
 
 namespace CantorTest
@@ -226,12 +228,27 @@ def laws : MetaM (Nat × Array String) := do
 - `FuncData` elsewhere, `NFn`: of the functions that `X.funcs`, `X.records` or `L.host` say, which are given before any world; no law puts another in the memory. `Any.Hosts.native_` puts the function `hosted c`, which has nothing of its own but a handle.
 The models of `Ground`, `Hosts`, `Writes` and the others keep functions of the world (`Model.Store`), as those of the import did: for these bundles, that they hold together is shown on another type than `World`, and what follows is what speaks for them there.
 - `Frame`: of the frames that `L.frames` has. They come from `Any.Core.hosted`, made of values, of handles and of a code of `X.funcs`, or of `hostCode`, which adds a handle; `enter` puts one of these in `curFrame`, `trace` in a traceback.
+- `CallLaws`: each is a theorem from `Ground` (`call_laws`), so that it asks nothing that the lines above do not say; `opens` is `Core.open_`, a frame with the code of a function of `X.funcs`.
+- `Any.CallLaws`: the same, of any machine (`given_real`). `Any.Promises`: it is no hypothesis (`promises_real`), and a `Frame` stands there as the one that a step is given.
 - `Code` in `Any.Core.hosted`: one of these codes (`Loaned`).
 - `Base.Reads.read`: a cell of any type, which is a handle.
 
 What is read above is read by a person, not proved: the search says where to look. It sees the bundles; it does not see a hypothesis that a theorem states by itself, nor a law that would take a function out of `Life` without a name for it. -/
 /--
-info: 136 bundles
+info: 141 bundles
+Any.CallLaws.built: [Frame]
+Any.CallLaws.built_keeps: [Frame]
+Any.CallLaws.dropped: [Frame]
+Any.CallLaws.enter: [Frame]
+Any.CallLaws.forget: [Frame]
+Any.CallLaws.glob: [Frame]
+Any.CallLaws.glob_keeps: [Frame]
+Any.CallLaws.leave: [Frame]
+Any.CallLaws.opens: [FuncData]
+Any.CallLaws.plain: [Frame]
+Any.CallLaws.record: [NFn]
+Any.CallLaws.usual: [FuncData]
+Any.CallLaws.var: [Frame]
 Any.Core.body: [Frame]
 Any.Core.built: [Frame]
 Any.Core.built_keeps: [Frame]
@@ -266,12 +283,28 @@ Any.LeavesOut.short: [FuncData]
 Any.Loads.holds: [FuncData]
 Any.Loads.made: [FuncData]
 Any.Loads.new_: [FuncData]
+Any.Promises.dropped: [Frame]
+Any.Promises.enter: [Frame]
+Any.Promises.leave: [Frame]
 Any.Runtime.handles: [Frame]
 Any.Runtime.leaves: [Frame]
 Any.Runtime.thrown: [Frame]
 Any.Runtime.unwinds: [Frame]
 Any.Stands.code_is: [FuncData]
 Base.Reads.read: [Cell]
+CallLaws.built: [Frame]
+CallLaws.built_keeps: [Frame]
+CallLaws.dropped: [Frame]
+CallLaws.enter: [Frame]
+CallLaws.forget: [Frame]
+CallLaws.glob: [Frame]
+CallLaws.glob_keeps: [Frame]
+CallLaws.leave: [Frame]
+CallLaws.opens: [FuncData]
+CallLaws.plain: [Frame]
+CallLaws.record: [NFn]
+CallLaws.usual: [FuncData]
+CallLaws.var: [Frame]
 -/
 #guard_msgs in #eval show Lean.Meta.MetaM Unit from do let (n, all) ← laws; IO.println s!"{n} bundles"; for s in all do IO.println s
 -- All the files of the kernel are looked at.

@@ -479,6 +479,9 @@ What each change costs, with a profile made for each side:
 
 `make.py --check` leaves aside the files of theorems, which the program does not have.
 
+**The profile is made again at the last commit that changes the program**, after every merge, and nothing that changes it comes after. `make.py --check` sees when this was not done: it fails where a function changed since the profile, and says how many (1 January 2027: 46 functions after a merge of work on the imports, which a measure had found 2 % slower than it should be).
+What it does not say is the price: a function that did not change may be reached another way.
+
 ### LTO: not worth it
 
 About 1 % more, for a link of 110 s in place of 2. As such it does not link (`lp_early` in `Main.lean` is named only in assembly), and with `Main` alone left out, 517 functions of the C API vanish without a word: 12 conformance programs fail. The 25 files that hold assembly must be left out. Lean's own libraries come as machine code, so LTO cannot reach them, nor can the profile.
