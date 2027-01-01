@@ -323,7 +323,7 @@ theorem small_start (calm : Bool) (fault : Fault) (coming : Bool) (ok : calm = t
 variable (none_ : ∀ i, names i ≠ depth.ref ∧ names i ≠ curFrame.ref ∧ names i ≠ curPos.ref)
 include none_
 /-- **All that the theorem supposes is true at once** of a machine that keeps what the types of the primitives say, whatever the facts `X` are (the function, its module, the limit); and there is a world where the call may begin, with the two lists that are asked for. So the form of these premises has no contradiction in it. `names`: cells without end.
-It is not shown of `World`, and the machine is simpler: nothing is freed there and no cell is used again, every frame ends `.clean`, and the variables of a frame, the lists and the depth are kept apart. That a function with this body and a `len` can be among the facts is not said here. -/
+It is not shown of `World`, and the machine is simpler: nothing is freed there and no cell is used again, every frame ends `.clean`, and the variables of a frame, the lists and the depth are kept apart. That a function with this body and a `len` can be among the facts is `call_together`. -/
 theorem given_together (a b : Array Value) :
     let p := small .none names X; let A := Small.told true .none names
     (Any.Given p X A ∧ Any.NewFrame p X A ∧ Any.Spares p X A Small.came ∧ Any.Undisturbed p X A Small.came) ∧ Any.Promises p ∧
@@ -357,6 +357,78 @@ theorem shared_refused {f : U} {fd : FuncData} (fn : X.funcs f = some fd) (usual
   · obtain ⟨c, t, _⟩ := told
     exact h (s.life c (fun _ => none) 0) f fd #[.int 1, .int 2, .int 3] w fn usual (small3 _ _) t.2.1 (by rw [small_cell, made]; simpa [frameCell] using is)
   · rw [a]; simp [small, frameCell, made, Heap.at]
+
+omit none_ apart in
+/-- What `append_and_count_shelved` asks of the program and of the call, besides its laws: the function with this body, `len` found from its module, the limit, the lists, the room in the first. -/
+def Called (X : Facts) (s : Stock) (d : Nat) (f xs ys : U) (fd : FuncData) (app lenN : Nm) : Prop :=
+  X.funcs f = some fd ∧ Usual fd.code.info 3 ∧ fd.code.info.slotNames.size = 3 ∧ d < X.limit ∧ s.isList xs ∧ s.isList ys ∧ (s.lists xs).size < 0x20000 ∧ app.h = appendH ∧ X.Len fd.globals fd.builtins lenN ∧
+  ∃ (p1 p2 p3 p4 p5 p6 p7 : Nat) (na nb nx : String) (l : Array Nat) (q : Bool), fd.code.body = .mk #[.expr (.meth p1 p2 (.loc 0 na p3) app #[.loc 2 nx p4]), .ret (.call p5 (.glob lenN p6) #[.loc 1 nb p7])] l q
+/-- **The whole start of one call, on one machine and in one world**: the laws and the three named premises, what the types say, **and the program**: a function with this very body, a `len` that its module does not hide, the limit, the two lists that are asked for. `given_together` left the program out. -/
+theorem call_together (app : Nm) (name : app.h = appendH) (a b : Array Value) (short : a.size < 0x20000) :
+    ∃ (X : Facts) (f : U) (fd : FuncData) (s : Stock) (w : Small),
+      let p := small .none names X; let A := Small.told true .none names
+      (Any.Given p X A ∧ Any.NewFrame p X A ∧ Any.Spares p X A Small.came ∧ Any.Undisturbed p X A Small.came) ∧ Any.Promises p ∧
+      Called X s 0 f (names 0) (names 1) fd app (.plain "len") ∧ s.lists (names 0) = a ∧ s.lists (names 1) = b ∧ Any.Told (Any.Shelved p A) s (fun _ => none) 0 w := by
+  classical
+  let info : CodeInfo := { (Classical.ofNonempty : CodeInfo) with simple := true, kind := .plain, useNs := false, coded := false, tracer := false, npos := 3, slotNames := #["xs", "ys", "x"] }
+  let code : Code := .mk info (.pure (.mk #[.expr (.meth 0 0 (.loc 0 "xs" 0) app #[.loc 2 "x" 0]), .ret (.call 0 (.glob (.plain "len") 0) #[.loc 1 "ys" 0])] #[] false)) .none
+  let fd : FuncData := { (Classical.ofNonempty : FuncData) with code, globals := names 3, builtins := names 4 }
+  let record : NFn := { (Classical.ofNonempty : NFn) with one := some (lenOne fun _ _ => pure Value.none) }
+  let X : Facts := { funcs := fun u => if u = names 5 then some fd else none, names := fun d _ => if d = names 4 then some (.bi "len" 0 (names 6)) else some .unbound
+                     records := fun _ => some record, classes := fun _ => none, props := fun _ => none, limit := 1000, mild := fun _ => False, tame := fun _ => False }
+  have ne : names 3 ≠ names 4 := fun e => by have := apart _ _ e; omega
+  obtain ⟨g, h, s, w, h0, h1, h2, h3, t⟩ := given_together apart X none_ a b
+  exact ⟨X, names 5, fd, s, w, g, h, ⟨ite_eq_left rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, by show 0 < 1000; decide, h0, h1, by rw [h2]; exact short, name,
+    ⟨"len", names 6, record, _, .inr ⟨ite_eq_right ne, ite_eq_left rfl⟩, rfl, rfl⟩, ⟨0, 0, 0, 0, 0, 0, 0, "xs", "ys", "x", #[], false, rfl⟩⟩, h2, h3, t⟩
+
+omit none_ apart in
+/-- The machine `small .none`, and one answer more, which no cell holds: **is the stack low?** `append` makes it change; the cells and the flag are as they have to be. -/
+noncomputable def answering (names : Nat → U) (X : Facts) : CallPrims (Small × Bool) :=
+  let q := small .none names X
+  let on {α : Type} (f : Step Small α) : Step (Small × Bool) α := fun w => ((f w.1).1, (f w.1).2, w.2)
+  let un (f : Small → Small) : Small × Bool → Small × Bool := fun w => (f w.1, w.2)
+  { attending := on q.attending, tracing := on q.tracing, frameObj := fun f => on (q.frameObj f), setPos := fun n => un (q.setPos n), args := fun f n => on (q.args f n)
+    stackLow := fun w => (w.2, w)
+    usual := fun r a => on (q.usual r a), opened := fun r a => on (q.opened r a), deep := on q.deep, limit := on q.limit, deepen := fun d => un (q.deepen d), enter := fun f => un (q.enter f)
+    leave := fun f => un (q.leave f), dropped := fun f => on (q.dropped f), get := fun f i => on (q.get f i), look := fun d n => on (q.look d n), rdFn := fun r => on (q.rdFn r)
+    listOpen := on q.listOpen, hailed := on q.hailed, endNone := un q.endNone, rdList := fun r => on (q.rdList r)
+    push := fun r v w t => q.push r v w.1 t.1 ∧ t.2 = true
+    content := fun r w => q.content r w.1, due := fun r w => q.due r w.1, wrote := fun c a w v => q.wrote c a w.1 v.1 }
+/-- **A machine for `Follows` alone**: after the `append` the stack is said to be low. All the other premises are true, `Spares`, `Undisturbed` and `NewFrame` too, and what the types say; the write is what `append` has to write, **no other cell changed, the flag is as it was**: only `Follows` is
+false. And it is needed: what is told of the lists does not hold in the world after (`room`), whatever is said of them. So `Follows` is no consequence of the write, and is more than "no other cell changes". -/
+theorem answer_refused : let p := answering names X; let A := fun L (w : Small × Bool) => Small.told true .none names L w.1 ∧ w.2 = false; let Out := fun (w t : Small × Bool) => Small.came w.1 t.1
+    (Any.CallLaws p X A ∧ (∀ c a w, p.due c w = false → a.size ≤ 0x20000 → ∃ v, p.wrote c a w v)) ∧ Any.NewFrame p X A ∧ Any.Spares p X A Out ∧ Any.Undisturbed p X A Out ∧ Any.Promises p ∧
+    ∃ (L : Life) (r : U) (v : Value) (w t : Small × Bool), L.isList r ∧ X.quiet L.isList L.isDict v ∧ (L.lists r).size < 0x20000 ∧ Any.Shelved p A L w ∧ p.push r v w t ∧ p.wrote r ((L.lists r).push v) w t ∧
+      (∀ d, d ≠ r → p.content d t = p.content d w) ∧ Any.FlagStays p w t ∧ ∀ M, ¬ A M t := by
+  have g := small_given apart X true .none
+  have l := g.laws
+  have s := small_promises X (names := names) (fault := .none) nofun
+  refine ⟨⟨?_, fun c a w d h => let ⟨v, q⟩ := g.memory c a w.1 d h; ⟨(v, w.2), q⟩⟩, fun L r fd as w f u q h => small_frame apart X true (fault := .none) nofun L r fd as w.1 f u q h.1,
+    fun L r v w t a b c h q o => small_spares X true (fault := .none) nofun L r v w.1 t.1 a b c ⟨h.1, h.2.1.1, h.2.2⟩ q.1 o, fun L r v w t a b c h q => small_alone X .none L r v w.1 t.1 a b c ⟨h.1, h.2.1.1, h.2.2⟩ q.1, ?_, ?_⟩
+  · exact {
+      quiet := fun L w h => l.quiet L w.1 h.1, quiet_keeps := fun L w h => ⟨l.quiet_keeps L w.1 h.1, h.2⟩, untraced := fun L w h => l.untraced L w.1 h.1, plain := fun L f w o h => l.plain L f w.1 o h.1, pos := fun L n w h => ⟨l.pos L n w.1 h.1, h.2⟩
+      empty := fun L f n w o h => l.empty L f n w.1 o h.1, empty_keeps := fun L f n o w h => ⟨l.empty_keeps L f n o w.1 h.1, h.2⟩, room := fun _ _ _ h => h.2, room_keeps := fun _ _ _ h => h
+      usual := fun L r fd as w a b h => l.usual L r fd as w.1 a b h.1
+      opens := fun L r fd as w a b c h => let ⟨x1, x2, x3, x4, x5⟩ := l.opens L r fd as w.1 a b c h.1; ⟨x1, x2, x3, x4, x5, h.2⟩
+      deep := fun L w h => l.deep L w.1 h.1, limit := fun L w h => l.limit L w.1 h.1, deepen := fun L d w h => ⟨l.deepen L d w.1 h.1, h.2⟩, enter := fun L f a b c d w h => ⟨l.enter L f a b c d w.1 h.1, h.2⟩
+      leave := fun L f a b w h => ⟨l.leave L f a b w.1 h.1, h.2⟩, dropped := fun L f w a h => ⟨(l.dropped L f w.1 a h.1).1, (l.dropped L f w.1 a h.1).2, h.2⟩, forget := fun L f w h => ⟨l.forget L f w.1 h.1, h.2⟩
+      var := fun L f σ i w a b h => l.var L f σ i w.1 a b h.1, glob := fun L f n v w a h => l.glob L f n v w.1 a h.1, glob_keeps := fun L f n w h => ⟨l.glob_keeps L f n w.1 h.1, h.2⟩
+      built := fun L f n v w a h => l.built L f n v w.1 a h.1, built_keeps := fun L f n w h => ⟨l.built_keeps L f n w.1 h.1, h.2⟩, record := fun L r f w a h => l.record L r f w.1 a h.1
+      unopened := fun L r w a b h => l.unopened L r w.1 a b h.1, calm := fun L r w a b h => l.calm L r w.1 a b h.1, calm_keeps := fun L r a b w h => ⟨l.calm_keeps L r a b w.1 h.1, h.2⟩
+      let_go := fun L r a b w h => ⟨l.let_go L r a b w.1 h.1, h.2⟩ }
+  · exact {
+      attending := fun w => s.attending w.1, setPos := fun n w => s.setPos n w.1, args := fun f n w => s.args f n w.1, stackLow := fun _ _ h => ⟨h, fun _ => rfl⟩, opened := fun r a w => s.opened r a w.1, deepen := fun d w => s.deepen d w.1
+      enter := fun f w => s.enter f w.1, leave := fun f w => s.leave f w.1, dropped := fun f w => s.dropped f w.1, look := fun d n w => s.look d n w.1, hailed := fun w => s.hailed w.1, endNone := fun w => s.endNone w.1
+      rdList := fun _ _ _ => rfl, wrote := fun c a w v h => s.wrote c a w.1 v.1 h
+      push := fun _ r v w d h => let ⟨t, q, o⟩ := s.push g.memory r v w.1 d h; ⟨(t, true), ⟨q, rfl⟩, o⟩ }
+  · obtain ⟨c, w, is, _, a, _, _, _, j, t, _⟩ := small_start apart X true .none false (fun _ => rfl) #[] #[] none_
+    have e : w.lists (names 0) = #[] := ((t.2.2.2 _ is).2).trans a
+    have size : ((c.life j (fun _ => none) 0).lists (names 0)).size < 0x20000 := by show (c.lists (names 0)).size < _; rw [a]; simp
+    have at_ : (small .none names X).content (names 0) w = (c.life j (fun _ => none) 0).lists (names 0) := (t.2.2.2 _ is).2
+    obtain ⟨u, q, o⟩ := s.push g.memory (names 0) (.int 1) w (t.2.2.2 _ is).1 (by rw [at_]; exact size)
+    rw [at_] at o
+    have alone := small_alone X .none _ _ _ w u is (.small rfl) size t q
+    exact ⟨_, names 0, .int 1, (w, false), (u, true), is, .small rfl, size, ⟨t.1, ⟨t.2.1, rfl⟩, t.2.2⟩, ⟨q, rfl⟩, o, fun d ne => ((s.wrote _ _ _ _ o).2 d).2 ne, small_spares X true (fault := .none) nofun _ _ (.int 1) w u is (.small rfl) size t q alone, fun _ h => nomatch h.2⟩
 end
 /-- info: 'LeanPython.VM.Kernel.Model.given_together' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms given_together
@@ -366,5 +438,9 @@ end
 #guard_msgs in #print axioms signal_refused
 /-- info: 'LeanPython.VM.Kernel.Model.shared_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms shared_refused
+/-- info: 'LeanPython.VM.Kernel.Model.call_together' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms call_together
+/-- info: 'LeanPython.VM.Kernel.Model.answer_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms answer_refused
 end Model
 end LeanPython.VM.Kernel

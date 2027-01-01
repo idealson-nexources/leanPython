@@ -102,22 +102,35 @@ private def laws (d : U) (c : Value) : M Nat := do
       if !isCls k aliasT || !(← a.origin.is c) || a.args.size != 1 || !(← a.args[0]!.is x) || a.starred || a.params.isSome then wrong := wrong + 1
     else wrong := wrong + 1
   return wrong
-/-- Each statement of a module: the objects that it counts are its aliases; the function that it leaves holds what the theorem says; every alias made so far is as it was. -/
-private def statements (s : String) : M String := do
+/-- Each statement of a module: the objects that it counts are its aliases; the function that it leaves holds what the theorem says; every alias made so far is as it was.
+`left`: the room, as in a `Desk`: how many objects may still be counted before the interpreter looks up. It is set here, before the module begins: left to what the process had counted
+so far, it differs from a system to another, and the module passed or not by chance (Linux, macOS). What is said at the end is where it was used up, if it was: in which statement, by
+which alias, and that it is the count of objects that made the interpreter look up; the rest has to be right all the same. -/
+private def statements (s : String) (left : Nat := 1023) : M String := do
   let d ← mkU (Dict.empty.setStr "__name__" (.lit "m"))
   let (c, fr) ← codeOf s d
   let .mk ss _ _ := c.body
   let mut (made, wrong, count) : Array (Header × U) × Nat × Nat := (#[], 0, 0)
   for t in [listT, dictT, tupleT, setT, fsetT] do wrong := wrong + (← laws d t)
+  let mut gone := "room to the end"
   -- `laws` made objects: the interpreter looks up, if it has to, before the module begins
   runPending
+  if (← attending) || (← Gc.due.get) then wrong := wrong + 1
+  -- it looks up each time that what remains is a multiple of 1024
+  Gc.tick (left + 1025).toUSize
+  let first ← Gc.made
   for st in ss do
     let .ok (h, k) := header st | return "a statement that the theorem does not speak of"
-    if ← attending then wrong := wrong + 1
+    let low ← attending
     let before ← Gc.made
     if !((← execB fr st) matches .next) then wrong := wrong + 1
     let after ← Gc.made
     if after - before != k.toUSize then wrong := wrong + 1
+    if !low && (← attending) then
+      -- the alias by which the room was used up is the one after the last that had room, and is one of this statement
+      if !(← Gc.due.get) || !(count ≤ left && left < count + k) then wrong := wrong + 1
+      gone := s!"no room from alias {left + 1}, in {h.name.s}"
+    else if !low && left < count + k then wrong := wrong + 1
     count := count + k
     let .func r ← dictStr d h.name.h h.name.s | return "no function"
     if made.any (·.2.addr == r.addr) then wrong := wrong + 1
@@ -132,11 +145,24 @@ private def statements (s : String) : M String := do
         for h : i in [0:es.size] do
           if !((vs[2 * i]!.text?) == some es[i].1) || !(← worth fr es[i].2 vs[2 * i + 1]!) then wrong := wrong + 1
       | _, _ => wrong := wrong + 1
-  return s!"{made.size} functions, {count} aliases, wrong {wrong}"
-/-- info: "5 functions, 11 aliases, wrong 0" -/
+  if (← Gc.made) - first != count.toUSize then wrong := wrong + 1
+  Gc.tick 200000
+  return s!"{made.size} functions, {count} aliases, wrong {wrong}, {gone}"
+/-- info: "5 functions, 11 aliases, wrong 0, room to the end" -/
 #guard_msgs in #eval withPython (statements usable)
+-- Just the room that the theorem asks for, the number of the aliases; then less and less: what it supposes is lost, in the statement that the number says. The functions, the values and the identities stay right.
+/-- info: "5 functions, 11 aliases, wrong 0, room to the end" -/
+#guard_msgs in #eval withPython (statements usable 11)
+/-- info: "5 functions, 11 aliases, wrong 0, no room from alias 11, in first" -/
+#guard_msgs in #eval withPython (statements usable 10)
+/-- info: "5 functions, 11 aliases, wrong 0, no room from alias 9, in pair" -/
+#guard_msgs in #eval withPython (statements usable 8)
+/-- info: "5 functions, 11 aliases, wrong 0, no room from alias 2, in rows" -/
+#guard_msgs in #eval withPython (statements usable 1)
+/-- info: "5 functions, 11 aliases, wrong 0, no room from alias 1, in total" -/
+#guard_msgs in #eval withPython (statements usable 0)
 -- After code that had something else than a plain dict among its names, as a class `X[T]` of `typing` does: `oddSeen` stays true for the whole run, the names of the next module are a plain dict all the same.
-/-- info: "false, true: 5 functions, 11 aliases, wrong 0" -/
+/-- info: "false, true: 5 functions, 11 aliases, wrong 0, room to the end" -/
 #guard_msgs in #eval withPython do
   let before ← oddSeen.get
   let (c, fr) ← codeOf "import typing" (← mkU Dict.empty)
