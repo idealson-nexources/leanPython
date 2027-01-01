@@ -57,6 +57,8 @@ import LeanPython.VM.KernelClientRunModel
 import LeanPython.VM.KernelAsked
 import LeanPython.VM.KernelAskedRun
 import LeanPython.VM.KernelAskedModel
+import LeanPython.VM.KernelTextRoom
+import LeanPython.VM.KernelTextCallModel
 set_option autoImplicit false
 
 namespace CantorTest
@@ -242,7 +244,7 @@ The models of `Ground`, `Hosts`, `Writes` and the others keep functions of the w
 
 What is read above is read by a person, not proved: the search says where to look. It sees the bundles; it does not see a hypothesis that a theorem states by itself, nor a law that would take a function out of `Life` without a name for it. -/
 /--
-info: 149 bundles
+info: 161 bundles
 Any.CallLaws.built: [Frame]
 Any.CallLaws.built_keeps: [Frame]
 Any.CallLaws.dropped: [Frame]
