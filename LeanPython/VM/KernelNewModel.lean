@@ -35,7 +35,7 @@ def called (y : M Value) (w : World) : Option (Except Value Value × World) := e
 
 noncomputable def shop : Shop World where
   tick := after (Gc.tick 0)
-  cell a := act (mkU a)
+  cell a := act (listNew a)
   cellD d := act (mkU d)
   cellE a := act (mkU ({ args := a } : ExcData))
   begin_ h n := act (Dict.begin h n)

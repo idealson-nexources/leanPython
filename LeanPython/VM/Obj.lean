@@ -18,7 +18,8 @@ namespace LeanPython.VM
 initialize curPos : Cell Nat ← mkCell 0
 -- writes: a number
 @[extern c inline "({ lean_ref_object* r_ = (lean_ref_object*)#1; lean_object* o_ = r_->m_value; lean_object* p_ = (lean_object*)#2; if (o_ != p_) { lean_inc(p_); r_->m_value = p_; lean_dec(o_); } lean_box(0); })"]
-opaque setPosPrim (c : @& U) (p : @& Nat) : BaseIO Unit
+private opaque setPosPrimW (c : @& U) (p : @& Nat) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Unit // Lists (· = c) w o.state } := ⟨⟨(), w⟩, .refl _ w⟩
+@[inline] def setPosPrim (c : @& U) (p : @& Nat) : BaseIO Unit := fun w => (setPosPrimW c p w).1
 /-- `curPos.set p`, in the evaluator. -/
 @[inline] def setPos (p : Nat) : BaseIO Unit := setPosPrim curPos.ref p
 /-- The exception being propagated already has a traceback entry for the running frame. -/
@@ -111,7 +112,7 @@ initialize globalsHook : Cell (Value → BaseIO Unit) ← mkCell fun _ => pure (
 
 def mkList (a : Array Value) : BaseIO Value := do
   Gc.tick 0
-  return .list (← mkU a)
+  return .list (← listNew a)
 def mkDict (d : Dict) : BaseIO Value := do
   Gc.tick 0
   return .dict (← mkU d.copy)
@@ -801,9 +802,11 @@ def cmethodCls (name : String) (owner c : Value) : M Unit := do
   if !(← isSubclassRaw c owner) then typeError s!"descriptor '{name}' requires a subtype of '{← tpName owner}' but received '{← tpName c}'"
 
 /-- Keeps `v` until here, as the stack of CPython does while a method runs: `sys.getrefcount` counts it. -/
-@[extern c inline "lean_box(0)"] opaque held (v : @& Value) : BaseIO Unit
+@[extern c inline "lean_box(0)"] private opaque heldW (v : @& Value) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Unit // Still w o.state } := ⟨⟨(), w⟩, .refl w⟩
+@[inline] def held (v : @& Value) : BaseIO Unit := fun w => (heldW v w).1
 /-- One more reference to `v`, where CPython has one; `held` ends it. -/
-@[extern c inline "(lean_inc(#1), #1)"] opaque oneMore (v : @& Value) : BaseIO Value
+@[extern c inline "(lean_inc(#1), #1)"] private opaque oneMoreW (v : @& Value) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Value // Still w o.state } := ⟨⟨v, w⟩, .refl w⟩
+@[inline] def oneMore (v : @& Value) : BaseIO Value := fun w => (oneMoreW v w).1
 /-- Cell of the object of C whose bound method is being called: the array of arguments then has one more reference to it than CPython's stack. -/
 initialize boundSelf : Cell USize ← mkCell 0
 @[extern c inline "((uint8_t)(!lean_is_scalar(#1) && !lean_is_exclusive(#1)))"] private opaque heldPrim (f : @& Value) : BaseIO Bool
@@ -955,7 +958,8 @@ def funcDict (r : U) : BaseIO U := do
 /-- Is this cell marked, and is its `fwd` a cell that nothing else holds, C and the watchers of dicts included? -/
 @[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; lean_object* f_ = lean_is_scalar(d_) ? lean_box(0) : lean_ctor_get(d_, 4); uint8_t r_ = 0; \
   if (!lean_is_scalar(f_) && lean_is_exclusive(d_) && lean_is_exclusive(f_) && lean_ctor_get(d_, 2) == lean_box(1) && !lean_array_size(lean_ctor_get(d_, 0))) { lean_object* c_ = lean_ctor_get(f_, 0); r_ = lean_is_exclusive(c_) && !(c_->m_other & 129); } r_; })"]
-private opaque aloneFwdPrim (d : @& U) : BaseIO Bool
+private opaque aloneFwdPrimW (d : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Bool // Lists (fun _ => False) w o.state } := ⟨⟨false, w⟩, .refl _ w⟩
+@[inline] private def aloneFwdPrim (d : @& U) : BaseIO Bool := fun w => (aloneFwdPrimW d w).1
 @[noinline] private def takeBack (d : @& U) : BaseIO Unit := do
   let some f := (← rdDict d).fwd | return
   let x ← rdDict f
@@ -1880,14 +1884,14 @@ private opaque widen (a : Array Value) : Array Value
   let c := r.ref (Array Value)
   let a ← c.take
   -- the next array is twice as large: from 2 MB on it is tried (`sizeOk`)
-  if a.usize < 0x20000 then c.set (a.push v) else long c a v
+  if a.usize < 0x20000 then listSet c.ref (a.push v) else long c a v
 where
   @[noinline] long (c : Cell (Array Value)) (a : Array Value) (v : Value) : M Unit := do
-    if !(← isFull a) then c.set (a.push v)
-    else if ← hasRoom (a.usize * 16) then c.set (a.push v)
-    else if ← hasRoom (a.usize * 9 + 64) then c.set ((widen a).push v)
+    if !(← isFull a) then listSet c.ref (a.push v)
+    else if ← hasRoom (a.usize * 16) then listSet c.ref (a.push v)
+    else if ← hasRoom (a.usize * 9 + 64) then listSet c.ref ((widen a).push v)
     else
-      c.set a
+      listSet c.ref a
       outOfMemory
 
 /-- What values look like in memory: heads (`Gc.headOf`) of the value for each kind of object that CPython's collector follows, and of what some of

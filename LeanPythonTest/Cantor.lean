@@ -28,6 +28,7 @@ import LeanPython.VM.KernelLenCode
 import LeanPython.VM.KernelListSet
 import LeanPython.VM.KernelLists
 import LeanPython.VM.KernelLoop
+import LeanPython.VM.KernelMemory
 import LeanPython.VM.KernelMethod
 import LeanPython.VM.KernelMixed
 import LeanPython.VM.KernelMixedModel

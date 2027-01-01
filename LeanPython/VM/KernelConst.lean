@@ -15,7 +15,7 @@ structure Any.Listed {W : Type} (new : Array Value → Step W U) (held : U → S
   fresh_ : ∀ V D a w, C V D w → V (new a w).1 = none
   list_ : ∀ V D a w, (∀ x ∈ a, light x = true) → C V D w → C (V.with (new a w).1 a) D (new a w).2
   content_ : ∀ V D r a w, V r = some a → C V D w → (held r w).1 = a
-abbrev Listed (C : Lists_ → Desk → World → Prop) : Prop := Any.Listed (fun a => act (mkU a)) (fun r => act (r.ref (Array Value)).get) C
+abbrev Listed (C : Lists_ → Desk → World → Prop) : Prop := Any.Listed (fun a => act (listNew a)) (fun r => act (r.ref (Array Value)).get) C
 /-- What is told of lists stays, and others may come. -/
 def More (V V' : Lists_) : Prop := ∀ r a, V r = some a → V' r = some a
 

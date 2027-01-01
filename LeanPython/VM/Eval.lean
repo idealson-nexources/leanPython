@@ -142,7 +142,8 @@ def framePos (fr : Frame) : BaseIO Nat := do
   | .dview n _ => return n
   | _ => return 0
 
-@[extern c inline "((uint8_t)(!lean_is_scalar(#2) && lean_is_exclusive(#2)))"] private opaque alone {α : Type} (a : @& α) : BaseIO Bool
+@[extern c inline "((uint8_t)(!lean_is_scalar(#2) && lean_is_exclusive(#2)))"] private opaque alonePrim {α : Type} (a : @& α) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Bool // Still w o.state } := ⟨⟨false, w⟩, .refl w⟩
+@[inline] private def alone {α : Type} (a : @& α) : BaseIO Bool := fun w => (alonePrim a w).1
 /-- Does only the caller hold this object? No says nothing. An object is its cell, which two values may share: both are looked at. -/
 def heldHere (e : @& Value) : BaseIO Bool := do
   let .obj _ u _ := e | return false

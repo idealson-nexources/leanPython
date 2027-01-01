@@ -35,6 +35,7 @@ test_httpservers\.\S*test_large_content_length_truncated | limit | slower: the s
 test_cmd_line\.\S*test_(pythonmalloc|xdev)$ | cpython | macOS: Homebrew's `_testinternalcapi` was compiled with pymalloc, which our build data says is not there
 test_compileall\.HardlinkDedupTests\w*\.test_import | cpython | `sys.dont_write_bytecode` is true when the library comes from LEANPYTHON_LIB, as in the run
 test_json\.\S*test_highly_nested_objects_encoding | limit | slower: generators nested 20,000 deep take 2 to 6 minutes before the `RecursionError` (CPython: 3 to 11 s)
+test_json\.\S*test_endless_recursion | limit | slower: 20 to 25 s, for a limit of 20 s for a test: the cause of `test_highly_nested_objects_encoding`
 test_asdl_parser\. | cpython | macOS: it wants a checkout of CPython, and the suite comes from an installed one (CPython skips it)
 test_regrtest\.\S*test_unicode_guard_env | cpython | the variable that it reads is set by `regrtest` (CPython fails too when the file runs alone)
 test_capi\.\S*test_trashcan_python_class[12] | limit | slower: a million objects of C, one in the other, take 16 to 20 s: the delay of a test, on a loaded machine

@@ -54,7 +54,7 @@ initialize ownDigitsPrim
 -- **What the type of `cellGet` says is believed of the line of C below**, not proved: that it leaves the world as it was (`o.state = w`; `Cell.get_state`, `Kernel.get_keeps`). The line writes no cell and no mark of a cell. It reads
 -- `m_value`, and counts one reference more to what stands there: `lean_inc` does nothing to a scalar nor to an object whose count is 0 or stuck, adds 1 for an object of one thread, and for one that threads share it changes the
 -- count in one atomic step. Only the thread that has the turn reads or writes a cell, so that nobody writes `m_value` meanwhile, but for one place:
--- `anyhow` (`Capi/State.lean`) goes on without the turn after a second, for C code that makes a thread state, and may write `stateCount` and `states'`, of which no law speaks.
+-- `anyhow` (`Capi/State.lean`) goes on without the turn after a second, for C code that makes or ends a thread state (CPython lets it make one without the turn), and may write `stateCount`, `states'`, `stash` and `sentinel`, of which no law speaks.
 -- **Not of the cells that the end of an object, the allocator or a signal writes**: between two reads of one of these the compiler may let go of an object, and what its end writes would belong to no step. They are `Late`, read in another way.
 -- **The world is what the cells hold, and what waits; the counts of references are not in it**, and were not before: Lean takes and gives back references where the proofs see nothing (`let b := #[a]`). So what a primitive answers that
 -- looks at a count (`lean_is_exclusive`, `m_rc`) follows from no world, and a law on it has to be true whatever the counts are.
@@ -74,20 +74,37 @@ private opaque cellGet {α : Type} [Nonempty α] (c : @& U) (w : ST.Internal.Voi
 -- On the cell of any other dict: 128, C code watches it (`PyDict_Watch`, `Capi/Observe.lean`), and has to know what is written before it is there. No
 -- program reaches the attributes of a code object as a dict, so that C cannot watch them; `watchTake` and `watchSet` are called for them, and find nothing.
 -- Lean sets the whole byte to 0 when it makes a cell; the two marks of a search of `Gc.lean` lie below it, in the size.
+/-- Is C to be called before this cell is read or written (1, 2, 128)? No code of the interpreter asks: `cellRead`, `cellTake` and `cellSet` look at the marks themselves. It stands here so that their types can speak of it. -/
+@[extern c inline "((uint8_t)((((lean_object*)#1)->m_other & 131) != 0))"]
+private opaque owedPrim (c : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Bool // o.state = w } := ⟨⟨false, w⟩, rfl⟩
+/-- What the cell holds in this world, read as `α`. -/
+noncomputable def content (α : Type) [Nonempty α] (c : U) (w : ST.Internal.Void IO.RealWorld) : α := (cellGet c w).1.val
+def isDue (c : @& U) : BaseIO Bool := fun w => (owedPrim c w).1
+noncomputable def dueC (c : U) (w : ST.Internal.Void IO.RealWorld) : Bool := (isDue c w).val
+/-- Every debt is as it was, and every other cell gives what it gave, read as anything. -/
+def Rest (c : U) (w w' : ST.Internal.Void IO.RealWorld) : Prop :=
+  (∀ d, dueC d w' = dueC d w) ∧ ∀ (α : Type) [Nonempty α] (d : U), d ≠ c → content α d w' = content α d w
+theorem Rest.refl (c : U) (w : ST.Internal.Void IO.RealWorld) : Rest c w w := ⟨fun _ => rfl, fun _ _ _ _ => rfl⟩
+/-- Every debt is as it was, and every cell gives what it gave. Not that the world is the same: of two steps of which that is said it is proved that they give the same, which is false of a count, or of a cell that is `Late`. -/
+def Still (w w' : ST.Internal.Void IO.RealWorld) : Prop := (∀ d, dueC d w' = dueC d w) ∧ ∀ (α : Type) [Nonempty α] (d : U), content α d w' = content α d w
+theorem Still.refl (w : ST.Internal.Void IO.RealWorld) : Still w w := ⟨fun _ => rfl, fun _ _ _ => rfl⟩
+-- **What the types of `cellRead`, `cellTake` and `cellSet` say is believed of their C**: of a cell on which nothing is owed, that no mark 1, 2, 128 of any cell and no other cell changes, and that a take gives what was there. The lines
+-- call C at the marks 1, 2, 128 only. What a write lets go of (`lean_dec`) runs no code of a program: its end is noted in cells that are `Late`, of which `content` is not asked, and in the mark 8, of which `dueC` does not speak.
 @[extern c inline "({ extern lean_object* lp_lent_in(size_t); lean_object* r_ = #3; if (__builtin_expect(r_->m_other & 1, 0)) lp_lent_in((size_t)r_); lean_object* v_ = ((lean_ref_object*)r_)->m_value; lean_inc(v_); v_; })"]
-private opaque cellRead {α : Type} [Nonempty α] (c : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld α // (cellGet c o.state).1.val = o.val } := ⟨⟨(cellGet c w).1.val, w⟩, rfl⟩
+private opaque cellRead {α : Type} [Nonempty α] (c : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld α // content α c o.state = o.val ∧ (dueC c w = false → o.state = w) } := ⟨⟨content α c w, w⟩, rfl, fun _ => rfl⟩
 -- For the cells that are `Late`: its type promises nothing.
 @[extern c inline "({ lean_object* v_ = ((lean_ref_object*)#3)->m_value; lean_inc(v_); v_; })"]
-private opaque lateGet {α : Type} [Nonempty α] (c : @& U) : BaseIO α
+private opaque latePrim {α : Type} [Nonempty α] (c : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld α // Still w o.state } := ⟨⟨content α c w, w⟩, .refl w⟩
+@[inline] private def lateGet {α : Type} [Nonempty α] (c : @& U) : BaseIO α := fun w => (latePrim c w).1
 @[extern c inline "({ extern lean_object* lp_lent_out(size_t); extern size_t lp_watch_set(size_t, size_t); lean_object* a_ = #3; if (__builtin_expect(((lean_object*)#2)->m_other & 138, 0)) { lean_object* m_ = (lean_object*)#2; \
   if (m_->m_other & 128) a_ = (lean_object*)lp_watch_set((size_t)m_, (size_t)a_); if (m_->m_other & 2) lp_lent_out((size_t)m_); if (m_->m_other & 8) m_->m_other ^= 24; } \
   lean_object* o_ = ((lean_ref_object*)#2)->m_value; ((lean_ref_object*)#2)->m_value = a_; lean_dec(o_); lean_box(0); })"]
-private opaque cellSet {α : Type} (c : @& U) (a : α) : BaseIO Unit
+private opaque cellSet {α : Type} (c : @& U) (a : α) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Unit // dueC c w = false → Rest c w o.state } := ⟨⟨(), w⟩, fun _ => .refl c w⟩
 -- writes: `Cell.set` puts something back
 -- (the seventh byte of the header is `m_other`: one instruction tests it, as before 128 was added)
 @[extern c inline "({ extern lean_object* lp_lent_in(size_t); extern lean_object* lp_watch_take(size_t); if (__builtin_expect(((uint8_t*)#3)[6] & 129, 0)) { lean_object* m_ = (lean_object*)#3; \
   if (m_->m_other & 1) lp_lent_in((size_t)m_); if (m_->m_other & 128) lp_watch_take((size_t)m_); } lean_object* o_ = ((lean_ref_object*)#3)->m_value; ((lean_ref_object*)#3)->m_value = lean_box(0); o_; })"]
-private opaque cellTake {α : Type} [Nonempty α] (c : @& U) : BaseIO α
+private opaque cellTake {α : Type} [Nonempty α] (c : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld α // dueC c w = false → o.val = content α c w ∧ Rest c w o.state } := ⟨⟨content α c w, w⟩, fun _ => ⟨rfl, .refl c w⟩⟩
 
 @[extern c inline "({ ((lean_object*)#1)->m_other &= 127; lean_box(0); })"] private opaque unwatchPrim (c : @& U) : BaseIO Unit
 
@@ -116,18 +133,27 @@ namespace Cell
 variable {α : Type}
 instance [Nonempty α] : Nonempty (Cell α) := ⟨⟨Classical.ofNonempty, inferInstance⟩⟩
 @[inline] private def getImpl [Nonempty α] (c : @& U) : BaseIO α := fun w => (cellGet c w).1
-@[noinline] private def setImpl (c : @& U) (a : α) : BaseIO Unit := cellSet c a
-@[noinline] private def takeImpl [Nonempty α] (c : @& U) : BaseIO α := cellTake c
+@[noinline] private def setImpl (c : @& U) (a : α) : BaseIO Unit := fun w => (cellSet c a w).1
+@[noinline] private def takeImpl [Nonempty α] (c : @& U) : BaseIO α := fun w => (cellTake c w).1
 @[inline] def get (c : Cell α) : BaseIO α := have := c.h; getImpl c.ref
 /-- **A read leaves the world as it was**: `cellGet` says it in its type, and what is believed there stands beside its code. -/
 theorem get_state (c : Cell α) (w : ST.Internal.Void IO.RealWorld) : (c.get w).state = w := have := c.h; (cellGet c.ref w).2
 /-- `get` for the items of a list, which C code may have changed in place. -/
 @[inline] def read (c : Cell α) : BaseIO α := have := c.h; fun w => (cellRead c.ref w).1
 /-- **After `read`, `get` gives the same.** -/
-theorem get_read (c : Cell α) (w : ST.Internal.Void IO.RealWorld) : (c.get (c.read w).state).val = (c.read w).val := have := c.h; (cellRead c.ref w).2
+theorem get_read (c : Cell α) (w : ST.Internal.Void IO.RealWorld) : (c.get (c.read w).state).val = (c.read w).val := by
+  have := c.h
+  exact (cellRead c.ref w).2.1
+/-- A cell on which nothing is owed: a read gives what is there and changes nothing. -/
+theorem read_free (c : Cell α) (w : ST.Internal.Void IO.RealWorld) (h : dueC c.ref w = false) : have := c.h; (c.read w).val = content α c.ref w ∧ (c.read w).state = w := by
+  have := c.h
+  have e := (cellRead (α := α) c.ref w).2
+  exact ⟨e.1.symm.trans (congrArg (content α c.ref) (e.2 h)), e.2 h⟩
 @[inline] def set (c : Cell α) (a : α) : BaseIO Unit := setImpl c.ref a
 /-- The value, out of the cell: another must be put back. -/
 @[inline] def take (c : Cell α) : BaseIO α := have := c.h; takeImpl c.ref
+/-- And a take gives what is there; the other cells and the debts stay. -/
+theorem take_free (c : Cell α) (w : ST.Internal.Void IO.RealWorld) (h : dueC c.ref w = false) : have := c.h; (c.take w).val = content α c.ref w ∧ Rest c.ref w (c.take w).state := have := c.h; (cellTake c.ref w).2 h
 /-- The content of the dict of a cell that ends with this. C code that watches the dict (mark 128) is not told: it would keep the content until the write that
 follows a `take`, and none does. It hears of the end by the guard. -/
 @[inline] def last (c : Cell α) : BaseIO α := do
@@ -143,9 +169,11 @@ follows a `take`, and none does. It hears of the end by the guard. -/
   return b
 end Cell
 
-@[inline] def mkCell {α : Type} (a : α) : BaseIO (Cell α) := do
-  let r ← IO.mkRef a
-  return ⟨r.ref, ⟨a⟩⟩
+-- The C of `IO.mkRef`, with a type that says what it leaves alone. Where nothing is owed on the cell that comes out, if there is such a handle at all. What a new list holds: `listNewPrim`.
+open Classical in
+@[extern "lean_st_mk_ref"] private opaque newPrim {α : Type} (a : α) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld U // (∃ c, dueC c w = false) → dueC o.val o.state = false ∧ Rest o.val w o.state } :=
+  if h : ∃ c, dueC c w = false then ⟨⟨h.choose, w⟩, fun _ => ⟨h.choose_spec, .refl _ w⟩⟩ else ⟨⟨Classical.ofNonempty, w⟩, fun e => absurd e h⟩
+@[inline] def mkCell {α : Type} (a : α) : BaseIO (Cell α) := do return ⟨← fun w => (newPrim a w).1, ⟨a⟩⟩
 
 /-- **A cell that is written where no statement stands**: by the end of an object (the three functions that `lean_register_external_class` is given), by the allocator when it finds nothing more
 (`lp_low_memory`), by the handler of a signal. The compiler lets go of an object between two statements, where the proofs see nothing: two reads of such a cell with nothing between them may give
@@ -218,7 +246,8 @@ initialize deadObjs : Late (Array (Cell Unit)) ← mkLate #[]
 initialize attention : Late Bool ← mkLate false
 /-- Read `attention`, which signal handlers change behind the compiler's back. It is never read in another way: see `refsWait`. -/
 @[extern c inline "(uint8_t)lean_unbox(*(lean_object* volatile*)((char*)(#1) + 8))"]
-private opaque attnPrim (r : @& Late Bool) : BaseIO UInt8
+private opaque attnPrimW (r : @& Late Bool) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld UInt8 // Still w o.state } := ⟨⟨0, w⟩, .refl w⟩
+@[inline] private def attnPrim (r : @& Late Bool) : BaseIO UInt8 := fun w => (attnPrimW r w).1
 @[inline] def attending : BaseIO Bool := do return (← attnPrim attention) != 0
 /-- The cell holds 2 when nothing waits but references to objects of C (`deadRefs`): any other cause writes `true` over it, a signal handler too, and so the change
 from one value to another is made in one step. -/
@@ -564,6 +593,35 @@ inductive Value where
   deriving Nonempty
 
 instance : Inhabited Value := ⟨.none⟩
+
+/-- `w'` is `w` with these items in the cell `c`, and nothing else changed. -/
+def Wrote (c : U) (a : Array Value) (w w' : ST.Internal.Void IO.RealWorld) : Prop := content (Array Value) c w' = a ∧ Rest c w w'
+/-- **The lists stay**, but for those of `P`: on no cell is anything owed after on which nothing was, and every other list on which nothing is owed holds what it held. This is all that the types of the primitives below say of the world after them, and what
+is believed of their C. Less than `Rest`, on purpose: where the end of a value is put in the order of CPython (`endOf`), it writes in cells that are no lists (a weak reference, the dict of a frame object), and C may be told of these. -/
+def Lists (P : U → Prop) (w w' : ST.Internal.Void IO.RealWorld) : Prop :=
+  ∀ d, dueC d w = false → dueC d w' = false ∧ (¬ P d → content (Array Value) d w' = content (Array Value) d w)
+theorem Lists.refl (P : U → Prop) (w : ST.Internal.Void IO.RealWorld) : Lists P w w := fun _ h => ⟨h, fun _ => rfl⟩
+theorem Lists.trans {P : U → Prop} {u v w : ST.Internal.Void IO.RealWorld} (a : Lists P u v) (b : Lists P v w) : Lists P u w :=
+  fun d h => let ⟨h1, e1⟩ := a d h; let ⟨h2, e2⟩ := b d h1; ⟨h2, fun no => (e2 no).trans (e1 no)⟩
+theorem Rest.lists {c : U} {w w' : ST.Internal.Void IO.RealWorld} (h : Rest c w w') : Lists (· = c) w w' := fun d e => ⟨(h.1 d).trans e, fun no => h.2 _ d no⟩
+theorem Still.lists {P : U → Prop} {w w' : ST.Internal.Void IO.RealWorld} (h : Still w w') : Lists P w w' := fun d e => ⟨(h.1 d).trans e, fun _ => h.2 _ d⟩
+-- The write of a list. **The C of `cellSet`, letter for letter but for the numbers of the arguments** (`LeanPythonTest/Owed.lean` compares), with a type of its own: of a cell on which nothing is owed, that the world after is the one where these items stand there, *if there is such a world*.
+-- That there is one, no type says: it is the hypothesis `WorldMemory` of the theorems (`KernelMemory.lean`). For lists only: of a content of any type, there cannot always be one.
+open Classical in
+@[extern c inline "({ extern lean_object* lp_lent_out(size_t); extern size_t lp_watch_set(size_t, size_t); lean_object* a_ = #2; if (__builtin_expect(((lean_object*)#1)->m_other & 138, 0)) { lean_object* m_ = (lean_object*)#1; \
+  if (m_->m_other & 128) a_ = (lean_object*)lp_watch_set((size_t)m_, (size_t)a_); if (m_->m_other & 2) lp_lent_out((size_t)m_); if (m_->m_other & 8) m_->m_other ^= 24; } \
+  lean_object* o_ = ((lean_ref_object*)#1)->m_value; ((lean_ref_object*)#1)->m_value = a_; lean_dec(o_); lean_box(0); })"]
+private opaque listSetPrim (c : @& U) (a : Array Value) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Unit // dueC c w = false → (∃ v, Wrote c a w v) → Wrote c a w o.state } :=
+  if h : ∃ v, Wrote c a w v then ⟨⟨(), h.choose⟩, fun _ _ => h.choose_spec⟩ else ⟨⟨(), w⟩, fun _ e => absurd e h⟩
+@[noinline] def listSet (c : @& U) (a : Array Value) : BaseIO Unit := fun w => (listSetPrim c a w).1
+-- The cell of a new list, by the C of `IO.mkRef`: *if* there is a world where these items stand in some cell on which nothing is owed, and nothing else changed, it gives such a cell and such a world.
+open Classical in
+@[extern "lean_st_mk_ref"] private opaque listNewPrim (a : Array Value) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld U // (∃ c v, dueC c w = false ∧ Wrote c a w v) → dueC o.val w = false ∧ Wrote o.val a w o.state } :=
+  if h : ∃ c v, dueC c w = false ∧ Wrote c a w v then ⟨⟨h.choose, h.choose_spec.choose⟩, fun _ => h.choose_spec.choose_spec⟩ else ⟨⟨Classical.ofNonempty, w⟩, fun e => absurd e h⟩
+@[inline] def listNew (a : Array Value) : BaseIO U := fun w => (listNewPrim a w).1
+theorem listNew_wrote {a : Array Value} {c : U} {w v : ST.Internal.Void IO.RealWorld} (free : dueC c w = false) (e : Wrote c a w v) :
+    dueC (listNew a w).val w = false ∧ Wrote (listNew a w).val a w (listNew a w).state := (listNewPrim a w).2 ⟨c, v, free, e⟩
+theorem listSet_wrote {c : U} {a : Array Value} {w v : ST.Internal.Void IO.RealWorld} (h : dueC c w = false) (e : Wrote c a w v) : Wrote c a w (listSet c a w).state := (listSetPrim c a w).2 h ⟨v, e⟩
 /-- A text without a mark, with the proof; as a pattern, `.str s`. The proof is no field of `Value` itself: `v@(.str _) => v` would make the value again, another object. -/
 @[match_pattern, inline] def Value.str (s : String) {h : Plain s} : Value := .text ⟨s, h⟩  -- one form: the definition
 /-- A literal: the kernel reads its characters. -/
@@ -898,22 +956,22 @@ def tupleSeed : UInt64 := 2870177450012600261
 /- Comparisons of addresses. Each is an action, not a function: equal values may stand at two addresses, so nothing may follow from `a = b`. What the
 logic knows of an answer is the other direction: the same address means the same value. Each type has its own, since the rule does not hold for a
 type that has propositions or types inside: they are erased, and all have the same address. -/
-@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameObjPrim (a b : @& Value) : BaseIO { r : Bool // r = true → a = b } := pure ⟨false, nofun⟩
+@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameObjPrim (a b : @& Value) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld { r : Bool // r = true → a = b } // Still w o.state } := ⟨⟨⟨false, nofun⟩, w⟩, .refl w⟩
 /-- Is it the same block of memory? `Value.is` says whether it is the same object. -/
-@[inline] def sameObj (a b : @& Value) : BaseIO { r : Bool // r = true → a = b } := sameObjPrim a b
-@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameArrPrim (a b : @& Array Value) : BaseIO { r : Bool // r = true → a = b } := pure ⟨false, nofun⟩
+@[inline] def sameObj (a b : @& Value) : BaseIO { r : Bool // r = true → a = b } := fun w => (sameObjPrim a b w).1
+@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameArrPrim (a b : @& Array Value) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld { r : Bool // r = true → a = b } // Still w o.state } := ⟨⟨⟨false, nofun⟩, w⟩, .refl w⟩
 /-- Are these the same array in memory? -/
-@[inline] def sameArr (a b : @& Array Value) : BaseIO { r : Bool // r = true → a = b } := sameArrPrim a b
-@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameStrPrim (a b : @& String) : BaseIO { r : Bool // r = true → a = b } := pure ⟨false, nofun⟩
+@[inline] def sameArr (a b : @& Array Value) : BaseIO { r : Bool // r = true → a = b } := fun w => (sameArrPrim a b w).1
+@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameStrPrim (a b : @& String) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld { r : Bool // r = true → a = b } // Still w o.state } := ⟨⟨⟨false, nofun⟩, w⟩, .refl w⟩
 /-- Are these the same text in memory? -/
-@[inline] def sameStr (a b : @& String) : BaseIO { r : Bool // r = true → a = b } := sameStrPrim a b
-@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameBytesPrim (a b : @& ByteArray) : BaseIO { r : Bool // r = true → a = b } := pure ⟨false, nofun⟩
+@[inline] def sameStr (a b : @& String) : BaseIO { r : Bool // r = true → a = b } := fun w => (sameStrPrim a b w).1
+@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameBytesPrim (a b : @& ByteArray) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld { r : Bool // r = true → a = b } // Still w o.state } := ⟨⟨⟨false, nofun⟩, w⟩, .refl w⟩
 /-- Is this very text the interned one? -/
 def isInterned (s : String) : BaseIO Bool := return (← sameStr (shareNm' s (hashStr s) true).s s).1
-@[inline] def sameBytes (a b : @& ByteArray) : BaseIO { r : Bool // r = true → a = b } := sameBytesPrim a b
-@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameCellPrim (a b : @& U) : BaseIO { r : Bool // r = true ↔ a = b } := open Classical in pure ⟨decide (a = b), decide_eq_true_iff⟩
+@[inline] def sameBytes (a b : @& ByteArray) : BaseIO { r : Bool // r = true → a = b } := fun w => (sameBytesPrim a b w).1
+@[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameCellPrim (a b : @& U) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld { r : Bool // r = true ↔ a = b } // Still w o.state } := open Classical in ⟨⟨⟨decide (a = b), decide_eq_true_iff⟩, w⟩, .refl w⟩
 /-- Both directions for a handle: it is an address and nothing else, never copied nor made again from what it holds, so that one handle has one address. A value may be made again (`.func r`, twice), and says less (`sameObj`). -/
-@[inline] def sameCell (a b : @& U) : BaseIO { r : Bool // r = true ↔ a = b } := sameCellPrim a b
+@[inline] def sameCell (a b : @& U) : BaseIO { r : Bool // r = true ↔ a = b } := fun w => (sameCellPrim a b w).1
 
 /-- Key equality decidable without running Python code; `none` if user code may be needed. -/
 @[inline] def keyEqFast : Value → Value → Option Bool
@@ -1421,14 +1479,16 @@ end
 end Dict
 
 @[extern c inline "({ extern size_t lp_find_str(size_t, uint64_t, size_t); lean_object* d_ = ((lean_ref_object*)#1)->m_value; lean_is_scalar(d_) ? (size_t)-1 : lp_find_str((size_t)d_, #2, (size_t)#3); })"]
-private opaque strAtPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO USize
+private opaque strAtPrimW (d : @& U) (h : UInt64) (s : @& String) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld USize // Lists (fun _ => False) w o.state } := ⟨⟨0, w⟩, .refl _ w⟩
+@[inline] private def strAtPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO USize := fun w => (strAtPrimW d h s w).1
 @[noinline] private def askAt (d : U) (n : Nm) : M (Option Nat) := do Dict.findIn d n.h (mkText n.s) (← eqHook.get)
 @[noinline] private def putRare (d : U) (n : Nm) (v : Value) : M Unit := do
   match ← askAt d n with
   | some i => (d.ref Dict).modify (·.setAt i v)
   | none => (d.ref Dict).modify (·.push n.h (mkText n.s) v)
 /-- `endOf` (`Release.lean`): the end of a value, in the order of CPython. -/
-@[extern "lp_let_go"] private opaque letGoPrim (v : Value) : BaseIO Unit
+@[extern "lp_let_go"] private opaque letGoPrimW (v : Value) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Unit // Lists (fun _ => False) w o.state } := ⟨⟨(), w⟩, .refl _ w⟩
+@[inline] private def letGoPrim (v : Value) : BaseIO Unit := fun w => (letGoPrimW v w).1
 /-- Let a value go. The caller must not hold it any more. -/
 @[noinline] def letEnd (v : Value) : BaseIO Unit := do if ← orderly then letGoPrim v
 
@@ -1436,14 +1496,14 @@ private opaque strAtPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO USize
 @[extern c inline "({ extern void* lp_pool_[8]; extern lean_object* lp_let_go(lean_object*); extern size_t lp_find_str(size_t, uint64_t, size_t); lean_object* c_ = (lean_object*)#1; lean_object* d_ = ((lean_ref_object*)c_)->m_value; size_t r_ = (size_t)-1; \
   if (!lean_is_scalar(d_)) { r_ = lp_find_str((size_t)d_, #2, (size_t)#3); lean_object* es_ = lean_ctor_get(d_, 0); if (r_ < (size_t)-2 && !(c_->m_other & 131) && lean_is_exclusive(d_) && lean_is_exclusive(es_)) { \
       lean_object* o_ = lean_array_get_core(es_, r_); if (c_->m_other & 8) c_->m_other ^= 24; lean_inc(#4); lean_to_array(es_)->m_data[r_] = #4; if (!lean_is_scalar(o_)) { if (lean_is_exclusive(o_)) { if (__builtin_expect(lp_pool_[6] != 0, 0) && (0xB203800u >> lean_ptr_tag(o_)) & 1) lp_let_go(o_); else lean_dec_ref_cold(o_); } else lean_dec_ref(o_); } r_ = (size_t)-3; } } r_; })"]
-private opaque putAtPrim (d : @& U) (h : UInt64) (s : @& String) (v : @& Value) : BaseIO USize
-@[noinline] private def putAt (d : @& U) (h : UInt64) (s : @& String) (v : @& Value) : BaseIO USize := putAtPrim d h s v
+private opaque putAtPrim (c : @& U) (h : UInt64) (s : @& String) (v : @& Value) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld USize // Lists (· = c) w o.state } := ⟨⟨0, w⟩, .refl _ w⟩
+@[noinline] private def putAt (d : @& U) (h : UInt64) (s : @& String) (v : @& Value) : BaseIO USize := fun w => (putAtPrim d h s v w).1
 -- Reads only: the content of the dict, its entries, the value of one, whose address is compared.
 @[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; uint8_t r_ = 0; if (!lean_is_scalar(d_)) { lean_object* es_ = lean_ctor_get(d_, 0); size_t i_ = #2; \
   r_ = i_ < lean_array_size(es_) && lean_array_get_core(es_, i_) == (lean_object*)#3; } r_; })"]
-private opaque hasAtPrim (d : @& U) (i : USize) (v : @& Value) : BaseIO Bool
+private opaque hasAtPrim (d : @& U) (i : USize) (v : @& Value) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Bool // Lists (fun _ => False) w o.state } := ⟨⟨false, w⟩, .refl _ w⟩
 /-- Is the value at the place `i` this very one already? Then nothing is written: what C keeps of the dict stays good, its version too. -/
-@[inline] def hasAt (d : @& U) (i : Nat) (v : @& Value) : BaseIO Bool := hasAtPrim d i.toUSize v
+@[inline] def hasAt (d : @& U) (i : Nat) (v : @& Value) : BaseIO Bool := fun w => (hasAtPrim d i.toUSize v w).1
 def putStr (d : U) (n : Nm) (v : Value) : M Unit := do
   .withNum (putAt d n.h n.s v) fun i => do
   if i == (0 : USize) - 3 then return
@@ -1974,9 +2034,9 @@ example : (Value.wide "").ctorIdx = 40 := rfl
 -- `w_`: for a hash, the place where a name was last found. It is only where to look first: the key there says whether it is the one. The same in `findStrPrim` and `attrPrim`, for tables of 64
 -- slots at most: in a large one, two reads cost as much as the search.
 @[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; lean_object* v_ = lean_box(0); if (!lean_is_scalar(d_)) { lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); const uint64_t* hs_ = (const uint64_t*)lean_sarray_cptr(ix_); size_t n_ = *hs_++; const uint32_t* tb_ = (const uint32_t*)hs_; hs_ += n_ / 2; lean_object* ks_ = lean_ctor_get(d_, 6); size_t m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); static uint16_t w_[4096]; size_t j_ = w_[h_ & 4095]; if (j_ < l_) { lean_object* k_ = lean_array_get_core(ks_, j_); if (!lean_is_scalar(k_) && lean_ptr_tag(k_) == 7 && lean_ctor_get(k_, 0) == S_ && lean_array_get_core(es_, j_) != lean_box(0)) { v_ = lean_array_get_core(es_, j_); } } if (v_ == lean_box(0)) for (;;) { size_t p_; if (n_) { p_ = tb_[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } if (hs_[p_] != h_ || p_ >= l_ || lean_array_get_core(es_, p_) == lean_box(0)) continue; lean_object* k_ = lean_array_get_core(ks_, p_); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) != 7) { extern size_t lp_find_odd(size_t, uint64_t, size_t); [[clang::noinline]] p_ = lp_find_odd((size_t)d_, h_, (size_t)S_); if (p_ == (size_t)-2) v_ = lean_box(1); else if (p_ != (size_t)-1) v_ = lean_array_get_core(es_, p_); break; } if (lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = lean_array_get_core(es_, p_); if (p_ < 65536) w_[h_ & 4095] = (uint16_t)p_; break; } } } lean_inc(v_); v_; })"]
-private opaque dictStrPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO Value
+private opaque dictStrPrim (d : @& U) (h : UInt64) (s : @& String) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Value // Still w o.state } := ⟨⟨.unbound, w⟩, .refl w⟩
 /-- Value of string key `s`, with hash `h`, in a `Dict`; `unbound` if there is none; `dummy` if a key must be asked (`askStr`). -/
-@[noinline] def dictStr (d : @& U) (h : UInt64) (s : @& String) : BaseIO Value := dictStrPrim d h s
+@[noinline] def dictStr (d : @& U) (h : UInt64) (s : @& String) : BaseIO Value := fun w => (dictStrPrim d h s w).1
 @[noinline] private def askRare (d : U) (n : Nm) : M Value := do
   match ← askAt d n with
   | some i => return (← (d.ref Dict).get).valAt i.toUSize
@@ -2018,13 +2078,14 @@ theorem slotGet_state (c : U) (i : Nat) (w : ST.Internal.Void IO.RealWorld) : (s
 
 -- writes: the slots of frames and the variables of closures are never anchored; C code may know a variable of a closure (2)
 @[extern c inline "({ extern void* lp_pool_[8]; extern lean_object* lp_let_go(lean_object*); lean_ref_object* r_ = (lean_ref_object*)#1; size_t i_ = lean_unbox(#2); lean_object* v_ = #3; if (i_ < lean_array_size(r_->m_value)) { lean_object* o_ = lean_array_get_core(r_->m_value, i_); if (!lean_is_scalar(o_) && lean_ptr_tag(o_) == 25) { lean_ref_object* t_ = (lean_ref_object*)lean_ctor_get(o_, 0); if (__builtin_expect(((lean_object*)t_)->m_other & 2, 0)) { extern lean_object* lp_lent_out(size_t); lp_lent_out((size_t)t_); } o_ = t_->m_value; t_->m_value = v_; } else { if (!lean_is_exclusive(r_->m_value)) { r_->m_value = lean_ensure_exclusive_array(r_->m_value); } o_ = lean_array_get_core(r_->m_value, i_); lean_to_array(r_->m_value)->m_data[i_] = v_; } v_ = o_; } if (!lean_is_scalar(v_)) { if (lean_is_exclusive(v_) && lean_ptr_tag(v_) == 4 && lean_is_scalar(lean_ctor_get(v_, 0))) lean_free_object(v_); else if (lean_is_exclusive(v_)) { if (__builtin_expect(lp_pool_[6] != 0, 0) && (0xB203800u >> lean_ptr_tag(v_)) & 1) lp_let_go(v_); else lean_dec_ref_cold(v_); } else lean_dec_ref(v_); } lean_box(0); })"]
-private opaque slotSetPrim (c : @& U) (i : @& Nat) (v : Value) : BaseIO Unit
+private opaque slotSetPrim (c : @& U) (i : @& Nat) (v : Value) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Unit // Lists (fun d => d = c ∨ (content (Array Value) c w)[i]? = some (.cell d)) w o.state } := ⟨⟨(), w⟩, .refl _ w⟩
 -- writes: a number
 @[extern c inline "({ lean_object* a_ = ((lean_ref_object*)#1)->m_value; size_t i_ = lean_unbox(#2); lean_object* n_ = #3; uint8_t r_ = 0; if (i_ < lean_array_size(a_) && lean_is_scalar(n_)) { lean_object* v_ = lean_array_get_core(a_, i_); \
   if (!lean_is_scalar(v_) && lean_is_exclusive(v_) && lean_is_exclusive(a_) && lean_ptr_tag(v_) == 4 && lean_is_scalar(lean_ctor_get(v_, 0))) { lean_ctor_set(v_, 0, n_); r_ = 1; } } r_; })"]
-opaque slotIntPrim (c : @& U) (i : @& Nat) (n : @& Int) : BaseIO Bool
+private opaque slotIntPrimW (c : @& U) (i : @& Nat) (n : @& Int) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Bool // Lists (· = c) w o.state } := ⟨⟨false, w⟩, .refl _ w⟩
+@[inline] def slotIntPrim (c : @& U) (i : @& Nat) (n : @& Int) : BaseIO Bool := fun w => (slotIntPrimW c i n w).1
 /-- Change what `slotGet` reads. -/
-@[noinline] def slotSet (c : @& U) (i : @& Nat) (v : Value) : BaseIO Unit := slotSetPrim c i v
+@[noinline] def slotSet (c : @& U) (i : @& Nat) (v : Value) : BaseIO Unit := fun w => (slotSetPrim c i v w).1
 
 example : (Value.func (Classical.choice inferInstance)).ctorIdx = 22 := rfl
 example : (Value.bi "" 0 (Classical.choice inferInstance)).ctorIdx = 23 := rfl
@@ -2059,7 +2120,7 @@ example : (Value.bool true).ctorIdx = 3 := rfl
   for (;;) { size_t p_; if (n_) { p_ = tb_[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } \
     if (hs_[p_] != h_ || p_ >= l_ || lean_array_get_core(es_, p_) == lean_box(0)) continue; lean_object* k_ = lean_array_get_core(ks_, p_); if (lean_is_scalar(k_)) continue; \
     if (lean_ptr_tag(k_) != 7) { extern size_t lp_find_odd(size_t, uint64_t, size_t); plain_ = 0; [[clang::noinline]] p_ = lp_find_odd((size_t)d_, h_, (size_t)S_); \
-      if (p_ == (size_t)-2) { extern lean_object* lp_mro_ask(lean_object*, uint64_t, lean_object*); if (op_ == 2) { lean_inc(cell_); lean_inc(S_); v_ = lp_mro_ask(cell_, h_, S_); } else if (op_ == 3) v_ = lean_box(1); goto odd_; } \
+      if (p_ == (size_t)-2) { if (op_ >= 2) v_ = lean_box(1); goto odd_; } \
       if (p_ != (size_t)-1) a_ = lean_array_get_core(es_, p_); break; } \
     if (lean_ctor_get(k_, 0) == S_ || lean_string_eq(lean_ctor_get(k_, 0), S_)) { a_ = lean_array_get_core(es_, p_); at_ = u_; key_ = k_; pos_ = (uint32_t)p_; break; } } } \
   if (plain_) { t_->c_ = cell_; t_->m_ = mro_; t_->s_ = at_; t_->k_ = key_; t_->n_ = S_; t_->d_ = after_; t_->h_ = h_; t_->e_ = epoch_; t_->p_ = pos_; } } \
@@ -2076,12 +2137,10 @@ example : (Value.bool true).ctorIdx = 3 := rfl
     if (lean_ptr_tag(k_) != 7) { extern size_t lp_find_odd(size_t, uint64_t, size_t); [[clang::noinline]] p_ = lp_find_odd((size_t)d_, h_, (size_t)S_); if (p_ == (size_t)-2) goto odd_; if (p_ != (size_t)-1) w_ = lean_array_get_core(es_, p_); break; } \
     if (lean_ctor_get(k_, 0) == S_ || lean_string_eq(lean_ctor_get(k_, 0), S_)) { w_ = lean_array_get_core(es_, p_); if (n_ <= 64) own_[t_ - tab_] = (uint8_t)p_; break; } } } } \
   if (ok_) { if (op_) { if (!w_) v_ = a_; } else if (w_) v_ = w_; } } } } } lean_inc(v_); odd_:; v_; })"]
-private opaque attrPrim {α : Type} (o : @& α) (d : USize) (h : UInt64) (s : @& String) (op : UInt8) : BaseIO Value
+private opaque attrPrim {α : Type} (o : @& α) (d : USize) (h : UInt64) (s : @& String) (op : UInt8) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Value // Lists (fun _ => False) w o.state } := ⟨⟨.unbound, w⟩, .refl _ w⟩
 -- `n_` is the text asked for last, only compared: another one at its address would need the same hash to pass for it.
 -- In one place only: the table is a static variable of this expression.
-@[noinline] private def attrOp {α : Type} (o : @& α) (d : USize) (h : UInt64) (s : @& String) (op : UInt8) : BaseIO Value := attrPrim o d h s op
-/-- Attribute `s`, with hash `h`, along the MRO of a class; `unbound` if there is none. -/
-def mroStr (c : @& U) (h : UInt64) (s : @& String) : BaseIO Value := attrOp c 0 h s 2
+@[noinline] private def attrOp {α : Type} (o : @& α) (d : USize) (h : UInt64) (s : @& String) (op : UInt8) : BaseIO Value := fun w => (attrPrim o d h s op w).1
 /-- The same for what follows the class `d` in the MRO: `unbound` too when `d` is not there; `dummy` if a key must be asked (`mroAsk`). -/
 def mroStrAfter (c d : @& U) (h : UInt64) (s : @& String) : BaseIO Value := attrOp c d.raw h s 3
 /-- Attribute `s` along the MRO of a class, after the class at the address `after` if that is not 0, where the keys of the dicts are asked. -/
@@ -2095,8 +2154,12 @@ def mroAsk (c : U) (after : USize) (n : Nm) : M Value := do
     | v => return v
   return .unbound
 /-- `_PyType_Lookup` where a key must be asked: an exception means that there is no such attribute. -/
-@[export lp_mro_ask] private def mroAsked (c : U) (h : UInt64) (s : String) : BaseIO Value :=
+@[noinline] private def mroAsked (c : U) (h : UInt64) (s : String) : BaseIO Value :=
   (mroAsk c 0 ⟨s, h⟩).casesIO pure fun _ => return .unbound
+/-- Attribute `s`, with hash `h`, along the MRO of a class; `unbound` if there is none. Where a key must be asked, whose `__eq__` is a program's, it is asked here: `attrPrim` runs no program. -/
+def mroStr (c : @& U) (h : UInt64) (s : @& String) : BaseIO Value := do
+  let v ← attrOp c 0 h s 2
+  if v matches .dummy then mroAsked c h s else return v
 /-- A name was added to a class, its MRO or its dict was set, or a class was made, maybe at the address of one that ended. -/
 @[export lp_class_grew] def clsGrew : BaseIO Unit := discard <| attrOp () 0 0 "" 4
 /-- Told of the classes in which something is looked for that the table above does not know, while `askSought` is on. It must not look for attributes. -/
