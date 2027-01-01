@@ -1,6 +1,7 @@
 /- `KernelTextEnum.lean`, `KernelTextCall.lean`: the tree that the compiler makes is that of the theorem; what the call gives beside the sums said with lists, around the sizes where the memory is asked; what is read of the class `enumerate`; statements altered, which Lean refuses; the axioms. -/
 import LeanPython.Interpreter.Core
 import LeanPython.VM.KernelTextCallModel
+import LeanPython.VM.KernelTextTree
 set_option autoImplicit false
 
 namespace TextCallTest
@@ -30,29 +31,32 @@ private def withPython (act : U → M String) : BaseIO String := do
   discard <| finish.toBaseIO
   return r
 
-/-- A pattern for each part of `checkCode`, in its order: the constants, the slots, the operators, the names. -/
-private def sameShape : Block → Option (String × String)
-  | .mk #[.assign #[.loc 1, .loc 2] (.const (.int 0)),
-      .assign #[.loc 3] (.sub _ (.loc 0 _ _) (.slice (.const (.int (-2))) (.const .none) (.const (.int (-1))))),
-      .for_ _ (.seq _ #[.loc 4, .loc 5] none) (.call _ (.glob e _) #[.loc 3 _ _])
-        (.mk #[.ite (.cmp _ (.bin _ .mod (.loc 4 _ _) (.const (.int 2))) #[(.eq, .const (.int 0))])
-          (.mk #[.aug (.loc 2) .add (.call _ (.glob n _) #[.loc 5 _ _]) _] _ _)
-          (.mk #[.aug (.loc 1) .add (.call _ (.glob n' _) #[.loc 5 _ _]) _] _ _)] _ _)
-        (.mk #[] _ _),
-      .assign #[.loc 6] (.bin _ .add (.bin _ .mult (.loc 2 _ _) (.const (.int 3))) (.loc 1 _ _)),
-      .ret (.bin _ .mod (.bin _ .sub (.const (.int 10)) (.bin _ .mod (.loc 6 _ _) (.const (.int 10)))) (.const (.int 10)))] _ _ => if n.s == n'.s then some (e.s, n.s) else none
-  | _ => none
--- the pattern is that of `checkCode`, whatever the positions
-example (e n : Nm) (p : Nat → Nat) (v : Nat → String) (l0 l1 l2 l3 l4 : Array Nat) (b0 b1 b2 b3 b4 : Bool) : sameShape (checkCode e n p v l0 l1 l2 l3 l4 b0 b1 b2 b3 b4) = some (e.s, n.s) := by
-  show (if n.s == n.s then some (e.s, n.s) else none) = _; simp
+/-- `checkCode`, but the second branch reads the slot 5 by another name: a pattern that passed over the names of the slots took it for `checkCode`. -/
+private def twoNames (e n : Nm) (other : String) : Block :=
+  let .mk a l b := checkCode e n (fun _ => 1) (fun i => s!"v{i}") #[1] #[1] #[1] #[1] #[1] false false false false false
+  .mk (a.map fun
+    | .for_ p t o (.mk c l b) z => .for_ p t o (.mk (c.map fun
+      | .ite k x _ => .ite k x (.mk #[.aug (.loc 1) .add (.call 1 (.glob n 1) #[.loc 5 other 1]) 1] #[1] false)
+      | y => y) l b) z
+    | y => y) l b
+private def nm (s : String) : Nm := ⟨s, hashStr s⟩
+-- the same name: the block of the theorem; another one: refused
+#guard (readCheck (twoNames (nm "enumerate") (nm "int") "v5")).isSome
+#guard (readCheck (twoNames (nm "enumerate") (nm "int") "other")).isNone
+/-- It is no `checkCode` at all: the refusal is right. -/
+example (e n : Nm) (p p' : Nat → Nat) (v v' : Nat → String) (l0 l1 l2 l3 l4 k0 k1 k2 k3 k4 : Array Nat) (b0 b1 b2 b3 b4 c0 c1 c2 c3 c4 : Bool) (e' n' : Nm)
+    (h : checkCode e n p v l0 l1 l2 l3 l4 b0 b1 b2 b3 b4 = checkCode e' n' p' v' k0 k1 k2 k3 k4 c0 c1 c2 c3 c4) : e = e' ∧ n = n' ∧ v 5 = v' 5 := by
+  simp only [checkCode, Block.mk.injEq, Array.mk.injEq, List.cons.injEq, S.for_.injEq, S.ite.injEq, S.aug.injEq, E.call.injEq, E.glob.injEq, E.loc.injEq] at h
+  simp [h]
 
 /-- info: "enumerate, int; usual: true true true true true 1; slots: 7" -/
 #guard_msgs in #eval withPython fun m => do
   let .func f ← getattr (.module m) "checksum" | return "no function"
   let c := (← rdFunc f).code
-  let some (e, n) := sameShape c.body | return "another shape"
+  -- from here `c.body = q.code`, a `checkCode`, is proved and not tried
+  let some ⟨q, _⟩ := readCheck c.body | return "another tree"
   let i := c.info
-  return s!"{e}, {n}; usual: {i.simple} {i.kind matches .plain} {!i.useNs} {!i.coded} {!i.tracer} {i.npos}; slots: {i.slotNames.size}"
+  return s!"{q.e.s}, {q.n.s}; usual: {i.simple} {i.kind matches .plain} {!i.useNs} {!i.coded} {!i.tracer} {i.npos}; slots: {i.slotNames.size}"
 
 private def digits (seed n : Nat) : String := String.ofList ((List.range n).map fun i => Char.ofNat (48 + (seed * 7919 + i * i * 31 + i * 17 + seed / (i + 1)) % 10))
 /-- `checkOf`, in one pass, for long texts. -/

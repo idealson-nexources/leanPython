@@ -357,7 +357,7 @@ end
 
 open Classical in
 /-- **All that `checksum_call` supposes of a program and of its memory can be had together**: on one machine, for the same `A`, `Ground`, the law of a new iterator, the two classes, the questions to the memory; the function, whose code is that of the theorem; the names; and a
-world where the call may begin, where 1023 objects can be made. **The memory answers what `plan` says**, each question by its number, and no over the cap. Asked of constants that the kernel does not see into: `object` is a class that is `object`, the class of `enumerate` is none of eight others. -/
+world where the call may begin, where 1023 objects can be made. **The memory answers what `plan` says**, each question by its number, and no over the cap: the two answers are given one by one and in their order, in this same world, so that a yes followed by a no is told from a no followed by a yes. From 524290 to 2097153 characters there is one question, the second. Asked of constants that the kernel does not see into: `object` is a class that is `object`, the class of `enumerate` is none of eight others. -/
 theorem call_world (names : Nat → U) (apart : ∀ i j, names i = names j → i = j) (args : Array Value) (object owner : Value) (isObj : isCls object objectT = true) (notObj : isCls owner objectT = false)
     (others : ∀ t ∈ [typeT, boolT, intT, strT, floatT, listT, weakT, bytesT], isCls (.cls (names 7)) t = false) (cn : String) (last : Cell (Array Value)) (plan : Nat → Bool) (d : Nat) :
     ∃ (X : Facts) (ec ic me f new init : U) (ecd icd : ClassData) (newD initD : NFn) (k0 : Nat) (e n : Nm) (fd : FuncData),
@@ -367,7 +367,8 @@ theorem call_world (names : Nat → U) (apart : ∀ i j, names i = names j → i
         Any.Ground m k i learn share b X T Easy A ∧
         Any.NewTurns m k i learn share b It X T Easy A ∧
         Any.IntSeen k A ic icd ∧ Any.PlainSeen k X A ec ecd new init newD initD k0 ∧ Any.Questions It A ∧ 3 ≤ s.left ∧ Any.Told A s (fun _ => none) d w ∧
-        ∀ n, 2097153 < n → n ≤ 17179869185 → Any.allowed It n w = (plan 0 && plan 1) := by
+        (∀ n, 2097153 < n → n ≤ 17179869185 → Any.granted It (n - 1) w = plan 0 ∧ Any.granted It (4 * (n - 1)) (Any.asked It (n - 1) w) = plan 1 ∧ Any.allowed It n w = (plan 0 && plan 1)) ∧
+        ∀ n, 524289 < n → n ≤ 2097153 → Any.asked It (n - 1) w = w ∧ Any.granted It (4 * (n - 1)) w = plan 0 ∧ Any.allowed It n w = plan 0 := by
   have ne {i j : Nat} (h : i ≠ j) : names i ≠ names j := fun e => h (apart i j e)
   let nm := Nm.plain
   let bD : Block := checkCode (nm "enumerate") (nm "int") (fun _ => 0) (fun _ => "") #[] #[] #[] #[] #[] false false false false false
@@ -393,12 +394,16 @@ theorem call_world (names : Nat → U) (apart : ∀ i j, names i = names j → i
     ⟨fun _ _ _ h => h, fun n w big => by simp [turner, Nat.not_le.2 big]⟩, by show 3 ≤ 1023; decide,
     ⟨fun _ => .empty, ⟨⟨⟨rfl, fun _ _ => rfl, rfl, Nat.lt_succ_self 1023⟩, fun _ _ h => (nomatch h), fun u h => h.elim False.elim (·.elim False.elim fun h => absurd rfl h), fun _ h => h.elim, fun _ _ h => nomatch h⟩,
       ⟨rfl, rfl, rfl, .inl rfl⟩, fun _ => False, fun _ => False, fun _ => False, ⟨fun u h => h.elim, fun _ h => h.elim, fun _ _ h => h.elim⟩, ⟨fun _ h => h, fun _ h => h, fun _ h => absurd rfl h⟩, fun u h => h.elim False.elim (·.elim False.elim False.elim),
-      fun _ _ h => (nomatch h), fun _ h => h.elim, (fun _ h => nomatch h), nofun, nofun⟩, fun _ h => h.elim⟩, fun n low high => ?_⟩
-  have a : ¬n - 1 ≤ 0x200000 := by omega
-  have b : ¬4 * (n - 1) ≤ 0x200000 := by omega
-  have c : n - 1 ≤ 0x1000000000 := by omega
-  have e : 4 * (n - 1) ≤ 0x1000000000 := by omega
-  simp [Any.allowed, Any.granted, Any.asked, turner, a, b, c, e]
+      fun _ _ h => (nomatch h), fun _ h => h.elim, (fun _ h => nomatch h), nofun, nofun⟩, fun _ h => h.elim⟩, fun n low high => ?_, fun n low high => ?_⟩
+  · have a : ¬n - 1 ≤ 0x200000 := by omega
+    have b : ¬4 * (n - 1) ≤ 0x200000 := by omega
+    have c : n - 1 ≤ 0x1000000000 := by omega
+    have e : 4 * (n - 1) ≤ 0x1000000000 := by omega
+    simp [Any.allowed, Any.granted, Any.asked, turner, a, b, c, e]
+  · have a : n - 1 ≤ 0x200000 := by omega
+    have b : ¬4 * (n - 1) ≤ 0x200000 := by omega
+    have e : 4 * (n - 1) ≤ 0x1000000000 := by omega
+    simp [Any.allowed, Any.granted, Any.asked, turner, a, b, e]
 /-- So the two questions may have any answers, and these may differ: granted up to the cap; always refused; granted, then refused; refused, then granted. -/
 theorem any_answers (one two : Bool) : ∃ plan : Nat → Bool, plan 0 = one ∧ plan 1 = two := ⟨fun j => if j = 0 then one else two, rfl, rfl⟩
 end Model

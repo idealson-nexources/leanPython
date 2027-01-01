@@ -59,6 +59,7 @@ import LeanPython.VM.KernelAskedRun
 import LeanPython.VM.KernelAskedModel
 import LeanPython.VM.KernelTextRoom
 import LeanPython.VM.KernelTextCallModel
+import LeanPython.VM.KernelTextTree
 set_option autoImplicit false
 
 namespace CantorTest
