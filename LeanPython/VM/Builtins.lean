@@ -457,7 +457,7 @@ def pyImport (a : Array Value) (kw : Kw) : M Value := do
   let m ← importModule abs
   let hasFrom ← truthy from_
   if hasFrom then
-    submodules m abs (← toArr from_)
+    if ← isPackage m then submodules m (← toArr from_)
     return m
   if level == 0 then importModule (n.splitOn ".").head!
   else if n.isEmpty then return m
