@@ -140,34 +140,36 @@ def otherInit (s c : Value) : BaseIO Bool := do
   match ← lookupMro s "__init__", ← lookupMro c "__init__" with
   | some x, some y => return !((← x.is y))
   | _, _ => return false
+/-- What `regNew` puts under `__new__`: `f cls args`, once the class is known to be a subclass of `c` and the arguments are bound. It has a name, so that a theorem can follow a call (`KernelTextEnum.lean`). -/
+def newFn (c : Value) (g : Thunk Sig) (cn : String) (f : Value → Array Value → M Value) : Fn := fun a kw => do
+  let bind (gs : Sig) (a : Array Value) (kw : Kw) : M (Array Value) := do
+    if gs.posonly == 1 && gs.least == 1 && gs.names.size == 1 && a.size != 1 && kw.isEmpty then typeError s!"{cn} expected 1 argument, got {a.size}"
+    bindSig cn cn gs a kw
+  if a.isEmpty then typeError s!"{← tpName c}.__new__(): not enough arguments"
+  let s := a[0]!
+  if isCls s c then return ← f c (← bind g.get (restArr a) kw)
+  let .cls r := s | typeError s!"{← tpName c}.__new__(X): X is not a type object ({← typeName s})"
+  if !(← isSubclassRaw s c) then typeError s!"{← tpName c}.__new__({← tpName s}): {← tpName s} is not a subtype of {← tpName c}"
+  let sd ← rdCls r
+  if sd.noNew then notSafe c s
+  let l ← coreOf s
+  if !isCls c l then if let .cls lr := l then
+    if (← rdCls lr).builtin then
+      match ← lookupMro l "__new__", ← lookupMro c "__new__" with
+      | some x, some y => if !((← x.is y)) then if !(← wasFromC) then checkNew c s
+      | _, _ => pure ()
+  let args := restArr a
+  let gs := g.get
+  -- where no parameter has a name, keywords are left to another `__init__`, and all arguments where there is no parameter
+  let n := gs.names.size
+  if (!kw.isEmpty || (n == 0 && !args.isEmpty)) && gs.posonly == n then if ← otherInit s c then
+    return ← f s (← bind gs (if n == 0 then #[] else args) #[])
+  f s (← bind gs args kw)
 /-- Constructor: `f cls args`. `shown`: the name in messages, "function" where the source in C gives none. -/
 def regNew (c : Value) (sig : String) (f : Value → Array Value → M Value) (shown : String := "") : BaseIO Unit := do
   let g := Thunk.mk fun _ => parseSig sig
   let cn ← if shown.isEmpty then clsName c else pure shown
-  let bind (gs : Sig) (a : Array Value) (kw : Kw) : M (Array Value) := do
-    if gs.posonly == 1 && gs.least == 1 && gs.names.size == 1 && a.size != 1 && kw.isEmpty then typeError s!"{cn} expected 1 argument, got {a.size}"
-    bindSig cn cn gs a kw
-  regNewRaw c fun a kw => do
-    if a.isEmpty then typeError s!"{← tpName c}.__new__(): not enough arguments"
-    let s := a[0]!
-    if isCls s c then return ← f c (← bind g.get (restArr a) kw)
-    let .cls r := s | typeError s!"{← tpName c}.__new__(X): X is not a type object ({← typeName s})"
-    if !(← isSubclassRaw s c) then typeError s!"{← tpName c}.__new__({← tpName s}): {← tpName s} is not a subtype of {← tpName c}"
-    let sd ← rdCls r
-    if sd.noNew then notSafe c s
-    let l ← coreOf s
-    if !isCls c l then if let .cls lr := l then
-      if (← rdCls lr).builtin then
-        match ← lookupMro l "__new__", ← lookupMro c "__new__" with
-        | some x, some y => if !((← x.is y)) then if !(← wasFromC) then checkNew c s
-        | _, _ => pure ()
-    let args := restArr a
-    let gs := g.get
-    -- where no parameter has a name, keywords are left to another `__init__`, and all arguments where there is no parameter
-    let n := gs.names.size
-    if (!kw.isEmpty || (n == 0 && !args.isEmpty)) && gs.posonly == n then if ← otherInit s c then
-      return ← f s (← bind gs (if n == 0 then #[] else args) #[])
-    f s (← bind gs args kw)
+  regNewRaw c (newFn c g cn f)
 
 /-- Class of a library module. -/
 def mkCls (module name : String) (base : Value := objectT) (dict weak final : Bool := false) : BaseIO Value := do
