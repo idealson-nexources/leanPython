@@ -157,6 +157,8 @@ def tryNames (seed : Nat) : IO Unit := do
       discard <| dictStr d n.h n.s
       held (← oneMore (list j))
       discard <| (within LeanPython.VM.Eval LeanPython.VM.alone) (list j)
+      unless (← argArr (list i) (step % 16)).isEmpty do throw (.userError "an array for arguments is not empty")
+      if ← stackLow then throw (.userError "little is left of the stack")
     -- a bound method whose object goes with it: `endOf` takes apart only what has something like that in it
     | 6 => letEnd (.tuple #[list i, .tuple #[list j], .meth (.tuple #[.int step]) .none none])
     | _ =>

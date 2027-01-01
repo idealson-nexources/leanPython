@@ -275,7 +275,8 @@ run_cmd liftTermElabM do
     (`LeanPython.VM.oneMoreW, 14406607914757109210), (`LeanPython.VM.openPrim, 12913328112045526681), (`LeanPython.VM.putAtPrim, 2538311288107172227),
     (`LeanPython.VM.sameArrPrim, 6547463884906304501), (`LeanPython.VM.sameBytesPrim, 6547463884906304501), (`LeanPython.VM.sameCellPrim, 6547463884906304501),
     (`LeanPython.VM.sameObjPrim, 6547463884906304501), (`LeanPython.VM.sameStrPrim, 6547463884906304501), (`LeanPython.VM.setPosPrimW, 6552928997696748166),
-    (`LeanPython.VM.slotIntPrimW, 10435998537234909329), (`LeanPython.VM.slotSetPrim, 17530100291058384528), (`LeanPython.VM.strAtPrimW, 4183587495132172615)]
+    (`LeanPython.VM.slotIntPrimW, 10435998537234909329), (`LeanPython.VM.slotSetPrim, 17530100291058384528), (`LeanPython.VM.strAtPrimW, 4183587495132172615),
+    (`LeanPython.VM.stackPrimW, 11529730272919724266), (`LeanPython.VM.argArrPrim, 12036360082516747661)]
   for n in found do
     for w in ((codeOf env n).splitOn "lp_").drop 1 do
       let w := (w.takeWhile fun c => c.isAlphanum || c == '_').toString

@@ -20,6 +20,7 @@ initialize curPos : Cell Nat ← mkCell 0
 @[extern c inline "({ lean_ref_object* r_ = (lean_ref_object*)#1; lean_object* o_ = r_->m_value; lean_object* p_ = (lean_object*)#2; if (o_ != p_) { lean_inc(p_); r_->m_value = p_; lean_dec(o_); } lean_box(0); })"]
 private opaque setPosPrimW (c : @& U) (p : @& Nat) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Unit // Lists (· = c) w o.state } := ⟨⟨(), w⟩, .refl _ w⟩
 @[inline] def setPosPrim (c : @& U) (p : @& Nat) : BaseIO Unit := fun w => (setPosPrimW c p w).1
+theorem setPosPrim_lists (c : U) (p : Nat) (w : ST.Internal.Void IO.RealWorld) : Lists (· = c) w (setPosPrim c p w).state := (setPosPrimW c p w).2
 /-- `curPos.set p`, in the evaluator. -/
 @[inline] def setPos (p : Nat) : BaseIO Unit := setPosPrim curPos.ref p
 /-- The exception being propagated already has a traceback entry for the running frame. -/
@@ -773,10 +774,13 @@ when 4 MB are left, or half of a stack of up to 8 MB. 0: is it short? 1: is half
   else if (pthread_getattr_np(pthread_self(), a_) == 0) { pthread_attr_getstack(a_, &p_, &n_); pthread_attr_destroy(a_); } \
   m_ = n_ > 0x800000 ? 0x400000 : n_ / 2; lim_ = p_ ? (char*)p_ + (n_ > most_ ? n_ - most_ : 0) + m_ : (char*)1; } \
   size_t r_ = #1 == 0 ? at_ < lim_ : #1 == 1 ? at_ < lim_ - m_ / 2 : lim_ == (char*)1 ? 0x10000000 : at_ < lim_ - m_ / 2 ? 0 : (size_t)(at_ - lim_) + m_ / 2; r_; \n%:endif\n})"]
-private opaque stackPrim (what : USize) : BaseIO USize
+private opaque stackPrimW (what : USize) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld USize // Still w o.state } := ⟨⟨0, w⟩, .refl w⟩
+@[inline] private def stackPrim (what : USize) : BaseIO USize := fun w => (stackPrimW what w).1
 @[noinline] def stackLowOp (u : Unit) : BaseIO UInt8 := do let _ := u; return (← stackPrim 0).toUInt8
 /-- Is little left of this thread's stack? -/
 @[inline] def stackLow : BaseIO Bool := do return (← stackLowOp ()) != 0
+/-- It looks at the stack, and writes in no cell. -/
+theorem stackLow_still (w : ST.Internal.Void IO.RealWorld) : Still w (stackLow w).state := (stackPrimW 0 w).2
 /-- Is there so little left that what cannot raise must stop too? -/
 @[noinline] def stackOut (u : Unit) : BaseIO Bool := do let _ := u; return (← stackPrim 1) != 0
 /-- How many calls of `each` bytes the stack still takes. For recursions that cannot ask on their way. -/

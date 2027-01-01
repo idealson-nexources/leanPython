@@ -650,12 +650,12 @@ A type that promised the write without its condition would be `WorldMemory` in d
 
 | Promise | What it says of the world after | Of what |
 |---|---|---|
-| `Still` | no debt and no content changes | what reads, counts or compares: `dictStrPrim`, `latePrim`, `attnPrimW`, `same…Prim`, `alonePrim`, `heldW`, `oneMoreW` |
+| `Still` | no debt and no content changes | what reads, counts or compares: `dictStrPrim`, `latePrim`, `attnPrimW`, `argArrPrim`, `stackPrimW`, `same…Prim`, `alonePrim`, `heldW`, `oneMoreW` |
 | `Rest c` | the same, but for the content of `c` | `cellTake`, `cellSet`, `listSetPrim` where nothing is owed on `c`; a new cell (`newPrim`, `listNewPrim`) |
 | `Lists P` | on no cell is anything owed on which nothing was; every list but those of `P` on which nothing is owed holds what it held | what may let go of a value, or look for a name: `letGoPrimW`, `putAtPrim`, `strAtPrimW`, `hasAtPrim`, `attrPrim`, `aloneFwdPrimW`, `slotSetPrim`, `slotIntPrimW`, `openPrim`, `dropFramePrim`, `enterPrim`, `leavePrim`, `setPosPrimW`, `tickPrim` |
 
 `Still` does not say that the world is the same: two such steps would then give the same answer, which is false of a count. `Lists` says less than `Rest` because the end of a value, in the order of CPython (`lp_let_go`), writes in cells that its arguments do not name: a weak reference, the dict of a frame object. None is a list of a program.
-**What may run a program has no such type.** `attrPrim` asked the `__eq__` of a key of a class that is no text; it now answers `dummy`, and `mroStr` asks. `LeanPythonTest/Reads.lean` has the whole list of these primitives, with the C that was read, and what that C may call. `LeanPythonTest/Owed.lean` tries each, `tests/mutants.py` makes each wrong.
+**What may run a program has no such type.** `attrPrim` asked the `__eq__` of a key of a class that is no text; it now answers `dummy`, and `mroStr` asks. `LeanPythonTest/Reads.lean` has the whole list of these primitives, with the C that was read, and what that C may call. `LeanPythonTest/Owed.lean` tries each, `tests/mutants.py` makes each wrong. `stackPrimW` has no mutant of that kind: it is given no cell, so that it has no list to spoil; only its answer is tried.
 What is let go of by a write may be the last reference to an object of an extension: its `tp_dealloc` does not run there, where it might write in a list, but at the next safe point (`refFree`, `Capi/Core.lean`; `tryForeign`, with an address that no call would survive).
 Not said, and false in general: that a write leaves the flag `attention` alone. What is written over may be the last reference to an object with `__del__`.
 

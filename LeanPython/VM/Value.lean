@@ -255,6 +255,8 @@ from one value to another is made in one step. -/
 private opaque attnSwap (r : @& Late Bool) (old new : UInt8) : BaseIO Bool
 /-- Does something wait that `attendHook` may have to deal with? -/
 @[inline] def hailed : BaseIO Bool := do return (← attnPrim attention) == 1
+theorem attending_still (w : ST.Internal.Void IO.RealWorld) : Still w (attending w).state := (attnPrimW attention w).2
+theorem hailed_still (w : ST.Internal.Void IO.RealWorld) : Still w (hailed w).state := (attnPrimW attention w).2
 /-- A reference to an object of C waits. -/
 @[inline] def refsWait : BaseIO Unit := do discard <| attnSwap attention 0 2
 /-- Does nothing else wait? Then `attention` is false from now on: what comes later sets it again. -/
@@ -1491,6 +1493,12 @@ private opaque strAtPrimW (d : @& U) (h : UInt64) (s : @& String) (w : ST.Intern
 @[inline] private def letGoPrim (v : Value) : BaseIO Unit := fun w => (letGoPrimW v w).1
 /-- Let a value go. The caller must not hold it any more. -/
 @[noinline] def letEnd (v : Value) : BaseIO Unit := do if ← orderly then letGoPrim v
+theorem letEnd_lists (v : Value) (w : ST.Internal.Void IO.RealWorld) : Lists (fun _ => False) w (letEnd v w).state := by
+  unfold letEnd
+  show Lists _ w ((if (orderly w).val then letGoPrim v else pure ()) (orderly w).state).state
+  rw [orderly_state]; split
+  · exact (letGoPrimW v w).2
+  · exact .refl _ w
 
 -- The value of a name that is there, in place if nothing else has the dict, its entries or this one, and C does not look at it; else like `strAtPrim`.
 @[extern c inline "({ extern void* lp_pool_[8]; extern lean_object* lp_let_go(lean_object*); extern size_t lp_find_str(size_t, uint64_t, size_t); lean_object* c_ = (lean_object*)#1; lean_object* d_ = ((lean_ref_object*)c_)->m_value; size_t r_ = (size_t)-1; \
@@ -2037,6 +2045,7 @@ example : (Value.wide "").ctorIdx = 40 := rfl
 private opaque dictStrPrim (d : @& U) (h : UInt64) (s : @& String) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld Value // Still w o.state } := ⟨⟨.unbound, w⟩, .refl w⟩
 /-- Value of string key `s`, with hash `h`, in a `Dict`; `unbound` if there is none; `dummy` if a key must be asked (`askStr`). -/
 @[noinline] def dictStr (d : @& U) (h : UInt64) (s : @& String) : BaseIO Value := fun w => (dictStrPrim d h s w).1
+theorem dictStr_still (d : U) (h : UInt64) (s : String) (w : ST.Internal.Void IO.RealWorld) : Still w (dictStr d h s w).state := (dictStrPrim d h s w).2
 @[noinline] private def askRare (d : U) (n : Nm) : M Value := do
   match ← askAt d n with
   | some i => return (← (d.ref Dict).get).valAt i.toUSize
@@ -2206,8 +2215,10 @@ field 0, in `Code` its `CodeInfo` is, where `slotNames` is the field 10. -/
   size_t m_ = lean_array_size(lean_ctor_get(lean_ctor_get(lean_ctor_get(((lean_ref_object*)lean_ctor_get(f_, 0))->m_value, 0), 0), 10)) + 2; if (m_ > c_) c_ = m_; if (c_ < 13) c_ = 13; } \
   if (c_ == 13 && lp_pool_[4]) { r_ = (lean_object*)lp_pool_[4]; lp_pool_[4] = *(void**)r_; lp_pool_[5] = (void*)((size_t)lp_pool_[5] - 1); r_->m_cs_sz = 128; lean_set_st_header(r_, LeanArray, 0); \
     lean_to_array(r_)->m_size = 0; lean_to_array(r_)->m_capacity = 13; } else r_ = lean_alloc_array(0, c_); r_; })"]
-private opaque argArrPrim (f : @& Value) (n : @& Nat) : BaseIO (Array Value)
-@[noinline] def argArr (f : @& Value) (n : @& Nat) : BaseIO (Array Value) := argArrPrim f n
+private opaque argArrPrim (f : @& Value) (n : @& Nat) (w : ST.Internal.Void IO.RealWorld) : { o : ST.Out IO.RealWorld (Array Value) // Still w o.state } := ⟨⟨#[], w⟩, .refl w⟩
+@[noinline] def argArr (f : @& Value) (n : @& Nat) : BaseIO (Array Value) := fun w => (argArrPrim f n w).1
+/-- It makes an array, and writes in no cell. -/
+theorem argArr_still (f : Value) (n : Nat) (w : ST.Internal.Void IO.RealWorld) : Still w (argArr f n w).state := (argArrPrim f n w).2
 
 -- writes: an array that nothing else has
 @[extern c inline "({ lean_object* a_ = #1; size_t n_ = lean_unbox(#2), s_ = lean_array_size(a_); if (s_ < n_) { if (!lean_is_exclusive(a_) || lean_array_capacity(a_) < n_) { lean_object* r_ = lean_mk_empty_array_with_capacity(#2); size_t k_ = 0; if (lean_is_exclusive(a_)) { for (; k_ < s_; k_++) lean_to_array(r_)->m_data[k_] = lean_to_array(a_)->m_data[k_]; lean_to_array(a_)->m_size = 0; } else for (; k_ < s_; k_++) { lean_object* e_ = lean_array_get_core(a_, k_); lean_inc(e_); lean_to_array(r_)->m_data[k_] = e_; } lean_dec(a_); a_ = r_; } for (size_t k_ = s_; k_ < n_; k_++) lean_to_array(a_)->m_data[k_] = lean_box(0); lean_to_array(a_)->m_size = n_; } a_; })"]
