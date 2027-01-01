@@ -1,10 +1,11 @@
 import LeanPython.VM.KernelClientRunModel
 import LeanPython.VM.KernelCalls
 set_option autoImplicit false
-/-! **What a call reads, listed by a program and not by hand.** For the functions of a module made of `return`, `xs.append(e)`, integers, `+`, `len(xs)`, `xs[i]` and calls of the functions written before, `Entry.asks` lists the steps of a call and every answer of C that it reads (but what it reads in a list: that is what has to be proved), in the order of the evaluator: as `steps` of `KernelClientRun.lean` does for one function.
+/-! **What a call reads, listed by a program and not by hand.** For the functions of a module made of `return`, `xs.append(e)`, `if` on one comparison of two integers, integers, `+`, `-`, `*`, the six comparisons of two integers, `len(xs)`, `xs[i]` and calls of the functions written before, `Entry.asks` lists the steps of a call and every answer of C that it reads (but what it reads in a list: that is what has to be proved), in the order of the evaluator: as `steps` of `KernelClientRun.lean` does for one function.
 The list is data: the statement says what it means of any machine, and a test goes through the same one in the interpreter. No predicate on worlds, no law. `docs/kernel.md`. -/
 namespace LeanPython.VM.Kernel
 open M
+open LeanPython.AST (BinOp CmpOp)
 namespace Asked
 
 -- ------------------------------------------------------------
@@ -15,7 +16,10 @@ namespace Asked
 inductive Tm where
   | int (n : Int)
   | loc (i : Nat) (name : String) (p : Nat)
-  | add (p : Nat) (a b : Tm)
+  /-- `+`, `-`, `*`. -/
+  | arith (p : Nat) (op : BinOp) (a b : Tm)
+  /-- One of the six comparisons, where its value is wanted. -/
+  | cmp (p : Nat) (op : CmpOp) (a b : Tm)
   | len (p : Nat) (n : Nm) (q : Nat) (a : Tm)
   | item (p : Nat) (a k : Tm)
   | call (p : Nat) (g : Nm) (q : Nat) (args : Tm)
@@ -26,7 +30,8 @@ mutual
 def Tm.code : Tm → E
   | .int n => .const (.int n)
   | .loc i n p => .loc i n p
-  | .add p a b => .bin p .add a.code b.code
+  | .arith p op a b => .bin p op a.code b.code
+  | .cmp p op a b => .cmp p a.code #[(op, b.code)]
   | .len p n q a => .call p (.glob n q) #[a.code]
   | .item p a k => .sub p a.code k.code
   | .call p g q as => .call p (.glob g q) as.codes.toArray
@@ -35,13 +40,20 @@ def Tm.codes : Tm → List E
   | .cons a r => a.code :: r.codes
   | _ => []
 end
+/-- The statements of a block. -/
 inductive Body where
+  /-- No statement is left. -/
+  | done
   | ret (a : Tm)
   /-- `xs.append(a)`, then the rest. -/
   | push (p q : Nat) (xs : Tm) (app : Nm) (a : Tm) (rest : Body)
+  /-- `if a op b: yes else: no`, then the rest. Each block has the positions of its statements. -/
+  | cond (p : Nat) (op : CmpOp) (a b : Tm) (yes : Body) (ys : Array Nat) (yu : Bool) (no : Body) (ns : Array Nat) (nu : Bool) (rest : Body)
 def Body.codes : Body → List S
+  | .done => []
   | .ret a => [.ret a.code]
   | .push p q xs app a rest => .expr (.meth p q xs.code app #[a.code]) :: rest.codes
+  | .cond p op a b yes ys yu no ns nu rest => .ite (.cmp p a.code #[(op, b.code)]) (.mk yes.codes.toArray ys yu) (.mk no.codes.toArray ns nu) :: rest.codes
 /-- A function: its name, its body, and the positions of its statements. -/
 structure Fun where
   name : String
@@ -49,6 +61,24 @@ structure Fun where
   lines : Array Nat
   susp : Bool
 def Fun.code (f : Fun) : Block := .mk f.body.codes.toArray f.lines f.susp
+
+/-- A function without what its meaning does not depend on: positions, names of variables, and the hashes of the names of functions, which are others in each process (that of `append` is kept: the meaning tests it). Equal ones mean the same (`Fun.bare_run`), but do not read the same answers: a statement says `f.bare = …` of a function `f`, and lists the answers of `f`. -/
+def Tm.bare : Tm → Tm
+  | .int n => .int n
+  | .loc i _ _ => .loc i "" 0
+  | .arith _ op a b => .arith 0 op a.bare b.bare
+  | .cmp _ op a b => .cmp 0 op a.bare b.bare
+  | .len _ n _ a => .len 0 ⟨n.s, 0⟩ 0 a.bare
+  | .item _ a k => .item 0 a.bare k.bare
+  | .call _ g _ as => .call 0 ⟨g.s, 0⟩ 0 as.bare
+  | .nil => .nil
+  | .cons a r => .cons a.bare r.bare
+def Body.bare : Body → Body
+  | .done => .done
+  | .ret a => .ret a.bare
+  | .push _ _ xs app a rest => .push 0 0 xs.bare app a.bare rest.bare
+  | .cond _ op a b yes _ _ no _ _ rest => .cond 0 op a.bare b.bare yes.bare #[] false no.bare #[] false rest.bare
+def Fun.bare (f : Fun) : Fun := ⟨f.name, f.body.bare, #[], false⟩
 
 -- ------------------------------------------------------------
 -- The program that the compiler gave, read
@@ -63,20 +93,28 @@ def read : Nat → E → Option Tm
   | k + 1, e => match e with
     | .const (.int n) => some (.int n)
     | .loc i n p => some (.loc i n p)
-    | .bin p .add a b => (read k a).bind fun a => (read k b).map (.add p a)
+    | .bin p op a b => if threeOps op then (read k a).bind fun a => (read k b).map (.arith p op a) else none
+    | .cmp p a ⟨[(op, b)]⟩ => if ordered op then (read k a).bind fun a => (read k b).map (.cmp p op a) else none
     | .call p (.glob n q) as => if n.s = "len" then match as with
       | ⟨[a]⟩ => (read k a).map (.len p n q)
       | _ => none
       else (readAll (read k) as.toList).map (.call p n q)
     | .sub p a j => (read k a).bind fun a => (read k j).map (.item p a)
     | _ => none
-def readBody (k : Nat) : List S → Option Body
-  | [.ret a] => (read k a).map .ret
-  | .expr (.meth p q xs app ⟨[a]⟩) :: l => (read k xs).bind fun xs => (read k a).bind fun a => (readBody k l).map (.push p q xs app a)
-  | _ => none
+/-- The statements of a block: the first argument bounds their number, and the depth of blocks and expressions. -/
+def readBody : Nat → List S → Option Body
+  | 0, _ => none
+  | k + 1, l => match l with
+    | [] => some .done
+    | [.ret a] => (read k a).map .ret
+    | .expr (.meth p q xs app ⟨[a]⟩) :: l => (read k xs).bind fun xs => (read k a).bind fun a => (readBody k l).map (.push p q xs app a)
+    | .ite (.cmp p a ⟨[(op, b)]⟩) (.mk ⟨yes⟩ ys yu) (.mk ⟨no⟩ ns nu) :: l => if ordered op then (read k a).bind fun a => (read k b).bind fun b =>
+        (readBody k yes).bind fun yes => (readBody k no).bind fun no => (readBody k l).map (.cond p op a b yes ys yu no ns nu)
+      else none
+    | _ => none
 /-- The function of this name, if its body is one of these. -/
 def Fun.read (name : String) : Block → Option Fun
-  | .mk ss lines susp => (readBody 64 ss.toList).map fun b => ⟨name, b, lines, susp⟩
+  | .mk ss lines susp => (readBody 256 ss.toList).map fun b => ⟨name, b, lines, susp⟩
 
 theorem readAll_codes {f : E → Option Tm} (right : ∀ e t, f e = some t → t.code = e) : ∀ {l : List E} {t : Tm}, readAll f l = some t → t.codes = l
   | [], _, h => by cases h; rfl
@@ -92,9 +130,16 @@ theorem read_code : ∀ (k : Nat) (e : E) (t : Tm), read k e = some t → t.code
     split at h
     · cases h; rfl
     · cases h; rfl
-    · simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
-      obtain ⟨a, one, b, two, rfl⟩ := h
-      simp only [Tm.code, ih _ _ one, ih _ _ two]
+    · split at h
+      · simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+        obtain ⟨a, one, b, two, rfl⟩ := h
+        simp only [Tm.code, ih _ _ one, ih _ _ two]
+      · cases h
+    · split at h
+      · simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+        obtain ⟨a, one, b, two, rfl⟩ := h
+        simp only [Tm.code, ih _ _ one, ih _ _ two]
+      · cases h
     · split at h
       · split at h
         · simp only [Option.map_eq_some_iff] at h
@@ -108,33 +153,42 @@ theorem read_code : ∀ (k : Nat) (e : E) (t : Tm), read k e = some t → t.code
       obtain ⟨a, one, b, two, rfl⟩ := h
       simp only [Tm.code, ih _ _ one, ih _ _ two]
     · cases h
-theorem readBody_codes (k : Nat) : ∀ (l : List S) (b : Body), readBody k l = some b → b.codes = l := by
-  intro l
-  fun_induction readBody k l with
-  | case1 a => intro b h; obtain ⟨t, one, rfl⟩ := Option.map_eq_some_iff.1 h; simp only [Body.codes, read_code k _ _ one]
-  | case2 p q xs app a l ih =>
-    intro b h
-    simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
-    obtain ⟨x, one, y, two, r, more, rfl⟩ := h
-    simp only [Body.codes, read_code k _ _ one, read_code k _ _ two, ih _ more]
-  | case3 => intro b h; cases h
+theorem readBody_codes : ∀ (k : Nat) (l : List S) (b : Body), readBody k l = some b → b.codes = l
+  | 0, _, _, h => by cases h
+  | k + 1, l, b, h => by
+    have ih := readBody_codes k
+    unfold readBody at h
+    split at h
+    · cases h; rfl
+    · obtain ⟨t, one, rfl⟩ := Option.map_eq_some_iff.1 h; simp only [Body.codes, read_code k _ _ one]
+    · simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+      obtain ⟨x, one, y, two, r, more, rfl⟩ := h
+      simp only [Body.codes, read_code k _ _ one, read_code k _ _ two, ih _ _ more]
+    · split at h
+      · simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+        obtain ⟨x, one, y, two, c, three, d, four, r, more, rfl⟩ := h
+        simp only [Body.codes, read_code k _ _ one, read_code k _ _ two, ih _ _ three, ih _ _ four, ih _ _ more]
+      · cases h
+    · cases h
 /-- **The reading is not trusted**: what it gives has this very code. -/
 theorem Fun.read_code {name : String} {b : Block} {f : Fun} (h : Fun.read name b = some f) : f.code = b := by
   obtain ⟨ss, lines, susp⟩ := b
   obtain ⟨b, one, rfl⟩ := Option.map_eq_some_iff.1 h
-  simp only [Fun.code, readBody_codes 64 _ _ one]
+  simp only [Fun.code, readBody_codes 256 _ _ one]
 
 -- ------------------------------------------------------------
 -- What a call gives
 -- ------------------------------------------------------------
 
-/-- An integer, or one of the lists that are told, by its number. -/
+/-- An integer, a truth value, or one of the lists that are told, by its number. -/
 inductive Item where
   | int (n : Int)
+  | bool (b : Bool)
   | list (i : Nat)
 deriving Inhabited
 def Item.value (ρ : Nat → U) : Item → Value
   | .int n => .int n
+  | .bool b => .bool b
   | .list i => .list (ρ i)
 /-- What the lists hold. -/
 abbrev Lists := Nat → Array Item
@@ -148,8 +202,11 @@ mutual
 def Tm.run (n : Scope) (T : Nm → Option Meaning) (env : List Item) : Tm → Lists → Option (Item × Lists)
   | .int m, h => some (.int m, h)
   | .loc i _ _, h => env[i]?.map (·, h)
-  | .add _ a b, h => (a.run n T env h).bind fun (x, h) => (b.run n T env h).bind fun (y, h) => match x, y with
-    | .int i, .int j => some (.int (i + j), h)
+  | .arith _ op a b, h => (a.run n T env h).bind fun (x, h) => (b.run n T env h).bind fun (y, h) => match x, y with
+    | .int i, .int j => if threeOps op then some (.int (intArith op i j), h) else none
+    | _, _ => none
+  | .cmp _ op a b, h => (a.run n T env h).bind fun (x, h) => (b.run n T env h).bind fun (y, h) => match x, y with
+    | .int i, .int j => if ordered op then some (.bool (intTest op i j), h) else none
     | _, _ => none
   | .len _ _ _ a, h => (a.run n T env h).bind fun (x, h) => match x with
     | .list i => if i < n then some (.int (h i).size, h) else none
@@ -164,11 +221,21 @@ def Tm.runs (n : Scope) (T : Nm → Option Meaning) (env : List Item) : Tm → L
   | .cons a r, h => (a.run n T env h).bind fun (x, h) => (r.runs n T env h).bind fun (vs, h) => some (x :: vs, h)
   | _, _ => none
 end
-def Body.run (n : Scope) (T : Nm → Option Meaning) (env : List Item) : Body → Lists → Option (Item × Lists)
-  | .ret a, h => a.run n T env h
+/-- A block: the value that it returns, if it returns, and the lists after. -/
+def Body.run (n : Scope) (T : Nm → Option Meaning) (env : List Item) : Body → Lists → Option (Option Item × Lists)
+  | .done, h => some (none, h)
+  | .ret a, h => (a.run n T env h).map fun (x, h) => (some x, h)
   | .push _ _ xs app a rest, h => (xs.run n T env h).bind fun (x, h) => (a.run n T env h).bind fun (v, h) => match x with
     | .list i => if i < n ∧ (h i).size < 0x20000 ∧ app.h = appendH then rest.run n T env (h.push i v) else none
     | _ => none
+  | .cond _ op a b yes _ _ no _ _ rest, h => (a.run n T env h).bind fun (x, h) => (b.run n T env h).bind fun (y, h) => match x, y with
+    | .int i, .int j => if ordered op then (if intTest op i j then yes.run n T env h else no.run n T env h).bind fun
+      | (some v, h) => some (some v, h)
+      | (none, h) => rest.run n T env h
+      else none
+    | _, _ => none
+/-- A function whose statements end without `return` gives `None`: it has no meaning here. -/
+def Fun.run (n : Scope) (T : Nm → Option Meaning) (f : Fun) : Meaning := fun vs h => (f.body.run n T vs h).bind fun (x, h) => x.map (·, h)
 
 -- ------------------------------------------------------------
 -- What it reads
@@ -216,6 +283,8 @@ structure Entry where
   asks : Nat → Steps
   means : Meaning
 def quiet (k : Acts) : Acts := .look .quiet (.move .quiet k)
+/-- `<`, `>` and `==` are done where the two values are known; the others set the position first. Under `if` none does. -/
+def atOnce : CmpOp → Bool | .lt | .gt | .eq => true | _ => false
 /-- What stands before a call: the position, the flag, the stack. -/
 def ready (p : Nat) (k : Acts) : Acts := .move (.pos p) (quiet (.look .stack (.move .stack k)))
 
@@ -228,8 +297,11 @@ def Tm.asks : Tm → Lists → (Item → Lists → Acts) → Acts
   | .loc i _ _, h, k => match env[i]? with
     | some x => .look (.slot fr i (x.value C.ρ)) (k x h)
     | none => .no
-  | .add _ a b, h, k => a.asks h fun x h => b.asks h fun y h => match x, y with
-    | .int i, .int j => k (.int (i + j)) h
+  | .arith _ op a b, h, k => a.asks h fun x h => b.asks h fun y h => match x, y with
+    | .int i, .int j => if threeOps op then k (.int (intArith op i j)) h else .no
+    | _, _ => .no
+  | .cmp p op a b, h, k => a.asks h fun x h => b.asks h fun y h => match x, y with
+    | .int i, .int j => if ordered op then if atOnce op then k (.bool (intTest op i j)) h else .move (.pos p) (k (.bool (intTest op i j)) h) else .no
     | _, _ => .no
   | .len p n _ a, h, k => .look (.name fr n (.bi C.tag 0 C.len)) (.move (.name fr n) (.look (.counts C.len) (a.asks h fun x h => match x with
     | .list i => if i < C.n then ready p (k (.int (h i).size) h) else .no
@@ -251,22 +323,32 @@ def Tm.allAsks : Tm → Lists → (List Item → Lists → Acts) → Acts
   | .cons a r, h, k => a.asks h fun x h => r.allAsks h fun vs h => k (x :: vs) h
   | _, _, _ => .no
 end
-/-- Those of the statements, from the one of number `i`. -/
-def Body.asks (lines : Array Nat) : Body → Nat → Lists → (Item → Lists → Acts) → Acts
-  | .ret a, i, h, k => quiet (.move (.pos lines[i]!) (a.asks C T fr d env h fun x h => quiet (k x h)))
-  | .push _ q xs app a rest, i, h, k => quiet (.move (.pos lines[i]!) (xs.asks C T fr d env h fun x h => .move (.pos q) (quiet (.look .closed (a.asks C T fr d env h fun v h => match x with
+/-- Those of the statements of a block, from the one of number `i`; and then `k` of the value, if the block returned. -/
+def Body.asks : Array Nat → Body → Nat → Lists → (Option Item → Lists → Acts) → Acts
+  | _, .done, _, h, k => k none h
+  | lines, .ret a, i, h, k => quiet (.move (.pos lines[i]!) (a.asks C T fr d env h fun x h => quiet (k (some x) h)))
+  | lines, .push _ q xs app a rest, i, h, k => quiet (.move (.pos lines[i]!) (xs.asks C T fr d env h fun x h => .move (.pos q) (quiet (.look .closed (a.asks C T fr d env h fun v h => match x with
     | .list j => if j < C.n ∧ (h j).size < 0x20000 ∧ app.h = appendH then .push (C.ρ j) (v.value C.ρ) (.move .none (.look .down (.move .down (rest.asks lines (i + 1) (h.push j v) k)))) else .no
     | _ => .no)))))
+  | lines, .cond _ op a b yes ys _ no ns _ rest, i, h, k => quiet (.move (.pos lines[i]!) (quiet (a.asks C T fr d env h fun x h => b.asks C T fr d env h fun y h => match x, y with
+    | .int m, .int n =>
+      let next : Option Item → Lists → Acts := fun
+        | some v, h => k (some v) h
+        | none, h => rest.asks lines (i + 1) h k
+      if ordered op then if intTest op m n then yes.asks ys 0 h next else no.asks ns 0 h next else .no
+    | _, _ => .no)))
 end
 /-- Those of a call of `f`, whose cell is `r`, from the question whether the call is a usual one to the end of its frame. -/
 def Fun.asks (C : Ctx) (T : Nm → Option Entry) (f : Fun) (r : U) (d : Nat) : Steps := fun vs h k =>
   let args := (vs.map (·.value C.ρ)).toArray
   .look (.usual r args) (.opened r args fun fr => .look (.fresh fr C.lists) (.look (.code fr f) (.look (.depth d) (.look (.room d) (.move (.depth (d + 1)) (.move (.enter fr) (.look .untraced
-    (f.body.asks C T fr (d + 1) vs f.lines 0 h fun x h => quiet (.move (.depth d) (.look (.plain fr) (.move (.pos fr.callPos) (.move (.leave fr) (.look (.clean fr) (.move (.drop fr) (k x h)))))))))))))))
+    (f.body.asks C T fr (d + 1) vs f.lines 0 h fun x h => match x with
+    | some x => quiet (.move (.depth d) (.look (.plain fr) (.move (.pos fr.callPos) (.move (.leave fr) (.look (.clean fr) (.move (.drop fr) (k x h)))))))
+    | none => .no))))))))
 /-- The functions of a module, the last one first: each may call those after it in this list, which were written before it. -/
 def table (C : Ctx) : List (Fun × U) → Nm → Option Entry
   | [], _ => none
-  | (f, r) :: l, n => if n.s = f.name then some ⟨r, f.asks C (table C l) r, fun vs h => f.body.run C.n (fun n => (table C l n).map Entry.means) vs h⟩ else table C l n
+  | (f, r) :: l, n => if n.s = f.name then some ⟨r, f.asks C (table C l) r, f.run C.n fun n => (table C l n).map Entry.means⟩ else table C l n
 
 -- ------------------------------------------------------------
 -- What it says of a machine

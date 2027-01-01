@@ -58,22 +58,37 @@ theorem tm_runs (a : Tm) :
     | some x =>
       rw [e] at a
       exact ⟨x, h, w, by simp only [Tm.run, e, Option.map_some], quick_loc fr i p n w w _ (says_same (slotGetPrim fr.locals.ref i) w _ a.1 (slotGet_state ..)) (value_bound C.ρ x), b, a.2⟩
-  | add p x y ix iy =>
+  | arith p op x y ix iy =>
     refine ⟨fun h k w b a => ?_, fun _ _ _ _ a => a.elim⟩
     obtain ⟨v, h1, t, r1, e1, b1, a1⟩ := ix.1 _ _ _ b a
     obtain ⟨u, h2, t', r2, e2, b2, a2⟩ := iy.1 _ _ _ b1 a1
     cases v <;> cases u <;> first | exact a2.elim | skip
     rename_i i j
-    refine ⟨.int (i + j), h2, t', by simp only [Tm.run, r1, r2, Option.bind_some], ?_, b2, a2⟩
-    show view (evalB fr (.bin p .add x.code y.code)) w = _
-    rw [evalB.eq_def]
-    simp only [view_bind, e1, e2, End.next, Item.value, view_pure]
+    by_cases three : threeOps op = true
+    case neg => simp only [three] at a2; exact a2.elim
+    simp only [three, ↓reduceIte] at a2
+    exact ⟨.int (intArith op i j), h2, t', by simp only [Tm.run, r1, r2, Option.bind_some, three, ↓reduceIte], value_arith fr p op _ _ i j w t t' three e1 e2, b2, a2⟩
+  | cmp p op x y ix iy =>
+    refine ⟨fun h k w b a => ?_, fun _ _ _ _ a => a.elim⟩
+    obtain ⟨v, h1, t, r1, e1, b1, a1⟩ := ix.1 _ _ _ b a
+    obtain ⟨u, h2, t', r2, e2, b2, a2⟩ := iy.1 _ _ _ b1 a1
+    cases v <;> cases u <;> first | exact a2.elim | skip
+    rename_i i j
+    by_cases six : ordered op = true
+    case neg => simp only [six] at a2; exact a2.elim
+    simp only [six, ↓reduceIte] at a2
+    have run : (Tm.cmp p op x y).run C.n (fun n => (T n).map Entry.means) env h = some (.bool (intTest op i j), h2) := by simp only [Tm.run, r1, r2, Option.bind_some, six, ↓reduceIte]
+    by_cases now : atOnce op = true
+    · simp only [now, ↓reduceIte] at a2
+      exact ⟨_, h2, t', run, value_cmp_quick fr p op _ _ i j w t t' (by cases op <;> simp [atOnce] at now ⊢) e1 e2, b2, a2⟩
+    · simp only [now] at a2
+      exact ⟨_, h2, _, run, value_cmp_general fr p op _ _ i j w t t' (by cases op <;> simp [atOnce, ordered] at now six ⊢) e1 e2, b2.pos own p, a2⟩
   | len p n q x ix =>
     refine ⟨fun h k w b a => ?_, fun _ _ _ _ a => a.elim⟩
     obtain ⟨there, ⟨g, one⟩, a⟩ := a
     obtain ⟨v, h1, t, r1, e1, b1, a1⟩ := ix.1 _ _ _ (b.name fr n) a
     cases v with
-    | int _ => exact a1.elim
+    | int _ | bool _ => exact a1.elim
     | list i =>
       by_cases lt : i < C.n
       · simp only [lt, ↓reduceIte] at a1
@@ -148,39 +163,68 @@ theorem tm_runs (a : Tm) :
     obtain ⟨vs, h2, t', r2, e2, b2, a2⟩ := ir.2 _ _ _ b1 a1
     exact ⟨v :: vs, h2, t', by simp only [Tm.runs, r1, r2, Option.bind_some], .cons e1 e2, b2, a2⟩
 
+/-- How a block ends: it returned, or not. -/
+def flow (ρ : Nat → U) : Option Item → Flow | none => .next | some x => .ret (x.value ρ)
+omit own right in
+/-- What the statements from number `i` on give: as a block within another, and as the body of a function (`top`). Of a body that ends without `return` nothing is said: such a call has no list of steps. -/
+def Gives (C : Ctx) (fr : Frame) (b : Block) (i : Nat) (w : World) (x : Option Item) (t : World) : Bool → Prop
+  | false => view (execFrom fr b i) w = .ok (flow C.ρ x) t
+  | true => match x with | some v => view (bodyFrom fr b i) w = .ok (v.value C.ρ) t | none => True
+section
+variable {ss : Array S} {lines : Array Nat} {susp : Bool} {i : Nat} (lt : i < ss.size) {w wa u t : World} {x : Option Item} (other : ∀ e, ss[i] ≠ .ret e) (q : says attending w = .ok false wa)
+omit own right
+include lt other q
+theorem gives_next (run : view (execB fr ss[i]) (after (setPos lines[i]!) wa) = .ok .next u) : ∀ top, Gives C fr (.mk ss lines susp) (i + 1) u x t top → Gives C fr (.mk ss lines susp) i w x t top
+  | false => fun g => (block_next fr ss lines susp i lt w wa u q run).trans g
+  | true => fun g => by
+    cases x with
+    | none => trivial
+    | some v => exact (body_next fr ss lines susp i lt w wa u other q run).trans g
+theorem gives_left {v : Item} (run : view (execB fr ss[i]) (after (setPos lines[i]!) wa) = .ok (.ret (v.value C.ρ)) u) : ∀ top, Gives C fr (.mk ss lines susp) i w (some v) u top
+  | false => block_ret fr ss lines susp i lt w wa u _ q run
+  | true => body_left fr ss lines susp i lt w wa u _ other q run
+end
+omit own right in
+theorem first_code {ss : Array S} {i : Nat} {s : S} {l : List S} (at_ : ss.toList.drop i = s :: l) : ∃ lt : i < ss.size, ss[i] = s ∧ ss.toList.drop (i + 1) = l := by
+  have lt : i < ss.size := by
+    refine Nat.lt_of_not_le fun le => ?_
+    rw [List.drop_eq_nil_of_le (by simpa using le)] at at_; cases at_
+  rw [List.drop_eq_getElem_cons (by simpa using lt)] at at_
+  exact ⟨lt, (List.cons.inj at_).1, (List.cons.inj at_).2⟩
+
 variable (M : WorldMemory)
 include M
-/-- The statements, from the one of number `i`. -/
-theorem body_runs (lines : Array Nat) (susp : Bool) (ss : Array S) : ∀ (b : Body) (i : Nat) (h : Lists) (k : Item → Lists → Acts) (w : World), ss.toList.drop i = b.codes → Told R C h w →
+/-- The statements of a block, from the one of number `i`. -/
+theorem body_runs : ∀ (b : Body) (ss : Array S) (lines : Array Nat) (susp top : Bool) (i : Nat) (h : Lists) (k : Option Item → Lists → Acts) (w : World), ss.toList.drop i = b.codes → Told R C h w →
     Along R (b.asks C T fr d env lines i h k) w →
-    ∃ x h' t, b.run C.n (fun n => (T n).map Entry.means) env h = some (x, h') ∧ view (bodyFrom fr (.mk ss lines susp) i) w = .ok (x.value C.ρ) t ∧ Told R C h' t ∧ Along R (k x h') t := by
+    ∃ x h' t, b.run C.n (fun n => (T n).map Entry.means) env h = some (x, h') ∧ Gives C fr (.mk ss lines susp) i w x t top ∧ Told R C h' t ∧ Along R (k x h') t := by
   intro b
   induction b with
+  | done =>
+    intro ss lines susp top i h k w at_ b run
+    refine ⟨none, h, w, rfl, ?_, b, run⟩
+    cases top with
+    | true => trivial
+    | false => exact block_end fr ss lines susp i (by have := List.drop_eq_nil_iff.1 at_; simpa using this) w
   | ret a =>
-    intro i h k w at_ b run
-    have lt : i < ss.size := by
-      refine Nat.lt_of_not_le fun le => ?_
-      rw [List.drop_eq_nil_of_le (by simpa using le)] at at_; cases at_
-    rw [List.drop_eq_getElem_cons (by simpa using lt)] at at_
-    have is : ss[i] = .ret a.code := (List.cons.inj at_).1
+    intro ss lines susp top i h k w at_ b run
+    obtain ⟨lt, is, _⟩ := first_code at_
     obtain ⟨q1, run⟩ := along_quiet run
     obtain ⟨x, h1, t, r1, e1, b1, a1⟩ := (tm_runs own right fr d env a).1 _ _ _ (b.quiet.pos own _) run
     obtain ⟨q2, a2⟩ := along_quiet a1
-    exact ⟨x, h1, _, r1, body_ret fr ss lines susp i lt a.code is _ _ _ _ _ q1 e1 q2, b1.quiet, a2⟩
+    refine ⟨some x, h1, _, by simp only [Body.run, r1, Option.map_some], ?_, b1.quiet, a2⟩
+    cases top with
+    | true => exact body_ret fr ss lines susp i lt a.code is _ _ _ _ _ q1 e1 q2
+    | false => exact block_ret fr ss lines susp i lt w _ _ _ q1 (by rw [is]; exact ret_eq fr a.code _ _ _ _ e1 q2)
   | push p q xs app a rest ih =>
-    intro i h k w at_ b run
-    have lt : i < ss.size := by
-      refine Nat.lt_of_not_le fun le => ?_
-      rw [List.drop_eq_nil_of_le (by simpa using le)] at at_; cases at_
-    rw [List.drop_eq_getElem_cons (by simpa using lt)] at at_
-    obtain ⟨is, more⟩ := List.cons.inj at_
-    have is : ss[i] = .expr (.meth p q xs.code app #[a.code]) := is
+    intro ss lines susp top i h k w at_ b run
+    obtain ⟨lt, is, more⟩ := first_code at_
     obtain ⟨q1, run⟩ := along_quiet run
     obtain ⟨x, h1, t, r1, e1, b1, a1⟩ := (tm_runs own right fr d env xs).1 _ _ _ (b.quiet.pos own _) run
     obtain ⟨q2, closed, a1⟩ := along_quiet (k := .look .closed _) a1
     obtain ⟨v, h2, t2, r2, e2, b2, a2⟩ := (tm_runs own right fr d env a).1 _ _ _ (b1.pos own q).quiet a1
     cases x with
-    | int _ => exact a2.elim
+    | int _ | bool _ => exact a2.elim
     | list j =>
       by_cases ok : j < C.n ∧ (h2 j).size < 0x20000 ∧ app.h = appendH
       case neg => simp only [ok, ↓reduceIte] at a2; exact a2.elim
@@ -189,17 +233,50 @@ theorem body_runs (lines : Array Nat) (susp : Bool) (ss : Array S) : ∀ (b : Bo
       obtain ⟨u, pushed, wrote⟩ := push_wrote M (C.ρ j) (v.value C.ρ) t2 (b2 j lj).1 (by rw [show content (Array Value) (C.ρ j) t2 = _ from (b2 j lj).2, Array.size_map]; exact short)
       rw [show content (Array Value) (C.ρ j) t2 = _ from (b2 j lj).2] at wrote
       obtain ⟨gone, a3⟩ := a2 u pushed
-      obtain ⟨y, h3, t3, r3, e3, b3, a4⟩ := ih (i + 1) _ k _ more ((b2.grown own lj wrote).none.down) a3
+      obtain ⟨y, h3, t3, r3, e3, b3, a4⟩ := ih ss lines susp top (i + 1) _ k _ more ((b2.grown own lj wrote).none.down) a3
       refine ⟨y, h3, t3, by simp only [Body.run, r1, r2, Option.bind_some, lj, short, name, and_self, ↓reduceIte, r3], ?_, b3, a4⟩
       have first_ : view (execB fr ss[i]) (after (setPos lines[i]!) (after attending w)) = .ok .next (after hailed (after (letEnd .none) u)) := by
         rw [is]
         refine expr_eq fr _ _ u _ .none ?_ (says_of hailed _ _ gone)
         rw [eval.eq_1]
         exact (append_eq fr p q _ _ app _ _ _ _ _ (C.ρ j) (v.value C.ρ) name e1 q2 (says_same listOpen.get _ _ closed (listOpen.get_state _)) e2).trans (push_next _ _ _ _ pushed)
-      exact (body_next fr ss lines susp i lt _ _ _ (fun e he => by rw [is] at he; cases he) q1 first_).trans e3
+      exact gives_next fr lt (fun e he => by rw [is] at he; cases he) q1 first_ top e3
+  | cond p op a b' yes ys yu no ns nu rest iy inn ir =>
+    intro ss lines susp top i h k w at_ b run
+    obtain ⟨lt, is, more⟩ := first_code at_
+    have other : ∀ e, ss[i] ≠ .ret e := fun e he => by rw [is] at he; cases he
+    obtain ⟨q1, run⟩ := along_quiet run
+    obtain ⟨q2, run⟩ := along_quiet run
+    obtain ⟨v, h1, t1, r1, e1, b1, a1⟩ := (tm_runs own right fr d env a).1 _ _ _ (b.quiet.pos own _).quiet run
+    obtain ⟨u, h2, t2, r2, e2, b2, a2⟩ := (tm_runs own right fr d env b').1 _ _ _ b1 a1
+    cases v <;> cases u <;> first | exact a2.elim | skip
+    rename_i m n
+    by_cases six : ordered op = true
+    case neg => simp only [six] at a2; exact a2.elim
+    simp only [six, ↓reduceIte] at a2
+    have test := cond_int fr p op a.code b'.code m n _ _ _ six e1 e2
+    have one := if_eq fr (.cmp p a.code #[(op, b'.code)]) (.mk yes.codes.toArray ys yu) (.mk no.codes.toArray ns nu) _ _ _ _ q2 test
+    -- the block that is chosen, and then the rest
+    have both : ∃ x h3 t3, (if intTest op m n then yes.run C.n (fun n => (T n).map Entry.means) env h2 else no.run C.n (fun n => (T n).map Entry.means) env h2) = some (x, h3) ∧
+        view (execB fr ss[i]) (after (setPos lines[i]!) (after attending w)) = .ok (flow C.ρ x) t3 ∧ Told R C h3 t3 ∧
+        Along R (match x with | some v => k (some v) h3 | none => rest.asks C T fr d env lines (i + 1) h3 k) t3 := by
+      rw [is]
+      cases c : intTest op m n
+      · simp only [c] at a2 one
+        obtain ⟨x, h3, t3, r3, e3, b3, a3⟩ := inn no.codes.toArray ns nu false 0 _ _ _ rfl b2 a2
+        exact ⟨x, h3, t3, r3, one.trans e3, b3, by cases x <;> exact a3⟩
+      · simp only [c, ↓reduceIte] at a2 one
+        obtain ⟨x, h3, t3, r3, e3, b3, a3⟩ := iy yes.codes.toArray ys yu false 0 _ _ _ rfl b2 a2
+        exact ⟨x, h3, t3, r3, one.trans e3, b3, by cases x <;> exact a3⟩
+    obtain ⟨x, h3, t3, r3, e3, b3, a3⟩ := both
+    cases x with
+    | some v => exact ⟨some v, h3, t3, by simp only [Body.run, r1, r2, Option.bind_some, six, ↓reduceIte, r3], gives_left fr lt other q1 e3 top, b3, a3⟩
+    | none =>
+      obtain ⟨y, h4, t4, r4, e4, b4, a4⟩ := ir ss lines susp top (i + 1) h3 k t3 more b3 a3
+      exact ⟨y, h4, t4, by simp only [Body.run, r1, r2, Option.bind_some, six, ↓reduceIte, r3, r4], gives_next fr lt other q1 e3 top e4, b4, a4⟩
 
 /-- **A call**, from the question whether it is a usual one to the end of its frame. -/
-theorem fun_right (f : Fun) (r : U) : Entry.Right C ⟨r, f.asks C T r, fun vs h => f.body.run C.n (fun n => (T n).map Entry.means) vs h⟩ := by
+theorem fun_right (f : Fun) (r : U) : Entry.Right C ⟨r, f.asks C T r, f.run C.n fun n => (T n).map Entry.means⟩ := by
   intro d vs h k w b run
   obtain ⟨usual, run⟩ := run
   simp only [Along, Look.true_, Move.after] at run
@@ -214,8 +291,11 @@ theorem fun_right (f : Fun) (r : U) : Entry.Right C ⟨r, f.asks C T r, fun vs h
   obtain ⟨code, deep, limit, untraced, run⟩ := run
   have b1 : Told R C h (after (enterFrame curFrame.ref fr) (after (setPosPrim depth.ref (d + 1)) w0)) :=
     (b0.step (setPosPrim_lists depth.ref (d + 1) _) fun i lt => (own.none_ i lt).1).step (enterFrame_lists curFrame.ref fr _) fun i lt => (own.none_ i lt).2.1
-  obtain ⟨x, h', t, r1, e1, b2, a2⟩ := body_runs own right fr (d + 1) vs M f.lines f.susp f.body.codes.toArray f.body 0 h
-    (fun x h => quiet (.move (.depth d) (.look (.plain fr) (.move (.pos fr.callPos) (.move (.leave fr) (.look (.clean fr) (.move (.drop fr) (k x h)))))))) _ rfl b1 run
+  obtain ⟨y, h', t, r1, e1, b2, a2⟩ := body_runs own right fr (d + 1) vs M f.body f.body.codes.toArray f.lines f.susp true 0 h _ _ rfl b1 run
+  cases y with
+  | none => exact a2.elim
+  | some x =>
+  replace e1 : view (bodyFrom fr (.mk f.body.codes.toArray f.lines f.susp) 0) _ = .ok (x.value C.ρ) t := e1
   obtain ⟨q1, plain, clean, a3⟩ := along_quiet a2
   have e1' := e1
   rw [show Block.mk f.body.codes.toArray f.lines f.susp = fr.code.body from Eq.symm code] at e1'
@@ -223,7 +303,7 @@ theorem fun_right (f : Fun) (r : U) : Entry.Right C ⟨r, f.asks C T r, fun vs h
     fun i lt e => new_ (List.mem_map.2 ⟨i, List.mem_range.2 lt, e⟩)
   have ran := run_ok fr d _ _ w0 _ _ _ _ (says_same depth.get _ _ deep (depth.get_state _)) (says_same recLimit.get _ _ rfl (recLimit.get_state _)) limit
     (value_ok fr _ _ _ _ _ (says_same tracing.get _ _ untraced (tracing.get_state _)) e1' q1) (says_same (hasFrameObj fr) _ _ plain (hasFrameObj_state fr _))
-  refine ⟨x, h', _, r1, ?_, b3, a3⟩
+  refine ⟨x, h', _, by simp only [Fun.run, r1, Option.bind_some, Option.map_some], ?_, b3, a3⟩
   rw [ran] at whole
   exact whole.trans (congrArg (End.ok _) (end_clean fr _ clean))
 end
@@ -235,6 +315,32 @@ theorem table_right (M : WorldMemory) {C : Ctx} (own : C.Own) : ∀ (fs : List (
     split at h
     · cases h; exact fun_right own (table_right M own l) M g r
     · exact table_right M own l n f h
+-- ------------------------------------------------------------
+-- Positions and hashes do not matter
+-- ------------------------------------------------------------
+
+section
+variable {n : Scope} {T : Nm → Option Meaning} (T_ : ∀ a b : Nm, a.s = b.s → T a = T b) (env : List Item)
+include T_
+theorem Tm.bare_run (a : Tm) : (∀ h, a.bare.run n T env h = a.run n T env h) ∧ ∀ h, a.bare.runs n T env h = a.runs n T env h := by
+  induction a with
+  | call p g q as ias => exact ⟨fun h => by simp only [Tm.bare, Tm.run, ias.2, T_ ⟨g.s, 0⟩ g rfl], fun _ => rfl⟩
+  | nil => exact ⟨fun _ => rfl, fun _ => rfl⟩
+  | cons a r ia ir => exact ⟨fun _ => rfl, fun h => by simp only [Tm.bare, Tm.runs, ia.1, ir.2]⟩
+  | _ => constructor <;> intro h <;> simp only [Tm.bare, Tm.run, Tm.runs, *]
+theorem Body.bare_run : ∀ (b : Body) h, b.bare.run n T env h = b.run n T env h := by
+  intro b
+  induction b with
+  | _ => intro h; simp only [Body.bare, Body.run, (Tm.bare_run T_ env _).1, *]
+end
+/-- **Two functions that differ only by positions and hashes mean the same.** -/
+theorem Fun.bare_run {n : Scope} {T : Nm → Option Meaning} (T_ : ∀ a b : Nm, a.s = b.s → T a = T b) (f : Fun) : f.bare.run n T = f.run n T := by
+  funext vs h; simp only [Fun.run, Fun.bare, Body.bare_run T_]
+theorem table_text {C : Ctx} (fs : List (Fun × U)) (a b : Nm) (same : a.s = b.s) : table C fs a = table C fs b := by
+  induction fs with
+  | nil => rfl
+  | cons x l ih => simp only [table, same, ih]
+
 /-- **`CallStatement`.** -/
 theorem call_runs : CallStatement := fun M _ _ _ _ _ _ _ _ own is told run =>
   let ⟨x, h', t, a, b, c, _⟩ := table_right M own _ _ _ is _ _ _ _ _ told run

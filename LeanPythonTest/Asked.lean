@@ -9,11 +9,14 @@ set_option autoImplicit false
 open LeanPython.VM LeanPython.VM.Kernel LeanPython.VM.Kernel.Asked LeanPython.Interpreter
 
 deriving instance DecidableEq for Nm
+deriving instance DecidableEq for LeanPython.AST.BinOp
+deriving instance DecidableEq for LeanPython.AST.CmpOp
 deriving instance DecidableEq for Tm
 deriving instance DecidableEq for Asked.Body
 /-- Two values of these programs: the same integer, or the same object. -/
 private def one : Value → Value → Bool
   | .int a, .int b => a == b
+  | .bool a, .bool b => a == b
   | .list a, .list b | .func a, .func b => a.raw == b.raw
   | .bi _ k a, .bi _ j b => k == j && a.raw == b.raw
   | _, _ => false
@@ -135,3 +138,70 @@ def f(xs, ys, x):
 -- a name that leads elsewhere when the call begins is seen: `len` is another function
 /-- info: "ValueError: the answer 34" -/
 #guard_msgs in #eval tryAsked (steps_ ++ "\ndef len(x): return 0\n") ["put", "last", "f"] [([.list 0, .list 1, .int 5], [[1, 2], []])]
+
+/-- `if`, with and without `else`, one in another, one that returns and one that does not; the six comparisons, as conditions and as values; `-` and `*`. -/
+def branches : String := "
+def add(xs, a, b):
+    if a < b:
+        xs.append(b - a)
+    elif a == b:
+        xs.append(0)
+        return a * b
+    else:
+        if a >= 7:
+            return -1
+        xs.append(a * 3 - b)
+    xs.append(a <= b)
+    return len(xs)
+
+def six(xs, a, b):
+    xs.append(a < b)
+    xs.append(a <= b)
+    xs.append(a > b)
+    xs.append(a >= b)
+    xs.append(a == b)
+    xs.append(a != b)
+    if a <= b:
+        xs.append(1)
+    if a > b:
+        xs.append(2)
+    if a != b:
+        xs.append(3)
+    return a != b
+
+def put(xs, a):
+    xs.append(a)
+    return len(xs)
+
+def both(xs, a):
+    if len(xs) < 3:
+        return put(xs, a)
+    else:
+        return xs[-1]
+
+def effects(xs, a):
+    xs.append(put(xs, a) <= put(xs, a) * both(xs, a))
+    return put(xs, a) - put(xs, both(xs, a))
+
+def g(xs, a, b):
+    if add(xs, a, b) > effects(xs, a) - 1:
+        xs.append(six(xs, b, a))
+    return a >= b
+"
+/-- info: "328, 108; 315, 103; 343, 113; 335, 112" -/
+#guard_msgs in #eval tryAsked branches ["add", "six", "put", "both", "effects", "g"] [([.list 0, .int 1, .int 5], [[]]), ([.list 0, .int 4, .int 4], [[1]]), ([.list 0, .int 9, .int 4], [[]]), ([.list 0, .int 6, .int (-4)], [[]])]
+-- two functions that the reader takes and that have no meaning for these arguments: one ends without `return`, one compares a list
+/-- info: "ValueError: no meaning" -/
+#guard_msgs in #eval tryAsked "def f(x):\n    if x < 1: return 1\n" ["f"] [([.int 1], [])]
+/-- info: "ValueError: no meaning" -/
+#guard_msgs in #eval tryAsked "def f(x):\n    return x < 1\n" ["f"] [([.list 0], [[]])]
+-- two texts of one program, at other places and with other names of variables: one form, and no `>` for a `<`
+/-- info: "true false" -/
+#guard_msgs in #eval withModule "def f(x):\n    if x < 1: return x\n    return 2\n\ndef g(other):\n\n    if other < 1:\n        return other\n    return 2\n\ndef h(x):\n    if x > 1: return x\n    return 2\n" fun get => do
+  let read (n : String) : M (Option Asked.Body) := do
+    let .func r ← get n | return none
+    return (Fun.read n (← rdFunc r).code.body).map (·.body.bare)
+  let some f ← read "f" | return "not read"
+  let some g ← read "g" | return "not read"
+  let some h ← read "h" | return "not read"
+  return s!"{decide (f = g)} {decide (f = h)}"
