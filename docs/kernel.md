@@ -810,6 +810,17 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Counted` | `quiet_keeps` `room_keeps` `moves` `counts` `finish` `lends` `puts` | C | candidate. `Cell`. They hold together and with `Ground`, with a world to begin with (`Model.counted_world`, `VM/KernelTextLoopModel.lean`) |
 | `IntClass` | `is` `noStr` `noType` `noBool` `meta_` `native` `cls` | start | candidate. `int`, as the interpreter has made it; its address is none of three others |
 | `IntClass` | `cls_keeps` | C | candidate. `Cell` |
+| `IntSeen` | `is` `noStr` `noType` `noBool` `meta_` `native` `cls` | start | candidate (`docs/text-loop.md`). As `IntClass`, wherever something is told: nobody writes in a built-in class |
+| `PlainRecords` | `meta_` `native` `noNew` `tpNew` `mixed` `builtin` `keeps` `owner` `owner'` `others` | start | candidate. `enumerate`, as the interpreter has made it, and its address is none of eight others. Read in the interpreter by `LeanPythonTest/TextCall.lean` |
+| `Plainly` | `extends PlainRecords` | part | `PlainRecords` |
+| `Plainly` | `room` `room_keeps` `cls` `cls_keeps` `new_` `new_keeps` `init_` `init_keeps` `newD_` `newD_keeps` `initD_` `initD_keeps` | proved | `told_plainly`, from `Ground` and `PlainSeen` |
+| `Any.PlainSeen` | `extends PlainRecords` | part | `PlainRecords` |
+| `Any.PlainSeen` | `newR` `initR` | start | candidate. The records of `enumerate.__new__` and of its `__init__`, among the facts of the run |
+| `Any.PlainSeen` | `cls` `new_` `init_` | start | candidate. What is read of `enumerate`: the same all along |
+| `Turns` | `beside` | C | candidate. The two cells of an iterator that `enumerate` has just made are written by its own turns only: each law of `Ground` leaves them. `mkU` gives a new cell. With `Ground` and a world to begin with: `Model.call_world` (`VM/KernelTextCallModel.lean`) |
+| `Turns` | `counted` | part | `Counted` |
+| `Any.Questions` | `keeps` | C | `Roomy.asks`: the question to the system changes nothing of what is told |
+| `Any.Questions` | `cap` | proved | `above_cap`: more than 64 GB is refused before the system is asked (`questions_iff`) |
 | `Offers` | `there` | start | the module has the value under that name. Proved from `Ground` and `Facts.names`: `told_has` |
 | `Offers` | `keeps` | C | `dictStrPrim`: a read |
 | `Offers` | `holds` | domain | something else holds the module (`sys.modules`, a name that the run does not write): to let go of it ends nothing |

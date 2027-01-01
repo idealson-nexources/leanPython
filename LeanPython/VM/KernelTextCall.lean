@@ -376,5 +376,15 @@ theorem checksum_few (G : Ground X T Easy A) (N : NewTurns X T Easy A) (B : Back
   have fits : Ref.Fits x := by unfold Ref.Fits; rw [ascii.length]; rcases System.Platform.numBits_eq with h | h <;> simp [USize.size, h] <;> omega
   have all := checksum_call G N B D asks Hi He is makes error mild fn usual slots code enum_ int_ room more digits two fits w hw
   rwa [ite_eq_left (allowed_few few _)] at all
+/-- **From 17179869186 digits on, the call ends with a `MemoryError`**, whatever the memory would answer: the second question is over the cap. So no hypothesis makes the call give a number for every text. -/
+theorem checksum_huge (G : Ground X T Easy A) (N : NewTurns X T Easy A) (B : Backward) (D : Digits) (asks : ∀ L n, Keeps (A L) (sizeOk.tryRoom n)) {ic ec me : U} {icd ecd : ClassData} {new init : U} {newD initD : NFn} {m : Nat}
+    (Hi : IntSeen A ic icd) (He : PlainSeen X A ec ecd new init newD initD m) {cn : String} (is : enumT = .cls ec) (makes : newD.fn = enumFn cn) (error : excT "MemoryError" = .cls me) (mild : X.mild me)
+    {f : U} {fd : FuncData} {e n : Nm} {p : Nat → Nat} {v : Nat → String} {l0 l1 l2 l3 l4 : Array Nat} {b0 b1 b2 b3 b4 : Bool} (fn : X.funcs f = some fd) (usual : Usual fd.code.info 1) (slots : 6 < fd.code.info.slotNames.size)
+    (code : fd.code.body = checkCode e n p v l0 l1 l2 l3 l4 b0 b1 b2 b3 b4) (enum_ : X.Finds fd.globals fd.builtins e (.cls ec)) (int_ : X.Finds fd.globals fd.builtins n (.cls ic)) (room : d < X.limit) (more : 3 ≤ s.left)
+    {x : String} (digits : ∀ c ∈ x.toList, c.isDigit = true) (huge : 17179869186 ≤ x.toList.length) (fits : Ref.Fits x) :
+    Raised (Any.Told A s F d) (callFunc f #[mkText x] #[]) fun e t => Thrown (fun s => Any.Told A s F d) (s.less 1) me #[] e t := by
+  intro w hw
+  have all := checksum_call G N B D asks Hi He is makes error mild fn usual slots code enum_ int_ room more digits (by omega) fits w hw
+  rwa [allowed_huge huge, ite_eq_right (by decide)] at all
 end
 end LeanPython.VM.Kernel

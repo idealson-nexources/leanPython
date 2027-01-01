@@ -1,6 +1,6 @@
 # A loop over the characters of a text: what the kernel can follow
 
-1 January 2027, from `46e71e11`. Nothing here changes the program that runs. The example, written for this page:
+1 January 2027, from `46e71e11`. What is between the two rules of `enumerate` below has a name since; nothing else here changes the program that runs. The example, written for this page:
 
 ```python
 def checksum(s):
@@ -22,7 +22,7 @@ Read in the sources; the compiled form was printed by the interpreter. *Definiti
 |---|---|---|
 | `a = b = 0` | `S.assign #[a, b] (const 0)`: two `setLoc` | definition; no theorem yet for two targets |
 | `s[-2::-1]` | `getitem` of a `Value.str` with `slice(-2, None, -1)`, `copySpan`, `Text.slice`, `strSlice` | definition, down to `strCut` (its type says its result) and **`latin1 (pickBytes …)`, two opaque functions whose types say nothing** |
-| `enumerate(c)` | a name, a call of a class: `callAny`, `instantiate`, `lookupMro "__new__"`, `checkedNew`, `mkEnum`; three new cells: the iterator of the text, the last tuple, the iterator | definition over reads of the class, as for `range`; `mkEnum` is a local function of an `initialize`, so that no theorem can name it |
+| `enumerate(c)` | a name, a call of a class: `callAny`, `instantiate`, `lookupMro "__new__"`, `checkedNew`, `enumNew`; three new cells: the iterator of the text, the last tuple, the iterator | definition over reads of the class, as for `range`; `enumNew`, `enumCall` (`Containers.lean`) and `newFn` (`Mod.lean`) were local functions of an `initialize`, which no theorem can name: they have names now |
 | each turn | `forLoop` → `nextV` → **`iterStep`: opaque, and asked first at every turn**. It steps the text and makes the tuple in C. Only where it gives `unbound` does `nextLast` → `iterMore`, in Lean, follow: at the end, and for a character that is not ASCII | `iterStepPrim` opaque, type `BaseIO Value`; `iterMore` definition |
 | the tuple that is used again | in C, or `lend` in Lean | see below |
 | `i, d = …` | `assign` of a `T.seq`: `unpack`, `assignAll` | definition; `KernelMixed.lean` has a pair from a constant |
@@ -58,7 +58,34 @@ Read in the sources; the compiled form was printed by the interpreter. *Definiti
 
 Under a limit of 1.5 GB (`ulimit -v`), 300 million digits give `type(e) is MemoryError`, no arguments, from the line of the slice, and the next call answers.
 
-`%`, `*`, `+`, `-`, `==` and `+=` on integers have their theorems in `KernelInt.lean` and `KernelDivide.lean`. The whole function is **not** put together: that is the next step.
+`%`, `*`, `+`, `-`, `==` and `+=` on integers have their theorems in `KernelInt.lean` and `KernelDivide.lean`. The whole function is put together below.
+
+### The whole call
+
+`VM/KernelTextEnum.lean` and `VM/KernelTextCall.lean`, for the same function with the sum in a variable, as programs often write it (`checkCode`, the tree that the compiler makes, whatever the positions):
+
+```python
+    total = b * 3 + a
+    return (10 - total % 10) % 10
+```
+
+| Part | Theorem | From what |
+|---|---|---|
+| `enumerate(s)`, from the name to the iterator, three cells more | `told_enumerate`, `plain_instantiate`, `enum_made` | the laws of `Ground`, `PlainSeen` (what is read of the class), and **`NewTurns`, the law of the new cells** |
+| a call whose outcome depends on the world where its body begins | `told_goes_at`; `begun`: that world, computed from the one of the call | the laws of `Ground` |
+| **the outcome of the call, for every text of two digits or more that fits**: where both answers are yes, the number `checkOf`; where one is no, a new instance of `MemoryError` comes to the caller | `checksum_call` | all that is below |
+| from 2 to 524289 digits: the number, with nothing supposed of what the memory would answer | `checksum_few` | the same; it follows from `checksum_call` |
+| from 17179869186 digits on: `MemoryError`, whatever the memory would answer | `checksum_huge` | the same |
+| what the number is: between 0 and 9, and with it three times the sum of the even places, from the right, plus that of the odd ones is a multiple of ten; no other number is | `check_spec`, `check_only` | arithmetic |
+
+**Each answer is taken in the world where the question is put.** `sliceAsks f #[s] w` is that world for the first question, computed from the world `w` of the call: the frame is open, the first statement has run, the operand is read. The second question is put in the one that the first leaves. The statement asks nothing of these answers, neither that they agree, nor that
+they are those of `w`. The theorem gives the worlds; it does not say that some exist.
+
+**What is supposed**, all of it: `Ground`, for the frame, the names and the exception; `NewTurns`; `PlainSeen` and `IntSeen`, for two classes; `Digits`, `Backward`; that the question to the system changes nothing of what is told (`Roomy.asks`); which class `excT "MemoryError"` is, and that the end of its instances runs no code (`X.mild`); `Ref.Fits s`; that the depth is under the limit, and
+that **three objects can be made before the collector is due**.
+
+**What these leave out.** `Ground` and `Counted` say that nothing waits (`Still`) wherever something is told: no tracing, no signal, no other thread that asks for its turn, no collection that is due, a stack that is not low, and that small objects are always had. In a run where one of these comes, the theorems say nothing. So "no exception but `MemoryError`, and only from the slice" is true under them only:
+a signal may raise `KeyboardInterrupt` in the loop.
 
 **Where 262144 comes from**: `getitem` calls `sliceRoom` for a text of more than `0x40000` bytes, which asks for room through `sizeOk`; that one asks the system from 2 MB on, and the answer may be no. So without a bound `MemoryError` is a possible end, in CPython as here, and `back_or_memory` says so. `Ref.Fits s` is
 `s.utf8ByteSize + 1 < USize.size`: for Lean a text may be longer, one that is in memory is not. The iterator has no bound of its own in the theorems; above 2^63 the C gives nothing and the way in Lean follows, which `quick` allows.
@@ -71,16 +98,26 @@ Under a limit of 1.5 GB (`ulimit -v`), 300 million digits give `type(e) is Memor
 3. **`Backward`**: for an ASCII text that fits in memory, `latin1 (pickBytes s.toUTF8 k (-1) (k + 1))` is its first `k + 1` characters in the other order.
 4. **`IntClass`**: `int` is a class, its address is none of those of `str`, `type`, `bool`; its record has no metaclass and is not native. Of the kind of `Ranges`, for `range`.
 
-And one that stays whole because of a name, **`Begins`**: `enumerate(s)` gives such an iterator at the first character.
+5. **`NewTurns`**, in the place of `Begins`: the three cells that `enumerate(s)` makes, where three objects can be made, are cells of their own. What was told is told; the iterator stands at the first character (`Counted`); and a body that runs leaves its two places as they are (`Turns.beside`: the laws of `Ground`, with what the cells hold beside). It says what `Ground` says of a new list.
+   It does not say that two iterators live side by side.
+6. **`PlainSeen`**, **`IntSeen`**: what is read of the classes `enumerate` and `int`, the same wherever something is told. Of the kind of `Any.Ranged`, for `range`.
+
+`Begins` (`KernelTextLoop.lean`) was the whole of the call, supposed; no theorem needs it any more.
 
 What the law 1 does not say: the tuple that C writes again is the same object as the one given before, if nobody has it. For Lean a tuple is a value, which nobody can change; that C writes over it only when nobody else holds it (`lean_is_exclusive`) is believed, as it is for the other fast ways. Nothing is said of the identity
 of these tuples (`is`, `id`).
 
-**They hold together** (`VM/KernelTextLoopModel.lean`). `Model.counted_world`: on one machine and in the same worlds, the laws of `Ground`, `Counted`, the reads of `IntClass`, and a world to begin with, for any text. `meant_digits`, `meant_backward`: `Digits` and `Backward` are true of plain definitions of what the C should do. Two things are outside: what
-constants are (`intT`, and the three addresses), as for `range`; and `Begins`. This shows that no contradiction follows from them, not that the C obeys them.
+**They hold together** (`VM/KernelTextLoopModel.lean`). `Model.counted_world`: on one machine and in the same worlds, the laws of `Ground`, `Counted`, the reads of `IntClass`, and a world to begin with, for any text. `meant_digits`, `meant_backward`: `Digits` and `Backward` are true of plain definitions of what the C should do. One thing is outside: what
+constants are (`intT`, and the three addresses), as for `range`. This shows that no contradiction follows from them, not that the C obeys them.
+
+`Model.call_world` (`VM/KernelTextCallModel.lean`) is for the whole call: one machine, the same worlds, `Ground`, `NewTurns`, `PlainSeen`, `IntSeen`, the questions to the memory with their cap, a function whose code is `checkCode`, both names, and a world where the call may begin. **The memory answers as one likes under the cap**, each question by its number: always yes; always no; yes, then no; no, then yes.
+For this the laws of `Ground` are shown to stay those of a machine that has something beside (`ground_beside`), where the iterator and the count of the questions are. `new_turns_iff`, `int_seen_iff`, `questions_iff`: what the theorems ask of the interpreter is what is said of any machine. That machine has one iterator at a time.
 
 **Trials** (`LeanPythonTest/TextLoop.lean`): 1207 texts of digits, the function beside a computation with lists; 300 characters, by C and by Lean, tuples kept or not, both cells read before and after each step, the kept tuples read again at the end; the 128 ASCII characters; the functions in C beside what they mean. Of a text that is not ASCII
 the place is counted in bytes, and `Counted` is false of it. Three altered laws are refused, each by a proof: a digit read as one more, the characters in the order of the text, turns numbered from 1.
+
+**Trials of the whole call** (`LeanPythonTest/TextCall.lean`): the tree that the compiler makes is `checkCode`; 600 texts of 2 to 61 digits, and texts of 524289, 524290, 2097153 and 2097154, beside `checkOf`; what `PlainSeen` asks of the class `enumerate`, read in the interpreter. Refused by proofs: the weights the other way round; both questions put in the first world; the call as one that always gives a
+number; an iterator that begins one turn ahead.
 
 ## What would make fewer of them
 
@@ -90,5 +127,4 @@ None of this is done here; each changes a source of the interpreter.
 * **`Digits` can become a theorem.** `digitsPrim` and `chunkPrim` get types that say their result, as `hasBytePrim` has (for `chunkPrim`, under the condition that the text is digits and the end is inside), and `decNat` and its `row` get `termination_by` in the place of `partial`. Tried apart, on a copy of these lines: `plainNat?` of a digit is then proved
   with the three axioms, and every function of C that Lean makes of them is the same, but for the names of variables. What is believed moves into the two types; it does not go away.
 * **`Backward` likewise**, with types for `pickPrim` and `latin1Prim`: `Meant.pick` and `Meant.text` are what they would say. Not tried.
-* **`Begins`**: `mkEnum` and the function around it, out of the `initialize`, as `rangeNew` is. The code of the program changes a little: identity and speed are to be measured. Then the call is followed as that of `range`, and the law of a new cell for an iterator is left, which `Ground` does not have.
 * **`quick` stays**, as for a dict: `iterStep` is C that writes cells. Without the fast way for texts in `enumerate`, `more_counted` would be enough, and the loop slower: not proposed.
