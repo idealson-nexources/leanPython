@@ -1,6 +1,6 @@
 import LeanPython.VM.KernelTextCall
 set_option autoImplicit false
-/-! **A reader of `checkCode` that can be trusted**: what it reads of a block is enough to make this very block again (`readCheck_is`). So a theorem that supposes `body = checkCode …` may suppose that the reader answers, which a program can try on what the compiler made. `docs/text-loop.md`. -/
+/-! **A reader of `checkCode` that can be trusted**: what it reads of a block is enough to make this very block again (the type of `readCheck`). So a theorem that supposes `body = checkCode …` may suppose that the reader answers, which a program can try on what the compiler made. `docs/text-loop.md`. -/
 namespace LeanPython.VM.Kernel
 
 /-- Two names are the same when their texts and their hashes are. -/
@@ -49,4 +49,9 @@ private theorem read_when {c : Prop} [Decidable c] {α : Type} (h : c) (f : c �
 /-- And every `checkCode` is read. -/
 theorem readCheck_all (e n : Nm) (p : Nat → Nat) (v : Nat → String) (l0 l1 l2 l3 l4 : Array Nat) (b0 b1 b2 b3 b4 : Bool) : (readCheck (checkCode e n p v l0 l1 l2 l3 l4 b0 b1 b2 b3 b4)).isSome := by
   exact read_when ⟨rfl, rfl⟩ _
+/-- **What is refused is no `checkCode`**, whatever its names and positions. -/
+theorem readCheck_none {b : Block} (h : (readCheck b).isNone) (e n : Nm) (p : Nat → Nat) (v : Nat → String) (l0 l1 l2 l3 l4 : Array Nat) (b0 b1 b2 b3 b4 : Bool) : b ≠ checkCode e n p v l0 l1 l2 l3 l4 b0 b1 b2 b3 b4 := by
+  rintro rfl
+  have := readCheck_all e n p v l0 l1 l2 l3 l4 b0 b1 b2 b3 b4
+  cases r : readCheck (checkCode e n p v l0 l1 l2 l3 l4 b0 b1 b2 b3 b4) <;> simp_all
 end LeanPython.VM.Kernel

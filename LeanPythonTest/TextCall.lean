@@ -33,21 +33,25 @@ private def withPython (act : U → M String) : BaseIO String := do
 
 /-- `checkCode`, but the second branch reads the slot 5 by another name: a pattern that passed over the names of the slots took it for `checkCode`. -/
 private def twoNames (e n : Nm) (other : String) : Block :=
-  let .mk a l b := checkCode e n (fun _ => 1) (fun i => s!"v{i}") #[1] #[1] #[1] #[1] #[1] false false false false false
-  .mk (a.map fun
-    | .for_ p t o (.mk c l b) z => .for_ p t o (.mk (c.map fun
-      | .ite k x _ => .ite k x (.mk #[.aug (.loc 1) .add (.call 1 (.glob n 1) #[.loc 5 other 1]) 1] #[1] false)
-      | y => y) l b) z
-    | y => y) l b
+  .mk #[.assign #[.loc 1, .loc 2] (.const (.int 0)),
+    .assign #[.loc 3] (.sub 1 (.loc 0 "v0" 1) (.slice (.const (.int (-2))) (.const .none) (.const (.int (-1))))),
+    .for_ 1 (.seq 1 #[.loc 4, .loc 5] none) (.call 1 (.glob e 1) #[.loc 3 "v3" 1])
+      (.mk #[.ite (.cmp 1 (.bin 1 .mod (.loc 4 "v4" 1) (.const (.int 2))) #[(.eq, .const (.int 0))])
+        (.mk #[.aug (.loc 2) .add (.call 1 (.glob n 1) #[.loc 5 "v5" 1]) 1] #[1] false)
+        (.mk #[.aug (.loc 1) .add (.call 1 (.glob n 1) #[.loc 5 other 1]) 1] #[1] false)] #[1] false)
+      (.mk #[] #[1] false),
+    .assign #[.loc 6] (.bin 1 .add (.bin 1 .mult (.loc 2 "v2" 1) (.const (.int 3))) (.loc 1 "v1" 1)),
+    .ret (.bin 1 .mod (.bin 1 .sub (.const (.int 10)) (.bin 1 .mod (.loc 6 "v6" 1) (.const (.int 10)))) (.const (.int 10)))] #[1] false
 private def nm (s : String) : Nm := ⟨s, hashStr s⟩
 -- the same name: the block of the theorem; another one: refused
 #guard (readCheck (twoNames (nm "enumerate") (nm "int") "v5")).isSome
 #guard (readCheck (twoNames (nm "enumerate") (nm "int") "other")).isNone
-/-- It is no `checkCode` at all: the refusal is right. -/
-example (e n : Nm) (p p' : Nat → Nat) (v v' : Nat → String) (l0 l1 l2 l3 l4 k0 k1 k2 k3 k4 : Array Nat) (b0 b1 b2 b3 b4 c0 c1 c2 c3 c4 : Bool) (e' n' : Nm)
-    (h : checkCode e n p v l0 l1 l2 l3 l4 b0 b1 b2 b3 b4 = checkCode e' n' p' v' k0 k1 k2 k3 k4 c0 c1 c2 c3 c4) : e = e' ∧ n = n' ∧ v 5 = v' 5 := by
-  simp only [checkCode, Block.mk.injEq, Array.mk.injEq, List.cons.injEq, S.for_.injEq, S.ite.injEq, S.aug.injEq, E.call.injEq, E.glob.injEq, E.loc.injEq] at h
-  simp [h]
+/-- It is no `checkCode` at all, so the refusal is right: by `readCheck_none`, for any two names that differ. -/
+example (e n : Nm) (other : String) (ne : other ≠ "v5") (e' n' : Nm) (p : Nat → Nat) (v : Nat → String) (l0 l1 l2 l3 l4 : Array Nat) (b0 b1 b2 b3 b4 : Bool) :
+    twoNames e n other ≠ checkCode e' n' p v l0 l1 l2 l3 l4 b0 b1 b2 b3 b4 := by
+  refine readCheck_none (b := twoNames e n other) ?_ e' n' p v l0 l1 l2 l3 l4 b0 b1 b2 b3 b4
+  have off {α : Type} {c : Prop} [Decidable c] (h : ¬c) (f : c → α) : (if h : c then some (f h) else none).isNone := by rw [dite_eq_right h]; rfl
+  exact off (c := n = n ∧ "v5" = other) (fun h => ne h.2.symm) _
 
 /-- info: "enumerate, int; usual: true true true true true 1; slots: 7" -/
 #guard_msgs in #eval withPython fun m => do
