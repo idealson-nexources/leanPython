@@ -119,6 +119,9 @@ the place is counted in bytes, and `Counted` is false of it. Three altered laws 
 **Trials of the whole call** (`LeanPythonTest/TextCall.lean`): the tree that the compiler makes is `checkCode`; 600 texts of 2 to 61 digits, and texts of 524289, 524290, 2097153 and 2097154, beside `checkOf`; what `PlainSeen` asks of the class `enumerate`, read in the interpreter. Refused by proofs: the weights the other way round; both questions put in the first world; the call as one that always gives a
 number; an iterator that begins one turn ahead.
 
+**Where the memory is short** (`tests/checksum_memory.py`, Linux): the same function, with 2, 18, 524289, 524290, 2097153 and 2097154 digits, where the addresses are limited and blocks of 2.2 MB were taken until one was refused. With all of them held, leanPython gives the number up to 524289 and `MemoryError` from 524290 on; with one let go of, 524290 has its number again, and
+for 2097154 the first question is granted and the second refused: `MemoryError`; without a limit, six numbers. After each refusal the next call answers. The first two are two kinds of memory of `Model.call_world`. CPython asks nothing beforehand and needs less: there it gives all the numbers.
+
 ## What would make fewer of them
 
 None of this is done here; each changes a source of the interpreter.
