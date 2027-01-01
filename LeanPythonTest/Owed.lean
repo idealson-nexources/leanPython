@@ -2,6 +2,7 @@ import Lean
 import LeanPython.Interpreter.Core
 import LeanPython.VM.Lib
 import LeanPython.VM.KernelMemory
+import LeanPythonTest.Carries
 import LeanPython.VM.KernelDict
 /-
 What the types of the read, the take and the write of a list promise of their C (`cellRead`, `cellTake`, `listSetPrim`, `VM/Value.lean`), tried on cells that are looked at in another way: the word of the content and the byte of the marks, out of memory.
@@ -17,6 +18,16 @@ local elab "within " m:ident n:ident : term => do
 #guard_msgs in #print axioms push_wrote
 /-- info: 'LeanPython.VM.Kernel.read_told' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms read_told
+
+/-- `WorldMemory`, asked of values that may hold a function of the world, is false, and already where it is asked least: of one cell on which nothing is owed, and of one value (`no_memory`, `Carries.lean`, which also looks at the constructors of `Value`). -/
+instance : Nonempty CarriesTest.Bad := ⟨.plain 0⟩
+theorem not_of_functions (c : U) (w : World) : ¬ ∀ a : Array CarriesTest.Bad, a.size ≤ 1 → ∃ v, content (Array CarriesTest.Bad) c v = a ∧ Rest c w v := fun all => by
+  let f (w : World) : Bool := match (content (Array CarriesTest.Bad) c w)[0]? with | some (CarriesTest.Bad.hook g) => !g w | _ => true
+  obtain ⟨v, e, -⟩ := all #[.hook f] (by simp)
+  have h : f v = !f v := by
+    show (match (content (Array CarriesTest.Bad) c v)[0]? with | some (CarriesTest.Bad.hook g) => !g v | _ => true) = !f v
+    rw [e]; rfl
+  cases k : f v <;> rw [k] at h <;> cases h
 
 /-- What stands in the cell, and its marks, without any of the functions that are tried. -/
 def seen (r : U) : IO (USize × USize) := return (← Ffi.peek (r.raw + 8), (← Ffi.peek r.raw) >>> 48 &&& 255)
