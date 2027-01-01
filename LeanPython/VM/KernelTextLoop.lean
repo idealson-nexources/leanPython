@@ -326,11 +326,16 @@ theorem counted_rule {fr : Frame} {p : Nat} {g : T} {body : Block} {c i : U} {na
   · rintro k lt v w ⟨lt', rfl, h⟩
     exact bind k lt' _ ((still _ _ _).quiet_keeps w h)
 
-/-- **`for g in e: body else: orelse`** where `e` gives an iterator that is made already, as `enumerate` does: `iter` of it is itself. -/
-theorem does_for_iter {fr : Frame} {A B C D : World → Prop} {p : Nat} {g : T} {it : E} {body orelse : Block} {name : String} {c : U} {f : Flow} (plain_ : onlyStarred it = false) (iter : Does A (eval fr it) (.iter name c) B)
-    (place : Keeps B (setPos p)) (loop : ∀ w, B w → ∃ u, view (forLoop fr p g body (.iter name c)) w = .ok .next u ∧ C u) (last : Does C (execFrom fr orelse 0) f D) :
+/-- **What is asked of the call `enumerate(s)`**, the whole of it: an iterator as `Counted` tells of it, at the first character. Here it is a law, and not a theorem, for one reason: what `enumerate.__new__` holds (`mkEnum`, `Containers.lean`) is a local
+function of an `initialize`, which no theorem can name; that of `range` has a name (`Containers.rangeNew`), and its call is followed (`range_instantiate`). With a name, what is left is the law of three new cells. `Start c`: the iterator is the cell `c`. -/
+def Begins (enum : Value) (s : String) (A : World → Prop) (Start : U → World → Prop) : Prop := ∀ w, A w → ∃ c t, view (callAny enum #[mkText s] #[]) w = .ok (.iter "enumerate" c) t ∧ Start c t
+
+/-- **`for g in e: body else: orelse`** where `e` gives an iterator, which one being known when the program runs, as `enumerate(s)` does: `iter` of it is itself. -/
+theorem does_for_iter {fr : Frame} {A C D : World → Prop} {B : String → U → World → Prop} {p : Nat} {g : T} {it : E} {body orelse : Block} {f : Flow} (plain_ : onlyStarred it = false)
+    (iter : ∀ w, A w → ∃ name c t, view (eval fr it) w = .ok (.iter name c) t ∧ B name c t) (place : ∀ name c, Keeps (B name c) (setPos p))
+    (loop : ∀ name c w, B name c w → ∃ u, view (forLoop fr p g body (.iter name c)) w = .ok .next u ∧ C u) (last : Does C (execFrom fr orelse 0) f D) :
     Does A (execB fr (.for_ p g it body orelse)) f D := by
-  intro w aw; obtain ⟨t1, one, b1⟩ := iter w aw; obtain ⟨u, two, cu⟩ := loop _ (place _ b1); obtain ⟨z, three, dz⟩ := last u cu
+  intro w aw; obtain ⟨name, c, t1, one, b1⟩ := iter w aw; obtain ⟨u, two, cu⟩ := loop _ _ _ (place _ _ _ b1); obtain ⟨z, three, dz⟩ := last u cu
   refine ⟨z, ?_, dz⟩
   have made (w : World) : view (getIter (.iter name c)) w = .ok (.iter name c) w := by
     unfold getIter

@@ -774,6 +774,11 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `Walk` | `quiet` `stands` `reads` | start | nothing waits; what the cells of the iterator and of the dict hold |
 | `Walk` | `quick` | C | `iterStepPrim`: it gives nothing and changes nothing, or gives what stands at the place and moves on. Tried on 3000 walks through dicts with holes (`LeanPythonTest/DictLoop.lean`); the way in Lean is proved to give the same (`does_next_dict`) |
 | `Walk` | `quiet_keeps` `stands_keeps` `reads_keeps` `moves` `finish` | C | `Cell`. They hold together (`walk_model`), and in the worlds of `Ground`, on one machine, with a world to begin with (`Model.walk_ground`, `Model.walk_world`, `VM/KernelWalkModel.lean`): that machine writes the place of the iterator in the cell of a list. It shows that no law is against another, not that the C does this |
+| `Counted` | `quiet` `room` `outer` `inner` | start | **a candidate, adopted by nobody** (`docs/text-loop.md`): nothing waits, the stack is not low, what the cells of `enumerate` and of the iterator of the text hold |
+| `Counted` | `quick` | C | candidate. `iterStepPrim`, for `enumerate` of a text: it gives nothing and changes nothing, or the number and the character, and moves on. Tried in `LeanPythonTest/TextLoop.lean`; the way in Lean is proved to give the same (`does_next_counted`) |
+| `Counted` | `quiet_keeps` `room_keeps` `moves` `counts` `finish` `lends` `puts` | C | candidate. `Cell`. They hold together and with `Ground`, with a world to begin with (`Model.counted_world`, `VM/KernelTextLoopModel.lean`) |
+| `IntClass` | `is` `noStr` `noType` `noBool` `meta_` `native` `cls` | start | candidate. `int`, as the interpreter has made it; its address is none of three others |
+| `IntClass` | `cls_keeps` | C | candidate. `Cell` |
 | `Offers` | `there` | start | the module has the value under that name. Proved from `Ground` and `Facts.names`: `told_has` |
 | `Offers` | `keeps` | C | `dictStrPrim`: a read |
 | `Offers` | `holds` | domain | something else holds the module (`sys.modules`, a name that the run does not write): to let go of it ends nothing |
