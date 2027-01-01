@@ -31,6 +31,8 @@ inductive Item where
 def Item.names : Item → List String | .fn d => [d.name.s] | .const n _ | .list n _ => [n.s] | .pass => []
 def Item.stmt : Item → S | .fn d => d.stmt | .const n v => .assign #[.name n] (.const v) | .list n vs => .assign #[.name n] (.list (vs.map E.const).toArray) | .pass => .pass
 def Item.block (l : List (Item × Nat)) (susp : Bool) : Block := .mk (l.map (·.1.stmt)).toArray (l.map (·.2)).toArray susp
+/-- The code of a `def`. -/
+def Item.codes : Item → List Code | .fn d => [d.code] | _ => []
 /-- What the theorem asks of a statement; `k`: how many aliases it makes. -/
 inductive Item.Fits (K : Tools) (N : Nm → Value → Prop) : Item → Nat → Prop where
   | fn {d : Header} {k : Nat} (n : d.Noted K N k) : Fits K N (.fn d) k
@@ -45,11 +47,11 @@ def Item.Free (I : Loading) (i : Item) : Prop := match i with
   | .pass => True
 
 section
-variable {K : Tools} {g : U} {b : Value} {fr : Frame} {C : Lists_ → Desk → World → Prop} (right : K.Right) (H : ∀ V, Notes K g fr.builtins (C V)) (Q : Listed C)
+variable {K : Tools} {F : List Code} {g : U} {b : Value} {fr : Frame} {C : Lists_ → Desk → World → Prop} (right : K.Right) (H : ∀ V, Notes K F g fr.builtins (C V)) (Q : Listed C)
   (top : Topmost fr g b) {N : Nm → Value → Prop}
 
 /-- **The statement `NAME = e` ends**, where `e` gives a value and the name has nothing or a light value, and the name has the value. -/
-theorem writes_ends {B : Loading → World → Prop} (L : Loads g B) (top : Topmost fr g b) {I : Loading} {n : Nm} {u v : Value} {e : E} (hash : n.h = hashOf (key n)) (was : I.names n.s = some u) (lu : light u = true)
+theorem writes_ends {B : Loading → World → Prop} (L : Loads F g B) (top : Topmost fr g b) {I : Loading} {n : Nm} {u v : Value} {e : E} (hash : n.h = hashOf (key n)) (was : I.names n.s = some u) (lu : light u = true)
     (some_ : v ≠ .unbound) {w0 w : World} (value : view (quick evalB fr e) w0 = .ok v w) (h : B I w) : ∃ t, view (execB fr (.assign #[.name n] e)) w0 = .ok .next t ∧ B (I.name n.s v) t := by
   have q : (attending w).val = false := L.quiet _ _ h
   obtain ⟨t, put, last⟩ := L.write_ I n u v _ hash was lu some_ (L.quiet_keeps _ _ h)
@@ -68,7 +70,7 @@ theorem writes_ends {B : Loading → World → Prop} (L : Loads g B) (top : Topm
   exact view_pure ..
 
 /-- `[constant, …]`: the count, then a new cell. -/
-theorem list_value (H : ∀ V, Notes K g fr.builtins (C V)) (Q : Listed C) {V : Lists_} {D : Desk} {vs : List Value} (l : ∀ v ∈ vs, light v = true) (room : 0 < D.left) {w : World} (h : C V D w) :
+theorem list_value (H : ∀ V, Notes K F g fr.builtins (C V)) (Q : Listed C) {V : Lists_} {D : Desk} {vs : List Value} (l : ∀ v ∈ vs, light v = true) (room : 0 < D.left) {w : World} (h : C V D w) :
     ∃ r t, view (quick evalB fr (.list (vs.map E.const).toArray)) w = .ok (.list r) t ∧ V r = none ∧ C (V.with r vs.toArray) D.less t := by
   have h1 := (H V).tick_ D w room h
   refine ⟨_, _, ?_, Q.fresh_ V _ vs.toArray _ h1, Q.list_ V _ vs.toArray _ (by simpa using l) h1⟩
@@ -103,14 +105,14 @@ def Loading.Kept (I J : Loading) (l : List (Item × Nat)) : Prop :=
 include right H Q top in
 /-- **The import of a module of `def`s and constants ends.** `cost`: how many aliases a statement makes; the import has room for them all. Each name is written once, and none is read by an annotation. -/
 theorem items_end (susp : Bool) (all : List (Item × Nat)) (cost : Item → Nat) : ∀ (l : List (Item × Nat)) (i : Nat), all.drop i = l → ∀ (V : Lists_) (D : Desk), D.made.names builtinsNm.s = some b → (∀ n v, N n v → K.Finds D.made n v) →
-    (∀ x ∈ l, x.1.Fits K N (cost x.1) ∧ x.1.Free D.made ∧ builtinsNm.s ∉ x.1.names ∧ ∀ n v, N n v → n.s ∉ x.1.names) → (l.flatMap (·.1.names)).Nodup → (l.map (cost ·.1)).sum ≤ D.left → ∀ w, C V D w →
+    (∀ x ∈ l, x.1.Fits K N (cost x.1) ∧ x.1.Free D.made ∧ builtinsNm.s ∉ x.1.names ∧ ∀ n v, N n v → n.s ∉ x.1.names) → (l.flatMap (·.1.names)).Nodup → (∀ x ∈ l, ∀ c ∈ x.1.codes, c ∈ F) → (l.map (cost ·.1)).sum ≤ D.left → ∀ w, C V D w →
     ∃ V' J T t, view (bodyFrom fr (Item.block all susp) i) w = .ok .none t ∧ D.made.Kept J l ∧ (∀ x ∈ l, x.1.Found N fr V' T J) ∧ Larger D.aliases T ∧ More V V' ∧ C V' ⟨D.left - (l.map (cost ·.1)).sum, J, T⟩ t
-  | [], i, at_, V, D, _, _, _, _, _, w, h => by
+  | [], i, at_, V, D, _, _, _, _, _, _, w, h => by
     refine ⟨V, D.made, D.aliases, w, ?_, ⟨fun _ _ h => h, fun _ _ => rfl⟩, nofun, fun _ _ h => h, fun _ _ h => h, h⟩
     have : all.length ≤ i := List.drop_eq_nil_iff.1 at_
     rw [Item.block, bodyFrom.eq_1]
     simp only [List.size_toArray, List.length_map, dite_eq_right (show ¬i < all.length by omega), view_pure]
-  | (x, p) :: l, i, at_, V, D, is, finds, plain, once, room, w, h => by
+  | (x, p) :: l, i, at_, V, D, is, finds, plain, once, known, room, w, h => by
     have lt : i < all.length := Nat.lt_of_not_le fun le => by rw [List.drop_eq_nil_of_le le] at at_; cases at_
     rw [List.drop_eq_getElem_cons lt] at at_
     obtain ⟨this, rest⟩ := List.cons.inj at_
@@ -129,7 +131,7 @@ theorem items_end (susp : Bool) (all : List (Item × Nat)) (cost : Item → Nat)
       | fn d =>
         cases fits with | fn noted =>
         obtain ⟨an, t0, given, T, larger, h2, worth⟩ := header_ends right (H V) top noted D _ finds (Nat.le_trans (Nat.le_add_right _ _) room) h1
-        obtain ⟨r, a, t, run, new, h3⟩ := def_ends_noted ((H V).loads (D.left - cost (.fn d)) T) top is (d := { d with an }) ⟨noted.hash, noted.kw, noted.ns, noted.caps⟩ free given h2
+        obtain ⟨r, a, t, run, new, h3⟩ := def_ends_noted ((H V).loads (D.left - cost (.fn d)) T) top is (d := { d with an }) ⟨noted.hash, noted.kw, noted.ns, noted.caps⟩ (known _ List.mem_cons_self _ (List.mem_singleton.2 rfl)) free given h2
         refine ⟨V, _, T, t, run, larger, fun _ _ h => h, h3, ⟨r, a, an, by simp [Loading.name], by simp [Loading.name, Loading.func], worth⟩, fun q fd k => ?_, fun s ne => ?_⟩
         · have ne : q ≠ r := by rintro rfl; rw [new] at k; cases k
           simp only [Loading.name, Loading.func, ne, ↓reduceIte]; exact k
@@ -169,7 +171,7 @@ theorem items_end (susp : Bool) (all : List (Item × Nat)) (cost : Item → Nat)
         | const n v => obtain ⟨u, was, lu⟩ := p2; exact ⟨u, (this n.s (by simp [Item.names])).trans was, lu⟩
         | list n v => obtain ⟨u, was, lu⟩ := p2; exact ⟨u, (this n.s (by simp [Item.names])).trans was, lu⟩
         | pass => trivial)
-      once (by show _ ≤ D.left - cost x; omega) t h3
+      once (fun y m => known y (List.mem_cons_of_mem _ m)) (by show _ ≤ D.left - cost x; omega) t h3
     refine ⟨V', J, T', u, ?_, ⟨fun r fd k => kept.1 _ _ (funcs _ _ k), fun s ne => ?_⟩, fun y m => ?_, larger.trans larger', fun _ _ k => more' _ _ (more _ _ k), ?_⟩
     · rw [Item.block] at go ⊢
       rw [bodyFrom.eq_1]
@@ -192,13 +194,13 @@ theorem items_end (susp : Bool) (all : List (Item × Nat)) (cost : Item → Nat)
 include right H Q top in
 /-- **From the text to the cells, with constants**, of the memory itself: the import ends by `None`; the name of each `def` finds its function, as `noted_holds` says; the name of each constant finds its value, and that of a list one that holds what the text says; the aliases of the annotations are what the text says. -/
 theorem items_hold (susp : Bool) {l : List (Item × Nat)} (cost : Item → Nat) {V : Lists_} {D : Desk} (is : D.made.names builtinsNm.s = some b) (finds : ∀ n v, N n v → K.Finds D.made n v)
-    (plain : ∀ x ∈ l, x.1.Fits K N (cost x.1) ∧ x.1.Free D.made ∧ builtinsNm.s ∉ x.1.names ∧ ∀ n v, N n v → n.s ∉ x.1.names) (once : (l.flatMap (·.1.names)).Nodup) (room : (l.map (cost ·.1)).sum ≤ D.left)
+    (plain : ∀ x ∈ l, x.1.Fits K N (cost x.1) ∧ x.1.Free D.made ∧ builtinsNm.s ∉ x.1.names ∧ ∀ n v, N n v → n.s ∉ x.1.names) (once : (l.flatMap (·.1.names)).Nodup) (known : ∀ x ∈ l, ∀ c ∈ x.1.codes, c ∈ F) (room : (l.map (cost ·.1)).sum ≤ D.left)
     {w : World} (h : C V D w) :
     ∃ T t, view (bodyFrom fr (Item.block l susp) 0) w = .ok .none t ∧
       (∀ d p, (.fn d, p) ∈ l → ∃ r a an, (dictStr g d.name.h d.name.s t).val = .func r ∧ (rdFunc r t).val = Header.data { d with an } fr a ∧ d.Holds N T an) ∧
       (∀ n v p, (.const n v, p) ∈ l → (dictStr g n.h n.s t).val = v) ∧
       (∀ n vs p, (.list n vs, p) ∈ l → ∃ r, (dictStr g n.h n.s t).val = .list r ∧ ((r.ref (Array Value)).get t).val = vs.toArray) ∧ ∀ u x, T u = some x → ((u.ref Alias).get t).val = x := by
-  obtain ⟨V', J, T, t, run, _, all, _, _, last⟩ := items_end right H Q top susp l cost l 0 rfl V D is finds plain once room w h
+  obtain ⟨V', J, T, t, run, _, all, _, _, last⟩ := items_end right H Q top susp l cost l 0 rfl V D is finds plain once known room w h
   have L := (H V').loads (D.left - (l.map (cost ·.1)).sum) T
   refine ⟨T, t, run, fun d p m => ?_, fun n v p m => ?_, fun n vs p m => ?_, fun u x k => (H V').held_ _ u x t k last⟩
   · obtain ⟨r, a, an, name, func, kept⟩ := all _ m
@@ -214,80 +216,99 @@ theorem items_hold (susp : Bool) {l : List (Item × Nat)} (cost : Item → Nat) 
 end
 
 namespace Model
+/-! A memory inside another: `get` reads the inner one, `set` writes it, `R` says what the outer one has of its own. -/
+section
+variable {V W : Type} (get : W → V) (set : W → V → W)
+def up {α : Type} (f : Step V α) : Step W α := fun w => ((f (get w)).1, set w (f (get w)).2)
+def upBench (m : Bench V) : Bench W where
+  odd := up get set m.odd
+  built n := up get set (m.built n)
+  rdCls r := up get set (m.rdCls r)
+  kind n := up get set (m.kind n)
+  own r := up get set (m.own r)
+  type := up get set m.type
+  low := up get set m.low
+  rdFn u := up get set (m.rdFn u)
+  hook := up get set m.hook
+  tick w := set w (m.tick (get w))
+  dict d := up get set (m.dict d)
+  new a := up get set (m.new a)
+  held u := up get set (m.held u)
+/-- The laws of the import and of the annotations hold in the outer memory as they do in the inner one. -/
+theorem upNotes (back : ∀ w t, get (set w t) = t) (R : W → Prop) (stay : ∀ w t, R w → R (set w t)) {K : Tools} {m : Bench V} {attending : Step V Bool} {setPos : Nat → V → V} {ask : Nm → Step V Value} {blank : Step V U} {new : FuncData → Step V U}
+    {put : Nm → Value → V → Option V} {F : List Code} {watched : Step V Bool} {observing : Step V Nat} {rd : U → Step V FuncData} {C : Desk → V → Prop} (N : Any.Notes K m (Any.Loads attending setPos ask blank new put watched observing rd F) C) :
+    Any.Notes K (upBench get set m) (Any.Loads (up get set attending) (fun p w => set w (setPos p (get w))) (fun n => up get set (ask n)) (up get set blank) (fun fd => up get set (new fd)) (fun n v w => (put n v (get w)).map (set w))
+      (up get set watched) (up get set observing) (fun r => up get set (rd r)) F) (fun D w => C D (get w) ∧ R w) :=
+  have on {D : Desk} {w : W} {t : V} (h : C D t) (r : R w) : C D (get (set w t)) ∧ R (set w t) := ⟨by rw [back]; exact h, stay _ _ r⟩
+  { loads := fun n T => let L := N.loads n T
+      { quiet := fun I w h => L.quiet I _ h.1, quiet_keeps := fun I w h => on (L.quiet_keeps I _ h.1) h.2, pos_keeps := fun I p w h => on (L.pos_keeps I p _ h.1) h.2, watched_ := fun I w h => L.watched_ I _ h.1, nobody := fun I w h => L.nobody I _ h.1
+        blank_keeps := fun I w h => on (L.blank_keeps I _ h.1) h.2, new_ := fun I fd w h => L.new_ I fd _ h.1, made := fun I fd w known h => on (L.made I fd _ known h.1) h.2, holds := fun I r fd w is h => L.holds I r fd _ is h.1
+        ask_ := fun I n v w hash is h => L.ask_ I n v _ hash is h.1, ask_keeps := fun I n w h => on (L.ask_keeps I n _ h.1) h.2
+        write_ := fun I n u v w hash is lu some_ h => let ⟨t, e, p⟩ := L.write_ I n u v _ hash is lu some_ h.1; ⟨set w t, by simp only [e, Option.map_some], on p h.2⟩ }
+    odd_ := fun D w h => N.odd_ D _ h.1
+    odd_keeps := fun D w h => on (N.odd_keeps D _ h.1) h.2
+    built_ := fun D n v w is h => N.built_ D n v _ is h.1
+    built_keeps := fun D n w h => on (N.built_keeps D n _ h.1) h.2
+    plain_ := fun D r x w is h => N.plain_ D r x _ is h.1
+    kind_ := fun D n w is h => N.kind_ D n _ is h.1
+    kind_keeps := fun D n w h => on (N.kind_keeps D n _ h.1) h.2
+    own_ := fun D r tag u w is h => N.own_ D r tag u _ is h.1
+    own_keeps := fun D r w h => on (N.own_keeps D r _ h.1) h.2
+    type_ := fun D w h => N.type_ D _ h.1
+    low_ := fun D w h => N.low_ D _ h.1
+    low_keeps := fun D w h => on (N.low_keeps D _ h.1) h.2
+    hands_ := fun D r x w is h => N.hands_ D r x _ is h.1
+    hook_ := fun D w h => N.hook_ D _ h.1
+    ends_ := fun D w h => N.ends_ D _ h.1
+    tick_ := fun D w more h => on (N.tick_ D _ more h.1) h.2
+    dict_keeps := fun D d w h => on (N.dict_keeps D d _ h.1) h.2
+    new_ := fun D a w h => N.new_ D a _ h.1
+    made_ := fun D a w h => on (N.made_ D a _ h.1) h.2
+    held_ := fun D u a w is h => N.held_ D u a _ is h.1 }
+end
+
 /-- The memory of `Model.notes`, and beside it one for the lists: `made` cells, taken in turn from `cells`. -/
-structure Lists where
-  room : Room
+structure Lists (F : List Code) where
+  room : Room F
   lists : Lists_
   made : Nat
-def Lists.up {α : Type} (f : Step Room α) : Step Lists α := fun w => ((f w.room).1, { w with room := (f w.room).2 })
-def Lists.bench (m : Bench Room) : Bench Lists where
-  odd := up m.odd
-  built n := up (m.built n)
-  rdCls r := up (m.rdCls r)
-  kind n := up (m.kind n)
-  own r := up (m.own r)
-  type := up m.type
-  low := up m.low
-  rdFn u := up (m.rdFn u)
-  hook := up m.hook
-  tick w := { w with room := m.tick w.room }
-  dict d := up (m.dict d)
-  new a := up (m.new a)
-  held u := up (m.held u)
-noncomputable def Lists.make (cells : Nat → U) (a : Array Value) : Step Lists U := fun w => (cells w.made, { w with lists := w.lists.with (cells w.made) a, made := w.made + 1 })
-def Lists.Tells (cells : Nat → U) (C : Desk → Room → Prop) (V : Lists_) (D : Desk) (w : Lists) : Prop := C D w.room ∧ w.lists = V ∧ ∀ u, V u ≠ none → ∃ i, i < w.made ∧ u = cells i
-/-- The laws of the import and of the annotations hold there as they do in the first memory, whatever lists are told of. -/
-theorem Lists.notes {K : Tools} {m : Bench Room} {attending : Step Room Bool} {setPos : Nat → Room → Room} {ask : Nm → Step Room Value} {blank : Step Room U} {new : FuncData → Step Room U} {put : Nm → Value → Room → Option Room}
-    {watched : Step Room Bool} {observing : Step Room Nat} {rd : U → Step Room FuncData} {C : Desk → Room → Prop} (N : Any.Notes K m (Any.Loads attending setPos ask blank new put watched observing rd) C) (cells : Nat → U) (V : Lists_) :
-    Any.Notes K (bench m) (Any.Loads (up attending) (fun p w => { w with room := setPos p w.room }) (fun n => up (ask n)) (up blank) (fun fd => up (new fd)) (fun n v w => (put n v w.room).map fun t => { w with room := t })
-      (up watched) (up observing) (fun r => up (rd r))) (Tells cells C V) where
-  loads n T := let L := N.loads n T
-    { quiet := fun I w h => L.quiet I _ h.1, quiet_keeps := fun I w h => ⟨L.quiet_keeps I _ h.1, h.2⟩, pos_keeps := fun I p w h => ⟨L.pos_keeps I p _ h.1, h.2⟩, watched_ := fun I w h => L.watched_ I _ h.1, nobody := fun I w h => L.nobody I _ h.1
-      blank_keeps := fun I w h => ⟨L.blank_keeps I _ h.1, h.2⟩, new_ := fun I fd w h => L.new_ I fd _ h.1, made := fun I fd w h => ⟨L.made I fd _ h.1, h.2⟩, holds := fun I r fd w is h => L.holds I r fd _ is h.1
-      ask_ := fun I n v w hash is h => L.ask_ I n v _ hash is h.1, ask_keeps := fun I n w h => ⟨L.ask_keeps I n _ h.1, h.2⟩
-      write_ := fun I n u v w hash is lu some_ h => let ⟨t, e, p⟩ := L.write_ I n u v _ hash is lu some_ h.1; ⟨{ w with room := t }, by simp only [e, Option.map_some], p, h.2⟩ }
-  odd_ D w h := N.odd_ D _ h.1
-  odd_keeps D w h := ⟨N.odd_keeps D _ h.1, h.2⟩
-  built_ D n v w is h := N.built_ D n v _ is h.1
-  built_keeps D n w h := ⟨N.built_keeps D n _ h.1, h.2⟩
-  plain_ D r x w is h := N.plain_ D r x _ is h.1
-  kind_ D n w is h := N.kind_ D n _ is h.1
-  kind_keeps D n w h := ⟨N.kind_keeps D n _ h.1, h.2⟩
-  own_ D r tag u w is h := N.own_ D r tag u _ is h.1
-  own_keeps D r w h := ⟨N.own_keeps D r _ h.1, h.2⟩
-  type_ D w h := N.type_ D _ h.1
-  low_ D w h := N.low_ D _ h.1
-  low_keeps D w h := ⟨N.low_keeps D _ h.1, h.2⟩
-  hands_ D r x w is h := N.hands_ D r x _ is h.1
-  hook_ D w h := N.hook_ D _ h.1
-  ends_ D w h := N.ends_ D _ h.1
-  tick_ D w more h := ⟨N.tick_ D _ more h.1, h.2⟩
-  dict_keeps D d w h := ⟨N.dict_keeps D d _ h.1, h.2⟩
-  new_ D a w h := N.new_ D a _ h.1
-  made_ D a w h := ⟨N.made_ D a _ h.1, h.2⟩
-  held_ D u a w is h := N.held_ D u a _ is h.1
+noncomputable def Lists.make {F : List Code} (cells : Nat → U) (a : Array Value) : Step (Lists F) U := fun w => (cells w.made, { w with lists := w.lists.with (cells w.made) a, made := w.made + 1 })
 open Classical in
 /-- **All the laws of `items_hold` hold together**: those of `Notes`, with those of `Loads`, and of the lists; of a module that has no function yet, whatever its dict has by its names, with room for 1023 objects.
-The functions and the aliases of that machine take one cell in two of `cells`, its lists the others. -/
-theorem items (K : Tools) (cells : Nat → U) (apart : ∀ i j, cells i = cells j → i = j) :
-    ∃ (m : Bench Lists) (attending : Step Lists Bool) (setPos : Nat → Lists → Lists) (ask : Nm → Step Lists Value) (blank : Step Lists U) (new : FuncData → Step Lists U) (put : Nm → Value → Lists → Option Lists)
-      (watched : Step Lists Bool) (observing : Step Lists Nat) (rd : U → Step Lists FuncData) (held : U → Step Lists (Array Value)) (C : Lists_ → Desk → Lists → Prop),
-    (∀ V, Any.Notes K m (Any.Loads attending setPos ask blank new put watched observing rd) (C V)) ∧ Any.Listed (Lists.make fun i => cells (2 * i + 1)) held C ∧
+The functions and the aliases of that machine take one cell in two of `cells`, its lists the others.
+**In any type `W` where the memories of that machine find room** (`keep`): in `World` itself, if it has as many worlds as there are such memories. `Lists F` holds no function of the world (`LeanPythonTest/Cantor.lean` looks), so that nothing says that it cannot; but what `World` is, Lean does not say, and this stays a condition. With `W := Lists F` and `id` there is none. -/
+theorem items (K : Tools) (F : List Code) (cells : Nat → U) (apart : ∀ i j, cells i = cells j → i = j) {W : Type} (keep : Lists F → W) (one : ∀ a b, keep a = keep b → a = b) :
+    ∃ (m : Bench W) (attending : Step W Bool) (setPos : Nat → W → W) (ask : Nm → Step W Value) (blank : Step W U) (new : FuncData → Step W U) (put : Nm → Value → W → Option W)
+      (watched : Step W Bool) (observing : Step W Nat) (rd : U → Step W FuncData) (make : Array Value → Step W U) (held : U → Step W (Array Value)) (C : Lists_ → Desk → W → Prop),
+    (∀ V, Any.Notes K m (Any.Loads attending setPos ask blank new put watched observing rd F) (C V)) ∧ Any.Listed make held C ∧
     ∀ names : String → Option Value, ∃ w, C (fun _ => none) ⟨1023, ⟨fun _ => none, names⟩, fun _ => none⟩ w := by
   have even : ∀ i j, cells (2 * i) = cells (2 * j) → i = j := fun i j e => by have := apart _ _ e; omega
   have odd : ∀ i j, cells (2 * i + 1) = cells (2 * j + 1) → i = j := fun i j e => by have := apart _ _ e; omega
-  obtain ⟨N, start⟩ := Model.notes K (fun i => cells (2 * i)) even
-  refine ⟨_, _, _, _, _, _, _, _, _, _, fun r w => ((w.lists r).getD #[], w), Lists.Tells (fun i => cells (2 * i + 1)) (Room.Tells fun i => cells (2 * i)),
-    fun V => Lists.notes N _ V, ⟨fun V D a w h => ?_, fun V D a w _ h => ⟨h.1, ?_, fun u is => ?_⟩, fun V D r a w is h => ?_⟩, fun names => ?_⟩
+  obtain ⟨N, start⟩ := Model.notes K F (fun i => cells (2 * i)) even
+  let get (w : W) : Lists F := if h : ∃ a, keep a = w then Classical.choose h else ⟨⟨⟨fun _ => none, fun _ => none, 0⟩, fun _ => none, 0⟩, fun _ => none, 0⟩
+  have back (a : Lists F) : get (keep a) = a := by
+    have h : ∃ b, keep b = keep a := ⟨a, rfl⟩
+    show (if h : ∃ b, keep b = keep a then Classical.choose h else _) = a
+    rw [dite_eq_left h]; exact one _ _ (Classical.choose_spec h)
+  let Own (V : Lists_) (w : Lists F) : Prop := w.lists = V ∧ ∀ u, V u ≠ none → ∃ i, i < w.made ∧ u = cells (2 * i + 1)
+  have inner (V : Lists_) := upNotes (fun w : Lists F => w.room) (fun w t => { w with room := t }) (fun _ _ => rfl) (Own V) (fun _ _ h => h) N
+  refine ⟨_, _, _, _, _, _, _, _, _, _, up get (fun _ => keep) ∘ Lists.make fun i => cells (2 * i + 1), fun r => up get (fun _ => keep) fun w => ((w.lists r).getD #[], w), _,
+    fun V => upNotes get (fun _ => keep) (fun _ => back) (fun _ => True) (fun _ _ h => h) (inner V), ⟨fun V D a w h => ?_, fun V D a w _ h => ?_, fun V D r a w is h => ?_⟩, fun names => ?_⟩
   · refine Classical.byContradiction fun no => ?_
-    obtain ⟨i, l, is⟩ := h.2.2 _ no; have := odd _ _ is; omega
-  · show w.lists.with _ a = _; rw [h.2.1]; rfl
-  · by_cases e : u = cells (2 * w.made + 1)
-    · exact ⟨w.made, Nat.lt_succ_self _, e⟩
-    · obtain ⟨i, l, is'⟩ := h.2.2 u (by simpa [Lists_.with, Lists.make, e] using is)
-      exact ⟨i, Nat.lt_succ_of_lt l, is'⟩
-  · show (w.lists r).getD _ = a; rw [h.2.1, is]; rfl
+    obtain ⟨i, l, is⟩ := h.1.2.2 _ no; have := odd _ _ is; omega
+  · refine ⟨?_, trivial⟩
+    show _ ∧ _
+    rw [show get (((up get fun _ => keep) ∘ Lists.make fun i => cells (2 * i + 1)) a w).2 = (Lists.make (fun i => cells (2 * i + 1)) a (get w)).2 from back _]
+    refine ⟨h.1.1, ?_, fun u is => ?_⟩
+    · show (get w).lists.with _ a = _; rw [h.1.2.1]; rfl
+    · by_cases e : u = cells (2 * (get w).made + 1)
+      · exact ⟨(get w).made, Nat.lt_succ_self _, e⟩
+      · obtain ⟨i, l, is'⟩ := h.1.2.2 u (by simpa [Lists_.with, Lists.make, up, e] using is)
+        exact ⟨i, Nat.lt_succ_of_lt l, is'⟩
+  · show ((get w).lists r).getD _ = a; rw [h.1.2.1, is]; rfl
   · obtain ⟨w, h⟩ := start names
-    exact ⟨⟨w, fun _ => none, 0⟩, h, rfl, fun _ no => absurd rfl no⟩
+    refine ⟨keep ⟨w, fun _ => none, 0⟩, ?_, trivial⟩
+    show _ ∧ _
+    rw [back]; exact ⟨h, rfl, fun _ no => absurd rfl no⟩
 end Model
 end LeanPython.VM.Kernel
