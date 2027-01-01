@@ -77,8 +77,8 @@ structure Any.Counted {W : Type} (attend low : W → Bool × W) (step : W → Va
   quick : ∀ k w, P (some k) k w → (step w).1 = .unbound ∧ P (some k) k (step w).2 ∨
     ∃ h : k < s.toList.length, (step w).1 = .tuple #[.int k, mkText (String.singleton s.toList[k])] ∧ P (some (k + 1)) (k + 1) (step w).2
   outer : ∀ q n w, P q n w → (own w).1 = .enum (.iter name i) n last
-  inner : ∀ k n w, P (some k) n w → (text w).1 = .str s ⟨k⟩
-  moves : ∀ k n w, P (some k) n w → P (some (k + 1)) n (setText (.str s ⟨k + 1⟩) w)
+  inner : ∀ k n w, P (some k) n w → (text w).1 = .str s ⟨k⟩  -- one form: an iterator
+  moves : ∀ k n w, P (some k) n w → P (some (k + 1)) n (setText (.str s ⟨k + 1⟩) w)  -- one form: an iterator
   counts : ∀ q n w, P q n w → P q (n + 1) (setOwn (.enum (.iter name i) (n + 1) last) w)
   finish : ∀ k n w, P (some k) n w → P none n (setText .done w)
   lends : ∀ q n w, P q n w → P q n (lend w).2
@@ -102,7 +102,7 @@ namespace Model
 def spot : Option Nat → Array Value
   | some k => #[.int k]
   | none => #[]
-def textAt (s : String) (l : Array Value) : Iter := match l.toList with | [.int (.ofNat k)] => .str s ⟨k⟩ | _ => .done
+def textAt (s : String) (l : Array Value) : Iter := match l.toList with | [.int (.ofNat k)] => .str s ⟨k⟩ | _ => .done  -- one form: an iterator
 def turnAt (i : U) (name : String) (last : Cell (Array Value)) (l : Array Value) : Iter := match l.toList with | [.int n] => .enum (.iter name i) n last | _ => .done
 noncomputable def pen (u : U) (a : Array Value) (w : Store) : Store := { w with lists := w.lists.at u a }
 /-- The step in C: where a character stands, the number, the character, and both cells go on. -/
@@ -152,7 +152,7 @@ end
 /-- **`Counted` holds in the worlds of `Ground`**, for every `L`: the machine is `running`, whose laws are `Model.ground`. -/
 theorem counted_ground (names : Nat → U) (X : Facts) (ve : U) (args : Array Value) (L : Life) (c i : U) (ne : c ≠ i) (name : String) (last : Cell (Array Value)) (s : String) :
     Any.Counted (running X names ve args).attending (running X names ve args).stackLow (strides c i s) (fun w => (turnAt i name last (w.lists c), w)) (fun w => (textAt s (w.lists i), w))
-      (fun x => match x with | .enum _ (.ofNat n) _ => pen c (spot (some n)) | _ => id) (fun x => match x with | .str _ p => pen i (spot (some p.byteIdx)) | _ => pen i (spot none)) (fun w => ((#[.none, .none], true), w)) (fun _ => id)
+      (fun x => match x with | .enum _ (.ofNat n) _ => pen c (spot (some n)) | _ => id) (fun x => match x with | .str _ p => pen i (spot (some p.byteIdx)) | _ => pen i (spot none)) (fun w => ((#[.none, .none], true), w)) (fun _ => id)  -- one form: an iterator
       i name last s (Turning X names L c i) where
   quiet := fun q n w h => by have := h.1.1.2.2.2; show (w.alert || _) = false; rw [h.2.1.2.1]; exact decide_eq_false (by omega)
   quiet_keeps := fun _ _ _ h => h

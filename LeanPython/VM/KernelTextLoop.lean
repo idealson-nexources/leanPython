@@ -188,8 +188,8 @@ structure Counted (c i : U) (name : String) (last : Cell (Array Value)) (s : Str
   quick : ∀ k w, P (some k) k w → (iterStep c w).val = .unbound ∧ P (some k) k (after (iterStep c) w) ∨
     ∃ h : k < s.toList.length, (iterStep c w).val = .tuple #[.int k, mkText (String.singleton s.toList[k])] ∧ P (some (k + 1)) (k + 1) (after (iterStep c) w)
   outer : ∀ q n w, P q n w → ((c.ref Iter).get w).val = .enum (.iter name i) n last
-  inner : ∀ k n w, P (some k) n w → ((i.ref Iter).get w).val = .str s ⟨k⟩
-  moves : ∀ k n, Leads (P (some k) n) ((i.ref Iter).set (.str s ⟨k + 1⟩)) (P (some (k + 1)) n)
+  inner : ∀ k n w, P (some k) n w → ((i.ref Iter).get w).val = .str s ⟨k⟩  -- one form: an iterator
+  moves : ∀ k n, Leads (P (some k) n) ((i.ref Iter).set (.str s ⟨k + 1⟩)) (P (some (k + 1)) n)  -- one form: an iterator
   counts : ∀ q n, Leads (P q n) ((c.ref Iter).set (.enum (.iter name i) (n + 1) last)) (P q (n + 1))
   finish : ∀ k n, Leads (P (some k) n) ((i.ref Iter).set .done) (P none n)
   lends : ∀ q n, Keeps (P q n) (lend last 2)
@@ -417,7 +417,7 @@ def Backward : Prop := ∀ (s : String) (k : Nat), Ascii s.toList → Ref.Fits s
 
 theorem Ascii.take {l : List Char} (h : Ascii l) (k : Nat) : Ascii (l.take k) := fun c m => h c (List.mem_of_mem_take m)
 theorem Ascii.reverse {l : List Char} (h : Ascii l) : Ascii l.reverse := fun c m => h c (List.mem_reverse.1 m)
-theorem Ascii.text {s : String} (h : Ascii s.toList) : ∃ p : Plain s, mkText s = .text ⟨s, p⟩ := by
+theorem Ascii.text {s : String} (h : Ascii s.toList) : ∃ p : Plain s, mkText s = .text ⟨s, p⟩ := by  -- one form: an ASCII text
   have p : Plain s := by simp only [Plain, List.all_eq_true, bne_iff_ne]; exact fun c m => Ascii.plain (h c m)
   refine ⟨p, ?_⟩
   unfold mkText; split
