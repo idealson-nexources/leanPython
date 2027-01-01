@@ -45,8 +45,12 @@ Read in the sources; the compiled form was printed by the interpreter. *Definiti
 | `for g in enumerate(s)`: all the characters, in order, or the outcome of the body | `counted_rule`, `does_for_iter` | the same |
 | `int(d)` from the name to the number | `does_int`, `int_any`, `int_quick` | `Digits`, `IntClass` |
 | `s[-2::-1]`, 2 to 262144 ASCII characters | `view_back`, `slice_back`, `does_sub_slice` | `Backward`, and types that are there (`strCut`) |
+| the same, of any length that fits in memory: that text, or `MemoryError` | `back_or_memory` | `Backward`, `Ref.Fits s`, and that `tryRoom` leaves what is told (`Roomy.asks`, `KernelText.lean`) |
 
 `%`, `*`, `+`, `-`, `==` and `+=` on integers have their theorems in `KernelInt.lean` and `KernelDivide.lean`. The whole function is **not** put together: that is the next step.
+
+**Where 262144 comes from**: `getitem` calls `sliceRoom` for a text of more than `0x40000` bytes, which asks for room through `sizeOk`; that one asks the system from 2 MB on, and the answer may be no. So without a bound `MemoryError` is a possible end, in CPython as here, and `back_or_memory` says so. `Ref.Fits s` is
+`s.utf8ByteSize + 1 < USize.size`: for Lean a text may be longer, one that is in memory is not. The iterator has no bound of its own in the theorems; above 2^63 the C gives nothing and the way in Lean follows, which `quick` allows.
 
 ## What is asked for: four candidates, adopted by nobody
 
@@ -71,6 +75,7 @@ the place is counted in bytes, and `Counted` is false of it. Three altered laws 
 
 None of this is done here; each changes a source of the interpreter.
 
+* **`noStr`, `noType`, `noBool` cannot be had from what is there**: `isCls` compares two `U.addr`, which is opaque, and the classes are constants of an `initialize`. `Facts` tells of the classes of a program and says nothing of their addresses; `RangeRecords.others` asks the same for `range`.
 * **`Digits` can become a theorem.** `digitsPrim` and `chunkPrim` get types that say their result, as `hasBytePrim` has (for `chunkPrim`, under the condition that the text is digits and the end is inside), and `decNat` and its `row` get `termination_by` in the place of `partial`. Tried apart, on a copy of these lines: `plainNat?` of a digit is then proved
   with the three axioms, and every function of C that Lean makes of them is the same, but for the names of variables. What is believed moves into the two types; it does not go away.
 * **`Backward` likewise**, with types for `pickPrim` and `latin1Prim`: `Meant.pick` and `Meant.text` are what they would say. Not tried.

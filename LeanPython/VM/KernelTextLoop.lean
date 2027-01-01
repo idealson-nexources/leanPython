@@ -489,6 +489,40 @@ theorem view_back (B : Backward) {s : String} (h : Ascii s.toList) (two : 2 ≤ 
   rw [text, getitem.eq_def]
   simp only [view_bind, spanned, End.next, show ¬ s.utf8ByteSize > 0x40000 by rw [h.length]; omega, ↓reduceIte, view_lift, Text.slice, step, Bool.false_eq_true, bind_, pure_, back]
 
+theorem or_bind {α β : Type} {A B C : World → Prop} {x : M α} {k : α → M β} {a : α} {b : β} (one : OrMemory A x a B) (two : OrMemory B (k a) b C) (less : ∀ w, B w → C w := by exact fun _ h => h) : OrMemory A (x >>= k) b C := by
+  intro w aw
+  rcases one w aw with ⟨t, run, bt⟩ | ⟨u, t, bu, stop, run⟩
+  · rcases two t bt with ⟨z, more, cz⟩ | ⟨u, z, cu, stop, more⟩
+    · exact .inl ⟨z, by simp only [view_bind, run, End.next, more], cz⟩
+    · exact .inr ⟨u, z, cu, stop, by simp only [view_bind, run, End.next, more]⟩
+  · exact .inr ⟨u, t, less u bu, stop, by simp only [view_bind, run, End.next]⟩
+/-- **`s[-2::-1]` for an ASCII text of any length that fits in memory** (`Ref.Fits`: its bytes and the last one have a `USize`, so that the C can count them): the same text, or `MemoryError`, since the interpreter asks if there is room before it copies. No law of `tryRoom` but the one of
+`KernelText.lean`, that the question leaves what is told. -/
+theorem back_or_memory (B : Backward) {P : World → Prop} (asks : ∀ n, Keeps P (sizeOk.tryRoom n)) {s : String} (h : Ascii s.toList) (two : 2 ≤ s.toList.length) (fits : Ref.Fits s) :
+    OrMemory P (getitem (mkText s) (.slice (.int (-2)) .none (.int (-1)))) (mkText (String.ofList s.toList.dropLast.reverse)) P := by
+  intro w pw
+  obtain ⟨p, text⟩ := h.text
+  have n : s.length = s.toList.length := String.length_toList.symm
+  have all : s.toList.take (s.length - 2 + 1) = s.toList.dropLast := by rw [List.dropLast_eq_take, n]; congr 1; omega
+  have back (w : World) := slice_back B h fits (k := s.length - 2) (by omega) w
+  simp only [all] at back
+  have step (m : Nat) : ((-1 : Int) == 1 && m != 0) = false := rfl
+  have step' : ((-1 : Int) == 1) = false := rfl
+  have spanned : OrMemory P (copySpan (.int (-2)) .none (.int (-1)) s.length 1) (((s.length - 2 : Nat) : Int), -1, s.length - 2 + 1) P := by
+    unfold copySpan
+    exact or_bind (fun w pw => .inl ⟨w, span_back (n := s.length) (by omega) w, pw⟩) (or_bind (does_sizeOk asks _ 1) fun w pw => .inl ⟨w, view_pure _ w, pw⟩)
+  have cut : OrMemory P (liftM (Text.slice ⟨s, p⟩ (((s.length - 2 : Nat) : Int), -1, s.length - 2 + 1)) : M Value) (mkText (String.ofList s.toList.dropLast.reverse)) P := fun w pw =>
+    .inl ⟨w, by simp only [view_lift, Text.slice, step, Bool.false_eq_true, ↓reduceIte, bind_, pure_, back], pw⟩
+  rw [text, getitem.eq_def]
+  simp only
+  refine or_bind spanned ?_ (fun _ h => h) w pw
+  split
+  · refine or_bind (a := ()) (B := P) ?_ cut
+    unfold sliceRoom
+    simp only [step', Bool.false_eq_true, ↓reduceIte, h.fits]
+    exact does_sizeOk asks _ 1
+  · exact cut
+
 /-- `o[a:b:c]`: `o`, then the three parts from left to right, then the item. -/
 theorem does_sub_slice {fr : Frame} {A B C D E' : World → Prop} {p : Nat} {o a b c : LeanPython.VM.E} {v x y z r : Value} (obj : Does A (quick evalB fr o) v B) (one : Does B (eval fr a) x C) (two : Does C (eval fr b) y D) (three : Does D (eval fr c) z E')
     (place : Keeps E' (setPos p)) (item : Does E' (getitem v (.slice x y z)) r E') : Does A (quick evalB fr (.sub p o (.slice a b c))) r E' := by

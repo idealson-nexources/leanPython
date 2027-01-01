@@ -97,6 +97,15 @@ private def turns (s : String) (keep lean : Bool) : M String := do
   for (s, keep, lean) in [(d, false, false), (d, true, false), (d, false, true), (d, true, true), ("", true, false), (all, true, false), ("a\u00e9b", false, false)] do out := out ++ [← turns s keep lean]
   return "[" ++ "; ".intercalate out ++ "]"
 
+-- `s[-2::-1]` around the sizes where the interpreter begins to ask for room (`sliceRoom`, `sizeOk`), and well above
+/-- info: "[true, true, true, true, true]" -/
+#guard_msgs in #eval withPython fun _ => do
+  let mut out := []
+  for n in [0x40000 - 1, 0x40000, 0x40000 + 1, 0x80000, 3000000] do
+    let s := String.ofList ((List.range n).map fun i => Char.ofNat (48 + (i * 7 + i / 10) % 10))
+    out := out ++ [match ← getitem (mkText s) (.slice (.int (-2)) .none (.int (-1))) with | .str t => t == String.ofList s.toList.dropLast.reverse | _ => false]
+  return s!"{out}"
+
 -- What `IntClass` asks of the class `int`.
 /-- info: "false false false true false" -/
 #guard_msgs in #eval withPython fun _ => do
@@ -145,6 +154,8 @@ example (names : Nat → U) (X : Facts) (L : Life) (c i : U) (name : String) (la
 #guard_msgs in #print axioms does_int
 /-- info: 'LeanPython.VM.Kernel.view_back' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms view_back
+/-- info: 'LeanPython.VM.Kernel.back_or_memory' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms back_or_memory
 /-- info: 'LeanPython.VM.Kernel.meant_backward' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms meant_backward
 /-- info: 'LeanPython.VM.Kernel.Model.counted_world' depends on axioms: [propext, Classical.choice, Quot.sound] -/
