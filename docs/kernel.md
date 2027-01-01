@@ -667,15 +667,30 @@ hold with the lists told by the read (`Shelved`, which is `WithLists` and `Apart
 Supposed besides, **none of it from `Ground`**, and visible in the statement:
 
 * `WorldMemory`;
-* `Follows`: `A` holds after an `append`, where the write is given: that the items are those with one more, that no other cell changed, and that the flag `attention` stands as it did. Of the interpreter it asks that what `A` says by other primitives (the stack, a trace) is true after the write too, which no type says;
+* `Follows`: `A` holds in the world that an `append` leads to, where the write is given: that the items are those with one more, that no other cell changed, and that the flag `attention` stands as it did. What `A` reads from cells is then a theorem (`wrote_get`); what it says by reads in C of which no type speaks (`Unmoved`, below) is supposed;
 * **`Spares`: `append` of a told value, on a short list, does not raise `attention` itself**. Not proved; tried on the C (`LeanPythonTest/Owed.lean`, mutant `pushFlag`);
 * **`Undisturbed`: nothing else raises it during that `append`**: no signal, no other thread, no callback, no finalizer. A hypothesis on the run;
 * **`NewFrame`: the variables of the frame that is opened are no list that is told**, for the calls that the theorem speaks of. A law of a new cell, as `list_new`; it asks of `A` that the lists which are told live. Not proved; tried (mutant `shared`);
 * where the call begins, nothing is owed on the lists that are told, and none of them is a cell that the call writes (`Apart`, which speaks of handles alone).
 
 What the types of the primitives promise is believed of their C, as everywhere here. That nothing is owed on the cells of the interpreter is not asked: the laws of these cells (`deep`, `deepen`, `enter`…) are still laws, in `CallLaws`, asked of `A`.
-The form of these premises has no contradiction in it: all of them are true at once of a small machine, with a world where the call may begin (`Model.given_together`, `VM/KernelClientModel.lean`), and of the interpreter the same words are the premises of the theorem (`given_real`). In that machine nothing is freed and no cell is used again; it is no picture of `World`, and no `A` is shown for the interpreter.
+The form of these premises has no contradiction in it: all of them are true at once of a small machine, with a world where the call may begin (`Model.given_together`, `VM/KernelClientModel.lean`), and of the interpreter the same words are the premises of the theorem (`given_real`). In that machine nothing is freed and no cell is used again; it is no picture of `World`.
 **Each of the three is needed, and none is another**: `Model.loud_refused`, `Model.signal_refused` and `Model.shared_refused` are machines where all the other premises are true, with what the types say, and one is false: `append` raises the flag, a signal comes during it, the first frame has its variables in the cell of a told list, which then does not read as it is told.
+
+*Which `A`?* (`VM/KernelClientSeen.lean`.) The largest one is told by the primitives themselves: **`Any.Always L w`: from `w`, whatever steps of such a call are taken, in any order and number, the primitives answer as they should** (`Any.Seen`: seventeen answers; `Any.Moves`: fifteen steps). It obeys `CallLaws` and `NewFrame`, and `Follows` too (`always_laws`, `always_frame`, `always_given`), and whatever obeys them holds
+only where it does (`always_most`, `always_iff`). So `append_and_count_always` has no predicate to choose. **This moves these hypotheses, it does not take them away**: what they supposed of each step is supposed once, of the world where the call begins. `Spares` and `Undisturbed` stay, now of all the worlds of `Always`.
+That it holds of some world of the interpreter is **not shown**, and cannot be by proof alone: no theorem says what a cell of the interpreter holds when a program starts. What is there and what is missing, answer by step (17 × 15 = 255):
+
+| Steps | What types or theorems say of the seventeen answers after them | Missing |
+|---|---|---|
+| a frame is forgotten | the world is the same: all | 0 |
+| the flag read in two ways, the array of the arguments, the stack, a name searched in two dicts (`Still`) | the five that `Cell.get` reads: `tracing`, `listOpen`, `depth`, `recLimit`, the record of a function (`Cells.steps`) | 6 × 12 |
+| `append` | the same five (`Cells.push`), and the two of the flag by `Spares` and `Undisturbed` | 10 |
+| the position, the depth, a frame made, entered, left, dropped, the end of `None` (`Lists`) | none: their types speak of lists only | 7 × 17 |
+
+So 201 of 255. Two kinds of types would give most of them, without a change of any C: *what an answer is read from* (`hasFrameObj`, `slotGetPrim`, `usualCall`, `dictStr` read cells: to say which, and what of their content; `argArr` gives `#[]`), and *that a step writes in its own cell alone*, for the position, the depth, the frame that runs. Each would be believed of its C, with a trial and a mutant. Three things would stay suppositions: the stack (the world has no word for it),
+the flag (raised from outside), and that a frame ends `.clean`. Then an `A` is an invariant that is proved, and what is left is where it starts, which a running interpreter can look at.
+*After one `append`*, what `Follows` adds to what is proved is `Unmoved`: eight answers that C gives, the same before and after (`seen_after`). Tried on the C (`tryAfter`, `LeanPythonTest/Owed.lean`), with a write that the comparison has to see; no mutant.
 
 The laws `grows` and `holds` of `Core` still stand as hypotheses for the other programs: to get them for `WithLists A`, each other law has to be shown for it by `WithLists.step`. Those that write in a dict, or in a cell of the interpreter, will need that nothing is owed there either.
 
@@ -731,6 +746,9 @@ few laws besides: `Sets` (`Writes`), `Ranges` (`Ranged`), `Pops` (`Cuts`). Not y
 | `NewFrame` | `=` | C | a definition: the variables of a new frame are a new cell. **Not proved** |
 | `Spares` | `=` | C | a definition: `append` leaves the flag `attention`. **Not proved** |
 | `Undisturbed` | `=` | start | a definition: nothing else raises the flag during that `append` |
+| `Any.Seen` | `quiet` `untraced` `plain` `empty` `room` `usual` `opens` `fresh` `deep` `limit` `clean` `var` `glob` `built` `record` `unopened` `calm` | start | what the primitives answer in one world; `Any.Always` asks it of each world that the steps of a call lead to. **Not proved of any world** |
+| `Cells` | `untraced` `unopened` `deep` `limit` `record` | start | five of these; that `append` and six other steps keep them is proved (`Cells.push`, `Cells.steps`) |
+| `Unmoved` | `frameObj` `args` `stack` `usual` `opened` `dropped` `var` `look` | C | what C answers after a write in a list is what it answered before. **Not proved**; used by `seen_after` alone |
 | `Any.Promises` | `attending` `setPos` `args` `stackLow` `opened` `deepen` `enter` `leave` `dropped` `look` `hailed` `endNone` `rdList` `wrote` `push` | proved | `promises_real`, from the types of the primitives |
 | `Any.Ground` | `extends Any.Core` | part |  |
 | `Any.Ground` | `quiet` `untraced` `unwatched` | start | no signal waits, nothing traces, no `sys.monitoring`, and the next alert of the count is still to come: `L.left` says how far, 0 included |

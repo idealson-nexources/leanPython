@@ -111,7 +111,7 @@ def Any.Undisturbed (Outside : W → W → Prop) : Prop :=
 structure Any.Given : Prop where
   laws : Any.CallLaws p X A
   memory : ∀ c a w, p.due c w = false → a.size ≤ 0x20000 → ∃ v, p.wrote c a w v
-  follows : ∀ (L : Life) r v w t, L.isList r → X.quiet L.isList L.isDict v → (L.lists r).size < 0x20000 → Any.Shelved p A L w → p.wrote r ((L.lists r).push v) w t → Any.FlagStays p w t → A (L.list r ((L.lists r).push v)) t
+  follows : ∀ (L : Life) r v w t, L.isList r → X.quiet L.isList L.isDict v → (L.lists r).size < 0x20000 → Any.Shelved p A L w → p.push r v w t → p.wrote r ((L.lists r).push v) w t → Any.FlagStays p w t → A (L.list r ((L.lists r).push v)) t
 
 /-- `Lists P`. -/
 def Any.Stay (P : U → Prop) (w v : W) : Prop := ∀ d, p.due d w = false → p.due d v = false ∧ (¬ P d → p.content d v = p.content d w)
@@ -237,7 +237,7 @@ theorem small_cell (fault : Fault) (r : U) (as : Array Value) (w : Small) : ((sm
 /-- **Whatever the fault is, all but the three premises that have a name of their own**: the laws, the memory, and that `A` follows a write. -/
 theorem small_given (calm : Bool) (fault : Fault) : Any.Given (small fault names X) X (Small.told calm fault names) := by
   have at_ := small_cell (names := names) X fault
-  refine ⟨?_, fun c a w _ _ => ⟨{ w with lists := w.lists.at c a }, rfl, id⟩, fun L r x w v is _ _ t h same => ?_⟩
+  refine ⟨?_, fun c a w _ _ => ⟨{ w with lists := w.lists.at c a }, rfl, id⟩, fun L r x w v is _ _ t _ h same => ?_⟩
   · exact {
       quiet := fun _ _ h => h.1, quiet_keeps := fun _ _ h => h, untraced := fun _ _ _ => rfl, plain := fun _ _ _ _ _ => rfl, pos := fun _ _ _ h => h
       empty := fun _ _ _ _ _ _ => rfl, empty_keeps := fun _ _ _ _ _ h => h, room := fun _ _ _ _ => rfl, room_keeps := fun _ _ _ h => h, usual := fun _ _ _ _ _ _ _ _ => rfl

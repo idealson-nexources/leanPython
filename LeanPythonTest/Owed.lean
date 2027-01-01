@@ -233,8 +233,45 @@ private def withFunc (act : U → M Unit) : BaseIO String := do
   let r ← match r with | .ok s => pure s | .error e => match ← (formatExc.headline e).toBaseIO with | .ok m => pure m | .error _ => pure "exception"
   discard <| finish.toBaseIO
   return r
+/-- What `Unmoved` (`VM/KernelClientSeen.lean`) supposes of a write in a list: what C reads from the variables of a frame, a dict, a function, the stack answers after an `append` as it did before. With the five things that are proved (`Cells.push`). -/
+def tryAfter (f : U) (seed : Nat) : IO Unit := do
+  let mut g := mkStdGen seed
+  let fd ← rdFunc f
+  let pos := (← mkCell (0 : Nat)).ref
+  let running := (← mkCell (none : Option Frame)).ref
+  let name : Nm := "f"; let none_ : Nm := "no such name"
+  let same (a b : Value) : BaseIO Bool := return (← sameObj a b).val
+  for step in [0:200] do
+    let (n, g1) := randNat g 0 20; let (k, g2) := randNat g1 0 3; g := g2
+    let xs := (← mkCell ((Array.range n).map fun (i : Nat) => Value.int i)).ref
+    let fr ← openFrame f #[.list xs, .tuple #[.int step]] running pos
+    let args := #[Value.list xs, .int 1]
+    let look := do return (← hasFrameObj fr, ← stackLow, ← usualCall f args #[] tracing.ref Mon.watching.ref, (← argArr (.func f) 2).size, (← tracing.get, ← listOpen.get, ← depth.get, ← recLimit.get))
+    let read := do return #[← slotGetPrim fr.locals.ref 0, ← slotGetPrim fr.locals.ref 1, ← dictStr fd.globals name.h name.s, ← dictStr fd.globals none_.h none_.s]
+    let before ← look; let was ← read
+    unless before.2.2.1 && before.2.2.2.1 == 0 && !before.1 do throw (.userError "the call is not usual")
+    for i in [0:k + 1] do
+      match ← (listPush xs (if i == 1 then .list xs else .int i)).toBaseIO with | .ok _ => pure () | .error _ => throw (.userError "append")
+    let after ← look; let now ← read
+    let eq (a b : Array Value) : BaseIO Bool := do
+      let mut r := a.size == b.size
+      for i in [0:4] do if let (some x, some y) := (a[i]?, b[i]?) then r := r && ((← same x y) || x matches .unbound && y matches .unbound)
+      return r
+    unless before == after do throw (.userError s!"{seed}, {step}: after append another answer")
+    unless ← eq was now do throw (.userError s!"{seed}, {step}: after append a variable or a name reads as something else")
+    let fr' ← openFrame f #[.list xs, .int 0] running pos
+    unless fr'.globals.raw == fr.globals.raw && fr'.builtins.raw == fr.builtins.raw && fr'.code.info.name == fr.code.info.name && fr'.locals.ref.raw != xs.raw do throw (.userError s!"{seed}, {step}: after append another frame is made")
+    unless (← dropFrame fr') matches .clean do throw (.userError s!"{seed}, {step}: after append a frame does not end")
+    -- the comparison sees a variable that is written
+    slotSet fr.locals.ref 1 (.tuple #[.int (step + 1)])
+    if ← eq was (← read) then throw (.userError "the comparison sees nothing")
+    -- the list holds itself: emptied, so that it ends
+    listSet xs #[]
+    unless (← dropFrame fr) matches .clean do throw (.userError s!"{seed}, {step}: the frame does not end")
 /-- info: "ok" -/
 #guard_msgs in #eval withFunc fun f => do for s in [0:20] do match ← (tryCalls f s).toBaseIO with | .ok _ => pure () | .error e => valueError (toString e)
+/-- info: "ok" -/
+#guard_msgs in #eval withFunc fun f => do for s in [0:10] do match ← (tryAfter f s).toBaseIO with | .ok _ => pure () | .error e => valueError (toString e)
 
 /--
 What is written over, or taken, may hold **the last reference to an object whose end is noted** (an owner, as of an instance with `__del__`; a guard, as of a weak reference), and lists that have debts of their own. Its end writes cells that are `Late`, and the flag `attention`:
