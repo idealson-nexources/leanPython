@@ -1,6 +1,6 @@
 /- **A law that lets a world hold any function of the world is false**, by Cantor's argument, and everything follows from it. So were those of the import of a module (`Any.Loads`) as they were first written: `made` and `holds` spoke of every `FuncData`, and one of its fields holds a function of the world (`code.info.origin.tree`). No world was told of where one name has nothing, and the theorems said nothing of a module with a `def`.
 The models of `KernelDef.lean`, `KernelNote.lean` and `KernelConst.lean` did not see it: their memory was another type, for which a function of the world is a thing like others.
-Here: that proof, of any laws of that form; why it does not go through for a list of codes, and the one code that no list may have; that the memory of the models holds no such function now; and a search of the same fault in every law of the kernel. -/
+Here: that proof, of any laws of that form; why it does not go through for a list of codes, and the codes that no list may have; that the memory of the models holds no such function now; and a search of the same fault in every law of the kernel. -/
 import LeanPythonTest.Carries
 import LeanPython.VM.Kernel
 import LeanPython.VM.KernelAttr
@@ -97,6 +97,44 @@ theorem every_code {g : U} {B : Loading → World → Prop}
 So the laws stay false together for a module that would have this code; no text of a module gives it: `tree` is for what is compiled from a syntax tree that a program made, and empty in the codes of a text. -/
 theorem not_listed {F : List Code} {g : U} {B : Loading → World → Prop} (L : Loads F g B) {I : Loading} {n : Nm} (hash : n.h = hashOf (key n)) (none_ : I.names n.s = some .unbound) {w : World} (h : B I w) : odd g n ∉ F :=
   knot L.made L.holds L.ask_ (fun I n r w a b c => let ⟨t, _, k⟩ := L.write_ I n .unbound (.func r) w a b rfl nofun c; ⟨t, k⟩) hash none_ h
+/-! That code is one of many: a code that has no tree, and in its body a `def` whose code has one, will do. So what keeps the proof away from a module is that **no code in it, nested ones included, has a tree**. -/
+open Classical in
+/-- Wherever a code keeps a program of the world (`dig` finds what `bury` put), one such code is none of `P`. -/
+theorem knot_any {P : Code → Prop} {g : U} {B : Loading → World → Prop}
+    (made : ∀ I fd w, P fd.code → B I w → B (I.func (act (mkU fd) w).1 fd) (act (mkU fd) w).2)
+    (holds : ∀ I r fd w, I.funcs r = some fd → B I w → (rdFunc r w).val = fd)
+    (ask_ : ∀ I n v w, n.h = hashOf (key n) → I.names n.s = some v → B I w → (dictStr g n.h n.s w).val = v)
+    (write_ : ∀ I (n : Nm) r w, n.h = hashOf (key n) → I.names n.s = some .unbound → B I w → ∃ t, B (I.name n.s (.func r)) t)
+    (bury : BaseIO Value → Code) (dig : Code → Option (BaseIO Value)) (found : ∀ f, dig (bury f) = some f)
+    {I : Loading} {n : Nm} (hash : n.h = hashOf (key n)) (none_ : I.names n.s = some .unbound) {w : World} (h : B I w) : ∃ f, ¬P (bury f) := by
+  let run (t : World) : Value := match dig (read g n t).code with | some T => (T t).val | none => .none
+  let f : BaseIO Value := fun t => .mk (if run t = .none then .bool true else .none) t
+  refine ⟨f, fun p => ?_⟩
+  let fd : FuncData := { (default : FuncData) with code := bury f }
+  obtain ⟨t, h2⟩ := write_ _ n (act (mkU fd) w).1 _ hash (by exact none_) (made I fd w p h)
+  have e : read g n t = fd := by
+    unfold read
+    rw [ask_ _ n (.func (act (mkU fd) w).1) t hash (by simp [Loading.name]) h2]
+    exact holds _ (act (mkU fd) w).1 fd t (by simp [Loading.name, Loading.func]) h2
+  have r : run t = if run t = Value.none then Value.bool true else Value.none := by
+    conv => lhs; simp only [run, e, fd, found]
+  by_cases k : run t = Value.none
+  · rw [ite_eq_left k, k] at r; cases r
+  · rw [ite_eq_right k] at r; exact k r
+/-- A code (no tree) with an inner `def` whose code has the tree. -/
+def inner (f : BaseIO Value) : Code := .mk default (.pure (.mk #[.assign #[] (.fn (.mk { (default : CodeInfo) with origin := some { tree := some f } } (.pure default) .none) #[] #[] none)] #[] false)) .none
+def digInner (c : Code) : Option (BaseIO Value) := match c.body with | .mk ss _ _ => match ss[0]? with | some (S.assign _ (E.fn c _ _ _)) => c.info.origin.bind (·.tree) | _ => none
+theorem nested {F : List Code} {g : U} {B : Loading → World → Prop} (L : Loads F g B) {I : Loading} {n : Nm} (hash : n.h = hashOf (key n)) (none_ : I.names n.s = some .unbound) {w : World} (h : B I w) :
+    ∃ c, c.info.origin.bind (·.tree) = none ∧ c ∉ F :=
+  let ⟨f, no⟩ := knot_any L.made L.holds L.ask_ (fun I n r w a b c => let ⟨t, _, k⟩ := L.write_ I n .unbound (.func r) w a b rfl nofun c; ⟨t, k⟩) inner digInner (fun _ => rfl) hash none_ h
+  ⟨inner f, rfl, no⟩
+/-- A code without a tree is not the odd one. -/
+theorem plain_ok {g : U} {n : Nm} {c : Code} (h : c.info.origin.bind (·.tree) = none) : c ≠ odd g n := by rintro rfl; cases h
+/-- **What the model does not say**: its steps are any steps, not those that a code runs. So it takes a list with that code too, of which the laws of the interpreter are false (`not_listed`). It shows that the form of the laws brings no contradiction, for no list. -/
+example (K : Tools) (g : U) (n : Nm) (cells : Nat → U) (apart : ∀ i j, cells i = cells j → i = j) (keep : Model.Lists [odd g n] → World) (one : ∀ a b, keep a = keep b → a = b) :=
+  Model.items K [odd g n] cells apart keep one
+/-- info: 'CantorTest.nested' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms nested
 /-- info: 'CantorTest.every_code' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms every_code
 /-- info: 'CantorTest.not_listed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -185,11 +223,12 @@ def laws : MetaM (Nat × Array String) := do
 - **`Any.Loads.made`, `.holds`, `.new_`**: the fault, and its repair: `made` asks that the code be in the list `F`.
 - **`Any.Hosts.wait_`, `.taken_is`, `.taken_`**: of the programs of `X.hosts` only (`not_hosted`).
 - `FuncData` elsewhere, `NFn`: of the functions that `X.funcs`, `X.records` or `L.host` say, which are given before any world; no law puts another in the memory. `Any.Hosts.native_` puts the function `hosted c`, which has nothing of its own but a handle.
+The models of `Ground`, `Hosts`, `Writes` and the others keep functions of the world (`Model.Store`), as those of the import did: for these bundles, that they hold together is shown on another type than `World`, and what follows is what speaks for them there.
 - `Frame`: of the frames that `L.frames` has. They come from `Any.Core.hosted`, made of values, of handles and of a code of `X.funcs`, or of `hostCode`, which adds a handle; `enter` puts one of these in `curFrame`, `trace` in a traceback.
 - `Code` in `Any.Core.hosted`: one of these codes (`Loaned`).
 - `Base.Reads.read`: a cell of any type, which is a handle.
 
-What is read above is read by a person, not proved: the search says where to look. It sees the bundles; a hypothesis that a theorem states by itself, it does not. -/
+What is read above is read by a person, not proved: the search says where to look. It sees the bundles; it does not see a hypothesis that a theorem states by itself, nor a law that would take a function out of `Life` without a name for it. -/
 /--
 info: 136 bundles
 Any.Core.body: [Frame]
