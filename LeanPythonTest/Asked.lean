@@ -2,7 +2,7 @@ import LeanPython.Interpreter.Core
 import LeanPython.VM.Lib
 import LeanPython.VM.KernelAsked
 /-
-What `Entry.asks` (`VM/KernelAsked.lean`) says that a call reads, looked at in a real one: the program is compiled, read from what the compiler gave, its steps are listed, and **this very list** is gone through in the interpreter: each answer where it is read.
+What `Entry.asks` (`VM/KernelAsked.lean`) says that a call reads, looked at in a real one: the program is compiled, read from what the compiler gave, its steps are listed, and **this very list** is gone through in the interpreter: each answer where the list says that it is read. So the list is not shown to be complete, nor to be in the order of the evaluator: that is the theorem.
 Then the call itself, which has to give what the meaning says. That is a trial, no proof.
 -/
 set_option autoImplicit false
@@ -35,7 +35,7 @@ def see : Look → BaseIO Bool
   | .code fr f => return match Fun.read f.name fr.code.body with | some g => g.body = f.body && g.lines == f.lines && g.susp == f.susp | none => false
   | .fresh fr lists => return lists.all fun r => r.raw != fr.locals.ref.raw
   | .plain fr => return !(← hasFrameObj fr)
-  -- the frame ends here, and not in the step that comes next
+  -- no frame ends here: the rest of the list still holds it, so this tells only that `dropFrame` leaves such a frame alone
   | .clean fr => return (← dropFrame fr) matches .clean
 /-- What the evaluator does there, and the looks above have not done. -/
 def act : Move → BaseIO Unit

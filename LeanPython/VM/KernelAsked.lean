@@ -1,7 +1,7 @@
 import LeanPython.VM.KernelClientRunModel
 import LeanPython.VM.KernelCalls
 set_option autoImplicit false
-/-! **What a call reads, listed by a program and not by hand.** For the functions of a module made of `return`, `xs.append(e)`, integers, `+`, `len(xs)`, `xs[i]` and calls of the functions written before, `Entry.asks` lists the steps of a call and every answer of C that it reads, in the order of the evaluator: as `steps` of `KernelClientRun.lean` does for one function.
+/-! **What a call reads, listed by a program and not by hand.** For the functions of a module made of `return`, `xs.append(e)`, integers, `+`, `len(xs)`, `xs[i]` and calls of the functions written before, `Entry.asks` lists the steps of a call and every answer of C that it reads (but what it reads in a list: that is what has to be proved), in the order of the evaluator: as `steps` of `KernelClientRun.lean` does for one function.
 The list is data: the statement says what it means of any machine, and a test goes through the same one in the interpreter. No predicate on worlds, no law. `docs/kernel.md`. -/
 namespace LeanPython.VM.Kernel
 open M
@@ -166,8 +166,8 @@ def Tm.runs (n : Scope) (T : Nm → Option Meaning) (env : List Item) : Tm → L
 end
 def Body.run (n : Scope) (T : Nm → Option Meaning) (env : List Item) : Body → Lists → Option (Item × Lists)
   | .ret a, h => a.run n T env h
-  | .push _ _ xs _ a rest, h => (xs.run n T env h).bind fun (x, h) => (a.run n T env h).bind fun (v, h) => match x with
-    | .list i => if i < n ∧ (h i).size < 0x20000 then rest.run n T env (h.push i v) else none
+  | .push _ _ xs app a rest, h => (xs.run n T env h).bind fun (x, h) => (a.run n T env h).bind fun (v, h) => match x with
+    | .list i => if i < n ∧ (h i).size < 0x20000 ∧ app.h = appendH then rest.run n T env (h.push i v) else none
     | _ => none
 
 -- ------------------------------------------------------------
@@ -321,8 +321,8 @@ structure Ctx.Own (C : Ctx) : Prop where
   once : ∀ i < C.n, ∀ j < C.n, C.ρ i = C.ρ j → i = j
   none_ : ∀ i < C.n, C.ρ i ≠ depth.ref ∧ C.ρ i ≠ curFrame.ref ∧ C.ρ i ≠ curPos.ref
 
-/-- **For every module of this kind, every function of it and every call**: if the answers that the call reads are those that `Entry.asks` lists, `callFunc` gives what the function means, and the lists hold what it says.
-Supposed besides: `WorldMemory`, and that the lists are as told where the call begins. **No step says what a list holds after the start**, and the list of the steps is made from the meaning of what came before, never read from the world. -/
+/-- **For every module of this kind, every function of it and every call that has a meaning**, with as many arguments as parameters and no call but of functions written before: if the answers that the call reads are those that `Entry.asks` lists, `callFunc` gives what the function means, and the lists hold what it says.
+Supposed besides: `WorldMemory`, and that the lists are as told where the call begins. **No step says what a list holds after the start**, and the list of the steps is made from the meaning of what came before, never read from the world. An argument of a call inside may be a length or an item that the meaning computed: what is supposed there is that the new frame holds the arguments that it was given. That the evaluator computed these very ones is for the proof. -/
 def CallStatement : Prop :=
   WorldMemory → ∀ {C : Ctx} {fs : List (Fun × U)} {n : Nm} {f : Entry} {d : Nat} {vs : List Item} {h : Lists} {w : World}, C.Own → table C fs n = some f → Told realPrims C h w →
   Along realPrims (f.asks d vs h fun _ _ => .done) w →
