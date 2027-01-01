@@ -174,7 +174,7 @@ theorem append_and_count_run : RunStatement := by
 #guard_msgs in #print axioms append_and_count_run
 
 -- ------------------------------------------------------------
--- It asks nothing that was not asked. No model shows its premises together: they speak of `World` itself.
+-- It asks nothing that was not asked. That its premises can be true together: `KernelClientRunModel.lean`.
 -- ------------------------------------------------------------
 
 theorem found_finds {X : Facts} {A : Life → World → Prop} (R : CallLaws X A) {L : Life} {fr : Frame} {n : Nm} {v : Value} {w : World} (bound : v ≠ .unbound) (h : A L w) (f : X.Finds fr.globals fr.builtins n v) :

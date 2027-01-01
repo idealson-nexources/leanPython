@@ -273,12 +273,12 @@ def tryAfter (f : U) (seed : Nat) : IO Unit := do
 /-- info: "ok" -/
 #guard_msgs in #eval withFunc fun f => do for s in [0:10] do match ← (tryAfter f s).toBaseIO with | .ok _ => pure () | .error e => valueError (toString e)
 
-/-- **What `append_and_count_run` (`VM/KernelClientRun.lean`) asks of the steps of a call, looked at in a real one**: the steps of `steps`, in that order, each answer where it is read. Then the call itself. `loud`: the flag is up before, so that an answer has to be another. -/
-def tryRun (f : U) (n m : Nat) (same loud : Bool) : IO Unit := do
+/-- **What `append_and_count_run` (`VM/KernelClientRun.lean`) asks of the steps of a call, looked at in a real one**: the steps of `steps`, in that order, each answer where it is read. Then the call itself. `loud`: the flag is raised before the look of this number (7: by the `append`), so that an answer has to be another. -/
+def tryRun (f : U) (n m : Nat) (same : Bool) (loud : Nat) : IO Unit := do
   let list (n : Nat) : BaseIO U := return (← mkCell ((Array.range n).map fun (i : Nat) => Value.int i)).ref
   let see (what : String) (b : Bool) : IO Unit := unless b do throw (.userError s!"{n}, {m}: {what}")
   let isOne (v : Value) (r : U) : Bool := match v with | .list q => q.raw == r.raw | _ => false
-  let calm (k : Nat) : IO Unit := do see s!"the flag, {k}" !(← attending)
+  let calm (k : Nat) : IO Unit := do if loud == k then alert; see s!"the flag, {k}" !(← attending)
   let xs ← list n; let ys ← if same then pure xs else list m
   let v := Value.int 7; let args := #[Value.list xs, Value.list ys, v]
   let d ← depth.get
@@ -290,12 +290,12 @@ def tryRun (f : U) (n m : Nat) (same loud : Bool) : IO Unit := do
   see "the limit" (d < (← recLimit.get))
   setPosPrim depth.ref (d + 1); enterFrame curFrame.ref fr
   see "tracing" !(← tracing.get)
-  if loud then alert
   calm 1; setPos l[0]!
   see "xs" (isOne (← slotGetPrim fr.locals.ref 0) xs); setPos p2
   calm 2; see "listOpen" !(← listOpen.get)
   see "x" ((← slotGetPrim fr.locals.ref 2) matches .int 7)
   match ← (listPush xs v).toBaseIO with | .ok _ => pure () | .error _ => throw (.userError "append")
+  if loud == 7 then alert
   letEnd .none; see "the flag after append" !(← hailed)
   calm 3; setPos l[1]!
   let g ← dictStr fr.globals lenN.h lenN.s
@@ -319,8 +319,13 @@ def tryRun (f : U) (n m : Nat) (same loud : Bool) : IO Unit := do
 /-- info: "ok" -/
 #guard_msgs in #eval withFunc (source := "def f(xs, ys, x):\n    xs.append(x)\n    return len(ys)\n") fun f => do
   attention.set false
-  for n in [0:20] do for m in [0:20] do for same in [false, true] do match ← (tryRun f n m same false).toBaseIO with | .ok _ => pure () | .error e => valueError (toString e)
-  match ← (tryRun f 3 4 false true).toBaseIO with | .ok _ => valueError "a flag that is up is not seen" | .error _ => attention.set false
+  for n in [0:20] do for m in [0:20] do for same in [false, true] do match ← (tryRun f n m same 0).toBaseIO with | .ok _ => pure () | .error e => valueError (toString e)
+  let d ← depth.get; let fr ← curFrame.get
+  for k in [1:8] do
+    match ← (tryRun f 3 4 false k).toBaseIO with
+    | .ok _ => valueError s!"a flag that is up is not seen, {k}"
+    | .error e => unless (toString e).startsWith (if k == 7 then "3, 4: the flag after append" else s!"3, 4: the flag, {k}") do valueError (toString e)
+    attention.set false; depth.set d; curFrame.set fr
 
 /--
 What is written over, or taken, may hold **the last reference to an object whose end is noted** (an owner, as of an instance with `__del__`; a guard, as of a weak reference), and lists that have debts of their own. Its end writes cells that are `Late`, and the flag `attention`:
