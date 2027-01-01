@@ -78,11 +78,11 @@ structure Any.Counted {W : Type} (attend low : W → Bool × W) (step : W → Va
     ∃ h : k < s.toList.length, (step w).1 = .tuple #[.int k, mkText (String.singleton s.toList[k])] ∧ P (some (k + 1)) (k + 1) (step w).2
   outer : ∀ q n w, P q n w → (own w).1 = .enum (.iter name i) n last
   inner : ∀ k n w, P (some k) n w → (text w).1 = .str s ⟨k⟩  -- one form: an iterator
-  moves : ∀ k n w, P (some k) n w → P (some (k + 1)) n (setText (.str s ⟨k + 1⟩) w)  -- one form: an iterator
-  counts : ∀ q n w, P q n w → P q (n + 1) (setOwn (.enum (.iter name i) (n + 1) last) w)
-  finish : ∀ k n w, P (some k) n w → P none n (setText .done w)
-  lends : ∀ q n w, P q n w → P q n (lend w).2
-  puts : ∀ q n a w, P q n w → P q n (put a w)
+  moves : ∀ k, k < s.toList.length → ∀ w, P (some k) k w → P (some (k + 1)) k (setText (.str s ⟨k + 1⟩) w)  -- one form: an iterator
+  counts : ∀ k, k < s.toList.length → ∀ w, P (some (k + 1)) k w → P (some (k + 1)) (k + 1) (setOwn (.enum (.iter name i) (k + 1) last) w)
+  finish : ∀ w, P (some s.toList.length) s.toList.length w → P none s.toList.length (setText .done w)
+  lends : ∀ k, k < s.toList.length → ∀ w, P (some (k + 1)) (k + 1) w → P (some (k + 1)) (k + 1) (lend w).2
+  puts : ∀ k (lt : k < s.toList.length) w, P (some (k + 1)) (k + 1) w → P (some (k + 1)) (k + 1) (put #[.int k, mkText (String.singleton s.toList[k])] w)
 theorem counted_iff (c i : U) (name : String) (last : Cell (Array Value)) (s : String) (P : Option Nat → Nat → World → Prop) : Counted c i name last s P ↔
     Any.Counted (fun w => ((attending w).val, after attending w)) (fun w => ((stackLow w).val, after stackLow w)) (fun w => ((iterStep c w).val, after (iterStep c) w)) (fun w => (((c.ref Iter).get w).val, after (c.ref Iter).get w))
       (fun w => (((i.ref Iter).get w).val, after (i.ref Iter).get w)) (fun x => after ((c.ref Iter).set x)) (fun x => after ((i.ref Iter).set x)) (fun w => ((lend last 2 w).val, after (lend last 2) w)) (fun a => after (last.set a)) i name last s P :=
@@ -167,10 +167,10 @@ theorem counted_ground (names : Nat → U) (X : Facts) (ve : U) (args : Array Va
   outer := fun q n w h => by show turnAt i name last (w.lists c) = _; rw [turning_c ne h]; rfl
   inner := fun k n w h => by show textAt s (w.lists i) = _; rw [turning_i h]; rfl
   moves := fun _ _ _ h => turning_text _ h
-  counts := fun _ n _ h => turning_count ne (n + 1) h
-  finish := fun _ _ _ h => turning_text _ h
+  counts := fun k _ _ h => turning_count ne (k + 1) h
+  finish := fun _ h => turning_text _ h
   lends := fun _ _ _ h => h
-  puts := fun _ _ _ _ h => h
+  puts := fun _ _ _ h => h
 
 /-- **And there is a world to begin with**, for any text: on one machine, the laws of `Ground`, those of `Counted`, those of the class `int` (the cell `names 2`, of which the facts tell nothing else), for the same `A`; the iterator stands at the first character,
 no turn was given, 1023 objects can be made. -/

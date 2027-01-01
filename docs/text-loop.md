@@ -47,6 +47,17 @@ Read in the sources; the compiled form was printed by the interpreter. *Definiti
 | `s[-2::-1]`, 2 to 262144 ASCII characters | `view_back`, `slice_back`, `does_sub_slice` | `Backward`, and types that are there (`strCut`) |
 | the same, of any length that fits in memory: that text, or `MemoryError` | `back_or_memory` | `Backward`, `Ref.Fits s`, and that `tryRoom` leaves what is told (`Roomy.asks`, `KernelText.lean`) |
 
+`VM/KernelTextRoom.lean`, on what the slice does when memory is refused:
+
+| Part | Theorem | From what |
+|---|---|---|
+| **the exact outcome of `s[-2::-1]`, for every length that fits**: two questions may be asked, for `n - 1` bytes and then for `4 * (n - 1)`, each from 2 MB on, **the second in the world that the first one left** | `slice_exact`, with `granted`, `asked`, `price` | `Backward`, `Ref.Fits s` |
+| no question up to 524289 characters: the text, in the same world | `slice_normal`, `allowed_few` | `Backward` |
+| more than 64 GB is refused in every world; so from 17179869186 characters on, `MemoryError` always | `above_cap`, `slice_refused`, `allowed_huge` | definitions; not `Backward` |
+| what is raised is a new instance of the class that the interpreter has under the name `MemoryError`, without arguments, and what was told stays told | `told_memory`, `told_sliced` | the laws of `Ground` for a new exception, `excT "MemoryError" = .cls me` (`excT_class`: there is such a `me`), `Roomy.asks` |
+
+Under a limit of 1.5 GB (`ulimit -v`), 300 million digits give `type(e) is MemoryError`, no arguments, from the line of the slice, and the next call answers.
+
 `%`, `*`, `+`, `-`, `==` and `+=` on integers have their theorems in `KernelInt.lean` and `KernelDivide.lean`. The whole function is **not** put together: that is the next step.
 
 **Where 262144 comes from**: `getitem` calls `sliceRoom` for a text of more than `0x40000` bytes, which asks for room through `sizeOk`; that one asks the system from 2 MB on, and the answer may be no. So without a bound `MemoryError` is a possible end, in CPython as here, and `back_or_memory` says so. `Ref.Fits s` is
@@ -54,7 +65,7 @@ Read in the sources; the compiled form was printed by the interpreter. *Definiti
 
 ## What is asked for: four candidates, adopted by nobody
 
-1. **`Counted.quick`**, on what C does (`iterStepPrim`, opaque): at the turn `k` it gives nothing and changes nothing that is told; or it gives `(k, s[k])`, and both places go on by one. It is the law `Walk.quick` of a dict, for another kind of iterator. It asks nothing when the text is at its end but that C gives
+1. **`Counted`**, whose fields speak of the turns that exist only (`k` less than the length; the end, at the length). Its law **`quick`**, on what C does (`iterStepPrim`, opaque): at the turn `k` it gives nothing and changes nothing that is told; or it gives `(k, s[k])`, and both places go on by one. It is the law `Walk.quick` of a dict, for another kind of iterator. It asks nothing when the text is at its end but that C gives
    nothing. The other fields are reads and writes of cells, a stack that is not low, and that `lend` and a write of `last` leave the rest alone.
 2. **`Digits`**: `plainNat?` of one ASCII digit is its number.
 3. **`Backward`**: for an ASCII text that fits in memory, `latin1 (pickBytes s.toUTF8 k (-1) (k + 1))` is its first `k + 1` characters in the other order.

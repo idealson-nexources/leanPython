@@ -189,11 +189,11 @@ structure Counted (c i : U) (name : String) (last : Cell (Array Value)) (s : Str
     ∃ h : k < s.toList.length, (iterStep c w).val = .tuple #[.int k, mkText (String.singleton s.toList[k])] ∧ P (some (k + 1)) (k + 1) (after (iterStep c) w)
   outer : ∀ q n w, P q n w → ((c.ref Iter).get w).val = .enum (.iter name i) n last
   inner : ∀ k n w, P (some k) n w → ((i.ref Iter).get w).val = .str s ⟨k⟩  -- one form: an iterator
-  moves : ∀ k n, Leads (P (some k) n) ((i.ref Iter).set (.str s ⟨k + 1⟩)) (P (some (k + 1)) n)  -- one form: an iterator
-  counts : ∀ q n, Leads (P q n) ((c.ref Iter).set (.enum (.iter name i) (n + 1) last)) (P q (n + 1))
-  finish : ∀ k n, Leads (P (some k) n) ((i.ref Iter).set .done) (P none n)
-  lends : ∀ q n, Keeps (P q n) (lend last 2)
-  puts : ∀ q n a, Keeps (P q n) (last.set a)
+  moves : ∀ k, k < s.toList.length → Leads (P (some k) k) ((i.ref Iter).set (.str s ⟨k + 1⟩)) (P (some (k + 1)) k)  -- one form: an iterator
+  counts : ∀ k, k < s.toList.length → Leads (P (some (k + 1)) k) ((c.ref Iter).set (.enum (.iter name i) (k + 1) last)) (P (some (k + 1)) (k + 1))
+  finish : Leads (P (some s.toList.length) s.toList.length) ((i.ref Iter).set .done) (P none s.toList.length)
+  lends : ∀ k, k < s.toList.length → Keeps (P (some (k + 1)) (k + 1)) (lend last 2)
+  puts : ∀ k (lt : k < s.toList.length), Keeps (P (some (k + 1)) (k + 1)) (last.set #[.int k, mkText (String.singleton s.toList[k])])
 
 section
 variable {c i : U} {name name' : String} {last : Cell (Array Value)} {s : String} {P : Option Nat → Nat → World → Prop}
@@ -222,29 +222,30 @@ theorem pair_size {a : Array Value} (h : a.size = 2) (x y : Value) : (a.set! 0 x
     · omega
 
 /-- The iterator of the text, in Lean. -/
-theorem more_text (h : Counted c i name last s P) (ascii : Ascii s.toList) (k n : Nat) (w : World) (pw : P (some k) n w) :
-    if lt : k < s.toList.length then ∃ t, view (iterMore (.iter name i) i) w = .ok (some (mkText (String.singleton s.toList[k]))) t ∧ P (some (k + 1)) n t
-    else ∃ t, view (iterMore (.iter name i) i) w = .ok none t ∧ P none n t := by
-  have p1 := get_keeps (i.ref Iter) (P (some k) n) w pw
+theorem more_text (h : Counted c i name last s P) (ascii : Ascii s.toList) (k : Nat) (le : k ≤ s.toList.length) (w : World) (pw : P (some k) k w) :
+    if lt : k < s.toList.length then ∃ t, view (iterMore (.iter name i) i) w = .ok (some (mkText (String.singleton s.toList[k]))) t ∧ P (some (k + 1)) k t
+    else ∃ t, view (iterMore (.iter name i) i) w = .ok none t ∧ P none k t := by
+  have p1 := get_keeps (i.ref Iter) (P (some k) k) w pw
   have size := ascii.length
   split
   · next lt =>
     have un := Ascii.plain (ascii _ (List.getElem_mem lt))
-    refine ⟨_, ?_, h.moves k n _ p1⟩
+    refine ⟨_, ?_, h.moves k lt _ p1⟩
     rw [iterMore.eq_def]
     have lt' : (⟨k⟩ : String.Pos.Raw).byteIdx < s.utf8ByteSize := by rw [size]; exact lt
-    simp only [view_bind, view_lift (i.ref Iter).get, h.inner k n w pw, End.next, lt', ↓reduceIte, ascii.get lt, ascii.next lt, un, ↓reduceDIte, view_lift ((i.ref Iter).set _), view_pure, mkText_one un]
+    simp only [view_bind, view_lift (i.ref Iter).get, h.inner k k w pw, End.next, lt', ↓reduceIte, ascii.get lt, ascii.next lt, un, ↓reduceDIte, view_lift ((i.ref Iter).set _), view_pure, mkText_one un]
   · next ge =>
-    refine ⟨_, ?_, h.finish k n _ p1⟩
+    have e : k = s.toList.length := by omega
+    refine ⟨_, ?_, by have f := h.finish (after (i.ref Iter).get w); rw [← e] at f; exact f p1⟩
     rw [iterMore.eq_def]
     have ge' : ¬ (⟨k⟩ : String.Pos.Raw).byteIdx < s.utf8ByteSize := by rw [size]; exact ge
-    simp only [view_bind, view_lift (i.ref Iter).get, h.inner k n w pw, End.next, ge', ↓reduceIte, view_lift ((i.ref Iter).set _), view_pure]
+    simp only [view_bind, view_lift (i.ref Iter).get, h.inner k k w pw, End.next, ge', ↓reduceIte, view_lift ((i.ref Iter).set _), view_pure]
 
 theorem calm_left (h : Counted c i name last s P) (q : Option Nat) (n : Nat) (w : World) (pw : P q n w) : view memoryLeft w = .ok () (after attending w) := by
   simp only [memoryLeft, view_bind, says_of attending _ _ (h.quiet q n w pw), End.next, Bool.false_eq_true, ↓reduceIte, view_pure]
 
 /-- And `enumerate`, in Lean: it numbers the items, whether or not the program holds the tuple given last. -/
-theorem more_counted (h : Counted c i name last s P) (ascii : Ascii s.toList) (k : Nat) (w : World) (pw : P (some k) k w) :
+theorem more_counted (h : Counted c i name last s P) (ascii : Ascii s.toList) (k : Nat) (le : k ≤ s.toList.length) (w : World) (pw : P (some k) k w) :
     if lt : k < s.toList.length then ∃ t, view (iterMore (.iter name' c) c) w = .ok (some (.tuple #[.int k, mkText (String.singleton s.toList[k])])) t ∧ P (some (k + 1)) (k + 1) t
     else ∃ t, view (iterMore (.iter name' c) c) w = .ok none t ∧ P none k t := by
   have p1 := get_keeps (c.ref Iter) (P (some k) k) w pw
@@ -252,17 +253,17 @@ theorem more_counted (h : Counted c i name last s P) (ascii : Ascii s.toList) (k
   have p2 := h.room_keeps _ _ _ p1
   have calm := calm_left h _ _ _ p2
   have p3 := h.quiet_keeps _ _ _ p2
-  have inner := more_text h ascii k k _ p3
+  have inner := more_text h ascii k le _ p3
   split at inner
   · next lt =>
     obtain ⟨t, run, pt⟩ := inner
     have p4 := get_keeps (c.ref Iter) (P (some (k + 1)) k) t pt
-    have p5 := h.counts _ _ _ p4
-    have p6 := h.lends _ _ _ p5
+    have p5 := h.counts _ lt _ p4
+    have p6 := h.lends _ lt _ p5
     have two := lend_size last 2 (after ((c.ref Iter).set (.enum (.iter name i) (k + 1) last)) (after (c.ref Iter).get t))
     rw [dite_eq_left lt]
     by_cases mine : (lend last 2 (after ((c.ref Iter).set (.enum (.iter name i) (k + 1) last)) (after (c.ref Iter).get t))).val.2 = true
-    · refine ⟨_, ?_, h.puts _ _ #[.int k, mkText (String.singleton s.toList[k])] _ p6⟩
+    · refine ⟨_, ?_, h.puts _ lt _ p6⟩
       rw [iterMore.eq_def]
       simp only [view_bind, view_lift (c.ref Iter).get, h.outer _ _ w pw, End.next, askRoom, low, Bool.false_eq_true, ↓reduceIte, view_pure, innerNext?.eq_def, calm, run, h.outer _ _ t pt, view_lift ((c.ref Iter).set _), view_lift (lend last 2), mine, pair_size two, view_lift (last.set _)]
     · refine ⟨_, ?_, p6⟩
@@ -281,7 +282,7 @@ theorem does_next_counted (h : Counted c i name last s P) (ascii : Ascii s.toLis
   intro w pw
   rcases h.quick k w pw with ⟨none_, stay⟩ | ⟨lt', gives, moved⟩
   · have calm := calm_left h _ _ _ stay
-    have more := more_counted (name' := name') h ascii k _ (h.quiet_keeps _ _ _ stay)
+    have more := more_counted (name' := name') h ascii k (Nat.le_of_lt lt) _ (h.quiet_keeps _ _ _ stay)
     rw [dite_eq_left lt] at more; obtain ⟨t, run, pt⟩ := more
     refine ⟨t, ?_, pt⟩
     unfold nextV nextLast
@@ -295,7 +296,7 @@ theorem does_next_counted_over (h : Counted c i name last s P) (ascii : Ascii s.
   intro w pw
   rcases h.quick _ w pw with ⟨none_, stay⟩ | ⟨lt', -, -⟩
   · have calm := calm_left h _ _ _ stay
-    have more := more_counted (name' := name') h ascii _ _ (h.quiet_keeps _ _ _ stay)
+    have more := more_counted (name' := name') h ascii _ (Nat.le_refl _) _ (h.quiet_keeps _ _ _ stay)
     rw [dite_eq_right (Nat.lt_irrefl _)] at more; obtain ⟨t, run, pt⟩ := more
     refine ⟨t, ?_, pt⟩
     unfold nextV nextLast

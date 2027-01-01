@@ -1,6 +1,7 @@
 /- `KernelTextLoop.lean`: the shape of the code; what runs beside what the laws say, by the way of C and by that of Lean, with the tuples kept or not; the functions in C beside what they mean; laws altered, which Lean refuses; the axioms. -/
 import LeanPython.Interpreter.Core
 import LeanPython.VM.KernelTextLoopModel
+import LeanPython.VM.KernelTextRoom
 set_option autoImplicit false
 
 namespace TextLoopTest
@@ -146,6 +147,14 @@ example (names : Nat → U) (X : Facts) (L : Life) (c i : U) (name : String) (la
     have e := congrArg (fun v => match v with | Value.tuple a => a[0]? | _ => none) e
     simp at e
 
+/-- The slice as one that always gives the text, whatever its length: false in every world, of a text that a machine of 64 bits can count. -/
+example (wide : USize.size = 2 ^ 64) (w : World) :
+    ¬∀ s : String, Ascii s.toList → 2 ≤ s.toList.length → Ref.Fits s → ∃ t, M.view (getitem (mkText s) (.slice (.int (-2)) .none (.int (-1)))) w = LeanPython.VM.End.ok (mkText (String.ofList s.toList.dropLast.reverse)) t := fun h => by
+  obtain ⟨s, _, asc, fits, huge⟩ := in_domain wide
+  obtain ⟨t, run⟩ := h s asc (by omega) fits
+  obtain ⟨_, _, _, e⟩ := slice_refused asc huge w
+  rw [run] at e; cases e
+
 /-- info: 'LeanPython.VM.Kernel.counted_rule' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms counted_rule
 /-- info: 'LeanPython.VM.Kernel.does_for_iter' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -160,4 +169,12 @@ example (names : Nat → U) (X : Facts) (L : Life) (c i : U) (name : String) (la
 #guard_msgs in #print axioms meant_backward
 /-- info: 'LeanPython.VM.Kernel.Model.counted_world' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Model.counted_world
+/-- info: 'LeanPython.VM.Kernel.slice_exact' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms slice_exact
+/-- info: 'LeanPython.VM.Kernel.slice_refused' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms slice_refused
+/-- info: 'LeanPython.VM.Kernel.told_memory' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_memory
+/-- info: 'LeanPython.VM.Kernel.told_sliced' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms told_sliced
 end TextLoopTest
