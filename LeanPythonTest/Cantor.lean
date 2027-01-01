@@ -52,6 +52,7 @@ import LeanPython.VM.KernelWithLists
 import LeanPython.VM.KernelClient
 import LeanPython.VM.KernelClientModel
 import LeanPython.VM.KernelClientSeen
+import LeanPython.VM.KernelClientRun
 set_option autoImplicit false
 
 namespace CantorTest

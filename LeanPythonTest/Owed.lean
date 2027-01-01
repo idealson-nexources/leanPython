@@ -220,13 +220,13 @@ def tryCalls (f : U) (seed : Nat) : IO Unit := do
       let ((v, m), (v', m')) := (before[k]!, after[k]!)
       unless v == v' && m &&& 131 == m' &&& 131 do throw (.userError s!"{seed}: step {step}, {what}: the list {k} changed, or its marks: {m}, {m'}")
     for c in others do if (← seen c).2 &&& 131 != 0 then throw (.userError s!"{seed}: step {step}, {what}: a debt on the cell that is written")
-private def withFunc (act : U → M Unit) : BaseIO String := do
+private def withFunc (act : U → M Unit) (source := "def f(a, b): return a\n") : BaseIO String := do
   hosted.set true
   hereIsMain
   config.set { argv := #[""] }
   let r ← (do
     start (← libPath)
-    runSource "def f(a, b): return a\n" "t.py" none
+    runSource source "t.py" none
     let some (.module d) := (← rdDict sysModules).getStr? "__main__" | return "no __main__"
     let .func f ← getattr (.module d) "f" | return "no function"
     act f; return "ok" : M String).toBaseIO
@@ -272,6 +272,55 @@ def tryAfter (f : U) (seed : Nat) : IO Unit := do
 #guard_msgs in #eval withFunc fun f => do for s in [0:20] do match ← (tryCalls f s).toBaseIO with | .ok _ => pure () | .error e => valueError (toString e)
 /-- info: "ok" -/
 #guard_msgs in #eval withFunc fun f => do for s in [0:10] do match ← (tryAfter f s).toBaseIO with | .ok _ => pure () | .error e => valueError (toString e)
+
+/-- **What `append_and_count_run` (`VM/KernelClientRun.lean`) asks of the steps of a call, looked at in a real one**: the steps of `steps`, in that order, each answer where it is read. Then the call itself. `loud`: the flag is up before, so that an answer has to be another. -/
+def tryRun (f : U) (n m : Nat) (same loud : Bool) : IO Unit := do
+  let list (n : Nat) : BaseIO U := return (← mkCell ((Array.range n).map fun (i : Nat) => Value.int i)).ref
+  let see (what : String) (b : Bool) : IO Unit := unless b do throw (.userError s!"{n}, {m}: {what}")
+  let isOne (v : Value) (r : U) : Bool := match v with | .list q => q.raw == r.raw | _ => false
+  let calm (k : Nat) : IO Unit := do see s!"the flag, {k}" !(← attending)
+  let xs ← list n; let ys ← if same then pure xs else list m
+  let v := Value.int 7; let args := #[Value.list xs, Value.list ys, v]
+  let d ← depth.get
+  see "the call" (← usualCall f args #[] tracing.ref Mon.watching.ref)
+  let fr ← openFrame f args curFrame.ref curPos.ref
+  let .mk #[.expr (.meth _ p2 (.loc 0 _ _) app #[.loc 2 _ _]), .ret (.call p5 (.glob lenN _) #[.loc 1 _ _])] l _ := fr.code.body | throw (.userError "another program")
+  see "append" (app.h == appendH)
+  see "a new frame" (fr.locals.ref.raw != xs.raw && fr.locals.ref.raw != ys.raw)
+  see "the limit" (d < (← recLimit.get))
+  setPosPrim depth.ref (d + 1); enterFrame curFrame.ref fr
+  see "tracing" !(← tracing.get)
+  if loud then alert
+  calm 1; setPos l[0]!
+  see "xs" (isOne (← slotGetPrim fr.locals.ref 0) xs); setPos p2
+  calm 2; see "listOpen" !(← listOpen.get)
+  see "x" ((← slotGetPrim fr.locals.ref 2) matches .int 7)
+  match ← (listPush xs v).toBaseIO with | .ok _ => pure () | .error _ => throw (.userError "append")
+  letEnd .none; see "the flag after append" !(← hailed)
+  calm 3; setPos l[1]!
+  let g ← dictStr fr.globals lenN.h lenN.s
+  let g ← if g matches .unbound then dictStr fr.builtins lenN.h lenN.s else pure g
+  let .bi _ 0 q := g | throw (.userError "len")
+  see "its record" (← rdFn q).one.isSome
+  see "ys" (isOne (← slotGetPrim fr.locals.ref 1) ys); setPos p5
+  calm 4; see "the stack" !(← stackLow)
+  let size := (← rdList ys).size
+  calm 5; calm 6
+  setPosPrim depth.ref d; see "an object for the frame" !(← hasFrameObj fr)
+  setPos fr.callPos; leaveFrame curFrame.ref fr
+  see "the end of the frame" ((← dropFrame fr) matches .clean)
+  see "the length" (size == if same then n + 1 else m)
+  -- the call
+  let xs ← list n; let ys ← if same then pure xs else list m
+  match ← (callFunc f #[.list xs, .list ys, v] #[]).toBaseIO with
+  | .ok (.int k) => see "what the call gives" (k == size)
+  | _ => throw (.userError "the call")
+  see "what it leaves" ((← rdList xs).size == n + 1 && (← rdList ys).size == size)
+/-- info: "ok" -/
+#guard_msgs in #eval withFunc (source := "def f(xs, ys, x):\n    xs.append(x)\n    return len(ys)\n") fun f => do
+  attention.set false
+  for n in [0:20] do for m in [0:20] do for same in [false, true] do match ← (tryRun f n m same false).toBaseIO with | .ok _ => pure () | .error e => valueError (toString e)
+  match ← (tryRun f 3 4 false true).toBaseIO with | .ok _ => valueError "a flag that is up is not seen" | .error _ => attention.set false
 
 /--
 What is written over, or taken, may hold **the last reference to an object whose end is noted** (an owner, as of an instance with `__del__`; a guard, as of a weak reference), and lists that have debts of their own. Its end writes cells that are `Late`, and the flag `attention`:
