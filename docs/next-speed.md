@@ -486,6 +486,9 @@ About 1 % more, for a link of 110 s in place of 2. As such it does not link (`lp
 Not tried: BOLT; the speed of `libpython3.12.so`; Odoo's server or leanSpec with the profile.
 
 ## How to measure
+
+**`set` is not steady in a series.** One and the same binary has given 18.1 (alone), 18.7, 18.9 and 22.2 million instructions for it, so that two versions with the same code differed by 1.17 in some series, and by 1.00 with the two binaries given in the other order, or with `set` alone (`compare.py A B set`). A profile made anew does not
+change that. The cause was not looked for further; a likely one, not verified, is where the allocator finds room for the table that grows, after the programs before. Before a change is blamed for it: run it alone.
 All from the root of a clone, after `lake build`. `BIN=.lake/build/bin/leanPython`; `CPYTHON` names a CPython 3.12 built with PGO (`python3.12` if it is not set). `tests/speed/README.md` says what each needs.
 
 Before and after a change: keep the former binary, then

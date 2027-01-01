@@ -48,6 +48,7 @@ import LeanPython.VM.KernelSlice
 import LeanPython.VM.KernelStrip
 import LeanPython.VM.KernelText
 import LeanPython.VM.KernelWalkModel
+import LeanPython.VM.KernelWithLists
 set_option autoImplicit false
 
 namespace CantorTest
