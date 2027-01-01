@@ -343,7 +343,7 @@ def makeFunction (fr : Frame) (code dflts kwd ann closure : Value) : M Value := 
 /-- `super()` looks at the variables of the caller. -/
 def superArgs (fr : Frame) : M (Array Value) := do
   let i := fr.code.info
-  if i.npos == 0 && !i.hasVar then raise "RuntimeError" "super(): no arguments"
+  if i.npos == 0 then raise "RuntimeError" "super(): no arguments"
   let self ← rawLoc fr 0
   if self matches .unbound then raise "RuntimeError" "super(): arg[0] deleted"
   let some s := i.slotNames.findIdx? (· == "__class__") | raise "RuntimeError" "super(): __class__ cell not found"

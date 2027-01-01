@@ -1484,7 +1484,7 @@ def hashV (v : @& Value) : M UInt64 := do
     let h := hashBytes (← m.bytes)
     (r.ref MView).modify ({ · with hash := some h })
     return h
-  | .dview 1 _ | .dview 5 _ => return (← v.raw).toUInt64 >>> 4
+  | .dview 1 _ | .dview 5 _ | .super .. => return (← v.raw).toUInt64 >>> 4
   | .list _ | .dict _ | .set _ | .bytearray _ | .dview .. => typeError s!"unhashable type: '{← typeName v}'"
   | .ellipsis => return 7
   | .notImpl => return 11
@@ -2012,11 +2012,9 @@ partial def reprV (v : @& Value) : M String := do
       | o => if ← truthy (← at_ "has_location") then return s!"<module {name} from {← reprV o}>" else return s!"<module {name} ({← strOf (← call strT #[o])})>"
   | .gen k r => return s!"<{if k == 0 then "generator" else if k == 1 then "coroutine" else "async_generator"} object {(← (r.ref GenState).get).qual} at 0x{hexPad (← genAddr r) 1}>"
   | v@(.super ..) => do
-    let some (c, s) ← superOf v | return "<super: <class 'NULL'>, NULL>"
+    let some (c, s, t) ← superOf v | return "<super: <class 'NULL'>, NULL>"
     let cr := s!"<class '{← tpName c}'>"
     if s matches .none then return s!"<super: {cr}, NULL>"
-    let own ← if s matches .cls _ then isSubclassRaw s c else pure false
-    let t ← if own then pure s else typeOfM s
     return s!"<super: {cr}, <{← tpName t} object>>"
   | .mview r => return s!"<{if (← (r.ref MView).get).released then "released memory" else "memory"} at {← addrText v}>"
   | .iter "count" _ | .iter "repeat" _ => match ← special v "__repr__" with

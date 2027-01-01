@@ -1,0 +1,82 @@
+-- an object that says its class
+1 Base Base ('Base.who', 'Proxy') ('Base.made', 'C', (2,)) ('Base.alone', (3,)) ('Base.prop', 'Proxy') 1
+C True C super 1
+<super: <class 'C'>, <C object>> 1
+missing AttributeError: 'super' object has no attribute 'nowhere'
+False 5 1
+['Proxy', 'C', 'C']
+-- it answers something else later
+Base D Base 1
+Base ('Base.who', 'Proxy') C 1
+-- what is refused
+Other TypeError: super(type, obj): obj must be an instance or subtype of type
+1
+5 TypeError: super(type, obj): obj must be an instance or subtype of type
+1
+no TypeError: super(type, obj): obj must be an instance or subtype of type
+1
+bad ValueError: bad
+1
+Proxy TypeError: super(type, obj): obj must be an instance or subtype of type
+1
+-- without arguments: once for each time that the text says super()
+zero Base
+1
+zero_call ('Base.who', 'Proxy')
+1
+zero_class ('Base.made', 'D', (1,))
+1
+two Base
+1
+zero_dunder <class 'super'>
+1
+zero_missing AttributeError: 'super' object has no attribute 'nowhere'
+1
+Base ('Base.who', 'Proxy') <super: <class 'C'>, <D object>> 1
+-- the class of the object changes
+Base C D <super: <class 'C'>, <D object>> ('Base.made', 'D', ()) ('Base.who', 'Other')
+again TypeError: super(type, obj): obj must be an instance or subtype of type
+Base D C
+-- the bases change
+C
+Other E
+-- a class as the object
+('Meta.meth', 'M') Meta2 <super: <class 'Meta2'>, <Meta2 object>>
+Base ('Base.made', 'D', ()) D <super: <class 'C'>, <D object>> Base.who
+Meta2 <super: <class 'Meta2'>, <Meta2 object>>
+-- a class of super, and __init__
+Base ('Base.who', 'Proxy') 1 D <super: <class 'C'>, <D object>> 1
+<super: <class 'NULL'>, NULL> None
+Base ('Base.made', 'D', ()) <super: <class 'C'>, <D object>> 1
+<super: <class 'C'>, NULL> None None
+-- a super without object, as an attribute
+C Holder
+Base Base D 1 True
+HSup Base 2
+-- copy, pickle, equality
+Proxy False 1
+pickle TypeError: cannot pickle 'super' object
+True False True True
+-- it uses itself
+Base C
+-- what is said wrong, and __new__ that says nothing of it
+2 TypeError: super() argument 1 must be a type, not int
+2 TypeError: super(type, obj): obj must be an instance or subtype of type
+3 TypeError: super() expected at most 2 arguments, got 3
+2 <super: <class 'C'>, NULL>
+2 TypeError: super(type, obj): obj must be an instance or subtype of type
+2 <super: <class 'type'>, <type object>>
+new <super: <class 'NULL'>, NULL>
+again TypeError: super(type, obj): obj must be an instance or subtype of type
+Base D
+-- the class is held
+True
+None
+-- a plain super object as a key
+True 1 1
+True 1 1
+True 1 1
+-- without a first argument by position
+star RuntimeError: super(): no arguments
+named RuntimeError: super(): no arguments
+both C

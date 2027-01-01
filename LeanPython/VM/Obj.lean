@@ -788,11 +788,11 @@ private opaque stackPrim (what : USize) : BaseIO USize
 def cellV (v : Value) : Value := match v with | .cell u => .obj cellT u (.opq u) | v => v
 def cell? (v : Value) : Option U := match v with | .obj c _ (.opq u) => if isCls c cellT then some u else none | _ => none
 
-/-- The class and the object of a `super`, also of an instance of a subclass, whose `__init__` puts them into a cell; none before. -/
-def superOf (v : Value) : BaseIO (Option (Value × Value)) := do
+/-- The class and the object of a `super`, and the class by which it looks, also of an instance of a subclass, whose `__init__` puts them into a cell; none before. -/
+def superOf (v : Value) : BaseIO (Option (Value × Value × Value)) := do
   match v.prim with
-  | .super (.cell r) _ => return match ← (r.ref Value).get with | .tuple #[c, s] => some (c, s) | _ => none
-  | .super c s => return some (c, s)
+  | .super (.cell r) _ _ => return match ← (r.ref Value).get with | .tuple #[c, s, t] => some (c, s, t) | _ => none
+  | .super c s t => return some (c, s, t)
   | _ => return none
 
 /-- The class that a class method written in C is bound to (`classmethod_get`). -/
@@ -896,7 +896,7 @@ def bind (attr v c : Value) : M Value := do
   | .func _ | .bi _ 1 _ | .bi _ 2 _ => return .meth v attr
   | .bi _ 3 _ => return .meth c attr
   | .desc _ r => (← (r.ref DescData).get).get v
-  | .super c .none => if v matches .none then return attr else call superT #[c, v]
+  | .super c .none _ => if v matches .none then return attr else call superT #[c, v]
   | .obj ac _ p =>
     if exactly ac propT then
       if let .prop r := p then
@@ -1038,25 +1038,22 @@ def tellAttr (v : Value) (name : String) (e : Value) : M Unit := do
 /-- An attribute of the function written in C that a method has. -/
 @[noinline] def ofNative (f : @& Value) (name : Nm) : M (Option Value) := objAttr (boundFn f) name
 
-/-- Whose order `superAttr` follows. A function of its own only for the proof that `superAttr` has an equation (`partial_fixpoint`): written there, this `if` before two `match` makes Lean's search for that proof fail. It is put in place by the compiler. -/
-@[inline] def superStart (asCls : Bool) (self : Value) : BaseIO Value := if asCls then pure self else typeOfM self
+/-- The class by which `super(c, self)` looks where it need not be asked for (`supercheck`): a class that is below `c` itself, else the class of the object; `unbound` where `__class__` has to be asked, and for an object that is no plain instance (`super(int, 3)`): `super.__init__` looks further. -/
+@[noinline] def superFits (c : @& U) (self : @& Value) : BaseIO Value := do
+  match self with
+  | .obj k@(.cls r) _ _ => if ← inMro r c then return k else return .unbound
+  | .cls r => if ← inMro r c then return self else match (← rdCls r).mcls with | k@(.cls m) => if ← inMro m c then return k else return .unbound | _ => return .unbound
+  | _ => return .unbound
 
-mutual
-def superAttr (c self : Value) (name : Nm) : M (Option Value) := do
-  -- inside a metaclass, `self` is a class used as an instance
-  let isC := self matches .cls _
-  let asCls ← if isC then isSubclassRaw self c else pure false
-  let start ← superStart asCls self
-  let .cls r := start | return none
+/-- The attribute of `super(c, self)`, where it looks by the class `type`: what follows `c` in its order. -/
+def superAttr (c self type : Value) (name : Nm) : M (Option Value) := do
+  let .cls r := type | return none
   let .cls cr := c | return none
-  let mut r := r
-  if !asCls then if !(← inMro r cr) then
-    -- the object may stand for another one
-    if let some k ← getattr? self "__class__" then if let .cls kr := k then r := kr
   match ← (do match ← mroStrAfter r cr name.h name.s with | .dummy => mroAsk r cr.raw name | a => return a : M Value) with
   | .unbound => return none
   | a =>
-    if !asCls then return some (← bind a self start)
+    -- a class that is looked at by itself is no instance: inside a metaclass, it is one of its metaclass
+    if !isCls self type then return some (← bind a self type)
     match a with
     | .bi _ 3 _ => return some (.meth self a)
     | .obj ac _ _ => match ← wrapped a self with
@@ -1065,14 +1062,13 @@ def superAttr (c self : Value) (name : Nm) : M (Option Value) := do
         | none => return some a
       | x => return some x
     | a => return some a
-partial_fixpoint
 
 def getattr? (v : @& Value) (name : Nm) : M (Option Value) := do
   match v with
-  | .super c s =>
+  | .super c s k =>
     if !(s matches .none) then
       if name == "__class__" then return some (typeOf v)
-      if let some x ← superAttr c s name then return some x
+      if let some x ← superAttr c s k name then return some x
     objAttr v name
   | .module r =>
     let mut d ← rdDict r
@@ -1128,7 +1124,6 @@ def getattr? (v : @& Value) (name : Nm) : M (Option Value) := do
       | some g => fallback g
       | none => return none
 partial_fixpoint
-end
 
 def getattr (v : @& Value) (name : Nm) : M Value := do
   match ← getattr? v name with
@@ -2771,7 +2766,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
                 | _ => modDict ed (·.setStr "__notes__" (← mkList #[note]))
           throw e
   if !((← rdCls r).mro.any (isCls c ·)) then typeError "super(type, obj): obj must be an instance or subtype of type"
-  if let some f ← superAttr c c "__init_subclass__" then discard <| callKw f #[] kw
+  if let some f ← superAttr c c c "__init_subclass__" then discard <| callKw f #[] kw
   return c
 where
   qname (bd : ClassData) : BaseIO String := do
@@ -2850,8 +2845,8 @@ partial def allReferents (v : Value) : BaseIO (Array Value) := do
     let own ← match c with | .cls r => pure ((← rdCls r).module == "itertools") | _ => pure false
     return (if own then #[c] else #[]) ++ (← iter u)
   | .dview _ d => return #[.dict d]
-  | .super c s => return #[s, c, typeOf s]
-  | .obj _ _ (.super ..) => return match ← superOf v with | some (c, s) => #[s, c, typeOf s] | none => r
+  | .super c s t => return if s matches .none then #[c] else #[s, c, t]
+  | .obj _ _ (.super ..) => return match ← superOf v with | some (c, s, t) => if s matches .none then #[c] else #[s, c, t] | none => r
   | .obj _ _ (.iter _ u) => return r ++ (← iter u)
   | .obj _ _ (.prop u) =>
     let p ← (u.ref PropData).get

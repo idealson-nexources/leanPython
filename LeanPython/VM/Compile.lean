@@ -479,7 +479,7 @@ def mkCodeT (info : CodeInfo) (body : Thunk Block) : BaseIO Code := do
 def mkCode (info : CodeInfo) (body : Block) : BaseIO Code := mkCodeT info (.pure body)
 
 /-- Run `x` in a new code object; returns it and its description. -/
-def withUnit (ste : Nat) (name qual : String) (params : Array String) (isAsync isLambda : Bool) (x : CM Unit) : CM (Block × CUnit) := do
+def withUnit (ste : Nat) (name qual : String) (params : Array String) (isAsync isLambda : Bool) (x : CM Unit) (npos : Nat := params.size) : CM (Block × CUnit) := do
   let s ← steOf ste
   let parent := (← getSt).units.head?
   let mut slots : HashMap String Nat := {}
@@ -511,7 +511,8 @@ def withUnit (ste : Nat) (name qual : String) (params : Array String) (isAsync i
       slots := slots.insert (if slots.contains n then "." ++ n else n) j
       slotNames := slotNames.push n
     | none => if scopeBits s.syms[n]! == sFree then err s!"compiler: no slot for '{n}'" s.p
-  if params.size > 0 then first := some 0
+  -- `super()` takes the first of the arguments given by position, not `*args`
+  if npos > 0 then first := some 0
   let u : CUnit := { ste, kind := s.kind, isAsync, isLambda, name, qual, priv := parent.bind (·.priv), slots, slotNames, cells, caps, first }
   let saved ← (← read).st.modifyGet fun st => ((st.pos, st.tmp), { st with units := u :: st.units, tmp := 0 })
   let b ← block x
@@ -864,7 +865,7 @@ partial def funcE (ste : Nat) (name : String) (ps : Arguments) (body : List Stmt
   let doc := match body with
     | .inl (.expr (.constant (.string d _) _) _ :: _) => if optimize < 2 then some d else none
     | _ => none
-  let (b, u) ← withUnit ste name qual params isAsync (body matches .inr _) do
+  let (b, u) ← withUnit ste name qual params isAsync (body matches .inr _) (npos := ps.posOnlyArgs.length + ps.args.length) do
     match body with
     | .inl ss =>
       discard <| constE (match doc with | some d => mkText d | none => .none)
