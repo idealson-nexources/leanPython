@@ -20,7 +20,13 @@ private def one : Value → Value → Bool
   | .list a, .list b | .func a, .func b => a.raw == b.raw
   | .bi _ k a, .bi _ j b => k == j && a.raw == b.raw
   | _, _ => false
+/-- No list stands in the cell of the variable, if it has one that another function shares. -/
+def loose (fr : Frame) (i : Nat) (lists : List U) : BaseIO Bool := do
+  return match (← fr.locals.get)[i]? with | some (.cell d) => lists.all fun r => r.raw != d.raw | _ => true
 def see : Look → BaseIO Bool
+  | .free fr i lists => loose fr i lists
+  -- the integer is not written yet, so this is looked at before, and whatever the answer will be: more than what the list asks
+  | .freeInt fr i _ lists => loose fr i lists
   | .depth d => return (← depth.get) == d
   | .room d => return d < (← recLimit.get)
   | .untraced => return !(← tracing.get)
@@ -47,6 +53,8 @@ def act : Move → BaseIO Unit
   | .pos n => setPos n
   | .none => letEnd .none
   | .leave fr => leaveFrame curFrame.ref fr
+  | .put fr i v => slotSet fr.locals.ref i v
+  | .putInt fr i n => do unless ← slotIntPrim fr.locals.ref i n do slotSet fr.locals.ref i (.int n)
   | .quiet | .down | .stack | .name .. | .args .. | .drop _ => pure ()
 /-- Goes through the steps. `loud`: the flag is raised before the look of this number (from 1) among those at the flag. It gives how many looks there are, and how many at the flag. -/
 partial def go (loud : Nat) (k : Acts) (looks flags : Nat) : ExceptT String BaseIO (Nat × Nat) := do
@@ -205,3 +213,78 @@ def g(xs, a, b):
   let some g ← read "g" | return "not read"
   let some h ← read "h" | return "not read"
   return s!"{decide (f = g)} {decide (f = h)}"
+
+/-- Variables that are written, by each of the three ways; `//`, `%` and `-e`, with both signs; one that is written twice, in a block, and read after it; a large integer. -/
+def variables : String := "
+def parts(a, b):
+    q = a // b
+    r = a % b
+    n = -a
+    m = q * b + r
+    if m == a:
+        n = n - 1
+        big = m * 100000000000000000000
+    else:
+        big = 0
+    return big + n
+
+def h(xs, a, b):
+    ys = xs
+    n = len(ys)
+    small = a < b
+    ys.append(small)
+    k = parts(a, b) % -(b - 100)
+    k = k // (n - 7)
+    xs.append(-k)
+    a = xs[-1]
+    b = parts(a, 3)
+    b = b - 1
+    c = b
+    c = c + 1
+    ys = n
+    if b < c:
+        xs = a
+    else:
+        a = 0
+    return a + b + xs
+
+def least(xs, a):
+    if a < 0:
+        m = 0
+    else:
+        m = a
+    xs.append(m)
+    return m
+"
+/-- info: "176, 64; 176, 64; 176, 64" -/
+#guard_msgs in #eval tryAsked variables ["parts", "h"] [([.list 0, .int 17, .int 5], [[]]), ([.list 0, .int (-17), .int 5], [[1]]), ([.list 0, .int 170000000000000000000, .int (-7)], [[3, 4]])]
+-- a division by zero has no meaning here
+/-- info: "ValueError: no meaning" -/
+#guard_msgs in #eval tryAsked variables ["parts"] [([.int 1, .int 0], [])]
+-- the block of `else` and the other one, each writing the same variable
+/-- info: "24, 10; 25, 10" -/
+#guard_msgs in #eval tryAsked variables ["least"] [([.list 0, .int (-4)], [[]]), ([.list 0, .int 4], [[]])]
+/-- A function that shares a variable is refused, for its `lambda`: so `free` is never at risk in these trials. -/
+def sharing : String := "
+def f(xs, a):
+    b = a * 2
+    b = b + 1
+    xs.append(b)
+    g = lambda: b
+    return b
+"
+/-- info: "ValueError: f: not one of these programs" -/
+#guard_msgs in #eval tryAsked sharing ["f"] [([.list 0, .int 1], [[]])]
+-- `v += e` and `a = b = e` are other statements
+/-- info: "ValueError: f: not one of these programs" -/
+#guard_msgs in #eval tryAsked "
+def f(a):
+    a += 1
+    return a
+" ["f"] [([.int 1], [])]
+/-- info: "ValueError: f: not one of these programs" -/
+#guard_msgs in #eval tryAsked "
+def f(a):
+    b = c = a
+    return b
+" ["f"] [([.int 1], [])]

@@ -1,6 +1,6 @@
 import LeanPython.VM.KernelAskedRun
 set_option autoImplicit false
-/-! **The answers that `Entry.asks` lists can all be given at once**, for every module of these functions, every function of it and every call that has a meaning: in the small machine of `KernelClientModel.lean`, as long as the recursion limit leaves room. Of the interpreter it is not shown. `docs/kernel.md`. -/
+/-! **The answers that `Entry.asks` lists can all be given at once**, for every module of these functions, every function of it and every call that has a meaning: in the small machine of `KernelClientModel.lean`, as long as the recursion limit leaves room (the machine does not count arguments, so calls that the interpreter refuses are among them). Of the interpreter it is not shown. `docs/kernel.md`. -/
 namespace LeanPython.VM.Kernel
 open M
 namespace Asked
@@ -9,13 +9,15 @@ open Model
 /-- Every `len` of the expression is the name `len`: what `read` gives. -/
 def Tm.plain : Tm → Prop
   | .len _ n _ a => n.s = "len" ∧ a.plain
-  | .arith _ _ a b | .cmp _ _ a b | .item _ a b | .cons a b => a.plain ∧ b.plain
+  | .neg _ a => a.plain
+  | .arith _ _ a b | .div _ _ a b | .cmp _ _ a b | .item _ a b | .cons a b => a.plain ∧ b.plain
   | .call _ g _ a => g.s ≠ "len" ∧ a.plain
   | _ => True
 def Body.plain : Body → Prop
   | .done => True
   | .ret a => a.plain
   | .push _ _ xs _ a rest => xs.plain ∧ a.plain ∧ rest.plain
+  | .put _ a rest => a.plain ∧ rest.plain
   | .cond _ _ a b yes _ _ no _ _ rest => a.plain ∧ b.plain ∧ yes.plain ∧ no.plain ∧ rest.plain
 theorem readAll_plain {f : E → Option Tm} (right : ∀ e t, f e = some t → t.plain) : ∀ {l : List E} {t : Tm}, readAll f l = some t → t.plain
   | [], _, h => by cases h; trivial
@@ -35,7 +37,12 @@ theorem read_plain : ∀ (k : Nat) (e : E) (t : Tm), read k e = some t → t.pla
       · simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
         obtain ⟨a, one, b, two, rfl⟩ := h
         exact ⟨ih _ _ one, ih _ _ two⟩
-      · cases h
+      · split at h
+        · simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+          obtain ⟨a, one, b, two, rfl⟩ := h
+          exact ⟨ih _ _ one, ih _ _ two⟩
+        · cases h
+    · obtain ⟨a, one, rfl⟩ := Option.map_eq_some_iff.1 h; exact ih _ a one
     · split at h
       · simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
         obtain ⟨a, one, b, two, rfl⟩ := h
@@ -68,6 +75,9 @@ theorem readBody_plain : ∀ (k : Nat) (l : List S) (b : Body), readBody k l = s
     · simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
       obtain ⟨x, one, y, two, r, more, rfl⟩ := h
       exact ⟨read_plain k _ _ one, read_plain k _ _ two, ih _ _ more⟩
+    · simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+      obtain ⟨x, one, r, more, rfl⟩ := h
+      exact ⟨read_plain k _ _ one, ih _ _ more⟩
     · split at h
       · simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
         obtain ⟨x, one, y, two, c, three, d, four, r, more, rfl⟩ := h
@@ -108,8 +118,13 @@ end
 
 section
 variable {C : Ctx} {fs : List (Fun × U)} {limit : Nat}
+open Classical in
 /-- The machine. -/
-noncomputable abbrev tiny (C : Ctx) (fs : List (Fun × U)) (limit : Nat) : CallPrims Small := small .none C.ρ (moduleFacts C fs limit)
+noncomputable abbrev tiny (C : Ctx) (fs : List (Fun × U)) (limit : Nat) : Machine Small where
+  toCallPrims := small .none C.ρ (moduleFacts C fs limit)
+  put c i v w := { w with vars := fun u => if u = c then (w.vars u).set i v else w.vars u }
+  tryInt _ _ _ w := (false, w)
+  shared _ _ _ _ := False
 /-- A world where a call may begin: the lists as told, nothing owed, no signal on its way. -/
 structure Ready (C : Ctx) (h : Lists) (w : Small) : Prop where
   made : C.n ≤ w.made
@@ -121,27 +136,32 @@ structure Ready (C : Ctx) (h : Lists) (w : Small) : Prop where
 def Later (C : Ctx) (w v : Small) : Prop := v.depth = w.depth ∧ w.made ≤ v.made ∧ ∀ j < w.made, v.vars (C.ρ j) = w.vars (C.ρ j)
 theorem Later.refl (w : Small) : Later C w w := ⟨rfl, Nat.le_refl _, fun _ _ => rfl⟩
 theorem Later.trans {u v w : Small} (a : Later C u v) (b : Later C v w) : Later C u w := ⟨b.1.trans a.1, Nat.le_trans a.2.1 b.2.1, fun j l => (b.2.2 j (Nat.lt_of_lt_of_le l a.2.1)).trans (a.2.2 j l)⟩
-/-- The frame `fr` is there, with these variables. -/
-def There (C : Ctx) (fr : Frame) (env : List Item) (w : Small) : Prop := ∃ j < w.made, fr.locals.ref = C.ρ j ∧ w.vars (C.ρ j) = Vars.of (env.map (·.value C.ρ)).toArray
-theorem There.later {fr : Frame} {env : List Item} {w v : Small} (a : There C fr env w) (l : Later C w v) : There C fr env v := let ⟨j, lt, e, is⟩ := a; ⟨j, Nat.lt_of_lt_of_le lt l.2.1, e, (l.2.2 j lt).trans is⟩
+/-- And the steps of a function, which may write the variables of its own frame, in the cell of number `o`. -/
+def Inside (C : Ctx) (o : Nat) (w v : Small) : Prop := v.depth = w.depth ∧ w.made ≤ v.made ∧ ∀ j < w.made, j ≠ o → v.vars (C.ρ j) = w.vars (C.ρ j)
+theorem Later.inside {o : Nat} {w v : Small} (a : Later C w v) : Inside C o w v := ⟨a.1, a.2.1, fun j l _ => a.2.2 j l⟩
+theorem Inside.trans {o : Nat} {u v w : Small} (a : Inside C o u v) (b : Inside C o v w) : Inside C o u w :=
+  ⟨b.1.trans a.1, Nat.le_trans a.2.1 b.2.1, fun j l ne => (b.2.2 j (Nat.lt_of_lt_of_le l a.2.1) ne).trans (a.2.2 j l ne)⟩
+/-- The frame `fr` is there, its variables are in the cell of number `j`, and these are they. -/
+def There (C : Ctx) (fr : Frame) (j : Nat) (env : Env) (w : Small) : Prop := j < w.made ∧ fr.locals.ref = C.ρ j ∧ w.vars (C.ρ j) = fun i => ((env i).map (·.value C.ρ)).getD .unbound
+theorem There.later {fr : Frame} {o : Nat} {env : Env} {w v : Small} (a : There C fr o env w) (l : Later C w v) : There C fr o env v := ⟨Nat.lt_of_lt_of_le a.1 l.2.1, a.2.1, (l.2.2 o a.1).trans a.2.2⟩
 /-- What is shown of a function that may be called, where `room` calls may still stand in one another. -/
 def Entry.Given (C : Ctx) (fs : List (Fun × U)) (limit room : Nat) (f : Entry) : Prop := ∀ (d : Nat) (vs : List Item) (h : Lists) (k : Item → Lists → Acts) (w : Small) (x : Item) (h' : Lists), Ready C h w → w.depth = d → d + room ≤ limit →
   f.means vs h = some (x, h') → (∀ v, Ready C h' v → Later C w v → Along (tiny C fs limit) (k x h') v) → Along (tiny C fs limit) (f.asks d vs h k) w
 
 theorem tiny_quiet {k : Acts} {h : Lists} {w : Small} (a : Ready C h w) (run : Along (tiny C fs limit) k w) : Along (tiny C fs limit) (quiet k) w := ⟨a.flag, run⟩
 theorem tiny_ready {k : Acts} {h : Lists} {w : Small} {p : Nat} (a : Ready C h w) (run : Along (tiny C fs limit) k w) : Along (tiny C fs limit) (ready p k) w := ⟨a.flag, rfl, run⟩
-theorem tiny_found {g b : U} {n : Nm} {v : Value} (w : Small) (is : (moduleFacts C fs limit).names g n = some v) (no : v ≠ .unbound) : Any.found (tiny C fs limit) g b n w = (v, w) := by
-  have e : (tiny C fs limit).look g n w = (v, w) := by simp only [tiny, small, is, Option.getD_some]
+theorem tiny_found {g b : U} {n : Nm} {v : Value} (w : Small) (is : (moduleFacts C fs limit).names g n = some v) (no : v ≠ .unbound) : Any.found (tiny C fs limit).toCallPrims g b n w = (v, w) := by
+  have e : (tiny C fs limit).look g n w = (v, w) := by simp only [small, is, Option.getD_some]
   unfold Any.found; rw [e]; cases v <;> first | rfl | exact absurd rfl no
 
 section
-variable {T : Nm → Option Entry} {room d : Nat} (fr : Frame) (env : List Item)
+variable {T : Nm → Option Entry} {room d : Nat} (fr : Frame) {o : Nat} (env : Env)
   (right : ∀ n f, n.s ≠ "len" → T n = some f → f.Given C fs limit room ∧ ∀ g, (moduleFacts C fs limit).names g n = some (.func f.ref)) (deep : d + room ≤ limit)
 include right deep
 theorem tm_given (a : Tm) : a.plain →
-    (∀ h k w x h', Ready C h w → w.depth = d → There C fr env w → a.run C.n (fun n => (T n).map Entry.means) env h = some (x, h') → (∀ v, Ready C h' v → Later C w v → Along (tiny C fs limit) (k x h') v) →
+    (∀ h k w x h', Ready C h w → w.depth = d → There C fr o env w → a.run C.n (fun n => (T n).map Entry.means) env h = some (x, h') → (∀ v, Ready C h' v → Later C w v → Along (tiny C fs limit) (k x h') v) →
       Along (tiny C fs limit) (a.asks C T fr d env h k) w) ∧
-    (∀ h k w vs h', Ready C h w → w.depth = d → There C fr env w → a.runs C.n (fun n => (T n).map Entry.means) env h = some (vs, h') → (∀ v, Ready C h' v → Later C w v → Along (tiny C fs limit) (k vs h') v) →
+    (∀ h k w vs h', Ready C h w → w.depth = d → There C fr o env w → a.runs C.n (fun n => (T n).map Entry.means) env h = some (vs, h') → (∀ v, Ready C h' v → Later C w v → Along (tiny C fs limit) (k vs h') v) →
       Along (tiny C fs limit) (a.allAsks C T fr d env h k) w) := by
   induction a with
   | int m => exact fun _ => ⟨fun h k w x h' a _ _ run go => by cases run; exact go w a (.refl w), fun _ _ _ _ _ _ _ _ run _ => by cases run⟩
@@ -150,10 +170,10 @@ theorem tm_given (a : Tm) : a.plain →
     obtain ⟨y, e, same⟩ := Option.map_eq_some_iff.1 run
     cases same
     unfold Tm.asks; simp only [e]
-    obtain ⟨j, lt, is, vars⟩ := t
+    obtain ⟨lt, is, vars⟩ := t
     refine ⟨?_, go w a (.refl w)⟩
     show w.vars fr.locals.ref i = _
-    rw [is, vars]; simp [Vars.of, e]
+    rw [is, vars]; simp [e]
   | arith p op x y ix iy =>
     intro pl
     refine ⟨fun h k w z h' a dw t run go => ?_, fun _ _ _ _ _ _ _ _ run _ => by cases run⟩
@@ -166,6 +186,28 @@ theorem tm_given (a : Tm) : a.plain →
     simp only [ok, ↓reduceIte] at e ⊢
     cases e
     exact go w2 a2 (l1.trans l2)
+  | div p op x y ix iy =>
+    intro pl
+    refine ⟨fun h k w z h' a dw t run go => ?_, fun _ _ _ _ _ _ _ _ run _ => by cases run⟩
+    simp only [Tm.run, Option.bind_eq_some_iff] at run
+    obtain ⟨⟨v, h1⟩, r1, ⟨u, h2⟩, r2, e⟩ := run
+    refine (ix pl.1).1 h _ w v h1 a dw t r1 fun w1 a1 l1 => (iy pl.2).1 h1 _ w1 u h2 a1 (l1.1.trans dw) (t.later l1) r2 fun w2 a2 l2 => ?_
+    cases v <;> cases u <;> first | (cases e; done) | skip
+    rename_i m n
+    by_cases ok : divides op = true ∧ n ≠ 0
+    case neg => simp only [ok] at e; cases e
+    simp only [ok, ne_eq, not_false_eq_true, and_self, ↓reduceIte] at e ⊢
+    cases e
+    exact tiny_quiet (w := w2) a2 (go w2 a2 (l1.trans l2))
+  | neg p x ix =>
+    intro pl
+    refine ⟨fun h k w z h' a dw t run go => ?_, fun _ _ _ _ _ _ _ _ run _ => by cases run⟩
+    simp only [Tm.run, Option.bind_eq_some_iff] at run
+    obtain ⟨⟨v, h1⟩, r1, e⟩ := run
+    refine (ix pl).1 h _ w v h1 a dw t r1 fun w1 a1 l1 => ?_
+    cases v <;> first | (cases e; done) | skip
+    cases e
+    exact go w1 a1 l1
   | cmp p op x y ix iy =>
     intro pl
     refine ⟨fun h k w z h' a dw t run go => ?_, fun _ _ _ _ _ _ _ _ run _ => by cases run⟩
@@ -188,7 +230,7 @@ theorem tm_given (a : Tm) : a.plain →
     have nm := tiny_found (b := fr.builtins) w (show (moduleFacts C fs limit).names fr.globals n = some (.bi C.tag 0 C.len) by simp only [moduleFacts, pl.1, ↓reduceIte]) nofun
     unfold Tm.asks
     refine ⟨congrArg Prod.fst nm, ?_⟩
-    show Along _ _ (Any.found (tiny C fs limit) fr.globals fr.builtins n w).2
+    show Along _ _ (Any.found (tiny C fs limit).toCallPrims fr.globals fr.builtins n w).2
     rw [nm]
     refine ⟨⟨_, rfl⟩, (ix pl.2).1 h _ w v h1 a dw t r1 fun w1 a1 l1 => ?_⟩
     cases v with
@@ -225,7 +267,7 @@ theorem tm_given (a : Tm) : a.plain →
     have nm := tiny_found (b := fr.builtins) w (name fr.globals) nofun
     unfold Tm.asks; simp only [is]
     refine ⟨congrArg Prod.fst nm, ?_⟩
-    show Along _ _ (Any.found (tiny C fs limit) fr.globals fr.builtins g w).2
+    show Along _ _ (Any.found (tiny C fs limit).toCallPrims fr.globals fr.builtins g w).2
     rw [nm]
     refine ⟨rfl, (ias pl.2).2 h _ w vs h1 a dw t r1 fun w1 a1 l1 => tiny_ready a1 (ok d vs h1 k w1 z h' a1 (l1.1.trans dw) deep r2 fun v av lv => go v av (l1.trans lv))⟩
   | nil => exact fun _ => ⟨fun _ _ _ _ _ _ _ _ run _ => (by cases run), fun h k w x h' a _ _ run go => by cases run; exact go w a (.refl w)⟩
@@ -236,20 +278,47 @@ theorem tm_given (a : Tm) : a.plain →
     obtain ⟨⟨v, h1⟩, r1, ⟨vs, h2⟩, r2, e⟩ := run
     cases e
     exact (ix pl.1).1 h _ w v h1 a dw t r1 fun w1 a1 l1 => (ir pl.2).2 h1 _ w1 vs h2 a1 (l1.1.trans dw) (t.later l1) r2 fun w2 a2 l2 => go w2 a2 (l1.trans l2)
+variable (apart : ∀ i j, C.ρ i = C.ρ j → i = j)
+include apart
+omit right deep in
+/-- A variable is written: whatever way the evaluator takes, this machine writes it. -/
+theorem put_given {a : Tm} {x : Item} {h h0 : Lists} {i : Nat} {k : Acts} {w : Small} (run : a.run C.n (fun n => (T n).map Entry.means) env h0 = some (x, h)) (aw : Ready C h w) (t : There C fr o env w)
+    (go : ∀ v, Ready C h v → Inside C o w v → There C fr o (env.put i x) v → Along (tiny C fs limit) k v) : Along (tiny C fs limit) (a.puts C fr i x k) w := by
+  have done_ := go ((tiny C fs limit).put fr.locals.ref i (x.value C.ρ) w) ⟨aw.made, aw.flag, aw.coming, aw.owed, aw.lists⟩
+    ⟨rfl, Nat.le_refl _, fun j _ ne => ite_eq_right fun e => ne (apart _ _ (e.trans t.2.1))⟩
+    ⟨t.1, t.2.1, by
+      refine (ite_eq_left t.2.1.symm).trans ?_
+      rw [t.2.2]; funext j
+      by_cases e : j = i
+      · subst e; simp [Vars.set, Env.put]
+      · simp [Vars.set, Env.put, e]⟩
+  have free : ∀ d ∈ C.lists, ¬ (tiny C fs limit).shared fr.locals.ref i d w := fun _ _ => id
+  cases a with
+  | arith p op a b =>
+    simp only [Tm.run, Option.bind_eq_some_iff] at run
+    obtain ⟨⟨v, h1⟩, _, ⟨u, h2⟩, _, e⟩ := run
+    cases v <;> cases u <;> first | (cases e; done) | skip
+    by_cases ok : threeOps op = true
+    case neg => simp only [ok] at e; cases e
+    simp only [ok, ↓reduceIte] at e
+    cases e
+    exact ⟨fun _ _ _ => id, done_⟩
+  | div p op a b => exact ⟨free, done_⟩
+  | _ => exact tiny_quiet aw ⟨free, done_⟩
 variable (own : C.Own)
 include own
-theorem body_given : ∀ (b : Body) (lines : Array Nat) (i : Nat) h k w x h', b.plain → Ready C h w → w.depth = d → There C fr env w → b.run C.n (fun n => (T n).map Entry.means) env h = some (x, h') →
-    (∀ v, Ready C h' v → Later C w v → Along (tiny C fs limit) (k x h') v) → Along (tiny C fs limit) (b.asks C T fr d env lines i h k) w := by
+theorem body_given : ∀ (b : Body) (lines : Array Nat) (i : Nat) env h k w x e' h', b.plain → Ready C h w → w.depth = d → There C fr o env w → b.run C.n (fun n => (T n).map Entry.means) env h = some (x, e', h') →
+    (∀ v, Ready C h' v → Inside C o w v → There C fr o e' v → Along (tiny C fs limit) (k x e' h') v) → Along (tiny C fs limit) (b.asks C T fr d lines i env h k) w := by
   intro b
   induction b with
-  | done => exact fun lines i h k w x h' _ a' _ _ run go => by cases run; exact go w a' (.refl w)
+  | done => exact fun lines i env h k w x e' h' _ a' _ t run go => by cases run; exact go w a' (Later.refl w).inside t
   | ret a =>
-    intro lines i h k w x h' pl a' dw t run go
+    intro lines i env h k w x e' h' pl a' dw t run go
     obtain ⟨⟨y, h1⟩, r1, e⟩ := Option.map_eq_some_iff.1 run
     cases e
-    exact tiny_quiet a' ((tm_given fr env right deep a pl).1 h _ w y h' a' dw t r1 fun v av lv => tiny_quiet av (go v av lv))
+    exact tiny_quiet a' ((tm_given fr env right deep a pl).1 h _ w y h' a' dw t r1 fun v av lv => tiny_quiet av (go v av lv.inside (t.later lv)))
   | cond p op a b yes ys yu no ns nu rest iy inn ir =>
-    intro lines i h k w x h' pl aw dw t run go
+    intro lines i env h k w x e' h' pl aw dw t run go
     simp only [Body.run, Option.bind_eq_some_iff] at run
     obtain ⟨⟨v, h1⟩, r1, ⟨u, h2⟩, r2, e⟩ := run
     refine tiny_quiet aw (tiny_quiet (w := w) aw ((tm_given fr env right deep a pl.1).1 h _ w v h1 aw dw t r1 fun w1 a1 l1 => (tm_given fr env right deep b pl.2.1).1 h1 _ w1 u h2 a1 (l1.1.trans dw) (t.later l1) r2 fun w2 a2 l2 => ?_))
@@ -258,20 +327,26 @@ theorem body_given : ∀ (b : Body) (lines : Array Nat) (i : Nat) h k w x h', b.
     by_cases six : ordered op = true
     case neg => simp only [six] at e; cases e
     simp only [six, ↓reduceIte, Option.bind_eq_some_iff] at e ⊢
-    obtain ⟨⟨y, h3⟩, r3, e⟩ := e
+    obtain ⟨⟨y, e3, h3⟩, r3, e⟩ := e
     have l := l1.trans l2
     -- what follows the block that is chosen
-    have next : ∀ v, Ready C h3 v → Later C w2 v → Along (tiny C fs limit) (match y with | some v => k (some v) h3 | none => rest.asks C T fr d env lines (i + 1) h3 k) v := fun v av lv => by
+    have next : ∀ v, Ready C h3 v → Inside C o w2 v → There C fr o e3 v → Along (tiny C fs limit) (match y with | some v => k (some v) e3 h3 | none => rest.asks C T fr d lines (i + 1) e3 h3 k) v := fun v av lv tv => by
       cases y with
-      | some z => cases e; exact go v av (l.trans lv)
-      | none => exact ir lines (i + 1) h3 k v x h' pl.2.2.2.2 av ((l.trans lv).1.trans dw) (t.later (l.trans lv)) e fun u au lu => go u au ((l.trans lv).trans lu)
+      | some z => cases e; exact go v av (l.inside.trans lv) tv
+      | none => exact ir lines (i + 1) e3 h3 k v x e' h' pl.2.2.2.2 av ((l.inside.trans lv).1.trans dw) tv e fun u au lu => go u au ((l.inside.trans lv).trans lu)
     cases c : intTest op m n
     · simp only [c] at r3 ⊢
-      exact inn ns 0 h2 _ w2 y h3 pl.2.2.2.1 a2 (l.1.trans dw) (t.later l) r3 (fun v av lv => by cases y <;> exact next v av lv)
+      exact inn ns 0 env h2 _ w2 y e3 h3 pl.2.2.2.1 a2 (l.1.trans dw) (t.later l) r3 (fun v av lv tv => by cases y <;> exact next v av lv tv)
     · simp only [c, ↓reduceIte] at r3 ⊢
-      exact iy ys 0 h2 _ w2 y h3 pl.2.2.1 a2 (l.1.trans dw) (t.later l) r3 (fun v av lv => by cases y <;> exact next v av lv)
+      exact iy ys 0 env h2 _ w2 y e3 h3 pl.2.2.1 a2 (l.1.trans dw) (t.later l) r3 (fun v av lv tv => by cases y <;> exact next v av lv tv)
+  | put j a rest ih =>
+    intro lines i env h k w x e' h' pl aw dw t run go
+    simp only [Body.run, Option.bind_eq_some_iff] at run
+    obtain ⟨⟨v, h1⟩, r1, e⟩ := run
+    exact tiny_quiet aw ((tm_given fr env right deep a pl.1).1 h _ w v h1 aw dw t r1 fun w1 a1 l1 => put_given fr env apart r1 a1 (t.later l1) fun w2 a2 l2 t2 =>
+      ih lines (i + 1) _ h1 k w2 x e' h' pl.2 a2 ((l1.inside.trans l2).1.trans dw) t2 e fun v av lv => go v av ((l1.inside.trans l2).trans lv))
   | push p q xs app a rest ih =>
-    intro lines i h k w x h' pl aw dw t run go
+    intro lines i env h k w x e' h' pl aw dw t run go
     simp only [Body.run, Option.bind_eq_some_iff] at run
     obtain ⟨⟨v, h1⟩, r1, ⟨u, h2⟩, r2, e⟩ := run
     refine tiny_quiet aw ((tm_given fr env right deep xs pl.1).1 h _ w v h1 aw dw t r1 fun w1 a1 l1 => tiny_quiet (w := w1) a1 ⟨rfl, (tm_given fr env right deep a pl.2.1).1 h1 _ w1 u h2 a1 (l1.1.trans dw) (t.later l1) r2 fun w2 a2 l2 => ?_⟩)
@@ -293,7 +368,7 @@ theorem body_given : ∀ (b : Body) (lines : Array Nat) (i : Nat) h k w x h', b.
         · rw [Heap.at_other _ _ fun q => same (own.once i lt j ok.1 q), a2.lists i lt]; simp [same]
       have l3 : Later C w2 w3 := by subst is; exact ⟨rfl, Nat.le_refl _, fun _ _ => rfl⟩
       have l := (l1.trans l2).trans l3
-      exact ⟨a3.flag, ih lines (i + 1) _ k w3 x h' pl.2.2 a3 (l.1.trans dw) (t.later l) e fun v av lv => go v av (l.trans lv)⟩
+      exact ⟨a3.flag, ih lines (i + 1) env _ k w3 x e' h' pl.2.2 a3 (l.1.trans dw) (t.later l) e fun v av lv => go v av (l.inside.trans lv)⟩
 end
 
 variable (whole : Whole fs) (own : C.Own) (apart : ∀ i j, C.ρ i = C.ρ j → i = j)
@@ -312,9 +387,9 @@ theorem table_given : ∀ (l : List (Fun × U)), (∀ a ∈ l, a ∈ fs) → ∀
       intro d vs h k w x h' aw dw deep run go
       obtain ⟨fd, fn, code⟩ := moduleFacts_funcs (C := C) (limit := limit) whole is
       have cell := small_cell (names := C.ρ) (moduleFacts C fs limit) .none r (vs.map (·.value C.ρ)).toArray w
-      have code' : ((tiny C fs limit).opened r (vs.map (·.value C.ρ)).toArray w).1.code.body = g.code := by simp only [tiny, small, fn]; exact code
+      have code' : ((tiny C fs limit).opened r (vs.map (·.value C.ρ)).toArray w).1.code.body = g.code := by simp only [small, fn]; exact code
       have world : ((tiny C fs limit).opened r (vs.map (·.value C.ρ)).toArray w).2 = { w with vars := fun u => if u = C.ρ w.made then Vars.of (vs.map (·.value C.ρ)).toArray else w.vars u, made := w.made + 1 } := by
-        simp [tiny, small, frameCell]
+        simp [small, frameCell]
       refine ⟨rfl, ?_⟩
       rw [Along]
       generalize ((tiny C fs limit).opened r (vs.map (·.value C.ρ)).toArray w).1 = fr at cell code' ⊢
@@ -324,22 +399,22 @@ theorem table_given : ∀ (l : List (Fun × U)), (∀ a ∈ l, a ∈ fs) → ∀
       · intro m
         obtain ⟨i, lt, e⟩ := List.mem_map.1 m
         exact absurd (apart _ _ (e.trans cell)) (Nat.ne_of_lt (Nat.lt_of_lt_of_le (List.mem_range.1 lt) aw.made))
-      obtain ⟨⟨y, h1⟩, run, e⟩ := Option.bind_eq_some_iff.1 run
+      obtain ⟨⟨y, e1, h1⟩, run, e⟩ := Option.bind_eq_some_iff.1 run
       cases y with
       | none => cases e
       | some z =>
       cases e
-      refine body_given (T := table C l) (room := l.length) fr vs (fun n f _ e => before n f e) (by simp at deep; omega) own g.body g.lines 0 h _ _ (some x) h' (whole.len _ is).2 ⟨Nat.le_succ_of_le aw.made, aw.flag, aw.coming, aw.owed, aw.lists⟩ rfl
-        ⟨w.made, Nat.lt_succ_self _, cell, ite_eq_left rfl⟩ run fun v av lv => tiny_quiet av ⟨rfl, rfl, go _ ⟨av.made, av.flag, av.coming, av.owed, av.lists⟩ ⟨dw.symm, Nat.le_trans (Nat.le_succ _) lv.2.1, fun j lt => ?_⟩⟩
-      have := lv.2.2 j (Nat.lt_succ_of_lt lt)
+      refine body_given (T := table C l) (room := l.length) (o := w.made) fr (fun n f _ e => before n f e) (by simp at deep; omega) apart own g.body g.lines 0 _ h _ _ (some x) _ h' (whole.len _ is).2 ⟨Nat.le_succ_of_le aw.made, aw.flag, aw.coming, aw.owed, aw.lists⟩ rfl
+        ⟨Nat.lt_succ_self _, cell, (ite_eq_left rfl).trans (by funext i; simp [Vars.of, Env.of])⟩ run fun v av lv _ => tiny_quiet av ⟨rfl, rfl, go _ ⟨av.made, av.flag, av.coming, av.owed, av.lists⟩ ⟨dw.symm, Nat.le_trans (Nat.le_succ _) lv.2.1, fun j lt => ?_⟩⟩
+      have := lv.2.2 j (Nat.lt_succ_of_lt lt) (Nat.ne_of_lt lt)
       refine this.trans ?_
       have ne : C.ρ j ≠ C.ρ w.made := fun e => by have := apart _ _ e; omega
       exact ite_eq_right ne
     · exact ⟨fun d vs h k w x h' aw dw deep => (before n f e).1 d vs h k w x h' aw dw (by simp at deep; omega), (before n f e).2⟩
-/-- **For every module of these functions and every call that has a meaning, all that `CallStatement` supposes is true at once** in a machine: the memory, the lists at the start, and every answer that is listed. Supposed of the cells: that there are as many as are asked for (`apart`).
+/-- **For every module of these functions and every call that has a meaning, all that `CallStatement` supposes is true at once** in a machine: the memory, the lists at the start, and every answer that is listed. The machine does not count arguments: calls that the interpreter refuses are among them. Supposed of the cells: that they are without end and all different (`apart`).
 So the lists that `Entry.asks` makes have no contradiction in them. **It is not shown of the interpreter.** -/
 theorem call_together {n : Nm} {f : Entry} (is : table C fs n = some f) {vs : List Item} {h h' : Lists} {x : Item} (means : f.means vs h = some (x, h')) {d : Nat} (deep : d + fs.length ≤ limit) :
-    ∃ w, Any.Memory (tiny C fs limit) ∧ Told (tiny C fs limit) C h w ∧ Along (tiny C fs limit) (f.asks d vs h fun _ _ => .done) w := by
+    ∃ w, Any.Memory (tiny C fs limit).toCallPrims ∧ Told (tiny C fs limit) C h w ∧ Along (tiny C fs limit) (f.asks d vs h fun _ _ => .done) w := by
   classical
   obtain ⟨H, pick⟩ : ∃ H : Heap, ∀ i, H (C.ρ i) = (h i).map (·.value C.ρ) := ⟨fun r => if e : ∃ i, C.ρ i = r then (h e.choose).map (·.value C.ρ) else #[], fun i => by
     have e : ∃ j, C.ρ j = C.ρ i := ⟨i, rfl⟩
